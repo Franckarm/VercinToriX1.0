@@ -255,6 +255,26 @@ zl = subprocess.run([EXE, zf], capture_output=True, text=True).stdout.strip()
 zo = subprocess.run([zexe], capture_output=True, text=True).stdout.strip() if rz.returncode == 0 else rz.stderr[-300:]
 Z_OK = code_z is not None and "static mut Z0" in code_z and zo == zl and zl != ""
 print(("OK  " if Z_OK else "ÉCART ") + f"les zones : le tableau serré de vtxc128, la sortie de Lugus ({zl} ; forgé {zo[:80]})")
+# 0.858c : la largeur des cases (les bornes : masques, variables bornées, échanges, ce qui monte sans fin) : la sortie
+# de Lugus, et la largeur attendue
+ZB = [("u8", "a[i] = i & 255;", "sortie(a[300] + a[7]);"),
+      ("u16", "soit y = (i * 3) & 65535; a[i] = y;", "sortie(a[999] + a[1]);"),
+      ("u32", "x = (x ^ (x << 13)) & 4294967295; x = x ^ (x >> 17); a[i] = x & 16777215;", "sortie(a[999]);"),
+      ("u64", "a[i] = a[i] + i * 1000000007; a[(i + 1) % 1000] = a[i] + a[(i + 1) % 1000];", "sortie(a[999] & 4294967295);"),
+      ("u8", "a[i] = i & 127; soit t = a[i]; a[i] = a[999 - i]; a[999 - i] = t;", "sortie(a[0] + a[999] + a[500]);"),
+      ("u64", "soit k = 1; tantque k < i { k = k * 3; } a[i] = k;", "sortie(a[999] & 4294967295);")]
+for largeur, corps, fin in ZB:
+    src = ("dunon;\ntableau a[1000] @1[0];\nfonction principal() {\n    soit x = 7;\n    pour i dans 0..1000 { " + corps + " }\n    "
+           + fin + "\n}\n")
+    open(zf, "w", encoding="utf-8").write(src)
+    cz, _ = forge_vtx.source_rust_vtx(src, TMP, "zones")
+    open(zrs, "w", encoding="utf-8").write(cz or "")
+    rz = subprocess.run(["rustc"] + forge128.rustc_options(False) + ["-o", zexe, zrs], capture_output=True, text=True)
+    zl = subprocess.run([EXE, zf], capture_output=True, text=True).stdout.strip()
+    zo = subprocess.run([zexe], capture_output=True, text=True).stdout.strip() if rz.returncode == 0 else rz.stderr[-200:]
+    bon = cz is not None and f"static mut Z0: *mut {largeur} " in cz and zo == zl and zl != ""
+    Z_OK &= bon
+    print(("OK  " if bon else "ÉCART ") + f"les zones, la largeur {largeur} : {corps[:50]} : Lugus {zl}, forgé {zo[:60]}")
 shutil.rmtree(TMP, ignore_errors=True)
 ok = Z_OK and not ecarts and not memoire and queue_ok and G_OK and T_OK
 print("La forge en vtx : conforme." if ok else f"{len(ecarts)} écart(s), {len(memoire)} mémoire(s)")

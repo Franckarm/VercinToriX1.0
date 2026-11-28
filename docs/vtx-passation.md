@@ -1071,4 +1071,19 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   Python sur un tableau de 100 000 cases (u128 ; la forge Python y multiplie en 64 bits grâce à Ésus).
 - Remarque : un programme qui écrit avec `afficher` n'a pas de zones, dans les deux forges (le prélude écrit par une
   adresse sans étage) ; `sortie` n'empêche rien.
-
+## 0.858c (28 novembre) : vers plus rapide que le C et le Rust
+- Décidé avec le créateur : Gergovie n'est qu'un test ; le but est le langage autonome, fiable, plus efficace que le C
+  et le Rust. Le banc : `mesures/banc/*.vtx` (les programmes de `mesures/src`, en `dunon;` : des entiers de 64 bits
+  comme le C et le Rust ; les tables des neutrons rangées dans des tableaux), `outils/banc.ps1` (l'essai : cl /O2,
+  rustc -O, lugus forger ; le meilleur de cinq lancements).
+- Ici (deux cœurs, gcc -O2, rustc -O, millisecondes) : fib 10 (C 7, Rust 9) ; crible 22 (C 41, Rust 42) ; tri 74
+  (C 56, Rust 55) ; adn 11 (C 26, Rust 29) ; neutrons8 19 (C 11, Rust 20) ; neutrons4 22 (C 11, Rust 16). Les mêmes
+  résultats partout. Avant (0.858a) : fib 20, crible 234, tri 92, neutrons 4 et 5 secondes.
+- vtxc128 : la largeur des cases d'une zone (u8, u16, u32, u64, u128) d'après les bornes de ce qu'on y écrit
+  (`rs_borne` : nombres, masques, décalages, restes, ou, sommes et produits qui ne débordent pas ; `rs_bornes_vars` :
+  les variables bornées par leurs affectations, jusqu'au point fixe, celles qui montent sans fin élargies ; plusieurs
+  passages entre les zones) ; `vider_zones` ne recopie que pour le corpus (FORGE_LIGNE) ; « dunon; » : les paramètres
+  et le résultat des fonctions en u64 (`rs_etroit`) ; l'étage 2 en zone dans « dunon; » sauf avec des boucles en
+  segments (la carte). `forge/test_forge_vtx.py` vérifie six largeurs contre Lugus.
+- Pas encore : les flottants dans la forge en vtx (mandel ne se forge pas) ; Ésus (la division par une constante, les
+  produits de 64 bits dans Lugus 128) ; le démarrage (3 ms contre 1 pour le C).

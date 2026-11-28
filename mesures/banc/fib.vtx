@@ -1,0 +1,9 @@
+// 0.858c : la version du banc : « dunon; » (les entiers de 64 bits, comme le C et le Rust du banc)
+dunon;
+fonction fib(n) {
+    si n < 2 { retour n; }
+    retour fib(n - 1) + fib(n - 2);
+}
+fonction principal() {
+    sortie(fib(32));
+}

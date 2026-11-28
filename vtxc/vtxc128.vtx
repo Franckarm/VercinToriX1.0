@@ -12324,30 +12324,238 @@ fonction rs_zone_k(c: Ctx, n: Noeud) {
     si c.rs_zones == nul || n.zet == 0 || n.val != n.zet - 1 {
         retour 0;
     }
-    pour k dans 0..c.rs_zones.n / 3 {
-        si elem(c.rs_zones, 3 * k) == n.zet - 1 && elem(c.rs_zones, 3 * k + 1) == n.zlo
-                && elem(c.rs_zones, 3 * k + 2) == n.zhi {
+    pour k dans 0..c.rs_zones.n / 4 {
+        si elem(c.rs_zones, 4 * k) == n.zet - 1 && elem(c.rs_zones, 4 * k + 1) == n.zlo
+                && elem(c.rs_zones, 4 * k + 2) == n.zhi {
             retour k + 1;
         }
     }
     retour 0;
 }
 
-fonction rs_zvoir(c: Ctx, n: Noeud, zs: Liste, bruts: Liste, refus: Liste, file: Liste) {
+// 0.858c : une borne (le plus grand nombre possible) d'une valeur : les nombres écrits, les masques (&), les décalages à
+// droite, les restes, les ou et les ou exclusifs (la puissance de deux au-dessus), la somme et le produit (s'ils ne
+// débordent pas), une variable par sa borne (vb : nom, borne), une case d'une zone par celle de la zone ; sinon le mot
+// entier (2^64 - 1 avec « dunon; », 2^128 - 1 sinon). Un débordement ramène au mot entier : la borne reste vraie.
+fonction rs_mot_max(c: Ctx) {
+    si c.dunon == 1 {
+        retour 18446744073709551615;
+    }
+    retour 0 - 1;
+}
+
+fonction rs_puiss_dessus(v) {
+    soit r = 0;
+    tantque r < v {
+        r = r * 2 + 1;
+    }
+    retour r;
+}
+
+fonction rs_borne(c: Ctx, e: Noeud, vb: Liste, zs: Liste) {
+    soit mx = rs_mot_max(c);
+    si e == nul {
+        retour 0;
+    }
+    soit g = e.genre;
+    si g == N_NOMBRE || g == N_QNOMBRE || g == N_BLIT {
+        si e.val > mx {
+            retour mx;
+        }
+        retour e.val;
+    }
+    si g == N_VAR {
+        pour i dans 0..vb.n / 2 {
+            si egal(elem(vb, 2 * i), e.nom) {
+                retour elem(vb, 2 * i + 1);
+            }
+        }
+        retour mx;
+    }
+    si g == N_LIRE && e.zet != 0 && e.a == nul && e.val == e.zet - 1 {
+        pour k dans 0..zs.n / 4 {
+            si elem(zs, 4 * k) == e.zet - 1 && elem(zs, 4 * k + 1) == e.zlo && elem(zs, 4 * k + 2) == e.zhi {
+                retour elem(zs, 4 * k + 3);
+            }
+        }
+        // pas encore vue dans ce passage : le suivant la verra (les passages continuent tant que les zones changent)
+        retour 0;
+    }
+    si g != N_BIN {
+        retour mx;
+    }
+    soit o = e.op;
+    si egal(o, "==") || egal(o, "!=") || egal(o, "<") || egal(o, ">") || egal(o, "<=") || egal(o, ">=")
+            || egal(o, "&&") || egal(o, "||") || egal(o, ".<") || egal(o, ".>") || egal(o, ".<=") || egal(o, ".>=") {
+        retour 1;
+    }
+    soit a = rs_borne(c, e.a, vb, zs);
+    soit b = rs_borne(c, e.b, vb, zs);
+    si egal(o, "&") {
+        si a < b {
+            retour a;
+        }
+        retour b;
+    }
+    si egal(o, "|") || egal(o, "^") {
+        si a > b {
+            retour rs_puiss_dessus(a);
+        }
+        retour rs_puiss_dessus(b);
+    }
+    si egal(o, ">>") {
+        si e.b.genre == N_NOMBRE {
+            retour a >> (e.b.val & 127);
+        }
+        retour a;
+    }
+    si egal(o, "%") && e.b.genre == N_NOMBRE && e.b.val > 0 {
+        si a < e.b.val - 1 {
+            retour a;
+        }
+        retour e.b.val - 1;
+    }
+    si egal(o, "/") {
+        retour a;
+    }
+    si egal(o, "+") {
+        si a > mx - b {
+            retour mx;
+        }
+        retour a + b;
+    }
+    si egal(o, "*") {
+        si a != 0 && b > mx / a {
+            retour mx;
+        }
+        retour a * b;
+    }
+    si egal(o, "<<") && e.b.genre == N_NOMBRE && e.b.val < 128 {
+        si a > (mx >> e.b.val) {
+            retour mx;
+        }
+        retour a << e.b.val;
+    }
+    retour mx;
+}
+
+// les bornes des variables d'une fonction (nom, borne) : ses paramètres, le mot entier ; une variable par toutes ses
+// affectations (soit, =, pour), jusqu'au point fixe (huit passages, sinon le mot entier)
+fonction rs_bornes_vars(c: Ctx, f: Fonction, zs: Liste): Liste {
+    soit aff = liste();
+    rs_affectations(f.corps, aff);
+    soit vb = liste();
+    pour i dans 0..aff.n {
+        soit s: Noeud = elem(aff, i);
+        soit vu = 0;
+        pour j dans 0..vb.n / 2 {
+            si egal(elem(vb, 2 * j), s.nom) {
+                vu = 1;
+            }
+        }
+        si vu == 0 {
+            ajouter(vb, s.nom);
+            ajouter(vb, 0);
+        }
+    }
+    // un paramètre : n'importe quoi (et une variable qui porte le nom d'un paramètre)
+    soit p = f.params;
+    tantque p != nul {
+        pour j2 dans 0..vb.n / 2 {
+            si egal(elem(vb, 2 * j2), p.nom) {
+                poser(vb, 2 * j2 + 1, rs_mot_max(c));
+            }
+        }
+        ajouter(vb, p.nom);
+        ajouter(vb, rs_mot_max(c));
+        p = p.suivant;
+    }
+    // une variable qui monte encore après quatre tours (i = i + 1) passe au mot entier (l'élargissement), puis on
+    // reprend : les autres restent bornées
+    soit tour = 0;
+    soit change = 1;
+    soit montent = liste();
+    tantque change && tour < 24 {
+        change = 0;
+        montent = liste();
+        pour i2 dans 0..aff.n {
+            soit s2: Noeud = elem(aff, i2);
+            soit w = 0;
+            si s2.genre == N_POUR {
+                // pour v dans a..b : v va de a à b (et le pas au-delà)
+                w = rs_borne(c, s2.b, vb, zs);
+                soit a0 = rs_borne(c, s2.a, vb, zs);
+                si a0 > w {
+                    w = a0;
+                }
+                si s2.val != 1 || w == rs_mot_max(c) {
+                    w = rs_mot_max(c);
+                }
+            } sinon {
+                w = rs_borne(c, s2.a, vb, zs);
+            }
+            pour j3 dans 0..vb.n / 2 {
+                si egal(elem(vb, 2 * j3), s2.nom) && elem(vb, 2 * j3 + 1) < w {
+                    poser(vb, 2 * j3 + 1, w);
+                    change = 1;
+                    ajouter(montent, j3);
+                }
+            }
+        }
+        tour = tour + 1;
+        si change && tour % 4 == 0 {
+            pour j5 dans 0..montent.n {
+                poser(vb, 2 * elem(montent, j5) + 1, rs_mot_max(c));
+            }
+        }
+    }
+    si change {
+        pour j4 dans 0..vb.n / 2 {
+            poser(vb, 2 * j4 + 1, rs_mot_max(c));
+        }
+    }
+    retour vb;
+}
+
+fonction rs_affectations(n: Noeud, aff: Liste) {
+    tantque n != nul {
+        si (n.genre == N_SOIT || n.genre == N_AFFECTER || n.genre == N_POUR) && n.nom != 0 {
+            ajouter(aff, bits(n));
+        }
+        rs_affectations(n.a, aff);
+        rs_affectations(n.b, aff);
+        rs_affectations(n.c, aff);
+        rs_affectations(n.premier, aff);
+        rs_affectations(n.deuxieme, aff);
+        n = n.suivant;
+    }
+}
+
+fonction rs_zvoir(c: Ctx, n: Noeud, zs: Liste, bruts: Liste, refus: Liste, file: Liste, vb: Liste) {
     tantque n != nul {
         soit g = n.genre;
         si g == N_LIRE || g == N_ECRIRE {
             si n.zet != 0 && n.a == nul && n.val == n.zet - 1 {
-                soit vu = 0;
-                pour k dans 0..zs.n / 3 {
-                    si elem(zs, 3 * k) == n.zet - 1 && elem(zs, 3 * k + 1) == n.zlo && elem(zs, 3 * k + 2) == n.zhi {
-                        vu = 1;
+                soit vu = 0 - 1;
+                pour k dans 0..zs.n / 4 {
+                    si elem(zs, 4 * k) == n.zet - 1 && elem(zs, 4 * k + 1) == n.zlo && elem(zs, 4 * k + 2) == n.zhi {
+                        vu = k;
                     }
                 }
-                si vu == 0 {
+                si vu == 0 - 1 {
+                    vu = zs.n / 4;
                     ajouter(zs, n.zet - 1);
                     ajouter(zs, n.zlo);
                     ajouter(zs, n.zhi);
+                    ajouter(zs, 0);
+                }
+                // ce qu'on y écrit : un nombre écrit (le plus grand), sinon n'importe quoi (tout le mot)
+                si g == N_ECRIRE {
+                    // 0.858c : la borne de ce qu'on écrit (rs_borne : les nombres, les masques, les variables bornées)
+                    soit w = rs_borne(c, n.c, vb, zs);
+                    si w > elem(zs, 4 * vu + 3) {
+                        poser(zs, 4 * vu + 3, w);
+                    }
                 }
             } sinon si n.a != nul || n.val > 3 {
                 poser(refus, 0, 1);
@@ -12360,6 +12568,9 @@ fonction rs_zvoir(c: Ctx, n: Noeud, zs: Liste, bruts: Liste, refus: Liste, file:
                 ajouter(bruts, 0);
                 ajouter(bruts, 281474976710656);
             }
+        } sinon si g == N_ACCORD {
+            // une boucle en segments : elle peut aller à la carte, qui lit l'étage 2 dans la mémoire
+            poser(refus, 1, 1);
         } sinon si g == N_CHAMP || g == N_ECRIRE_CHAMP {
             poser(refus, 0, 1);
         } sinon si (g == N_APPEL || g == N_FREF) && n.nom != 0 {
@@ -12380,11 +12591,11 @@ fonction rs_zvoir(c: Ctx, n: Noeud, zs: Liste, bruts: Liste, refus: Liste, file:
                 ajouter(file, nm);
             }
         }
-        rs_zvoir(c, n.a, zs, bruts, refus, file);
-        rs_zvoir(c, n.b, zs, bruts, refus, file);
-        rs_zvoir(c, n.c, zs, bruts, refus, file);
-        rs_zvoir(c, n.premier, zs, bruts, refus, file);
-        rs_zvoir(c, n.deuxieme, zs, bruts, refus, file);
+        rs_zvoir(c, n.a, zs, bruts, refus, file, vb);
+        rs_zvoir(c, n.b, zs, bruts, refus, file, vb);
+        rs_zvoir(c, n.c, zs, bruts, refus, file, vb);
+        rs_zvoir(c, n.premier, zs, bruts, refus, file, vb);
+        rs_zvoir(c, n.deuxieme, zs, bruts, refus, file, vb);
         n = n.suivant;
     }
 }
@@ -12394,27 +12605,53 @@ fonction rs_planifier_zones(c: Ctx) {
     soit zs = liste();
     soit bruts = liste();
     soit refus = liste();
-    ajouter(refus, 0);
     soit file = liste();
-    soit f = c.fonctions;
-    tantque f != nul {
-        si f.garde == 1 && !dans_noms(file, f.nom) {
-            ajouter(file, f.nom);
+    // 0.858c : plusieurs passages : la borne d'une zone peut venir d'une autre (t2 = t[…]) ou d'elle-même (a[i] = a[j]) ;
+    // les bornes ne font que monter, six passages suffisent (sinon le mot entier)
+    soit passage = 0;
+    soit change = 1;
+    tantque change && passage < 6 {
+        change = 0;
+        soit avant = liste();
+        pour z0 dans 0..zs.n / 4 {
+            ajouter(avant, elem(zs, 4 * z0 + 3));
         }
-        f = f.suivant;
-    }
-    soit q = c.file_debut;
-    tantque q != nul {
-        rs_zvoir(c, q.corps, zs, bruts, refus, file);
-        q = q.suite;
-    }
-    soit i = 0;
-    tantque i < file.n {
-        soit g = fonction_de(c, elem(file, i));
-        si g != nul {
-            rs_zvoir(c, g.corps, zs, bruts, refus, file);
+        bruts = liste();
+        refus = liste();
+        ajouter(refus, 0);
+        ajouter(refus, 0);
+        file = liste();
+        soit f = c.fonctions;
+        tantque f != nul {
+            si f.garde == 1 && !dans_noms(file, f.nom) {
+                ajouter(file, f.nom);
+            }
+            f = f.suivant;
         }
-        i = i + 1;
+        soit i = 0;
+        tantque i < file.n {
+            soit g = fonction_de(c, elem(file, i));
+            si g != nul {
+                rs_zvoir(c, g.corps, zs, bruts, refus, file, rs_bornes_vars(c, g, zs));
+            }
+            i = i + 1;
+        }
+        si avant.n != zs.n / 4 {
+            change = 1;
+        } sinon {
+            pour z1 dans 0..avant.n {
+                si elem(avant, z1) != elem(zs, 4 * z1 + 3) {
+                    change = 1;
+                }
+            }
+        }
+        passage = passage + 1;
+    }
+    si change {
+        // pas de point fixe : le mot entier partout
+        pour z2 dans 0..zs.n / 4 {
+            poser(zs, 4 * z2 + 3, 0 - 1);
+        }
     }
     soit dn = c.blocs;
     tantque dn != nul {
@@ -12426,13 +12663,13 @@ fonction rs_planifier_zones(c: Ctx) {
     si elem(refus, 0) == 1 {
         retour;
     }
-    pour k dans 0..zs.n / 3 {
-        soit zt = elem(zs, 3 * k);
-        soit lo = elem(zs, 3 * k + 1);
-        soit hi = elem(zs, 3 * k + 2);
-        soit bon = zt != 0 && hi >= lo + 64 && !(zt == 2 && c.dunon == 1);
-        pour k2 dans 0..zs.n / 3 {
-            si k2 != k && elem(zs, 3 * k2) == zt && elem(zs, 3 * k2 + 1) < hi && lo < elem(zs, 3 * k2 + 2) {
+    pour k dans 0..zs.n / 4 {
+        soit zt = elem(zs, 4 * k);
+        soit lo = elem(zs, 4 * k + 1);
+        soit hi = elem(zs, 4 * k + 2);
+        soit bon = zt != 0 && hi >= lo + 64 && !(zt == 2 && c.dunon == 1 && elem(refus, 1) == 1);
+        pour k2 dans 0..zs.n / 4 {
+            si k2 != k && elem(zs, 4 * k2) == zt && elem(zs, 4 * k2 + 1) < hi && lo < elem(zs, 4 * k2 + 2) {
                 bon = 0;
             }
         }
@@ -12445,6 +12682,20 @@ fonction rs_planifier_zones(c: Ctx) {
             ajouter(c.rs_zones, zt);
             ajouter(c.rs_zones, lo);
             ajouter(c.rs_zones, hi);
+            // la largeur d'une case : ce qu'on y écrit (comme la forge Python) ; n'importe quoi : le mot entier (64 bits
+            // pour « dunon; »)
+            soit mx = elem(zs, 4 * k + 3);
+            soit lg = 128;
+            si mx < 256 {
+                lg = 8;
+            } sinon si mx < 65536 {
+                lg = 16;
+            } sinon si mx < 4294967296 {
+                lg = 32;
+            } sinon si mx < 18446744073709551616 || c.dunon == 1 {
+                lg = 64;
+            }
+            ajouter(c.rs_zones, lg);
         }
     }
 }
@@ -12452,41 +12703,47 @@ fonction rs_planifier_zones(c: Ctx) {
 fonction rs_ecrire_zones(c: Ctx, s) {
     soit nz = 0;
     si c.rs_zones != nul {
-        nz = c.rs_zones.n / 3;
+        nz = c.rs_zones.n / 4;
     }
     pour k dans 0..nz {
         ecrire_texte(s, "static mut Z");
         ecrire_nombre(s, k);
-        ecrire_texte(s, ": *mut u128 = std::ptr::null_mut();\nstatic mut ZA");
+        ecrire_texte(s, ": *mut u");
+        ecrire_nombre(s, elem(c.rs_zones, 4 * k + 3));
+        ecrire_texte(s, " = std::ptr::null_mut();\nstatic mut ZA");
         ecrire_nombre(s, k);
         ecrire_texte(s, ": bool = false;\n");
     }
     ecrire_texte(s, "fn debuter_zones(c: &mut Ctx) {\n    let disque = |e: u32| c.m.dossier.as_ref().map(|d| std::fs::read_dir(d).map(|l| l.flatten().any(|f| f.file_name().to_string_lossy().starts_with(&format!(\"cube128-{}-\", e)))).unwrap_or(false)).unwrap_or(false);\n");
     pour k2 dans 0..nz {
         ecrire_texte(s, "    if !disque(");
-        ecrire_nombre(s, elem(c.rs_zones, 3 * k2));
+        ecrire_nombre(s, elem(c.rs_zones, 4 * k2));
         ecrire_texte(s, ") { unsafe { Z");
         ecrire_nombre(s, k2);
-        ecrire_texte(s, " = Box::leak(vec![0u128; ");
-        ecrire_nombre(s, elem(c.rs_zones, 3 * k2 + 2) - elem(c.rs_zones, 3 * k2 + 1));
+        ecrire_texte(s, " = Box::leak(vec![0u");
+        ecrire_nombre(s, elem(c.rs_zones, 4 * k2 + 3));
+        ecrire_texte(s, "; ");
+        ecrire_nombre(s, elem(c.rs_zones, 4 * k2 + 2) - elem(c.rs_zones, 4 * k2 + 1));
         ecrire_texte(s, "].into_boxed_slice()).as_mut_ptr(); ZA");
         ecrire_nombre(s, k2);
         ecrire_texte(s, " = true; } }\n");
     }
-    ecrire_texte(s, "}\nfn vider_zones(c: &mut Ctx) {\n");
+    // la mémoire n'est relue après le programme que par le corpus (FORGE_LIGNE : la ligne « instructions|sorties|
+    // mémoire ») : sans lui, rien ne redescend (un crible de cinq millions de cases : 47 ms de moins)
+    ecrire_texte(s, "}\nfn vider_zones(c: &mut Ctx) {\n    if std::env::var_os(\"FORGE_LIGNE\").is_none() { return; }\n");
     pour k3 dans 0..nz {
         ecrire_texte(s, "    unsafe { if ZA");
         ecrire_nombre(s, k3);
         ecrire_texte(s, " { ZA");
         ecrire_nombre(s, k3);
         ecrire_texte(s, " = false; for i in 0..");
-        ecrire_nombre(s, elem(c.rs_zones, 3 * k3 + 2) - elem(c.rs_zones, 3 * k3 + 1));
+        ecrire_nombre(s, elem(c.rs_zones, 4 * k3 + 2) - elem(c.rs_zones, 4 * k3 + 1));
         ecrire_texte(s, "usize { let v = *Z");
         ecrire_nombre(s, k3);
-        ecrire_texte(s, ".add(i); if v != 0 { let _ = c.m.ecrire_mem(etg(");
-        ecrire_nombre(s, elem(c.rs_zones, 3 * k3 + 1));
+        ecrire_texte(s, ".add(i) as u128; if v != 0 { let _ = c.m.ecrire_mem(etg(");
+        ecrire_nombre(s, elem(c.rs_zones, 4 * k3 + 1));
         ecrire_texte(s, "u128 + i as u128, ");
-        ecrire_nombre(s, elem(c.rs_zones, 3 * k3));
+        ecrire_nombre(s, elem(c.rs_zones, 4 * k3));
         ecrire_texte(s, "), v); } } } }\n");
     }
     ecrire_texte(s, "}\n");
@@ -13088,15 +13345,17 @@ fonction rs_expr(c: Ctx, e: Noeud) {
         rs_t(c, "{ let a: u128 = ");
         rs_expr(c, e.b);
         rs_t(c, "; let i = ((a as u64) & 0xFFFF_FFFF_FFFF).wrapping_sub(");
-        rs_n(c, elem(c.rs_zones, 3 * zk + 1));
+        rs_n(c, elem(c.rs_zones, 4 * zk + 1));
         rs_t(c, ") as usize; if z");
         rs_n(c, zk);
         rs_t(c, " != 0 && i < ");
-        rs_n(c, elem(c.rs_zones, 3 * zk + 2) - elem(c.rs_zones, 3 * zk + 1));
+        rs_n(c, elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1));
         rs_t(c, " { unsafe { *(z");
         rs_n(c, zk);
-        rs_t(c, " as *mut u128).add(i) } } else { c.lire(etg(a, ");
-        rs_n(c, elem(c.rs_zones, 3 * zk));
+        rs_t(c, " as *mut u");
+        rs_n(c, elem(c.rs_zones, 4 * zk + 3));
+        rs_t(c, ").add(i) as u128 } } else { c.lire(etg(a, ");
+        rs_n(c, elem(c.rs_zones, 4 * zk));
         rs_t(c, ")) } }");
     } sinon si g == N_LIRE && e.val == 2 && e.a == nul && !rs_seul_peut(c, e.b) {
         // 0.858a : l'étage 2 par la carte des pages (lire2, comme la forge Python) ; un cube lié ((F << 24) + i, ce
@@ -13145,7 +13404,11 @@ fonction rs_expr(c: Ctx, e: Noeud) {
         }
         rs_t(c, "let r: u128 = f_nouveau(c, ");
         rs_n(c, st0.nb);
-        rs_t(c, "u128); ");
+        si rs_etroit(c, "nouveau") {
+            rs_t(c, "u64) as u128; ");
+        } sinon {
+            rs_t(c, "u128); ");
+        }
         soit garde_r = g == N_CONSTRUIRE && rs_peut(c, e.premier);
         si garde_r {
             rs_t(c, "c.pousser(r); ");
@@ -13192,11 +13455,19 @@ fonction rs_expr(c: Ctx, e: Noeud) {
         rs_t(c, "let r_: u128 = f_");
         rs_ident(c, e.nom);
         rs_t(c, "(c");
+        soit et_ = rs_etroit(c, e.nom);
         pour k dans 0..na {
             rs_t(c, ", a");
             rs_n(c, k);
+            si et_ {
+                rs_t(c, " as u64");
+            }
         }
-        rs_t(c, "); ");
+        si et_ {
+            rs_t(c, ") as u128; ");
+        } sinon {
+            rs_t(c, "); ");
+        }
         rs_rendre(c, np);
         rs_t(c, "r_ }");
     } sinon {
@@ -13327,15 +13598,19 @@ fonction rs_instr(c: Ctx, s: Noeud) {
         rs_t(c, "; let v: u128 = ");
         rs_expr(c, s.c);
         rs_t(c, "; let i = ((a as u64) & 0xFFFF_FFFF_FFFF).wrapping_sub(");
-        rs_n(c, elem(c.rs_zones, 3 * zk + 1));
+        rs_n(c, elem(c.rs_zones, 4 * zk + 1));
         rs_t(c, ") as usize; if z");
         rs_n(c, zk);
         rs_t(c, " != 0 && i < ");
-        rs_n(c, elem(c.rs_zones, 3 * zk + 2) - elem(c.rs_zones, 3 * zk + 1));
+        rs_n(c, elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1));
         rs_t(c, " { unsafe { *(z");
         rs_n(c, zk);
-        rs_t(c, " as *mut u128).add(i) = v; } } else { c.ecrire(etg(a, ");
-        rs_n(c, elem(c.rs_zones, 3 * zk));
+        rs_t(c, " as *mut u");
+        rs_n(c, elem(c.rs_zones, 4 * zk + 3));
+        rs_t(c, ").add(i) = v as u");
+        rs_n(c, elem(c.rs_zones, 4 * zk + 3));
+        rs_t(c, "; } } else { c.ecrire(etg(a, ");
+        rs_n(c, elem(c.rs_zones, 4 * zk));
         rs_t(c, "), v); } }\n");
     } sinon si g == N_ECRIRE && s.val == 2 && s.a == nul && rs_mot(typ(c, s.c)) && !rs_seul_peut(c, s.b)
             && !rs_seul_peut(c, s.c) {
@@ -13463,9 +13738,13 @@ fonction rs_instr(c: Ctx, s: Noeud) {
         rs_n(c, s.val & 18446744073709551615);
         rs_t(c, "u64)) as u128;\n}\n");
     } sinon si g == N_RETOUR {
-        rs_t(c, "return ");
+        rs_t(c, "return (");
         rs_expr_v(c, s.a, c.fcour.rtype);
-        rs_t(c, ";\n");
+        si rs_etroit(c, c.fcour.nom) {
+            rs_t(c, ") as u64;\n");
+        } sinon {
+            rs_t(c, ");\n");
+        }
     } sinon si g == N_ARRETER || g == N_CONTINUER {
         si c.rs_pile.n == 0 {
             rs_pas_encore(c, "arrêter ou continuer hors d'une boucle", s.ligne);
@@ -16479,6 +16758,11 @@ fonction rs_est_param(f: Fonction, nom) {
 }
 
 // la fonction f en Rust (appelée par fonction_code, quand ses variables sont connues)
+// 0.858c : une fonction dont le Rust passe ses nombres en 64 bits (« dunon; », sauf principal, que lancer appelle)
+fonction rs_etroit(c: Ctx, nom) {
+    retour c.dunon == 1 && !egal(nom, "principal");
+}
+
 fonction rs_fonction(c: Ctx, f: Fonction) {
     si !c.rust {
         retour;
@@ -16510,6 +16794,15 @@ fonction rs_fonction(c: Ctx, f: Fonction) {
     c.rs_cadre = c.rs_vnoms.n > 0 && rs_appelle(c, f.corps, 0);
     soit ap = "#[allow(unused_mut, unused_variables, unused_assignments, unreachable_code, unused_parens, unused_labels, unused_braces)]\n";
     rs_t(c, ap);
+    // 0.858c : « dunon; » : les paramètres et le résultat d'une fonction en 64 bits (u64) : ses mots tiennent en 64 bits,
+    // et les appels (la récursion) ne passent plus deux registres par nombre ; le corps garde ses formes (u128)
+    soit etroit = rs_etroit(c, f.nom);
+    soit tp = ": u128";
+    soit tr = ") -> u128 {\n";
+    si etroit {
+        tp = ": u64";
+        tr = ") -> u64 {\n";
+    }
     si c.rs_cadre {
         rs_t(c, "fn f_");
         rs_ident(c, f.nom);
@@ -16518,10 +16811,11 @@ fonction rs_fonction(c: Ctx, f: Fonction) {
         tantque p2 != nul {
             rs_t(c, ", ");
             rs_var(c, p2.nom);
-            rs_t(c, ": u128");
+            rs_t(c, tp);
             p2 = p2.suivant;
         }
-        rs_t(c, ") -> u128 {\n    let sp0 = c.sp; c.sp = sp0.wrapping_sub(");
+        rs_t(c, tr);
+        rs_t(c, "    let sp0 = c.sp; c.sp = sp0.wrapping_sub(");
         rs_n(c, c.rs_vnoms.n);
         rs_t(c, ");\n    let r = fc_");
         rs_ident(c, f.nom);
@@ -16542,12 +16836,27 @@ fonction rs_fonction(c: Ctx, f: Fonction) {
     rs_t(c, "(c: &mut Ctx");
     soit p4 = f.params;
     tantque p4 != nul {
-        rs_t(c, ", mut ");
+        si etroit {
+            rs_t(c, ", p");
+        } sinon {
+            rs_t(c, ", mut ");
+        }
         rs_var(c, p4.nom);
-        rs_t(c, ": u128");
+        rs_t(c, tp);
         p4 = p4.suivant;
     }
-    rs_t(c, ") -> u128 {\n");
+    rs_t(c, tr);
+    si etroit {
+        soit p5 = f.params;
+        tantque p5 != nul {
+            rs_t(c, "let mut ");
+            rs_var(c, p5.nom);
+            rs_t(c, ": u128 = p");
+            rs_var(c, p5.nom);
+            rs_t(c, " as u128;\n");
+            p5 = p5.suivant;
+        }
+    }
     si c.rs_cadre {
         rs_t(c, "let fp = c.sp;\n");
     }
@@ -16568,7 +16877,7 @@ fonction rs_fonction(c: Ctx, f: Fonction) {
     // 0.858b : les tableaux serrés : leur adresse lue une fois (0 s'ils restent dans le cube), un nombre (il passe aux
     // fils des cœurs) ; la boucle reste serrée
     si c.rs_zones != nul {
-        pour zk dans 0..c.rs_zones.n / 3 {
+        pour zk dans 0..c.rs_zones.n / 4 {
             rs_t(c, "let z");
             rs_n(c, zk);
             rs_t(c, ": usize = unsafe { if ZA");
