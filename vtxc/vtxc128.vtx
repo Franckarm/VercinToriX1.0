@@ -285,6 +285,7 @@ structure Ctx {
     rs_etq: Liste,      // 0.852 : les étiquettes des textes nommés dans le Rust (ETQ_n)
     rs_dd,              // 0.852 : la première étiquette des données (lugus())
     rs_manq: Liste,     // 0.852 : ce que vtxc128 ne sait pas encore écrire en Rust (des caractères, une raison par ligne)
+    rs_zones: Liste,    // 0.858b : les zones (les tableaux serrés) de la forge : étage, début, fin, trois par zone
     fin_code,           // 0.852 : l'étiquette de la fin du code (FIN_CODE de la forge)
     tramp,              // 0.6w : l'étiquette du trampoline des appels par valeur (0 : aucun appel par valeur)
     tramp_libre,        // 0.6y : 1 si un appel passe par __appeler lui-même
@@ -12303,12 +12304,192 @@ fonction ecrire_rust(c: Ctx) {
         pour i dans 0..c.rs.n {
             ecrire_car(s, elem(c.rs, i));
         }
+        rs_ecrire_zones(c, s);
     } sinon {
         pour i2 dans 0..c.rs_manq.n {
             ecrire_car(s, elem(c.rs_manq, i2));
         }
     }
     fermer(s);
+}
+
+// ------------------------------------------------------------------------------ 0.858b : les zones (les tableaux serrés)
+// Comme planifier_zones de forge128.py : un tableau (« tableau t[n] » : ses accès portent zet, zlo, zhi) devient un
+// tableau de Rust à lui (Z{k}) quand rien d'autre ne touche son étage là où il est : ni un accès brut qui pourrait y
+// tomber, ni les données du programme ; et tout est refusé dès qu'un accès ne dit pas son étage, qu'un champ de
+// structure est lu ou écrit, ou qu'un service peut lire ou écrire la mémoire du programme. Pas à l'étage 0 (le code),
+// ni à l'étage 2 d'un programme « dunon; » (la carte lit le monde dans la mémoire), ni sous 64 mots.
+// la place de la zone + 1 ; 0 : pas de zone
+fonction rs_zone_k(c: Ctx, n: Noeud) {
+    si c.rs_zones == nul || n.zet == 0 || n.val != n.zet - 1 {
+        retour 0;
+    }
+    pour k dans 0..c.rs_zones.n / 3 {
+        si elem(c.rs_zones, 3 * k) == n.zet - 1 && elem(c.rs_zones, 3 * k + 1) == n.zlo
+                && elem(c.rs_zones, 3 * k + 2) == n.zhi {
+            retour k + 1;
+        }
+    }
+    retour 0;
+}
+
+fonction rs_zvoir(c: Ctx, n: Noeud, zs: Liste, bruts: Liste, refus: Liste, file: Liste) {
+    tantque n != nul {
+        soit g = n.genre;
+        si g == N_LIRE || g == N_ECRIRE {
+            si n.zet != 0 && n.a == nul && n.val == n.zet - 1 {
+                soit vu = 0;
+                pour k dans 0..zs.n / 3 {
+                    si elem(zs, 3 * k) == n.zet - 1 && elem(zs, 3 * k + 1) == n.zlo && elem(zs, 3 * k + 2) == n.zhi {
+                        vu = 1;
+                    }
+                }
+                si vu == 0 {
+                    ajouter(zs, n.zet - 1);
+                    ajouter(zs, n.zlo);
+                    ajouter(zs, n.zhi);
+                }
+            } sinon si n.a != nul || n.val > 3 {
+                poser(refus, 0, 1);
+            } sinon si n.b != nul && n.b.genre == N_NOMBRE {
+                ajouter(bruts, n.val);
+                ajouter(bruts, n.b.val & 281474976710655);
+                ajouter(bruts, (n.b.val & 281474976710655) + 1);
+            } sinon {
+                ajouter(bruts, n.val);
+                ajouter(bruts, 0);
+                ajouter(bruts, 281474976710656);
+            }
+        } sinon si g == N_CHAMP || g == N_ECRIRE_CHAMP {
+            poser(refus, 0, 1);
+        } sinon si (g == N_APPEL || g == N_FREF) && n.nom != 0 {
+            soit nm = n.nom;
+            si egal(nm, "marquer_adn") || egal(nm, "marquer_arn") || egal(nm, "liberer_brin") || egal(nm, "pile")
+                    || egal(nm, "gemv") || commence(nm, "ranger") || commence(nm, "jeter") || commence(nm, "sauver")
+                    || commence(nm, "charger") {
+                poser(refus, 0, 1);
+            }
+            si egal(nm, "__service") {
+                soit a0 = n.premier;
+                si a0 == nul || a0.genre != N_NOMBRE || a0.val == 6 || a0.val == 7 || a0.val == 11 || a0.val == 12
+                        || a0.val == 13 || a0.val == 22 || a0.val == 34 {
+                    poser(refus, 0, 1);
+                }
+            }
+            si fonction_de(c, nm) != nul && !dans_noms(file, nm) {
+                ajouter(file, nm);
+            }
+        }
+        rs_zvoir(c, n.a, zs, bruts, refus, file);
+        rs_zvoir(c, n.b, zs, bruts, refus, file);
+        rs_zvoir(c, n.c, zs, bruts, refus, file);
+        rs_zvoir(c, n.premier, zs, bruts, refus, file);
+        rs_zvoir(c, n.deuxieme, zs, bruts, refus, file);
+        n = n.suivant;
+    }
+}
+
+fonction rs_planifier_zones(c: Ctx) {
+    c.rs_zones = liste();
+    soit zs = liste();
+    soit bruts = liste();
+    soit refus = liste();
+    ajouter(refus, 0);
+    soit file = liste();
+    soit f = c.fonctions;
+    tantque f != nul {
+        si f.garde == 1 && !dans_noms(file, f.nom) {
+            ajouter(file, f.nom);
+        }
+        f = f.suivant;
+    }
+    soit q = c.file_debut;
+    tantque q != nul {
+        rs_zvoir(c, q.corps, zs, bruts, refus, file);
+        q = q.suite;
+    }
+    soit i = 0;
+    tantque i < file.n {
+        soit g = fonction_de(c, elem(file, i));
+        si g != nul {
+            rs_zvoir(c, g.corps, zs, bruts, refus, file);
+        }
+        i = i + 1;
+    }
+    soit dn = c.blocs;
+    tantque dn != nul {
+        ajouter(bruts, dn.etage);
+        ajouter(bruts, dn.adr & 281474976710655);
+        ajouter(bruts, (dn.adr & 281474976710655) + dn.vals.n);
+        dn = dn.suivant;
+    }
+    si elem(refus, 0) == 1 {
+        retour;
+    }
+    pour k dans 0..zs.n / 3 {
+        soit zt = elem(zs, 3 * k);
+        soit lo = elem(zs, 3 * k + 1);
+        soit hi = elem(zs, 3 * k + 2);
+        soit bon = zt != 0 && hi >= lo + 64 && !(zt == 2 && c.dunon == 1);
+        pour k2 dans 0..zs.n / 3 {
+            si k2 != k && elem(zs, 3 * k2) == zt && elem(zs, 3 * k2 + 1) < hi && lo < elem(zs, 3 * k2 + 2) {
+                bon = 0;
+            }
+        }
+        pour b dans 0..bruts.n / 3 {
+            si elem(bruts, 3 * b) == zt && elem(bruts, 3 * b + 1) < hi && lo < elem(bruts, 3 * b + 2) {
+                bon = 0;
+            }
+        }
+        si bon {
+            ajouter(c.rs_zones, zt);
+            ajouter(c.rs_zones, lo);
+            ajouter(c.rs_zones, hi);
+        }
+    }
+}
+
+fonction rs_ecrire_zones(c: Ctx, s) {
+    soit nz = 0;
+    si c.rs_zones != nul {
+        nz = c.rs_zones.n / 3;
+    }
+    pour k dans 0..nz {
+        ecrire_texte(s, "static mut Z");
+        ecrire_nombre(s, k);
+        ecrire_texte(s, ": *mut u128 = std::ptr::null_mut();\nstatic mut ZA");
+        ecrire_nombre(s, k);
+        ecrire_texte(s, ": bool = false;\n");
+    }
+    ecrire_texte(s, "fn debuter_zones(c: &mut Ctx) {\n    let disque = |e: u32| c.m.dossier.as_ref().map(|d| std::fs::read_dir(d).map(|l| l.flatten().any(|f| f.file_name().to_string_lossy().starts_with(&format!(\"cube128-{}-\", e)))).unwrap_or(false)).unwrap_or(false);\n");
+    pour k2 dans 0..nz {
+        ecrire_texte(s, "    if !disque(");
+        ecrire_nombre(s, elem(c.rs_zones, 3 * k2));
+        ecrire_texte(s, ") { unsafe { Z");
+        ecrire_nombre(s, k2);
+        ecrire_texte(s, " = Box::leak(vec![0u128; ");
+        ecrire_nombre(s, elem(c.rs_zones, 3 * k2 + 2) - elem(c.rs_zones, 3 * k2 + 1));
+        ecrire_texte(s, "].into_boxed_slice()).as_mut_ptr(); ZA");
+        ecrire_nombre(s, k2);
+        ecrire_texte(s, " = true; } }\n");
+    }
+    ecrire_texte(s, "}\nfn vider_zones(c: &mut Ctx) {\n");
+    pour k3 dans 0..nz {
+        ecrire_texte(s, "    unsafe { if ZA");
+        ecrire_nombre(s, k3);
+        ecrire_texte(s, " { ZA");
+        ecrire_nombre(s, k3);
+        ecrire_texte(s, " = false; for i in 0..");
+        ecrire_nombre(s, elem(c.rs_zones, 3 * k3 + 2) - elem(c.rs_zones, 3 * k3 + 1));
+        ecrire_texte(s, "usize { let v = *Z");
+        ecrire_nombre(s, k3);
+        ecrire_texte(s, ".add(i); if v != 0 { let _ = c.m.ecrire_mem(etg(");
+        ecrire_nombre(s, elem(c.rs_zones, 3 * k3 + 1));
+        ecrire_texte(s, "u128 + i as u128, ");
+        ecrire_nombre(s, elem(c.rs_zones, 3 * k3));
+        ecrire_texte(s, "), v); } } } }\n");
+    }
+    ecrire_texte(s, "}\n");
 }
 
 fonction rs_pas_encore(c: Ctx, quoi, ligne) {
@@ -12901,6 +13082,22 @@ fonction rs_expr(c: Ctx, e: Noeud) {
         } sinon {
             rs_bin128(c, e);
         }
+    } sinon si g == N_LIRE && e.a == nul && rs_zone_k(c, e) > 0 {
+        // 0.858b : un tableau serré (une zone de la forge) : sa case, sans passer par les pages
+        soit zk = rs_zone_k(c, e) - 1;
+        rs_t(c, "{ let a: u128 = ");
+        rs_expr(c, e.b);
+        rs_t(c, "; let i = ((a as u64) & 0xFFFF_FFFF_FFFF).wrapping_sub(");
+        rs_n(c, elem(c.rs_zones, 3 * zk + 1));
+        rs_t(c, ") as usize; if z");
+        rs_n(c, zk);
+        rs_t(c, " != 0 && i < ");
+        rs_n(c, elem(c.rs_zones, 3 * zk + 2) - elem(c.rs_zones, 3 * zk + 1));
+        rs_t(c, " { unsafe { *(z");
+        rs_n(c, zk);
+        rs_t(c, " as *mut u128).add(i) } } else { c.lire(etg(a, ");
+        rs_n(c, elem(c.rs_zones, 3 * zk));
+        rs_t(c, ")) } }");
     } sinon si g == N_LIRE && e.val == 2 && e.a == nul && !rs_seul_peut(c, e.b) {
         // 0.858a : l'étage 2 par la carte des pages (lire2, comme la forge Python) ; un cube lié ((F << 24) + i, ce
         // qu'écrivent @nom[i] et @nom(t)[i]) : la fréquence et la place gardées séparées (lire2_fi)
@@ -13123,6 +13320,23 @@ fonction rs_instr(c: Ctx, s: Noeud) {
         rs_t(c, " = ");
         rs_expr_v(c, s.a, v.type);
         rs_t(c, ";\n");
+    } sinon si g == N_ECRIRE && s.a == nul && rs_zone_k(c, s) > 0 && rs_mot(typ(c, s.c)) && !rs_seul_peut(c, s.c) {
+        soit zk = rs_zone_k(c, s) - 1;
+        rs_t(c, "{ let a: u128 = ");
+        rs_expr(c, s.b);
+        rs_t(c, "; let v: u128 = ");
+        rs_expr(c, s.c);
+        rs_t(c, "; let i = ((a as u64) & 0xFFFF_FFFF_FFFF).wrapping_sub(");
+        rs_n(c, elem(c.rs_zones, 3 * zk + 1));
+        rs_t(c, ") as usize; if z");
+        rs_n(c, zk);
+        rs_t(c, " != 0 && i < ");
+        rs_n(c, elem(c.rs_zones, 3 * zk + 2) - elem(c.rs_zones, 3 * zk + 1));
+        rs_t(c, " { unsafe { *(z");
+        rs_n(c, zk);
+        rs_t(c, " as *mut u128).add(i) = v; } } else { c.ecrire(etg(a, ");
+        rs_n(c, elem(c.rs_zones, 3 * zk));
+        rs_t(c, "), v); } }\n");
     } sinon si g == N_ECRIRE && s.val == 2 && s.a == nul && rs_mot(typ(c, s.c)) && !rs_seul_peut(c, s.b)
             && !rs_seul_peut(c, s.c) {
         // 0.858a : l'étage 2 par la carte des pages (ecrire2, ecrire2_fi), comme la lecture
@@ -16351,6 +16565,19 @@ fonction rs_fonction(c: Ctx, f: Fonction) {
         }
         v = v.suivant;
     }
+    // 0.858b : les tableaux serrés : leur adresse lue une fois (0 s'ils restent dans le cube), un nombre (il passe aux
+    // fils des cœurs) ; la boucle reste serrée
+    si c.rs_zones != nul {
+        pour zk dans 0..c.rs_zones.n / 3 {
+            rs_t(c, "let z");
+            rs_n(c, zk);
+            rs_t(c, ": usize = unsafe { if ZA");
+            rs_n(c, zk);
+            rs_t(c, " { Z");
+            rs_n(c, zk);
+            rs_t(c, " as usize } else { 0 } };\n");
+        }
+    }
     c.rs_boucle = 0;
     c.rs_pile = liste();
     rs_corps_lot(c, f);
@@ -17255,6 +17482,9 @@ fonction generer(c: Ctx) {
     }
     si c.optim {
         el_preparer(c);
+    }
+    si c.rust {
+        rs_planifier_zones(c);
     }
     soit f = c.fonctions;
     tantque f != nul && c.erreur == 0 {
@@ -19065,6 +19295,7 @@ fonction principal() {
     c.rs_ok = 1;
     c.rs_pile = liste();
     c.rs_manq = liste();
+    c.rs_zones = liste();
     c.rs_etq = liste();
     c.dbg = liste();
     c.marques = liste();

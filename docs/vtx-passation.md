@@ -1060,4 +1060,15 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   sous « __prelude_tranche », `ombres_du_prelude`) ; l'étage 2 par la carte des pages (`lire2`, `ecrire2`, et
   `lire2_fi`/`ecrire2_fi` pour un cube lié (F << 24) + i), comme la forge Python : Gergovie au processeur à la même
   vitesse que la forge Python.
-- Pas encore : les zones (les tableaux serrés, `tableau t[n]`) dans la forge en vtx ; Gergovie n'en a pas.
+
+## 0.858b (28 novembre) : les zones dans la forge en vtx
+- vtxc128 planifie les tableaux serrés comme `planifier_zones` de la forge Python (`rs_planifier_zones`, après
+  l'élagage : les fonctions gardées et celles qu'elles appellent) : une zone par `tableau t[n] @E[…]` que rien d'autre
+  ne touche ; refusées toutes dès qu'un accès ne dit pas son étage, qu'un champ est lu ou écrit, ou qu'un service peut
+  toucher la mémoire ; ni à l'étage 0, ni à l'étage 2 d'un programme `dunon;` (la carte lit le monde), ni sous 64 mots.
+  Le Rust : `Z{k}`/`ZA{k}`, `debuter_zones`, `vider_zones` écrits par vtxc128 (forge/queue_vtx.rs ne les porte plus) ;
+  dans chaque fonction, l'adresse lue une fois (un nombre, qui passe aux fils des cœurs). Le même temps que la forge
+  Python sur un tableau de 100 000 cases (u128 ; la forge Python y multiplie en 64 bits grâce à Ésus).
+- Remarque : un programme qui écrit avec `afficher` n'a pas de zones, dans les deux forges (le prélude écrit par une
+  adresse sans étage) ; `sortie` n'empêche rien.
+

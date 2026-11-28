@@ -1,8 +1,3 @@
-fn debuter_zones(c: &mut Ctx) {
-    let disque = |e: u32| c.m.dossier.as_ref().map(|d| std::fs::read_dir(d).map(|l| l.flatten().any(|f| f.file_name().to_string_lossy().starts_with(&format!("cube128-{}-", e)))).unwrap_or(false)).unwrap_or(false);
-}
-fn vider_zones(c: &mut Ctx) {
-}
 #[allow(dead_code)]
 fn ctx_fils() -> Ctx {
     let mut m = Spu128::nouveau();

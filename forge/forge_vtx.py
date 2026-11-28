@@ -65,7 +65,11 @@ def queue_fixe():
     copie que lugus embarque (lugus forger) : test_forge_vtx.py vérifie qu'elles restent les mêmes"""
     import forge128
     forge128.DRUIDE_NOMS[0], forge128.DRUIDE_OBS[0], forge128.CUBE_SUPPOSE[0] = [], [], []
-    return "\n".join(forge128.queue_programme({}, [], [], []))
+    q = "\n".join(forge128.queue_programme({}, [], [], []))
+    # 0.858b : les zones (debuter_zones, vider_zones, les tableaux Z…) : vtxc128 les écrit lui-même
+    z = forge128.code_zones({}) + "\n"
+    assert q.startswith(z)
+    return q[len(z):]
 
 
 QUEUE = os.path.join(ici, "queue_vtx.rs")

@@ -241,7 +241,21 @@ un_envoi = ([r[0] for r in regions[:5]] == ["0", "1", "2", "3", "4"] and regions
 T_OK &= un_envoi
 print(("OK  " if un_envoi else "ÉCART ") + "les étages d'un seul envoi : un lot de cinq places (régions "
       + ", ".join(r[0] for r in regions[:5]) + "), le noyau fondu dedans")
+# 0.858b : les zones (les tableaux serrés) : vtxc128 les planifie comme la forge Python ; la même sortie que Lugus
+ZSRC = ("tableau t[100000] @1[0];\nfonction principal() {\n    pour k dans 0..7 {\n        pour i dans 0..100000 { t[i] = t[i] + i * k; }\n"
+        "    }\n    soit s = 0;\n    pour i dans 0..100000 { s = s ^ t[i]; }\n    sortie(s);\n}\n")
+zf = os.path.join(TMP, "zones.vtx")
+open(zf, "w", encoding="utf-8").write(ZSRC)
+code_z, _ = forge_vtx.source_rust_vtx(ZSRC, TMP, "zones")
+zexe = os.path.join(TMP, "zones" + (".exe" if os.name == "nt" else ""))
+zrs = os.path.join(TMP, "zones.rs")
+open(zrs, "w", encoding="utf-8").write(code_z or "")
+rz = subprocess.run(["rustc"] + forge128.rustc_options(False) + ["-o", zexe, zrs], capture_output=True, text=True)
+zl = subprocess.run([EXE, zf], capture_output=True, text=True).stdout.strip()
+zo = subprocess.run([zexe], capture_output=True, text=True).stdout.strip() if rz.returncode == 0 else rz.stderr[-300:]
+Z_OK = code_z is not None and "static mut Z0" in code_z and zo == zl and zl != ""
+print(("OK  " if Z_OK else "ÉCART ") + f"les zones : le tableau serré de vtxc128, la sortie de Lugus ({zl} ; forgé {zo[:80]})")
 shutil.rmtree(TMP, ignore_errors=True)
-ok = not ecarts and not memoire and queue_ok and G_OK and T_OK
+ok = Z_OK and not ecarts and not memoire and queue_ok and G_OK and T_OK
 print("La forge en vtx : conforme." if ok else f"{len(ecarts)} écart(s), {len(memoire)} mémoire(s)")
 sys.exit(0 if ok else 1)
