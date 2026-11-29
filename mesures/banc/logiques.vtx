@@ -1,0 +1,21 @@
+// 0.859f : les logiques dans le code machine (et4, ou4, non4, anti, fusion, consensus, selon, la valeur sue)
+dunon;
+fonction g(x: logique): logique { selon x { vrai { retour faux; } faux { retour vrai; } } retour inconnu; }
+fonction principal() {
+    soit a = 0x9C;
+    soit b = 0x6A3;
+    sortie(et4(a, b)); sortie(ou4(a, b)); sortie(non4(a)); sortie(anti(a));
+    sortie(fusion(a, b)); sortie(consensus(a, b));
+    soit l: logique = comme_logique(6);
+    sortie(entier(l)); sortie(entier(anti(l))); sortie(entier(fusion(l, vrai)));
+    sortie(entier(logique(0))); sortie(entier(logique(5)));
+    sortie(entier(g(vrai))); sortie(entier(g(faux))); sortie(entier(g(inconnu)));
+    soit m = 0 - 1;
+    selon m { vrai { sortie(1); } faux { sortie(2); } inconnu { sortie(3); } variable { sortie(4); } }
+    soit m2 = m - 2;
+    selon m2 { vrai { sortie(1); } faux { sortie(2); } inconnu { sortie(3); } variable { sortie(4); } }
+    soit m3 = 7;
+    selon m3 { vrai { sortie(1); } faux { sortie(2); } inconnu { sortie(3); } variable { sortie(4); } }
+    soit gros = (0x123456789 << 70) | 0x9C;
+    sortie(non4(gros) >> 64); sortie(et4(gros, gros) == gros);
+}

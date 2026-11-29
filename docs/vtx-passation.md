@@ -1217,3 +1217,20 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   dynamiques, trier, copie, la liste chaînée). mesures/banc/tas.vtx pour l'essai sous Windows.
 - Pas encore : les logiques (les quatre valeurs), les flottants, l'étage 0 écrit en constante, gdot, gemv, <<q, les
   appels en valeur (N_RLIRE, N_RECRIRE), les champs d'une valeur qui n'est pas une structure (les points de matière).
+
+## 0.859f (29 novembre) : les logiques dans le code machine
+- Le type logique (un mot : 0 inconnu, 1 faux, 2 vrai, 3 variable ; 64 logiques par mot en dunon, 128 sans) est un type
+  d'un mot pour le code machine : variables, paramètres, résultats de fonction. vrai, faux écrits valent leur code là où
+  l'on attend un logique (soit, retour, argument, comparaison avec un logique : x_log, x_log_p, x_cmp_log, comme
+  rs_expr_v), 1 et 0 ailleurs ; inconnu, variable (N_QNOMBRE) sont des constantes simples.
+- Les opérations, sans saut : et4, ou4 (masques 0xAAAA… et 0x5555…), non4, anti (non4 puis ^3 pour un logique, ~ pour un
+  mot), fusion (|), consensus (&), logique(n) (0 donne faux, sinon vrai), comme_logique (& 3), entier(l). Sans dunon et
+  sur un mot entier (128 bits), chaque moitié est traitée à part.
+- « selon » sur un entier (la valeur sue) : le plus grand inconnu, le suivant faux, le troisième variable, sinon vrai
+  (x_valeur_sue, comme le générateur).
+- Corrigé en passant : N_QNOMBRE n'était pas une valeur simple dans x2_charger (le code machine 128 bits lisait une
+  variable sans nom : plantage).
+- forge/test_x64.py : 110 programmes, tous conformes à Lugus (les logiques en 64 et 128 bits). mesures/banc/logiques.vtx
+  pour l'essai sous Windows.
+- Pas encore : les flottants (prochaine étape), l'étage 0 écrit en constante, gdot, gemv, <<q, N_RLIRE, N_RECRIRE, les
+  points de matière, le ramasse-miettes natif.

@@ -17933,7 +17933,7 @@ fonction x_entier(c: Ctx, e: Noeud) {
 // 0.859e : un type qui tient dans un mot entier : l'entier, une structure (l'adresse de son bloc), un texte, la poignée
 // d'un tableau
 fonction x_mot(t) {
-    retour t == 0 || est_struct(t) || t == T_T || t == T_TF || t == T_TL;
+    retour t == 0 || est_struct(t) || t == T_T || t == T_TF || t == T_TL || t == T_LOG;
 }
 
 // 1 : un nombre de 31 bits ; 2 : une variable de la fonction ; 0 : autre chose
@@ -17941,7 +17941,7 @@ fonction x_simple(c: Ctx, e: Noeud) {
     si e == nul {
         retour 1;
     }
-    si e.genre == N_NOMBRE && e.val < 2147483648 && x_mot(typ(c, e)) {
+    si (e.genre == N_NOMBRE || e.genre == N_QNOMBRE) && e.val < 2147483648 && x_mot(typ(c, e)) {
         retour 1;
     }
     si e.genre == N_VAR && x_mot(typ(c, e)) && var_ou_nul(c, e.nom) != nul && x_est_var(c, e.nom) {
@@ -18193,7 +18193,8 @@ fonction x_cc(o) {
 }
 
 // compare a et b (les drapeaux) ; rend le code de la condition vraie
-fonction x_cmp(c: Ctx, e: Noeud) {
+fonction x_cmp(c: Ctx, e0: Noeud) {
+    soit e = x_cmp_log(c, e0);
     si c.x_large == 1 {
         retour x2_cmp(c, e);
     }
@@ -18400,7 +18401,7 @@ fonction x_expr(c: Ctx, e: Noeud) {
         x_pas_encore_de(c, "une valeur qui n'est pas un entier, de type", typ(c, e), 0, e.ligne);
         retour;
     }
-    si g == N_NOMBRE {
+    si g == N_NOMBRE || g == N_QNOMBRE {
         x_mov_ri(c, 0, e.val);
     } sinon si g == N_VAR {
         si var_ou_nul(c, e.nom) == nul || !x_est_var(c, e.nom) {
@@ -18462,7 +18463,7 @@ fonction x_expr(c: Ctx, e: Noeud) {
         x_champ(c, e);
     } sinon si g == N_NOUVEAU || g == N_CONSTRUIRE {
         x_nouveau(c, e);
-    } sinon si g == N_APPEL && (x_integre(c, e) || x_service(c, e) || x_brins(c, e)) {
+    } sinon si g == N_APPEL && (x_logiques(c, e) || x_integre(c, e) || x_service(c, e) || x_brins(c, e)) {
         retour;
     } sinon si g == N_APPEL {
         soit f = fonction_de(c, e.nom);
@@ -18473,8 +18474,12 @@ fonction x_expr(c: Ctx, e: Noeud) {
         // les arguments de gauche à droite, poussés ; le dernier reste dans rax
         soit na = 0;
         soit a = e.premier;
+        soit pa = f.params;
         tantque a != nul {
-            x_expr(c, a);
+            x_expr(c, x_log_p(c, a, pa));
+            si pa != nul {
+                pa = pa.suivant;
+            }
             si a.suivant != nul {
                 xo(c, 0x50);
                 na = na + 1;
@@ -18526,6 +18531,10 @@ fonction x_ranger(c: Ctx, nom) {
 
 fonction x_instr(c: Ctx, s: Noeud) {
     soit g = s.genre;
+    si g == N_SOIT && nom_de_selon(s.nom) == 1 && typ(c, s.a) == 0 && rs_type_var(c, s.nom) == T_LOG {
+        x_valeur_sue(c, s);
+        retour;
+    }
     si c.x_large == 1 && (g == N_SOIT || g == N_AFFECTER || g == N_ECRIRE || g == N_EXPR || g == N_POUR
             || g == N_RETOUR) {
         x2_instr(c, s);
@@ -18554,7 +18563,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
             }
             retour;
         }
-        x_expr(c, s.a);
+        x_expr(c, x_log(c, s.a, v.type));
         x_ranger(c, s.nom);
     } sinon si g == N_ECRIRE && s.a == nul && rs_zone_k(c, s) > 0 && x_entier(c, s.c) {
         soit zk = rs_zone_k(c, s) - 1;
@@ -18722,7 +18731,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
             x_jmp(c, c.x_corps);
             retour;
         }
-        x_expr(c, s.a);
+        x_expr(c, x_log(c, s.a, c.x_f.rtype));
         si c.x_acc == 1 {
             x_vop(c, 0x03, 0, "__x_acc");
         }
@@ -19052,7 +19061,7 @@ fonction x2_simple(c: Ctx, e: Noeud) {
     si e == nul {
         retour 1;
     }
-    si e.genre == N_NOMBRE && x_mot(typ(c, e)) {
+    si (e.genre == N_NOMBRE || e.genre == N_QNOMBRE) && x_mot(typ(c, e)) {
         retour 1;
     }
     si e.genre == N_VAR && x_mot(typ(c, e)) && var_ou_nul(c, e.nom) != nul && x_est_var(c, e.nom) {
@@ -19253,7 +19262,7 @@ fonction x2_expr(c: Ctx, e: Noeud) {
     soit g = e.genre;
     si g == N_NONLOG || (g == N_BIN && (egal(e.op, "&&") || egal(e.op, "||") || x_cc(e.op) != 0)) {
         si g == N_BIN && x_cc(e.op) != 0 {
-            soit cc = x2_cmp(c, e);
+            soit cc = x_cmp(c, e);
             xo(c, 0x0F);
             xo(c, 0x90 + cc);
             xo(c, 0xC0);
@@ -19291,7 +19300,7 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         x_pas_encore_de(c, "une valeur qui n'est pas un entier, de type", typ(c, e), 0, e.ligne);
         retour;
     }
-    si g == N_NOMBRE {
+    si g == N_NOMBRE || g == N_QNOMBRE {
         x2_charger(c, e, 0, 2);
     } sinon si g == N_VAR {
         si var_ou_nul(c, e.nom) == nul || !x_est_var(c, e.nom) {
@@ -19357,7 +19366,7 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         x_champ(c, e);
     } sinon si g == N_NOUVEAU || g == N_CONSTRUIRE {
         x_nouveau(c, e);
-    } sinon si g == N_APPEL && (x2_integre(c, e) || x_service(c, e) || x_brins(c, e)) {
+    } sinon si g == N_APPEL && (x_logiques(c, e) || x2_integre(c, e) || x_service(c, e) || x_brins(c, e)) {
         retour;
     } sinon si g == N_APPEL {
         soit f = fonction_de(c, e.nom);
@@ -19367,8 +19376,12 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         }
         soit na = 0;
         soit a = e.premier;
+        soit pa = f.params;
         tantque a != nul {
-            x2_expr(c, a);
+            x2_expr(c, x_log_p(c, a, pa));
+            si pa != nul {
+                pa = pa.suivant;
+            }
             si a.suivant != nul {
                 xo(c, 0x52);
                 xo(c, 0x50);
@@ -19428,7 +19441,7 @@ fonction x2_instr(c: Ctx, s: Noeud) {
             x_pas_encore(c, "une variable qui n'est pas un entier", s.ligne);
             retour;
         }
-        x2_expr(c, s.a);
+        x2_expr(c, x_log(c, s.a, v.type));
         x2_ranger(c, s.nom);
     } sinon si g == N_ECRIRE && s.a == nul && rs_zone_k(c, s) > 0 && x_entier(c, s.c) {
         soit zk = rs_zone_k(c, s) - 1;
@@ -19552,7 +19565,7 @@ fonction x2_instr(c: Ctx, s: Noeud) {
             x_jmp(c, c.x_corps);
             retour;
         }
-        x2_expr(c, s.a);
+        x2_expr(c, x_log(c, s.a, c.x_f.rtype));
         si c.x_acc == 1 {
             x2_vop(c, 0x03, 0, "__x_acc", 0);
             x2_vop(c, 0x13, 2, "__x_acc", 1);
@@ -20244,6 +20257,159 @@ fonction x_init_textes(c: Ctx) {
     x_jmp(c, boucle);
     x_ici(c, fin_);
     xo(c, 0xC3);
+}
+
+
+// ------------------------------------------------------------------------- 0.859f : les logiques (les quatre valeurs)
+// Un logique est un code dans un mot (0 inconnu, 1 faux, 2 vrai, 3 variable ; 64 ou 128 logiques par mot) ; vrai, faux,
+// inconnu, variable écrits valent leur code là où l'on veut un logique (comme rs_expr_v), 1 et 0 ailleurs.
+fonction x_log(c: Ctx, e: Noeud, voulu): Noeud {
+    si e != nul && e.genre == N_BLIT && voulu == T_LOG {
+        retour Noeud { genre: N_NOMBRE, val: e.val, ligne: e.ligne };
+    }
+    retour e;
+}
+
+fonction x_log_p(c: Ctx, e: Noeud, p: Param): Noeud {
+    si p == nul {
+        retour e;
+    }
+    retour x_log(c, e, p.type);
+}
+
+// une comparaison où un côté est vrai, faux… écrit et l'autre un logique : le code écrit
+fonction x_cmp_log(c: Ctx, e: Noeud): Noeud {
+    si rs_voulu_cmp(c, e.a, e.b) == T_LOG {
+        retour Noeud { genre: N_BIN, op: e.op, a: x_log(c, e.a, T_LOG), b: x_log(c, e.b, T_LOG), ligne: e.ligne };
+    }
+    retour e;
+}
+
+// « selon » sur un entier (la valeur sue, comme le générateur) : le plus grand inconnu, le suivant faux, le troisième
+// variable, sinon vrai (le mot de 64 bits avec dunon, de 128 sans)
+fonction x_valeur_sue(c: Ctx, s: Noeud) {
+    x_expr(c, s.a);
+    soit vrai_ = x_lab(c);
+    soit fin_ = x_lab(c);
+    si c.x_large == 1 {
+        x_hex(c, "48 83 FA FF");
+        x_jcc(c, 5, vrai_);
+    }
+    soit l0 = x_lab(c);
+    soit l1 = x_lab(c);
+    soit l3 = x_lab(c);
+    x_hex(c, "48 83 F8 FF");
+    x_jcc(c, 4, l0);
+    x_hex(c, "48 83 F8 FE");
+    x_jcc(c, 4, l1);
+    x_hex(c, "48 83 F8 FD");
+    x_jcc(c, 4, l3);
+    x_ici(c, vrai_);
+    x_mov_ri(c, 0, 2);
+    x_jmp(c, fin_);
+    x_ici(c, l0);
+    x_hex(c, "31 C0");
+    x_jmp(c, fin_);
+    x_ici(c, l1);
+    x_mov_ri(c, 0, 1);
+    x_jmp(c, fin_);
+    x_ici(c, l3);
+    x_mov_ri(c, 0, 3);
+    x_ici(c, fin_);
+    si c.x_large == 1 {
+        x_hex(c, "31 D2");
+        x2_ranger(c, s.nom);
+    } sinon {
+        x_ranger(c, s.nom);
+    }
+}
+
+// les opérations des logiques (comme rs_integre) : 1 si écrite
+fonction x_logiques(c: Ctx, e: Noeud) {
+    soit n = e.nom;
+    soit na = nb_args(e.premier);
+    si (egal(n, "logique") || egal(n, "comme_logique")) && na == 1 {
+        x_expr(c, e.premier);
+        si typ(c, e.premier) == T_LOG {
+            retour 1;
+        }
+        si egal(n, "comme_logique") {
+            x_hex(c, "83 E0 03");
+        } sinon {
+            // 0 : faux (1) ; sinon vrai (2)
+            si c.x_large == 1 {
+                x_hex(c, "48 09 D0");
+            } sinon {
+                x_hex(c, "48 85 C0");
+            }
+            x_hex(c, "0F 95 C0 0F B6 C0 FF C0");
+        }
+        si c.x_large == 1 {
+            x_hex(c, "31 D2");
+        }
+        retour 1;
+    }
+    si egal(n, "entier") && na == 1 && typ(c, e.premier) == T_LOG {
+        x_expr(c, e.premier);
+        retour 1;
+    }
+    si op_logique(n) == 0 || na != op_logique(n) {
+        retour 0;
+    }
+    // le mot entier en 128 bits (sans dunon, le résultat un entier) : les deux moitiés ; sinon 64 bits
+    soit large_e = c.x_large == 1 && typ(c, e) == 0;
+    si na == 2 {
+        si c.x_large == 1 {
+            x2_operandes(c, x_log(c, e.premier, T_LOG), x_log(c, e.premier.suivant, T_LOG));
+        } sinon {
+            x_operandes(c, x_log(c, e.premier, T_LOG), x_log(c, e.premier.suivant, T_LOG));
+        }
+    } sinon {
+        x_expr(c, x_log(c, e.premier, T_LOG));
+    }
+    si large_e {
+        // push a.haut ; push b.haut ; le bas ; pop rcx (b.haut) ; xchg rax, [rsp] ; le haut ; mov rdx, rax ; pop rax
+        x_hex(c, "52 56");
+        x_logique_mot(c, n, 0);
+        x_hex(c, "59 48 87 04 24");
+        x_logique_mot(c, n, 0);
+        x_hex(c, "48 89 C2 58");
+        retour 1;
+    }
+    x_logique_mot(c, n, typ(c, e) == T_LOG);
+    si c.x_large == 1 {
+        x_hex(c, "31 D2");
+    }
+    retour 1;
+}
+
+// une opération sur les quits de rax (et rcx) : et4, ou4, fusion, consensus, non4, anti (64 bits ; rdx changé)
+fonction x_logique_mot(c: Ctx, n, est_log) {
+    si egal(n, "et4") || egal(n, "ou4") {
+        // r = (x & V) | (y & F) : et4 x = a & b, y = a | b ; ou4 l'inverse (rdx = x, rax = y)
+        si egal(n, "et4") {
+            x_hex(c, "48 89 C2 48 21 CA 48 09 C8");
+        } sinon {
+            x_hex(c, "48 89 C2 48 09 CA 48 21 C8");
+        }
+        x_mov_ri(c, 1, 0x5555555555555555);
+        x_hex(c, "48 21 C8 48 F7 D1 48 21 CA 48 09 D0");
+    } sinon si egal(n, "fusion") {
+        x_hex(c, "48 09 C8");
+    } sinon si egal(n, "consensus") {
+        x_hex(c, "48 21 C8");
+    } sinon {
+        // non4 : ((a & V) >> 1) | ((a & F) << 1)
+        x_mov_ri(c, 1, 0xAAAAAAAAAAAAAAAA);
+        x_hex(c, "48 89 C2 48 21 CA 48 D1 EA 48 F7 D1 48 21 C8 48 D1 E0 48 09 D0");
+        si egal(n, "anti") {
+            si est_log {
+                x_hex(c, "48 83 F0 03");
+            } sinon {
+                x_hex(c, "48 F7 D0");
+            }
+        }
+    }
 }
 
 // ---- le départ et les routines : la sortie (les nombres séparés par des virgules, comme la forge), la fin, l'erreur
