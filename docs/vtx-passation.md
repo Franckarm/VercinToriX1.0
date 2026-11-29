@@ -1234,3 +1234,33 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   pour l'essai sous Windows.
 - Pas encore : les flottants (prochaine étape), l'étage 0 écrit en constante, gdot, gemv, <<q, N_RLIRE, N_RECRIRE, les
   points de matière, le ramasse-miettes natif.
+
+## 0.859g (29 novembre) : les flottants de 64 bits dans le code machine
+- Avec `dunon;`, le flottant (Q64 : quit d'état, exposant de base 4 sur 10 bits, mantisse de 52 bits, biais 537) est un
+  mot du code machine : variables, paramètres, résultats, nombres écrits (leurs bits), afficher (le prélude :
+  `__afficher_f`, `ecrire_flottant`, Burger et Dybvig, tout en vtx), comparaisons, `+ - * /`, `0 - x`, `flottant(n)`,
+  `flottant_signe`, `comme_flottant`, `entier`, `arrondi`, `racine`, `bits`, `abs`, `min`, `max`, et l'entier rendu
+  flottant là où l'on attend un flottant (soit, retour, argument : x_expr_v).
+- Les opérations : les routines de `forge/x64/qflot64.s` (de l'assembleur écrit à la main : le calcul logiciel de
+  qflot128.rs, add_logiciel, mul_logiciel, div_logiciel, racine, cmp_logiciel, de_entier, vers_entier, en entiers
+  seulement : l'arrondi au plus près pair sur la grille quaternaire, les sous-normaux, l'infini, inconnu et variable).
+  `forge/x64/recopier.py` les assemble (as) et recopie leurs octets dans vtxc128.vtx (x_flot_routines) ; vtxc128 les
+  écrit ensuite lui-même dans chaque exécutable qui calcule en flottants (2,5 Ko). La division : un quotient de 62 ou 63
+  bits et le reste collé (le même arrondi que les 256 bits de qflot128) ; la racine : Newton en entiers depuis 2^63.
+- Vérifié : `forge/x64/essai` (Linux) compare les routines à qflot128.rs sur des millions de couples tirés au hasard
+  (états, infinis, sous-normaux, exposants extrêmes) : 0 écart sur 3 millions × 11 opérations ;
+  `mesures/banc/flottants.vtx` (20 000 couples de toutes sortes, le résumé de tous les résultats) : le même que Lugus.
+- ecrire_car (canal 1 : le texte en UTF-8, gardé et montré à la fin après la ligne des sorties, comme Lugus ; canal 0 :
+  une sortie ; les autres, des fichiers : rien encore). afficher(x) choisit la version du prélude selon le type de x
+  (x_nom_appel, comme appel). Une fonction que le code de Lugus recopie en place (jamais appelée) est produite aussi
+  (demander).
+- Corrigé (un défaut du 0.859) : une fonction dont un paramètre poussé n'a pas de registre (plus de 11 variables)
+  n'avait pas de cadre mais lisait ce paramètre par rbp (plantage) : il lui faut le cadre.
+- forge/test_x64.py : 118 programmes, tous conformes à Lugus. mandel en code machine : le même résultat (5648170) ;
+  ici 0,9 s, contre 0,56 s pour la forge Rust (les flottants déballés en doubles) et 3,6 s pour Lugus : chaque opération
+  est un appel (les registres gardés, le flottant décodé puis remballé). Le gain viendra du déballage (des doubles dans
+  les registres xmm d'une opération à l'autre, l'arrondi sur la grille à chaque fois, comme rs_fd) : le travail du
+  Druide.
+- Pas encore : le flottant sans `dunon;` (128 bits, flottant_petuar), flottant_32, entier_32 d'un flottant, les
+  comparaisons signées (.<) de flottants, les fichiers (ouvrir, lire_car), gdot, gemv, <<q, l'étage 0 écrit.
+

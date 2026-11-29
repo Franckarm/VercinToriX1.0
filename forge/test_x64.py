@@ -82,6 +82,12 @@ PROPRES += [
 ]
 # 0.859c : les programmes propres aussi sans « dunon; » (les entiers de 128 bits)
 PROPRES += [(n + " (128 bits)", s.replace("dunon; ", "", 1)) for n, s in list(PROPRES) if s.startswith("dunon; ")]
+# 0.859g : les flottants de 64 bits (dunon seulement : sans dunon, flottant est celui de 128 bits), afficher un flottant, ecrire_car (le texte, après la ligne des sorties)
+PROPRES += [
+    ("flottants", "dunon; " + 'fonction carre(x: flottant): flottant { retour x * x; } fonction principal() {     soit a = 1.5;     soit b: flottant = 3;     soit c2 = a * b + 0.25 - carre(a) / 7.0;     sortie(bits(c2));     sortie(entier(c2 * 1000.0)); sortie(arrondi(c2 * 1000.0)); sortie(entier(racine(2.0) * 1000000.0));     si a < b { sortie(1); } si a > b { sortie(2); } si a <= 1.5 { sortie(3); } si a >= 2.0 { sortie(4); }     si a == 1.5 { sortie(5); } si a != 1.5 { sortie(6); }     soit s = 0.0;     pour i dans 0..1000 { s = s + flottant(i) * 0.001; }     sortie(bits(s)); sortie(bits(0 - s)); sortie(bits(flottant_signe(0 - 5)));  } '),
+    ("flottants : afficher, ecrire_car", "dunon; " + 'fonction principal() { soit x = 2.0; afficher(racine(x)); afficher(1.0 / 3.0); afficher(x * 1e30); sortie(7); ecrire_car(1, 233); ecrire_car(1, 0x1F600); ecrire_car(1, 10); }'),
+    ("flottants : ecrire_flottant (une fonction de plus de 11 variables)", "dunon; " + 'fonction principal() { soit x = 2.0; __afficher_f(x); ecrire_flottant(1, x, 0 - 1); ecrire_car(1, 10); }'),
+]
 cas = [(n, s) for n, s in PROPRES]
 for nom, src, entrees, _ in vtx128.TESTS + vtx128.TESTS_128:
     if entrees:

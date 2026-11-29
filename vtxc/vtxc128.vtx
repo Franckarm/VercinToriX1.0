@@ -297,6 +297,8 @@ structure Ctx {
     x_rplein, x_rborne, x_rzero,   // 0.859e : le tas
     x_etq: Liste, x_ep: Liste, x_eq: Liste, x_rinit,   // 0.859e : les textes écrits (l'étage 0)
     x_radn, x_rmarquer, x_rbrin,   // 0.859e : les brins
+    x_flot, x_rf: Liste,           // 0.859g : les flottants (1 si une routine sert ; leurs étiquettes)
+    x_rcar, x_rtrop,               // 0.859g : ecrire_car, le texte trop long
     rs_sans_d,          // 0.859c : 1 pendant l'écriture du calcul ordinaire d'une expression déballée
     rs_vd: Liste,       // 0.859c : les variables flottantes déballées de la fonction en cours
     rs_vb: Liste, rs_zb: Liste,   // 0.859b : Ésus : les bornes des variables de la fonction, des cases des zones
@@ -17621,12 +17623,28 @@ fonction rs_fonction(c: Ctx, f: Fonction) {
 // valeur d'une expression dans rax, la seconde dans rcx. L'image est posée à 0x401000 (code, données, puis le reste à
 // zéro : la sortie, les zones), à une adresse fixe : une zone se lit d'une instruction ([index * largeur + adresse]).
 constante X_BASE = 0x401000;
+// ---- 0.859g : les entrées des routines du flottant (recopier.py)
+constante XF_ADD = 0;
+constante XF_SUB = 1;
+constante XF_MUL = 2;
+constante XF_DIV = 3;
+constante XF_CMP = 4;
+constante XF_NEG = 5;
+constante XF_ITOF = 6;
+constante XF_STOF = 7;
+constante XF_FTOI = 8;
+constante XF_ROUND = 9;
+constante XF_RACINE = 10;
+constante XF_UTF8 = 11;
+constante XF_N = 12;
+// ---- fin des entrées
 constante XB_OUTN = 0;
 constante XB_VU = 8;
 constante XB_HOUT = 16;
 constante XB_HERR = 24;
 constante XB_ECRITS = 32;
 constante XB_BORNE = 40;     // 0.859e : l'indice retenu par le service 32
+constante XB_TXTN = 48;      // 0.859g : la longueur du texte écrit (ecrire_car sur le canal 1)
 constante XB_TMP = 64;
 constante XB_OUT = 128;
 constante XB_ZONES = 65792;
@@ -17636,6 +17654,8 @@ constante XB_CK = 0;
 constante XB_CP = 8;
 constante XB_TAB = 64;
 constante XB_FIN_TAB = 65600;
+constante XB_TXT = 65600;    // 0.859g : le texte écrit, montré à la fin après la ligne des sorties (comme Lugus)
+constante X_TXT_MAX = 16777216;
 constante X_OUT_MAX = 65000;
 
 fonction x_pas_encore(c: Ctx, quoi, ligne) {
@@ -17933,7 +17953,7 @@ fonction x_entier(c: Ctx, e: Noeud) {
 // 0.859e : un type qui tient dans un mot entier : l'entier, une structure (l'adresse de son bloc), un texte, la poignée
 // d'un tableau
 fonction x_mot(t) {
-    retour t == 0 || est_struct(t) || t == T_T || t == T_TF || t == T_TL || t == T_LOG;
+    retour t == 0 || est_struct(t) || t == T_T || t == T_TF || t == T_TL || t == T_LOG || t == T_F;
 }
 
 // 1 : un nombre de 31 bits ; 2 : une variable de la fonction ; 0 : autre chose
@@ -18047,6 +18067,10 @@ fonction x_op_imm_r(c: Ctx, chiffre, reg, v) {
 }
 
 fonction x_bin(c: Ctx, e: Noeud) {
+    si typ(c, e) == T_F {
+        x_flot_bin(c, e);
+        retour;
+    }
     soit o = e.op;
     soit sb = x_simple(c, e.b);
     soit co = x_code_op(o);
@@ -18201,6 +18225,9 @@ fonction x_cmp(c: Ctx, e0: Noeud) {
     si !x_entier(c, e.a) || !x_entier(c, e.b) {
         x_pas_encore(c, "une comparaison qui n'est pas entre entiers", e.ligne);
         retour 4;
+    }
+    si typ(c, e.a) == T_F || typ(c, e.b) == T_F {
+        retour x_flot_cmp(c, e);
     }
     soit sb = x_simple(c, e.b);
     soit sa = x_simple(c, e.a);
@@ -18401,7 +18428,7 @@ fonction x_expr(c: Ctx, e: Noeud) {
         x_pas_encore_de(c, "une valeur qui n'est pas un entier, de type", typ(c, e), 0, e.ligne);
         retour;
     }
-    si g == N_NOMBRE || g == N_QNOMBRE {
+    si g == N_NOMBRE || g == N_QNOMBRE || g == N_FNOMBRE {
         x_mov_ri(c, 0, e.val);
     } sinon si g == N_VAR {
         si var_ou_nul(c, e.nom) == nul || !x_est_var(c, e.nom) {
@@ -18463,11 +18490,16 @@ fonction x_expr(c: Ctx, e: Noeud) {
         x_champ(c, e);
     } sinon si g == N_NOUVEAU || g == N_CONSTRUIRE {
         x_nouveau(c, e);
-    } sinon si g == N_APPEL && (x_logiques(c, e) || x_integre(c, e) || x_service(c, e) || x_brins(c, e)) {
+    } sinon si g == N_APPEL && (x_logiques(c, e) || x_flottants(c, e) || x_texte(c, e) || x_integre(c, e)
+            || x_service(c, e) || x_brins(c, e)) {
         retour;
     } sinon si g == N_APPEL {
-        soit f = fonction_de(c, e.nom);
-        si f == nul || f.garde != 1 || est_integre(e.nom) {
+        soit f = fonction_de(c, x_nom_appel(c, e));
+        si f != nul && f.garde == 0 && !est_integre(e.nom) {
+            // 0.859g : une fonction que le code de Lugus n'appelle pas (recopiée en place) : produite aussi
+            demander(c, f);
+        }
+        si f == nul || f.garde == 0 || est_integre(e.nom) {
             x_pas_encore_de(c, "un appel d'une fonction intégrée", e.nom, 1, e.ligne);
             retour;
         }
@@ -18476,7 +18508,7 @@ fonction x_expr(c: Ctx, e: Noeud) {
         soit a = e.premier;
         soit pa = f.params;
         tantque a != nul {
-            x_expr(c, x_log_p(c, a, pa));
+            x_expr_vp(c, a, pa);
             si pa != nul {
                 pa = pa.suivant;
             }
@@ -18486,7 +18518,7 @@ fonction x_expr(c: Ctx, e: Noeud) {
             }
             a = a.suivant;
         }
-        x_call(c, x_flab(c, e.nom));
+        x_call(c, x_flab(c, f.nom));
         si na > 0 {
             x_op_imm_r(c, 0, 4, 8 * na);
         }
@@ -18548,7 +18580,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
         }
         soit ea = s.a;
         si ea != nul && ea.genre == N_BIN && x_code_op(ea.op) != 0 && ea.a != nul && ea.a.genre == N_VAR
-                && egal(ea.a.nom, s.nom) && x_entier(c, ea.b) {
+                && egal(ea.a.nom, s.nom) && x_entier(c, ea.b) && v.type != T_F && typ(c, ea) != T_F {
             // v = v op b : op v, b (b ne change pas v : ni affectation dans une valeur, ni variable touchée par un appel)
             soit sb2 = x_simple(c, ea.b);
             si sb2 == 1 {
@@ -18563,7 +18595,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
             }
             retour;
         }
-        x_expr(c, x_log(c, s.a, v.type));
+        x_expr_v(c, s.a, v.type);
         x_ranger(c, s.nom);
     } sinon si g == N_ECRIRE && s.a == nul && rs_zone_k(c, s) > 0 && x_entier(c, s.c) {
         soit zk = rs_zone_k(c, s) - 1;
@@ -18731,7 +18763,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
             x_jmp(c, c.x_corps);
             retour;
         }
-        x_expr(c, x_log(c, s.a, c.x_f.rtype));
+        x_expr_v(c, s.a, c.x_f.rtype);
         si c.x_acc == 1 {
             x_vop(c, 0x03, 0, "__x_acc");
         }
@@ -18794,6 +18826,10 @@ fonction x_fonction(c: Ctx, f: Fonction) {
         retour;
     }
     c.x_large = c.dunon != 1;
+    si c.x_large == 1 && x_a_flottant(c, f) {
+        x_pas_encore(c, "un flottant de 64 bits sans « dunon; »", f.ligne);
+        retour;
+    }
     si !x_mot(f.rtype) {
         x_pas_encore(c, "une fonction qui ne rend pas un entier", f.ligne);
         retour;
@@ -18824,7 +18860,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     // 0.859 : une fonction pure qui finit par « retour f(…) + x » (elle-même) : une boucle et un accumulateur (comme
     // LLVM) ; l'addition en 64 bits est associative, et rien d'autre ne se voit
     c.x_acc = 0;
-    si x_retour_cumulable(c, f, f.corps) && x_pure(c, f) {
+    si f.rtype != T_F && x_retour_cumulable(c, f, f.corps) && x_pure(c, f) {
         c.x_acc = 1;
         ajouter(c.x_vnoms, "__x_acc");
     }
@@ -18881,6 +18917,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     // le cadre : les paramètres au-dessus, les registres gardés, puis les variables en mémoire
     soit ns = c.x_sauves.n;
     soit nm = 0;
+    soit pile_lue = 0;   // 0.859g : un paramètre poussé qui n'a pas de registre se lit par rbp : il faut le cadre
     // 0.859 : le dernier argument arrive dans rax (les autres poussés de gauche à droite)
     soit mot = 8;
     si c.x_large == 1 {
@@ -18889,6 +18926,9 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     pour k2 dans 0..nv {
         si k2 + 1 < c.x_np {
             poser(c.x_vdisp, k2, 16 + mot * (c.x_np - 2 - k2));
+            si elem(c.x_vreg, k2) == 0 {
+                pile_lue = 1;
+            }
         } sinon si elem(c.x_vreg, k2) == 0 {
             nm = nm + mot / 8;
             poser(c.x_vdisp, k2, 0 - 8 * (ns + nm));
@@ -18903,7 +18943,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     }
     x_ici(c, x_flab(c, f.nom));
     // toutes les variables dans des registres : pas de cadre (ni rbp ni place), les paramètres lus depuis rsp
-    c.x_sans_cadre = nm == 0;
+    c.x_sans_cadre = nm == 0 && pile_lue == 0;
     si !c.x_sans_cadre {
         xo(c, 0x55);
         xo(c, 0x48);
@@ -19195,7 +19235,7 @@ fonction x2_bin(c: Ctx, e: Noeud) {
 
 // compare a et b (128 bits) ; rend le code de la condition vraie
 fonction x2_cmp(c: Ctx, e: Noeud) {
-    si !x_entier(c, e.a) || !x_entier(c, e.b) {
+    si !x_entier(c, e.a) || !x_entier(c, e.b) || typ(c, e.a) == T_F || typ(c, e.b) == T_F {
         x_pas_encore(c, "une comparaison qui n'est pas entre entiers", e.ligne);
         retour 4;
     }
@@ -19253,6 +19293,10 @@ fonction x2_zone_index_brut(c: Ctx, b: Noeud, zk) {
 
 fonction x2_expr(c: Ctx, e: Noeud) {
     si c.x_ok != 1 {
+        retour;
+    }
+    si e != nul && typ(c, e) == T_F {
+        x_pas_encore(c, "un flottant de 64 bits sans « dunon; »", e.ligne);
         retour;
     }
     si e == nul {
@@ -19366,11 +19410,16 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         x_champ(c, e);
     } sinon si g == N_NOUVEAU || g == N_CONSTRUIRE {
         x_nouveau(c, e);
-    } sinon si g == N_APPEL && (x_logiques(c, e) || x2_integre(c, e) || x_service(c, e) || x_brins(c, e)) {
+    } sinon si g == N_APPEL && (x_logiques(c, e) || x_texte(c, e) || x2_integre(c, e) || x_service(c, e)
+            || x_brins(c, e)) {
         retour;
     } sinon si g == N_APPEL {
-        soit f = fonction_de(c, e.nom);
-        si f == nul || f.garde != 1 || est_integre(e.nom) {
+        soit f = fonction_de(c, x_nom_appel(c, e));
+        si f != nul && f.garde == 0 && !est_integre(e.nom) {
+            // 0.859g : une fonction que le code de Lugus n'appelle pas (recopiée en place) : produite aussi
+            demander(c, f);
+        }
+        si f == nul || f.garde == 0 || est_integre(e.nom) {
             x_pas_encore_de(c, "un appel d'une fonction intégrée", e.nom, 1, e.ligne);
             retour;
         }
@@ -19389,7 +19438,7 @@ fonction x2_expr(c: Ctx, e: Noeud) {
             }
             a = a.suivant;
         }
-        x_call(c, x_flab(c, e.nom));
+        x_call(c, x_flab(c, f.nom));
         si na > 0 {
             x_op_imm_r(c, 0, 4, 16 * na);
         }
@@ -20412,6 +20461,386 @@ fonction x_logique_mot(c: Ctx, n, est_log) {
     }
 }
 
+
+// ------------------------------------------------------------------------- 0.859g : les flottants de 64 bits (dunon)
+// Le flottant quaternaire de 64 bits (Q64) est un mot : ses bits vont dans les registres comme un entier. Les
+// opérations appellent les routines de forge/x64/qflot64.s (le calcul logiciel de qflot128.rs, en entiers, au bit
+// près), recopiées dans x_flot_routines : a dans rax, b dans rcx, le résultat dans rax.
+fonction x_a_flottant(c: Ctx, f: Fonction) {
+    si f.rtype == T_F {
+        retour 1;
+    }
+    soit p = f.params;
+    tantque p != nul {
+        si p.type == T_F {
+            retour 1;
+        }
+        p = p.suivant;
+    }
+    soit vl = c.vars;
+    tantque vl != nul {
+        si vl.type == T_F {
+            retour 1;
+        }
+        vl = vl.suivant;
+    }
+    retour 0;
+}
+
+fonction x_rf(c: Ctx, k) {
+    si c.x_flot == 0 {
+        c.x_flot = 1;
+    }
+    x_call(c, elem(c.x_rf, k));
+}
+
+// une valeur rendue au type voulu (un logique écrit, un entier vers le flottant)
+fonction x_expr_v(c: Ctx, e: Noeud, voulu) {
+    si voulu == T_F && e != nul && typ(c, e) != T_F {
+        x_expr_f(c, e);
+        retour;
+    }
+    x_expr(c, x_log(c, e, voulu));
+}
+
+fonction x_expr_vp(c: Ctx, e: Noeud, p: Param) {
+    si p == nul {
+        x_expr(c, e);
+        retour;
+    }
+    x_expr_v(c, e, p.type);
+}
+
+// une valeur vers le flottant de 64 bits (un entier : de_entier, sans signe, comme rs_vers_flottant en dunon)
+fonction x_expr_f(c: Ctx, e: Noeud) {
+    soit t = typ(c, e);
+    x_expr(c, e);
+    si t == 0 || t == T_I {
+        x_rf(c, XF_ITOF);
+    } sinon si t != T_F {
+        x_pas_encore_de(c, "un flottant fait d'une valeur de type", t, 0, e.ligne);
+    }
+}
+
+// a dans rax, b dans rcx (calculés dans l'ordre, a puis b), en flottants
+fonction x_flot_paire(c: Ctx, a: Noeud, b: Noeud) {
+    x_expr_f(c, a);
+    xo(c, 0x50);
+    x_expr_f(c, b);
+    x_hex(c, "48 89 C1 58");
+}
+
+fonction x_flot_bin(c: Ctx, e: Noeud) {
+    soit o = e.op;
+    si egal(o, "-") && (e.a.genre == N_NOMBRE || e.a.genre == N_FNOMBRE) && e.a.val == 0 {
+        x_expr_f(c, e.b);
+        x_rf(c, XF_NEG);
+        retour;
+    }
+    soit k = 0 - 1;
+    si egal(o, "+") {
+        k = XF_ADD;
+    } sinon si egal(o, "-") {
+        k = XF_SUB;
+    } sinon si egal(o, "*") {
+        k = XF_MUL;
+    } sinon si egal(o, "/") {
+        k = XF_DIV;
+    } sinon {
+        x_pas_encore_de(c, "une opération sur des flottants", o, 1, e.ligne);
+        retour;
+    }
+    x_flot_paire(c, e.a, e.b);
+    x_rf(c, k);
+}
+
+// une comparaison de flottants (cmp rend 0 égaux, 1 plus petit, 2 plus grand, 3 sans ordre) : le code de la condition
+fonction x_flot_cmp(c: Ctx, e: Noeud) {
+    soit o = e.op;
+    si car(o, 0) == '.' {
+        x_pas_encore_de(c, "une comparaison signée de flottants", o, 1, e.ligne);
+        retour 4;
+    }
+    x_flot_paire(c, e.a, e.b);
+    si egal(o, ">") || egal(o, ">=") {
+        // cmp(b, a)
+        x_hex(c, "48 91");
+    }
+    x_rf(c, XF_CMP);
+    si egal(o, "==") {
+        x_hex(c, "48 83 F8 00");
+        retour 4;
+    }
+    si egal(o, "!=") {
+        x_hex(c, "48 83 F8 00");
+        retour 5;
+    }
+    si egal(o, "<") || egal(o, ">") {
+        x_hex(c, "48 83 F8 01");
+        retour 4;
+    }
+    // <= et >= : moins de 2
+    x_hex(c, "48 83 F8 02");
+    retour 2;
+}
+
+// les conversions écrites (comme rs_conv_flottant) : 1 si écrite
+fonction x_flottants(c: Ctx, e: Noeud) {
+    si x_flot_surcharge(c, e) {
+        retour 1;
+    }
+    si e.premier == nul || e.premier.suivant != nul {
+        retour 0;
+    }
+    soit n = e.nom;
+    soit a = e.premier;
+    soit t = typ(c, a);
+    soit te = typ(c, e);
+    si t != T_F && te != T_F {
+        retour 0;
+    }
+    si c.x_large == 1 {
+        x_pas_encore(c, "un flottant de 64 bits sans « dunon; »", e.ligne);
+        retour 1;
+    }
+    si (egal(n, "flottant") || egal(n, "flottant_64")) && te == T_F {
+        x_expr_f(c, a);
+        retour 1;
+    }
+    si egal(n, "comme_flottant") && te == T_F && (t == 0 || t == T_I) {
+        x_expr(c, a);
+        retour 1;
+    }
+    si egal(n, "flottant_signe") && te == T_F && (t == 0 || t == T_I) {
+        x_expr(c, a);
+        x_rf(c, XF_STOF);
+        retour 1;
+    }
+    si t != T_F {
+        retour 0;
+    }
+    si egal(n, "entier") {
+        x_expr(c, a);
+        x_rf(c, XF_FTOI);
+        retour 1;
+    }
+    si egal(n, "arrondi") {
+        x_expr(c, a);
+        x_rf(c, XF_ROUND);
+        retour 1;
+    }
+    si egal(n, "racine") {
+        x_expr(c, a);
+        x_rf(c, XF_RACINE);
+        retour 1;
+    }
+    si egal(n, "bits") {
+        x_expr(c, a);
+        retour 1;
+    }
+    retour 0;
+}
+
+
+
+// 0.859g : afficher(x), ecrire(x), texte(x) : la version du prélude qui convient au type de x (comme appel)
+fonction x_nom_appel(c: Ctx, e: Noeud) {
+    soit nom = e.nom;
+    soit a = e.premier;
+    si (egal(nom, "afficher") || egal(nom, "ecrire") || egal(nom, "texte")) && a != nul && a.suivant == nul {
+        soit pf = fonction_de(c, nom);
+        si pf != nul && pf.prelude {
+            soit ta = type_logique(c, a);
+            soit suffixe = 0;
+            si ta == T_I { suffixe = "_i"; }
+            si ta == T_F { suffixe = "_f"; }
+            si ta == T_S { suffixe = "_s"; }
+            si ta == T_LOG { suffixe = "_q"; }
+            si ta == T_W { suffixe = "_w"; }
+            si ta == T_X { suffixe = "_x"; }
+            si ta == T_P { suffixe = "_p"; }
+            si suffixe != 0 {
+                soit lt = liste();
+                ajouter_texte(lt, "__");
+                ajouter_texte(lt, nom);
+                ajouter_texte(lt, suffixe);
+                retour texte_de(lt, 0, lt.n);
+            }
+        }
+    }
+    retour nom;
+}
+
+// abs, min, max d'un flottant (comme surcharge) : 1 si écrit
+fonction x_flot_surcharge(c: Ctx, e: Noeud) {
+    si !est_surcharge(e.nom) || type_surcharge(c, e) != T_F {
+        retour 0;
+    }
+    si c.x_large == 1 {
+        x_pas_encore(c, "un flottant de 64 bits sans « dunon; »", e.ligne);
+        retour 1;
+    }
+    soit a = e.premier;
+    soit fin_ = x_lab(c);
+    si egal(e.nom, "abs") {
+        si nb_args(a) != 1 {
+            x_pas_encore(c, "abs à plusieurs arguments", e.ligne);
+            retour 1;
+        }
+        // un négatif (l'état 1) devient positif ; inconnu et variable restent eux-mêmes
+        x_expr_f(c, a);
+        x_hex(c, "48 89 C2 48 C1 EA 3E 48 83 FA 01");
+        x_jcc(c, 5, fin_);
+        x_hex(c, "48 0F BA F8 3F 48 0F BA F8 3E");
+        x_ici(c, fin_);
+        retour 1;
+    }
+    si nb_args(a) != 2 {
+        x_pas_encore(c, "min ou max sans deux arguments", e.ligne);
+        retour 1;
+    }
+    // min : b si b < a ; max : b si a < b ; sinon a (sans ordre : a)
+    x_flot_paire(c, a, a.suivant);
+    x_hex(c, "51 50");
+    si egal(e.nom, "min") {
+        x_hex(c, "48 91");
+    }
+    x_rf(c, XF_CMP);
+    x_hex(c, "48 83 F8 01 58 59");
+    x_jcc(c, 5, fin_);
+    x_hex(c, "48 89 C8");
+    x_ici(c, fin_);
+    retour 1;
+}
+
+// 0.859g : ecrire_car(canal, valeur) : 1 si écrit
+fonction x_texte(c: Ctx, e: Noeud) {
+    si !egal(e.nom, "ecrire_car") || nb_args(e.premier) != 2 {
+        retour 0;
+    }
+    si c.x_large == 1 {
+        x2_expr(c, e.premier);
+        x_hex(c, "50");
+        x2_expr(c, e.premier.suivant);
+        x_hex(c, "48 89 C1 58");
+    } sinon {
+        x_expr(c, e.premier);
+        x_hex(c, "50");
+        x_expr(c, e.premier.suivant);
+        x_hex(c, "48 89 C1 58");
+    }
+    c.x_flot = 2;
+    x_call(c, c.x_rcar);
+    si c.x_large == 1 {
+        x_hex(c, "31 D2");
+    }
+    retour 1;
+}
+
+// ---- 0.859g : les routines du flottant (forge/x64/recopier.py écrit ce qui suit, depuis qflot64.s)
+fonction x_flot_routines(c: Ctx) {
+    si c.x_flot == 0 {
+        retour;
+    }
+    x_hex(c, "48 85 D2 74 0A 4C 0F BD CA 49 83 C1 41 EB 07 4C 0F BD C8 49 FF C1 49 83 E9 34 4E 8D 14 09 49 F7");
+    x_hex(c, "C2 01 00 00 00 74 03 49 FF C1 4E 8D 14 09 49 81 FA D0 FB FF FF 7D 0A 49 C7 C1 D0 FB FF FF 49 29");
+    x_hex(c, "C9 4C 01 C9 4D 85 C9 7F 10 49 F7 D9 51 4C 89 C9 48 D3 E0 59 E9 92 00 00 00 49 81 F9 80 00 00 00");
+    x_hex(c, "0F 8F B4 00 00 00 74 4A 49 89 C2 49 89 D3 51 4C 89 C9 48 83 F9 40 73 09 4C 89 D0 4C 0F AD D8 EB");
+    x_hex(c, "09 4C 89 D8 83 E9 40 48 D3 E8 48 C7 C1 80 00 00 00 4C 29 C9 48 83 F9 40 73 09 4D 0F A5 D3 49 D3");
+    x_hex(c, "E2 EB 0C 83 E9 40 4D 89 D3 49 D3 E3 45 31 D2 59 EB 08 49 89 C2 49 89 D3 31 C0 49 0F BA E3 3F 73");
+    x_hex(c, "2A 4C 89 DA 48 D1 E2 4C 09 D2 4C 09 C2 49 89 C1 49 83 E1 01 4C 09 CA 74 12 48 FF C0 48 0F BA E0");
+    x_hex(c, "34 73 08 48 C1 E8 02 48 83 C1 02 48 89 C2 48 C1 EA 32 74 1A 48 D1 F9 48 81 C1 19 02 00 00 48 81");
+    x_hex(c, "F9 FF 03 00 00 7D 08 48 C1 E1 34 48 09 C8 C3 48 B8 00 00 00 00 00 00 F0 3F C3 31 C0 C3 41 5B 41");
+    x_hex(c, "5A 41 59 41 58 5F 5E 5B C3 48 B8 00 00 00 00 00 00 00 C0 EB E8 31 C0 EB E4 31 D2 45 31 C0 E8 BD");
+    x_hex(c, "FE FF FF 48 C1 E3 3E 48 09 D8 EB D1 48 89 F0 48 C1 E0 3E EB C8 48 89 F0 48 C1 E0 3E 48 BA 00 00");
+    x_hex(c, "00 00 00 00 F0 3F 48 09 D0 EB B2");
+    x_ici(c, elem(c.x_rf, 1));   // f_sub
+    x_hex(c, "48 89 CA 48 C1 EA 3E 48 FF CA 48 83 FA 01 77 0A 48 0F BA F9 3F 48 0F BA F9 3E");
+    x_ici(c, elem(c.x_rf, 0));   // f_add
+    x_hex(c, "53 56 57 41 50 41 51 41 52 41 53 49 89 C0 49 89 C9 48 89 C2 48 C1 EA 3E 48 89 CB 48 C1 EB 3E 48");
+    x_hex(c, "83 FA 03 0F 84 7B FF FF FF 48 83 FB 03 0F 84 71 FF FF FF 48 85 D2 0F 84 74 FF FF FF 48 85 DB 0F");
+    x_hex(c, "84 6B FF FF FF 4D 89 C2 49 C1 EA 34 49 81 E2 FF 03 00 00 4D 89 CB 49 C1 EB 34 49 81 E3 FF 03 00");
+    x_hex(c, "00 49 81 FA FF 03 00 00 75 1B 49 81 FB FF 03 00 00 75 0A 48 39 DA 74 05 E9 27 FF FF FF 4C 89 C0");
+    x_hex(c, "E9 13 FF FF FF 49 81 FB FF 03 00 00 75 08 4C 89 C8 E9 02 FF FF FF 48 89 D6 48 89 DF 48 B8 FF FF");
+    x_hex(c, "FF FF FF FF 0F 00 49 21 C0 49 21 C1 49 83 FA 01 49 83 D2 00 49 81 EA 19 02 00 00 4D 01 D2 49 83");
+    x_hex(c, "FB 01 49 83 D3 00 49 81 EB 19 02 00 00 4D 01 DB 4C 89 C0 4C 09 C8 75 1F B8 02 00 00 00 48 83 FE");
+    x_hex(c, "01 75 0B 48 83 FF 01 75 05 B8 01 00 00 00 48 C1 E0 3E E9 A1 FE FF FF 4D 85 C0 75 0E 48 89 FB 4C");
+    x_hex(c, "89 C8 4C 89 D9 E9 AA FE FF FF 4D 85 C9 75 0E 48 89 F3 4C 89 C0 4C 89 D1 E9 97 FE FF FF 4D 39 DA");
+    x_hex(c, "7D 09 4D 87 C8 4D 87 DA 48 87 FE 4C 89 D1 4C 29 D9 49 0F BD C0 48 FF C0 48 8D 14 08 48 83 FA 7E");
+    x_hex(c, "7F 73 4C 89 C0 31 D2 48 83 F9 40 73 09 48 0F A5 C2 48 D3 E0 EB 0B 48 89 C2 83 E9 40 48 D3 E2 31");
+    x_hex(c, "C0 48 39 FE 75 0C 4C 01 C8 48 83 D2 00 48 89 F3 EB 3B 48 85 D2 75 15 4C 39 C8 73 10 4C 89 CA 48");
+    x_hex(c, "29 C2 48 89 D0 31 D2 48 89 FB EB 0A 4C 29 C8 48 83 DA 00 48 89 F3 48 89 C1 48 09 D1 75 0F 48 B8");
+    x_hex(c, "00 00 00 00 00 00 00 80 E9 EB FD FF FF 4C 89 D9 E9 01 FE FF FF 48 C7 C2 7E 00 00 00 48 29 C2 4D");
+    x_hex(c, "89 D3 49 29 D3 48 29 D1 51 48 8D 4A C0 4C 89 C2 48 D3 E2 59 48 83 F9 40 73 1C 4C 89 C8 48 D3 E8");
+    x_hex(c, "4D 89 CA F7 D9 83 C1 40 49 D3 E2 4D 85 D2 74 0B 48 83 C8 01 EB 05 B8 01 00 00 00 48 39 FE 74 06");
+    x_hex(c, "48 F7 D8 48 FF CA 48 89 F3 4C 89 D9 E9 A5 FD FF FF");
+    x_ici(c, elem(c.x_rf, 2));   // f_mul
+    x_hex(c, "53 56 57 41 50 41 51 41 52 41 53 49 89 C0 49 89 C9 48 89 C2 48 C1 EA 3E 48 89 CB 48 C1 EB 3E 48");
+    x_hex(c, "83 FA 03 0F 84 6A FD FF FF 48 83 FB 03 0F 84 60 FD FF FF 48 85 D2 0F 84 63 FD FF FF 48 85 DB 0F");
+    x_hex(c, "84 5A FD FF FF 4D 89 C2 49 C1 EA 34 49 81 E2 FF 03 00 00 4D 89 CB 49 C1 EB 34 49 81 E3 FF 03 00");
+    x_hex(c, "00 BE 02 00 00 00 48 39 DA 74 05 BE 01 00 00 00 48 B8 FF FF FF FF FF FF 0F 00 49 81 FA FF 03 00");
+    x_hex(c, "00 74 09 49 81 FB FF 03 00 00 75 2D 49 85 C0 75 0D 49 81 FA FF 03 00 00 0F 85 F5 FC FF FF 49 85");
+    x_hex(c, "C1 0F 85 18 FD FF FF 49 81 FB FF 03 00 00 0F 85 DF FC FF FF E9 06 FD FF FF 48 B8 FF FF FF FF FF");
+    x_hex(c, "FF 0F 00 49 21 C0 49 21 C1 49 83 FA 01 49 83 D2 00 49 81 EA 19 02 00 00 4D 01 D2 49 83 FB 01 49");
+    x_hex(c, "83 D3 00 49 81 EB 19 02 00 00 4D 01 DB 4C 89 C0 49 F7 E1 48 89 C1 48 09 D1 0F 84 B7 FC FF FF 4C");
+    x_hex(c, "89 D1 4C 01 D9 48 89 F3 E9 98 FC FF FF");
+    x_ici(c, elem(c.x_rf, 3));   // f_div
+    x_hex(c, "53 56 57 41 50 41 51 41 52 41 53 49 89 C0 49 89 C9 48 89 C2 48 C1 EA 3E 48 89 CB 48 C1 EB 3E 48");
+    x_hex(c, "83 FA 03 0F 84 5D FC FF FF 48 83 FB 03 0F 84 53 FC FF FF 48 85 D2 0F 84 56 FC FF FF 48 85 DB 0F");
+    x_hex(c, "84 4D FC FF FF 4D 89 C2 49 C1 EA 34 49 81 E2 FF 03 00 00 4D 89 CB 49 C1 EB 34 49 81 E3 FF 03 00");
+    x_hex(c, "00 BE 02 00 00 00 48 39 DA 74 05 BE 01 00 00 00 49 81 FA FF 03 00 00 75 12 49 81 FB FF 03 00 00");
+    x_hex(c, "0F 84 00 FC FF FF E9 27 FC FF FF 49 81 FB FF 03 00 00 0F 84 11 FC FF FF 48 B8 FF FF FF FF FF FF");
+    x_hex(c, "0F 00 49 85 C1 75 0E 49 85 C0 0F 84 D6 FB FF FF E9 FD FB FF FF 49 85 C0 0F 84 EB FB FF FF 48 B8");
+    x_hex(c, "FF FF FF FF FF FF 0F 00 49 21 C0 49 21 C1 49 83 FA 01 49 83 D2 00 49 81 EA 19 02 00 00 4D 01 D2");
+    x_hex(c, "49 83 FB 01 49 83 D3 00 49 81 EB 19 02 00 00 4D 01 DB 49 0F BD C9 49 0F BD C0 48 29 C1 48 83 C1");
+    x_hex(c, "3E 4D 29 DA 49 29 CA 4C 89 C0 31 D2 48 83 F9 40 73 09 48 0F A5 C2 48 D3 E0 EB 0B 48 89 C2 83 E9");
+    x_hex(c, "40 48 D3 E2 31 C0 49 F7 F1 45 31 C0 48 85 D2 41 0F 95 C0 31 D2 4C 89 D1 48 89 F3 E9 5B FB FF FF");
+    x_ici(c, elem(c.x_rf, 4));   // f_cmp
+    x_hex(c, "53 56 57 41 50 41 51 41 52 41 53 49 89 C0 49 89 C9 48 89 C2 48 C1 EA 3E 48 89 CB 48 C1 EB 3E 48");
+    x_hex(c, "8D 42 FF 48 83 F8 01 77 38 48 8D 43 FF 48 83 F8 01 77 2E 4C 89 C0 E8 30 00 00 00 48 89 C6 4C 89");
+    x_hex(c, "C8 E8 25 00 00 00 31 D2 48 39 C6 74 0C BA 01 00 00 00 7C 05 BA 02 00 00 00 48 89 D0 E9 D9 FA FF");
+    x_hex(c, "FF B8 03 00 00 00 E9 CF FA FF FF 48 89 C1 48 C1 E9 34 48 81 E1 FF 03 00 00 48 81 F9 FF 03 00 00");
+    x_hex(c, "75 0C 48 BA 00 00 00 00 00 00 F0 3F EB 1F 48 BA FF FF FF FF FF FF 0F 00 48 85 D0 75 03 31 C0 C3");
+    x_hex(c, "48 BA FF FF FF FF FF FF FF 3F 48 21 C2 48 0F BA E0 3F 72 03 48 F7 DA 48 89 D0 C3");
+    x_ici(c, elem(c.x_rf, 5));   // f_neg
+    x_hex(c, "48 89 C2 48 C1 EA 3E 48 FF CA 48 83 FA 01 77 0A 48 0F BA F8 3F 48 0F BA F8 3E C3");
+    x_ici(c, elem(c.x_rf, 7));   // f_stof
+    x_hex(c, "53 56 57 41 50 41 51 41 52 41 53 BB 02 00 00 00 48 85 C0 79 1A 48 F7 D8 BB 01 00 00 00 EB 10");
+    x_ici(c, elem(c.x_rf, 6));   // f_itof
+    x_hex(c, "53 56 57 41 50 41 51 41 52 41 53 BB 02 00 00 00 48 85 C0 75 0F 48 B8 00 00 00 00 00 00 00 80 E9");
+    x_hex(c, "21 FA FF FF 31 C9 E9 36 FA FF FF");
+    x_ici(c, elem(c.x_rf, 8));   // f_ftoi
+    x_hex(c, "53 56 57 41 50 41 51 41 52 41 53 31 F6 EB 10");
+    x_ici(c, elem(c.x_rf, 9));   // f_round
+    x_hex(c, "53 56 57 41 50 41 51 41 52 41 53 BE 01 00 00 00 48 89 C3 48 C1 EB 3E 48 8D 53 FF 48 83 FA 01 0F");
+    x_hex(c, "87 D8 00 00 00 48 BF FF FF FF FF FF FF FF 7F 48 83 FB 01 75 0A 48 BF 00 00 00 00 00 00 00 80 49");
+    x_hex(c, "89 C2 49 C1 EA 34 49 81 E2 FF 03 00 00 49 81 FA FF 03 00 00 0F 84 9B 00 00 00 49 B8 FF FF FF FF");
+    x_hex(c, "FF FF 0F 00 49 21 C0 0F 84 90 00 00 00 49 83 FA 01 49 83 D2 00 49 81 EA 19 02 00 00 4D 01 D2 4D");
+    x_hex(c, "85 D2 78 1B 49 0F BD C0 48 FF C0 4C 01 D0 48 83 F8 40 7F 61 4C 89 C0 4C 89 D1 48 D3 E0 EB 3D 49");
+    x_hex(c, "F7 DA 49 83 FA 40 73 55 4C 89 D1 4C 89 C0 48 D3 E8 85 F6 74 27 BA 01 00 00 00 48 D3 E2 48 FF CA");
+    x_hex(c, "4C 21 C2 41 B9 01 00 00 00 FF C9 49 D3 E1 4C 39 CA 77 06 72 07 A8 01 74 03 48 FF C0 48 0F BA E0");
+    x_hex(c, "3F 72 12 48 83 FB 01 0F 85 1E F9 FF FF 48 F7 D8 E9 16 F9 FF FF 48 89 F8 E9 0E F9 FF FF 31 C0 E9");
+    x_hex(c, "07 F9 FF FF");
+    x_ici(c, elem(c.x_rf, 10));   // f_racine
+    x_hex(c, "53 56 57 41 50 41 51 41 52 41 53 48 89 C3 48 C1 EB 3E 48 8D 53 FF 48 83 FA 01 0F 87 E7 F8 FF FF");
+    x_hex(c, "49 89 C2 49 C1 EA 34 49 81 E2 FF 03 00 00 49 B8 FF FF FF FF FF FF 0F 00 49 21 C0 75 0D 49 81 FA");
+    x_hex(c, "FF 03 00 00 0F 85 BD F8 FF FF 48 83 FB 01 0F 84 BF F8 FF FF 49 81 FA FF 03 00 00 0F 84 A6 F8 FF");
+    x_hex(c, "FF 49 83 FA 01 49 83 D2 00 49 81 EA 19 02 00 00 4D 01 D2 49 0F BD C8 48 FF C1 48 C7 C7 7E 00 00");
+    x_hex(c, "00 48 29 CF 48 83 E7 FE 48 8D 4F C0 4D 89 C1 49 D3 E1 48 BE 00 00 00 00 00 00 00 80 4C 89 CA 31");
+    x_hex(c, "C0 48 F7 F6 48 01 F0 48 D1 D8 48 39 F0 73 05 48 89 C6 EB E8 48 89 F0 48 F7 E6 45 31 C0 48 85 C0");
+    x_hex(c, "41 0F 95 C0 4C 39 CA 0F 95 C0 41 08 C0 48 89 F0 31 D2 4C 89 D1 48 29 F9 48 D1 F9 BB 02 00 00 00");
+    x_hex(c, "E9 43 F8 FF FF");
+    x_ici(c, elem(c.x_rf, 11));   // f_utf8
+    x_hex(c, "81 E1 FF FF 1F 00 31 D2 81 F9 FF FF 10 00 0F 87 C8 00 00 00 89 C8 25 00 F8 FF FF 3D 00 D8 00 00");
+    x_hex(c, "0F 84 B6 00 00 00 81 F9 80 00 00 00 73 08 89 C8 BA 01 00 00 00 C3 81 F9 00 08 00 00 73 1E 89 C8");
+    x_hex(c, "83 E0 3F 0D 80 00 00 00 C1 E0 08 C1 E9 06 81 C9 C0 00 00 00 09 C8 BA 02 00 00 00 C3 53 81 F9 00");
+    x_hex(c, "00 01 00 73 32 89 C8 83 E0 3F 0D 80 00 00 00 C1 E0 08 89 CB C1 EB 06 83 E3 3F 81 CB 80 00 00 00");
+    x_hex(c, "09 D8 C1 E0 08 C1 E9 0C 81 C9 E0 00 00 00 09 C8 BA 03 00 00 00 5B C3 89 C8 83 E0 3F 0D 80 00 00");
+    x_hex(c, "00 C1 E0 08 89 CB C1 EB 06 83 E3 3F 81 CB 80 00 00 00 09 D8 C1 E0 08 89 CB C1 EB 0C 83 E3 3F 81");
+    x_hex(c, "CB 80 00 00 00 09 D8 C1 E0 08 C1 E9 12 81 C9 F0 00 00 00 09 C8 BA 04 00 00 00 5B C3 31 C0 C3");
+}
+// ---- fin des routines du flottant
+
 // ---- le départ et les routines : la sortie (les nombres séparés par des virgules, comme la forge), la fin, l'erreur
 fonction x_debut(c: Ctx) {
     c.xc = liste();
@@ -20450,6 +20879,13 @@ fonction x_debut(c: Ctx) {
     c.x_rdecoder = x_lab(c);
     c.x_rpage = x_lab(c);
     c.x_rallouer = x_lab(c);
+    c.x_flot = 0;
+    c.x_rcar = x_lab(c);
+    c.x_rtrop = x_lab(c);
+    c.x_rf = liste();
+    pour kf dans 0..XF_N {
+        ajouter(c.x_rf, x_lab(c));
+    }
     si c.x64 == 2 {
         // Windows : la pile alignée, les handles de la sortie et des erreurs
         xo(c, 0x48);
@@ -20504,6 +20940,10 @@ fonction x_fin_cadre_os(c: Ctx) {
 
 fonction x_routines(c: Ctx) {
     x2_routines(c);
+    si c.x_flot == 2 {
+        x_routine_car(c);
+    }
+    x_flot_routines(c);
     // R_SORTIE : rax écrit (rendu tel quel), après une virgule sauf le premier
     // 0.859c : rdx:rax (le mot haut nul en 64 bits)
     x_ici(c, c.x_rsortie);
@@ -20584,6 +21024,7 @@ fonction x_routines(c: Ctx) {
     x_mabs(c, 0x48, 0x89, 6, 1, XB_OUTN);
     x_vider(c);
     x_ici(c, rien);
+    x_vider_texte(c);
     xo(c, 0x31);
     xo(c, 0xFF);
     x_jmp(c, c.x_rquitter);
@@ -20641,6 +21082,53 @@ fonction x_routines(c: Ctx) {
 }
 
 // le tampon de la sortie écrit (tous les registres gardés)
+// 0.859g : le texte écrit (le canal 1), après la ligne des sorties
+fonction x_vider_texte(c: Ctx) {
+    soit rien = x_lab(c);
+    x_mabs(c, 0x48, 0x8B, 2, 1, XB_TXTN);
+    x_hex(c, "48 85 D2");
+    x_jcc(c, 4, rien);
+    xo(c, 0xBF);
+    xo32(c, 1);
+    xo(c, 0xBE);
+    x_abs(c, 5, XB_TXT);
+    x_call(c, c.x_recrire);
+    x_ici(c, rien);
+}
+
+// R_CAR : ecrire_car(canal rax, valeur rcx) : le canal 0, une sortie ; le canal 1, le texte (en UTF-8) ; les autres
+// (des fichiers, que le code machine n'ouvre pas encore) : rien. Rend 0.
+fonction x_routine_car(c: Ctx) {
+    x_ici(c, c.x_rcar);
+    soit l1 = x_lab(c);
+    soit l0 = x_lab(c);
+    x_hex(c, "48 85 C0");
+    x_jcc(c, 5, l1);
+    x_hex(c, "48 89 C8 31 D2");
+    x_call(c, c.x_rsortie);
+    x_hex(c, "31 C0 C3");
+    x_ici(c, l1);
+    x_hex(c, "48 83 F8 01");
+    x_jcc(c, 5, l0);
+    x_call(c, elem(c.x_rf, XF_UTF8));
+    xo(c, 0x56);
+    x_mabs(c, 0x48, 0x8B, 6, 1, XB_TXTN);
+    // cmp rsi, X_TXT_MAX ; jae trop
+    x_hex(c, "48 81 FE");
+    xo32(c, X_TXT_MAX);
+    x_jcc(c, 3, c.x_rtrop);
+    // mov [rsi + texte], eax ; add rsi, rdx
+    x_hex(c, "89 86");
+    x_abs(c, 5, XB_TXT);
+    x_hex(c, "48 01 D6");
+    x_mabs(c, 0x48, 0x89, 6, 1, XB_TXTN);
+    xo(c, 0x5E);
+    x_ici(c, l0);
+    x_hex(c, "31 C0 C3");
+    x_ici(c, c.x_rtrop);
+    x_message_erreur(c, "vtx : le texte écrit dépasse 16 Mo (le code machine le garde pour la fin, comme Lugus)\n");
+}
+
 fonction x_vider(c: Ctx) {
     x_suite(c, 5, 0x5756525150);
     x_suite(c, 8, 0x5341524151415041);
@@ -20893,7 +21381,7 @@ fonction x_ecrire(c: Ctx) {
         zb = (zb + octets + 63) / 64 * 64;
     }
     soit zfin = zb;
-    soit virtuel = b0 + zb + XB_FIN_TAB;
+    soit virtuel = b0 + zb + XB_TXT + X_TXT_MAX + 16;
     si X_BASE + virtuel >= 2147483648 {
         x_pas_encore(c, "des tableaux de plus de 2 Go", 0);
         pour k2 dans 0..c.x_manq.n {

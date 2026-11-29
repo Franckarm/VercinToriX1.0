@@ -1,0 +1,46 @@
+dunon;
+// 0.859g : le flottant de 64 bits dans le code machine (forge/x64/qflot64.s) : le même résultat que Lugus, au bit près
+// des flottants de toutes sortes (bits au hasard, états, infinis, sous-normaux) : les quatre opérations, l'ordre,
+// les conversions, la racine ; un résumé de tous les résultats
+fonction melange(x) { x = x ^ (x << 13); x = x ^ (x >> 7); x = x ^ (x << 17); retour x; }
+fonction choisir(r) {
+    soit k = r % 7;
+    soit ef = (r >> 8) % 1024;
+    si k == 0 { ef = 537 + (r >> 20) % 40 - 20; }
+    si k == 1 { ef = 1023; }
+    si k == 2 { ef = (r >> 20) % 3; }
+    soit st = 1 + ((r >> 40) & 1);
+    si (r >> 41) % 13 == 0 { st = (r >> 45) & 3; }
+    soit q = (r >> 3) & 4503599627370495;
+    si ef > 0 && ef < 1023 { q = q | 1125899906842624; }
+    si ef == 0 { q = q & 1125899906842623; }
+    si (r >> 50) % 11 == 0 { q = 0; }
+    retour (st << 62) | (ef << 52) | q;
+}
+fonction principal() {
+    soit r = 88172645463325252;
+    soit h = 0;
+    soit nbs = 0;
+    pour i dans 0..20000 {
+        r = melange(r);
+        soit a = comme_flottant(choisir(r));
+        r = melange(r);
+        soit b = comme_flottant(choisir(r));
+        h = melange(h ^ bits(a + b));
+        h = melange(h ^ bits(a - b));
+        h = melange(h ^ bits(a * b));
+        h = melange(h ^ bits(a / b));
+        h = melange(h ^ bits(racine(a)));
+        h = melange(h ^ entier(a) ^ arrondi(b));
+        h = melange(h ^ bits(flottant(r >> (i % 64))) ^ bits(flottant_signe(r)));
+        si a < b { nbs = nbs + 1; }
+        si a <= b { nbs = nbs + 10; }
+        si a == b { nbs = nbs + 100; }
+        si a != b { nbs = nbs + 1000; }
+        si a > b { nbs = nbs + 10000; }
+        si a >= b { nbs = nbs + 100000; }
+        h = melange(h ^ bits(min(a, b)) ^ bits(max(a, b)) ^ bits(abs(a)) ^ bits(0 - b));
+    }
+    sortie(h); sortie(nbs);
+    afficher(1.0 / 3.0); afficher(0 - 2.5e-300); afficher(1.0e300 * 1.0e300);
+}
