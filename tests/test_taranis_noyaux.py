@@ -115,7 +115,10 @@ chemin = os.path.join(tmp, "noyaux.vtx")
 open(chemin, "w", encoding="utf-8").write(src)
 exe = os.path.join(tmp, "noyaux" + (".exe" if WIN else ""))
 r = subprocess.run([sys.executable, os.path.join(racine, "forge", "forge128.py"), chemin, "-o", exe],
-                   capture_output=True, text=True, encoding="utf-8", errors="replace", env=dict(env, VTX_TARANIS="1"))
+                   capture_output=True, text=True, encoding="utf-8", errors="replace",
+                   env=dict(env, VTX_TARANIS="1", VTX_FORGE_VTX="0"))
+# 0.859c : VTX_FORGE_VTX=0 : ce test essaie les noyaux de la forge Python (noyau_vtx.py, 32 et 64 bits) ; la forge en
+# vtx ne donne que le noyau de Taranis (64 bits, que SwiftShader n'a pas ici : elle reste au processeur)
 refus = [l for l in r.stderr.splitlines() if "reste au processeur" in l]
 echecs = []
 if r.returncode != 0:

@@ -59,6 +59,18 @@ PROPRES = [
      "2654435761, i * 40503) & 6148914691236517205); } sortie(n); }"),
 ]
 
+PROPRES += [
+    ("128 bits : grands nombres", "fonction principal() { soit a = 340282366920938463463374607431768211455; "
+     "soit b = 18446744073709551629; soit c = 12345678901234567890123456789; sortie(a / b); sortie(a % b); "
+     "sortie(c * c); sortie(c / 7); sortie(c % 1000000007); sortie(a / c); sortie(a % c); sortie(c << 40); "
+     "sortie(c >> 70); sortie((0 - c) .>> 3); sortie((0 - c) ./ 13); sortie((0 - c) .% 13); sortie(c ./ (0 - 1)); "
+     "soit m = 170141183460469231731687303715884105728; sortie(m ./ (0 - 1)); sortie(m .% (0 - 1)); "
+     "sortie(a / 0); sortie(c % 0); sortie(c < a); sortie(a .< c); sortie(a == a); sortie(c != c); }"),
+    ("128 bits : boucle et tableau", "tableau t[64] @1[0]; fonction principal() { soit x = 1; pour i dans 0..64 { "
+     "t[i] = x; x = x * 3 + i; } soit s = 0; pour i dans 0..64 { s = s ^ t[i]; } sortie(s); sortie(x); }"),
+]
+# 0.859c : les programmes propres aussi sans « dunon; » (les entiers de 128 bits)
+PROPRES += [(n + " (128 bits)", s.replace("dunon; ", "", 1)) for n, s in list(PROPRES) if s.startswith("dunon; ")]
 cas = [(n, s) for n, s in PROPRES]
 for nom, src, entrees, _ in vtx128.TESTS + vtx128.TESTS_128:
     if entrees:

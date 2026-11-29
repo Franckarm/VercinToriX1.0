@@ -1685,7 +1685,11 @@ fn taranis_boucle_pages(c: &mut Ctx, spv: &[u32], spv64: &[u32], spv64r: &'stati
         None => return false,
     };
     // 0.820 : l'épissage rapide (VTX_EPISSAGE=rapide : le modèle classique), avec le 64 bits de la carte
-    let rapide = k.int64 && epissage_rapide();
+    // 0.859c : la forge écrite en vtx ne donne que le noyau de Taranis : l'épissage rapide est son chemin par défaut
+    // (VTX_EPISSAGE=sur au lancement le refuse : le processeur)
+    let seul_taranis = spv.is_empty() && spv64.is_empty();
+    let rapide = k.int64 && (epissage_rapide()
+        || (seul_taranis && std::env::var("VTX_EPISSAGE").map_or(true, |v| v != "sur")));
     if rapide {
         // 0.821 : Taranis, le noyau de la carte
         // 0.824 : VTX_LOT=0 : chaque boucle part seule (sans lot)

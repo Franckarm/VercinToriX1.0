@@ -1151,3 +1151,34 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - **La forge : une lecture d'une page jamais écrite rend 0 sans la créer** (sauf si des cubes attendent sur le disque) :
   neutrons8 sans dunon (des index au hasard sur 128 bits, hors du tableau) créait un million de pages et mourait
   (mémoire) ; 23 ms maintenant, la sortie de Lugus.
+
+## 0.859c (29 novembre) : le code machine en 128 bits ; les flottants déballés
+- Demandé par le créateur : garder les flottants déballés, et les programmes sans « dunon; » ; puis la mémoire hors
+  des tableaux (2), les flottants dans le code machine (3), puis le Druide (qui pourrait gérer le déballage).
+- **Le code machine en 128 bits** (x2_*, vtxc128) : un programme sans « dunon; » s'écrit aussi en x86-64. Une valeur
+  dans rdx:rax, la seconde dans rsi:rcx ; les variables par paires de registres (rbx:rdi, r8:r9, r10:r11, r12:r13,
+  r14:r15) ou sur 16 octets ; + et - avec la retenue, * en trois produits, les décalages par shld/shrd (127 au plus,
+  comme le Rust), la division par R_DIVU (une ou deux divisions du processeur si le diviseur tient en 64 bits, sinon
+  la division longue bit à bit) et R_DIVS (les signes ; par zéro et le plus petit par -1 comme divs128l, mods128l),
+  les comparaisons par cmp/sbb, sortie en 128 bits (39 chiffres), les tableaux de toutes largeurs (128 compris).
+  Le pas d'une boucle pour en 64 bits, comme la forge. forge/test_x64.py : 58 programmes conformes à Lugus (les
+  propres aussi en 128 bits, de grands nombres, les essais de vtx128 tels quels).
+- Le prix du 128 ici (meilleur de 15) : fib 13 ms (Rust 12), crible 46 (23), tri 80 (76), adn 16 (11) : les index ne
+  restent pas encore dans leurs registres et rien n'est rétréci à 64 bits (Ésus dans le code machine : à faire).
+  neutrons8 sans dunon lit hors de son tableau : le code machine s'arrête (le Rust lit le cube : 0) ; la mémoire hors
+  des tableaux (2) le réglera.
+- **Les flottants déballés dans la forge** (Q32, Q64) : qflot128.rs : `d` (le double exact d'un nombre, NaN hors de
+  la zone sûre), `add_d`, `sub_d`, `mul_d`, `div_d` (le calcul exact, puis l'arrondi sur la grille quaternaire, fait
+  sur les bits du double : la retenue passe d'elle-même dans l'exposant), `pack` (remballer). Vérifié contre le calcul
+  ordinaire sur 8 millions d'opérations par format : 0 écart. vtxc128 : une expression de + - * / sur des feuilles
+  pures se calcule déballée (rs_bin_deballe, rs_cmp_deballe), refaite par le calcul ordinaire si un NaN apparaît ;
+  dans une fonction simple, chaque variable flottante a son double (vd_, NaN quand v_ fait foi) : lue et écrite sans
+  remballer. mandel (dunon, Q64) : 890 → 439 ms ici (1161 en Q128, toujours logiciel). Le C : 21 ms.
+- « dunon; » : les tableaux de flottants rangent des Q64 (en_bits), un flottant de 64 bits écrit compte dans un
+  littéral, `pour v: flottant dans t` n'enveloppe pas deux fois ; la forge sait comme_flottant(_32, _petuar),
+  flottant_signe, flottant_petuar_signe et `!` (N_NONLOG) en valeur et en condition.
+- **L'épissage par défaut dans la forge en vtx** : elle ne donne que le noyau de Taranis (l'épissage rapide) ; sans
+  VTX_EPISSAGE=rapide, ses boucles en segments restaient au processeur sans le dire. Maintenant le noyau de Taranis
+  est son chemin par défaut quand la carte fait les entiers de 64 bits (la carte d'abord, le processeur sans elle) ;
+  VTX_EPISSAGE=sur au lancement le refuse. tests/test_taranis_noyaux.py demande la forge Python (VTX_FORGE_VTX=0) :
+  il essaie ses noyaux de 32 et 64 bits (SwiftShader, ici, n'a pas les entiers de 64 bits).

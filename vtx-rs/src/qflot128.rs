@@ -257,6 +257,104 @@ impl Fmt {
         Some((((if neg { 1u64 } else { 2u64 }) << (t - 2)) | ((ef as u64) << p) | q) as u128)
     }
 
+    // --- 0.859c : les flottants déballés (32 et 64 bits). Dans une expression, la forge garde chaque valeur en double
+    // (exactement sa valeur quaternaire) d'une opération à l'autre : déballée une fois (d), arrondie sur la grille
+    // quaternaire à chaque opération (le même arrondi que de_double), remballée une fois (pack). Hors de la zone sûre :
+    // NaN, et la forge refait l'expression par le calcul ordinaire (le même résultat, au bit près).
+
+    /// un nombre du format, son double exact ; NaN hors de la zone sûre (inconnu, variable, infini, extrêmes)
+    #[inline(always)]
+    pub fn d(&self, a: u128) -> f64 {
+        self.en_double(a & self.masque()).unwrap_or(f64::NAN)
+    }
+
+    /// hi + lo (exact) arrondi sur la grille quaternaire, rendu en double ; NaN hors de la zone sûre
+    #[inline(always)]
+    fn grille(&self, hi: f64, lo: f64) -> f64 {
+        let bits = hi.to_bits();
+        let b = bits & 0x7FFF_FFFF_FFFF_FFFF;
+        if b == 0 {
+            return hi;
+        }
+        let e2 = (b >> 52) as i64 - 1023;
+        if !(-900..=900).contains(&e2) {
+            return f64::NAN;
+        }
+        let e4 = e2 >> 1;
+        let k = 2 * e4 - (self.p - 2);
+        let s = (k - (e2 - 52)) as u64;
+        let m = (b & ((1u64 << 52) - 1)) | (1u64 << 52);
+        let reste = m & ((1u64 << s) - 1);
+        let demi = 1u64 << (s - 1);
+        let neg = bits >> 63 == 1;
+        let lo_dehors = if neg { -lo } else { lo };
+        let impair = (m >> s) & 1 == 1;
+        // sans saut (l'arrondi est imprévisible) ; la retenue passe d'elle-même dans l'exposant du double (la puissance
+        // de quatre suivante comprise)
+        let monte = (reste > demi) | ((reste == demi) & ((lo_dehors > 0.0) | ((lo_dehors == 0.0) & impair)));
+        let nb = (bits & !((1u64 << s) - 1)) + ((monte as u64) << s);
+        let e2r = ((nb >> 52) & 0x7FF) as i64 - 1023;
+        let efr = (e2r >> 1) - (self.p - 2) / 2 + self.biais;
+        if efr <= 0 || efr >= (1i64 << self.ebits) - 1 {
+            return f64::NAN;
+        }
+        f64::from_bits(nb)
+    }
+
+    /// un double de la grille (rendu par grille ou d), remballé dans le format
+    #[inline(always)]
+    pub fn pack(&self, x: f64) -> u128 {
+        let t = self.taille as u64;
+        let p = self.p as u64;
+        let bits = x.to_bits();
+        let etat = (if bits >> 63 == 1 { 1u64 } else { 2u64 }) << (t - 2);
+        let b = bits & 0x7FFF_FFFF_FFFF_FFFF;
+        if b == 0 {
+            return etat as u128;
+        }
+        let e2 = (b >> 52) as i64 - 1023;
+        let e4 = e2 >> 1;
+        let k = 2 * e4 - (self.p - 2);
+        let s = (k - (e2 - 52)) as u64;
+        let m = (b & ((1u64 << 52) - 1)) | (1u64 << 52);
+        let ef = (k / 2 + self.biais) as u64;
+        (etat | (ef << p) | (m >> s)) as u128
+    }
+
+    #[inline(always)]
+    pub fn add_d(&self, x: f64, y: f64) -> f64 {
+        let hi = x + y;
+        let bb = hi - x;
+        let lo = (x - (hi - bb)) + (y - bb);
+        self.grille(hi, lo)
+    }
+
+    #[inline(always)]
+    pub fn sub_d(&self, x: f64, y: f64) -> f64 {
+        self.add_d(x, -y)
+    }
+
+    #[inline(always)]
+    pub fn mul_d(&self, x: f64, y: f64) -> f64 {
+        let (hi, lo) = produit_exact(x, y);
+        self.grille(hi, lo)
+    }
+
+    #[inline(always)]
+    pub fn div_d(&self, x: f64, y: f64) -> f64 {
+        if y == 0.0 || x.is_nan() || y.is_nan() {
+            return f64::NAN;
+        }
+        let hi = x / y;
+        if hi == 0.0 {
+            return f64::NAN;
+        }
+        let (p, e) = produit_exact(hi, y);
+        let r = (x - p) - e;
+        let lo = if r == 0.0 { 0.0 } else if (r > 0.0) == (y > 0.0) { f64::MIN_POSITIVE } else { -f64::MIN_POSITIVE };
+        self.grille(hi, lo)
+    }
+
     #[inline(always)]
     fn add_materiel(&self, a: u128, b: u128) -> Option<u128> {
         let (x, y) = (self.en_double(a)?, self.en_double(b)?);
