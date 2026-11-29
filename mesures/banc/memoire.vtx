@@ -1,0 +1,17 @@
+// 0.859d : la mémoire hors des tableaux (pages, @e[i], une case hors de son tableau) : le code machine contre Lugus
+dunon;
+tableau t[10] @1[100];
+fonction principal() {
+    @1[5] = 77;
+    @2[1000000] = 12345;
+    @3[(1 << 40) + 3] = 9;
+    soit s = @1[5] + @2[1000000] + @3[(1 << 40) + 3] + @2[777];
+    pour i dans 0..10 { t[i] = i; }
+    soit j = 12;
+    t[j] = 500;
+    s = s + t[j] + @1[112] + t[3];
+    sortie(s);
+    soit e = 2;
+    @(e)[42] = 6;
+    sortie(@(e)[42]); sortie(@2[42]);
+}
