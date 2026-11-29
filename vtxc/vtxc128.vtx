@@ -293,6 +293,7 @@ structure Ctx {
     x_vreg: Liste, x_vdisp: Liste, x_sauves: Liste, x_acc, x_corps, x_f: Fonction,      // 0.859 : les registres
     x_sans_cadre,       // 0.859 : 1 si la fonction en cours n'a pas de cadre (toutes ses variables dans des registres)
     x_large, x_vreg2: Liste, x_rdivu, x_rdivs,   // 0.859c : les entiers de 128 bits (le mot haut des variables)
+    x_rmemoire, x_rlire, x_recrit, x_rdecoder, x_rpage, x_rallouer, x_froid: Liste,   // 0.859d : la mémoire
     rs_sans_d,          // 0.859c : 1 pendant l'écriture du calcul ordinaire d'une expression déballée
     rs_vd: Liste,       // 0.859c : les variables flottantes déballées de la fonction en cours
     rs_vb: Liste, rs_zb: Liste,   // 0.859b : Ésus : les bornes des variables de la fonction, des cases des zones
@@ -17625,6 +17626,12 @@ constante XB_ECRITS = 32;
 constante XB_TMP = 64;
 constante XB_OUT = 128;
 constante XB_ZONES = 65792;
+// 0.859d : après les zones (sorte 5 : la place depuis leur fin) : la dernière page trouvée (sa clé, son adresse), la
+// table des pages de la mémoire (4096 cases : clé, adresse)
+constante XB_CK = 0;
+constante XB_CP = 8;
+constante XB_TAB = 64;
+constante XB_FIN_TAB = 65600;
 constante X_OUT_MAX = 65000;
 
 fonction x_pas_encore(c: Ctx, quoi, ligne) {
@@ -17683,8 +17690,10 @@ fonction x_nom_import(i) {
         retour "GetStdHandle";
     } sinon si i == 1 {
         retour "WriteFile";
+    } sinon si i == 2 {
+        retour "ExitProcess";
     }
-    retour "ExitProcess";
+    retour "VirtualAlloc";
 }
 
 fonction x_lab(c: Ctx) {
@@ -18289,6 +18298,15 @@ fonction x_zone_ok(c: Ctx, zk, ligne) {
 }
 
 // cmp reg, la taille de la zone ; jae hors du tableau
+fonction x_borne_vers(c: Ctx, reg, zk, l) {
+    soit taille = elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1);
+    xo(c, 0x48 | (reg >> 3));
+    xo(c, 0x81);
+    xo(c, 0xF8 | (reg & 7));
+    xo32(c, taille);
+    x_jcc(c, 3, l);
+}
+
 fonction x_borne(c: Ctx, reg, zk) {
     soit taille = elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1);
     xo(c, 0x48 | (reg >> 3));
@@ -18393,7 +18411,8 @@ fonction x_expr(c: Ctx, e: Noeud) {
             retour;
         }
         soit ri = x_zone_index(c, e.b, zk);
-        x_borne(c, ri, zk);
+        soit retour_l = x_lab(c);
+        x_borne_vers(c, ri, zk, x_froid(c, 0, zk, ri, retour_l));
         soit w = elem(c.rs_zones, 4 * zk + 3);
         soit rx = (ri >> 3) << 1;
         si w == 64 {
@@ -18414,8 +18433,9 @@ fonction x_expr(c: Ctx, e: Noeud) {
         xo(c, 0x04);
         xo(c, 0x05 | ((ri & 7) << 3) | (x_echelle(w) << 6));
         x_abs(c, 2, zk);
+        x_ici(c, retour_l);
     } sinon si g == N_LIRE {
-        x_pas_encore(c, "une lecture de la mémoire hors d'un tableau serré", e.ligne);
+        x_lire_memoire(c, e);
     } sinon si g == N_APPEL && x_integre(c, e) {
         retour;
     } sinon si g == N_APPEL {
@@ -18531,7 +18551,8 @@ fonction x_instr(c: Ctx, s: Noeud) {
             xo(c, 0x59);
             ri = 1;
         }
-        x_borne(c, ri, zk);
+        soit retour_e = x_lab(c);
+        x_borne_vers(c, ri, zk, x_froid(c, 1, zk, ri, retour_e));
         soit w = elem(c.rs_zones, 4 * zk + 3);
         soit rx = (ri >> 3) << 1;
         si w == 64 {
@@ -18551,8 +18572,9 @@ fonction x_instr(c: Ctx, s: Noeud) {
         xo(c, 0x04);
         xo(c, 0x05 | ((ri & 7) << 3) | (x_echelle(w) << 6));
         x_abs(c, 2, zk);
+        x_ici(c, retour_e);
     } sinon si g == N_ECRIRE {
-        x_pas_encore(c, "une écriture de la mémoire hors d'un tableau serré", s.ligne);
+        x_ecrire_memoire(c, s);
     } sinon si g == N_EXPR {
         soit e = s.a;
         si e.genre == N_APPEL {
@@ -18688,11 +18710,31 @@ fonction x_instr(c: Ctx, s: Noeud) {
             x_jmp(c, elem(c.x_pile, c.x_pile.n - 1));
         }
     } sinon si g == N_DONNEES {
+        // 0.859d : les données du programme recopiées dans leur étage (comme la forge) : les mots dans les données de
+        // l'exécutable, une boucle d'écritures (rcx l'index : R_ECRIT le garde)
         soit dn = c.blocs;
         tantque dn != nul {
             si dn.vals.n > 0 {
-                x_pas_encore(c, "les données du programme", s.ligne);
-                retour;
+                x_aligner(c.x_data, 16);
+                soit pt = c.x_data.n;
+                pour kv dans 0..dn.vals.n {
+                    soit vd = elem(dn.vals, kv);
+                    x_ajouter64(c.x_data, vd & 18446744073709551615);
+                    x_ajouter64(c.x_data, vd >> 64);
+                }
+                soit base = (dn.adr & 4611686018427387903) | (dn.etage << 62);
+                x_hex(c, "31 C9");
+                soit boucle_d = x_lab(c);
+                x_ici(c, boucle_d);
+                x_mov_ri(c, 0, base);
+                x_hex(c, "48 01 C8 6A 00 50 48 89 C8 48 C1 E0 04 48 8B 90");
+                x_abs(c, 3, pt + 8);
+                x_hex(c, "48 8B 80");
+                x_abs(c, 3, pt);
+                x_call(c, c.x_recrit);
+                x_hex(c, "48 83 C4 10 48 FF C1 48 81 F9");
+                xo32(c, dn.vals.n);
+                x_jcc(c, 2, boucle_d);
             }
             dn = dn.suivant;
         }
@@ -18894,6 +18936,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     }
     c.x_f = f;
     c.x_pile = liste();
+    c.x_froid = liste();
     x_instrs(c, f.corps);
     si c.x_acc == 1 {
         x_vop(c, 0x8B, 0, "__x_acc");
@@ -18904,6 +18947,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
         x_hex(c, "31 C0 31 D2");
     }
     x_epilogue(c);
+    x_froids(c);
 }
 
 // « retour f(…) + x » ou « retour x + f(…) », f la fonction elle-même : l'appel (nul sinon)
@@ -19141,7 +19185,14 @@ fonction x2_cmp(c: Ctx, e: Noeud) {
 }
 
 // l'index d'une case de zone dans rax (vérifié : le mot haut nul, sous la taille), en 128 bits
-fonction x2_zone_index(c: Ctx, b: Noeud, zk) {
+fonction x2_zone_index(c: Ctx, b: Noeud, zk, froid) {
+    x2_zone_index_brut(c, b, zk);
+    x_hex(c, "48 85 D2");
+    x_jcc(c, 5, froid);
+    x_borne_vers(c, 0, zk, froid);
+}
+
+fonction x2_zone_index_brut(c: Ctx, b: Noeud, zk) {
     soit lo = elem(c.rs_zones, 4 * zk + 1);
     si b != nul && b.genre == N_BIN && egal(b.op, "+") && b.a != nul && b.a.genre == N_NOMBRE && b.a.val == lo {
         x2_expr(c, b.b);
@@ -19154,10 +19205,6 @@ fonction x2_zone_index(c: Ctx, b: Noeud, zk) {
             x_hex(c, "48 29 C8 48 19 F2");
         }
     }
-    // test rdx, rdx ; jnz hors ; cmp rax, taille ; jae hors
-    x_hex(c, "48 85 D2");
-    x_jcc(c, 5, c.x_hors);
-    x_borne(c, 0, zk);
 }
 
 fonction x2_expr(c: Ctx, e: Noeud) {
@@ -19227,7 +19274,8 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         si x_zone_ok2(c, zk, e.ligne) == 0 {
             retour;
         }
-        x2_zone_index(c, e.b, zk);
+        soit retour2 = x_lab(c);
+        x2_zone_index(c, e.b, zk, x_froid(c, 2, zk, 0, retour2));
         soit w = elem(c.rs_zones, 4 * zk + 3);
         si w == 128 {
             // shl rax, 1 ; mov rcx, rax ; mov rax, [rcx*8 + Z] ; mov rdx, [rcx*8 + Z + 8]
@@ -19236,6 +19284,7 @@ fonction x2_expr(c: Ctx, e: Noeud) {
             x_abs(c, 2, zk);
             x_hex(c, "48 8B 14 CD");
             x_abs(c, 4, zk);
+            x_ici(c, retour2);
             retour;
         }
         si w == 64 {
@@ -19254,8 +19303,9 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         xo(c, 0x05 | (x_echelle(w) << 6));
         x_abs(c, 2, zk);
         x_hex(c, "31 D2");
+        x_ici(c, retour2);
     } sinon si g == N_LIRE {
-        x_pas_encore(c, "une lecture de la mémoire hors d'un tableau serré", e.ligne);
+        x_lire_memoire(c, e);
     } sinon si g == N_APPEL && x2_integre(c, e) {
         retour;
     } sinon si g == N_APPEL {
@@ -19334,10 +19384,15 @@ fonction x2_instr(c: Ctx, s: Noeud) {
         si x_zone_ok2(c, zk, s.ligne) == 0 {
             retour;
         }
-        x2_zone_index(c, s.b, zk);
-        xo(c, 0x50);
+        // l'index gardé (16 octets), la valeur, puis la vérification (hors de la zone : la mémoire)
+        x2_zone_index_brut(c, s.b, zk);
+        x_hex(c, "52 50");
         x2_expr(c, s.c);
-        xo(c, 0x59);
+        x_hex(c, "59 5E 48 85 F6");
+        soit retour3 = x_lab(c);
+        soit froid3 = x_froid(c, 3, zk, 0, retour3);
+        x_jcc(c, 5, froid3);
+        x_borne_vers(c, 1, zk, froid3);
         soit w = elem(c.rs_zones, 4 * zk + 3);
         si w == 128 {
             // shl rcx, 1 ; mov [rcx*8 + Z], rax ; mov [rcx*8 + Z + 8], rdx
@@ -19346,6 +19401,7 @@ fonction x2_instr(c: Ctx, s: Noeud) {
             x_abs(c, 2, zk);
             x_hex(c, "48 89 14 CD");
             x_abs(c, 4, zk);
+            x_ici(c, retour3);
             retour;
         }
         si w == 64 {
@@ -19362,8 +19418,9 @@ fonction x2_instr(c: Ctx, s: Noeud) {
         xo(c, 0x04);
         xo(c, 0x0D | (x_echelle(w) << 6));
         x_abs(c, 2, zk);
+        x_ici(c, retour3);
     } sinon si g == N_ECRIRE {
-        x_pas_encore(c, "une écriture de la mémoire hors d'un tableau serré", s.ligne);
+        x_ecrire_memoire(c, s);
     } sinon si g == N_EXPR {
         si s.a.genre == N_APPEL {
             x2_expr(c, s.a);
@@ -19582,6 +19639,273 @@ fonction x2_charger_param(c: Ctx, k, ns) {
     }
 }
 
+
+// un message d'erreur (en UTF-8) : la sortie vidée, le message sur les erreurs, le code 1
+fonction x_message_erreur(c: Ctx, msg) {
+    x_vider(c);
+    soit pm = c.x_data.n;
+    x_utf8(c.x_data, msg);
+    xo(c, 0xBF);
+    xo32(c, 2);
+    xo(c, 0xBE);
+    x_abs(c, 3, pm);
+    xo(c, 0xBA);
+    xo32(c, c.x_data.n - pm);
+    x_call(c, c.x_recrire);
+    xo(c, 0xBF);
+    xo32(c, 1);
+    x_jmp(c, c.x_rquitter);
+}
+
+fonction x_utf8(t: Liste, msg) {
+    pour i dans 0..longueur(msg) {
+        soit k = car(msg, i);
+        si k < 128 {
+            ajouter(t, k);
+        } sinon si k < 2048 {
+            ajouter(t, 0xC0 | (k >> 6));
+            ajouter(t, 0x80 | (k & 63));
+        } sinon {
+            ajouter(t, 0xE0 | (k >> 12));
+            ajouter(t, 0x80 | ((k >> 6) & 63));
+            ajouter(t, 0x80 | (k & 63));
+        }
+    }
+}
+
+// 0.859d : la mémoire de Lugus dans le code machine : des pages de 65536 mots de 128 bits (1 Mo), prises au système
+// à la première écriture (mmap, VirtualAlloc : à zéro), trouvées par une table de 4096 cases (la clé : étage << 48 |
+// numéro de page, plus un) et la dernière page vue ; une page jamais écrite se lit 0. Une adresse : l'étage dans les
+// bits 63-62 (ou 127-126 si le mot haut n'est pas nul), l'index dans les 48 bits bas (comme Spu128::place).
+fonction x_memoire_routines(c: Ctx) {
+    // R_DECODER : rdx:rax l'adresse ; rcx la clé (plus un), r8 la place dans la page ; rax et rdx changés
+    x_ici(c, c.x_rdecoder);
+    soit grand = x_lab(c);
+    soit commun = x_lab(c);
+    x_hex(c, "48 85 D2");
+    x_jcc(c, 5, grand);
+    x_hex(c, "48 89 C1 48 C1 E9 3E 48 C1 E0 10 48 C1 E8 10");
+    x_jmp(c, commun);
+    x_ici(c, grand);
+    x_hex(c, "48 89 D1 48 C1 E9 3E 48 C1 E2 02");
+    x_jcc(c, 5, c.x_hors);
+    x_hex(c, "48 89 C2 48 C1 EA 30");
+    x_jcc(c, 5, c.x_hors);
+    x_ici(c, commun);
+    x_hex(c, "49 89 C0 41 81 E0 FF FF 00 00 48 C1 E8 10 48 C1 E1 30 48 09 C1 48 FF C1 C3");
+
+    // R_PAGE : rcx la clé, edi 1 pour créer la page ; rax la page (0 : absente) ; le reste gardé
+    x_ici(c, c.x_rpage);
+    soit sortie_ = x_lab(c);
+    soit cherche = x_lab(c);
+    soit boucle = x_lab(c);
+    soit trouve = x_lab(c);
+    soit vide = x_lab(c);
+    soit garder = x_lab(c);
+    x_hex(c, "52 56 41 50");
+    // la dernière page vue
+    x_hex(c, "48 3B 0C 25");
+    x_abs(c, 5, XB_CK);
+    x_jcc(c, 5, cherche);
+    x_hex(c, "48 8B 04 25");
+    x_abs(c, 5, XB_CP);
+    x_jmp(c, sortie_);
+    x_ici(c, cherche);
+    // la case : (clé × le nombre d'or) >> 52
+    x_hex(c, "48 89 CE 48 B8 15 7C 4A 7F B9 79 37 9E 48 0F AF F0 48 C1 EE 34");
+    x_ici(c, boucle);
+    x_hex(c, "4C 8D 04 36 4A 8B 04 C5");
+    x_abs(c, 5, XB_TAB);
+    x_hex(c, "48 39 C8");
+    x_jcc(c, 4, trouve);
+    x_hex(c, "48 85 C0");
+    x_jcc(c, 4, vide);
+    x_hex(c, "FF C6 81 E6 FF 0F 00 00");
+    x_jmp(c, boucle);
+    x_ici(c, trouve);
+    x_hex(c, "4A 8B 04 C5");
+    x_abs(c, 5, XB_TAB + 8);
+    x_jmp(c, garder);
+    x_ici(c, vide);
+    x_hex(c, "31 C0 85 FF");
+    x_jcc(c, 4, sortie_);
+    x_call(c, c.x_rallouer);
+    x_hex(c, "4A 89 0C C5");
+    x_abs(c, 5, XB_TAB);
+    x_hex(c, "4A 89 04 C5");
+    x_abs(c, 5, XB_TAB + 8);
+    x_ici(c, garder);
+    x_hex(c, "48 89 0C 25");
+    x_abs(c, 5, XB_CK);
+    x_hex(c, "48 89 04 25");
+    x_abs(c, 5, XB_CP);
+    x_ici(c, sortie_);
+    x_hex(c, "41 58 5E 5A C3");
+
+    // R_ALLOUER : rax une page de 1 Mo à zéro ; tout le reste gardé
+    x_ici(c, c.x_rallouer);
+    x_hex(c, "51 52 56 57 41 50 41 51 41 52 41 53");
+    si c.x64 == 2 {
+        // VirtualAlloc(0, 1 Mo, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)
+        x_cadre_os(c);
+        x_hex(c, "31 C9 BA 00 00 10 00 41 B8 00 30 00 00 41 B9 04 00 00 00");
+        x_appel_iat(c, 3);
+        x_fin_cadre_os(c);
+        x_hex(c, "48 85 C0");
+        x_jcc(c, 4, c.x_rmemoire);
+    } sinon {
+        // mmap(0, 1 Mo, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)
+        x_hex(c, "B8 09 00 00 00 31 FF BE 00 00 10 00 BA 03 00 00 00 41 BA 22 00 00 00 49 C7 C0 FF FF FF FF 45 31 C9 0F 05");
+        x_hex(c, "48 85 C0");
+        x_jcc(c, 8, c.x_rmemoire);
+    }
+    x_hex(c, "41 5B 41 5A 41 59 41 58 5F 5E 5A 59 C3");
+
+    // R_LIRE : rdx:rax l'adresse ; rdx:rax le mot (0 si sa page n'a jamais été écrite)
+    x_ici(c, c.x_rlire);
+    soit zero_ = x_lab(c);
+    soit fin_ = x_lab(c);
+    x_hex(c, "51 57 41 50");
+    x_call(c, c.x_rdecoder);
+    x_hex(c, "31 FF");
+    x_call(c, c.x_rpage);
+    x_hex(c, "48 85 C0");
+    x_jcc(c, 4, zero_);
+    x_hex(c, "49 C1 E0 04 4A 8B 54 00 08 4A 8B 04 00");
+    x_jmp(c, fin_);
+    x_ici(c, zero_);
+    x_hex(c, "31 C0 31 D2");
+    x_ici(c, fin_);
+    x_hex(c, "41 58 5F 59 C3");
+
+    // R_ECRIT : l'adresse poussée (le haut, puis le bas : [rsp + 8], [rsp + 16] à l'entrée), rdx:rax le mot
+    x_ici(c, c.x_recrit);
+    x_hex(c, "51 56 57 41 50 41 51 52 49 89 C1 48 8B 44 24 38 48 8B 54 24 40");
+    x_call(c, c.x_rdecoder);
+    x_hex(c, "BF 01 00 00 00");
+    x_call(c, c.x_rpage);
+    x_hex(c, "49 C1 E0 04 4E 89 0C 00 5A 4A 89 54 00 08 4C 89 C8 41 59 41 58 5F 5E 59 C3");
+}
+
+// rax : l'adresse ramenée à 64 bits, l'étage e posé (comme etg) ; rdx à zéro
+fonction x_etage_rax(c: Ctx, e) {
+    x_hex(c, "48 C1 E0 02 48 C1 E8 02");
+    si e != 0 {
+        x_mov_ri(c, 1, e << 62);
+        x_hex(c, "48 09 C8");
+    }
+    x_hex(c, "31 D2");
+}
+
+// l'adresse d'une lecture ou d'une écriture de la mémoire dans rdx:rax (comme rs_adresse)
+fonction x_adresse(c: Ctx, etg, ex: Noeud, adr: Noeud) {
+    si ex == nul && etg != 4 {
+        x_expr(c, adr);
+        x_etage_rax(c, etg);
+    } sinon si ex == nul {
+        x_expr(c, adr);
+        si c.x_large != 1 {
+            x_hex(c, "31 D2");
+        }
+    } sinon {
+        // l'étage calculé : etg(x, e & 3)
+        x_expr(c, adr);
+        xo(c, 0x50);
+        x_expr(c, ex);
+        x_hex(c, "83 E0 03 48 89 C1 48 C1 E1 3E 58 48 C1 E0 02 48 C1 E8 02 48 09 C8 31 D2");
+    }
+}
+
+// une lecture de la mémoire (hors des tableaux serrés) : rdx:rax (en 64 bits : rax)
+fonction x_lire_memoire(c: Ctx, e: Noeud) {
+    si e.a == nul && e.val == 0 {
+        x_pas_encore(c, "une lecture de l'étage 0 (le code et ses textes)", e.ligne);
+        retour;
+    }
+    x_adresse(c, e.val, e.a, e.b);
+    x_call(c, c.x_rlire);
+}
+
+fonction x_ecrire_memoire(c: Ctx, s: Noeud) {
+    si s.a == nul && s.val == 0 {
+        x_pas_encore(c, "une écriture de l'étage 0 (le code et ses textes)", s.ligne);
+        retour;
+    }
+    si !x_entier(c, s.c) {
+        x_pas_encore(c, "une écriture d'une valeur qui n'est pas un entier", s.ligne);
+        retour;
+    }
+    x_adresse(c, s.val, s.a, s.b);
+    x_hex(c, "52 50");
+    x_expr(c, s.c);
+    si c.x_large != 1 {
+        x_hex(c, "31 D2");
+    }
+    x_call(c, c.x_recrit);
+    x_hex(c, "48 83 C4 10");
+}
+
+// une case hors de sa zone : le chemin froid (écrit après la fonction) : sorte 0 lecture en 64 bits (l'index dans
+// ri, ou rax), 1 écriture en 64 bits (la valeur dans rax, l'index dans ri), 2 lecture en 128 bits (rdx:rax), 3
+// écriture en 128 bits (la valeur dans rdx:rax, l'index dans rsi:rcx)
+fonction x_froid(c: Ctx, sorte, zk, ri, retour_) {
+    soit l = x_lab(c);
+    ajouter(c.x_froid, l);
+    ajouter(c.x_froid, retour_);
+    ajouter(c.x_froid, sorte);
+    ajouter(c.x_froid, zk);
+    ajouter(c.x_froid, ri);
+    retour l;
+}
+
+fonction x_froids(c: Ctx) {
+    soit k = 0;
+    tantque k < c.x_froid.n {
+        soit l = elem(c.x_froid, k);
+        soit rt = elem(c.x_froid, k + 1);
+        soit sorte = elem(c.x_froid, k + 2);
+        soit zk = elem(c.x_froid, k + 3);
+        soit ri = elem(c.x_froid, k + 4);
+        soit lo = elem(c.rs_zones, 4 * zk + 1) & 18446744073709551615;
+        soit etz = elem(c.rs_zones, 4 * zk);
+        x_ici(c, l);
+        si sorte == 0 || sorte == 2 {
+            si sorte == 0 && ri != 0 {
+                xo(c, 0x48 | ((ri >> 3) << 2));
+                xo(c, 0x89);
+                xo(c, 0xC0 | ((ri & 7) << 3));
+            }
+            x_mov_ri(c, 1, lo);
+            x_hex(c, "48 01 C8");
+            x_etage_rax(c, etz);
+            x_call(c, c.x_rlire);
+        } sinon si sorte == 1 {
+            xo(c, 0x50);
+            xo(c, 0x48 | ((ri >> 3) << 2));
+            xo(c, 0x89);
+            xo(c, 0xC0 | ((ri & 7) << 3));
+            x_mov_ri(c, 1, lo);
+            x_hex(c, "48 01 C8");
+            x_etage_rax(c, etz);
+            x_hex(c, "52 50 48 8B 44 24 10 31 D2");
+            x_call(c, c.x_recrit);
+            x_hex(c, "48 83 C4 18");
+        } sinon {
+            x_mov_ri(c, 6, lo);
+            x_hex(c, "48 01 F1 48 C1 E1 02 48 C1 E9 02");
+            si etz != 0 {
+                x_mov_ri(c, 6, etz << 62);
+                x_hex(c, "48 09 F1");
+            }
+            x_hex(c, "6A 00 51");
+            x_call(c, c.x_recrit);
+            x_hex(c, "48 83 C4 10");
+        }
+        x_jmp(c, rt);
+        k = k + 5;
+    }
+}
+
 // ---- le départ et les routines : la sortie (les nombres séparés par des virgules, comme la forge), la fin, l'erreur
 fonction x_debut(c: Ctx) {
     c.xc = liste();
@@ -19604,6 +19928,12 @@ fonction x_debut(c: Ctx) {
     c.x_rquitter = x_lab(c);
     c.x_rdivu = x_lab(c);
     c.x_rdivs = x_lab(c);
+    c.x_rmemoire = x_lab(c);
+    c.x_rlire = x_lab(c);
+    c.x_recrit = x_lab(c);
+    c.x_rdecoder = x_lab(c);
+    c.x_rpage = x_lab(c);
+    c.x_rallouer = x_lab(c);
     si c.x64 == 2 {
         // Windows : la pile alignée, les handles de la sortie et des erreurs
         xo(c, 0x48);
@@ -19741,22 +20071,13 @@ fonction x_routines(c: Ctx) {
     xo(c, 0xFF);
     x_jmp(c, c.x_rquitter);
 
-    // R_HORS : un index hors d'un tableau serré : ce qui est sorti, le message sur les erreurs, le code 1
+    // R_HORS : une adresse que le code machine ne sait pas (au-delà de 48 bits) ; R_MEMOIRE : plus de mémoire. Ce qui
+    // est sorti, le message sur les erreurs, le code 1
     x_ici(c, c.x_hors);
-    x_vider(c);
-    soit msg = "vtx : un index hors d'un tableau (le code machine ne lit que ses tableaux)\n";
-    soit pm = c.x_data.n;
-    rs_l(c.x_data, msg);
-    xo(c, 0xBF);
-    xo32(c, 2);
-    xo(c, 0xBE);
-    x_abs(c, 3, pm);
-    xo(c, 0xBA);
-    xo32(c, longueur(msg));
-    x_call(c, c.x_recrire);
-    xo(c, 0xBF);
-    xo32(c, 1);
-    x_jmp(c, c.x_rquitter);
+    x_message_erreur(c, "vtx : une adresse hors de la mémoire du code machine (plus de 48 bits)\n");
+    x_ici(c, c.x_rmemoire);
+    x_message_erreur(c, "vtx : plus de mémoire (une page de 1 Mo refusée par le système)\n");
+    x_memoire_routines(c);
 
     // R_ECRIRE : rdi 1 (la sortie) ou 2 (les erreurs), rsi le tampon, rdx la longueur
     x_ici(c, c.x_recrire);
@@ -19847,7 +20168,7 @@ fonction x_poser32(t: Liste, p, v) {
 
 // la table d'import de KERNEL32 (Windows) au bout des données ; rend la place de l'IAT (les entrées de 8 octets)
 fonction x_imports(c: Ctx, d0) {
-    soit n = 3;
+    soit n = 4;
     soit t = c.x_data;
     x_aligner(t, 16);
     soit p0 = t.n;
@@ -20046,7 +20367,8 @@ fonction x_ecrire(c: Ctx) {
         soit octets = (elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1)) * (elem(c.rs_zones, 4 * zk + 3) / 8);
         zb = (zb + octets + 63) / 64 * 64;
     }
-    soit virtuel = b0 + zb;
+    soit zfin = zb;
+    soit virtuel = b0 + zb + XB_FIN_TAB;
     si X_BASE + virtuel >= 2147483648 {
         x_pas_encore(c, "des tableaux de plus de 2 Go", 0);
         pour k2 dans 0..c.x_manq.n {
@@ -20071,6 +20393,8 @@ fonction x_ecrire(c: Ctx) {
             cible = X_BASE + b0 + elem(zplace, v);
         } sinon si sorte == 4 {
             cible = X_BASE + b0 + elem(zplace, v) + 8;
+        } sinon si sorte == 5 {
+            cible = X_BASE + b0 + zfin + v;
         } sinon si v >= 1000000 {
             cible = X_BASE + d0 + p_iat + 8 * (v - 1000000);
         } sinon {

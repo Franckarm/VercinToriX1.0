@@ -1182,3 +1182,18 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   est son chemin par défaut quand la carte fait les entiers de 64 bits (la carte d'abord, le processeur sans elle) ;
   VTX_EPISSAGE=sur au lancement le refuse. tests/test_taranis_noyaux.py demande la forge Python (VTX_FORGE_VTX=0) :
   il essaie ses noyaux de 32 et 64 bits (SwiftShader, ici, n'a pas les entiers de 64 bits).
+
+## 0.859d (29 novembre) : la mémoire hors des tableaux dans le code machine
+- La mémoire de Lugus dans le code machine (x_memoire_routines) : des pages de 65536 mots de 128 bits (1 Mo), prises au
+  système à la première écriture (mmap sous Linux, VirtualAlloc sous Windows : à zéro), trouvées par une table de 4096
+  cases (la clé : étage << 48 | numéro de page, plus un ; la case par le nombre d'or) et la dernière page vue ; une page
+  jamais écrite se lit 0 sans être créée. L'adresse comme Spu128::place (l'étage dans les bits 63-62, ou 127-126 ; au
+  plus 48 bits d'index, sinon un message et le code 1).
+- `@e[i]`, `@(e)[i]`, `@[a]` en lecture et en écriture (R_LIRE, R_ECRIT) ; une case hors de son tableau serré passe
+  par la mémoire (comme le Rust : etg(a, étage)), par un chemin froid écrit après la fonction (le chemin chaud ne
+  change pas) ; les données du programme recopiées dans leur étage (une boucle sur leurs mots, rangés dans
+  l'exécutable). Pas encore : l'étage 0 écrit en constante (le code et ses textes, que le code machine n'a pas).
+- forge/test_x64.py : 88 programmes en code machine, tous conformes à Lugus (58 avant). neutrons8 sans dunon : 29 ms
+  (le Rust 23), la sortie de Lugus.
+- Pas encore : les textes (N_ETIQ : l'étage 0 de Lugus), les structures (le tas : nouveau, __service, les brins),
+  les logiques, les flottants, gdot et gemv, <<q, les appels en valeur (N_RLIRE, N_RECRIRE).
