@@ -2,7 +2,8 @@
 # mesures/banc : dunon, les entiers de 64 bits comme le C et le Rust). Chaque programme est construit, puis lance
 # cinq fois ; on garde le meilleur temps (le lancement du processus compris). Le resultat doit etre le meme partout.
 # 0.859 : vtx-x64 : le code machine x86-64 ecrit par vtxc128 lui-meme (lugus forger --x64 --seul : ni Rust ni C) ;
-# mandel (les flottants quaternaires) : la forge Rust seulement, le code machine ne sait pas encore les flottants.
+# mandel (les flottants quaternaires de 64 bits, mesures/banc/mandel.vtx) : la forge Rust seulement, le code machine ne
+# sait pas encore les flottants.
 $ErrorActionPreference = "Continue"
 $racine = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $racine "mesures\src"
@@ -59,7 +60,16 @@ foreach ($p in @("fib", "crible", "tri", "adn", "neutrons8", "neutrons4", "mande
             $txt += " $l absent ;"
         }
     }
-    if ($memes) { $txt += " le meme resultat ($ref)" } else { $txt += " RESULTATS DIFFERENTS" }
+    if ($p -eq "mandel") {
+        # 0.859b : les flottants : l'IEEE (C, Rust) et le quaternaire (vtx) n'arrondissent pas pareil : chaque famille
+        # doit s'accorder avec elle-meme
+        $iee = @(); $qua = @()
+        foreach ($l in @("C", "Rust")) { if ($res.ContainsKey($l)) { $iee += $res[$l][1] } }
+        foreach ($l in @("vtx", "vtx-x64")) { if ($res.ContainsKey($l)) { $qua += $res[$l][1] } }
+        $ok = (($iee | Select-Object -Unique).Count -le 1) -and (($qua | Select-Object -Unique).Count -le 1)
+        if ($ok) { $txt += " IEEE " + ($iee | Select-Object -First 1) + ", quaternaire " + ($qua | Select-Object -First 1) + " (deux arrondis, deux resultats ; chacun le meme dans sa famille)" }
+        else { $txt += " RESULTATS DIFFERENTS dans une famille" }
+    } elseif ($memes) { $txt += " le meme resultat ($ref)" } else { $txt += " RESULTATS DIFFERENTS" }
     $lignes += $txt
 }
 $lignes | ForEach-Object { Write-Output $_ }

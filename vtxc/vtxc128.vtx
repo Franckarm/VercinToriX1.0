@@ -260,6 +260,7 @@ structure Ctx {
     sans_ligne,         // 1 : l'instruction suivante est recopiée en ligne (pas de ligne notée)
     el_prof,            // expansions en ligne l'une dans l'autre
     lex_compat,         // 1 : lire au sens du SPU-64 (le prélude) : 1.5 et #RRGGBB comme au SPU-64
+    lex_f64,            // 0.859b : le programme commence par « dunon; » : 1.5 est un flottant de 64 bits
     lugus_place: Liste, // Lugus : la place (en demi-mots) de chaque mot du code du SPU-64
     lugus_demis: Liste, // Lugus : les demi-instructions, deux par mot
     dans_reaction,      // 1 : dans le corps d'une réaction (un nombre peut y porter son unité)
@@ -291,6 +292,7 @@ structure Ctx {
     x_hors, x_rsortie, x_rfin, x_recrire, x_rquitter, x_idt, x_iat, x_iat_n,             // 0.859 : ses routines, l'IAT
     x_vreg: Liste, x_vdisp: Liste, x_sauves: Liste, x_acc, x_corps, x_f: Fonction,      // 0.859 : les registres
     x_sans_cadre,       // 0.859 : 1 si la fonction en cours n'a pas de cadre (toutes ses variables dans des registres)
+    rs_vb: Liste, rs_zb: Liste,   // 0.859b : Ésus : les bornes des variables de la fonction, des cases des zones
     rs_zones: Liste,    // 0.858b : les zones (les tableaux serrés) de la forge : étage, début, fin, trois par zone
     fin_code,           // 0.852 : l'étiquette de la fin du code (FIN_CODE de la forge)
     tramp,              // 0.6w : l'étiquette du trampoline des appels par valeur (0 : aucun appel par valeur)
@@ -1302,7 +1304,7 @@ fonction nombre_lexical(c: Ctx, i, ligne) {
             retour j + 1;
         }
         soit suffixe_d = car_en(s, j) == 'D' && !alnum(car_en(s, j + 1));
-        si flottant && !suffixe_d && !c.lex_compat {
+        si flottant && !suffixe_d && !c.lex_compat && !c.lex_f64 {
             // Lugus : un nombre à virgule est un flottant de 128 bits (le flottant par défaut) ; 1.5D en garde 64
             si !bits_q(c, n, ex - frac, 112, 14, 8247) {
                 erreur(c, ligne, "nombre flottant_petuar trop grand");
@@ -1328,8 +1330,37 @@ fonction nombre_lexical(c: Ctx, i, ligne) {
     retour j;
 }
 
+// 0.859b : le texte commence-t-il par « dunon; » (après les blancs et les commentaires) ?
+fonction debut_dunon(s: Liste) {
+    soit i = 0;
+    tantque i < s.n {
+        soit x = elem(s, i);
+        si x == ' ' || x == 9 || x == 10 || x == 13 {
+            i = i + 1;
+        } sinon si x == '/' && i + 1 < s.n && elem(s, i + 1) == '/' {
+            tantque i < s.n && elem(s, i) != 10 {
+                i = i + 1;
+            }
+        } sinon {
+            soit mot = "dunon";
+            pour k dans 0..5 {
+                si i + k >= s.n || elem(s, i + k) != car(mot, k) {
+                    retour 0;
+                }
+            }
+            soit j = i + 5;
+            tantque j < s.n && (elem(s, j) == ' ' || elem(s, j) == 9) {
+                j = j + 1;
+            }
+            retour j < s.n && elem(s, j) == ';';
+        }
+    }
+    retour 0;
+}
+
 fonction lexer(c: Ctx) {
     soit s = c.src;
+    c.lex_f64 = !c.lex_compat && debut_dunon(s);
     soit i = 0;
     soit ligne = 1;
     soit dernier: Jeton = nul;
@@ -2122,8 +2153,8 @@ fonction un_type(c: Ctx, touche_ok) {
             attendre(c, "]");
             retour T_TF;
         }
-        si !c.en_prelude {
-            retour T_X;                          // Lugus : le flottant par défaut a 128 bits
+        si !c.en_prelude && c.dunon != 1 {
+            retour T_X;                          // Lugus : le flottant par défaut a 128 bits ; 0.859b : 64 avec dunon
         }
         retour T_F;
     }
@@ -13143,9 +13174,125 @@ fonction rs_forme(c: Ctx, e: Noeud, avant, entre, apres) {
     rs_t(c, apres);
 }
 
+// 0.859b : Ésus (le bûcheron, qui taille l'arbre) dans la forge en vtx, comme dans forge128.py (0.835) :
+// - le codon synonyme : les deux valeurs et le résultat tiennent en 64 bits (prouvé par les bornes de rs_borne : les
+//   variables par leurs affectations, les cases des zones par leur largeur) : l'opération de 64 bits, le même résultat ;
+// - la division ou le reste par une constante, sans division : un décalage pour une puissance de deux, sinon la
+//   multiplication de Granlund et Montgomery (divk128, modk128 du noyau).
+fonction rs_esus_borne(c: Ctx, e: Noeud) {
+    si c.rs_vb == nul {
+        retour rs_mot_max(c);
+    }
+    retour rs_borne(c, e, c.rs_vb, c.rs_zb);
+}
+
+// m = floor(2^128 (2^l - k) / k) + 1, l le nombre de bits de k (k > 1, pas une puissance de deux) : la division
+// longue, bit à bit (le reste reste sous k : rien ne déborde)
+fonction rs_esus_m(k, l) {
+    soit d = 0 - k;
+    si l < 128 {
+        d = (1 << l) - k;
+    }
+    soit q = 0;
+    soit r = d;
+    pour i dans 0..128 {
+        q = q << 1;
+        si r >= k - r {
+            r = r - (k - r);
+            q = q | 1;
+        } sinon {
+            r = r + r;
+        }
+    }
+    retour q + 1;
+}
+
+fonction rs_nb_bits(k) {
+    soit l = 0;
+    tantque k != 0 {
+        l = l + 1;
+        k = k >> 1;
+    }
+    retour l;
+}
+
+// 1 si Ésus a écrit l'opération
+fonction rs_esus(c: Ctx, e: Noeud) {
+    soit o = e.op;
+    soit m64 = 18446744073709551615;
+    soit div = egal(o, "/") || egal(o, "%");
+    soit k = 0;
+    si e.b != nul && e.b.genre == N_NOMBRE {
+        k = e.b.val;
+    }
+    si egal(o, "+") || egal(o, "*") || (div && k > 0) {
+        si rs_esus_borne(c, e.a) <= m64 && rs_esus_borne(c, e.b) <= m64 && rs_esus_borne(c, e) <= m64 {
+            si egal(o, "+") {
+                rs_forme(c, e, "((((", ") as u64) + ((", ") as u64)) as u128)");
+            } sinon si egal(o, "*") {
+                rs_forme(c, e, "((((", ") as u64) * ((", ") as u64)) as u128)");
+            } sinon si egal(o, "/") {
+                rs_forme(c, e, "((((", ") as u64) / ((", ") as u64)) as u128)");
+            } sinon {
+                rs_forme(c, e, "((((", ") as u64) % ((", ") as u64)) as u128)");
+            }
+            retour 1;
+        }
+    }
+    si !div || k == 0 {
+        retour 0;
+    }
+    si k == 1 {
+        si egal(o, "/") {
+            rs_expr(c, e.a);
+        } sinon {
+            rs_t(c, "((");
+            rs_expr(c, e.a);
+            rs_t(c, ") & 0)");
+        }
+        retour 1;
+    }
+    soit l = rs_nb_bits(k);
+    si (k & (k - 1)) == 0 {
+        rs_t(c, "((");
+        rs_expr(c, e.a);
+        si egal(o, "/") {
+            rs_t(c, ") >> ");
+            rs_n(c, l - 1);
+        } sinon {
+            rs_t(c, ") & ");
+            rs_n(c, k - 1);
+            rs_t(c, "u128");
+        }
+        rs_t(c, ")");
+        retour 1;
+    }
+    soit m = rs_esus_m(k, l);
+    si egal(o, "/") {
+        rs_t(c, "divk128(");
+    } sinon {
+        rs_t(c, "modk128(");
+    }
+    rs_expr(c, e.a);
+    rs_t(c, ", ");
+    rs_n(c, m);
+    rs_t(c, "u128, ");
+    rs_n(c, l);
+    si egal(o, "%") {
+        rs_t(c, ", ");
+        rs_n(c, k);
+        rs_t(c, "u128");
+    }
+    rs_t(c, ")");
+    retour 1;
+}
+
 // Lugus : l'entier de 128 bits (comme la forge : Lugus, L())
 fonction rs_bin128(c: Ctx, e: Noeud) {
     soit o = e.op;
+    si rs_esus(c, e) {
+        retour;
+    }
     si egal(o, "+") {
         rs_forme(c, e, "(", ").wrapping_add(", ")");
     } sinon si egal(o, "-") {
@@ -17071,6 +17218,23 @@ fonction rs_fonction(c: Ctx, f: Fonction) {
     si !rs_mot(f.rtype) {
         rs_pas_encore(c, "une fonction qui ne rend pas un entier", f.ligne);
         retour;
+    }
+    // 0.859b : les bornes d'Ésus (Lugus seulement : en dunon, le Rust est déjà en 64 bits)
+    c.rs_vb = nul;
+    si c.dunon != 1 {
+        c.rs_zb = liste();
+        pour zk dans 0..c.rs_zones.n / 4 {
+            ajouter(c.rs_zb, elem(c.rs_zones, 4 * zk));
+            ajouter(c.rs_zb, elem(c.rs_zones, 4 * zk + 1));
+            ajouter(c.rs_zb, elem(c.rs_zones, 4 * zk + 2));
+            soit w = elem(c.rs_zones, 4 * zk + 3);
+            si w >= 128 {
+                ajouter(c.rs_zb, 0 - 1);
+            } sinon {
+                ajouter(c.rs_zb, (1 << w) - 1);
+            }
+        }
+        c.rs_vb = rs_bornes_vars(c, f, c.rs_zb);
     }
     // les variables (paramètres d'abord) : leur place dans le cadre
     c.rs_vnoms = liste();
@@ -21302,6 +21466,9 @@ fonction renommer_lugus(c: Ctx, n: Noeud) {
 }
 
 fonction vers_lugus(c: Ctx) {
+    si c.dunon == 1 {
+        retour;                     // 0.859b : « dunon; » : flottant(), pi()… restent ceux de 64 bits
+    }
     soit f = c.fonctions;
     tantque f != nul {
         si !f.prelude {

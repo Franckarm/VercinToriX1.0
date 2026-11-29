@@ -1126,3 +1126,28 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   Le PE n'est essayé que par l'essai du créateur (objdump le lit bien).
 - Pas encore : les entiers de 128 bits (sans dunon : 50 des essais), la mémoire hors des tableaux serrés (@e[i], les
   champs, le tas, les textes, le ramasse-miettes), les flottants, entrée(), les fichiers, les cœurs, la carte.
+
+## 0.859b (29 novembre) : mandel en dunon ; Ésus dans la forge en vtx ; une lecture ne crée plus de page
+- L'essai 0.859 chez le créateur (Windows) : le code machine écrit par vtxc128 marche (fib 2178309, code 0, 1536
+  octets) ; le banc : vtx-x64 fib 24,5 ms (C 25,5, Rust 22,2), crible 29,6 (C 59,3), tri 62 (C 58), adn 26,9 (C 34,4),
+  neutrons8 25,5 (C 25,4), neutrons4 25,4 (C 24,8) : à égalité avec le C ou devant, sauf tri. mandel : vtx 1132 ms
+  contre 32, et « RÉSULTATS DIFFÉRENTS ».
+- mandel : deux raisons. (1) mesures/src/mandel.vtx n'avait pas « dunon; » : le flottant par défaut de Lugus a 128
+  bits, calculé en logiciel (U256). (2) Le C et le Rust calculent en float de l'IEEE : le quaternaire arrondit
+  autrement, la suite chaotique de Mandelbrot diverge : deux résultats justes chacun dans leur famille (Lugus et la
+  forge : 5648170 ; le C et le Rust : 5648809). Le banc le dit maintenant au lieu de crier à l'écart.
+- **« dunon; » : le flottant de 64 bits** (Q64, comme Dunon le SPU-64) : `flottant`, les nombres à virgule, flottant(),
+  pi()… ; 1.5Q garde le 128 (decision de cohérence : dunon est le monde de 64 bits ; à confirmer avec le créateur).
+- Q64 par le matériel (déjà : les doubles exacts, Knuth, Dekker/FMA, puis l'arrondi sur la grille quaternaire) ; la
+  comparaison aussi maintenant. mandel en dunon : 890 ms ici (1161 en Q128). Le reste du prix : chaque opération
+  quaternaire coûte une quarantaine de cycles de latence (déballer, calcul exact, arrondir, remballer) contre quatre
+  pour l'IEEE. La suite possible : garder les flottants déballés (des doubles) dans la forge et le code machine, et
+  n'arrondir qu'une fois par opération.
+- **Ésus dans la forge en vtx** (rs_esus, comme forge128.py 0.835) : sur Lugus (128 bits), le codon de 64 bits quand
+  rs_borne prouve que les deux valeurs et le résultat y tiennent (+, *, / et % par une constante) ; la division et le
+  reste par une constante sans division (décalage, ou Granlund-Montgomery : divk128, modk128, m calculé par vtxc128).
+  Pas encore porté : les bornes signées (les six points), la membrane (les paramètres bornés par leurs appelants),
+  l'ARN du Druide qui déconnecte Ésus d'une molécule.
+- **La forge : une lecture d'une page jamais écrite rend 0 sans la créer** (sauf si des cubes attendent sur le disque) :
+  neutrons8 sans dunon (des index au hasard sur 128 bits, hors du tableau) créait un million de pages et mourait
+  (mémoire) ; 23 ms maintenant, la sortie de Lugus.

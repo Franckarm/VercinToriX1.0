@@ -680,8 +680,19 @@ impl Fmt {
         self.depuis(false, r, (ex - 2 * j) / 2, r.mul_256(&r) != n)
     }
 
-    /// 0 égaux, 1 a < b, 2 a > b, 3 sans ordre
+    /// 0 égaux, 1 a < b, 2 a > b, 3 sans ordre ; 0.859b : 32 et 64 bits par le matériel (les doubles exacts : le même
+    /// ordre), sinon le calcul logiciel
+    #[inline(always)]
     pub fn cmp(&self, a: u128, b: u128) -> u128 {
+        if self.p <= 52 {
+            if let (Some(x), Some(y)) = (self.en_double(a), self.en_double(b)) {
+                return if x == y { 0 } else if x < y { 1 } else { 2 };
+            }
+        }
+        self.cmp_logiciel(a, b)
+    }
+
+    pub fn cmp_logiciel(&self, a: u128, b: u128) -> u128 {
         if self.special(a, b).is_some() {
             return 3;
         }

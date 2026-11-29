@@ -14,6 +14,18 @@ const M32: u128 = 0xFFFF_FFFF;
 const V64: u64 = 0xAAAA_AAAA_AAAA_AAAA;
 const F64: u64 = 0x5555_5555_5555_5555;
 
+/// 0.859b : des cubes attendent-ils sur le disque (regardé une fois) ?
+fn cubes_sur_disque(m: &Spu128) -> bool {
+    static VU: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    let v = VU.load(std::sync::atomic::Ordering::Relaxed);
+    if v != 0 {
+        return v == 2;
+    }
+    let d = m.a_des_cubes_sur_disque();
+    VU.store(if d { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    d
+}
+
 /// La machine : la mémoire de Lugus (et ses canaux), le sommet de la pile (R14).
 struct Ctx {
     m: Spu128,
@@ -1128,7 +1140,13 @@ impl Ctx {
             // une page que le cube commun n'a pas : elle est vide
             return 0;
         }
-        let (p, _, _) = self.m.page_de(a);
+        // 0.859b : une page absente (jamais écrite) se lit 0 sans être créée, si aucun cube n'attend sur le disque (sinon
+        // la page peut y être : page_de la charge) ; avant, un million de lectures au hasard créaient un million de pages
+        let p = match self.m.page_si(a) {
+            Some((p, _)) => p,
+            None if !cubes_sur_disque(&self.m) => return 0,
+            None => self.m.page_de(a).0,
+        };
         let h = case(k);
         self.cl[h] = k;
         self.pl[h] = p;
