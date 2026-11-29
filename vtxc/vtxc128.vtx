@@ -12319,6 +12319,25 @@ fonction ecrire_rust(c: Ctx) {
 // tomber, ni les données du programme ; et tout est refusé dès qu'un accès ne dit pas son étage, qu'un champ de
 // structure est lu ou écrit, ou qu'un service peut lire ou écrire la mémoire du programme. Pas à l'étage 0 (le code),
 // ni à l'étage 2 d'un programme « dunon; » (la carte lit le monde dans la mémoire), ni sous 64 mots.
+// 0.858d : l'adresse d'une case de zone : « { let a: u128 = …; let i = …;» ; quand elle s'écrit début + k (t[k]),
+// l'index est k lui-même (sans masque ni soustraction : la boucle chaude n'a plus que la borne à vérifier)
+fonction rs_zone_index(c: Ctx, b: Noeud, zk) {
+    soit lo = elem(c.rs_zones, 4 * zk + 1);
+    si c.dunon == 1 && b != nul && b.genre == N_BIN && egal(b.op, "+") && b.a != nul && b.a.genre == N_NOMBRE && b.a.val == lo {
+        rs_t(c, "{ let k_: u64 = (");
+        rs_expr(c, b.b);
+        rs_t(c, ") as u64; let a: u128 = (");
+        rs_n(c, lo);
+        rs_t(c, "u64).wrapping_add(k_) as u128; let i = k_ as usize;");
+        retour;
+    }
+    rs_t(c, "{ let a: u128 = ");
+    rs_expr(c, b);
+    rs_t(c, "; let i = ((a as u64) & 0xFFFF_FFFF_FFFF).wrapping_sub(");
+    rs_n(c, lo);
+    rs_t(c, ") as usize;");
+}
+
 // la place de la zone + 1 ; 0 : pas de zone
 fonction rs_zone_k(c: Ctx, n: Noeud) {
     si c.rs_zones == nul || n.zet == 0 || n.val != n.zet - 1 {
@@ -13342,11 +13361,8 @@ fonction rs_expr(c: Ctx, e: Noeud) {
     } sinon si g == N_LIRE && e.a == nul && rs_zone_k(c, e) > 0 {
         // 0.858b : un tableau serré (une zone de la forge) : sa case, sans passer par les pages
         soit zk = rs_zone_k(c, e) - 1;
-        rs_t(c, "{ let a: u128 = ");
-        rs_expr(c, e.b);
-        rs_t(c, "; let i = ((a as u64) & 0xFFFF_FFFF_FFFF).wrapping_sub(");
-        rs_n(c, elem(c.rs_zones, 4 * zk + 1));
-        rs_t(c, ") as usize; if z");
+        rs_zone_index(c, e.b, zk);
+        rs_t(c, " if z");
         rs_n(c, zk);
         rs_t(c, " != 0 && i < ");
         rs_n(c, elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1));
@@ -13593,13 +13609,10 @@ fonction rs_instr(c: Ctx, s: Noeud) {
         rs_t(c, ";\n");
     } sinon si g == N_ECRIRE && s.a == nul && rs_zone_k(c, s) > 0 && rs_mot(typ(c, s.c)) && !rs_seul_peut(c, s.c) {
         soit zk = rs_zone_k(c, s) - 1;
-        rs_t(c, "{ let a: u128 = ");
-        rs_expr(c, s.b);
-        rs_t(c, "; let v: u128 = ");
+        rs_zone_index(c, s.b, zk);
+        rs_t(c, " let v: u128 = ");
         rs_expr(c, s.c);
-        rs_t(c, "; let i = ((a as u64) & 0xFFFF_FFFF_FFFF).wrapping_sub(");
-        rs_n(c, elem(c.rs_zones, 4 * zk + 1));
-        rs_t(c, ") as usize; if z");
+        rs_t(c, "; if z");
         rs_n(c, zk);
         rs_t(c, " != 0 && i < ");
         rs_n(c, elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1));

@@ -77,9 +77,10 @@ l'étage 0, le choix du créateur : 440/Đ), les trois axes du dé aux étages 1
 début ; `face(f, k)`, `centre(f)` (le service 31) ; le cube mère sur ses quatre étages, 64 bits par étage (0.64b, la demande du créateur).
 
 **Gobannos, les fichiers dans les .exe : en attente.** Le 18, un filtre de sécurité automatique a arrêté la réponse
-qui écrivait le code machine des appels au système (les fichiers, le chemin du programme, la mémoire) ; ce travail ne
-doit pas être repris sous une autre forme par l'IA. Le créateur l'a signalé à Anthropic, et peut l'écrire lui-même (les
-routines du socle de Gobannos servent de modèle). Mesuré avant l'arrêt : Gobannos et vtxc128 ont besoin des services
+qui écrivait le code machine des appels au système (les fichiers, le chemin du programme, la mémoire). (Rectifié le
+29 novembre : la phrase « ce travail ne doit pas être repris sous une autre forme par l'IA » était la conclusion de la
+session de Claude d'alors, pas une demande du créateur.) Le créateur l'a signalé à Anthropic (les routines du socle de
+Gobannos servent de modèle). Mesuré avant l'arrêt : Gobannos et vtxc128 ont besoin des services
 1 à 4 (les fichiers) et 13 (jeter un cube), en plus du 26.
 
 **Simplifier, décidé le 21 (fait, 0.66, §72)** : trois formes seulement, l'ADN (ce qui dure), l'ARNc (le travail), le cube (la mémoire) ;
@@ -1087,3 +1088,10 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   segments (la carte). `forge/test_forge_vtx.py` vérifie six largeurs contre Lugus.
 - Pas encore : les flottants dans la forge en vtx (mandel ne se forge pas) ; Ésus (la division par une constante, les
   produits de 64 bits dans Lugus 128) ; le démarrage (3 ms contre 1 pour le C).
+## 0.858d (29 novembre) : les neutrons ; l'autonomie totale
+- Décidé avec le créateur : l'autonomie totale (plus de Rust non plus : vtx écrit lui-même le code machine).
+- neutrons4 : la table t2 était rangée en u64 (la borne de r passe par gf4_mul, un appel : inconnue), le C la range
+  en uint16 (512 Ko contre 128 Ko : le cache) ; écrite avec ses masques (`& 255`, `& 65535`), vtxc128 la range en u8 et
+  u16 : 14 ms contre 10 pour le C (le lancement compris). « dunon; » : l'index d'une case « début + k » est k (rs_zone_index).
+- Gobannos aujourd'hui (les mots de Lugus traduits un à un, sans Rust) : fib 178 ms, crible 262 ms (forgé : 10 et 22).
+
