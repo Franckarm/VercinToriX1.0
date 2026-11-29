@@ -1,4 +1,4 @@
-// 0.858c : la version du banc : « dunon; », les tables rangées dans des tableaux (comme le C et le Rust)
+// 0.858c : la version du banc : « dunon; », les tables rangées dans des tableaux (comme le C et le Rust) ; 0.858d : leurs masques (& 255, & 65535) disent leur largeur, comme le uint16_t du C
 dunon;
 // neutrons quaternaires (CRC sur GF(4), g = x^4 + x^2 + ωx + 1, l'ADN version 4 ; la table rangée décalée de 8) : un million de mots de 128 bits (xorshift64), la somme de leurs neutrons ; la table de deux octets
 constante N = 1000000;
@@ -24,11 +24,11 @@ fonction tables() {
             soit t = ((k >> (2 * q4)) & 3) ^ (r >> 6);
             r = (((r >> 4) & 3) << 6) | ((((r >> 2) & 3) ^ gf4_mul(t, 1)) << 4) | (((r & 3) ^ gf4_mul(t, 2)) << 2) | gf4_mul(t, 1);
         }
-        t[k] = r;
+        t[k] = r & 255;
     }
     pour x2 dans 0..256 {
         pour y dans 0..256 {
-            t2[((x2 << 8) | y)] = t[(t[x2] ^ y)] << 8;    // rangée décalée : c reste décalé de 8
+            t2[((x2 << 8) | y)] = (t[(t[x2] ^ y)] << 8) & 65535;    // rangée décalée : c reste décalé de 8
         }
     }
 }
