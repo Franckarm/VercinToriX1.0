@@ -421,6 +421,92 @@ fn lugus() {
             sortie.push('\n');
         }
         print!("{}", sortie);
+    } else if args.len() >= 3 && args[1] == "evoluer" {
+        // 0.859j : le Druide fait évoluer le déballage du code machine d'un programme, sans rien d'autre que lugus : la
+        // passe de mesure (VTX_DRUIDE=poids : le travail de chaque molécule, rangé dans PROG.poids), puis G générations :
+        // forger (avec l'ARN du Druide), chronometrer, le Druide (druide/druide.vtx, sur le relevé PROG.deballe)
+        let prog = std::path::Path::new(&args[2]);
+        let g: usize = args.get(3).and_then(|x| x.parse().ok()).unwrap_or(8);
+        let nom = prog.file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_else(|| "programme".into());
+        let dossier = prog.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        let dossier = if dossier.as_os_str().is_empty() { std::path::PathBuf::from(".") } else { dossier };
+        // un chemin absolu : le Druide lit ses fichiers depuis son dossier à lui
+        let dossier = std::fs::canonicalize(&dossier).unwrap_or(dossier);
+        let ext = if cfg!(windows) { ".exe" } else { "" };
+        let base = dossier.join(format!("{}-x64", nom));
+        let exe = std::path::PathBuf::from(format!("{}{}", base.display(), ext));
+        let mesure = std::path::PathBuf::from(format!("{}-mesure{}", base.display(), ext));
+        let moi = std::env::current_exe().expect("lugus introuvable");
+        // le Druide : druide/druide.vtx, cherché depuis le dossier courant, puis au-dessus de lugus
+        let mut druide = std::path::PathBuf::from("druide/druide.vtx");
+        if !druide.exists() {
+            let mut d = moi.parent().map(|p| p.to_path_buf());
+            while let Some(x) = d {
+                if x.join("druide/druide.vtx").exists() {
+                    druide = x.join("druide/druide.vtx");
+                    break;
+                }
+                d = x.parent().map(|p| p.to_path_buf());
+            }
+        }
+        let forger = |sortie: &std::path::Path, mesurer: bool| -> bool {
+            let mut cmd = std::process::Command::new(&moi);
+            cmd.args(["forger", &args[2], "--x64", "--seul", "-o"]).arg(sortie);
+            if mesurer { cmd.env("VTX_DRUIDE", "poids"); } else { cmd.env_remove("VTX_DRUIDE"); }
+            match cmd.output() {
+                Ok(o) if o.status.success() => true,
+                Ok(o) => { eprint!("{}", String::from_utf8_lossy(&o.stderr)); false }
+                Err(e) => { eprintln!("evoluer : {}", e); false }
+            }
+        };
+        if !forger(&mesure, true) {
+            eprintln!("evoluer : le programme ne passe pas en code machine");
+            std::process::exit(1);
+        }
+        // la passe de mesure : ses lignes « poids MOLÉCULE N » (sur les erreurs) deviennent PROG.poids
+        let abs = std::fs::canonicalize(&mesure).unwrap_or(mesure.clone());
+        let o = std::process::Command::new(&abs).stdout(std::process::Stdio::null()).output().expect("la mesure ne se lance pas");
+        let mut poids = String::new();
+        for l in String::from_utf8_lossy(&o.stderr).lines() {
+            if let Some(r) = l.strip_prefix("poids ") {
+                poids.push_str(r);
+                poids.push('\n');
+            }
+        }
+        let _ = std::fs::write(base.with_extension("poids"), &poids);
+        let _ = std::fs::remove_file(&mesure);
+        let _ = std::fs::remove_file(format!("{}-mesure.deballe", base.display()));
+        println!("le travail des molécules (la passe de mesure) :");
+        for l in poids.lines() {
+            println!("    {}", l);
+        }
+        for k in 1..=g {
+            if !forger(&exe, false) {
+                std::process::exit(1);
+            }
+            let abs = std::fs::canonicalize(&exe).unwrap_or(exe.clone());
+            let mut meilleur = u128::MAX;
+            for _ in 0..3 {
+                let t0 = std::time::Instant::now();
+                let st = std::process::Command::new(&abs).stdout(std::process::Stdio::null()).status();
+                let us = t0.elapsed().as_micros();
+                if st.map(|s| s.success()).unwrap_or(false) {
+                    meilleur = meilleur.min(us);
+                }
+            }
+            let _ = std::fs::write(base.with_extension("temps"), format!("temps {}\n", meilleur));
+            let releve = format!("{}\n", base.with_extension("deballe").display());
+            let mut cmd = std::process::Command::new(&moi);
+            cmd.arg(&druide).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+            let mut enfant = cmd.spawn().expect("le Druide ne se lance pas");
+            use std::io::Write;
+            let _ = enfant.stdin.take().unwrap().write_all(releve.as_bytes());
+            let o = enfant.wait_with_output().expect("le Druide");
+            print!("génération {} : {} µs ; {}", k, meilleur, String::from_utf8_lossy(&o.stdout));
+        }
+        if let Ok(c) = std::fs::read_to_string(format!("{}.druide-x64", base.display())) {
+            print!("{}", c);
+        }
     } else if args.len() >= 3 && args[1] == "chronometrer" {
         // 0.859i : le temps d'un exécutable (le meilleur de N passages, 5 par défaut), rangé dans PROG.temps (« temps
         // MICROSECONDES ») : ce que le Druide lit pour juger une mutation
@@ -857,7 +943,7 @@ fn lugus() {
         let dossier = std::path::Path::new(&args[1]).parent().map(|p| p.to_path_buf());
         jouer(&mots, &args[2..], dossier);
     } else {
-        dire!("utilisation : lugus PROG.vtx [ENTRÉES…] | lugus PROG.adn [ENTRÉES…] | lugus PROG.arn [ENTRÉES…] [--veille|--rapide] | lugus ranger PROG.vtx [PROG.adn] | lugus arnc PROG.vtx [PROG.arn] | lugus carte PROG.(vtx|adn|arn) [--tout] | lugus cataloguer DOSSIER | lugus morceaux PROG.vtx | lugus transcrire PROG.adn [PROG.mots|PROG.arn] | lugus retrotranscrire PROG.arn [PROG-c.adn] | lugus ranger PROG.(mots|hex|cub|arn) [PROG.adn] | lugus hex PROG.(adn|arn|mots|cub) [PROG.hex] | lugus cube PROG.(adn|arn|mots|hex) [FRÉQUENCE] | lugus PROG.hex | lugus cube128-[NOM-]Đ-F.cub | lugus cube128-NOM.cub | lugus apprendre PROG.adn [ENTRÉES…] | lugus oublier PROG.adn | lugus eprouver PROG.adn [ENTRÉES…] | lugus PROG.adn --rapide | lugus compiler PROG.vtx [SORTIE.mots] | lugus renouveler vtxc128.vtx | lugus corpus FICHIER | lugus lancer FICHIER.mots [ENTRÉES…] | lugus druide PROG.vtx | lugus chronometrer PROG.exe [N]");
+        dire!("utilisation : lugus PROG.vtx [ENTRÉES…] | lugus PROG.adn [ENTRÉES…] | lugus PROG.arn [ENTRÉES…] [--veille|--rapide] | lugus ranger PROG.vtx [PROG.adn] | lugus arnc PROG.vtx [PROG.arn] | lugus carte PROG.(vtx|adn|arn) [--tout] | lugus cataloguer DOSSIER | lugus morceaux PROG.vtx | lugus transcrire PROG.adn [PROG.mots|PROG.arn] | lugus retrotranscrire PROG.arn [PROG-c.adn] | lugus ranger PROG.(mots|hex|cub|arn) [PROG.adn] | lugus hex PROG.(adn|arn|mots|cub) [PROG.hex] | lugus cube PROG.(adn|arn|mots|hex) [FRÉQUENCE] | lugus PROG.hex | lugus cube128-[NOM-]Đ-F.cub | lugus cube128-NOM.cub | lugus apprendre PROG.adn [ENTRÉES…] | lugus oublier PROG.adn | lugus eprouver PROG.adn [ENTRÉES…] | lugus PROG.adn --rapide | lugus compiler PROG.vtx [SORTIE.mots] | lugus renouveler vtxc128.vtx | lugus corpus FICHIER | lugus lancer FICHIER.mots [ENTRÉES…] | lugus druide PROG.vtx | lugus chronometrer PROG.exe [N] | lugus evoluer PROG.vtx [GÉNÉRATIONS]");
         sortir(2);
     }
 }

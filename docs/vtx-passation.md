@@ -1319,3 +1319,17 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   PROG.poids de la forge Python) ; il ne choisit pas encore les ombres elles-mêmes (vtxc128 les choisit par le compte
   des lectures) ; la boucle forger, chronometrer, druide se lance à la main (ou par l'essai).
 
+## 0.859j (29 novembre) : le Druide mesure, choisit les ombres, et se lance seul
+- La passe de mesure du code machine (VTX_DRUIDE=poids, la forge pose druide.mesure pour vtxc128) : chaque molécule
+  compte ses appels et ses tours de boucle (inc qword, un compteur par molécule après le texte) ; à la fin,
+  « poids MOLÉCULE N » sur la sortie des erreurs. Le Druide juge alors sur le travail mesuré (PROG.poids), plus sur le
+  poids compté à la compilation.
+- Un second gène par molécule : « ombres MOL » (les variables flottantes gardées dans xmm6 à xmm15, ou non ; 4049 dans
+  le cube du Druide) ; l'ARN « ombres MOLÉCULE 0 » est lu par la forge (le relevé dit l'état des deux gènes). Les
+  ombres ne s'essaient que là où le déballage est connecté.
+- `lugus evoluer PROG.vtx [G]` : la passe de mesure, puis G générations (forger avec l'ARN, le meilleur de 3
+  passages, le Druide sur le relevé), sans rien d'autre que lugus. Sur mandel : les deux mutations essayées (sans
+  ombres : 0,73 s ; sans déballage : 0,9 s ; contre 0,34 s), rejetées ; la lignée est stable.
+- tests/test_druide_deballe.py : aussi la passe de mesure (lourde porte ses 300 000 tours, legere un appel) et lugus
+  evoluer.
+

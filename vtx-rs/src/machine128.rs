@@ -408,6 +408,10 @@ pub fn passer_vtxc128_forge_d(compilateur: &[u128], source: &str, base: &str, ci
     if let Some(a) = arn {
         std::fs::write(dossier.join("druide.arn"), a).map_err(|e| e.to_string())?;
     }
+    // 0.859j : la passe de mesure du Druide (VTX_DRUIDE=poids) : le code machine compte le travail de chaque molécule
+    if cible >= 3 && std::env::var("VTX_DRUIDE").map(|v| v == "poids").unwrap_or(false) {
+        std::fs::write(dossier.join("druide.mesure"), "1").map_err(|e| e.to_string())?;
+    }
     let mut s = Spu128::nouveau();
     s.dossier = Some(dossier.clone());
     s.charger(compilateur);

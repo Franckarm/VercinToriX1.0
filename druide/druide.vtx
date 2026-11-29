@@ -43,6 +43,7 @@ constante F_SIGNES = 4045;
 constante F_CELLULES = 4046;
 constante F_DEBALLE = 4047;     // 0.859i : le déballage du code machine, par molécule (empreinte, état, poids, jugée)
 constante F_LIGNEE_D = 4048;    // 0.859i : sa lignée (comme 4044)
+constante F_OMBRES = 4049;      // 0.859j : les ombres du code machine, par molécule (empreinte, état, -, jugée)
 constante MOITIE = 170141183460469231731687303715884105728;
 constante PLACES = 65536;
 constante PLACES_M = 4096;
@@ -581,11 +582,11 @@ fonction gene_dire(g: texte, v): texte {
 
 // ---- 0.859i : le gène du déballage (4047 : étage 0 l'empreinte, 1 l'état : 0 jamais vu ou 2 connecté, 1 déconnecté ;
 // 2 le poids ; 3 jugé : 1 rejeté, 3 gardé)
-fonction place_deballe(h) {
+fonction place_gx(h, f) {
     soit p = h % PLACES_M;
     soit n = 0;
     tantque n < PLACES_M {
-        soit x = @[cube_adresse(0, F_DEBALLE, p)];
+        soit x = @[cube_adresse(0, f, p)];
         si x == 0 || x == h {
             retour p;
         }
@@ -595,37 +596,67 @@ fonction place_deballe(h) {
     retour 0 - 1;
 }
 
-fonction deballe_lire(mol: texte, etage) {
+fonction lire_gx(mol: texte, f, etage) {
     soit h = empreinte_nom(mol);
-    soit p = place_deballe(h);
-    si p == (0 - 1) || @[cube_adresse(0, F_DEBALLE, p)] != h {
+    soit p = place_gx(h, f);
+    si p == (0 - 1) || @[cube_adresse(0, f, p)] != h {
         retour 0;
     }
-    retour @[cube_adresse(etage, F_DEBALLE, p)];
+    retour @[cube_adresse(etage, f, p)];
+}
+
+fonction poser_gx(mol: texte, f, etage, v) {
+    soit h = empreinte_nom(mol);
+    soit p = place_gx(h, f);
+    si p != (0 - 1) {
+        @[cube_adresse(0, f, p)] = h;
+        @[cube_adresse(etage, f, p)] = v;
+    }
+}
+
+// le poids d'une molécule (4047, étage 2)
+fonction deballe_lire(mol: texte, etage) {
+    retour lire_gx(mol, F_DEBALLE, etage);
 }
 
 fonction deballe_poser(mol: texte, etage, v) {
-    soit h = empreinte_nom(mol);
-    soit p = place_deballe(h);
-    si p != (0 - 1) {
-        @[cube_adresse(0, F_DEBALLE, p)] = h;
-        @[cube_adresse(etage, F_DEBALLE, p)] = v;
-    }
+    poser_gx(mol, F_DEBALLE, etage, v);
 }
 
-fonction etat_deballe(mol: texte) {
-    soit e = deballe_lire(mol, 1);
+// un gène du code machine : « deballer MOL » (4047) ou « ombres MOL » (4049) ; l'état 2 connecté (0 : jamais vu),
+// 1 déconnecté ; étage 3 : jugé (1 rejeté, 3 gardé)
+fonction gx_freq(g: texte) {
+    si commence_par(g, "ombres ") == 1 {
+        retour F_OMBRES;
+    }
+    retour F_DEBALLE;
+}
+
+fonction gx_etat(g: texte) {
+    soit e = lire_gx(gene_mol(g), gx_freq(g), 1);
     si e == 0 {
         retour 2;
     }
     retour e;
 }
 
-fonction dire_deballe(mol: texte, v): texte {
-    si v == 1 {
-        retour "déconnecte le déballage dans " + mol;
+fonction gx_poser(g: texte, etage, v) {
+    poser_gx(gene_mol(g), gx_freq(g), etage, v);
+}
+
+fonction gx_lire(g: texte, etage) {
+    retour lire_gx(gene_mol(g), gx_freq(g), etage);
+}
+
+fonction dire_gx(g: texte, v): texte {
+    soit quoi = "le déballage";
+    si commence_par(g, "ombres ") == 1 {
+        quoi = "les ombres (les variables gardées dans xmm)";
     }
-    retour "connecte le déballage dans " + mol;
+    si v == 1 {
+        retour "déconnecte " + quoi + " dans " + gene_mol(g);
+    }
+    retour "connecte " + quoi + " dans " + gene_mol(g);
 }
 
 fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
@@ -644,6 +675,28 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
             total = total + nombre(m[3]);
         }
     }
+    // 0.859j : le travail mesuré (PROG.poids, la passe de mesure de lugus evoluer) remplace le poids compté à la
+    // compilation
+    soit mesure = 0;
+    pour lp dans decouper(lire_fichier(base + ".poids"), "\n") {
+        soit mp = mots(lp);
+        si longueur(mp) == 2 && dans_liste(lm, mp[0]) == 1 {
+            si mesure == 0 {
+                mesure = 1;
+                total = 0;
+                pour kz dans 0..longueur(lm) {
+                    deballe_poser(lm[kz], 2, 0);
+                }
+            }
+            deballe_poser(mp[0], 2, nombre(mp[1]));
+            total = total + nombre(mp[1]);
+        }
+    }
+    si mesure == 1 {
+        ecrire_texte(carnet, "# le poids : le travail mesuré (appels et tours de boucle)\n");
+    } sinon {
+        ecrire_texte(carnet, "# le poids : compté à la compilation (huit fois plus par boucle)\n");
+    }
     soit t = temps_de(lire_fichier(base + ".temps"));
     // un temps ne compte qu'une fois
     fermer(ouvrir_ecriture(base + ".temps"));
@@ -656,10 +709,16 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
     soit sp = @[cube_adresse(2, F_LIGNEE_D, 1)];
     soit sc = @[cube_adresse(3, F_LIGNEE_D, 1)];
     soit paires = @[cube_adresse(0, F_LIGNEE_D, 2)];
+    soit genes = ["x"];
+    retirer(genes);
+    pour kq dans 0..longueur(lm) {
+        ajouter(genes, "deballer " + lm[kq]);
+        ajouter(genes, "ombres " + lm[kq]);
+    }
     soit mute = "";
-    pour ka dans 0..longueur(lm) {
-        si attente != 0 && empreinte_nom(lm[ka]) == attente {
-            mute = lm[ka];
+    pour ka dans 0..longueur(genes) {
+        si attente != 0 && empreinte_nom(genes[ka]) == attente {
+            mute = genes[ka];
         }
     }
     si attente != 0 && longueur(mute) == 0 {
@@ -679,29 +738,29 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
             } sinon si tv * 100 >= tp * 103 {
                 sc = sc + 1;
             }
-            ecrire_texte(carnet, "évolution : « deballer " + mute + " » : la variante " + texte(tv) + " µs contre le parent "
+            ecrire_texte(carnet, "évolution : « " + mute + " » : la variante " + texte(tv) + " µs contre le parent "
                          + texte(tp) + " µs (pour " + texte(sp) + ", contre " + texte(sc) + ")\n");
         }
         soit fini = 0;
         selon etat_synapse(sp, sc) {
             vrai {
-                ecrire_texte(carnet, "évolution : la mutation « deballer " + mute + " » est gardée (plus rapide)\n");
-                deballe_poser(mute, 3, 3);
+                ecrire_texte(carnet, "évolution : la mutation « " + mute + " » est gardée (plus rapide)\n");
+                gx_poser(mute, 3, 3);
                 fini = 1;
             }
             faux {
-                deballe_poser(mute, 1, avant);
-                deballe_poser(mute, 3, 1);
-                ecrire_texte(carnet, "évolution : la mutation « deballer " + mute + " » est rejetée (plus lente) : retour au parent\n");
+                gx_poser(mute, 1, avant);
+                gx_poser(mute, 3, 1);
+                ecrire_texte(carnet, "évolution : la mutation « " + mute + " » est rejetée (plus lente) : retour au parent\n");
                 fini = 1;
             }
             inconnu { }
             variable { }
         }
         si fini == 0 && paires >= 8 {
-            deballe_poser(mute, 1, avant);
-            deballe_poser(mute, 3, 1);
-            ecrire_texte(carnet, "évolution : la mutation « deballer " + mute + " » n'a rien prouvé en huit paires : le parent reste\n");
+            gx_poser(mute, 1, avant);
+            gx_poser(mute, 3, 1);
+            ecrire_texte(carnet, "évolution : la mutation « " + mute + " » n'a rien prouvé en huit paires : le parent reste\n");
             fini = 1;
         }
         si fini == 1 {
@@ -718,20 +777,23 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
     si attente == 0 && t > 0 && total > 0 {
         soit candidates = ["x"];
         retirer(candidates);
-        pour kc dans 0..longueur(lm) {
-            si deballe_lire(lm[kc], 2) * 50 >= total && deballe_lire(lm[kc], 3) == 0 {
-                ajouter(candidates, lm[kc]);
+        pour kc dans 0..longueur(genes) {
+            soit mc = gene_mol(genes[kc]);
+            // les ombres ne s'essaient que là où le déballage est connecté
+            si deballe_lire(mc, 2) * 50 >= total && gx_lire(genes[kc], 3) == 0
+                    && (commence_par(genes[kc], "ombres ") == 0 || gx_etat("deballer " + mc) == 2) {
+                ajouter(candidates, genes[kc]);
             }
         }
         si longueur(candidates) > 0 {
             graine(t + gen);
             mute = candidates[hasard(longueur(candidates))];
-            avant = etat_deballe(mute);
+            avant = gx_etat(mute);
             soit neuf = 1;
             si avant == 1 {
                 neuf = 2;
             }
-            deballe_poser(mute, 1, neuf);
+            gx_poser(mute, 1, neuf);
             attente = empreinte_nom(mute);
             gen = gen + 1;
             tour = 1;
@@ -739,18 +801,18 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
             sp = 0;
             sc = 0;
             paires = 0;
-            ecrire_texte(carnet, "évolution : génération " + texte(gen) + " : la mutation " + dire_deballe(mute, neuf) + "\n");
+            ecrire_texte(carnet, "évolution : génération " + texte(gen) + " : la mutation " + dire_gx(mute, neuf) + "\n");
         } sinon {
             ecrire_texte(carnet, "évolution : rien à essayer (chaque molécule lourde est jugée) : la lignée est stable\n");
         }
     }
-    pour kd dans 0..longueur(lm) {
+    pour kd dans 0..longueur(genes) {
         soit dit = "connecté";
-        si etat_deballe(lm[kd]) == 1 {
+        si gx_etat(genes[kd]) == 1 {
             dit = "déconnecté";
         }
-        soit juge = deballe_lire(lm[kd], 3);
-        ecrire_texte(carnet, "deballer " + lm[kd] + " : " + dit + " ; poids " + texte(deballe_lire(lm[kd], 2))
+        soit juge = gx_lire(genes[kd], 3);
+        ecrire_texte(carnet, genes[kd] + " : " + dit + " ; poids " + texte(deballe_lire(gene_mol(genes[kd]), 2))
                      + nom_si(juge == 3, " ; jugé : gardé") + nom_si(juge == 1, " ; jugé : la mutation rejetée") + "\n");
     }
     fermer(carnet);
@@ -768,7 +830,8 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
     soit garde = ["x"];
     retirer(garde);
     pour la dans decouper(lire_fichier(base + ".arn"), "\n") {
-        si longueur(la) > 0 && commence_par(la, "deballer ") == 0 && commence_par(la, "# ARN du Druide (déballage)") == 0 {
+        si longueur(la) > 0 && commence_par(la, "deballer ") == 0 && commence_par(la, "ombres ") == 0
+                && commence_par(la, "# ARN du Druide (déballage)") == 0 {
             ajouter(garde, la);
         }
     }
@@ -776,24 +839,24 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
     pour kg dans 0..longueur(garde) {
         ecrire_texte(arn, garde[kg] + "\n");
     }
-    ecrire_texte(arn, "# ARN du Druide (déballage) pour " + prog + ", lu par la forge du code machine : deballer MOLÉCULE 0 (les routines à la place des doubles)\n");
+    ecrire_texte(arn, "# ARN du Druide (déballage) pour " + prog + ", lu par la forge du code machine : deballer MOLÉCULE 0 (les routines à la place des doubles) ; ombres MOLÉCULE 0 (sans variables gardées dans xmm)\n");
     soit coupees = 0;
-    pour ke dans 0..longueur(lm) {
-        soit ee = etat_deballe(lm[ke]);
-        si attente != 0 && mute == lm[ke] && tour == 2 {
+    pour ke dans 0..longueur(genes) {
+        soit ee = gx_etat(genes[ke]);
+        si attente != 0 && mute == genes[ke] && tour == 2 {
             ee = avant;
         }
         si ee == 1 {
-            ecrire_texte(arn, "deballer " + lm[ke] + " 0\n");
+            ecrire_texte(arn, genes[ke] + " 0\n");
             coupees = coupees + 1;
         }
     }
     fermer(arn);
     soit pages = 0;
     pour el dans 0..4 {
-        pages = pages + ranger_cube(el, F_DEBALLE) + ranger_cube(el, F_LIGNEE_D);
+        pages = pages + ranger_cube(el, F_DEBALLE) + ranger_cube(el, F_LIGNEE_D) + ranger_cube(el, F_OMBRES);
     }
-    afficher("le Druide :", prog, ": le déballage :", longueur(lm), "molécules,", coupees, "déconnectées ; génération", gen,
+    afficher("le Druide :", prog, ": le déballage :", longueur(lm), "molécules,", coupees, "gènes déconnectés ; génération", gen,
              "; temps", t, "µs ;", pages, "pages rangées");
 }
 

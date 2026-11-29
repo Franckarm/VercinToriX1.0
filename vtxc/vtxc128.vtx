@@ -301,7 +301,7 @@ structure Ctx {
     x_rcar, x_rtrop,               // 0.859g : ecrire_car, le texte trop long
     x_sans_d, x_frais: Noeud, x_ombres: Liste, x_oreg: Liste, x_odisp: Liste,   // 0.859i : le déballage, les ombres
     x_reserve, x_sreg: Liste, x_sdisp: Liste, x_slibre: Liste,   // 0.859i : r10 et r11 au déballage en ligne ; les places xmm
-    x_arn_off: Liste, x_releve: Liste,   // 0.859i : le Druide : les molécules sans déballage (son ARN) ; le relevé (code.xd)
+    x_arn_off: Liste, x_releve: Liste, x_mesure, x_arn_so: Liste,   // 0.859i : le Druide : les molécules sans déballage (son ARN) ; le relevé (code.xd)
     rs_sans_d,          // 0.859c : 1 pendant l'écriture du calcul ordinaire d'une expression déballée
     rs_vd: Liste,       // 0.859c : les variables flottantes déballées de la fonction en cours
     rs_vb: Liste, rs_zb: Liste,   // 0.859b : Ésus : les bornes des variables de la fonction, des cases des zones
@@ -18766,6 +18766,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
         soit fin_t = x_lab(c);
         x_jmp(c, test_t);
         x_ici(c, corps_t);
+        x_compte(c);
         ajouter(c.x_pile, fin_t);
         ajouter(c.x_pile, test_t);
         x_instrs(c, s.premier);
@@ -18787,6 +18788,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
         soit fin_p = x_lab(c);
         x_jmp(c, test_p);
         x_ici(c, corps_p);
+        x_compte(c);
         ajouter(c.x_pile, fin_p);
         ajouter(c.x_pile, suite_p);
         x_instrs(c, s.premier);
@@ -19056,7 +19058,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
         c.x_sans_d = 1;
     }
     c.x_frais = nul;
-    si c.x_reserve {
+    si c.x_reserve && !x_dans(c.x_arn_so, f.nom) {
         pour r6 dans 0..10 {
             soit best = 0 - 1;
             soit mv6 = 0;
@@ -19166,6 +19168,8 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     }
     c.x_corps = x_lab(c);
     x_ici(c, c.x_corps);
+    c.x_f = f;
+    x_compte(c);
     // les ombres des paramètres (à chaque tour de l'accumulateur aussi)
     soit ombre_p = 0;
     pour kp6 dans 0..c.x_np {
@@ -19747,6 +19751,7 @@ fonction x2_instr(c: Ctx, s: Noeud) {
         soit fin_p = x_lab(c);
         x_jmp(c, test);
         x_ici(c, corps);
+        x_compte(c);
         ajouter(c.x_pile, fin_p);
         ajouter(c.x_pile, suite);
         x_instrs(c, s.premier);
@@ -21146,6 +21151,66 @@ fonction x_op_signe(o) {
 
 
 
+
+// 0.859j : un tour de plus pour la molécule en cours (la passe de mesure) : inc qword [compteur]
+fonction x_compte(c: Ctx) {
+    si !c.x_mesure || c.x_f == nul {
+        retour;
+    }
+    x_flab(c, c.x_f.nom);
+    pour k dans 0..c.x_fnoms.n {
+        si egal(elem(c.x_fnoms, k), c.x_f.nom) {
+            x_hex(c, "48 FF 04 25");
+            x_abs(c, 5, XB_TXT + X_TXT_MAX + 16 + 8 * k);
+            retour;
+        }
+    }
+}
+
+// à la fin de la passe de mesure : « poids MOLÉCULE N » pour chaque molécule, sur la sortie des erreurs
+fonction x_ecrire_poids(c: Ctx) {
+    si !c.x_mesure {
+        retour;
+    }
+    pour k dans 0..c.x_fnoms.n {
+        soit pm = c.x_data.n;
+        rs_l(c.x_data, "poids ");
+        x_utf8(c.x_data, elem(c.x_fnoms, k));
+        ajouter(c.x_data, 32);
+        xo(c, 0xBF);
+        xo32(c, 2);
+        xo(c, 0xBE);
+        x_abs(c, 3, pm);
+        xo(c, 0xBA);
+        xo32(c, c.x_data.n - pm);
+        x_call(c, c.x_recrire);
+        // le nombre : par R_SORTIE (la ligne des sorties remise à zéro), puis sur les erreurs avec la fin de ligne
+        x_hex(c, "48 C7 04 25");
+        x_abs(c, 1, XB_OUTN);
+        xo32(c, 0);
+        x_hex(c, "C6 04 25");
+        x_abs(c, 1, XB_VU);
+        xo(c, 0);
+        x_hex(c, "48 8B 04 25");
+        x_abs(c, 5, XB_TXT + X_TXT_MAX + 16 + 8 * k);
+        x_hex(c, "31 D2");
+        x_call(c, c.x_rsortie);
+        x_mabs(c, 0x48, 0x8B, 6, 1, XB_OUTN);
+        xo(c, 0xC6);
+        xo(c, 0x86);
+        x_abs(c, 1, XB_OUT);
+        xo(c, 10);
+        x_hex(c, "48 FF C6");
+        x_mabs(c, 0x48, 0x89, 6, 1, XB_OUTN);
+        xo(c, 0xBF);
+        xo32(c, 2);
+        xo(c, 0xBE);
+        x_abs(c, 1, XB_OUT);
+        x_mabs(c, 0x48, 0x8B, 2, 1, XB_OUTN);
+        x_call(c, c.x_recrire);
+    }
+}
+
 // ------------------------------------------------------------------------- 0.859i : le Druide et le déballage
 // L'ARN du Druide (PROG.arn, que la forge recopie ici sous le nom druide.arn) : « deballer MOLÉCULE 0 » déconnecte le
 // déballage de la molécule (ses expressions flottantes calculées par les routines, sans ombres). Le relevé (code.xd,
@@ -21153,6 +21218,7 @@ fonction x_op_signe(o) {
 // quoi déballer ; le poids compte les expressions, huit fois plus dans une boucle (comme les registres).
 fonction x_lire_arn(c: Ctx) {
     c.x_arn_off = liste();
+    c.x_arn_so = liste();
     soit l = lire_fichier("druide.arn");
     si l == nul {
         retour;
@@ -21174,6 +21240,16 @@ fonction x_lire_arn(c: Ctx) {
                 ajouter(c.x_arn_off, texte_de(l, i + 9, k2));
             }
         }
+        // 0.859j : « ombres NOM 0 » : la molécule déballe sans garder ses variables dans les registres xmm
+        si x_debute(t, "ombres ") {
+            soit k3 = i + 7;
+            tantque k3 < j && elem(l, k3) != ' ' {
+                k3 = k3 + 1;
+            }
+            si k3 + 1 < j && elem(l, k3 + 1) == '0' {
+                ajouter(c.x_arn_so, texte_de(l, i + 7, k3));
+            }
+        }
         i = j + 1;
     }
 }
@@ -21191,11 +21267,15 @@ fonction x_debute(t, p) {
 }
 
 fonction x_deballe_coupe(c: Ctx, nom) {
-    si c.x_arn_off == nul {
+    retour x_dans(c.x_arn_off, nom);
+}
+
+fonction x_dans(l: Liste, nom) {
+    si l == nul {
         retour 0;
     }
-    pour k dans 0..c.x_arn_off.n {
-        si egal(elem(c.x_arn_off, k), nom) {
+    pour k dans 0..l.n {
+        si egal(elem(l, k), nom) {
             retour 1;
         }
     }
@@ -21237,6 +21317,11 @@ fonction x_noter_releve(c: Ctx, f: Fonction, coupe) {
     rs_l(c.x_releve, " ");
     rs_ln(c.x_releve, elem(compte, 1));
     si coupe {
+        rs_l(c.x_releve, " 0");
+    } sinon {
+        rs_l(c.x_releve, " 1");
+    }
+    si x_dans(c.x_arn_so, f.nom) {
         rs_l(c.x_releve, " 0\n");
     } sinon {
         rs_l(c.x_releve, " 1\n");
@@ -22130,6 +22215,9 @@ fonction x_debut(c: Ctx) {
     c.xc = liste();
     x_lire_arn(c);
     c.x_releve = liste();
+    // 0.859j : la passe de mesure du Druide (VTX_DRUIDE=poids : la forge pose druide.mesure) : chaque molécule compte
+    // ses appels et ses tours de boucle, écrits à la fin sur la sortie des erreurs (« poids MOLÉCULE N »)
+    c.x_mesure = lire_fichier("druide.mesure") != nul;
     c.x_labs = liste();
     c.x_jp = liste();
     c.x_jl = liste();
@@ -22317,6 +22405,7 @@ fonction x_routines(c: Ctx) {
     x_vider(c);
     x_ici(c, rien);
     x_vider_texte(c);
+    x_ecrire_poids(c);
     xo(c, 0x31);
     xo(c, 0xFF);
     x_jmp(c, c.x_rquitter);
@@ -22674,7 +22763,7 @@ fonction x_ecrire(c: Ctx) {
         zb = (zb + octets + 63) / 64 * 64;
     }
     soit zfin = zb;
-    soit virtuel = b0 + zb + XB_TXT + X_TXT_MAX + 16;
+    soit virtuel = b0 + zb + XB_TXT + X_TXT_MAX + 16 + 8 * c.x_fnoms.n;
     si X_BASE + virtuel >= 2147483648 {
         x_pas_encore(c, "des tableaux de plus de 2 Go", 0);
         pour k2 dans 0..c.x_manq.n {

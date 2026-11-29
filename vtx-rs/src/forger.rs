@@ -72,7 +72,7 @@ pub fn forger(fichier: &str, sortie: Option<String>, rs: Option<String>, natif: 
             Ok((octets, xd)) => {
                 std::fs::write(&sortie, &octets).map_err(|e| format!("écriture de {} impossible : {}", sortie, e))?;
                 if !xd.is_empty() {
-                    let entete = format!("# le relevé du déballage pour le Druide : deballer MOLÉCULE EXPRESSIONS POIDS ÉTAT (1 connecté, 0 déconnecté par son ARN)\n{}", xd);
+                    let entete = format!("# le relevé du déballage pour le Druide : deballer MOLÉCULE EXPRESSIONS POIDS DÉBALLAGE OMBRES (1 connecté, 0 déconnecté par son ARN)\n{}", xd);
                     let _ = std::fs::write(base_sortie.with_extension("deballe"), entete);
                 }
                 #[cfg(unix)]
