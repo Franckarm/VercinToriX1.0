@@ -393,11 +393,21 @@ pub fn passer_vtxc128_rust(compilateur: &[u128], source: &str, base: &str) -> Re
 /// les mots, le Rust, l'exécutable écrit par vtxc128 (s'il sait), et ce qui lui manque (code.xm)
 pub fn passer_vtxc128_forge(compilateur: &[u128], source: &str, base: &str, cible: u128)
                             -> Result<(String, String, Option<Vec<u8>>, String), String> {
+    passer_vtxc128_forge_d(compilateur, source, base, cible, None).map(|(m, r, x, xm, _)| (m, r, x, xm))
+}
+
+/// 0.859i : la même, avec l'ARN du Druide (recopié en « druide.arn », que vtxc128 lit) ; rend aussi le relevé du
+/// déballage (code.xd)
+pub fn passer_vtxc128_forge_d(compilateur: &[u128], source: &str, base: &str, cible: u128, arn: Option<&str>)
+                            -> Result<(String, String, Option<Vec<u8>>, String, String), String> {
     let dossier = std::env::temp_dir().join(format!("vtxc128-rs-{}-{}", std::process::id(),
                                                      std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                                                          .map(|d| d.as_nanos()).unwrap_or(0)));
     std::fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
     std::fs::write(dossier.join("source.vtx"), source).map_err(|e| e.to_string())?;
+    if let Some(a) = arn {
+        std::fs::write(dossier.join("druide.arn"), a).map_err(|e| e.to_string())?;
+    }
     let mut s = Spu128::nouveau();
     s.dossier = Some(dossier.clone());
     s.charger(compilateur);
@@ -411,13 +421,14 @@ pub fn passer_vtxc128_forge(compilateur: &[u128], source: &str, base: &str, cibl
     let rs = std::fs::read_to_string(dossier.join("code.rs"));
     let x64 = std::fs::read(dossier.join("code.x64")).ok();
     let xm = std::fs::read_to_string(dossier.join("code.xm")).unwrap_or_default();
+    let xd = std::fs::read_to_string(dossier.join("code.xd")).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dossier);
     let messages: String = s.texte.iter().filter_map(|&v| char::from_u32((v & 0x1F_FFFF) as u32)).collect();
     if let Err(e) = r {
         return Err(format!("{}{}\n", messages, e));
     }
     match (code, rs) {
-        (Ok(m), Ok(r)) => Ok((m, r, x64, xm)),
+        (Ok(m), Ok(r)) => Ok((m, r, x64, xm, xd)),
         _ => Err(messages),
     }
 }

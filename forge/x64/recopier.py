@@ -55,6 +55,30 @@ consts = ["constante %s = %d;" % (n, k) for k, (n, _) in enumerate(ENTREES)]
 consts += ["constante XO_%s = %d;" % (o.upper(), k) for k, o in enumerate(OPS)]
 consts += ["constante XD_%s = %d;" % (o.upper(), k) for k, o in enumerate(DEB)]
 consts.append("constante XF_N = %d;" % len(ENTREES))
+# 0.859i : les morceaux en ligne (enligne.s : NOM_debut … NOM_fin)
+MORCEAUX = [("XL_GRILLE", "g"), ("XL_SOMME", "a"), ("XL_SIGNE", "n"), ("XL_FMA", "f"), ("XL_DEKKER", "d"),
+            ("XL_PACK", "p"), ("XL_CPUID", "c")]
+with tempfile.TemporaryDirectory() as d:
+    o = os.path.join(d, "l.o")
+    b = os.path.join(d, "l.bin")
+    subprocess.check_call(["as", "-o", o, os.path.join(ici, "enligne.s")])
+    subprocess.check_call(["objcopy", "-O", "binary", "-j", ".text", o, b])
+    lo = open(b, "rb").read()
+    lsyms = {}
+    for l in subprocess.check_output(["nm", o], text=True).splitlines():
+        a, _, n = l.split()
+        lsyms[n] = int(a, 16)
+lignes.append("")
+lignes.append("// 0.859i : un morceau écrit en ligne (forge/x64/enligne.s)")
+lignes.append("fonction x_en_ligne(c: Ctx, k) {")
+for k, (nom, m) in enumerate(MORCEAUX):
+    de, a = lsyms[m + "_debut"], lsyms[m + "_fin"]
+    lignes.append("    si k == %d {" % k)
+    for i in range(de, a, 32):
+        lignes.append('        x_hex(c, "' + " ".join("%02X" % x for x in lo[i:min(a, i + 32)]) + '");')
+    lignes.append("    }")
+lignes.append("}")
+consts += ["constante %s = %d;" % (nom, k) for k, (nom, _) in enumerate(MORCEAUX)]
 p = os.path.join(racine, "vtxc", "vtxc128.vtx")
 s = open(p, encoding="utf-8").read()
 m1 = "// ---- 0.859g : les routines du flottant (forge/x64/recopier.py écrit ce qui suit, depuis qflot.s)\n"

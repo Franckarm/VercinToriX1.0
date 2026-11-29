@@ -3,7 +3,7 @@
 // et la fin commune (forge/queue_vtx.rs, la copie de forge128.queue_programme sans zones ni noyaux), puis rustc.
 // Tout est embarqué dans lugus : un programme vtx devient un exécutable natif sans rien d'autre que rustc.
 
-use crate::machine128::{nombres128, passer_vtxc128_forge, passer_vtxc128_rust, VTXC128};
+use crate::machine128::{nombres128, passer_vtxc128_forge_d, passer_vtxc128_rust, VTXC128};
 
 const NOYAU: &str = include_str!("../../forge/noyau_forge128.rs");
 const QUEUE: &str = include_str!("../../forge/queue_vtx.rs");
@@ -46,9 +46,12 @@ pub fn source_rust(source: &str, base: &str, nom: &str) -> Result<String, String
 }
 
 /// 0.859 : le code machine écrit par vtxc128 lui-même (sans Rust) : l'exécutable, ou ce qui lui manque
-pub fn source_x64(source: &str, base: &str, windows: bool) -> Result<Vec<u8>, String> {
-    let (_, _, x64, xm) = passer_vtxc128_forge(&nombres128(VTXC128), source, base, if windows { 4 } else { 3 })?;
-    x64.ok_or(xm)
+pub fn source_x64(source: &str, base: &str, windows: bool, arn: Option<&str>) -> Result<(Vec<u8>, String), String> {
+    let (_, _, x64, xm, xd) = passer_vtxc128_forge_d(&nombres128(VTXC128), source, base, if windows { 4 } else { 3 }, arn)?;
+    match x64 {
+        Some(o) => Ok((o, xd)),
+        None => Err(xm),
+    }
 }
 
 /// forge le programme : le Rust (écrit à côté si rs est donné), puis rustc ; rend le chemin de l'exécutable.
@@ -61,9 +64,17 @@ pub fn forger(fichier: &str, sortie: Option<String>, rs: Option<String>, natif: 
     let ext = if windows { ".exe" } else { "" };
     let sortie = sortie.unwrap_or_else(|| p.with_file_name(format!("{}.lugus{}", nom, ext)).to_string_lossy().into_owned());
     if x64.is_some() {
-        match source_x64(&source, &crate::machine128::dossier_de128(fichier), windows) {
-            Ok(octets) => {
+        // 0.859i : l'ARN du Druide (PROG.arn, à côté de l'exécutable : « deballer MOLÉCULE 0 ») ; le relevé du déballage
+        // rangé à côté (PROG.deballe), pour le Druide
+        let base_sortie = std::path::Path::new(&sortie).with_extension("");
+        let arn = std::fs::read_to_string(base_sortie.with_extension("arn")).ok();
+        match source_x64(&source, &crate::machine128::dossier_de128(fichier), windows, arn.as_deref()) {
+            Ok((octets, xd)) => {
                 std::fs::write(&sortie, &octets).map_err(|e| format!("écriture de {} impossible : {}", sortie, e))?;
+                if !xd.is_empty() {
+                    let entete = format!("# le relevé du déballage pour le Druide : deballer MOLÉCULE EXPRESSIONS POIDS ÉTAT (1 connecté, 0 déconnecté par son ARN)\n{}", xd);
+                    let _ = std::fs::write(base_sortie.with_extension("deballe"), entete);
+                }
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;

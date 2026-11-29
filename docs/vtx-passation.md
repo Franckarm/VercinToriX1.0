@@ -1295,3 +1295,27 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   flottant en valeur (le type entier_32 n'est pas encore un mot du code machine), les comparaisons signées (.<) de
   flottants, de_ieee, vers_ieee.
 
+## 0.859i (29 novembre) : le déballage en ligne, et le Druide qui le juge
+- En ligne (sans appel) pour Q64 : la grille quaternaire, la somme exacte, le produit exact, le remballage
+  (`forge/x64/enligne.s`, recopiés par recopier.py dans x_en_ligne ; vérifiés contre qflot128.rs : 1 000 000 de
+  tirages, 0 écart). La grille sans saut (cmov, sbb), sauf hors de la zone sûre ; le produit exact par le FMA quand le
+  processeur l'a (cpuid et xgetbv au départ, dans XB_FMA), sinon Dekker. r10 et r11 sont réservés dans une fonction qui
+  déballe ; les valeurs intermédiaires restent dans les registres xmm libres (après les ombres, gardées dans le cadre),
+  une feuille simple (une ombre, un nombre écrit) va droit dans xmm1.
+- mandel en code machine : 0,34 s ici, contre 0,51 s pour la forge Rust (0,64 s en 0.859h).
+- Le Druide et le déballage :
+  - la forge du code machine lit l'ARN du Druide (PROG.arn à côté de l'exécutable, recopié pour vtxc128 en
+    druide.arn) : « deballer MOLÉCULE 0 » déconnecte le déballage de la molécule (les routines, le même résultat) ;
+  - elle range le relevé (PROG.deballe : « deballer MOLÉCULE EXPRESSIONS POIDS ÉTAT », le poids huit fois plus par
+    boucle) ;
+  - `lugus chronometrer PROG.exe [N]` : le meilleur de N passages, rangé dans PROG.temps (ce que lit le Druide) ;
+  - `druide/druide.vtx` lit le relevé à la place de PROG.esus : un gène par molécule (« deballer MOL », 4047 dans son
+    cube, sa lignée en 4048), une mutation à la fois sur une molécule qui pèse (2 % du poids), le parent et la variante
+    tour à tour, jugée par paires (3 %, les règles de Gutuater : gardée ou rejetée), huit paires sans décision : le
+    parent reste. Son carnet : PROG.druide-x64 ; l'ARN garde ses autres lignes (esus, deplier).
+  - tests/test_druide_deballe.py (dans verifier.py) : la mutation essayée, entendue par la forge, rejetée (les doubles
+    vont plus vite), toutes les variantes au bit près de Lugus.
+- Ce que le Druide ne fait pas encore ici : le poids est compté à la compilation (pas encore à l'exécution, comme
+  PROG.poids de la forge Python) ; il ne choisit pas encore les ombres elles-mêmes (vtxc128 les choisit par le compte
+  des lectures) ; la boucle forger, chronometrer, druide se lance à la main (ou par l'essai).
+

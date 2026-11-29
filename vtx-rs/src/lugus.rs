@@ -421,6 +421,27 @@ fn lugus() {
             sortie.push('\n');
         }
         print!("{}", sortie);
+    } else if args.len() >= 3 && args[1] == "chronometrer" {
+        // 0.859i : le temps d'un exécutable (le meilleur de N passages, 5 par défaut), rangé dans PROG.temps (« temps
+        // MICROSECONDES ») : ce que le Druide lit pour juger une mutation
+        let n: usize = args.get(3).and_then(|x| x.parse().ok()).unwrap_or(5).max(1);
+        let exe_p = std::path::Path::new(&args[2]);
+        let exe_abs = std::fs::canonicalize(exe_p).unwrap_or_else(|_| exe_p.to_path_buf());
+        let exe = exe_p;
+        let mut meilleur = u128::MAX;
+        for _ in 0..n {
+            let t0 = std::time::Instant::now();
+            let st = std::process::Command::new(&exe_abs).stdout(std::process::Stdio::null()).status();
+            let us = t0.elapsed().as_micros();
+            match st {
+                Ok(s) if s.success() => meilleur = meilleur.min(us),
+                Ok(s) => { eprintln!("chronometrer : {} s'est arrêté ({})", exe.display(), s); std::process::exit(1); }
+                Err(e) => { eprintln!("chronometrer : {} : {}", exe.display(), e); std::process::exit(1); }
+            }
+        }
+        let temps = exe.with_extension("temps");
+        let _ = std::fs::write(&temps, format!("temps {}\n", meilleur));
+        println!("{} : {} µs (le meilleur de {}), rangé dans {}", exe.display(), meilleur, n, temps.display());
     } else if args.len() >= 3 && args[1] == "druide" {
         // 0.846 : les conseils du Druide (le même dialogue que dans Ogmios)
         print!("{}", crate::machine128::druide_texte(std::path::Path::new(&args[2]), "\n"));
@@ -836,7 +857,7 @@ fn lugus() {
         let dossier = std::path::Path::new(&args[1]).parent().map(|p| p.to_path_buf());
         jouer(&mots, &args[2..], dossier);
     } else {
-        dire!("utilisation : lugus PROG.vtx [ENTRÉES…] | lugus PROG.adn [ENTRÉES…] | lugus PROG.arn [ENTRÉES…] [--veille|--rapide] | lugus ranger PROG.vtx [PROG.adn] | lugus arnc PROG.vtx [PROG.arn] | lugus carte PROG.(vtx|adn|arn) [--tout] | lugus cataloguer DOSSIER | lugus morceaux PROG.vtx | lugus transcrire PROG.adn [PROG.mots|PROG.arn] | lugus retrotranscrire PROG.arn [PROG-c.adn] | lugus ranger PROG.(mots|hex|cub|arn) [PROG.adn] | lugus hex PROG.(adn|arn|mots|cub) [PROG.hex] | lugus cube PROG.(adn|arn|mots|hex) [FRÉQUENCE] | lugus PROG.hex | lugus cube128-[NOM-]Đ-F.cub | lugus cube128-NOM.cub | lugus apprendre PROG.adn [ENTRÉES…] | lugus oublier PROG.adn | lugus eprouver PROG.adn [ENTRÉES…] | lugus PROG.adn --rapide | lugus compiler PROG.vtx [SORTIE.mots] | lugus renouveler vtxc128.vtx | lugus corpus FICHIER | lugus lancer FICHIER.mots [ENTRÉES…] | lugus druide PROG.vtx");
+        dire!("utilisation : lugus PROG.vtx [ENTRÉES…] | lugus PROG.adn [ENTRÉES…] | lugus PROG.arn [ENTRÉES…] [--veille|--rapide] | lugus ranger PROG.vtx [PROG.adn] | lugus arnc PROG.vtx [PROG.arn] | lugus carte PROG.(vtx|adn|arn) [--tout] | lugus cataloguer DOSSIER | lugus morceaux PROG.vtx | lugus transcrire PROG.adn [PROG.mots|PROG.arn] | lugus retrotranscrire PROG.arn [PROG-c.adn] | lugus ranger PROG.(mots|hex|cub|arn) [PROG.adn] | lugus hex PROG.(adn|arn|mots|cub) [PROG.hex] | lugus cube PROG.(adn|arn|mots|hex) [FRÉQUENCE] | lugus PROG.hex | lugus cube128-[NOM-]Đ-F.cub | lugus cube128-NOM.cub | lugus apprendre PROG.adn [ENTRÉES…] | lugus oublier PROG.adn | lugus eprouver PROG.adn [ENTRÉES…] | lugus PROG.adn --rapide | lugus compiler PROG.vtx [SORTIE.mots] | lugus renouveler vtxc128.vtx | lugus corpus FICHIER | lugus lancer FICHIER.mots [ENTRÉES…] | lugus druide PROG.vtx | lugus chronometrer PROG.exe [N]");
         sortir(2);
     }
 }

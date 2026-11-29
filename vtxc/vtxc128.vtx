@@ -300,6 +300,8 @@ structure Ctx {
     x_flot, x_rf: Liste,           // 0.859g : les flottants (1 si une routine sert ; leurs étiquettes)
     x_rcar, x_rtrop,               // 0.859g : ecrire_car, le texte trop long
     x_sans_d, x_frais: Noeud, x_ombres: Liste, x_oreg: Liste, x_odisp: Liste,   // 0.859i : le déballage, les ombres
+    x_reserve, x_sreg: Liste, x_sdisp: Liste, x_slibre: Liste,   // 0.859i : r10 et r11 au déballage en ligne ; les places xmm
+    x_arn_off: Liste, x_releve: Liste,   // 0.859i : le Druide : les molécules sans déballage (son ARN) ; le relevé (code.xd)
     rs_sans_d,          // 0.859c : 1 pendant l'écriture du calcul ordinaire d'une expression déballée
     rs_vd: Liste,       // 0.859c : les variables flottantes déballées de la fonction en cours
     rs_vb: Liste, rs_zb: Liste,   // 0.859b : Ésus : les bornes des variables de la fonction, des cases des zones
@@ -17707,6 +17709,13 @@ constante XD_SUB_D = 3;
 constante XD_MUL_D = 4;
 constante XD_DIV_D = 5;
 constante XF_N = 61;
+constante XL_GRILLE = 0;
+constante XL_SOMME = 1;
+constante XL_SIGNE = 2;
+constante XL_FMA = 3;
+constante XL_DEKKER = 4;
+constante XL_PACK = 5;
+constante XL_CPUID = 6;
 // ---- fin des entrées
 constante XB_OUTN = 0;
 constante XB_VU = 8;
@@ -17715,6 +17724,7 @@ constante XB_HERR = 24;
 constante XB_ECRITS = 32;
 constante XB_BORNE = 40;     // 0.859e : l'indice retenu par le service 32
 constante XB_TXTN = 48;      // 0.859g : la longueur du texte écrit (ecrire_car sur le canal 1)
+constante XB_FMA = 56;       // 0.859i : 1 si le processeur a le FMA (cpuid, au départ)
 constante XB_TMP = 64;
 constante XB_OUT = 128;
 constante XB_ZONES = 65792;
@@ -17986,6 +17996,9 @@ fonction x_epilogue(c: Ctx) {
     si c.x_ombres != nul && c.x_large == 0 {
         pour ko dans 0..c.x_ombres.n {
             x_movsd_rbp(c, elem(c.x_oreg, ko), elem(c.x_odisp, ko), 0);
+        }
+        pour ks dans 0..c.x_sreg.n {
+            x_movsd_rbp(c, elem(c.x_sreg, ks), elem(c.x_sdisp, ks), 0);
         }
     }
     si c.x_sans_cadre {
@@ -18967,6 +18980,19 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     si c.x_large == 1 {
         nreg = 5;
     }
+    // 0.859i : le déballage en ligne prend r10 et r11
+    c.x_reserve = c.x_large == 0 && x_cherche_d(c, f.corps);
+    si c.x_reserve {
+        // 0.859i : le relevé pour le Druide ; son ARN peut déconnecter le déballage de cette molécule
+        soit coupe = x_deballe_coupe(c, f.nom);
+        x_noter_releve(c, f, coupe);
+        si coupe {
+            c.x_reserve = 0;
+        }
+    }
+    si c.x_reserve {
+        nreg = 9;
+    }
     pour ir dans 0..nreg {
         soit meilleur = 0 - 1;
         soit mv = 0;
@@ -18991,6 +19017,9 @@ fonction x_fonction(c: Ctx, f: Fonction) {
                 ajouter(c.x_sauves, rh);
             } sinon {
                 soit r = x_registre_libre(ir);
+                si c.x_reserve && ir >= 5 {
+                    r = ir + 7;
+                }
                 poser(c.x_vreg, meilleur, r);
                 ajouter(c.x_sauves, r);
             }
@@ -19023,8 +19052,11 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     c.x_oreg = liste();
     c.x_odisp = liste();
     c.x_sans_d = 0;
+    si c.x_large == 0 && x_deballe_coupe(c, f.nom) {
+        c.x_sans_d = 1;
+    }
     c.x_frais = nul;
-    si c.x_large == 0 && x_cherche_d(c, f.corps) {
+    si c.x_reserve {
         pour r6 dans 0..10 {
             soit best = 0 - 1;
             soit mv6 = 0;
@@ -19037,12 +19069,24 @@ fonction x_fonction(c: Ctx, f: Fonction) {
                     best = k6;
                 }
             }
-            si best != (0 - 1) {
+            si best != (0 - 1) && r6 < 8 {
                 ajouter(c.x_ombres, elem(c.x_vnoms, best));
                 ajouter(c.x_oreg, 6 + r6);
                 nm = nm + 1;
                 ajouter(c.x_odisp, 0 - 8 * (ns + nm));
             }
+        }
+    }
+    // 0.859i : les places de calcul (les registres xmm qui restent après les ombres, jusqu'à xmm15)
+    c.x_sreg = liste();
+    c.x_sdisp = liste();
+    c.x_slibre = liste();
+    si c.x_reserve {
+        pour rs6 dans (6 + c.x_ombres.n)..16 {
+            ajouter(c.x_sreg, rs6);
+            ajouter(c.x_slibre, 1);
+            nm = nm + 1;
+            ajouter(c.x_sdisp, 0 - 8 * (ns + nm));
         }
     }
     si f.prelude && egal(f.nom, "ramasser") {
@@ -19072,6 +19116,9 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     }
     pour ko dans 0..c.x_ombres.n {
         x_movsd_rbp(c, elem(c.x_oreg, ko), elem(c.x_odisp, ko), 1);
+    }
+    pour ks dans 0..c.x_sreg.n {
+        x_movsd_rbp(c, elem(c.x_sreg, ks), elem(c.x_sdisp, ks), 1);
     }
     // les paramètres dans leurs registres ; le dernier (rax) dans le sien ou dans le cadre
     si c.x_np > 0 {
@@ -21098,6 +21145,112 @@ fonction x_op_signe(o) {
 }
 
 
+
+// ------------------------------------------------------------------------- 0.859i : le Druide et le déballage
+// L'ARN du Druide (PROG.arn, que la forge recopie ici sous le nom druide.arn) : « deballer MOLÉCULE 0 » déconnecte le
+// déballage de la molécule (ses expressions flottantes calculées par les routines, sans ombres). Le relevé (code.xd,
+// que la forge range en PROG.deballe) : « deballer MOLÉCULE EXPRESSIONS POIDS ÉTAT » pour chaque molécule qui a de
+// quoi déballer ; le poids compte les expressions, huit fois plus dans une boucle (comme les registres).
+fonction x_lire_arn(c: Ctx) {
+    c.x_arn_off = liste();
+    soit l = lire_fichier("druide.arn");
+    si l == nul {
+        retour;
+    }
+    soit i = 0;
+    tantque i < l.n {
+        soit j = i;
+        tantque j < l.n && elem(l, j) != 10 {
+            j = j + 1;
+        }
+        // une ligne : « deballer NOM 0 »
+        soit t = texte_de(l, i, j);
+        si x_debute(t, "deballer ") {
+            soit k2 = i + 9;
+            tantque k2 < j && elem(l, k2) != ' ' {
+                k2 = k2 + 1;
+            }
+            si k2 + 1 < j && elem(l, k2 + 1) == '0' {
+                ajouter(c.x_arn_off, texte_de(l, i + 9, k2));
+            }
+        }
+        i = j + 1;
+    }
+}
+
+fonction x_debute(t, p) {
+    si longueur(t) < longueur(p) {
+        retour 0;
+    }
+    pour k dans 0..longueur(p) {
+        si car(t, k) != car(p, k) {
+            retour 0;
+        }
+    }
+    retour 1;
+}
+
+fonction x_deballe_coupe(c: Ctx, nom) {
+    si c.x_arn_off == nul {
+        retour 0;
+    }
+    pour k dans 0..c.x_arn_off.n {
+        si egal(elem(c.x_arn_off, k), nom) {
+            retour 1;
+        }
+    }
+    retour 0;
+}
+
+// les expressions à déballer d'une fonction, et leur poids (huit fois plus par boucle)
+fonction x_poids_d(c: Ctx, n: Noeud, poids, compte: Liste) {
+    tantque n != nul {
+        si n.genre == N_BIN && rs_op_d(n.op) {
+            soit t = typ(c, n);
+            si (t == T_F || t == T_S) && rs_deballable(c, n, t, 0) {
+                poser(compte, 0, elem(compte, 0) + 1);
+                poser(compte, 1, elem(compte, 1) + poids);
+            }
+        }
+        soit p2 = poids;
+        si (n.genre == N_TANTQUE || n.genre == N_POUR) && poids < 32768 {
+            p2 = poids * 8;
+        }
+        x_poids_d(c, n.a, p2, compte);
+        x_poids_d(c, n.b, p2, compte);
+        x_poids_d(c, n.c, p2, compte);
+        x_poids_d(c, n.premier, p2, compte);
+        x_poids_d(c, n.deuxieme, p2, compte);
+        n = n.suivant;
+    }
+}
+
+fonction x_noter_releve(c: Ctx, f: Fonction, coupe) {
+    soit compte = liste();
+    ajouter(compte, 0);
+    ajouter(compte, 0);
+    x_poids_d(c, f.corps, 1, compte);
+    rs_l(c.x_releve, "deballer ");
+    rs_l(c.x_releve, f.nom);
+    rs_l(c.x_releve, " ");
+    rs_ln(c.x_releve, elem(compte, 0));
+    rs_l(c.x_releve, " ");
+    rs_ln(c.x_releve, elem(compte, 1));
+    si coupe {
+        rs_l(c.x_releve, " 0\n");
+    } sinon {
+        rs_l(c.x_releve, " 1\n");
+    }
+}
+
+fonction x_ecrire_releve(c: Ctx) {
+    soit m = ouvrir_ecriture("code.xd");
+    pour k dans 0..c.x_releve.n {
+        ecrire_car(m, elem(c.x_releve, k));
+    }
+    fermer(m);
+}
+
 // ------------------------------------------------------------------------- 0.859i : les flottants déballés
 // Comme la forge Rust (rs_fd) : une expression de + - * / sur des feuilles pures (variables, nombres écrits,
 // conversions d'un entier) est calculée en doubles dans les registres xmm (exactement la valeur quaternaire, arrondie
@@ -21206,6 +21359,84 @@ fonction x_d_const(v, t) {
     retour signe | (ed << 52) | mant;
 }
 
+// une feuille qui se charge dans n'importe quel registre xmm sans en changer d'autre : une ombre, un nombre écrit
+fonction x_fd_simple(c: Ctx, e: Noeud, t) {
+    si e.genre == N_VAR && typ(c, e) == t && x_ombre(c, e.nom) != 0 {
+        retour 1;
+    }
+    si (e.genre == N_FNOMBRE || e.genre == N_SNOMBRE) && typ(c, e) == t && x_d_const(e.val, t) != (0 - 1) {
+        retour 1;
+    }
+    retour 0;
+}
+
+// une feuille simple dans xmm r (0 ou 1)
+fonction x_fd_charger(c: Ctx, e: Noeud, t, r) {
+    si e.genre == N_VAR {
+        x_movapd(c, r, x_ombre(c, e.nom));
+        retour;
+    }
+    x_mov_ri(c, 0, x_d_const(e.val, t));
+    // movq xmm r, rax
+    xo(c, 0x66);
+    xo(c, 0x48);
+    xo(c, 0x0F);
+    xo(c, 0x6E);
+    xo(c, 0xC0 | (r << 3));
+}
+
+// une place de calcul libre (un registre xmm), 0 s'il n'y en a plus
+fonction x_place(c: Ctx) {
+    si c.x_slibre == nul {
+        retour 0;
+    }
+    pour k dans 0..c.x_slibre.n {
+        si elem(c.x_slibre, k) == 1 {
+            poser(c.x_slibre, k, 0);
+            retour elem(c.x_sreg, k);
+        }
+    }
+    retour 0;
+}
+
+fonction x_rendre_place(c: Ctx, r) {
+    pour k dans 0..c.x_sreg.n {
+        si elem(c.x_sreg, k) == r {
+            poser(c.x_slibre, k, 1);
+        }
+    }
+}
+
+// l'opération o (XD_…) déballée : en ligne pour Q64 (r10 et r11 réservés), sinon un appel ; xmm0, xmm1 -> xmm0
+fonction x_fop_d(c: Ctx, t, o) {
+    si t != T_F || !c.x_reserve || o == XD_DIV_D {
+        x_rf(c, x_dbase(t) + o);
+        retour;
+    }
+    si o == XD_SUB_D {
+        x_en_ligne(c, XL_SIGNE);
+    }
+    si o == XD_MUL_D {
+        // le FMA (vu au départ), sinon Dekker
+        soit dekker = x_lab(c);
+        soit grille_ = x_lab(c);
+        xo(c, 0x80);
+        xo(c, 0x3C);
+        xo(c, 0x25);
+        x_abs(c, 1, XB_FMA);
+        xo(c, 0);
+        x_jcc(c, 4, dekker);
+        x_en_ligne(c, XL_FMA);
+        x_jmp(c, grille_);
+        x_ici(c, dekker);
+        x_en_ligne(c, XL_DEKKER);
+        x_ici(c, grille_);
+    } sinon {
+        x_en_ligne(c, XL_SOMME);
+    }
+    x_en_ligne(c, XL_GRILLE);
+}
+
 // e en double dans xmm0 (une feuille, ou + - * / de feuilles)
 fonction x_fd(c: Ctx, e: Noeud, t) {
     soit g = e.genre;
@@ -21217,9 +21448,22 @@ fonction x_fd(c: Ctx, e: Noeud, t) {
             retour;
         }
         x_fd(c, e.a, t);
-        x_hex(c, "48 83 EC 08 F2 0F 11 04 24");
-        x_fd(c, e.b, t);
-        x_hex(c, "66 0F 28 C8 F2 0F 10 04 24 48 83 C4 08");
+        si x_fd_simple(c, e.b, t) {
+            x_fd_charger(c, e.b, t, 1);
+        } sinon {
+            soit pl = x_place(c);
+            si pl != 0 {
+                x_movapd(c, pl, 0);
+                x_fd(c, e.b, t);
+                x_hex(c, "66 0F 28 C8");
+                x_movapd(c, 0, pl);
+                x_rendre_place(c, pl);
+            } sinon {
+                x_hex(c, "48 83 EC 08 F2 0F 11 04 24");
+                x_fd(c, e.b, t);
+                x_hex(c, "66 0F 28 C8 F2 0F 10 04 24 48 83 C4 08");
+            }
+        }
         soit o = XD_ADD_D;
         si egal(e.op, "-") {
             o = XD_SUB_D;
@@ -21228,20 +21472,12 @@ fonction x_fd(c: Ctx, e: Noeud, t) {
         } sinon si egal(e.op, "/") {
             o = XD_DIV_D;
         }
-        x_rf(c, x_dbase(t) + o);
+        x_fop_d(c, t, o);
         retour;
     }
-    si g == N_VAR && typ(c, e) == t && x_ombre(c, e.nom) != 0 {
-        x_movapd(c, 0, x_ombre(c, e.nom));
+    si x_fd_simple(c, e, t) {
+        x_fd_charger(c, e, t, 0);
         retour;
-    }
-    si (g == N_FNOMBRE || g == N_SNOMBRE) && typ(c, e) == t {
-        soit dc = x_d_const(e.val, t);
-        si dc != (0 - 1) {
-            x_mov_ri(c, 0, dc);
-            x_hex(c, "66 48 0F 6E C0");
-            retour;
-        }
     }
     x_fl_val(c, e, t);
     x_rf(c, x_dbase(t) + XD_D);
@@ -21264,7 +21500,11 @@ fonction x_deballe_bin(c: Ctx, e: Noeud) {
     // NaN : le calcul ordinaire
     x_hex(c, "66 0F 2E C0");
     x_jcc(c, 10, lent);
-    x_rf(c, x_dbase(t) + XD_PACK);
+    si t == T_F && c.x_reserve {
+        x_en_ligne(c, XL_PACK);
+    } sinon {
+        x_rf(c, x_dbase(t) + XD_PACK);
+    }
     x_jmp(c, fin_);
     x_ici(c, lent);
     c.x_sans_d = 1;
@@ -21288,9 +21528,13 @@ fonction x_deballe_cmp(c: Ctx, e: Noeud) {
     soit lent = x_lab(c);
     soit fin_ = x_lab(c);
     x_fd(c, e.a, t);
-    x_hex(c, "48 83 EC 08 F2 0F 11 04 24");
-    x_fd(c, e.b, t);
-    x_hex(c, "66 0F 28 C8 F2 0F 10 04 24 48 83 C4 08");
+    si x_fd_simple(c, e.b, t) {
+        x_fd_charger(c, e.b, t, 1);
+    } sinon {
+        x_hex(c, "48 83 EC 08 F2 0F 11 04 24");
+        x_fd(c, e.b, t);
+        x_hex(c, "66 0F 28 C8 F2 0F 10 04 24 48 83 C4 08");
+    }
     // ucomisd xmm0, xmm1 : sans ordre (NaN), le calcul ordinaire
     x_hex(c, "66 0F 2E C1");
     x_jcc(c, 10, lent);
@@ -21842,11 +22086,50 @@ fonction x_flot_routines(c: Ctx) {
     x_hex(c, "00 C1 E0 08 89 CB C1 EB 06 83 E3 3F 81 CB 80 00 00 00 09 D8 C1 E0 08 89 CB C1 EB 0C 83 E3 3F 81");
     x_hex(c, "CB 80 00 00 00 09 D8 C1 E0 08 C1 E9 12 81 C9 F0 00 00 00 09 C8 BA 04 00 00 00 5B C3 31 C0 C3");
 }
+
+// 0.859i : un morceau écrit en ligne (forge/x64/enligne.s)
+fonction x_en_ligne(c: Ctx, k) {
+    si k == 0 {
+        x_hex(c, "66 48 0F 7E C0 66 48 0F 7E CA 48 89 C1 48 C1 E9 34 81 E1 FF 07 00 00 44 8D 51 85 41 81 FA 08 07");
+        x_hex(c, "00 00 77 67 83 E1 01 FF C1 45 31 D2 48 0F A3 C8 41 0F 92 C2 49 89 D3 4D 01 DB 48 31 C2 48 F7 D2");
+        x_hex(c, "48 C1 EA 3F 4D 85 DB 4C 0F 45 D2 49 89 C3 F7 D9 83 C1 40 49 D3 E3 4D 01 D3 48 BA 00 00 00 00 00");
+        x_hex(c, "00 00 80 4C 39 DA 4D 19 DB F7 D9 83 C1 40 48 C7 C2 FF FF FF FF 48 D3 E2 48 21 D0 48 F7 DA 4C 21");
+        x_hex(c, "DA 48 01 D0 66 48 0F 6E C0 EB 14 48 01 C0 74 0F 48 B8 00 00 00 00 00 00 F8 7F 66 48 0F 6E C0");
+    }
+    si k == 1 {
+        x_hex(c, "66 0F 28 D0 F2 0F 58 C1 66 0F 28 D8 F2 0F 5C DA 66 0F 28 E0 F2 0F 5C E3 F2 0F 5C D4 F2 0F 5C CB");
+        x_hex(c, "F2 0F 58 CA");
+    }
+    si k == 2 {
+        x_hex(c, "66 48 0F 7E C8 48 0F BA F8 3F 66 48 0F 6E C8");
+    }
+    si k == 3 {
+        x_hex(c, "66 0F 28 D0 F2 0F 59 C1 66 0F 28 D8 C4 E2 E9 BB D9 66 0F 28 CB");
+    }
+    si k == 4 {
+        x_hex(c, "66 0F 28 E8 F2 0F 59 E9 48 B8 00 00 00 02 00 00 A0 41 66 48 0F 6E E0 66 0F 28 D0 F2 0F 59 D4 66");
+        x_hex(c, "0F 28 DA F2 0F 5C D8 F2 0F 5C D3 F2 0F 5C C2 66 0F 28 D9 F2 0F 59 DC 66 0F 28 E3 F2 0F 5C E1 F2");
+        x_hex(c, "0F 5C DC F2 0F 5C CB 66 0F 28 E2 F2 0F 59 E3 F2 0F 5C E5 F2 0F 59 D1 F2 0F 58 E2 F2 0F 59 D8 F2");
+        x_hex(c, "0F 58 E3 F2 0F 59 C1 F2 0F 58 E0 66 0F 28 CC 66 0F 28 C5");
+    }
+    si k == 5 {
+        x_hex(c, "66 48 0F 7E C0 49 89 C2 49 C1 EA 3F 41 83 F2 01 41 FF C2 49 C1 E2 3E 48 89 C1 48 01 C9 74 41 48");
+        x_hex(c, "C1 E9 35 48 81 E9 FF 03 00 00 48 89 CA 48 D1 FA 48 81 C2 00 02 00 00 48 C1 E2 34 49 09 D2 83 E1");
+        x_hex(c, "01 F7 D9 83 C1 02 48 BA FF FF FF FF FF FF 0F 00 48 21 D0 48 0F BA E8 34 48 D3 E8 4C 09 D0 EB 03");
+        x_hex(c, "4C 89 D0");
+    }
+    si k == 6 {
+        x_hex(c, "53 B8 01 00 00 00 0F A2 89 C8 25 00 10 00 18 3D 00 10 00 18 75 14 31 C9 0F 01 D0 83 E0 06 83 F8");
+        x_hex(c, "06 75 07 B8 01 00 00 00 EB 02 31 C0 5B");
+    }
+}
 // ---- fin des routines du flottant
 
 // ---- le départ et les routines : la sortie (les nombres séparés par des virgules, comme la forge), la fin, l'erreur
 fonction x_debut(c: Ctx) {
     c.xc = liste();
+    x_lire_arn(c);
+    c.x_releve = liste();
     c.x_labs = liste();
     c.x_jp = liste();
     c.x_jl = liste();
@@ -21898,6 +22181,12 @@ fonction x_debut(c: Ctx) {
         x_handle(c, 4294967285, XB_HOUT);
         x_handle(c, 4294967284, XB_HERR);
     }
+    // 0.859i : le FMA du processeur ? (le produit exact en une instruction)
+    x_en_ligne(c, XL_CPUID);
+    xo(c, 0x88);
+    xo(c, 0x04);
+    xo(c, 0x25);
+    x_abs(c, 1, XB_FMA);
     x_call(c, c.x_rinit);
     x_call(c, x_flab(c, "principal"));
     x_jmp(c, c.x_rfin);
@@ -22358,6 +22647,7 @@ fonction x_ecrire(c: Ctx) {
             x_pas_encore_de(c, "une fonction sans code", elem(c.x_fnoms, i), 1, 0);
         }
     }
+    x_ecrire_releve(c);
     soit m = ouvrir_ecriture("code.xm");
     si c.x_ok != 1 {
         pour k dans 0..c.x_manq.n {

@@ -25,6 +25,12 @@
 // la preuve d'Ésus est démentie, le Druide le déconnecte de la molécule, pour toujours). Une variable déplacée n'est
 // plus jugée d'un coup : son dossier reste en suspens, tranché quand les témoins s'accordent, échu au bout du délai.
 // Son carnet : PROG.druide.
+// 0.859i : le déballage du code machine (lugus forger --x64). La forge range son relevé (PROG.deballe : les molécules
+// qui ont des flottants à déballer, leur poids) ; « lugus chronometrer PROG.exe » range le temps (PROG.temps) ; le
+// Druide lit le relevé (son chemin à la place de PROG.esus) et fait évoluer un gène par molécule, « deballer MOL »
+// (connecté : les doubles dans les registres xmm ; déconnecté : les routines), comme Ésus : une mutation à la fois,
+// le parent et la variante tour à tour, gardée si elle va plus vite (3 % par paire, les règles de Gutuater) ; son ARN
+// (PROG.arn : « deballer MOL 0 ») est lu par la forge. Le résultat ne change jamais : le déballage est exact.
 
 importer "../bibliotheque/codon.vtx";
 
@@ -35,6 +41,8 @@ constante F_MOLECULES = 4043;
 constante F_LIGNEE = 4044;
 constante F_SIGNES = 4045;
 constante F_CELLULES = 4046;
+constante F_DEBALLE = 4047;     // 0.859i : le déballage du code machine, par molécule (empreinte, état, poids, jugée)
+constante F_LIGNEE_D = 4048;    // 0.859i : sa lignée (comme 4044)
 constante MOITIE = 170141183460469231731687303715884105728;
 constante PLACES = 65536;
 constante PLACES_M = 4096;
@@ -570,6 +578,225 @@ fonction gene_dire(g: texte, v): texte {
     retour "garde " + m + " à part";
 }
 
+
+// ---- 0.859i : le gène du déballage (4047 : étage 0 l'empreinte, 1 l'état : 0 jamais vu ou 2 connecté, 1 déconnecté ;
+// 2 le poids ; 3 jugé : 1 rejeté, 3 gardé)
+fonction place_deballe(h) {
+    soit p = h % PLACES_M;
+    soit n = 0;
+    tantque n < PLACES_M {
+        soit x = @[cube_adresse(0, F_DEBALLE, p)];
+        si x == 0 || x == h {
+            retour p;
+        }
+        p = (p + 1) % PLACES_M;
+        n = n + 1;
+    }
+    retour 0 - 1;
+}
+
+fonction deballe_lire(mol: texte, etage) {
+    soit h = empreinte_nom(mol);
+    soit p = place_deballe(h);
+    si p == (0 - 1) || @[cube_adresse(0, F_DEBALLE, p)] != h {
+        retour 0;
+    }
+    retour @[cube_adresse(etage, F_DEBALLE, p)];
+}
+
+fonction deballe_poser(mol: texte, etage, v) {
+    soit h = empreinte_nom(mol);
+    soit p = place_deballe(h);
+    si p != (0 - 1) {
+        @[cube_adresse(0, F_DEBALLE, p)] = h;
+        @[cube_adresse(etage, F_DEBALLE, p)] = v;
+    }
+}
+
+fonction etat_deballe(mol: texte) {
+    soit e = deballe_lire(mol, 1);
+    si e == 0 {
+        retour 2;
+    }
+    retour e;
+}
+
+fonction dire_deballe(mol: texte, v): texte {
+    si v == 1 {
+        retour "déconnecte le déballage dans " + mol;
+    }
+    retour "connecte le déballage dans " + mol;
+}
+
+fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
+    soit releve = lire_fichier(chemin);
+    cube_mere(prog);
+    soit carnet = ouvrir_ecriture(base + ".druide-x64");
+    ecrire_texte(carnet, "# carnet du Druide pour " + prog + " : le déballage du code machine (deballer MOL : 2 connecté, 1 déconnecté)\n");
+    soit lm = ["x"];
+    retirer(lm);
+    soit total = 0;
+    pour l dans decouper(releve, "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 4 && m[0] == "deballer" {
+            ajouter(lm, m[1]);
+            deballe_poser(m[1], 2, nombre(m[3]));
+            total = total + nombre(m[3]);
+        }
+    }
+    soit t = temps_de(lire_fichier(base + ".temps"));
+    // un temps ne compte qu'une fois
+    fermer(ouvrir_ecriture(base + ".temps"));
+    soit gen = @[cube_adresse(0, F_LIGNEE_D, 0)];
+    soit tp = @[cube_adresse(1, F_LIGNEE_D, 0)];
+    soit attente = @[cube_adresse(2, F_LIGNEE_D, 0)];
+    soit avant = @[cube_adresse(3, F_LIGNEE_D, 0)];
+    soit tour = @[cube_adresse(0, F_LIGNEE_D, 1)];
+    soit tv = @[cube_adresse(1, F_LIGNEE_D, 1)];
+    soit sp = @[cube_adresse(2, F_LIGNEE_D, 1)];
+    soit sc = @[cube_adresse(3, F_LIGNEE_D, 1)];
+    soit paires = @[cube_adresse(0, F_LIGNEE_D, 2)];
+    soit mute = "";
+    pour ka dans 0..longueur(lm) {
+        si attente != 0 && empreinte_nom(lm[ka]) == attente {
+            mute = lm[ka];
+        }
+    }
+    si attente != 0 && longueur(mute) == 0 {
+        attente = 0;
+    }
+    ecrire_texte(carnet, "# la lignée : génération " + texte(gen) + ", ce passage " + texte(t) + " µs\n");
+    si attente != 0 && t > 0 {
+        si tour == 1 {
+            tv = t;
+        } sinon {
+            tp = t;
+        }
+        si tour == 1 && tp > 0 {
+            paires = paires + 1;
+            si tv * 100 <= tp * 97 {
+                sp = sp + 1;
+            } sinon si tv * 100 >= tp * 103 {
+                sc = sc + 1;
+            }
+            ecrire_texte(carnet, "évolution : « deballer " + mute + " » : la variante " + texte(tv) + " µs contre le parent "
+                         + texte(tp) + " µs (pour " + texte(sp) + ", contre " + texte(sc) + ")\n");
+        }
+        soit fini = 0;
+        selon etat_synapse(sp, sc) {
+            vrai {
+                ecrire_texte(carnet, "évolution : la mutation « deballer " + mute + " » est gardée (plus rapide)\n");
+                deballe_poser(mute, 3, 3);
+                fini = 1;
+            }
+            faux {
+                deballe_poser(mute, 1, avant);
+                deballe_poser(mute, 3, 1);
+                ecrire_texte(carnet, "évolution : la mutation « deballer " + mute + " » est rejetée (plus lente) : retour au parent\n");
+                fini = 1;
+            }
+            inconnu { }
+            variable { }
+        }
+        si fini == 0 && paires >= 8 {
+            deballe_poser(mute, 1, avant);
+            deballe_poser(mute, 3, 1);
+            ecrire_texte(carnet, "évolution : la mutation « deballer " + mute + " » n'a rien prouvé en huit paires : le parent reste\n");
+            fini = 1;
+        }
+        si fini == 1 {
+            attente = 0;
+        } sinon si tour == 1 {
+            tour = 2;
+        } sinon {
+            tour = 1;
+        }
+    } sinon si t > 0 {
+        tp = t;
+    }
+    // une mutation neuve : une molécule qui pèse (2 % au moins du poids), pas encore jugée, tirée au hasard
+    si attente == 0 && t > 0 && total > 0 {
+        soit candidates = ["x"];
+        retirer(candidates);
+        pour kc dans 0..longueur(lm) {
+            si deballe_lire(lm[kc], 2) * 50 >= total && deballe_lire(lm[kc], 3) == 0 {
+                ajouter(candidates, lm[kc]);
+            }
+        }
+        si longueur(candidates) > 0 {
+            graine(t + gen);
+            mute = candidates[hasard(longueur(candidates))];
+            avant = etat_deballe(mute);
+            soit neuf = 1;
+            si avant == 1 {
+                neuf = 2;
+            }
+            deballe_poser(mute, 1, neuf);
+            attente = empreinte_nom(mute);
+            gen = gen + 1;
+            tour = 1;
+            tv = 0;
+            sp = 0;
+            sc = 0;
+            paires = 0;
+            ecrire_texte(carnet, "évolution : génération " + texte(gen) + " : la mutation " + dire_deballe(mute, neuf) + "\n");
+        } sinon {
+            ecrire_texte(carnet, "évolution : rien à essayer (chaque molécule lourde est jugée) : la lignée est stable\n");
+        }
+    }
+    pour kd dans 0..longueur(lm) {
+        soit dit = "connecté";
+        si etat_deballe(lm[kd]) == 1 {
+            dit = "déconnecté";
+        }
+        soit juge = deballe_lire(lm[kd], 3);
+        ecrire_texte(carnet, "deballer " + lm[kd] + " : " + dit + " ; poids " + texte(deballe_lire(lm[kd], 2))
+                     + nom_si(juge == 3, " ; jugé : gardé") + nom_si(juge == 1, " ; jugé : la mutation rejetée") + "\n");
+    }
+    fermer(carnet);
+    @[cube_adresse(0, F_LIGNEE_D, 0)] = gen;
+    @[cube_adresse(1, F_LIGNEE_D, 0)] = tp;
+    @[cube_adresse(2, F_LIGNEE_D, 0)] = attente;
+    @[cube_adresse(3, F_LIGNEE_D, 0)] = avant;
+    @[cube_adresse(0, F_LIGNEE_D, 1)] = tour;
+    @[cube_adresse(1, F_LIGNEE_D, 1)] = tv;
+    @[cube_adresse(2, F_LIGNEE_D, 1)] = sp;
+    @[cube_adresse(3, F_LIGNEE_D, 1)] = sc;
+    @[cube_adresse(0, F_LIGNEE_D, 2)] = paires;
+    // l'ARN : ses autres lignes (esus, deplier) gardées ; « deballer MOL 0 » pour chaque molécule déconnectée (pendant
+    // une mutation, le tour du parent garde l'état d'avant)
+    soit garde = ["x"];
+    retirer(garde);
+    pour la dans decouper(lire_fichier(base + ".arn"), "\n") {
+        si longueur(la) > 0 && commence_par(la, "deballer ") == 0 && commence_par(la, "# ARN du Druide (déballage)") == 0 {
+            ajouter(garde, la);
+        }
+    }
+    soit arn = ouvrir_ecriture(base + ".arn");
+    pour kg dans 0..longueur(garde) {
+        ecrire_texte(arn, garde[kg] + "\n");
+    }
+    ecrire_texte(arn, "# ARN du Druide (déballage) pour " + prog + ", lu par la forge du code machine : deballer MOLÉCULE 0 (les routines à la place des doubles)\n");
+    soit coupees = 0;
+    pour ke dans 0..longueur(lm) {
+        soit ee = etat_deballe(lm[ke]);
+        si attente != 0 && mute == lm[ke] && tour == 2 {
+            ee = avant;
+        }
+        si ee == 1 {
+            ecrire_texte(arn, "deballer " + lm[ke] + " 0\n");
+            coupees = coupees + 1;
+        }
+    }
+    fermer(arn);
+    soit pages = 0;
+    pour el dans 0..4 {
+        pages = pages + ranger_cube(el, F_DEBALLE) + ranger_cube(el, F_LIGNEE_D);
+    }
+    afficher("le Druide :", prog, ": le déballage :", longueur(lm), "molécules,", coupees, "déconnectées ; génération", gen,
+             "; temps", t, "µs ;", pages, "pages rangées");
+}
+
 fonction principal() {
     soit chemin = lire_ligne();
     tantque longueur(chemin) > 0 && (car(chemin, longueur(chemin) - 1) == 13 || car(chemin, longueur(chemin) - 1) == 32) {
@@ -585,6 +812,11 @@ fonction principal() {
     soit fin = longueur(chemin);
     si finit_par(chemin, ".esus") == 1 {
         fin = fin - 5;
+    }
+    si finit_par(chemin, ".deballe") == 1 {
+        fin = fin - 8;
+        deballer_principal(chemin, sous_texte(chemin, debut, fin), sous_texte(chemin, 0, fin));
+        retour;
     }
     soit prog = sous_texte(chemin, debut, fin);
     soit base = sous_texte(chemin, 0, fin);

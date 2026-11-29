@@ -157,6 +157,8 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_esus.py")]))
     etapes.append(("le Druide : le relevé d'Ésus rangé dans son cube, comparé en quatre valeurs",
                    [sys.executable, os.path.join("tests", "test_druide.py")]))
+    etapes.append(("le Druide et le déballage du code machine : le relevé, l'ARN, le temps, une mutation jugée",
+                   [sys.executable, os.path.join("tests", "test_druide_deballe.py")]))
     etapes.append(("Taranis et le 128 : un programme Lugus reste au processeur, un programme dunon peut aller à la carte",
                    [sys.executable, os.path.join("tests", "test_taranis128.py")]))
     etapes.append(("les cubes nommés : les mêmes mots, la même sortie et les mêmes refus, sur Lugus et sur Dunon",
