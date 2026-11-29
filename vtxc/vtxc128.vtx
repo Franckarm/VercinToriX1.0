@@ -294,6 +294,9 @@ structure Ctx {
     x_sans_cadre,       // 0.859 : 1 si la fonction en cours n'a pas de cadre (toutes ses variables dans des registres)
     x_large, x_vreg2: Liste, x_rdivu, x_rdivs,   // 0.859c : les entiers de 128 bits (le mot haut des variables)
     x_rmemoire, x_rlire, x_recrit, x_rdecoder, x_rpage, x_rallouer, x_froid: Liste,   // 0.859d : la mémoire
+    x_rplein, x_rborne, x_rzero,   // 0.859e : le tas
+    x_etq: Liste, x_ep: Liste, x_eq: Liste, x_rinit,   // 0.859e : les textes écrits (l'étage 0)
+    x_radn, x_rmarquer, x_rbrin,   // 0.859e : les brins
     rs_sans_d,          // 0.859c : 1 pendant l'écriture du calcul ordinaire d'une expression déballée
     rs_vd: Liste,       // 0.859c : les variables flottantes déballées de la fonction en cours
     rs_vb: Liste, rs_zb: Liste,   // 0.859b : Ésus : les bornes des variables de la fonction, des cases des zones
@@ -17623,6 +17626,7 @@ constante XB_VU = 8;
 constante XB_HOUT = 16;
 constante XB_HERR = 24;
 constante XB_ECRITS = 32;
+constante XB_BORNE = 40;     // 0.859e : l'indice retenu par le service 32
 constante XB_TMP = 64;
 constante XB_OUT = 128;
 constante XB_ZONES = 65792;
@@ -17923,7 +17927,13 @@ fonction x_mov_ri(c: Ctx, reg, v) {
 
 // une valeur entière ? (les types que le x86-64 sait déjà : l'entier)
 fonction x_entier(c: Ctx, e: Noeud) {
-    retour e == nul || typ(c, e) == 0;
+    retour e == nul || x_mot(typ(c, e));
+}
+
+// 0.859e : un type qui tient dans un mot entier : l'entier, une structure (l'adresse de son bloc), un texte, la poignée
+// d'un tableau
+fonction x_mot(t) {
+    retour t == 0 || est_struct(t) || t == T_T || t == T_TF || t == T_TL;
 }
 
 // 1 : un nombre de 31 bits ; 2 : une variable de la fonction ; 0 : autre chose
@@ -17931,10 +17941,10 @@ fonction x_simple(c: Ctx, e: Noeud) {
     si e == nul {
         retour 1;
     }
-    si e.genre == N_NOMBRE && e.val < 2147483648 && typ(c, e) == 0 {
+    si e.genre == N_NOMBRE && e.val < 2147483648 && x_mot(typ(c, e)) {
         retour 1;
     }
-    si e.genre == N_VAR && typ(c, e) == 0 && var_ou_nul(c, e.nom) != nul && x_est_var(c, e.nom) {
+    si e.genre == N_VAR && x_mot(typ(c, e)) && var_ou_nul(c, e.nom) != nul && x_est_var(c, e.nom) {
         retour 2;
     }
     retour 0;
@@ -18436,7 +18446,23 @@ fonction x_expr(c: Ctx, e: Noeud) {
         x_ici(c, retour_l);
     } sinon si g == N_LIRE {
         x_lire_memoire(c, e);
-    } sinon si g == N_APPEL && x_integre(c, e) {
+    } sinon si g == N_ETIQ {
+        // 0.859e : un texte écrit : son adresse à l'étage 0 (posée à la fin, quand Lugus a placé les mots) ; ses mots
+        // recopiés dans la mémoire au départ (R_INIT)
+        soit qe = etiquette_texte(c, e.nom);
+        ajouter(c.x_etq, qe);
+        x_hex(c, "48 B8");
+        ajouter(c.x_ep, c.xc.n);
+        ajouter(c.x_eq, qe);
+        xo64(c, 0);
+        si c.x_large == 1 {
+            x_hex(c, "31 D2");
+        }
+    } sinon si g == N_CHAMP {
+        x_champ(c, e);
+    } sinon si g == N_NOUVEAU || g == N_CONSTRUIRE {
+        x_nouveau(c, e);
+    } sinon si g == N_APPEL && (x_integre(c, e) || x_service(c, e) || x_brins(c, e)) {
         retour;
     } sinon si g == N_APPEL {
         soit f = fonction_de(c, e.nom);
@@ -18507,7 +18533,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
     }
     si g == N_SOIT || g == N_AFFECTER {
         soit v = var_ou_nul(c, s.nom);
-        si v == nul || v.type != 0 || !x_est_var(c, s.nom) {
+        si v == nul || !x_mot(v.type) || !x_est_var(c, s.nom) {
             x_pas_encore(c, "une variable qui n'est pas un entier", s.ligne);
             retour;
         }
@@ -18575,6 +18601,8 @@ fonction x_instr(c: Ctx, s: Noeud) {
         x_ici(c, retour_e);
     } sinon si g == N_ECRIRE {
         x_ecrire_memoire(c, s);
+    } sinon si g == N_ECRIRE_CHAMP {
+        x_ecrire_champ(c, s);
     } sinon si g == N_EXPR {
         soit e = s.a;
         si e.genre == N_APPEL {
@@ -18611,7 +18639,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
         x_ici(c, fin_t);
     } sinon si g == N_POUR {
         soit vp = var_ou_nul(c, s.nom);
-        si vp == nul || vp.type != 0 || !x_est_var(c, s.nom) {
+        si vp == nul || !x_mot(vp.type) || !x_est_var(c, s.nom) {
             x_pas_encore(c, "une variable de boucle qui n'est pas un entier", s.ligne);
             retour;
         }
@@ -18757,7 +18785,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
         retour;
     }
     c.x_large = c.dunon != 1;
-    si f.rtype != 0 {
+    si !x_mot(f.rtype) {
         x_pas_encore(c, "une fonction qui ne rend pas un entier", f.ligne);
         retour;
     }
@@ -18765,7 +18793,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     c.x_np = 0;
     soit p = f.params;
     tantque p != nul {
-        si p.type != 0 {
+        si !x_mot(p.type) {
             x_pas_encore(c, "un paramètre qui n'est pas un entier", f.ligne);
             retour;
         }
@@ -18776,7 +18804,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     soit vl = c.vars;
     tantque vl != nul {
         si !rs_est_param(f, vl.nom) {
-            si vl.type != 0 {
+            si !x_mot(vl.type) {
                 x_pas_encore(c, "une variable qui n'est pas un entier", f.ligne);
                 retour;
             }
@@ -18856,6 +18884,13 @@ fonction x_fonction(c: Ctx, f: Fonction) {
             nm = nm + mot / 8;
             poser(c.x_vdisp, k2, 0 - 8 * (ns + nm));
         }
+    }
+    si f.prelude && egal(f.nom, "ramasser") {
+        // 0.859e : le ramasse-miettes : le code machine n'a pas la pile de Lugus (il ne trouverait pas ce qui sert
+        // encore) : il ne libère rien (rend 0) ; un tas plein arrête le programme (« mémoire pleine »)
+        x_ici(c, x_flab(c, f.nom));
+        x_hex(c, "31 C0 31 D2 C3");
+        retour;
     }
     x_ici(c, x_flab(c, f.nom));
     // toutes les variables dans des registres : pas de cadre (ni rbp ni place), les paramètres lus depuis rsp
@@ -19017,10 +19052,10 @@ fonction x2_simple(c: Ctx, e: Noeud) {
     si e == nul {
         retour 1;
     }
-    si e.genre == N_NOMBRE && typ(c, e) == 0 {
+    si e.genre == N_NOMBRE && x_mot(typ(c, e)) {
         retour 1;
     }
-    si e.genre == N_VAR && typ(c, e) == 0 && var_ou_nul(c, e.nom) != nul && x_est_var(c, e.nom) {
+    si e.genre == N_VAR && x_mot(typ(c, e)) && var_ou_nul(c, e.nom) != nul && x_est_var(c, e.nom) {
         retour 2;
     }
     retour 0;
@@ -19306,7 +19341,23 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         x_ici(c, retour2);
     } sinon si g == N_LIRE {
         x_lire_memoire(c, e);
-    } sinon si g == N_APPEL && x2_integre(c, e) {
+    } sinon si g == N_ETIQ {
+        // 0.859e : un texte écrit : son adresse à l'étage 0 (posée à la fin, quand Lugus a placé les mots) ; ses mots
+        // recopiés dans la mémoire au départ (R_INIT)
+        soit qe = etiquette_texte(c, e.nom);
+        ajouter(c.x_etq, qe);
+        x_hex(c, "48 B8");
+        ajouter(c.x_ep, c.xc.n);
+        ajouter(c.x_eq, qe);
+        xo64(c, 0);
+        si c.x_large == 1 {
+            x_hex(c, "31 D2");
+        }
+    } sinon si g == N_CHAMP {
+        x_champ(c, e);
+    } sinon si g == N_NOUVEAU || g == N_CONSTRUIRE {
+        x_nouveau(c, e);
+    } sinon si g == N_APPEL && (x2_integre(c, e) || x_service(c, e) || x_brins(c, e)) {
         retour;
     } sinon si g == N_APPEL {
         soit f = fonction_de(c, e.nom);
@@ -19373,7 +19424,7 @@ fonction x2_instr(c: Ctx, s: Noeud) {
     soit g = s.genre;
     si g == N_SOIT || g == N_AFFECTER {
         soit v = var_ou_nul(c, s.nom);
-        si v == nul || v.type != 0 || !x_est_var(c, s.nom) {
+        si v == nul || !x_mot(v.type) || !x_est_var(c, s.nom) {
             x_pas_encore(c, "une variable qui n'est pas un entier", s.ligne);
             retour;
         }
@@ -19429,7 +19480,7 @@ fonction x2_instr(c: Ctx, s: Noeud) {
         }
     } sinon si g == N_POUR {
         soit vp = var_ou_nul(c, s.nom);
-        si vp == nul || vp.type != 0 || !x_est_var(c, s.nom) {
+        si vp == nul || !x_mot(vp.type) || !x_est_var(c, s.nom) {
             x_pas_encore(c, "une variable de boucle qui n'est pas un entier", s.ligne);
             retour;
         }
@@ -19642,6 +19693,22 @@ fonction x2_charger_param(c: Ctx, k, ns) {
 
 // un message d'erreur (en UTF-8) : la sortie vidée, le message sur les erreurs, le code 1
 fonction x_message_erreur(c: Ctx, msg) {
+    // la ligne de la sortie finie (comme Lugus), puis vidée
+    xo(c, 0x80);
+    xo(c, 0x3C);
+    xo(c, 0x25);
+    x_abs(c, 1, XB_VU);
+    xo(c, 0);
+    soit rien = x_lab(c);
+    x_jcc(c, 4, rien);
+    x_mabs(c, 0x48, 0x8B, 6, 1, XB_OUTN);
+    xo(c, 0xC6);
+    xo(c, 0x86);
+    x_abs(c, 1, XB_OUT);
+    xo(c, 10);
+    x_hex(c, "48 FF C6");
+    x_mabs(c, 0x48, 0x89, 6, 1, XB_OUTN);
+    x_ici(c, rien);
     x_vider(c);
     soit pm = c.x_data.n;
     x_utf8(c.x_data, msg);
@@ -19748,14 +19815,14 @@ fonction x_memoire_routines(c: Ctx) {
     si c.x64 == 2 {
         // VirtualAlloc(0, 1 Mo, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)
         x_cadre_os(c);
-        x_hex(c, "31 C9 BA 00 00 10 00 41 B8 00 30 00 00 41 B9 04 00 00 00");
+        x_hex(c, "31 C9 BA 00 00 11 00 41 B8 00 30 00 00 41 B9 04 00 00 00");
         x_appel_iat(c, 3);
         x_fin_cadre_os(c);
         x_hex(c, "48 85 C0");
         x_jcc(c, 4, c.x_rmemoire);
     } sinon {
         // mmap(0, 1 Mo, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)
-        x_hex(c, "B8 09 00 00 00 31 FF BE 00 00 10 00 BA 03 00 00 00 41 BA 22 00 00 00 49 C7 C0 FF FF FF FF 45 31 C9 0F 05");
+        x_hex(c, "B8 09 00 00 00 31 FF BE 00 00 11 00 BA 03 00 00 00 41 BA 22 00 00 00 49 C7 C0 FF FF FF FF 45 31 C9 0F 05");
         x_hex(c, "48 85 C0");
         x_jcc(c, 8, c.x_rmemoire);
     }
@@ -19784,7 +19851,44 @@ fonction x_memoire_routines(c: Ctx) {
     x_call(c, c.x_rdecoder);
     x_hex(c, "BF 01 00 00 00");
     x_call(c, c.x_rpage);
+    // 0.859e : un mot ADN (son brin, 1) ne s'écrit pas : la machine s'arrête (comme Lugus)
+    x_hex(c, "42 80 BC 00 00 00 10 00 01");
+    x_jcc(c, 4, c.x_radn);
     x_hex(c, "49 C1 E0 04 4E 89 0C 00 5A 4A 89 54 00 08 4C 89 C8 41 59 41 58 5F 5E 59 C3");
+
+    // R_MARQUER : rdx:rax l'adresse, poussés : n puis q ([rsp + 8] n, [rsp + 16] q à l'entrée) ; les brins de n mots
+    x_ici(c, c.x_rmarquer);
+    soit bm = x_lab(c);
+    soit fm = x_lab(c);
+    x_hex(c, "53 51 56 57 41 50 41 51 41 52 49 89 C1 49 89 D2 48 8B 5C 24 40");
+    x_ici(c, bm);
+    x_hex(c, "48 85 DB");
+    x_jcc(c, 4, fm);
+    x_hex(c, "4C 89 C8 4C 89 D2");
+    x_call(c, c.x_rdecoder);
+    x_hex(c, "BF 01 00 00 00");
+    x_call(c, c.x_rpage);
+    x_hex(c, "48 8B 4C 24 48 42 88 8C 00 00 00 10 00 49 FF C1 48 FF CB");
+    x_jmp(c, bm);
+    x_ici(c, fm);
+    x_hex(c, "41 5A 41 59 41 58 5F 5E 59 5B C3");
+
+    // R_BRIN : rdx:rax l'adresse ; rax son brin (0 libre, 1 ADN, 2 ARN), rdx 0
+    x_ici(c, c.x_rbrin);
+    soit zb = x_lab(c);
+    soit fb = x_lab(c);
+    x_hex(c, "51 57 41 50");
+    x_call(c, c.x_rdecoder);
+    x_hex(c, "31 FF");
+    x_call(c, c.x_rpage);
+    x_hex(c, "48 85 C0");
+    x_jcc(c, 4, zb);
+    x_hex(c, "42 0F B6 84 00 00 00 10 00 31 D2");
+    x_jmp(c, fb);
+    x_ici(c, zb);
+    x_hex(c, "31 C0 31 D2");
+    x_ici(c, fb);
+    x_hex(c, "41 58 5F 59 C3");
 }
 
 // rax : l'adresse ramenée à 64 bits, l'étage e posé (comme etg) ; rdx à zéro
@@ -19906,6 +20010,242 @@ fonction x_froids(c: Ctx) {
     }
 }
 
+
+// 0.859e : le tas. Un champ d'une structure : le mot à l'adresse du bloc plus sa place (comme le Rust : c.lire(r + k))
+fonction x_champ(c: Ctx, e: Noeud) {
+    soit tr = typ(c, e.a);
+    si !est_struct(tr) {
+        x_pas_encore(c, "le champ d'une valeur qui n'est pas une structure", e.ligne);
+        retour;
+    }
+    x_expr(c, e.a);
+    si c.x_large != 1 {
+        x_hex(c, "31 D2");
+    }
+    soit pos = position_champ(struct_numero(c, tr), e.nom);
+    si pos != 0 {
+        x_mov_ri(c, 1, pos);
+        // add rax, rcx ; adc rdx, 0
+        x_hex(c, "48 01 C8 48 83 D2 00");
+    }
+    x_call(c, c.x_rlire);
+}
+
+fonction x_ecrire_champ(c: Ctx, s: Noeud) {
+    soit tc = typ(c, s.a);
+    si !est_struct(tc) || !x_mot(champ_de(c, struct_numero(c, tc), s.nom).type) || !x_entier(c, s.c) {
+        x_pas_encore(c, "un champ qui n'est pas un entier", s.ligne);
+        retour;
+    }
+    x_expr(c, s.a);
+    si c.x_large != 1 {
+        x_hex(c, "31 D2");
+    }
+    soit pos = position_champ(struct_numero(c, tc), s.nom);
+    si pos != 0 {
+        x_mov_ri(c, 1, pos);
+        x_hex(c, "48 01 C8 48 83 D2 00");
+    }
+    x_hex(c, "52 50");
+    x_expr(c, s.c);
+    si c.x_large != 1 {
+        x_hex(c, "31 D2");
+    }
+    x_call(c, c.x_recrit);
+    x_hex(c, "48 83 C4 10");
+}
+
+// nouveau(le nombre de champs), puis chaque champ écrit dans l'ordre du texte (comme le générateur) ; le bloc reste
+// sur la pile du processeur pendant les champs
+fonction x_nouveau(c: Ctx, e: Noeud) {
+    soit st0 = struct_de(c, e.nom);
+    soit fnv = fonction_de(c, "nouveau");
+    si fnv == nul || fnv.garde != 1 {
+        x_pas_encore(c, "une structure sans le nouveau du prélude", e.ligne);
+        retour;
+    }
+    x_mov_ri(c, 0, st0.nb);
+    si c.x_large == 1 {
+        x_hex(c, "31 D2");
+    }
+    x_call(c, x_flab(c, "nouveau"));
+    si e.genre == N_CONSTRUIRE {
+        si c.x_large != 1 {
+            x_hex(c, "31 D2");
+        }
+        x_hex(c, "52 50");
+        soit p = e.premier;
+        tantque p != nul {
+            si !x_mot(champ_de(c, st0, p.nom).type) || !x_entier(c, p.a) {
+                x_pas_encore(c, "un champ qui n'est pas un entier", e.ligne);
+                retour;
+            }
+            x_expr(c, p.a);
+            si c.x_large != 1 {
+                x_hex(c, "31 D2");
+            }
+            // l'adresse : le bloc ([rsp], [rsp + 8]) plus la place du champ, poussée (le haut, puis le bas)
+            x_hex(c, "48 8B 4C 24 08 51 48 8B 4C 24 08");
+            soit pos = position_champ(st0, p.nom);
+            si pos != 0 {
+                x_op_imm_r(c, 0, 1, pos);
+            }
+            x_hex(c, "51");
+            x_call(c, c.x_recrit);
+            x_hex(c, "48 83 C4 10");
+            p = p.suivant;
+        }
+        x_hex(c, "58 5A");
+    }
+}
+
+// les services de Lugus que le code machine sait : 10 la mémoire pleine, 26 un bloc du tas mis à zéro, 32 l'indice
+// retenu, 33 un indice hors d'un tableau ; 1 si écrit
+fonction x_service(c: Ctx, e: Noeud) {
+    soit k = e.premier;
+    si k == nul || k.genre != N_NOMBRE || k.suivant == nul || k.suivant.suivant != nul {
+        retour 0;
+    }
+    soit code = k.val;
+    si code != 10 && code != 26 && code != 32 && code != 33 {
+        retour 0;
+    }
+    x_expr(c, k.suivant);
+    si code == 10 {
+        x_jmp(c, c.x_rplein);
+    } sinon si code == 26 {
+        x_call(c, c.x_rzero);
+    } sinon si code == 32 {
+        x_mabs(c, 0x48, 0x89, 0, 1, XB_BORNE);
+        x_hex(c, "31 C0");
+    } sinon {
+        x_jmp(c, c.x_rborne);
+    }
+    si c.x_large == 1 {
+        x_hex(c, "31 D2");
+    }
+    retour 1;
+}
+
+// les brins (ADN, ARN) : un octet par mot, après les mots de sa page ; brin(a), marquer_adn, marquer_arn,
+// liberer_brin(a, n) (comme c.marquer : 1 ADN, 2 ARN, 0 libre)
+fonction x_brins(c: Ctx, e: Noeud) {
+    soit n = e.nom;
+    soit na = nb_args(e.premier);
+    si egal(n, "brin") && na == 1 {
+        x_expr(c, e.premier);
+        si c.x_large != 1 {
+            x_hex(c, "31 D2");
+        }
+        x_call(c, c.x_rbrin);
+        retour 1;
+    }
+    si !(egal(n, "marquer_adn") || egal(n, "marquer_arn") || egal(n, "liberer_brin")) || na != 2 {
+        retour 0;
+    }
+    soit q = 0;
+    si egal(n, "marquer_adn") {
+        q = 1;
+    } sinon si egal(n, "marquer_arn") {
+        q = 2;
+    }
+    x_expr(c, e.premier);
+    si c.x_large != 1 {
+        x_hex(c, "31 D2");
+    }
+    x_hex(c, "52 50");
+    x_expr(c, e.premier.suivant);
+    // mov rcx, rax ; pop rax ; pop rdx ; push q ; push rcx
+    x_hex(c, "48 89 C1 58 5A 6A");
+    xo(c, q);
+    xo(c, 0x51);
+    x_call(c, c.x_rmarquer);
+    x_hex(c, "48 83 C4 10 31 C0 31 D2");
+    retour 1;
+}
+
+// R_ZERO : rax = p | n << 24 : n mots de l'étage 3 mis à zéro depuis p
+fonction x_routine_zero(c: Ctx) {
+    x_ici(c, c.x_rzero);
+    soit boucle = x_lab(c);
+    soit fin_ = x_lab(c);
+    x_hex(c, "51 41 50 41 51 49 89 C0 41 81 E0 FF FF FF 00 49 89 C1 49 C1 E9 18 41 81 E1 FF FF FF 00 31 C9");
+    x_ici(c, boucle);
+    x_hex(c, "4C 39 C9");
+    x_jcc(c, 3, fin_);
+    x_mov_ri(c, 0, 13835058055282163712);
+    x_hex(c, "4C 01 C0 48 01 C8 6A 00 50 31 C0 31 D2");
+    x_call(c, c.x_recrit);
+    x_hex(c, "48 83 C4 10 48 FF C1");
+    x_jmp(c, boucle);
+    x_ici(c, fin_);
+    x_hex(c, "41 59 41 58 59 31 C0 C3");
+}
+
+
+// l'adresse d'un texte écrit à l'étage 0 (comme ecrire_rust : ETQ_n)
+fonction x_adresse_texte(c: Ctx, qe) {
+    soit ee = elem(c.etiq, qe);
+    soit cible = elem(c.lugus_place, ee);
+    si ee >= c.rs_dd {
+        cible = (cible + 1) / 2;
+    }
+    retour cible;
+}
+
+// R_INIT : les textes écrits recopiés dans l'étage 0 de la mémoire (leur longueur, puis un caractère par mot), d'après
+// une table des données : [adresse, nombre de mots, les mots…]…, puis un nombre nul
+fonction x_init_textes(c: Ctx) {
+    x_aligner(c.x_data, 16);
+    soit pt = c.x_data.n;
+    soit vus = liste();
+    pour k dans 0..c.x_etq.n {
+        soit qe = elem(c.x_etq, k);
+        si !dans_liste_n(vus, qe) {
+            ajouter(vus, qe);
+            soit tx = c.textes;
+            tantque tx != nul && tx.etiq != qe {
+                tx = tx.suivant;
+            }
+            si tx != nul {
+                soit t = tx.val;
+                x_ajouter64(c.x_data, x_adresse_texte(c, qe));
+                x_ajouter64(c.x_data, longueur(t) + 1);
+                x_ajouter64(c.x_data, longueur(t));
+                pour i dans 0..longueur(t) {
+                    x_ajouter64(c.x_data, car(t, i));
+                }
+            }
+        }
+    }
+    x_ajouter64(c.x_data, 0);
+    x_ajouter64(c.x_data, 0);
+    x_ici(c, c.x_rinit);
+    soit boucle = x_lab(c);
+    soit dedans = x_lab(c);
+    soit fin_ = x_lab(c);
+    xo(c, 0xBE);
+    x_abs(c, 3, pt);
+    x_ici(c, boucle);
+    // mov rcx, [rsi + 8] ; test rcx, rcx ; jz fin ; mov rdi, [rsi] ; add rsi, 16
+    x_hex(c, "48 8B 4E 08 48 85 C9");
+    x_jcc(c, 4, fin_);
+    x_hex(c, "48 8B 3E 56 48 83 C6 10");
+    x_ici(c, dedans);
+    // push 0 ; push rdi ; mov rax, [rsi] ; xor edx, edx ; R_ECRIT ; add rsp, 16 ; add rsi, 8 ; inc rdi ; dec rcx
+    x_hex(c, "6A 00 57 48 8B 06 31 D2");
+    x_call(c, c.x_recrit);
+    x_hex(c, "48 83 C4 10 48 83 C6 08 48 FF C7 48 FF C9");
+    x_jcc(c, 5, dedans);
+    // le texte écrit est de l'ADN (comme le code au lancement de Lugus) : pop r8 (l'en-tête) ; ses mots marqués 1
+    x_hex(c, "41 58 49 8B 00 31 D2 49 8B 48 08 6A 01 51");
+    x_call(c, c.x_rmarquer);
+    x_hex(c, "48 83 C4 10");
+    x_jmp(c, boucle);
+    x_ici(c, fin_);
+    xo(c, 0xC3);
+}
+
 // ---- le départ et les routines : la sortie (les nombres séparés par des virgules, comme la forge), la fin, l'erreur
 fonction x_debut(c: Ctx) {
     c.xc = liste();
@@ -19929,6 +20269,16 @@ fonction x_debut(c: Ctx) {
     c.x_rdivu = x_lab(c);
     c.x_rdivs = x_lab(c);
     c.x_rmemoire = x_lab(c);
+    c.x_rplein = x_lab(c);
+    c.x_rborne = x_lab(c);
+    c.x_rzero = x_lab(c);
+    c.x_rinit = x_lab(c);
+    c.x_radn = x_lab(c);
+    c.x_rmarquer = x_lab(c);
+    c.x_rbrin = x_lab(c);
+    c.x_etq = liste();
+    c.x_ep = liste();
+    c.x_eq = liste();
     c.x_rlire = x_lab(c);
     c.x_recrit = x_lab(c);
     c.x_rdecoder = x_lab(c);
@@ -19943,6 +20293,7 @@ fonction x_debut(c: Ctx) {
         x_handle(c, 4294967285, XB_HOUT);
         x_handle(c, 4294967284, XB_HERR);
     }
+    x_call(c, c.x_rinit);
     x_call(c, x_flab(c, "principal"));
     x_jmp(c, c.x_rfin);
 }
@@ -20075,6 +20426,13 @@ fonction x_routines(c: Ctx) {
     // est sorti, le message sur les erreurs, le code 1
     x_ici(c, c.x_hors);
     x_message_erreur(c, "vtx : une adresse hors de la mémoire du code machine (plus de 48 bits)\n");
+    x_ici(c, c.x_radn);
+    x_message_erreur(c, "vtx : écriture dans un mot ADN (fixé) ; la machine s'arrête\n");
+    x_ici(c, c.x_rplein);
+    x_message_erreur(c, "vtx : mémoire pleine (le tas est plein ; le code machine n'a pas encore le ramasse-miettes)\n");
+    x_ici(c, c.x_rborne);
+    x_message_erreur(c, "vtx : un indice hors du tableau ; la machine s'arrête plutôt que de lire ou d'écrire à côté\n");
+    x_routine_zero(c);
     x_ici(c, c.x_rmemoire);
     x_message_erreur(c, "vtx : plus de mémoire (une page de 1 Mo refusée par le système)\n");
     x_memoire_routines(c);
@@ -20335,6 +20693,7 @@ fonction x_ecrire(c: Ctx) {
     }
     si c.x_ok == 1 {
         x_routines(c);
+        x_init_textes(c);
     }
     // une fonction appelée sans code (pas compilée) : refusé
     pour i dans 0..c.x_fnoms.n {
@@ -20401,6 +20760,13 @@ fonction x_ecrire(c: Ctx) {
             cible = X_BASE + d0 + v;
         }
         x_poser32(code, elem(c.x_ap, a), cible);
+    }
+    // les adresses des textes écrits (mov rax, imm64)
+    pour ke dans 0..c.x_ep.n {
+        soit pe = elem(c.x_ep, ke);
+        soit ad = x_adresse_texte(c, elem(c.x_eq, ke));
+        x_poser32(code, pe, ad);
+        x_poser32(code, pe + 4, ad >> 32);
     }
     pour k3 dans 0..c.x_data.n {
         ajouter(code, elem(c.x_data, k3));

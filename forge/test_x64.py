@@ -69,6 +69,12 @@ PROPRES += [
     ("128 bits : boucle et tableau", "tableau t[64] @1[0]; fonction principal() { soit x = 1; pour i dans 0..64 { "
      "t[i] = x; x = x * 3 + i; } soit s = 0; pour i dans 0..64 { s = s ^ t[i]; } sortie(s); sortie(x); }"),
 ]
+# 0.859e : le tas (structures, tableaux dynamiques, un indice hors du tableau), les textes écrits (l'étage 0)
+PROPRES += [
+    ("tas : structures et liste chaînée", "dunon; " + 'structure Point { x, y } structure Noeud2 { val, suite: Noeud2 } fonction somme(p: Point) { retour p.x + p.y; } fonction principal() {     soit p = Point { x: 3, y: 4 };     p.x = p.x * 10;     sortie(somme(p));     soit tete: Noeud2 = nul;     pour i dans 0..1000 {         soit n = Noeud2 { val: i, suite: tete };         tete = n;     }     soit s = 0;     soit q = tete;     tantque q != nul { s = s + q.val; q = q.suite; }     sortie(s); } '),
+    ("tas : tableau dynamique, trier, copie, hors du tableau", "dunon; " + 'fonction principal() {     soit t = tableau(0);     pour i dans 0..500 { ajouter(t, i * i); }     soit s = 0;     pour i dans 0..longueur(t) { s = s + t[i]; }     sortie(s); sortie(longueur(t));     trier(t);     sortie(t[499]);     soit u = copie(t);     retirer(u);     sortie(longueur(u));     soit k = 600;     sortie(t[k]); } '),
+    ("textes écrits et construits", "dunon; " + 'fonction principal() {     soit a = "bonjour";     soit b = a + " le monde";     sortie(longueur(b));     si texte_egal(b, "bonjour le monde") { sortie(1); }     soit n = 0;     pour i dans 0..longueur(b) { n = n + car(b, i); }     sortie(n); } '),
+]
 # 0.859c : les programmes propres aussi sans « dunon; » (les entiers de 128 bits)
 PROPRES += [(n + " (128 bits)", s.replace("dunon; ", "", 1)) for n, s in list(PROPRES) if s.startswith("dunon; ")]
 cas = [(n, s) for n, s in PROPRES]

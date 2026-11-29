@@ -1,0 +1,29 @@
+// 0.859e : le tas (structures, liste chaînée) et les textes, dans le code machine contre Lugus
+structure Point { x, y }
+structure Noeud2 { val, suite: Noeud2 }
+fonction somme(p: Point) { retour p.x + p.y; }
+fonction principal() {
+    soit p = Point { x: 3, y: 4 };
+    p.x = p.x * 10;
+    sortie(somme(p));
+    soit tete: Noeud2 = nul;
+    pour i dans 0..1000 {
+        soit n = Noeud2 { val: i, suite: tete };
+        tete = n;
+    }
+    soit s = 0;
+    soit q = tete;
+    tantque q != nul { s = s + q.val; q = q.suite; }
+    sortie(s);
+    textes();
+}
+
+fonction textes() {
+    soit a = "bonjour";
+    soit b = a + " le monde";
+    sortie(longueur(b));
+    si texte_egal(b, "bonjour le monde") { sortie(1); }
+    soit n = 0;
+    pour i dans 0..longueur(b) { n = n + car(b, i); }
+    sortie(n);
+}

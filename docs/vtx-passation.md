@@ -1197,3 +1197,23 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   (le Rust 23), la sortie de Lugus.
 - Pas encore : les textes (N_ETIQ : l'étage 0 de Lugus), les structures (le tas : nouveau, __service, les brins),
   les logiques, les flottants, gdot et gemv, <<q, les appels en valeur (N_RLIRE, N_RECRIRE).
+
+## 0.859e (29 novembre) : le tas, les structures, les textes et les brins dans le code machine
+- Les quatre étages de Lugus (rappel, pour le code machine) : **0** le code, les textes écrits et les données du
+  programme (de l'ADN au lancement), la pile (depuis 2^31 - 1, vers le bas) ; **1** les tableaux déclarés
+  (`tableau t[n] @1[…]`), l'image (`ecran`, `presenter` : un point par mot) ; **2** les cubes du programme (les cubes
+  nommés, leurs fréquences ; la carte des pages de Taranis) ; **3** le tas (depuis 8388608 : textes construits,
+  structures, tableaux dynamiques), ses listes libres (14680064 + taille), sa réserve, les mots du système (14680056
+  le sommet, 14680058-59 l'image, 14680200 les poignées protégées, 16777200 les hypothèses).
+- Le code machine : les variables, paramètres et résultats d'un type d'un mot (structure, texte, poignée de tableau) ;
+  les champs (lire, écrire), `Struct { … }` (nouveau du prélude, puis les champs), les services 10 (mémoire pleine),
+  26 (un bloc du tas à zéro), 32 et 33 (un indice hors d'un tableau dynamique : la machine s'arrête) ; les textes
+  écrits (N_ETIQ : l'adresse que Lugus leur donne, posée à la fin ; leurs mots recopiés à l'étage 0 au départ,
+  R_INIT, et marqués ADN) ; les brins (un octet par mot après les mots de sa page : brin, marquer_adn, marquer_arn,
+  liberer_brin ; une écriture sur de l'ADN arrête la machine, comme Lugus).
+- Le ramasse-miettes : le code machine n'a pas la pile de Lugus pour trouver ce qui sert encore ; `ramasser` y rend 0
+  (ne libère rien) : un tas plein arrête le programme (« mémoire pleine ») là où Lugus ramasserait.
+- forge/test_x64.py : 101 programmes en code machine, tous conformes à Lugus (88 avant ; aussi le brin, les tableaux
+  dynamiques, trier, copie, la liste chaînée). mesures/banc/tas.vtx pour l'essai sous Windows.
+- Pas encore : les logiques (les quatre valeurs), les flottants, l'étage 0 écrit en constante, gdot, gemv, <<q, les
+  appels en valeur (N_RLIRE, N_RECRIRE), les champs d'une valeur qui n'est pas une structure (les points de matière).
