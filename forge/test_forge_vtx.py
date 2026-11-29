@@ -275,6 +275,30 @@ for largeur, corps, fin in ZB:
     bon = cz is not None and f"static mut Z0: *mut {largeur} " in cz and zo == zl and zl != ""
     Z_OK &= bon
     print(("OK  " if bon else "ÉCART ") + f"les zones, la largeur {largeur} : {corps[:50]} : Lugus {zl}, forgé {zo[:60]}")
+# 0.858e : les flottants quaternaires (Q32, Q64, Q128 de qflot128.rs) : la sortie de Lugus
+FL = [("mandel", "soit total = 0;\n    pour py dans 0..30 {\n        soit ci = flottant(py) * 0.08 - 1.2;\n        pour px dans 0..40 {\n"
+       "            soit cr = flottant(px) * 0.075 - 2.1;\n            soit x = 0.0;\n            soit y = 0.0;\n            soit k = 0;\n"
+       "            tantque k < 100 && x * x + y * y <= 4.0 {\n                soit t = x * x - y * y + cr;\n"
+       "                y = 2.0 * x * y + ci;\n                x = t;\n                k = k + 1;\n            }\n"
+       "            total = total + k;\n        }\n    }\n    sortie(total);"),
+      ("64 bits", "soit a: flottant = flottant(7) / flottant(3);\n    soit b: flottant = a * a - flottant(5);\n"
+       "    sortie(entier(b * flottant(1000)));\n    sortie(arrondi(a * flottant(100)));\n    sortie(entier(racine(flottant(1000000))));"),
+      ("32 bits", "soit a: flottant_32 = flottant_32(10) / flottant_32(4);\n    sortie(entier(a * flottant_32(100)));"),
+      ("comparer", "soit n = 0;\n    pour i dans 0..50 { si flottant(i) * 0.5 >= 12.25 { n = n + 1; } }\n    sortie(n);"),
+      ("négatif", "soit x = 0.0 - 2.5;\n    soit y = 0.0 - x * 3.0;\n    sortie(entier(y * 10.0));\n    sortie(entier(flottant(4) - 1.5));")]
+for nom, corps in FL:
+    for dunon in ("", "dunon;\n"):
+        src = dunon + "fonction principal() {\n    " + corps + "\n}\n"
+        open(zf, "w", encoding="utf-8").write(src)
+        cz, raison = forge_vtx.source_rust_vtx(src, TMP, "zones")
+        open(zrs, "w", encoding="utf-8").write(cz or "")
+        rz = subprocess.run(["rustc"] + forge128.rustc_options(False) + ["-o", zexe, zrs], capture_output=True, text=True)
+        zl = subprocess.run([EXE, zf], capture_output=True, text=True).stdout.strip()
+        zo = subprocess.run([zexe], capture_output=True, text=True).stdout.strip() if rz.returncode == 0 else rz.stderr[-200:]
+        bon = cz is not None and zo == zl and zl != ""
+        Z_OK &= bon
+        print(("OK  " if bon else "ÉCART ") + f"les flottants, {nom}{' (dunon)' if dunon else ''} : Lugus {zl}, forgé "
+              f"{zo[:80] if cz else raison}")
 shutil.rmtree(TMP, ignore_errors=True)
 ok = Z_OK and not ecarts and not memoire and queue_ok and G_OK and T_OK
 print("La forge en vtx : conforme." if ok else f"{len(ecarts)} écart(s), {len(memoire)} mémoire(s)")

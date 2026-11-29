@@ -12859,7 +12859,254 @@ fonction rs_var(c: Ctx, nom) {
 // un type qui tient dans un mot et se traite comme un entier : l'entier, une référence de structure, la poignée d'un
 // texte ou d'un tableau
 fonction rs_mot(t) {
-    retour t == 0 || est_struct(t) || t == T_T || t == T_TL || t == T_TF || t == T_LOG;
+    retour t == 0 || est_struct(t) || t == T_T || t == T_TL || t == T_TF || t == T_LOG || rs_flottant(t);
+}
+
+// 0.858e : les flottants quaternaires (32, 64, 128 bits) : calculés par qflot128.rs (Q32, Q64, Q128), comme Lugus
+// (val_fl de la forge Python) ; un flottant_petuar est une seule valeur de Rust (u128)
+fonction rs_flottant(t) {
+    retour t == T_F || t == T_S || t == T_X;
+}
+
+fonction rs_fmt(t) {
+    si t == T_X {
+        retour "Q128";
+    }
+    si t == T_S {
+        retour "Q32";
+    }
+    retour "Q64";
+}
+
+// le type commun de deux flottants (ou d'un flottant et d'un entier)
+fonction rs_joint(ta, tb) {
+    si ta == T_X || tb == T_X {
+        retour T_X;
+    }
+    si ta == T_F || tb == T_F {
+        retour T_F;
+    }
+    si ta == T_S || tb == T_S {
+        retour T_S;
+    }
+    retour ta;
+}
+
+// une valeur de type t rendue au flottant voulu (les conversions implicites de conv : ITOF, STOF, FTOS…)
+fonction rs_vers_flottant(c: Ctx, e: Noeud, t, voulu) {
+    soit nb = "128";
+    si c.dunon {
+        nb = "64";
+    }
+    si t == voulu {
+        rs_expr(c, e);
+        retour;
+    }
+    si voulu == T_X {
+        si t == T_F {
+            rs_t(c, "Q64.vers(&Q128, (");
+            rs_expr(c, e);
+            rs_t(c, ") & M64)");
+        } sinon si t == T_S {
+            rs_t(c, "Q32.vers(&Q128, (");
+            rs_expr(c, e);
+            rs_t(c, ") & M32)");
+        } sinon si t == T_I {
+            rs_t(c, "Q128.de_entier(");
+            rs_expr(c, e);
+            rs_t(c, ", 32, false)");
+        } sinon {
+            rs_t(c, "Q128.de_entier(");
+            rs_expr(c, e);
+            rs_t(c, ", ");
+            rs_t(c, nb);
+            rs_t(c, ", false)");
+        }
+    } sinon si voulu == T_F {
+        si t == T_S {
+            rs_t(c, "Q32.vers(&Q64, (");
+            rs_expr(c, e);
+            rs_t(c, ") & M32)");
+        } sinon si t == T_I || c.dunon {
+            rs_t(c, "Q64.de_entier((");
+            rs_expr(c, e);
+            rs_t(c, ") & M64, 64, false)");
+        } sinon {
+            rs_t(c, "Q64.de_entier(");
+            rs_expr(c, e);
+            rs_t(c, ", 128, false)");
+        }
+    } sinon {
+        si t == T_F {
+            rs_t(c, "Q64.vers(&Q32, (");
+            rs_expr(c, e);
+            rs_t(c, ") & M64)");
+        } sinon si t == T_I || c.dunon {
+            rs_t(c, "Q64.vers(&Q32, Q64.de_entier((");
+            rs_expr(c, e);
+            rs_t(c, ") & M64, 64, false))");
+        } sinon {
+            rs_t(c, "Q64.vers(&Q32, Q64.de_entier(");
+            rs_expr(c, e);
+            rs_t(c, ", 128, false))");
+        }
+    }
+}
+
+// une opération sur des flottants : + - * / (et -x : 0 - x)
+fonction rs_bin_flottant(c: Ctx, e: Noeud, t) {
+    soit f = rs_fmt(t);
+    soit o = e.op;
+    si egal(o, "-") && (e.a.genre == N_NOMBRE || e.a.genre == N_FNOMBRE) && e.a.val == 0 {
+        rs_t(c, "{ let b_: u128 = ");
+        rs_vers_flottant(c, e.b, typ(c, e.b), t);
+        rs_t(c, "; ");
+        rs_t(c, f);
+        rs_t(c, ".neg(b_ & ");
+        rs_t(c, f);
+        rs_t(c, ".masque()) }");
+        retour;
+    }
+    soit nom = "";
+    si egal(o, "+") {
+        nom = "add";
+    } sinon si egal(o, "-") {
+        nom = "sub";
+    } sinon si egal(o, "*") {
+        nom = "mul";
+    } sinon si egal(o, "/") {
+        nom = "div";
+    } sinon {
+        rs_pas_encore(c, "une opération sur des flottants autre que + - * /", e.ligne);
+        retour;
+    }
+    rs_t(c, "{ let a_: u128 = ");
+    rs_vers_flottant(c, e.a, typ(c, e.a), t);
+    rs_t(c, "; let b_: u128 = ");
+    rs_vers_flottant(c, e.b, typ(c, e.b), t);
+    rs_t(c, "; ");
+    rs_t(c, f);
+    rs_t(c, ".");
+    rs_t(c, nom);
+    rs_t(c, "(a_ & ");
+    rs_t(c, f);
+    rs_t(c, ".masque(), b_ & ");
+    rs_t(c, f);
+    rs_t(c, ".masque()) }");
+}
+
+// une comparaison de flottants (FEQ, FLT, FLE de Lugus) : cmp rend 0 égaux, 1 plus petit, 2 plus grand, 3 incomparable
+fonction rs_cmp_flottant(c: Ctx, e: Noeud, t) {
+    soit f = rs_fmt(t);
+    soit o = e.op;
+    rs_t(c, "{ let a_: u128 = ");
+    rs_vers_flottant(c, e.a, typ(c, e.a), t);
+    rs_t(c, " & ");
+    rs_t(c, f);
+    rs_t(c, ".masque(); let b_: u128 = ");
+    rs_vers_flottant(c, e.b, typ(c, e.b), t);
+    rs_t(c, " & ");
+    rs_t(c, f);
+    rs_t(c, ".masque(); ");
+    rs_t(c, f);
+    si egal(o, "==") {
+        rs_t(c, ".cmp(a_, b_) == 0 }");
+    } sinon si egal(o, "!=") {
+        rs_t(c, ".cmp(a_, b_) != 0 }");
+    } sinon si egal(o, "<") {
+        rs_t(c, ".cmp(a_, b_) == 1 }");
+    } sinon si egal(o, "<=") {
+        rs_t(c, ".cmp(a_, b_) < 2 }");
+    } sinon si egal(o, ">") {
+        rs_t(c, ".cmp(b_, a_) == 1 }");
+    } sinon {
+        rs_t(c, ".cmp(b_, a_) < 2 }");
+    }
+}
+
+// les conversions écrites (flottant(), entier(), arrondi(), racine()…) d'un flottant ou vers un flottant ; rend 0 si
+// la forge en vtx ne la sait pas (rs_integre continue)
+fonction rs_conv_flottant(c: Ctx, e: Noeud) {
+    soit n = e.nom;
+    si e.premier == nul || e.premier.suivant != nul {
+        retour 0;
+    }
+    soit a = e.premier;
+    soit t = typ(c, a);
+    soit nb = "128";
+    si c.dunon {
+        nb = "64";
+    }
+    soit vers = 0;
+    si egal(n, "flottant") || egal(n, "flottant_64") {
+        vers = T_F;
+    } sinon si egal(n, "flottant_32") {
+        vers = T_S;
+    } sinon si egal(n, "flottant_petuar") || egal(n, "flottant_128") {
+        vers = T_X;
+    }
+    si vers != 0 && (t == 0 || t == T_I || rs_flottant(t)) {
+        si t == T_X && vers != T_X {
+            rs_t(c, "Q128.vers(&");
+            rs_t(c, rs_fmt(vers));
+            rs_t(c, ", ");
+            rs_expr(c, a);
+            rs_t(c, ")");
+        } sinon si t == T_F && vers == T_S {
+            rs_vers_flottant(c, a, t, vers);
+        } sinon si t == T_S && vers == T_F {
+            rs_vers_flottant(c, a, t, vers);
+        } sinon {
+            rs_vers_flottant(c, a, t, vers);
+        }
+        retour 1;
+    }
+    si !rs_flottant(t) {
+        retour 0;
+    }
+    soit f = rs_fmt(t);
+    si egal(n, "entier") || egal(n, "arrondi") || egal(n, "entier_32") {
+        rs_t(c, "(");
+        rs_t(c, f);
+        rs_t(c, ".vers_entier((");
+        rs_expr(c, a);
+        rs_t(c, ") & ");
+        rs_t(c, f);
+        rs_t(c, ".masque(), ");
+        si egal(n, "arrondi") {
+            rs_t(c, "true, ");
+        } sinon {
+            rs_t(c, "false, ");
+        }
+        si egal(n, "entier_32") || t == T_X {
+            rs_t(c, "128)");
+        } sinon {
+            rs_t(c, nb);
+            rs_t(c, ")");
+        }
+        si egal(n, "entier_32") {
+            rs_t(c, " & M32)");
+        } sinon si t == T_X && c.dunon {
+            rs_t(c, " & M64)");
+        } sinon {
+            rs_t(c, ")");
+        }
+        retour 1;
+    }
+    si egal(n, "racine") {
+        rs_t(c, f);
+        rs_t(c, ".racine((");
+        rs_expr(c, a);
+        rs_t(c, ") & ");
+        rs_t(c, f);
+        rs_t(c, ".masque())");
+        retour 1;
+    }
+    si egal(n, "bits") {
+        rs_expr(c, a);
+        retour 1;
+    }
+    retour 0;
 }
 
 fonction rs_est_comparaison(o) {
@@ -13141,7 +13388,9 @@ fonction rs_integre(c: Ctx, e: Noeud) {
     si c.dunon {
         m64 = " & M64";
     }
-    si egal(n, "entier") && na == 1 && (typ(c, e.premier) == 0 || typ(c, e.premier) == T_LOG) {
+    si rs_conv_flottant(c, e) {
+        // 0.858e : une conversion d'un flottant ou vers un flottant (écrite)
+    } sinon si egal(n, "entier") && na == 1 && (typ(c, e.premier) == 0 || typ(c, e.premier) == T_LOG) {
         rs_t(c, "{ let a0: u128 = ");
         rs_expr(c, e.premier);
         rs_t(c, "; a0 }");
@@ -13299,6 +13548,10 @@ fonction rs_expr_v(c: Ctx, e: Noeud, voulu) {
         rs_t(c, "u128");
         retour;
     }
+    si e != nul && rs_flottant(voulu) && typ(c, e) != voulu {
+        rs_vers_flottant(c, e, typ(c, e), voulu);
+        retour;
+    }
     rs_expr(c, e);
 }
 
@@ -13319,9 +13572,16 @@ fonction rs_expr(c: Ctx, e: Noeud) {
         retour;
     }
     soit g = e.genre;
-    si g == N_NOMBRE || g == N_QNOMBRE {
+    si g == N_NOMBRE || g == N_QNOMBRE || g == N_FNOMBRE || g == N_SNOMBRE {
         rs_n(c, e.val);
         rs_t(c, "u128");
+    } sinon si g == N_XNOMBRE {
+        // le mot bas (val), le mot haut (nom), chacun de 64 bits
+        rs_t(c, "((");
+        rs_n(c, e.nom);
+        rs_t(c, "u128 << 64) | ");
+        rs_n(c, e.val);
+        rs_t(c, "u128)");
     } sinon si g == N_BLIT {
         // vrai, faux hors d'un contexte logique : 1, 0 (dans un contexte logique : rs_expr_v)
         si e.val == 2 {
@@ -13353,6 +13613,8 @@ fonction rs_expr(c: Ctx, e: Noeud) {
             rs_t(c, "((");
             rs_cond(c, e);
             rs_t(c, ") as u128)");
+        } sinon si rs_flottant(typ(c, e)) {
+            rs_bin_flottant(c, e, typ(c, e));
         } sinon si c.dunon {
             rs_bin64(c, e);
         } sinon {
@@ -13524,6 +13786,10 @@ fonction rs_cond(c: Ctx, e: Noeud) {
         rs_c(c, ' ');
         rs_cond(c, e.b);
         rs_c(c, ')');
+        retour;
+    }
+    si e.genre == N_BIN && rs_est_comparaison(e.op) && (rs_flottant(typ(c, e.a)) || rs_flottant(typ(c, e.b))) {
+        rs_cmp_flottant(c, e, rs_joint(typ(c, e.a), typ(c, e.b)));
         retour;
     }
     si e.genre == N_BIN && rs_est_comparaison(e.op) {
@@ -16773,7 +17039,23 @@ fonction rs_est_param(f: Fonction, nom) {
 // la fonction f en Rust (appelée par fonction_code, quand ses variables sont connues)
 // 0.858c : une fonction dont le Rust passe ses nombres en 64 bits (« dunon; », sauf principal, que lancer appelle)
 fonction rs_etroit(c: Ctx, nom) {
-    retour c.dunon == 1 && !egal(nom, "principal");
+    si c.dunon != 1 || egal(nom, "principal") {
+        retour 0;
+    }
+    soit f = fonction_de(c, nom);
+    si f != nul {
+        si f.rtype == T_X || f.rtype == T_W {
+            retour 0;
+        }
+        soit p = f.params;
+        tantque p != nul {
+            si p.type == T_X || p.type == T_W {
+                retour 0;
+            }
+            p = p.suivant;
+        }
+    }
+    retour 1;
 }
 
 fonction rs_fonction(c: Ctx, f: Fonction) {
