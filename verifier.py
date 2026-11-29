@@ -149,6 +149,8 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("forge", "test_forge128.py"), "40" if COMPLET else "12"]))
     etapes.append(("la forge écrite en vtx : le Rust de vtxc128, mêmes sorties et même mémoire que Lugus émulé",
                    [sys.executable, os.path.join("forge", "test_forge_vtx.py"), "40" if COMPLET else "12"]))
+    etapes.append(("le code machine x86-64 écrit par vtxc128 lui-même (sans Rust) : les mêmes sorties que Lugus",
+                   [sys.executable, os.path.join("forge", "test_x64.py")]))
     etapes.append(("Taranis écrit par vtxc128, joué sur la carte de papier (les entiers de 64 bits, le quaternaire)",
                    [sys.executable, os.path.join("tests", "test_taranis_vtx.py")]))
     etapes.append(("Ésus : la division par une constante et les codons de 64 bits dans la forge, comme Lugus",

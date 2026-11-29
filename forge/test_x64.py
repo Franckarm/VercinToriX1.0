@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""0.859 : le code machine x86-64 écrit par vtxc128 lui-même (lugus forger --x64, sans Rust) contre Lugus : chaque
+programme que vtxc128 sait écrire en code machine doit sortir la même chose que Lugus (lugus PROG.vtx). Les programmes
+d'essai de vtx128 y passent deux fois : tels quels, et avec « dunon; » devant (le code machine ne sait que les entiers
+de 64 bits). Ceux qu'il ne sait pas encore écrire sont comptés, par raison. Linux seulement (l'ELF est lancé ici).
+
+    python3 forge/test_x64.py"""
+import collections
+import concurrent.futures
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ici = os.path.dirname(os.path.abspath(__file__))
+racine = os.path.dirname(ici)
+sys.path.insert(0, racine)
+import vtx128  # noqa: E402  (seulement pour ses programmes d'essai)
+
+LUGUS = os.path.join(racine, "vtx-rs", "target", "release", "lugus")
+if sys.platform != "linux":
+    print("test_x64 : l'exécutable ELF ne se lance que sous Linux")
+    sys.exit(0)
+TMP = tempfile.mkdtemp(prefix="x64-test-")
+
+PROPRES = [
+    ("opérations", "dunon; fonction principal() { soit a = 1234567; soit b = 89; sortie(a + b); sortie(a - b); "
+     "sortie(b - a); sortie(a * b); sortie(a / b); sortie(a % b); sortie(a & b); sortie(a | b); sortie(a ^ b); "
+     "sortie(a << 7); sortie(a >> 3); sortie(a << 70); sortie(!a); }"),
+    ("divisions par zéro", "dunon; fonction z() { retour 0; } fonction principal() { soit a = 77; sortie(a / z()); "
+     "sortie(a % z()); sortie(a ./ z()); sortie(a .% z()); sortie(a / 0); sortie(a % 0); }"),
+    ("signés", "dunon; fonction principal() { soit a = 0 - 17; soit b = 5; sortie(a ./ b); sortie(a .% b); "
+     "sortie(a .>> 2); sortie(a .< b); sortie(b .< a); sortie(a .<= a); sortie(a .> b); sortie(a .>= b); "
+     "soit m = 9223372036854775808; sortie(m ./ (0 - 1)); sortie(m .% (0 - 1)); sortie(a > b); }"),
+    ("comparaisons en valeur", "dunon; fonction principal() { soit n = 0; pour i dans 0..20 { n = n + (i < 7) + "
+     "2 * (i == 9) + 4 * (i >= 15 && i != 17) + 8 * (i < 2 || i > 18); } sortie(n); }"),
+    ("boucles", "dunon; fonction principal() { soit s = 0; pour i dans 0..10 { pour j dans i..10 { si j == 7 "
+     "{ continuer; } si j > 8 { arrêter; } s = s + i * j; } } sortie(s); soit k = 100; tantque k > 3 { k = k / 2; "
+     "si k == 12 { continuer; } s = s + k; } sortie(s); sortie(k); }"),
+    ("récursion à plusieurs paramètres", "dunon; fonction ack(m, n) { si m == 0 { retour n + 1; } si n == 0 { "
+     "retour ack(m - 1, 1); } retour ack(m - 1, ack(m, n - 1)); } fonction principal() { sortie(ack(2, 3)); "
+     "sortie(ack(3, 3)); }"),
+    ("accumulateur", "dunon; fonction s(n, k) { si n == 0 { retour k; } pour i dans 0..3 { si i == n % 3 { "
+     "retour s(n - 1, k + i) + i * n; } } retour 99; } fonction t(n) { soit x = n * 2; si n < 1 { retour x; } "
+     "retour x + t(n - 1); } fonction principal() { sortie(s(30, 1)); sortie(t(100)); }"),
+    ("beaucoup de variables", "dunon; fonction principal() { soit a = 1; soit b = 2; soit c = 3; soit d = 4; "
+     "soit e = 5; soit f = 6; soit g = 7; soit h = 8; soit i = 9; soit j = 10; soit k = 11; soit l = 12; "
+     "soit m = 13; soit n = 14; pour q dans 0..5 { a = a + b; b = b + c; c = c + d; d = d + e; e = e + f; "
+     "f = f + g; g = g + h; h = h + i; i = i + j; j = j + k; k = k + l; l = l + m; m = m + n; n = n + a; } "
+     "sortie(a + b + c + d + e + f + g + h + i + j + k + l + m + n); sortie(n); }"),
+    ("sortie en valeur", "dunon; fonction principal() { soit x = sortie(5) + sortie(6); sortie(x); }"),
+    ("tableaux de toutes largeurs", "dunon; tableau a[100] @1[0]; tableau b[300] @1[1000]; tableau g[200] @3[5000]; "
+     "fonction principal() { pour i dans 0..100 { a[i] = i & 3; } pour i dans 0..300 { b[i] = i * 1000; } "
+     "pour i dans 0..200 { g[i] = i * 12345678901; } soit s = 0; pour i dans 0..100 { s = s + a[i]; } "
+     "pour i dans 0..300 { s = s + b[i]; } pour i dans 0..200 { s = s ^ g[i]; } sortie(s); sortie(b[299]); "
+     "sortie(g[199]); }"),
+    ("quaternaire", "dunon; fonction principal() { soit n = 0; pour i dans 0..100 { n = n + nb_bits(qegal(i * "
+     "2654435761, i * 40503) & 6148914691236517205); } sortie(n); }"),
+]
+
+cas = [(n, s) for n, s in PROPRES]
+for nom, src, entrees, _ in vtx128.TESTS + vtx128.TESTS_128:
+    if entrees:
+        continue
+    cas.append((nom, src))
+    if not src.lstrip().startswith("dunon"):
+        cas.append((nom + " (dunon)", "dunon;\n" + src))
+for d in ["mesures/banc", "mesures/src"]:
+    for f in sorted(os.listdir(os.path.join(racine, d))):
+        if f.endswith(".vtx"):
+            cas.append((d + "/" + f, open(os.path.join(racine, d, f), encoding="utf-8").read()))
+
+
+def essayer(k):
+    nom, src = cas[k]
+    f = os.path.join(TMP, "p%d.vtx" % k)
+    exe = os.path.join(TMP, "p%d.x" % k)
+    with open(f, "w", encoding="utf-8") as o:
+        o.write(src)
+    r = subprocess.run([LUGUS, "forger", f, "--x64-linux", "--seul", "-o", exe], capture_output=True, text=True,
+                       timeout=600)
+    if r.returncode != 0:
+        raisons = [ligne for ligne in r.stderr.splitlines() if ligne.startswith("pas encore en x86-64")]
+        if not raisons:
+            return (nom, "refus", r.stderr.strip().splitlines()[-1:] or ["?"])
+        return (nom, "pas encore", [re.sub(r" \(ligne.*", "", raisons[0])])
+    ref = subprocess.run([LUGUS, f], capture_output=True, text=True, timeout=600)
+    nat = subprocess.run([exe], capture_output=True, text=True, timeout=600)
+    if ref.returncode != 0:
+        # Lugus s'arrête sur une erreur : le code machine doit s'arrêter aussi
+        if nat.returncode == 0:
+            return (nom, "écart", ["Lugus : %s ; code machine : %s" % (ref.stderr.strip()[:80], nat.stdout.strip()[:80])])
+        return (nom, "conforme", [])
+    if nat.stdout != ref.stdout or nat.returncode != 0:
+        return (nom, "écart", ["Lugus : %r ; code machine : %r %s" % (ref.stdout[:120], nat.stdout[:120],
+                                                                        nat.stderr.strip()[:80])])
+    return (nom, "conforme", [])
+
+
+with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
+    resultats = list(ex.map(essayer, range(len(cas))))
+
+conformes = [n for n, e, _ in resultats if e == "conforme"]
+ecarts = [(n, d) for n, e, d in resultats if e == "écart"]
+refus = [(n, d) for n, e, d in resultats if e == "refus"]
+manque = collections.Counter(d[0] for _, e, d in resultats if e == "pas encore")
+for n, d in ecarts:
+    print("ÉCART", n, ":", d[0])
+for n, d in refus:
+    print("refusé par la forge", n, ":", d[0])
+print("pas encore en code machine :", sum(manque.values()))
+for raison, k in manque.most_common(12):
+    print("   %3d  %s" % (k, raison))
+print("%d programmes en code machine x86-64 écrit par vtxc128 : %d conformes à Lugus, %d écarts"
+      % (len(conformes) + len(ecarts), len(conformes), len(ecarts)))
+for n in PROPRES:
+    if n[0] not in conformes:
+        print("ÉCART : un programme propre au code machine n'y passe pas :", n[0])
+        ecarts.append(n)
+sys.exit(1 if ecarts else 0)

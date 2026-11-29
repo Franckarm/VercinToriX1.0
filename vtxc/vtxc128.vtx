@@ -285,6 +285,12 @@ structure Ctx {
     rs_etq: Liste,      // 0.852 : les étiquettes des textes nommés dans le Rust (ETQ_n)
     rs_dd,              // 0.852 : la première étiquette des données (lugus())
     rs_manq: Liste,     // 0.852 : ce que vtxc128 ne sait pas encore écrire en Rust (des caractères, une raison par ligne)
+    x64,                // 0.859 : 1 : écrire aussi « code.x64 », l'exécutable ELF (Linux) ; 2 : PE (Windows)
+    xc: Liste, x_ok, x_manq: Liste, x_labs: Liste, x_jp: Liste, x_jl: Liste, x_ap: Liste, x_as: Liste, x_av: Liste,
+    x_fnoms: Liste, x_flabs: Liste, x_data: Liste, x_pile: Liste, x_vnoms: Liste, x_np,   // 0.859 : le code machine
+    x_hors, x_rsortie, x_rfin, x_recrire, x_rquitter, x_idt, x_iat, x_iat_n,             // 0.859 : ses routines, l'IAT
+    x_vreg: Liste, x_vdisp: Liste, x_sauves: Liste, x_acc, x_corps, x_f: Fonction,      // 0.859 : les registres
+    x_sans_cadre,       // 0.859 : 1 si la fonction en cours n'a pas de cadre (toutes ses variables dans des registres)
     rs_zones: Liste,    // 0.858b : les zones (les tableaux serrés) de la forge : étage, début, fin, trois par zone
     fin_code,           // 0.852 : l'étiquette de la fin du code (FIN_CODE de la forge)
     tramp,              // 0.6w : l'étiquette du trampoline des appels par valeur (0 : aucun appel par valeur)
@@ -17189,6 +17195,1810 @@ fonction rs_fonction(c: Ctx, f: Fonction) {
 }
 
 
+// ------------------------------------------------------------------------- 0.859 : Gobannos dans vtxc128 (le x86-64)
+// vtxc128 écrit lui-même le code machine x86-64 d'un programme « dunon; » (des entiers de 64 bits), depuis son arbre,
+// comme il écrit le Rust : les fonctions, les boucles, les tableaux serrés (les zones), sortie(…). L'exécutable est
+// entier (ELF pour Linux, PE pour Windows), sans Rust ni Python : « code.x64 ». Ce qu'il ne sait pas encore écrire va
+// dans « code.xm » (une raison par ligne), et la forge passe alors par le Rust.
+// Le cadre : les arguments poussés de gauche à droite, rbp, les variables sous rbp (des mots de 64 bits, à zéro) ; la
+// valeur d'une expression dans rax, la seconde dans rcx. L'image est posée à 0x401000 (code, données, puis le reste à
+// zéro : la sortie, les zones), à une adresse fixe : une zone se lit d'une instruction ([index * largeur + adresse]).
+constante X_BASE = 0x401000;
+constante XB_OUTN = 0;
+constante XB_VU = 8;
+constante XB_HOUT = 16;
+constante XB_HERR = 24;
+constante XB_ECRITS = 32;
+constante XB_TMP = 64;
+constante XB_OUT = 128;
+constante XB_ZONES = 65792;
+constante X_OUT_MAX = 65000;
+
+fonction x_pas_encore(c: Ctx, quoi, ligne) {
+    x_pas_encore_de(c, quoi, 0, 0, ligne);
+}
+
+fonction x_pas_encore_de(c: Ctx, quoi, de, est_texte, ligne) {
+    c.x_ok = 0;
+    soit m = c.x_manq;
+    rs_l(m, "pas encore en x86-64 : ");
+    rs_l(m, quoi);
+    si de != 0 {
+        rs_l(m, " « ");
+        si est_texte {
+            rs_l(m, de);
+        } sinon {
+            rs_ln(m, de);
+        }
+        rs_l(m, " »");
+    }
+    rs_l(m, " (ligne ");
+    rs_ln(m, ligne);
+    si c.fcour != nul {
+        rs_l(m, ", dans ");
+        rs_l(m, c.fcour.nom);
+    }
+    rs_l(m, ")\n");
+}
+
+// ---- l'assembleur : des octets, des étiquettes (sauts relatifs), des adresses fixes (corrigées à la fin)
+fonction xo(c: Ctx, b) {
+    ajouter(c.xc, b & 255);
+}
+
+fonction xo32(c: Ctx, v) {
+    xo(c, v);
+    xo(c, v >> 8);
+    xo(c, v >> 16);
+    xo(c, v >> 24);
+}
+
+fonction xo64(c: Ctx, v) {
+    xo32(c, v);
+    xo32(c, v >> 32);
+}
+
+// n octets, le premier dans les 8 bits bas de v
+fonction x_suite(c: Ctx, n, v) {
+    pour i dans 0..n {
+        xo(c, v >> (8 * i));
+    }
+}
+
+fonction x_nom_import(i) {
+    si i == 0 {
+        retour "GetStdHandle";
+    } sinon si i == 1 {
+        retour "WriteFile";
+    }
+    retour "ExitProcess";
+}
+
+fonction x_lab(c: Ctx) {
+    ajouter(c.x_labs, 0 - 1);
+    retour c.x_labs.n - 1;
+}
+
+fonction x_ici(c: Ctx, l) {
+    poser(c.x_labs, l, c.xc.n);
+}
+
+fonction x_rel(c: Ctx, l) {
+    ajouter(c.x_jp, c.xc.n);
+    ajouter(c.x_jl, l);
+    xo32(c, 0);
+}
+
+fonction x_jmp(c: Ctx, l) {
+    xo(c, 0xE9);
+    x_rel(c, l);
+}
+
+fonction x_jcc(c: Ctx, cc, l) {
+    xo(c, 0x0F);
+    xo(c, 0x80 + cc);
+    x_rel(c, l);
+}
+
+fonction x_call(c: Ctx, l) {
+    xo(c, 0xE8);
+    x_rel(c, l);
+}
+
+// une adresse fixe de 32 bits : sorte 1 le reste à zéro (v : la place), 2 la zone v, 3 les données (v : la place)
+fonction x_abs(c: Ctx, sorte, v) {
+    ajouter(c.x_ap, c.xc.n);
+    ajouter(c.x_as, sorte);
+    ajouter(c.x_av, v);
+    xo32(c, 0);
+}
+
+// l'étiquette d'une fonction du programme (posée quand son code commence)
+fonction x_flab(c: Ctx, nom) {
+    pour i dans 0..c.x_fnoms.n {
+        si egal(elem(c.x_fnoms, i), nom) {
+            retour elem(c.x_flabs, i);
+        }
+    }
+    ajouter(c.x_fnoms, nom);
+    soit l = x_lab(c);
+    ajouter(c.x_flabs, l);
+    retour l;
+}
+
+// un petit déplacement (-128..127) : sur un octet
+fonction x_petit(d) {
+    retour (d + 128) < 256;
+}
+
+// op reg, [rbp + d] (REX.W) ; reg de 0 à 15
+fonction x_rbp(c: Ctx, op, reg, d) {
+    xo(c, 0x48 | ((reg >> 3) << 2));
+    xo(c, op);
+    soit r = reg & 7;
+    si x_petit(d) {
+        xo(c, 0x45 | (r << 3));
+        xo(c, d);
+    } sinon {
+        xo(c, 0x85 | (r << 3));
+        xo32(c, d);
+    }
+}
+
+// op reg, [adresse fixe] (sans REX si rex == 0)
+fonction x_mabs(c: Ctx, rex, op, reg, sorte, v) {
+    si rex != 0 {
+        xo(c, rex);
+    }
+    xo(c, op);
+    xo(c, 0x04 | (reg << 3));
+    xo(c, 0x25);
+    x_abs(c, sorte, v);
+}
+
+// 0.859 : les variables de la fonction (x_vnoms) : chacune dans un registre (x_vreg : rbx, rsi, rdi, r8 à r15 ; les
+// plus lues d'abord, une lecture dans une boucle pèse huit fois plus) ou dans le cadre (x_vdisp : rbp + d) ; les
+// paramètres poussés de gauche à droite au-dessus de rbp, les registres gardés juste en dessous, puis les autres
+fonction x_vidx(c: Ctx, nom) {
+    pour k dans 0..c.x_vnoms.n {
+        si egal(elem(c.x_vnoms, k), nom) {
+            retour k + 1;
+        }
+    }
+    retour 0;
+}
+
+fonction x_est_var(c: Ctx, nom) {
+    retour x_vidx(c, nom) != 0;
+}
+
+// le registre d'une variable (0 : dans le cadre)
+fonction x_reg_de(c: Ctx, nom) {
+    soit k = x_vidx(c, nom);
+    si k == 0 {
+        retour 0;
+    }
+    retour elem(c.x_vreg, k - 1);
+}
+
+// op reg, la variable (son registre, ou [rbp + d]) ; reg : un registre, ou le chiffre d'un code 81, 83, F7
+fonction x_vop(c: Ctx, op, reg, nom) {
+    soit k = x_vidx(c, nom) - 1;
+    soit r = elem(c.x_vreg, k);
+    si r != 0 {
+        xo(c, 0x48 | ((reg >> 3) << 2) | (r >> 3));
+        xo(c, op);
+        xo(c, 0xC0 | ((reg & 7) << 3) | (r & 7));
+    } sinon {
+        x_rbp(c, op, reg, elem(c.x_vdisp, k));
+    }
+}
+
+// op la variable, nombre (83 ou 81 /chiffre)
+fonction x_vop_imm(c: Ctx, chiffre, nom, v) {
+    si v < 128 {
+        x_vop(c, 0x83, chiffre, nom);
+        xo(c, v);
+    } sinon {
+        x_vop(c, 0x81, chiffre, nom);
+        xo32(c, v);
+    }
+}
+
+// le poids de chaque variable : ses lectures et écritures, huit fois plus dans une boucle
+fonction x_compter(c: Ctx, n: Noeud, poids, cpt: Liste) {
+    tantque n != nul {
+        x_compter_un(c, n, poids, cpt);
+        n = n.suivant;
+    }
+}
+
+fonction x_compter_un(c: Ctx, n: Noeud, poids, cpt: Liste) {
+    si n == nul {
+        retour;
+    }
+    soit g = n.genre;
+    si g == N_VAR || g == N_SOIT || g == N_AFFECTER || g == N_POUR {
+        soit k = x_vidx(c, n.nom);
+        si k != 0 {
+            poser(cpt, k - 1, elem(cpt, k - 1) + poids);
+        }
+    }
+    soit p2 = poids;
+    si (g == N_TANTQUE || g == N_POUR) && poids < 32768 {
+        p2 = poids * 8;
+    }
+    si g == N_POUR {
+        x_compter_un(c, n.a, poids, cpt);
+    } sinon {
+        x_compter_un(c, n.a, p2, cpt);
+    }
+    x_compter_un(c, n.b, p2, cpt);
+    x_compter_un(c, n.c, p2, cpt);
+    x_compter(c, n.premier, p2, cpt);
+    x_compter(c, n.deuxieme, p2, cpt);
+}
+
+fonction x_registre_libre(i) {
+    si i == 0 {
+        retour 3;
+    } sinon si i == 1 {
+        retour 6;
+    } sinon si i == 2 {
+        retour 7;
+    }
+    retour i + 5;
+}
+
+fonction x_push(c: Ctx, r) {
+    si r >= 8 {
+        xo(c, 0x41);
+    }
+    xo(c, 0x50 + (r & 7));
+}
+
+fonction x_pop(c: Ctx, r) {
+    si r >= 8 {
+        xo(c, 0x41);
+    }
+    xo(c, 0x58 + (r & 7));
+}
+
+// la fin d'une fonction (rax gardé) : les registres rendus, rbp, ret
+fonction x_epilogue(c: Ctx) {
+    soit ns = c.x_sauves.n;
+    si c.x_sans_cadre {
+        soit k0 = ns;
+        tantque k0 > 0 {
+            k0 = k0 - 1;
+            x_pop(c, elem(c.x_sauves, k0));
+        }
+    } sinon si ns == 0 {
+        xo(c, 0xC9);
+    } sinon {
+        // lea rsp, [rbp - 8 * ns]
+        x_rbp(c, 0x8D, 4, 0 - 8 * ns);
+        soit k = ns;
+        tantque k > 0 {
+            k = k - 1;
+            x_pop(c, elem(c.x_sauves, k));
+        }
+        xo(c, 0x5D);
+    }
+    xo(c, 0xC3);
+}
+
+fonction x_mov_ri(c: Ctx, reg, v) {
+    si v < 4294967296 {
+        xo(c, 0xB8 + reg);
+        xo32(c, v);
+    } sinon {
+        xo(c, 0x48);
+        xo(c, 0xB8 + reg);
+        xo64(c, v);
+    }
+}
+
+// une valeur entière ? (les types que le x86-64 sait déjà : l'entier)
+fonction x_entier(c: Ctx, e: Noeud) {
+    retour e == nul || typ(c, e) == 0;
+}
+
+// 1 : un nombre de 31 bits ; 2 : une variable de la fonction ; 0 : autre chose
+fonction x_simple(c: Ctx, e: Noeud) {
+    si e == nul {
+        retour 1;
+    }
+    si e.genre == N_NOMBRE && e.val < 2147483648 && typ(c, e) == 0 {
+        retour 1;
+    }
+    si e.genre == N_VAR && typ(c, e) == 0 && var_ou_nul(c, e.nom) != nul && x_est_var(c, e.nom) {
+        retour 2;
+    }
+    retour 0;
+}
+
+fonction x_val(e: Noeud) {
+    si e == nul {
+        retour 0;
+    }
+    retour e.val;
+}
+
+// une valeur simple dans reg (rax 0, rcx 1)
+fonction x_charger(c: Ctx, reg, e: Noeud) {
+    si x_simple(c, e) == 1 {
+        x_mov_ri(c, reg, x_val(e));
+    } sinon {
+        x_vop(c, 0x8B, reg, e.nom);
+    }
+}
+
+// a dans rax, b dans rcx (calculés dans l'ordre : a puis b)
+fonction x_operandes(c: Ctx, a: Noeud, b: Noeud) {
+    si x_simple(c, b) != 0 {
+        x_expr(c, a);
+        x_charger(c, 1, b);
+    } sinon si x_simple(c, a) != 0 {
+        // a ne bouge pas pendant le calcul de b (une variable de la fonction, un nombre)
+        x_expr(c, b);
+        xo(c, 0x48);
+        xo(c, 0x89);
+        xo(c, 0xC1);
+        x_charger(c, 0, a);
+    } sinon {
+        x_expr(c, a);
+        xo(c, 0x50);
+        x_expr(c, b);
+        xo(c, 0x48);
+        xo(c, 0x89);
+        xo(c, 0xC1);
+        xo(c, 0x58);
+    }
+}
+
+// l'opération de deux places avec rcx (op rax, rcx) ; /digit de 81 ; op avec [rbp + d]
+fonction x_code_op(o) {
+    si egal(o, "+") {
+        retour 0x01;
+    } sinon si egal(o, "-") {
+        retour 0x29;
+    } sinon si egal(o, "&") {
+        retour 0x21;
+    } sinon si egal(o, "|") {
+        retour 0x09;
+    } sinon si egal(o, "^") {
+        retour 0x31;
+    }
+    retour 0;
+}
+
+fonction x_chiffre_op(o) {
+    si egal(o, "+") {
+        retour 0;
+    } sinon si egal(o, "-") {
+        retour 5;
+    } sinon si egal(o, "&") {
+        retour 4;
+    } sinon si egal(o, "|") {
+        retour 1;
+    }
+    retour 6;
+}
+
+// op rax, imm32 (étendu par le signe : v < 2^31)
+fonction x_op_imm(c: Ctx, chiffre, v) {
+    xo(c, 0x48);
+    si v < 128 {
+        xo(c, 0x83);
+        xo(c, 0xC0 | (chiffre << 3));
+        xo(c, v);
+    } sinon {
+        xo(c, 0x81);
+        xo(c, 0xC0 | (chiffre << 3));
+        xo32(c, v);
+    }
+}
+
+// op reg, imm (83 ou 81 /chiffre, reg de 0 à 7)
+fonction x_op_imm_r(c: Ctx, chiffre, reg, v) {
+    xo(c, 0x48);
+    si v < 128 {
+        xo(c, 0x83);
+        xo(c, 0xC0 | (chiffre << 3) | reg);
+        xo(c, v);
+    } sinon {
+        xo(c, 0x81);
+        xo(c, 0xC0 | (chiffre << 3) | reg);
+        xo32(c, v);
+    }
+}
+
+fonction x_bin(c: Ctx, e: Noeud) {
+    soit o = e.op;
+    soit sb = x_simple(c, e.b);
+    soit co = x_code_op(o);
+    si co != 0 {
+        si sb == 1 {
+            x_expr(c, e.a);
+            si x_val(e.b) != 0 || egal(o, "&") {
+                x_op_imm(c, x_chiffre_op(o), x_val(e.b));
+            }
+        } sinon si sb == 2 {
+            x_expr(c, e.a);
+            x_vop(c, co + 2, 0, e.b.nom);
+        } sinon {
+            x_operandes(c, e.a, e.b);
+            xo(c, 0x48);
+            xo(c, co);
+            xo(c, 0xC8);
+        }
+        retour;
+    }
+    si egal(o, "*") {
+        si sb == 1 {
+            x_expr(c, e.a);
+            xo(c, 0x48);
+            xo(c, 0x69);
+            xo(c, 0xC0);
+            xo32(c, x_val(e.b));
+        } sinon {
+            x_operandes(c, e.a, e.b);
+            xo(c, 0x48);
+            xo(c, 0x0F);
+            xo(c, 0xAF);
+            xo(c, 0xC1);
+        }
+        retour;
+    }
+    si egal(o, "<<") || egal(o, ">>") || egal(o, ".>>") {
+        soit ch = 4;
+        si egal(o, ">>") {
+            ch = 5;
+        } sinon si egal(o, ".>>") {
+            ch = 7;
+        }
+        si sb == 1 {
+            x_expr(c, e.a);
+            xo(c, 0x48);
+            xo(c, 0xC1);
+            xo(c, 0xC0 | (ch << 3));
+            xo(c, x_val(e.b) & 63);
+        } sinon {
+            x_operandes(c, e.a, e.b);
+            xo(c, 0x48);
+            xo(c, 0xD3);
+            xo(c, 0xC0 | (ch << 3));
+        }
+        retour;
+    }
+    si egal(o, "/") || egal(o, "%") || egal(o, "./") || egal(o, ".%") {
+        x_operandes(c, e.a, e.b);
+        soit signe = egal(o, "./") || egal(o, ".%");
+        soit reste = egal(o, "%") || egal(o, ".%");
+        soit fin_ = x_lab(c);
+        // b nul : a / 0 = 2^64 - 1, a % 0 = a (comme divu64, modu64, divs64, mods64)
+        si !(sb == 1 && x_val(e.b) != 0) {
+            soit nonnul = x_lab(c);
+            xo(c, 0x48);
+            xo(c, 0x85);
+            xo(c, 0xC9);
+            x_jcc(c, 5, nonnul);
+            si !reste {
+                xo(c, 0x48);
+                xo(c, 0xC7);
+                xo(c, 0xC0);
+                xo32(c, 4294967295);
+            }
+            x_jmp(c, fin_);
+            x_ici(c, nonnul);
+        }
+        si signe {
+            // b = -1 : a ./ -1 = -a (en enroulant), a .% -1 = 0 (idiv s'arrêterait sur le plus petit)
+            soit pas_m1 = x_lab(c);
+            xo(c, 0x48);
+            xo(c, 0x83);
+            xo(c, 0xF9);
+            xo(c, 0xFF);
+            x_jcc(c, 5, pas_m1);
+            si reste {
+                xo(c, 0x31);
+                xo(c, 0xC0);
+            } sinon {
+                xo(c, 0x48);
+                xo(c, 0xF7);
+                xo(c, 0xD8);
+            }
+            x_jmp(c, fin_);
+            x_ici(c, pas_m1);
+            xo(c, 0x48);
+            xo(c, 0x99);
+            xo(c, 0x48);
+            xo(c, 0xF7);
+            xo(c, 0xF9);
+        } sinon {
+            xo(c, 0x31);
+            xo(c, 0xD2);
+            xo(c, 0x48);
+            xo(c, 0xF7);
+            xo(c, 0xF1);
+        }
+        si reste {
+            xo(c, 0x48);
+            xo(c, 0x89);
+            xo(c, 0xD0);
+        }
+        x_ici(c, fin_);
+        retour;
+    }
+    x_pas_encore_de(c, "une opération", o, 1, e.ligne);
+}
+
+// la condition vraie d'une comparaison (le code de jcc et setcc) ; 0 : pas une comparaison
+fonction x_cc(o) {
+    si egal(o, "==") {
+        retour 4;
+    } sinon si egal(o, "!=") {
+        retour 5;
+    } sinon si egal(o, "<") {
+        retour 2;
+    } sinon si egal(o, "<=") {
+        retour 6;
+    } sinon si egal(o, ">") {
+        retour 7;
+    } sinon si egal(o, ">=") {
+        retour 3;
+    } sinon si egal(o, ".<") {
+        retour 12;
+    } sinon si egal(o, ".<=") {
+        retour 14;
+    } sinon si egal(o, ".>") {
+        retour 15;
+    } sinon si egal(o, ".>=") {
+        retour 13;
+    }
+    retour 0;
+}
+
+// compare a et b (les drapeaux) ; rend le code de la condition vraie
+fonction x_cmp(c: Ctx, e: Noeud) {
+    si !x_entier(c, e.a) || !x_entier(c, e.b) {
+        x_pas_encore(c, "une comparaison qui n'est pas entre entiers", e.ligne);
+        retour 4;
+    }
+    soit sb = x_simple(c, e.b);
+    soit sa = x_simple(c, e.a);
+    si sa == 2 && sb == 1 {
+        // cmp la variable, nombre
+        x_vop_imm(c, 7, e.a.nom, x_val(e.b));
+    } sinon si sa == 2 && sb == 2 && x_reg_de(c, e.b.nom) != 0 {
+        // cmp a, rb
+        x_vop(c, 0x39, x_reg_de(c, e.b.nom), e.a.nom);
+    } sinon si sa == 2 && sb == 2 && x_reg_de(c, e.a.nom) != 0 {
+        // cmp ra, b
+        x_vop(c, 0x3B, x_reg_de(c, e.a.nom), e.b.nom);
+    } sinon si sb == 1 {
+        x_expr(c, e.a);
+        x_op_imm(c, 7, x_val(e.b));
+    } sinon si sb == 2 {
+        x_expr(c, e.a);
+        x_vop(c, 0x3B, 0, e.b.nom);
+    } sinon {
+        x_operandes(c, e.a, e.b);
+        xo(c, 0x48);
+        xo(c, 0x39);
+        xo(c, 0xC8);
+    }
+    retour x_cc(e.op);
+}
+
+// saute à l si la condition vaut si_vrai (1 : vraie, 0 : fausse)
+fonction x_saut(c: Ctx, e: Noeud, l, si_vrai) {
+    si e.genre == N_NONLOG {
+        x_saut(c, e.a, l, 1 - si_vrai);
+        retour;
+    }
+    si e.genre == N_BIN && (egal(e.op, "&&") || egal(e.op, "||")) {
+        soit est_et = egal(e.op, "&&");
+        si (est_et && si_vrai == 0) || (!est_et && si_vrai == 1) {
+            x_saut(c, e.a, l, si_vrai);
+            x_saut(c, e.b, l, si_vrai);
+        } sinon {
+            soit m = x_lab(c);
+            x_saut(c, e.a, m, 1 - si_vrai);
+            x_saut(c, e.b, l, si_vrai);
+            x_ici(c, m);
+        }
+        retour;
+    }
+    si e.genre == N_BIN && x_cc(e.op) != 0 {
+        soit cc = x_cmp(c, e);
+        si si_vrai == 0 {
+            cc = cc ^ 1;
+        }
+        x_jcc(c, cc, l);
+        retour;
+    }
+    x_expr(c, e);
+    xo(c, 0x48);
+    xo(c, 0x85);
+    xo(c, 0xC0);
+    si si_vrai == 1 {
+        x_jcc(c, 5, l);
+    } sinon {
+        x_jcc(c, 4, l);
+    }
+}
+
+// l'index d'une case de zone (comme rs_zone_index : début + k donne k ; sinon l'adresse - début) : rend son registre
+// (une variable dans un registre, lue telle quelle ; sinon rax). Un index hors du tableau arrête le programme (le Rust
+// irait lire le cube : le code machine n'a que ses tableaux), une adresse qui porte son étage aussi.
+fonction x_zone_index(c: Ctx, b: Noeud, zk) {
+    soit lo = elem(c.rs_zones, 4 * zk + 1);
+    soit k = b;
+    si b != nul && b.genre == N_BIN && egal(b.op, "+") && b.a != nul && b.a.genre == N_NOMBRE && b.a.val == lo {
+        k = b.b;
+        lo = 0;
+    }
+    si lo == 0 && k != nul && k.genre == N_VAR && x_simple(c, k) == 2 && x_reg_de(c, k.nom) != 0 {
+        retour x_reg_de(c, k.nom);
+    }
+    x_expr(c, k);
+    si lo != 0 {
+        si lo < 2147483648 {
+            x_op_imm(c, 5, lo);
+        } sinon {
+            x_mov_ri(c, 1, lo);
+            xo(c, 0x48);
+            xo(c, 0x29);
+            xo(c, 0xC8);
+        }
+    }
+    retour 0;
+}
+
+// la zone accessible ? (sa taille tient en 31 bits, sa largeur en 64 bits)
+fonction x_zone_ok(c: Ctx, zk, ligne) {
+    soit taille = elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1);
+    si taille >= 2147483648 || elem(c.rs_zones, 4 * zk + 3) > 64 {
+        x_pas_encore(c, "un tableau trop grand ou de plus de 64 bits", ligne);
+        retour 0;
+    }
+    retour 1;
+}
+
+// cmp reg, la taille de la zone ; jae hors du tableau
+fonction x_borne(c: Ctx, reg, zk) {
+    soit taille = elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1);
+    xo(c, 0x48 | (reg >> 3));
+    xo(c, 0x81);
+    xo(c, 0xF8 | (reg & 7));
+    xo32(c, taille);
+    x_jcc(c, 3, c.x_hors);
+}
+
+// un préfixe REX (rien s'il est vide)
+fonction x_rex(c: Ctx, bits_) {
+    si bits_ != 0 {
+        xo(c, 0x40 | bits_);
+    }
+}
+
+fonction x_echelle(w) {
+    si w == 8 {
+        retour 0;
+    } sinon si w == 16 {
+        retour 1;
+    } sinon si w == 32 {
+        retour 2;
+    }
+    retour 3;
+}
+
+fonction x_expr(c: Ctx, e: Noeud) {
+    si c.x_ok != 1 {
+        retour;
+    }
+    si e == nul {
+        xo(c, 0x31);
+        xo(c, 0xC0);
+        retour;
+    }
+    soit g = e.genre;
+    si g == N_NONLOG || (g == N_BIN && (egal(e.op, "&&") || egal(e.op, "||") || x_cc(e.op) != 0)) {
+        // une condition en valeur : 1 ou 0 (comme le Rust : « (cond) as u128 »)
+        si g == N_BIN && x_cc(e.op) != 0 {
+            soit cc = x_cmp(c, e);
+            xo(c, 0x0F);
+            xo(c, 0x90 + cc);
+            xo(c, 0xC0);
+        } sinon {
+            soit faux_ = x_lab(c);
+            soit fin_ = x_lab(c);
+            x_saut(c, e, faux_, 0);
+            xo(c, 0xB0);
+            xo(c, 1);
+            x_jmp(c, fin_);
+            x_ici(c, faux_);
+            xo(c, 0xB0);
+            xo(c, 0);
+            x_ici(c, fin_);
+        }
+        xo(c, 0x0F);
+        xo(c, 0xB6);
+        xo(c, 0xC0);
+        retour;
+    }
+    si g == N_BLIT {
+        si e.val == 2 {
+            x_mov_ri(c, 0, 1);
+        } sinon {
+            x_mov_ri(c, 0, 0);
+        }
+        retour;
+    }
+    si g == N_APPEL && egal(e.nom, "sortie") && e.premier != nul && e.premier.suivant == nul {
+        x_expr(c, e.premier);
+        x_call(c, c.x_rsortie);
+        retour;
+    }
+    si !x_entier(c, e) {
+        x_pas_encore_de(c, "une valeur qui n'est pas un entier, de type", typ(c, e), 0, e.ligne);
+        retour;
+    }
+    si g == N_NOMBRE {
+        x_mov_ri(c, 0, e.val);
+    } sinon si g == N_VAR {
+        si var_ou_nul(c, e.nom) == nul || !x_est_var(c, e.nom) {
+            x_pas_encore(c, "un nom qui n'est pas une variable de la fonction", e.ligne);
+            retour;
+        }
+        x_vop(c, 0x8B, 0, e.nom);
+    } sinon si g == N_NON {
+        x_expr(c, e.a);
+        xo(c, 0x48);
+        xo(c, 0xF7);
+        xo(c, 0xD0);
+    } sinon si g == N_BIN {
+        x_bin(c, e);
+    } sinon si g == N_LIRE && e.a == nul && rs_zone_k(c, e) > 0 {
+        soit zk = rs_zone_k(c, e) - 1;
+        si x_zone_ok(c, zk, e.ligne) == 0 {
+            retour;
+        }
+        soit ri = x_zone_index(c, e.b, zk);
+        x_borne(c, ri, zk);
+        soit w = elem(c.rs_zones, 4 * zk + 3);
+        soit rx = (ri >> 3) << 1;
+        si w == 64 {
+            xo(c, 0x48 | rx);
+            xo(c, 0x8B);
+        } sinon si w == 32 {
+            x_rex(c, rx);
+            xo(c, 0x8B);
+        } sinon si w == 16 {
+            x_rex(c, rx);
+            xo(c, 0x0F);
+            xo(c, 0xB7);
+        } sinon {
+            x_rex(c, rx);
+            xo(c, 0x0F);
+            xo(c, 0xB6);
+        }
+        xo(c, 0x04);
+        xo(c, 0x05 | ((ri & 7) << 3) | (x_echelle(w) << 6));
+        x_abs(c, 2, zk);
+    } sinon si g == N_LIRE {
+        x_pas_encore(c, "une lecture de la mémoire hors d'un tableau serré", e.ligne);
+    } sinon si g == N_APPEL && x_integre(c, e) {
+        retour;
+    } sinon si g == N_APPEL {
+        soit f = fonction_de(c, e.nom);
+        si f == nul || f.garde != 1 || est_integre(e.nom) {
+            x_pas_encore_de(c, "un appel d'une fonction intégrée", e.nom, 1, e.ligne);
+            retour;
+        }
+        // les arguments de gauche à droite, poussés ; le dernier reste dans rax
+        soit na = 0;
+        soit a = e.premier;
+        tantque a != nul {
+            x_expr(c, a);
+            si a.suivant != nul {
+                xo(c, 0x50);
+                na = na + 1;
+            }
+            a = a.suivant;
+        }
+        x_call(c, x_flab(c, e.nom));
+        si na > 0 {
+            x_op_imm_r(c, 0, 4, 8 * na);
+        }
+    } sinon {
+        x_pas_encore_de(c, "une sorte de valeur", g, 0, e.ligne);
+    }
+}
+
+// les fonctions intégrées que le code machine sait (comme rs_integre) : 1 si écrite
+fonction x_integre(c: Ctx, e: Noeud) {
+    soit n = e.nom;
+    soit na = nb_args(e.premier);
+    si egal(n, "nb_bits") && na == 1 && x_entier(c, e.premier) {
+        // popcnt rax, rax
+        x_expr(c, e.premier);
+        x_suite(c, 5, 0xC0B80F48F3);
+    } sinon si egal(n, "qegal") && na == 2 && x_entier(c, e.premier) && x_entier(c, e.premier.suivant) {
+        // les quits égaux : !(x | x >> 1) & 0x5555…, x = a ^ b
+        x_operandes(c, e.premier, e.premier.suivant);
+        x_suite(c, 15, 0xD0F748C80948E9D148C18948C83148);
+        x_mov_ri(c, 1, 0x5555555555555555);
+        x_suite(c, 3, 0xC82148);
+    } sinon si egal(n, "entier") && na == 1 && x_entier(c, e.premier) {
+        x_expr(c, e.premier);
+    } sinon {
+        retour 0;
+    }
+    retour 1;
+}
+
+fonction x_instrs(c: Ctx, s: Noeud) {
+    tantque s != nul && c.x_ok == 1 {
+        x_instr(c, s);
+        s = s.suivant;
+    }
+}
+
+// mov [rbp + d], rax
+fonction x_ranger(c: Ctx, nom) {
+    x_vop(c, 0x89, 0, nom);
+}
+
+fonction x_instr(c: Ctx, s: Noeud) {
+    soit g = s.genre;
+    si g == N_SOIT || g == N_AFFECTER {
+        soit v = var_ou_nul(c, s.nom);
+        si v == nul || v.type != 0 || !x_est_var(c, s.nom) {
+            x_pas_encore(c, "une variable qui n'est pas un entier", s.ligne);
+            retour;
+        }
+        soit ea = s.a;
+        si ea != nul && ea.genre == N_BIN && x_code_op(ea.op) != 0 && ea.a != nul && ea.a.genre == N_VAR
+                && egal(ea.a.nom, s.nom) && x_entier(c, ea.b) {
+            // v = v op b : op v, b (b ne change pas v : ni affectation dans une valeur, ni variable touchée par un appel)
+            soit sb2 = x_simple(c, ea.b);
+            si sb2 == 1 {
+                si x_val(ea.b) != 0 || egal(ea.op, "&") {
+                    x_vop_imm(c, x_chiffre_op(ea.op), s.nom, x_val(ea.b));
+                }
+            } sinon si sb2 == 2 && x_reg_de(c, ea.b.nom) != 0 {
+                x_vop(c, x_code_op(ea.op), x_reg_de(c, ea.b.nom), s.nom);
+            } sinon {
+                x_expr(c, ea.b);
+                x_vop(c, x_code_op(ea.op), 0, s.nom);
+            }
+            retour;
+        }
+        x_expr(c, s.a);
+        x_ranger(c, s.nom);
+    } sinon si g == N_ECRIRE && s.a == nul && rs_zone_k(c, s) > 0 && x_entier(c, s.c) {
+        soit zk = rs_zone_k(c, s) - 1;
+        si x_zone_ok(c, zk, s.ligne) == 0 {
+            retour;
+        }
+        soit ri = x_zone_index(c, s.b, zk);
+        si ri != 0 {
+            // l'index reste dans son registre (une valeur ne change pas une variable)
+            x_expr(c, s.c);
+        } sinon si x_simple(c, s.c) != 0 {
+            xo(c, 0x48);
+            xo(c, 0x89);
+            xo(c, 0xC1);
+            x_charger(c, 0, s.c);
+            ri = 1;
+        } sinon {
+            xo(c, 0x50);
+            x_expr(c, s.c);
+            xo(c, 0x59);
+            ri = 1;
+        }
+        x_borne(c, ri, zk);
+        soit w = elem(c.rs_zones, 4 * zk + 3);
+        soit rx = (ri >> 3) << 1;
+        si w == 64 {
+            xo(c, 0x48 | rx);
+            xo(c, 0x89);
+        } sinon si w == 32 {
+            x_rex(c, rx);
+            xo(c, 0x89);
+        } sinon si w == 16 {
+            xo(c, 0x66);
+            x_rex(c, rx);
+            xo(c, 0x89);
+        } sinon {
+            x_rex(c, rx);
+            xo(c, 0x88);
+        }
+        xo(c, 0x04);
+        xo(c, 0x05 | ((ri & 7) << 3) | (x_echelle(w) << 6));
+        x_abs(c, 2, zk);
+    } sinon si g == N_ECRIRE {
+        x_pas_encore(c, "une écriture de la mémoire hors d'un tableau serré", s.ligne);
+    } sinon si g == N_EXPR {
+        soit e = s.a;
+        si e.genre == N_APPEL {
+            x_expr(c, e);
+        } sinon {
+            x_pas_encore(c, "une expression seule", s.ligne);
+        }
+    } sinon si g == N_SI {
+        soit sinon_ = x_lab(c);
+        x_saut(c, s.a, sinon_, 0);
+        x_instrs(c, s.premier);
+        si s.val == 1 {
+            soit fin_si = x_lab(c);
+            x_jmp(c, fin_si);
+            x_ici(c, sinon_);
+            x_instrs(c, s.deuxieme);
+            x_ici(c, fin_si);
+        } sinon {
+            x_ici(c, sinon_);
+        }
+    } sinon si g == N_TANTQUE {
+        // la condition en bas : un seul saut par tour
+        soit corps_t = x_lab(c);
+        soit test_t = x_lab(c);
+        soit fin_t = x_lab(c);
+        x_jmp(c, test_t);
+        x_ici(c, corps_t);
+        ajouter(c.x_pile, fin_t);
+        ajouter(c.x_pile, test_t);
+        x_instrs(c, s.premier);
+        c.x_pile.n = c.x_pile.n - 2;
+        x_ici(c, test_t);
+        x_saut(c, s.a, corps_t, 1);
+        x_ici(c, fin_t);
+    } sinon si g == N_POUR {
+        soit vp = var_ou_nul(c, s.nom);
+        si vp == nul || vp.type != 0 || !x_est_var(c, s.nom) {
+            x_pas_encore(c, "une variable de boucle qui n'est pas un entier", s.ligne);
+            retour;
+        }
+        x_expr(c, s.a);
+        x_ranger(c, s.nom);
+        soit corps_p = x_lab(c);
+        soit suite_p = x_lab(c);
+        soit test_p = x_lab(c);
+        soit fin_p = x_lab(c);
+        x_jmp(c, test_p);
+        x_ici(c, corps_p);
+        ajouter(c.x_pile, fin_p);
+        ajouter(c.x_pile, suite_p);
+        x_instrs(c, s.premier);
+        c.x_pile.n = c.x_pile.n - 2;
+        x_ici(c, suite_p);
+        // le pas en 64 bits : add qword [rbp + d], pas
+        soit pas_ = s.val & 18446744073709551615;
+        si pas_ < 2147483648 {
+            si pas_ < 128 {
+                x_vop(c, 0x83, 0, s.nom);
+                xo(c, pas_);
+            } sinon {
+                x_vop(c, 0x81, 0, s.nom);
+                xo32(c, pas_);
+            }
+        } sinon {
+            x_mov_ri(c, 0, pas_);
+            x_vop(c, 0x01, 0, s.nom);
+        }
+        x_ici(c, test_p);
+        // var < fin (la fin relue à chaque tour, comme le Rust)
+        soit sb = x_simple(c, s.b);
+        si sb == 0 {
+            // cmp v, rax
+            x_expr(c, s.b);
+            x_vop(c, 0x39, 0, s.nom);
+        } sinon si sb == 1 {
+            x_vop_imm(c, 7, s.nom, x_val(s.b));
+        } sinon si x_reg_de(c, s.b.nom) != 0 {
+            x_vop(c, 0x39, x_reg_de(c, s.b.nom), s.nom);
+        } sinon si x_reg_de(c, s.nom) != 0 {
+            x_vop(c, 0x3B, x_reg_de(c, s.nom), s.b.nom);
+        } sinon {
+            x_vop(c, 0x8B, 0, s.nom);
+            x_vop(c, 0x3B, 0, s.b.nom);
+        }
+        x_jcc(c, 2, corps_p);
+        x_ici(c, fin_p);
+    } sinon si g == N_RETOUR {
+        soit ap: Noeud = nul;
+        si c.x_acc == 1 {
+            ap = x_appel_cumule(c, c.x_f, s.a);
+        }
+        si ap != nul {
+            // acc += l'autre côté ; les paramètres refaits (tous calculés avant d'être posés) ; le corps, à nouveau
+            soit autre = s.a.a;
+            si autre == ap {
+                autre = s.a.b;
+            }
+            x_expr(c, autre);
+            x_vop(c, 0x01, 0, "__x_acc");
+            si c.x_np == 1 {
+                x_expr(c, ap.premier);
+                x_vop(c, 0x89, 0, elem(c.x_vnoms, 0));
+            } sinon {
+                soit ar = ap.premier;
+                tantque ar != nul {
+                    x_expr(c, ar);
+                    xo(c, 0x50);
+                    ar = ar.suivant;
+                }
+                soit kp = c.x_np;
+                tantque kp > 0 {
+                    kp = kp - 1;
+                    xo(c, 0x58);
+                    x_vop(c, 0x89, 0, elem(c.x_vnoms, kp));
+                }
+            }
+            x_jmp(c, c.x_corps);
+            retour;
+        }
+        x_expr(c, s.a);
+        si c.x_acc == 1 {
+            x_vop(c, 0x03, 0, "__x_acc");
+        }
+        x_epilogue(c);
+    } sinon si g == N_ARRETER || g == N_CONTINUER {
+        si c.x_pile.n == 0 {
+            x_pas_encore(c, "arrêter ou continuer hors d'une boucle", s.ligne);
+            retour;
+        }
+        si g == N_ARRETER {
+            x_jmp(c, elem(c.x_pile, c.x_pile.n - 2));
+        } sinon {
+            x_jmp(c, elem(c.x_pile, c.x_pile.n - 1));
+        }
+    } sinon si g == N_DONNEES {
+        soit dn = c.blocs;
+        tantque dn != nul {
+            si dn.vals.n > 0 {
+                x_pas_encore(c, "les données du programme", s.ligne);
+                retour;
+            }
+            dn = dn.suivant;
+        }
+    } sinon si g == N_ACCORD {
+        // les tâches l'une après l'autre (comme le générateur sans cœurs)
+        soit me = s.premier;
+        tantque me != nul {
+            x_instrs(c, me.premier);
+            me = me.suivant;
+        }
+    } sinon si g == N_BLOC {
+        x_instrs(c, s.premier);
+    } sinon {
+        x_pas_encore_de(c, "une sorte d'instruction", g, 0, s.ligne);
+    }
+}
+
+fonction x_fonction(c: Ctx, f: Fonction) {
+    si c.x64 == 0 || c.x_ok != 1 {
+        retour;
+    }
+    si c.dunon != 1 {
+        x_pas_encore(c, "un programme sans « dunon; » (des entiers de 128 bits)", f.ligne);
+        retour;
+    }
+    si f.rtype != 0 {
+        x_pas_encore(c, "une fonction qui ne rend pas un entier", f.ligne);
+        retour;
+    }
+    c.x_vnoms = liste();
+    c.x_np = 0;
+    soit p = f.params;
+    tantque p != nul {
+        si p.type != 0 {
+            x_pas_encore(c, "un paramètre qui n'est pas un entier", f.ligne);
+            retour;
+        }
+        ajouter(c.x_vnoms, p.nom);
+        c.x_np = c.x_np + 1;
+        p = p.suivant;
+    }
+    soit vl = c.vars;
+    tantque vl != nul {
+        si !rs_est_param(f, vl.nom) {
+            si vl.type != 0 {
+                x_pas_encore(c, "une variable qui n'est pas un entier", f.ligne);
+                retour;
+            }
+            ajouter(c.x_vnoms, vl.nom);
+        }
+        vl = vl.suivant;
+    }
+    // 0.859 : une fonction pure qui finit par « retour f(…) + x » (elle-même) : une boucle et un accumulateur (comme
+    // LLVM) ; l'addition en 64 bits est associative, et rien d'autre ne se voit
+    c.x_acc = 0;
+    si x_retour_cumulable(c, f, f.corps) && x_pure(c, f) {
+        c.x_acc = 1;
+        ajouter(c.x_vnoms, "__x_acc");
+    }
+    // les registres : les variables les plus lues
+    soit nv = c.x_vnoms.n;
+    soit cpt = liste();
+    c.x_vreg = liste();
+    c.x_vdisp = liste();
+    pour k0 dans 0..nv {
+        ajouter(cpt, 1);
+        ajouter(c.x_vreg, 0);
+        ajouter(c.x_vdisp, 0);
+    }
+    x_compter(c, f.corps, 1, cpt);
+    si c.x_acc == 1 {
+        poser(cpt, nv - 1, 1000000);
+    }
+    c.x_sauves = liste();
+    pour ir dans 0..11 {
+        soit meilleur = 0 - 1;
+        soit mv = 0;
+        pour k1 dans 0..nv {
+            si elem(c.x_vreg, k1) == 0 && elem(cpt, k1) > mv {
+                mv = elem(cpt, k1);
+                meilleur = k1;
+            }
+        }
+        si meilleur != (0 - 1) {
+            soit r = x_registre_libre(ir);
+            poser(c.x_vreg, meilleur, r);
+            ajouter(c.x_sauves, r);
+        }
+    }
+    // le cadre : les paramètres au-dessus, les registres gardés, puis les variables en mémoire
+    soit ns = c.x_sauves.n;
+    soit nm = 0;
+    // 0.859 : le dernier argument arrive dans rax (les autres poussés de gauche à droite)
+    pour k2 dans 0..nv {
+        si k2 + 1 < c.x_np {
+            poser(c.x_vdisp, k2, 16 + 8 * (c.x_np - 2 - k2));
+        } sinon si elem(c.x_vreg, k2) == 0 {
+            nm = nm + 1;
+            poser(c.x_vdisp, k2, 0 - 8 * (ns + nm));
+        }
+    }
+    x_ici(c, x_flab(c, f.nom));
+    // toutes les variables dans des registres : pas de cadre (ni rbp ni place), les paramètres lus depuis rsp
+    c.x_sans_cadre = nm == 0;
+    si !c.x_sans_cadre {
+        xo(c, 0x55);
+        xo(c, 0x48);
+        xo(c, 0x89);
+        xo(c, 0xE5);
+    }
+    pour k3 dans 0..ns {
+        x_push(c, elem(c.x_sauves, k3));
+    }
+    si nm > 0 {
+        xo(c, 0x48);
+        xo(c, 0x81);
+        xo(c, 0xEC);
+        xo32(c, 8 * nm);
+    }
+    // les paramètres dans leurs registres ; le dernier (rax) dans le sien ou dans le cadre
+    si c.x_np > 0 {
+        x_vop(c, 0x89, 0, elem(c.x_vnoms, c.x_np - 1));
+    }
+    soit npp = 0;
+    si c.x_np > 0 {
+        npp = c.x_np - 1;
+    }
+    pour k4 dans 0..npp {
+        si elem(c.x_vreg, k4) != 0 {
+            si c.x_sans_cadre {
+                // mov r, [rsp + 8 * ns + 8 + 8 * (np - 2 - k)]
+                soit r4 = elem(c.x_vreg, k4);
+                soit d4 = 8 * ns + 8 + 8 * (c.x_np - 2 - k4);
+                xo(c, 0x48 | ((r4 >> 3) << 2));
+                xo(c, 0x8B);
+                si d4 < 128 {
+                    xo(c, 0x44 | ((r4 & 7) << 3));
+                    xo(c, 0x24);
+                    xo(c, d4);
+                } sinon {
+                    xo(c, 0x84 | ((r4 & 7) << 3));
+                    xo(c, 0x24);
+                    xo32(c, d4);
+                }
+            } sinon {
+                x_rbp(c, 0x8B, elem(c.x_vreg, k4), elem(c.x_vdisp, k4));
+            }
+        }
+    }
+    xo(c, 0x31);
+    xo(c, 0xC0);
+    si c.x_acc == 1 {
+        x_vop(c, 0x89, 0, "__x_acc");
+    }
+    c.x_corps = x_lab(c);
+    x_ici(c, c.x_corps);
+    // les variables à zéro (comme le Rust ; à chaque tour de l'accumulateur, comme un nouvel appel)
+    si c.x_acc == 1 {
+        xo(c, 0x31);
+        xo(c, 0xC0);
+    }
+    pour k5 dans c.x_np..nv {
+        si !(c.x_acc == 1 && k5 == nv - 1) {
+            x_vop(c, 0x89, 0, elem(c.x_vnoms, k5));
+        }
+    }
+    c.x_f = f;
+    c.x_pile = liste();
+    x_instrs(c, f.corps);
+    si c.x_acc == 1 {
+        x_vop(c, 0x8B, 0, "__x_acc");
+    } sinon {
+        xo(c, 0x31);
+        xo(c, 0xC0);
+    }
+    x_epilogue(c);
+}
+
+// « retour f(…) + x » ou « retour x + f(…) », f la fonction elle-même : l'appel (nul sinon)
+fonction x_appel_cumule(c: Ctx, f: Fonction, e: Noeud): Noeud {
+    si e == nul || e.genre != N_BIN || !egal(e.op, "+") {
+        retour nul;
+    }
+    si e.a != nul && e.a.genre == N_APPEL && egal(e.a.nom, f.nom) && nb_args(e.a.premier) == c.x_np {
+        retour e.a;
+    }
+    si e.b != nul && e.b.genre == N_APPEL && egal(e.b.nom, f.nom) && nb_args(e.b.premier) == c.x_np {
+        retour e.b;
+    }
+    retour nul;
+}
+
+fonction x_retour_cumulable(c: Ctx, f: Fonction, s: Noeud) {
+    tantque s != nul {
+        si s.genre == N_RETOUR && x_appel_cumule(c, f, s.a) != nul {
+            retour 1;
+        }
+        si x_retour_cumulable(c, f, s.premier) || x_retour_cumulable(c, f, s.deuxieme) {
+            retour 1;
+        }
+        s = s.suivant;
+    }
+    retour 0;
+}
+
+fonction x_pure(c: Ctx, f: Fonction) {
+    soit vus = liste();
+    ajouter(vus, f.nom);
+    soit s = f.corps;
+    tantque s != nul {
+        si !rs_pur(c, s, vus) {
+            retour 0;
+        }
+        s = s.suivant;
+    }
+    retour 1;
+}
+
+// ---- le départ et les routines : la sortie (les nombres séparés par des virgules, comme la forge), la fin, l'erreur
+fonction x_debut(c: Ctx) {
+    c.xc = liste();
+    c.x_labs = liste();
+    c.x_jp = liste();
+    c.x_jl = liste();
+    c.x_ap = liste();
+    c.x_as = liste();
+    c.x_av = liste();
+    c.x_fnoms = liste();
+    c.x_flabs = liste();
+    c.x_manq = liste();
+    c.x_data = liste();
+    c.x_pile = liste();
+    c.x_ok = 1;
+    c.x_hors = x_lab(c);
+    c.x_rsortie = x_lab(c);
+    c.x_rfin = x_lab(c);
+    c.x_recrire = x_lab(c);
+    c.x_rquitter = x_lab(c);
+    si c.x64 == 2 {
+        // Windows : la pile alignée, les handles de la sortie et des erreurs
+        xo(c, 0x48);
+        xo(c, 0x83);
+        xo(c, 0xEC);
+        xo(c, 40);
+        x_handle(c, 4294967285, XB_HOUT);
+        x_handle(c, 4294967284, XB_HERR);
+    }
+    x_call(c, x_flab(c, "principal"));
+    x_jmp(c, c.x_rfin);
+}
+
+// mov rcx, n (étendu par le signe) ; call [GetStdHandle] ; mov [place], rax
+fonction x_handle(c: Ctx, n, place) {
+    xo(c, 0x48);
+    xo(c, 0xC7);
+    xo(c, 0xC1);
+    xo32(c, n);
+    x_appel_iat(c, 0);
+    x_mabs(c, 0x48, 0x89, 0, 1, place);
+}
+
+// call [l'entrée k de l'IAT] (le cadre déjà aligné par l'appelant)
+fonction x_appel_iat(c: Ctx, k) {
+    xo(c, 0xFF);
+    xo(c, 0x14);
+    xo(c, 0x25);
+    x_abs(c, 3, 1000000 + k);
+}
+
+// push rbp ; mov rbp, rsp ; and rsp, -16 ; sub rsp, 48 / mov rsp, rbp ; pop rbp
+fonction x_cadre_os(c: Ctx) {
+    xo(c, 0x55);
+    xo(c, 0x48);
+    xo(c, 0x89);
+    xo(c, 0xE5);
+    xo(c, 0x48);
+    xo(c, 0x83);
+    xo(c, 0xE4);
+    xo(c, 0xF0);
+    xo(c, 0x48);
+    xo(c, 0x83);
+    xo(c, 0xEC);
+    xo(c, 48);
+}
+
+fonction x_fin_cadre_os(c: Ctx) {
+    xo(c, 0xC9);
+}
+
+fonction x_routines(c: Ctx) {
+    // R_SORTIE : rax écrit (rendu tel quel), après une virgule sauf le premier
+    x_ici(c, c.x_rsortie);
+    x_suite(c, 5, 0x5756525150);
+    x_mabs(c, 0x48, 0x8B, 6, 1, XB_OUTN);
+    // cmp byte [VU], 0 ; je
+    xo(c, 0x80);
+    xo(c, 0x3C);
+    xo(c, 0x25);
+    x_abs(c, 1, XB_VU);
+    xo(c, 0);
+    soit premier = x_lab(c);
+    x_jcc(c, 4, premier);
+    // mov byte [rsi + OUT], ',' ; inc rsi
+    xo(c, 0xC6);
+    xo(c, 0x86);
+    x_abs(c, 1, XB_OUT);
+    xo(c, ',');
+    xo(c, 0x48);
+    xo(c, 0xFF);
+    xo(c, 0xC6);
+    x_ici(c, premier);
+    xo(c, 0xC6);
+    xo(c, 0x04);
+    xo(c, 0x25);
+    x_abs(c, 1, XB_VU);
+    xo(c, 1);
+    // les chiffres à l'envers dans TMP : mov edi, TMP + 24 ; mov ecx, 10
+    xo(c, 0xBF);
+    x_abs(c, 1, XB_TMP + 24);
+    xo(c, 0xB9);
+    xo32(c, 10);
+    soit chiffre = x_lab(c);
+    x_ici(c, chiffre);
+    x_suite(c, 16, 0xC085481788CFFF4830C280F1F748D231);
+    x_jcc(c, 5, chiffre);
+    soit copie = x_lab(c);
+    x_ici(c, copie);
+    // mov dl, [rdi] ; mov [rsi + OUT], dl ; inc rsi ; inc rdi ; cmp rdi, TMP + 24 ; jb
+    xo(c, 0x8A);
+    xo(c, 0x17);
+    xo(c, 0x88);
+    xo(c, 0x96);
+    x_abs(c, 1, XB_OUT);
+    x_suite(c, 9, 0xFF8148C7FF48C6FF48);
+    x_abs(c, 1, XB_TMP + 24);
+    x_jcc(c, 2, copie);
+    x_mabs(c, 0x48, 0x89, 6, 1, XB_OUTN);
+    // le tampon plein : vidé
+    xo(c, 0x48);
+    xo(c, 0x81);
+    xo(c, 0xFE);
+    xo32(c, X_OUT_MAX);
+    soit garde = x_lab(c);
+    x_jcc(c, 2, garde);
+    x_vider(c);
+    x_ici(c, garde);
+    x_suite(c, 5, 0x58595A5E5F);
+    xo(c, 0xC3);
+
+    // R_FIN : la fin de ligne si quelque chose est sorti, le tampon vidé, le code 0
+    x_ici(c, c.x_rfin);
+    xo(c, 0x80);
+    xo(c, 0x3C);
+    xo(c, 0x25);
+    x_abs(c, 1, XB_VU);
+    xo(c, 0);
+    soit rien = x_lab(c);
+    x_jcc(c, 4, rien);
+    x_mabs(c, 0x48, 0x8B, 6, 1, XB_OUTN);
+    xo(c, 0xC6);
+    xo(c, 0x86);
+    x_abs(c, 1, XB_OUT);
+    xo(c, 10);
+    xo(c, 0x48);
+    xo(c, 0xFF);
+    xo(c, 0xC6);
+    x_mabs(c, 0x48, 0x89, 6, 1, XB_OUTN);
+    x_vider(c);
+    x_ici(c, rien);
+    xo(c, 0x31);
+    xo(c, 0xFF);
+    x_jmp(c, c.x_rquitter);
+
+    // R_HORS : un index hors d'un tableau serré : ce qui est sorti, le message sur les erreurs, le code 1
+    x_ici(c, c.x_hors);
+    x_vider(c);
+    soit msg = "vtx : un index hors d'un tableau (le code machine ne lit que ses tableaux)\n";
+    soit pm = c.x_data.n;
+    rs_l(c.x_data, msg);
+    xo(c, 0xBF);
+    xo32(c, 2);
+    xo(c, 0xBE);
+    x_abs(c, 3, pm);
+    xo(c, 0xBA);
+    xo32(c, longueur(msg));
+    x_call(c, c.x_recrire);
+    xo(c, 0xBF);
+    xo32(c, 1);
+    x_jmp(c, c.x_rquitter);
+
+    // R_ECRIRE : rdi 1 (la sortie) ou 2 (les erreurs), rsi le tampon, rdx la longueur
+    x_ici(c, c.x_recrire);
+    si c.x64 == 2 {
+        x_cadre_os(c);
+        x_mabs(c, 0x48, 0x8B, 1, 1, XB_HOUT);
+        xo(c, 0x83);
+        xo(c, 0xFF);
+        xo(c, 2);
+        soit pas_err = x_lab(c);
+        x_jcc(c, 5, pas_err);
+        x_mabs(c, 0x48, 0x8B, 1, 1, XB_HERR);
+        x_ici(c, pas_err);
+        // mov r8, rdx ; mov rdx, rsi ; mov r9d, ÉCRITS ; mov qword [rsp + 32], 0
+        x_suite(c, 8, 0xB941F28948D08949);
+        x_abs(c, 1, XB_ECRITS);
+        x_suite(c, 9, 0x202444C748);
+        x_appel_iat(c, 1);
+        x_fin_cadre_os(c);
+        xo(c, 0xC3);
+    } sinon {
+        // write : rax 1 ; syscall
+        x_suite(c, 8, 0xC3050F00000001B8);
+    }
+
+    // R_QUITTER : edi le code
+    x_ici(c, c.x_rquitter);
+    si c.x64 == 2 {
+        x_cadre_os(c);
+        xo(c, 0x89);
+        xo(c, 0xF9);
+        x_appel_iat(c, 2);
+    } sinon {
+        // exit_group : rax 231 ; syscall
+        x_suite(c, 7, 0x50F000000E7B8);
+    }
+}
+
+// le tampon de la sortie écrit (tous les registres gardés)
+fonction x_vider(c: Ctx) {
+    x_suite(c, 5, 0x5756525150);
+    x_suite(c, 8, 0x5341524151415041);
+    xo(c, 0xBF);
+    xo32(c, 1);
+    xo(c, 0xBE);
+    x_abs(c, 1, XB_OUT);
+    x_mabs(c, 0x48, 0x8B, 2, 1, XB_OUTN);
+    x_call(c, c.x_recrire);
+    // mov qword [OUTN], 0
+    xo(c, 0x48);
+    xo(c, 0xC7);
+    xo(c, 0x04);
+    xo(c, 0x25);
+    x_abs(c, 1, XB_OUTN);
+    xo32(c, 0);
+    x_suite(c, 8, 0x584159415A415B41);
+    x_suite(c, 5, 0x58595A5E5F);
+}
+
+// ---- l'image : les sauts corrigés, les adresses fixes posées, les en-têtes, « code.x64 »
+fonction x_ajouter16(t: Liste, v) {
+    ajouter(t, v & 255);
+    ajouter(t, (v >> 8) & 255);
+}
+
+fonction x_ajouter32(t: Liste, v) {
+    x_ajouter16(t, v);
+    x_ajouter16(t, v >> 16);
+}
+
+fonction x_ajouter64(t: Liste, v) {
+    x_ajouter32(t, v);
+    x_ajouter32(t, v >> 32);
+}
+
+fonction x_aligner(t: Liste, a) {
+    tantque t.n % a != 0 {
+        ajouter(t, 0);
+    }
+}
+
+fonction x_poser32(t: Liste, p, v) {
+    poser(t, p, v & 255);
+    poser(t, p + 1, (v >> 8) & 255);
+    poser(t, p + 2, (v >> 16) & 255);
+    poser(t, p + 3, (v >> 24) & 255);
+}
+
+// la table d'import de KERNEL32 (Windows) au bout des données ; rend la place de l'IAT (les entrées de 8 octets)
+fonction x_imports(c: Ctx, d0) {
+    soit n = 3;
+    soit t = c.x_data;
+    x_aligner(t, 16);
+    soit p0 = t.n;
+    soit p_ilt = p0 + 40;
+    soit p_iat = p_ilt + 8 * (n + 1);
+    soit p_noms = p_iat + 8 * (n + 1);
+    soit places = liste();
+    soit q = p_noms;
+    pour i dans 0..n {
+        ajouter(places, q);
+        q = q + 2 + longueur(x_nom_import(i)) + 1;
+        si q % 2 == 1 {
+            q = q + 1;
+        }
+    }
+    soit p_dll = q;
+    // les RVA : la section à 0x1000, les données à d0 dans la section
+    soit rva = 4096 + d0;
+    x_ajouter32(t, rva + p_ilt);
+    x_ajouter32(t, 0);
+    x_ajouter32(t, 0);
+    x_ajouter32(t, rva + p_dll);
+    x_ajouter32(t, rva + p_iat);
+    pour z dans 0..5 {
+        x_ajouter32(t, 0);
+    }
+    pour i2 dans 0..n {
+        x_ajouter64(t, rva + elem(places, i2));
+    }
+    x_ajouter64(t, 0);
+    pour i3 dans 0..n {
+        x_ajouter64(t, rva + elem(places, i3));
+    }
+    x_ajouter64(t, 0);
+    pour i4 dans 0..n {
+        x_ajouter16(t, 0);
+        rs_l(t, x_nom_import(i4));
+        ajouter(t, 0);
+        x_aligner(t, 2);
+    }
+    rs_l(t, "KERNEL32.dll");
+    ajouter(t, 0);
+    c.x_idt = rva + p0;
+    c.x_iat = rva + p_iat;
+    c.x_iat_n = 8 * (n + 1);
+    retour p_iat;
+}
+
+fonction x_entete_elf(t: Liste, taille, virtuel) {
+    ajouter(t, 0x7F);
+    rs_l(t, "ELF");
+    ajouter(t, 2);
+    ajouter(t, 1);
+    ajouter(t, 1);
+    pour i dans 0..9 {
+        ajouter(t, 0);
+    }
+    x_ajouter16(t, 2);
+    x_ajouter16(t, 0x3E);
+    x_ajouter32(t, 1);
+    x_ajouter64(t, X_BASE);
+    x_ajouter64(t, 64);
+    x_ajouter64(t, 0);
+    x_ajouter32(t, 0);
+    x_ajouter16(t, 64);
+    x_ajouter16(t, 56);
+    x_ajouter16(t, 1);
+    x_ajouter16(t, 64);
+    x_ajouter16(t, 0);
+    x_ajouter16(t, 0);
+    // un seul segment : l'en-tête et la section depuis 0 ; en mémoire, la suite à zéro
+    x_ajouter32(t, 1);
+    x_ajouter32(t, 7);
+    x_ajouter64(t, 0);
+    x_ajouter64(t, 0x400000);
+    x_ajouter64(t, 0x400000);
+    x_ajouter64(t, 4096 + taille);
+    x_ajouter64(t, 4096 + virtuel);
+    x_ajouter64(t, 4096);
+    tantque t.n < 4096 {
+        ajouter(t, 0);
+    }
+}
+
+fonction x_entete_pe(c: Ctx, t: Liste, taille, virtuel) {
+    soit brut = (taille + 511) / 512 * 512;
+    soit image = (4096 + virtuel + 4095) / 4096 * 4096;
+    rs_l(t, "MZ");
+    pour i dans 0..58 {
+        ajouter(t, 0);
+    }
+    x_ajouter32(t, 64);
+    rs_l(t, "PE");
+    x_ajouter16(t, 0);
+    x_ajouter16(t, 0x8664);
+    x_ajouter16(t, 1);
+    x_ajouter32(t, 0);
+    x_ajouter32(t, 0);
+    x_ajouter32(t, 0);
+    x_ajouter16(t, 240);
+    x_ajouter16(t, 0x0023);
+    x_ajouter16(t, 0x20B);
+    ajouter(t, 14);
+    ajouter(t, 0);
+    x_ajouter32(t, brut);
+    x_ajouter32(t, 0);
+    x_ajouter32(t, virtuel - taille);
+    x_ajouter32(t, 4096);
+    x_ajouter32(t, 4096);
+    x_ajouter64(t, 0x400000);
+    x_ajouter32(t, 4096);
+    x_ajouter32(t, 512);
+    x_ajouter16(t, 6);
+    x_ajouter16(t, 0);
+    x_ajouter16(t, 0);
+    x_ajouter16(t, 0);
+    x_ajouter16(t, 6);
+    x_ajouter16(t, 0);
+    x_ajouter32(t, 0);
+    x_ajouter32(t, image);
+    x_ajouter32(t, 512);
+    x_ajouter32(t, 0);
+    x_ajouter16(t, 3);
+    x_ajouter16(t, 0x8000);
+    x_ajouter64(t, 0x800000);
+    x_ajouter64(t, 0x10000);
+    x_ajouter64(t, 0x100000);
+    x_ajouter64(t, 0x1000);
+    x_ajouter32(t, 0);
+    x_ajouter32(t, 16);
+    pour k dans 0..16 {
+        si k == 1 {
+            x_ajouter32(t, c.x_idt);
+            x_ajouter32(t, 40);
+        } sinon si k == 12 {
+            x_ajouter32(t, c.x_iat);
+            x_ajouter32(t, c.x_iat_n);
+        } sinon {
+            x_ajouter32(t, 0);
+            x_ajouter32(t, 0);
+        }
+    }
+    rs_l(t, ".vtx");
+    pour z dans 0..4 {
+        ajouter(t, 0);
+    }
+    x_ajouter32(t, virtuel);
+    x_ajouter32(t, 4096);
+    x_ajouter32(t, brut);
+    x_ajouter32(t, 512);
+    x_ajouter32(t, 0);
+    x_ajouter32(t, 0);
+    x_ajouter16(t, 0);
+    x_ajouter16(t, 0);
+    x_ajouter32(t, 0xE0000060);
+    tantque t.n < 512 {
+        ajouter(t, 0);
+    }
+}
+
+fonction x_ecrire(c: Ctx) {
+    si c.x64 == 0 {
+        retour;
+    }
+    si c.x_ok == 1 {
+        x_routines(c);
+    }
+    // une fonction appelée sans code (pas compilée) : refusé
+    pour i dans 0..c.x_fnoms.n {
+        si c.x_ok == 1 && elem(c.x_labs, elem(c.x_flabs, i)) == (0 - 1) {
+            x_pas_encore_de(c, "une fonction sans code", elem(c.x_fnoms, i), 1, 0);
+        }
+    }
+    soit m = ouvrir_ecriture("code.xm");
+    si c.x_ok != 1 {
+        pour k dans 0..c.x_manq.n {
+            ecrire_car(m, elem(c.x_manq, k));
+        }
+        fermer(m);
+        retour;
+    }
+    // la disposition : le code, les données (alignées), le reste à zéro (la sortie, puis les zones)
+    soit code = c.xc;
+    x_aligner(code, 16);
+    soit d0 = code.n;
+    soit p_iat = 0;
+    si c.x64 == 2 {
+        p_iat = x_imports(c, d0);
+    }
+    x_aligner(c.x_data, 16);
+    soit b0 = (d0 + c.x_data.n + 4095) / 4096 * 4096;
+    soit zplace = liste();
+    soit zb = XB_ZONES;
+    pour zk dans 0..c.rs_zones.n / 4 {
+        ajouter(zplace, zb);
+        soit octets = (elem(c.rs_zones, 4 * zk + 2) - elem(c.rs_zones, 4 * zk + 1)) * (elem(c.rs_zones, 4 * zk + 3) / 8);
+        zb = (zb + octets + 63) / 64 * 64;
+    }
+    soit virtuel = b0 + zb;
+    si X_BASE + virtuel >= 2147483648 {
+        x_pas_encore(c, "des tableaux de plus de 2 Go", 0);
+        pour k2 dans 0..c.x_manq.n {
+            ecrire_car(m, elem(c.x_manq, k2));
+        }
+        fermer(m);
+        retour;
+    }
+    // les sauts
+    pour j dans 0..c.x_jp.n {
+        soit pj = elem(c.x_jp, j);
+        x_poser32(code, pj, elem(c.x_labs, elem(c.x_jl, j)) - (pj + 4));
+    }
+    // les adresses fixes
+    pour a dans 0..c.x_ap.n {
+        soit sorte = elem(c.x_as, a);
+        soit v = elem(c.x_av, a);
+        soit cible = 0;
+        si sorte == 1 {
+            cible = X_BASE + b0 + v;
+        } sinon si sorte == 2 {
+            cible = X_BASE + b0 + elem(zplace, v);
+        } sinon si v >= 1000000 {
+            cible = X_BASE + d0 + p_iat + 8 * (v - 1000000);
+        } sinon {
+            cible = X_BASE + d0 + v;
+        }
+        x_poser32(code, elem(c.x_ap, a), cible);
+    }
+    pour k3 dans 0..c.x_data.n {
+        ajouter(code, elem(c.x_data, k3));
+    }
+    soit taille = code.n;
+    soit tete = liste();
+    si c.x64 == 2 {
+        x_entete_pe(c, tete, taille, virtuel);
+    } sinon {
+        x_entete_elf(tete, taille, virtuel);
+    }
+    soit s = ouvrir_ecriture("octets:code.x64");
+    pour a2 dans 0..tete.n {
+        ecrire_car(s, elem(tete, a2));
+    }
+    pour b2 dans 0..taille {
+        ecrire_car(s, elem(code, b2));
+    }
+    si c.x64 == 2 {
+        soit brut = (taille + 511) / 512 * 512;
+        pour z2 dans taille..brut {
+            ecrire_car(s, 0);
+        }
+    }
+    fermer(s);
+    ecrire_texte(m, "ok\n");
+    fermer(m);
+}
+
+
 fonction fonction_code(c: Ctx, f: Fonction) {
     soit debut = c.code.n;
     soit fdeb = c.fix_pos.n;
@@ -17270,6 +19080,9 @@ fonction fonction_code(c: Ctx, f: Fonction) {
     emettre(c, ins(52, 0, 0, 0, 0));
     si c.rust {
         rs_fonction(c, f);
+    }
+    si c.x64 != 0 {
+        x_fonction(c, f);
     }
     // l'épissage : pas au pas à pas, ni dans __init, ni avec des accords, des segments ou une hypothèse
     si c.optim && c.lignes_dbg != 1 && !egal(f.nom, "__init") && !sans_registres(f.corps) {
@@ -19892,7 +21705,10 @@ fonction principal() {
     c.provenance = entrée() == 1;          // 1 : la provenance (absente : 0)
     c.mode_exemples = entrée() == 1;       // 1 : compiler le calcul des exemples à la place du principal (absent : 0)
     soit rust_e = entrée();               // 0.852 : 1 : écrire aussi code.rs, le Rust de la forge (absent : 0)
-    c.rust = rust_e == 1 || rust_e == 2;
+    c.rust = rust_e == 1 || rust_e == 2 || rust_e == 3 || rust_e == 4;
+    si rust_e == 3 || rust_e == 4 {
+        c.x64 = rust_e - 2;           // 0.859 : 3 : aussi le code machine pour Linux (ELF), 4 : pour Windows (PE)
+    }
     c.rs_lot_python = rust_e == 2;          // 0.855 : 2 : les lots comme la forge Python (le test qui compare les noyaux)
     c.rs = liste();
     c.lignes_bandes = liste();
@@ -19901,6 +21717,9 @@ fonction principal() {
     c.rs_manq = liste();
     c.rs_zones = liste();
     c.rs_etq = liste();
+    si c.x64 != 0 {
+        x_debut(c);
+    }
     c.dbg = liste();
     c.marques = liste();
     constantes_predefinies(c);
@@ -19983,6 +21802,9 @@ fonction principal() {
     }
     si c.rust {
         ecrire_rust(c);
+    }
+    si c.x64 != 0 {
+        x_ecrire(c);
     }
     soit s = ouvrir_ecriture("code.mots");
     soit hd = c.lugus_demis;

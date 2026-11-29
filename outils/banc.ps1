@@ -1,6 +1,8 @@
 # 0.858c : le banc des langages : les memes programmes en C (cl /O2), en Rust (rustc -O) et en vtx (lugus forger,
 # mesures/banc : dunon, les entiers de 64 bits comme le C et le Rust). Chaque programme est construit, puis lance
 # cinq fois ; on garde le meilleur temps (le lancement du processus compris). Le resultat doit etre le meme partout.
+# 0.859 : vtx-x64 : le code machine x86-64 ecrit par vtxc128 lui-meme (lugus forger --x64 --seul : ni Rust ni C) ;
+# mandel (les flottants quaternaires) : la forge Rust seulement, le code machine ne sait pas encore les flottants.
 $ErrorActionPreference = "Continue"
 $racine = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $racine "mesures\src"
@@ -25,7 +27,9 @@ function Mesurer($exe) {
 }
 
 $lignes = @()
-foreach ($p in @("fib", "crible", "tri", "adn", "neutrons8", "neutrons4")) {
+foreach ($p in @("fib", "crible", "tri", "adn", "neutrons8", "neutrons4", "mandel")) {
+    $vtxsrc = Join-Path $banc "$p.vtx"
+    if (-not (Test-Path $vtxsrc)) { $vtxsrc = Join-Path $src "$p.vtx" }
     $res = @{}
     if ($aCl) {
         $e = Join-Path $tmp "$p-c.exe"
@@ -38,12 +42,16 @@ foreach ($p in @("fib", "crible", "tri", "adn", "neutrons8", "neutrons4")) {
         if (Test-Path $e) { $res["Rust"] = Mesurer $e }
     }
     $e = Join-Path $tmp "$p-vtx.exe"
-    & $lugus forger (Join-Path $banc "$p.vtx") -o $e *> $null
+    & $lugus forger $vtxsrc -o $e *> $null
     if (Test-Path $e) { $res["vtx"] = Mesurer $e }
+    $e = Join-Path $tmp "$p-x64.exe"
+    if (Test-Path $e) { Remove-Item $e }
+    & $lugus forger $vtxsrc --x64 --seul -o $e *> $null
+    if (Test-Path $e) { $res["vtx-x64"] = Mesurer $e }
     $txt = "banc : $p :"
     $ref = $null
     $memes = $true
-    foreach ($l in @("C", "Rust", "vtx")) {
+    foreach ($l in @("C", "Rust", "vtx", "vtx-x64")) {
         if ($res.ContainsKey($l)) {
             $txt += " $l " + [math]::Round($res[$l][0], 1) + " ms ;"
             if ($null -eq $ref) { $ref = $res[$l][1] } elseif ($res[$l][1] -ne $ref) { $memes = $false }

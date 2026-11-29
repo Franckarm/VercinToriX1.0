@@ -3,7 +3,7 @@
 // et la fin commune (forge/queue_vtx.rs, la copie de forge128.queue_programme sans zones ni noyaux), puis rustc.
 // Tout est embarqué dans lugus : un programme vtx devient un exécutable natif sans rien d'autre que rustc.
 
-use crate::machine128::{nombres128, passer_vtxc128_rust, VTXC128};
+use crate::machine128::{nombres128, passer_vtxc128_forge, passer_vtxc128_rust, VTXC128};
 
 const NOYAU: &str = include_str!("../../forge/noyau_forge128.rs");
 const QUEUE: &str = include_str!("../../forge/queue_vtx.rs");
@@ -45,13 +45,41 @@ pub fn source_rust(source: &str, base: &str, nom: &str) -> Result<String, String
                noyau(), nom.replace('"', "_"), rs, mots.len(), liste.join(","), QUEUE))
 }
 
-/// forge le programme : le Rust (écrit à côté si rs est donné), puis rustc ; rend le chemin de l'exécutable
-pub fn forger(fichier: &str, sortie: Option<String>, rs: Option<String>, natif: bool) -> Result<String, String> {
+/// 0.859 : le code machine écrit par vtxc128 lui-même (sans Rust) : l'exécutable, ou ce qui lui manque
+pub fn source_x64(source: &str, base: &str, windows: bool) -> Result<Vec<u8>, String> {
+    let (_, _, x64, xm) = passer_vtxc128_forge(&nombres128(VTXC128), source, base, if windows { 4 } else { 3 })?;
+    x64.ok_or(xm)
+}
+
+/// forge le programme : le Rust (écrit à côté si rs est donné), puis rustc ; rend le chemin de l'exécutable.
+/// 0.859 : avec x64, vtxc128 écrit d'abord le code machine lui-même ; s'il ne sait pas encore, le Rust (et il le dit)
+pub fn forger(fichier: &str, sortie: Option<String>, rs: Option<String>, natif: bool, x64: Option<bool>, repli: bool) -> Result<String, String> {
     let source = std::fs::read_to_string(fichier).map_err(|e| format!("lecture de {} impossible : {}", fichier, e))?;
     let p = std::path::Path::new(fichier);
     let nom = p.file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_else(|| "programme".into());
-    let ext = if cfg!(windows) { ".exe" } else { "" };
+    let windows = match x64 { Some(w) => w, None => cfg!(windows) };
+    let ext = if windows { ".exe" } else { "" };
     let sortie = sortie.unwrap_or_else(|| p.with_file_name(format!("{}.lugus{}", nom, ext)).to_string_lossy().into_owned());
+    if x64.is_some() {
+        match source_x64(&source, &crate::machine128::dossier_de128(fichier), windows) {
+            Ok(octets) => {
+                std::fs::write(&sortie, &octets).map_err(|e| format!("écriture de {} impossible : {}", sortie, e))?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = std::fs::set_permissions(&sortie, std::fs::Permissions::from_mode(0o755));
+                }
+                return Ok(format!("{} : code machine x86-64 écrit par vtxc128 ({} octets, sans Rust)", sortie, octets.len()));
+            }
+            Err(m) => {
+                if !repli {
+                    return Err(m);
+                }
+                eprint!("{}", m);
+                eprintln!("forger : le Rust à la place");
+            }
+        }
+    }
     let code = source_rust(&source, &crate::machine128::dossier_de128(fichier), &nom)?;
     let chemin_rs = match rs {
         Some(r) => r,
@@ -68,5 +96,5 @@ pub fn forger(fichier: &str, sortie: Option<String>, rs: Option<String>, natif: 
         let e = String::from_utf8_lossy(&r.stderr);
         return Err(format!("rustc a refusé le programme forgé ({}) :\n{}", chemin_rs, &e[e.len().saturating_sub(3000)..]));
     }
-    Ok(sortie)
+    Ok(format!("{} : forgé par vtxc128 (sans Python)", sortie))
 }

@@ -1095,3 +1095,34 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   u16 : 14 ms contre 10 pour le C (le lancement compris). « dunon; » : l'index d'une case « début + k » est k (rs_zone_index).
 - Gobannos aujourd'hui (les mots de Lugus traduits un à un, sans Rust) : fib 178 ms, crible 262 ms (forgé : 10 et 22).
 
+
+## 0.858e (29 novembre) : les flottants dans la forge en vtx
+- vtxc128 écrit le Rust des flottants quaternaires (Q32, Q64, Q128 : qflot128.rs, comme Lugus) : les nombres écrits,
+  les quatre opérations, les comparaisons (cmp : 0 égal, 1 plus petit, 2 plus grand, 3 incomparable), les conversions
+  (flottant, flottant_64/_32/_petuar/_128, entier, arrondi, entier_32, racine, bits) et les conversions implicites.
+- mandel forge et rend 5648170 comme Lugus ; lent (1030 ms contre 18 pour le C) : les flottants quaternaires sont
+  calculés en logiciel, comme dans la forge Python. Le code machine (0.859) ne les sait pas encore.
+
+## 0.859 (29 novembre) : étape 1 de l'autonomie : vtxc128 écrit le code machine x86-64 lui-même
+- `lugus forger PROG.vtx --x64` : vtxc128 écrit l'exécutable entier depuis son arbre (comme il écrit le Rust) : ELF
+  pour Linux, PE pour Windows (`--x64-linux`, `--x64-windows` ; KERNEL32 : GetStdHandle, WriteFile, ExitProcess ;
+  Linux : write, exit_group). Ni Rust ni Python ni C. Ce qu'il ne sait pas encore va dans code.xm et la forge passe
+  par le Rust (et le dit) ; `--seul` : pas de repli (les essais).
+- Ce qu'il sait : les programmes « dunon; » (les entiers de 64 bits), les fonctions (le dernier argument dans rax, les
+  autres poussés), si/tantque/pour/arrêter/continuer, les opérations (division par zéro et signés comme divu64…
+  mods64), les comparaisons (aussi en valeur), !, les tableaux serrés (les zones de 0.858b, une instruction
+  `[index * largeur + adresse]`, l'image posée à 0x401000), sortie(…), nb_bits, qegal, les accords (l'un après
+  l'autre).
+- Les registres : les variables les plus lues (une lecture dans une boucle pèse huit fois plus) dans rbx, rsi, rdi,
+  r8 à r15 ; une fonction dont toutes les variables tiennent dans des registres n'a pas de cadre. Une fonction pure
+  qui finit par « retour f(…) + x » devient une boucle à accumulateur (comme LLVM).
+- Une différence voulue : un index hors d'un tableau serré arrête le programme (message, code 1) ; le Rust irait lire
+  le cube (le code machine n'a que ses tableaux).
+- forge/test_x64.py : 29 programmes en code machine, tous conformes à Lugus (les essais de vtx128 tels quels et avec
+  « dunon; », le banc, des programmes propres : opérations, signés, divisions par zéro, boucles, récursions,
+  accumulateur, 14 variables, toutes les largeurs de tableau, le quaternaire).
+- Le banc (Linux ici, meilleur de 15, le lancement compris ; x64 / forge Rust / gcc -O2) : fib 10 / 9 / 5 ms (fib(38) :
+  133 / 120 / 50), crible 23 / 24 / 44, tri 51 / 56 / 39, adn 8 / 9 / 25, neutrons8 10 / 10 / 9, neutrons4 10 / 11 / 9.
+  Le PE n'est essayé que par l'essai du créateur (objdump le lit bien).
+- Pas encore : les entiers de 128 bits (sans dunon : 50 des essais), la mémoire hors des tableaux serrés (@e[i], les
+  champs, le tas, les textes, le ramasse-miettes), les flottants, entrée(), les fichiers, les cœurs, la carte.

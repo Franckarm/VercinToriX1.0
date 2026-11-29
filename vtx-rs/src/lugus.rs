@@ -447,19 +447,25 @@ fn lugus() {
             sortir(1);
         }
     } else if args.len() >= 3 && args[1] == "forger" {
-        let (mut sortie, mut rs, mut natif) = (None, None, false);
+        let (mut sortie, mut rs, mut natif, mut x64, mut repli) = (None, None, false, None, true);
         let mut k = 3;
         while k < args.len() {
             match args[k].as_str() {
                 "-o" if k + 1 < args.len() => { sortie = Some(args[k + 1].clone()); k += 1; }
                 "--rs" if k + 1 < args.len() => { rs = Some(args[k + 1].clone()); k += 1; }
                 "--natif" => natif = true,
+                // 0.859 : le code machine écrit par vtxc128 (le Rust s'il ne sait pas encore) ; pour Linux, Windows
+                "--x64" => x64 = Some(cfg!(windows)),
+                "--x64-linux" => x64 = Some(false),
+                "--x64-windows" => x64 = Some(true),
+                // sans repli sur le Rust (les essais)
+                "--seul" => repli = false,
                 x => { dire!("forger : argument inconnu « {} »", x); sortir(2); }
             }
             k += 1;
         }
-        match forger::forger(&args[2], sortie, rs, natif) {
-            Ok(s) => println!("{} : forgé par vtxc128 (sans Python)", s),
+        match forger::forger(&args[2], sortie, rs, natif, x64, repli) {
+            Ok(s) => println!("{}", s),
             Err(e) => {
                 eprint!("{}", e);
                 if !e.ends_with('\n') {
