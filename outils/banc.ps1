@@ -2,8 +2,8 @@
 # mesures/banc : dunon, les entiers de 64 bits comme le C et le Rust). Chaque programme est construit, puis lance
 # cinq fois ; on garde le meilleur temps (le lancement du processus compris). Le resultat doit etre le meme partout.
 # 0.859 : vtx-x64 : le code machine x86-64 ecrit par vtxc128 lui-meme (lugus forger --x64 --seul : ni Rust ni C) ;
-# mandel (les flottants quaternaires de 64 bits, mesures/banc/mandel.vtx) : 0.859g, aussi en code machine (les
-# routines de forge/x64/qflot64.s, un appel par operation : pas encore deballe).
+# mandel (les flottants quaternaires de 64 bits, mesures/banc/mandel.vtx) : 0.859h, en code machine deballe (des
+# doubles dans xmm, arrondis sur la grille quaternaire a chaque operation : forge/x64/qflot.s).
 $ErrorActionPreference = "Continue"
 $racine = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $racine "mesures\src"

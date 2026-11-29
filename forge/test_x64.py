@@ -82,6 +82,12 @@ PROPRES += [
 ]
 # 0.859c : les programmes propres aussi sans « dunon; » (les entiers de 128 bits)
 PROPRES += [(n + " (128 bits)", s.replace("dunon; ", "", 1)) for n, s in list(PROPRES) if s.startswith("dunon; ")]
+# 0.859h : sans dunon, le flottant de 128 bits (Q128) et l'entier_petuar (signé, 128 bits)
+PROPRES += [
+    ("flottants de 128 bits", ' fonction carre(x: flottant): flottant { retour x * x; } fonction principal() {     soit a = 1.5;     soit b: flottant = 3;     soit c2 = a * b + 0.25 - carre(a) / 7.0;     sortie(bits(c2));     sortie(entier(c2 * 1000.0)); sortie(arrondi(c2 * 1000.0)); sortie(entier(racine(2.0) * 1000000.0));     si a < b { sortie(1); } si a > b { sortie(2); } si a <= 1.5 { sortie(3); } si a >= 2.0 { sortie(4); }     si a == 1.5 { sortie(5); } si a != 1.5 { sortie(6); }     soit s = 0.0;     pour i dans 0..1000 { s = s + flottant(i) * 0.001; }     sortie(bits(s)); sortie(bits(0 - s)); sortie(bits(flottant_signe(0 - 5)));  } '),
+    ("flottants de 128 bits : afficher, ecrire_car", ' fonction principal() { soit x = 2.0; afficher(racine(x)); afficher(1.0 / 3.0); afficher(x * 1e30); sortie(7); ecrire_car(1, 233); ecrire_car(1, 0x1F600); ecrire_car(1, 10); }'),
+    ("entier_petuar : bits, bas, haut, signé", 'fonction principal() { soit w = bits(0 - 1.5); sortie(bas(w)); sortie(haut(w)); soit v: entier_petuar = 0 - 5; sortie(haut(v)); sortie(bas(v)); }'),
+]
 # 0.859g : les flottants de 64 bits (dunon seulement : sans dunon, flottant est celui de 128 bits), afficher un flottant, ecrire_car (le texte, après la ligne des sorties)
 PROPRES += [
     ("flottants", "dunon; " + 'fonction carre(x: flottant): flottant { retour x * x; } fonction principal() {     soit a = 1.5;     soit b: flottant = 3;     soit c2 = a * b + 0.25 - carre(a) / 7.0;     sortie(bits(c2));     sortie(entier(c2 * 1000.0)); sortie(arrondi(c2 * 1000.0)); sortie(entier(racine(2.0) * 1000000.0));     si a < b { sortie(1); } si a > b { sortie(2); } si a <= 1.5 { sortie(3); } si a >= 2.0 { sortie(4); }     si a == 1.5 { sortie(5); } si a != 1.5 { sortie(6); }     soit s = 0.0;     pour i dans 0..1000 { s = s + flottant(i) * 0.001; }     sortie(bits(s)); sortie(bits(0 - s)); sortie(bits(flottant_signe(0 - 5)));  } '),

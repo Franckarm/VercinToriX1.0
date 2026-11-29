@@ -1,0 +1,44 @@
+// 0.859h : // les flottants de 32 bits (Q32) de toutes sortes : les quatre opérations, l'ordre, les conversions, la racine
+fonction melange(x) { x = x ^ (x << 13); x = x ^ (x >> 7); x = x ^ (x << 17); retour x & 18446744073709551615; }
+fonction choisir(r) {
+    soit k = r % 7;
+    soit ef = (r >> 8) % 256;
+    si k == 0 { ef = 138 + (r >> 20) % 20 - 10; }
+    si k == 1 { ef = 255; }
+    si k == 2 { ef = (r >> 20) % 3; }
+    soit st = 1 + ((r >> 40) & 1);
+    si (r >> 41) % 13 == 0 { st = (r >> 45) & 3; }
+    soit q = (r >> 3) & 4194303;
+    si ef > 0 && ef < 255 { q = q | 1048576; }
+    si ef == 0 { q = q & 1048575; }
+    si (r >> 50) % 11 == 0 { q = 0; }
+    retour (st << 30) | (ef << 22) | q;
+}
+fonction principal() {
+    soit r = 88172645463325252;
+    soit h = 0;
+    soit nbs = 0;
+    pour i dans 0..20000 {
+        r = melange(r);
+        soit a = comme_flottant_32(choisir(r));
+        r = melange(r);
+        soit b = comme_flottant_32(choisir(r));
+        h = melange(h ^ bits(a + b));
+        h = melange(h ^ bits(a - b));
+        h = melange(h ^ bits(a * b));
+        h = melange(h ^ bits(a / b));
+        h = melange(h ^ bits(racine(a)));
+        h = melange(h ^ entier(a) ^ arrondi(b));
+        h = melange(h ^ bits(flottant_32(r >> (i % 64))));
+        h = melange(h ^ bits(flottant_64(a)) ^ bits(flottant_32(flottant_64(b) * flottant_64(a))));
+        si a < b { nbs = nbs + 1; }
+        si a <= b { nbs = nbs + 10; }
+        si a == b { nbs = nbs + 100; }
+        si a != b { nbs = nbs + 1000; }
+        si a > b { nbs = nbs + 10000; }
+        si a >= b { nbs = nbs + 100000; }
+        h = melange(h ^ bits(min(a, b)) ^ bits(max(a, b)) ^ bits(abs(a)) ^ bits(0 - b));
+    }
+    sortie(h); sortie(nbs);
+    afficher(flottant_32(1) / flottant_32(3));
+}

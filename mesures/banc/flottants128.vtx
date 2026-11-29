@@ -1,0 +1,45 @@
+// 0.859h : // les flottants de 128 bits (sans dunon : flottant, Q128) de toutes sortes
+fonction melange(x) { x = x ^ (x << 13); x = x ^ (x >> 7); x = x ^ (x << 17); retour x & 18446744073709551615; }
+fonction choisir(r, r2) {
+    soit k = r % 7;
+    soit ef = (r >> 8) % 16384;
+    si k == 0 { ef = 8247 + (r >> 20) % 80 - 40; }
+    si k == 1 { ef = 16383; }
+    si k == 2 { ef = (r >> 20) % 3; }
+    soit st = 1 + ((r >> 40) & 1);
+    si (r >> 41) % 13 == 0 { st = (r >> 45) & 3; }
+    soit q = ((r2 << 64) | melange(r2)) & 5192296858534827628530496329220095;
+    si ef > 0 && ef < 16383 { q = q | 1298074214633706907132624082305024; }
+    si ef == 0 { q = q & 1298074214633706907132624082305023; }
+    si (r >> 50) % 11 == 0 { q = 0; }
+    retour (st << 126) | (ef << 112) | q;
+}
+fonction principal() {
+    soit r = 88172645463325252;
+    soit h = 0;
+    soit nbs = 0;
+    pour i dans 0..10000 {
+        r = melange(r);
+        soit r2 = melange(r + 7);
+        soit a = comme_flottant(choisir(r, r2));
+        r = melange(r2);
+        r2 = melange(r + 11);
+        soit b = comme_flottant(choisir(r, r2));
+        h = melange(h ^ bas(bits(a + b)) ^ haut(bits(a - b)));
+        h = melange(h ^ bas(bits(a * b)) ^ haut(bits(a * b)));
+        h = melange(h ^ bas(bits(a / b)) ^ haut(bits(a / b)));
+        h = melange(h ^ bas(bits(racine(a))) ^ haut(bits(racine(b))));
+        h = melange(h ^ entier(a) ^ arrondi(b));
+        h = melange(h ^ bas(bits(flottant(r * r2)) ^ bits(flottant_signe(r - r2))));
+        h = melange(h ^ bits(flottant_64(a)) ^ bits(flottant_32(b)) ^ bas(bits(flottant(flottant_64(b)))));
+        si a < b { nbs = nbs + 1; }
+        si a <= b { nbs = nbs + 10; }
+        si a == b { nbs = nbs + 100; }
+        si a != b { nbs = nbs + 1000; }
+        si a > b { nbs = nbs + 10000; }
+        si a >= b { nbs = nbs + 100000; }
+        h = melange(h ^ bas(bits(min(a, b)) ^ bits(max(a, b)) ^ bits(abs(a)) ^ bits(0 - b)));
+    }
+    sortie(h); sortie(nbs);
+    afficher(1.0 / 3.0); afficher(sinus(1.0)); afficher(exponentielle(2.0)); afficher(racine(2.0));
+}

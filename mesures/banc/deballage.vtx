@@ -1,0 +1,33 @@
+dunon;
+// 0.859h : les flottants déballés : les ombres à travers les appels, la récursion, les boucles, un paramètre, le flottant_32
+fonction serie(x: flottant, n): flottant {
+    si n == 0 { retour x; }
+    soit y = x * 0.5 + 1.0 / (x + 3.0);
+    soit z = serie(y, n - 1);
+    retour z + y * 0.001 - x * x / 1000.0;
+}
+fonction moyenne(a: flottant, b: flottant): flottant { retour (a + b) / 2.0; }
+fonction petit(s: flottant_32, k): flottant_32 {
+    soit u = s;
+    pour i dans 0..k { u = u * flottant_32(3) / flottant_32(7) + s; }
+    retour u;
+}
+fonction principal() {
+    soit acc = 0.0;
+    soit v = 1.5;
+    pour i dans 0..2000 {
+        soit w = v * v - acc / 3.0;
+        acc = acc + moyenne(w, v) * 0.25;
+        v = v + 0.001 * flottant(i % 7) - w * 0.0001;
+        si acc > 1000.0 { acc = acc - 999.5; }
+        si v * v + acc < 0.0 { sortie(9); }
+    }
+    sortie(bits(acc)); sortie(bits(v));
+    sortie(bits(serie(2.0, 40)));
+    sortie(bits(petit(flottant_32(1) / flottant_32(3), 50)));
+    soit neg = 0.0 - v;
+    soit e = comme_flottant(9223372036854775808 + 12345);
+    soit f = e * 2.0 + e;
+    sortie(bits(neg)); sortie(bits(f)); sortie(bits(0 - e));
+    afficher(acc); afficher(v);
+}

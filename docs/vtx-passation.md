@@ -1264,3 +1264,34 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Pas encore : le flottant sans `dunon;` (128 bits, flottant_petuar), flottant_32, entier_32 d'un flottant, les
   comparaisons signées (.<) de flottants, les fichiers (ouvrir, lire_car), gdot, gemv, <<q, l'étage 0 écrit.
 
+## 0.859h (29 novembre) : tous les flottants dans le code machine, et le déballage
+- Les trois flottants quaternaires de Lugus sont des mots du code machine : Q32 (`flottant_32`), Q64 (`flottant` avec
+  `dunon;`, `flottant_64`) et Q128 (`flottant` sans `dunon;`, `flottant_petuar` : dans rdx:rax). Et l'entier_petuar
+  sans dunon (un mot de 128 bits signé : / % >> et l'ordre en signé ; `bits`, `bas`, `haut`, `entier_petuar_de`,
+  `entier_petuar_signe`). Les opérations, les comparaisons, les conversions d'un format à l'autre (Fmt.vers), depuis
+  et vers les entiers (de 64 ou de 128 bits, signés ou non), `racine`, `abs`, `min`, `max` (Q128 : `__pq_abs`… du
+  prélude), les fonctions mathématiques du prélude (`sinus_128`…, en vtx), `afficher`.
+- `forge/x64/qflot.s` (remplace qflot64.s) : les routines de Q32 et Q64 (une macro, PETIT), celles de Q128 (le produit
+  de 224 bits ramené à 126 bits collés, la division bit à bit de 256 bits, la racine chiffre par chiffre), les
+  conversions. Vérifié par `forge/x64/essai` contre qflot128.rs : 1 000 000 de tirages par format, 0 écart.
+- Le déballage (x_deballe_bin, x_deballe_cmp, x_fd ; Q32 et Q64, avec dunon) : comme rs_fd de la forge Rust, une
+  expression de + - * / sur des feuilles pures est calculée en doubles dans xmm0 et xmm1 (les routines d, add_d,
+  sub_d, mul_d, div_d, pack de qflot.s : la somme exacte de Knuth, le produit exact de Dekker, le reste exact de la
+  division, l'arrondi sur la grille quaternaire à chaque opération ; vérifiées contre qflot128.rs, et contre le calcul
+  ordinaire au bit près) ; NaN hors de la zone sûre : l'expression est refaite par le calcul ordinaire. Une
+  comparaison aussi. Un nombre écrit devient son double à la compilation (x_d_const).
+- Le Druide du code machine (dans x_fonction : le choix des ombres) : dans une fonction qui a une expression à
+  déballer, les variables flottantes les plus lues (au plus 10) gardent leur double dans xmm6 à xmm15 (leur ombre),
+  tenue à jour à chaque affectation (le double de l'expression déballée, sans rien recalculer) ; une feuille ombrée
+  ne coûte plus rien. Les ombres sont gardées dans le cadre et rendues à la sortie (une fonction appelée ne change pas
+  celles de son appelant ; Windows garde aussi xmm6 à xmm15). Ce n'est pas encore le Druide de vtx (le programme qui
+  relève Ésus dans son cube) : il décide ici, dans vtxc128, par le compte des lectures.
+- Corrigé : -x seul d'un sous-normal ne se déballe pas (un sous-normal ne se remballe pas depuis un double).
+- mandel en code machine : 0,64 s ici (0,9 s en 0.859g), contre 0,51 s pour la forge Rust ; le même résultat. Ce qui
+  reste : un appel par opération (l'arrondi sur la grille, une trentaine d'instructions), les valeurs passées par la
+  pile entre deux opérations.
+- forge/test_x64.py : 126 programmes, tous conformes à Lugus (mesures/banc : flottants32, flottants128, deballage).
+- Pas encore : le déballage sans dunon (Q64 dans un programme de 128 bits ; Q128 n'a pas de double), entier_32 d'un
+  flottant en valeur (le type entier_32 n'est pas encore un mot du code machine), les comparaisons signées (.<) de
+  flottants, de_ieee, vers_ieee.
+
