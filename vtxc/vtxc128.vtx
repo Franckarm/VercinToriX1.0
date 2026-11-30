@@ -302,6 +302,7 @@ structure Ctx {
     x_sans_d, x_frais: Noeud, x_ombres: Liste, x_oreg: Liste, x_odisp: Liste,   // 0.859i : le déballage, les ombres
     x_reserve, x_sreg: Liste, x_sdisp: Liste, x_slibre: Liste,   // 0.859i : r10 et r11 au déballage en ligne ; les places xmm
     x_arn_off: Liste, x_releve: Liste, x_mesure, x_arn_so: Liste, x_tout, x_rate, x_arn_sov: Liste,
+    x_fref: Liste, x_rtramp,   // 0.859l : les fonctions passées en valeur (leur nom), le trampoline du code machine
     x_io, x_rio: Liste, x_rchemin, x_rjeter, x_rjeter_vu,   // 0.859k : les fichiers, entrée, jeter_cube   // 0.859i : le Druide : les molécules sans déballage (son ARN) ; le relevé (code.xd)
     rs_sans_d,          // 0.859c : 1 pendant l'écriture du calcul ordinaire d'une expression déballée
     rs_vd: Liste,       // 0.859c : les variables flottantes déballées de la fonction en cours
@@ -17725,7 +17726,9 @@ constante XIO_ECRIRE = 2;
 constante XIO_FERMER = 3;
 constante XIO_FIN = 4;
 constante XIO_NOMBRE = 5;
-constante XIO_N = 6;
+constante XIO_HORLOGE = 6;
+constante XIO_CADENCE = 7;
+constante XIO_N = 8;
 // ---- fin des entrées
 constante XB_OUTN = 0;
 constante XB_VU = 8;
@@ -17821,8 +17824,12 @@ fonction x_nom_import(i) {
         retour "GetFileSizeEx";
     } sinon si i == 8 {
         retour "VirtualFree";
+    } sinon si i == 9 {
+        retour "GetCommandLineA";
+    } sinon si i == 10 {
+        retour "QueryPerformanceCounter";
     }
-    retour "GetCommandLineA";
+    retour "QueryPerformanceFrequency";
 }
 
 fonction x_lab(c: Ctx) {
@@ -18067,7 +18074,7 @@ fonction x_entier(c: Ctx, e: Noeud) {
 // d'un tableau
 fonction x_mot(t) {
     retour t == 0 || est_struct(t) || t == T_T || t == T_TF || t == T_TL || t == T_LOG || t == T_F || t == T_S
-        || t == T_X || t == T_W;
+        || t == T_X || t == T_W || est_sig(t);
 }
 
 // 1 : un nombre de 31 bits ; 2 : une variable de la fonction ; 0 : autre chose
@@ -18640,6 +18647,8 @@ fonction x_expr(c: Ctx, e: Noeud) {
         si na > 0 {
             x_op_imm_r(c, 0, 4, 8 * na);
         }
+    } sinon si g == N_FREF || g == N_APPELV {
+        x_valeur_fonction(c, e);
     } sinon si g == N_RLIRE && c.x_large == 0 {
         x_pas_encore(c, "un tableau de quits ou de logiques avec « dunon; »", e.ligne);    } sinon si g == N_RLIRE {
         // 0.859l : t[i] d'un tableau de quits ou de logiques : abaissé en lecture du mot (comme Lugus)
@@ -18959,6 +18968,105 @@ fonction x_instr(c: Ctx, s: Noeud) {
     } sinon {
         x_pas_encore_de(c, "une sorte d'instruction", g, 0, s.ligne);
     }
+}
+
+// 0.859l : une fonction passée en valeur. Sa valeur est celle de Lugus (l'adresse de sa molécule dans les mots), pour
+// que le programme voie le même nombre ; l'appel passe par le trampoline, qui la retrouve parmi les fonctions nommées
+// en valeur et y saute (les arguments comme un appel ordinaire : poussés, le dernier dans rax, ou rdx:rax)
+fonction x_valeur_fonction(c: Ctx, e: Noeud) {
+    soit large = c.x_large == 1;
+    soit pas = 8;
+    si large {
+        pas = 16;
+    }
+    si e.genre == N_FREF {
+        soit f = fonction_de(c, e.nom);
+        si f == nul {
+            x_pas_encore_de(c, "une fonction passée en valeur", e.nom, 1, e.ligne);
+            retour;
+        }
+        x_fref_noter(c, f);
+        x_hex(c, "48 B8");
+        ajouter(c.x_ep, c.xc.n);
+        ajouter(c.x_eq, f.etiq);
+        xo64(c, 0);
+        si large {
+            x_hex(c, "31 D2");
+        }
+        retour;
+    }
+    // rcx et r11 gardés (un appel ordinaire ne touche aucun registre de l'appelant) ; la cible d'abord, gardée sur la
+    // pile au-dessus des arguments
+    x_hex(c, "51 41 53");
+    x_expr(c, e.a);
+    si large {
+        xo(c, 0x52);
+    }
+    xo(c, 0x50);
+    soit na = 0;
+    soit a = e.premier;
+    // le type de la fonction connu : chaque argument converti au type de son paramètre (comme Lugus)
+    soit tv = typ(c, e.a);
+    soit sv: Liste = nul;
+    si est_sig(tv) {
+        sv = sig_de(c, tv);
+    }
+    soit iv = 0;
+    tantque a != nul {
+        si !x_entier(c, a) {
+            x_pas_encore(c, "un argument d'un appel par valeur qui n'est pas un entier", e.ligne);
+            retour;
+        }
+        si sv != nul && 1 + iv < sv.n {
+            x_expr_v(c, a, type_norme(elem(sv, 1 + iv)));
+        } sinon {
+            x_expr(c, a);
+        }
+        iv = iv + 1;
+        si a.suivant != nul {
+            si large {
+                xo(c, 0x52);
+            }
+            xo(c, 0x50);
+            na = na + 1;
+        }
+        a = a.suivant;
+    }
+    // mov rcx, [rsp + pas * na] : la cible ; call le trampoline
+    x_hex(c, "48 8B 8C 24");
+    xo32(c, pas * na);
+    x_call(c, c.x_rtramp);
+    x_op_imm_r(c, 0, 4, pas * (na + 1));
+    x_hex(c, "41 5B 59");
+}
+
+fonction x_fref_noter(c: Ctx, f: Fonction) {
+    pour k dans 0..c.x_fref.n {
+        si egal(elem(c.x_fref, k), f.nom) {
+            retour;
+        }
+    }
+    ajouter(c.x_fref, f.nom);
+    si f.garde == 0 {
+        demander(c, f);
+    }
+    x_flab(c, f.nom);
+}
+
+// le trampoline : rcx porte la valeur de la fonction (son adresse chez Lugus) ; pour chaque fonction nommée en valeur :
+// mov r11, adresse ; cmp rcx, r11 ; je sa molécule. Une valeur qui n'est aucune d'elles : ud2 (arrêt)
+fonction x_routine_tramp(c: Ctx) {
+    x_ici(c, c.x_rtramp);
+    pour k dans 0..c.x_fref.n {
+        soit f = fonction_de(c, elem(c.x_fref, k));
+        x_hex(c, "49 BB");
+        ajouter(c.x_ep, c.xc.n);
+        ajouter(c.x_eq, f.etiq);
+        xo64(c, 0);
+        x_hex(c, "4C 39 D9");
+        x_jcc(c, 4, x_flab(c, f.nom));
+    }
+    x_hex(c, "0F 0B");
 }
 
 // 0.859l : une copie de l'arbre d'un mot de quits (expr_large) où les masques de 64 bits sont répétés sur 128
@@ -19777,6 +19885,8 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         si na > 0 {
             x_op_imm_r(c, 0, 4, 16 * na);
         }
+    } sinon si g == N_FREF || g == N_APPELV {
+        x_valeur_fonction(c, e);
     } sinon si g == N_RLIRE {
         // 0.859l : t[i] d'un tableau de quits ou de logiques : abaissé en lecture du mot (comme Lugus)
         x_expr(c, rangee_basse(c, e));
@@ -20521,10 +20631,46 @@ fonction x_service(c: Ctx, e: Noeud) {
         retour 0;
     }
     soit code = k.val;
-    si code != 10 && code != 26 && code != 32 && code != 33 && code != 13 && code != 29 {
+    si code != 10 && code != 26 && code != 32 && code != 33 && code != 13 && code != 29 && code != 18 && code != 19
+            && code != 25 && code != 22 && code != 35 && code != 36 {
         retour 0;
     }
     x_expr(c, k.suivant);
+    si code == 18 || code == 19 {
+        // 0.859l : horloge (les millisecondes, ou les microsecondes pour 1) et cadence (rien n'attend : pas de fenêtre)
+        c.x_io = 1;
+        si code == 18 {
+            x_call(c, elem(c.x_rio, XIO_HORLOGE));
+        } sinon {
+            x_call(c, elem(c.x_rio, XIO_CADENCE));
+        }
+        si c.x_large == 1 {
+            x_hex(c, "31 D2");
+        }
+        retour 1;
+    }
+    si code == 35 {
+        // 0.859l : gene(lieu) : comme la machine Lugus, le gène n'est pas connu hors de la forge du Vergobret (inconnu)
+        x_hex(c, "48 C7 C0 FF FF FF FF");
+        x_io_haut(c);
+        retour 1;
+    }
+    si code == 22 || code == 36 {
+        // 0.859l : noter_gene (rien à noter), etat_disque (aucun cube lu sur le disque : inconnu, 0)
+        x_hex(c, "31 C0");
+        si c.x_large == 1 {
+            x_hex(c, "31 D2");
+        }
+        retour 1;
+    }
+    si code == 25 {
+        // 0.859l : le nombre d'instructions de Lugus : le code machine n'en exécute pas (0, comme la forge)
+        x_hex(c, "31 C0");
+        si c.x_large == 1 {
+            x_hex(c, "31 D2");
+        }
+        retour 1;
+    }
     si code == 13 {
         // jeter_cube : ses pages remises à zéro
         si c.x_large == 0 {
@@ -22576,7 +22722,7 @@ fonction x_en_ligne(c: Ctx, k) {
 // 0.859k : les fichiers (forge/x64/fichiers.s) : w = 1 pour Windows ; les entrées dans c.x_rio
 fonction x_io_routines(c: Ctx, w) {
     si w == 0 {
-        x_hex(c, "4C 8B 25 E1 06 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06 4D 8D 6C 04 40 C3 48");
+        x_hex(c, "4C 8B 25 E1 07 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06 4D 8D 6C 04 40 C3 48");
         x_hex(c, "89 CE B8 09 00 00 00 31 FF BA 03 00 00 00 41 BA 22 00 00 00 49 C7 C0 FF FF FF FF 45 31 C9 0F 05");
         x_hex(c, "48 3D 00 F0 FF FF 72 02 31 C0 C3 49 8B 45 08 48 85 C0 74 0E 48 89 C7 49 8B 75 20 B8 0B 00 00 00");
         x_hex(c, "0F 05 C3");
@@ -22641,12 +22787,23 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "01 C2 48 01 D8 48 83 D2 00 FF C1 48 FF C6 EB C6 85 C9 74 B2 EB 04 31 C0 31 D2 48 89 55 58 48 89");
         x_hex(c, "EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3 49 8B 44 24 08 48 85 C0");
         x_hex(c, "74 22 49 8B 4C 24 18 48 85 C9 75 05 B9 01 00 00 00 48 3B 08 73 0E 48 8B 74 C8 08 48 FF C1 49 89");
-        x_hex(c, "4C 24 18 C3 31 F6 C3 0F 1F 40 00");
+        x_hex(c, "4C 24 18 C3 31 F6 C3");
+        x_ici(c, elem(c.x_rio, 6));   // io_horloge
+        x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
+        x_hex(c, "60 48 89 C3 E8 F3 F8 FF FF B8 E4 00 00 00 BF 01 00 00 00 49 8D 74 24 20 0F 05 49 8B 44 24 20 48");
+        x_hex(c, "C7 C1 00 CA 9A 3B 48 F7 E1 49 03 44 24 28 49 8B 4C 24 30 48 85 C9 75 09 48 8D 48 01 49 89 4C 24");
+        x_hex(c, "30 48 FF C9 48 29 C8 31 D2 B9 E8 03 00 00 48 85 DB 75 05 B9 40 42 0F 00 48 F7 F1 EB 02 31 C0 48");
+        x_hex(c, "89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3");
+        x_ici(c, elem(c.x_rio, 7));   // io_cadence
+        x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
+        x_hex(c, "60 48 89 C3 E8 5A F8 FF FF 49 8B 44 24 38 48 85 C0 75 05 B8 11 00 00 00 48 FF C8 48 81 FB 60 EA");
+        x_hex(c, "00 00 76 05 BB 60 EA 00 00 48 FF C3 49 89 5C 24 38 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A");
+        x_hex(c, "41 59 41 58 5D 5F 5E 5A 59 5B C3");
         x_abs(c, 5, XB_IO);
         x_hex(c, "00 00 00 00");
     }
     si w == 1 {
-        x_hex(c, "4C 8B 25 21 08 00 00 4C 8B 3D 22 08 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06");
+        x_hex(c, "4C 8B 25 31 09 00 00 4C 8B 3D 32 09 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06");
         x_hex(c, "4D 8D 6C 04 40 C3 48 89 CA 31 C9 41 B8 00 30 00 00 41 B9 04 00 00 00 48 83 EC 28 41 FF 57 18 48");
         x_hex(c, "83 C4 28 C3 49 8B 45 08 48 85 C0 74 17 48 89 C1 31 D2 41 B8 00 80 00 00 48 83 EC 28 41 FF 57 40");
         x_hex(c, "48 83 C4 28 C3 49 8D B4 24 40 04 00 00 49 8D BC 24 40 14 00 00 0F B6 06 85 C0 74 7E 48 FF C6 3D");
@@ -22720,7 +22877,19 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "75 35 48 83 EC 28 41 FF 57 48 48 83 C4 28 48 89 C6 80 3E 22 75 12 48 FF C6 8A 06 84 C0 74 18 48");
         x_hex(c, "FF C6 3C 22 75 F3 EB 0F 8A 06 84 C0 74 09 3C 20 74 05 48 FF C6 EB F1 8A 06 3C 20 74 04 3C 09 75");
         x_hex(c, "05 48 FF C6 EB F1 84 C0 74 18 48 89 F7 8A 07 84 C0 74 09 3C 20 74 05 48 FF C7 EB F1 49 89 7C 24");
-        x_hex(c, "10 C3 49 89 74 24 10 31 F6 C3 0F 1F 00");
+        x_hex(c, "10 C3 49 89 74 24 10 31 F6 C3");
+        x_ici(c, elem(c.x_rio, 6));   // io_horloge
+        x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
+        x_hex(c, "60 48 89 C3 E8 B2 F7 FF FF 49 8D 4C 24 20 41 FF 57 50 49 8D 4C 24 28 41 FF 57 58 49 8B 44 24 20");
+        x_hex(c, "48 C7 C1 00 CA 9A 3B 48 F7 E1 49 8B 4C 24 28 48 85 C9 74 37 48 39 CA 73 32 48 F7 F1 49 8B 4C 24");
+        x_hex(c, "30 48 85 C9 75 09 48 8D 48 01 49 89 4C 24 30 48 FF C9 48 29 C8 31 D2 B9 E8 03 00 00 48 85 DB 75");
+        x_hex(c, "05 B9 40 42 0F 00 48 F7 F1 EB 02 31 C0 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58");
+        x_hex(c, "5D 5F 5E 5A 59 5B C3");
+        x_ici(c, elem(c.x_rio, 7));   // io_cadence
+        x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
+        x_hex(c, "60 48 89 C3 E8 0B F7 FF FF 49 8B 44 24 38 48 85 C0 75 05 B8 11 00 00 00 48 FF C8 48 81 FB 60 EA");
+        x_hex(c, "00 00 76 05 BB 60 EA 00 00 48 FF C3 49 89 5C 24 38 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A");
+        x_hex(c, "41 59 41 58 5D 5F 5E 5A 59 5B C3 90");
         x_abs(c, 5, XB_IO);
         x_hex(c, "00 00 00 00");
         x_abs(c, 3, 1000000);
@@ -22788,6 +22957,8 @@ fonction x_debut(c: Ctx) {
     }
     c.x_rchemin = x_lab(c);
     c.x_rjeter = x_lab(c);
+    c.x_fref = liste();
+    c.x_rtramp = x_lab(c);
     c.x_rjeter_vu = 0;
     si c.x64 != 2 {
         // 0.859k : Linux : rsp au départ (argc, argv : entrée lit la ligne de commande) gardé dans le bloc + 8
@@ -22863,6 +23034,9 @@ fonction x_routines(c: Ctx) {
     }
     si c.x_rjeter_vu == 1 {
         x_routine_jeter(c);
+    }
+    si c.x_fref.n > 0 {
+        x_routine_tramp(c);
     }
     x_flot_routines(c);
     // R_SORTIE : rax écrit (rendu tel quel), après une virgule sauf le premier
@@ -23107,7 +23281,7 @@ fonction x_poser32(t: Liste, p, v) {
 
 // la table d'import de KERNEL32 (Windows) au bout des données ; rend la place de l'IAT (les entrées de 8 octets)
 fonction x_imports(c: Ctx, d0) {
-    soit n = 10;
+    soit n = 12;
     soit t = c.x_data;
     x_aligner(t, 16);
     soit p0 = t.n;

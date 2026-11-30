@@ -1370,3 +1370,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - L'inventaire (VTX_X64_TOUT=1 sur les 221 programmes du dépôt) : 74 ont encore un manque ; d'abord __service
   (presenter 30, horloge 29, cadence 25, presenter_cube 11, gene et noter_gene 20, touche, souris…), puis le
   flottant_petuar en dunon (29), les valeurs 70 et 71, gdot, __mot128.
+- Les fonctions passées en valeur (N_FREF, N_APPELV) : la valeur est celle de Lugus (l'adresse de la molécule dans les
+  mots : le programme voit le même nombre) ; l'appel passe par un trampoline (x_routine_tramp : la valeur comparée à
+  chaque fonction nommée en valeur, puis le saut), rcx et r11 gardés ; les arguments convertis au type de la
+  signature. Un type de fonction compte comme un mot (x_mot). mesures/banc/valeurs.vtx.
+- Les services 18 (horloge, horloge_us), 19 (cadence : rien n'attend, pas de fenêtre), 22 (etat_disque : inconnu),
+  25 (instructions : 0, comme la forge), 35 (gene : inconnu), 36 (noter_gene : 0) : io_horloge et io_cadence dans
+  fichiers.s (Linux : clock_gettime ; Windows : QueryPerformanceCounter et QueryPerformanceFrequency, deux imports de
+  plus : 12). L'inventaire : 62 programmes sur 222 ont encore un manque (74 avant).
+- Restent des services : presenter et presenter_cube (la fenêtre), touche, souris, molette, appuyee, ranger_cube,
+  cube_mere, sauver_bloc, charger_bloc, lister_dossier, dossier_present, face, centre.

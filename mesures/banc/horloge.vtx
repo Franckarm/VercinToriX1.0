@@ -1,0 +1,16 @@
+// 0.859l : horloge, horloge_us, cadence, instructions en code machine (la sortie : la meme que Lugus, sauf la premiere valeur si la boucle est trop rapide)
+fonction principal() {
+    soit t0 = horloge();
+    soit u0 = horloge_us();
+    soit s = 0;
+    pour i dans 0..30000000 { s = s ^ (i * 7); }
+    soit t1 = horloge();
+    soit u1 = horloge_us();
+    sortie(s);
+    sortie(t1 - t0 > 0 && t1 - t0 < 5000);
+    sortie(u1 - u0 > 1000);
+    sortie(cadence(40));
+    sortie(cadence(100000));
+    sortie(cadence(5));
+    sortie(instructions() >= 0);
+}

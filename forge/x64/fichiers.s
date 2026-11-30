@@ -56,7 +56,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -699,6 +699,73 @@ io_mot_\s:
 7:      xor esi, esi
         ret
         .endif
+
+# 0.859l : horloge() (rax 0 : les millisecondes, 1 : les microsecondes) depuis le premier appel, comme Lugus (le
+# service 18) ; le bloc + 32, + 40 : la mesure, + 48 : le départ en nanosecondes, plus un (0 : pas encore)
+io_horloge_\s:
+        GARDER_TOUT
+        mov rbx, rax
+        call io_debut_\s
+        .if \WIN
+        lea rcx, [r12 + 32]
+        call [r15 + 8 * 10]             # QueryPerformanceCounter
+        lea rcx, [r12 + 40]
+        call [r15 + 8 * 11]             # QueryPerformanceFrequency
+        mov rax, [r12 + 32]             # les nanosecondes : compte * 10^9 / fréquence (sur 128 bits)
+        mov rcx, 1000000000
+        mul rcx
+        mov rcx, [r12 + 40]
+        test rcx, rcx
+        jz 7f
+        cmp rdx, rcx
+        jae 7f
+        div rcx
+        .else
+        mov eax, 228                    # clock_gettime(CLOCK_MONOTONIC, bloc + 32)
+        mov edi, 1
+        lea rsi, [r12 + 32]
+        syscall
+        mov rax, [r12 + 32]
+        mov rcx, 1000000000
+        mul rcx
+        add rax, [r12 + 40]
+        .endif
+        mov rcx, [r12 + 48]
+        test rcx, rcx
+        jnz 1f
+        lea rcx, [rax + 1]
+        mov [r12 + 48], rcx
+1:      dec rcx
+        sub rax, rcx
+        xor edx, edx
+        mov ecx, 1000
+        test rbx, rbx
+        jnz 2f
+        mov ecx, 1000000
+2:      div rcx
+        jmp 9f
+7:      xor eax, eax
+9:      RENDRE_TOUT
+        ret
+
+# 0.859l : cadence(ms) : la cadence des images (60 000 au plus), l'ancienne rendue (16 au départ), comme le service 19 ;
+# sans fenêtre, rien n'attend. Le bloc + 56 : la cadence, plus un (0 : pas encore posée)
+io_cadence_\s:
+        GARDER_TOUT
+        mov rbx, rax
+        call io_debut_\s
+        mov rax, [r12 + 56]
+        test rax, rax
+        jnz 1f
+        mov eax, 17
+1:      dec rax
+        cmp rbx, 60000
+        jbe 2f
+        mov ebx, 60000
+2:      inc rbx
+        mov [r12 + 56], rbx
+        RENDRE_TOUT
+        ret
 
         .balign 8
 io_bloc_\s:
