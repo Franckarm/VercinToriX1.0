@@ -507,6 +507,79 @@ fn lugus() {
         if let Ok(c) = std::fs::read_to_string(format!("{}.druide-x64", base.display())) {
             print!("{}", c);
         }
+    } else if args.len() >= 3 && args[1] == "autonomie" {
+        // 0.859k : l'autonomie vérifiée : vtxc128 forgé en code machine (par lui-même, sur Lugus), puis ce code machine
+        // compile vtxc128.vtx sans Lugus ni Rust : son exécutable doit être le même, octet pour octet (le point fixe),
+        // et celui-là aussi (la troisième génération)
+        let source = std::path::Path::new(&args[2]);
+        let texte = std::fs::read_to_string(source).expect("vtxc128.vtx illisible");
+        let ext = if cfg!(windows) { ".exe" } else { "" };
+        let cible = if cfg!(windows) { 4 } else { 3 };
+        let base = std::path::PathBuf::from(args.get(3).cloned().unwrap_or_else(|| "autonomie".into()));
+        let _ = std::fs::create_dir_all(&base);
+        let base = std::fs::canonicalize(&base).unwrap_or(base);
+        // un chemin sans le préfixe « \\?\ » de Windows : vtxc128 l'écrit tel quel dans ses chemins
+        let net = |p: &std::path::Path| -> String {
+            let t = p.display().to_string();
+            t.strip_prefix(r"\\?\").map(|x| x.to_string()).unwrap_or(t)
+        };
+        let moi = std::env::current_exe().expect("lugus introuvable");
+        let g1 = base.join(format!("vtxc128-g1{}", ext));
+        let t0 = std::time::Instant::now();
+        let o = std::process::Command::new(&moi).args(["forger", &args[2], "--x64", "--seul", "-o"]).arg(&g1)
+            .env_remove("VTX_DRUIDE").env_remove("VTX_X64_TOUT").output().expect("lugus forger");
+        if !o.status.success() {
+            eprint!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+            eprintln!("autonomie : vtxc128 ne passe pas en code machine");
+            std::process::exit(1);
+        }
+        println!("génération 1 : vtxc128 en code machine, écrit par vtxc128 sur Lugus ({:.1} s)", t0.elapsed().as_secs_f64());
+        // une génération : l'exécutable gN compile vtxc128.vtx dans son dossier ; rend l'exécutable écrit
+        let generation = |exe: &std::path::Path, n: usize| -> Option<Vec<u8>> {
+            let d = base.join(format!("g{}", n));
+            let _ = std::fs::remove_dir_all(&d);
+            let _ = std::fs::create_dir_all(&d);
+            let _ = std::fs::write(d.join("source.vtx"), &texte);
+            let mut a: Vec<String> = net(&d).chars().map(|c| (c as u32).to_string()).collect();
+            a.push("0".into());
+            for x in [1, 1, 1, 0, 0, 0] { a.push(x.to_string()); }
+            a.push(cible.to_string());
+            let t0 = std::time::Instant::now();
+            let o = std::process::Command::new(exe).args(&a).current_dir(&d).output();
+            let dt = t0.elapsed().as_secs_f64();
+            match o {
+                Ok(o) if o.status.success() => {
+                    let v = std::fs::read(d.join("code.x64")).ok();
+                    println!("génération {} : vtxc128.vtx compilé par la génération {} seule, sans Lugus ni Rust ({:.1} s) : {}",
+                        n, n - 1, dt, String::from_utf8_lossy(&o.stdout).trim());
+                    v
+                }
+                Ok(o) => {
+                    eprint!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+                    eprintln!("autonomie : la génération {} s'est arrêtée ({})", n - 1, o.status);
+                    None
+                }
+                Err(e) => { eprintln!("autonomie : {} : {}", exe.display(), e); None }
+            }
+        };
+        let b1 = std::fs::read(&g1).expect("génération 1");
+        let b2 = match generation(&g1, 2) { Some(b) => b, None => std::process::exit(1) };
+        let g2 = base.join(format!("vtxc128-g2{}", ext));
+        let _ = std::fs::write(&g2, &b2);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&g2, std::fs::Permissions::from_mode(0o755));
+        }
+        let b3 = match generation(&g2, 3) { Some(b) => b, None => std::process::exit(1) };
+        if b1 == b2 && b2 == b3 {
+            println!("point fixe : les trois générations sont le même exécutable ({} octets) : vtxc128 se compile seul", b1.len());
+        } else {
+            let premier = |a: &[u8], b: &[u8]| a.iter().zip(b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
+            println!("PAS de point fixe : g1 {} octets, g2 {}, g3 {} ; premier écart g1/g2 à l'octet {}, g2/g3 à {}",
+                b1.len(), b2.len(), b3.len(), premier(&b1, &b2), premier(&b2, &b3));
+            std::process::exit(1);
+        }
     } else if args.len() >= 3 && args[1] == "chronometrer" {
         // 0.859i : le temps d'un exécutable (le meilleur de N passages, 5 par défaut), rangé dans PROG.temps (« temps
         // MICROSECONDES ») : ce que le Druide lit pour juger une mutation

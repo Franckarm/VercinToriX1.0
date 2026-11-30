@@ -1,0 +1,26 @@
+// les fichiers : écrire, relire, octets, entrée
+fonction principal() {
+    soit m = ouvrir_ecriture("essai.txt");
+    sortie(m);
+    ecrire_texte(m, "bonjour é😀\nligne deux\n");
+    sortie(fermer(m));
+    soit l = ouvrir_lecture("essai.txt");
+    sortie(l);
+    soit n = 0;
+    soit s = 0;
+    tantque fin_de(l) == 0 {
+        soit x = lire_car(l);
+        n = n + 1;
+        s = s + x;
+    }
+    sortie(n); sortie(s); sortie(lire_car(l)); sortie(fin_de(l));
+    fermer(l);
+    sortie(ouvrir_lecture("absent.txt"));
+    soit o = ouvrir_ecriture("octets:o.bin");
+    pour i dans 0..10 { ecrire_car(o, i * 30); }
+    fermer(o);
+    soit e1 = entrée();
+    soit e2 = entrée();
+    soit e3 = entrée();
+    sortie(e1); sortie(e2); sortie(e3);
+}

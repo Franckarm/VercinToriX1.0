@@ -1333,3 +1333,28 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - tests/test_druide_deballe.py : aussi la passe de mesure (lourde porte ses 300 000 tours, legere un appel) et lugus
   evoluer.
 
+
+## 0.859k (30 novembre) : les fichiers en code machine, le gène fin des ombres, et le point fixe natif
+- Le gène fin des ombres : « ombre MOL VAR » (une variable flottante coupée de son registre xmm, les autres gardées) ;
+  le relevé dit l'état de chaque variable (« ombre MOL VAR E »). L'inventaire du code machine (VTX_X64_TOUT=1 : la forge
+  pose x64.tout) : un manque ne s'arrête plus à la première fonction, tout ce qui manque est dit.
+- Les fichiers en code machine (forge/x64/fichiers.s, deux variantes : l les appels système de Linux, w KERNEL32 ;
+  recopiés par recopier.py) : ouvrir_lecture, ouvrir_ecriture (et « octets: »), lire_car, fin_de, ecrire_car sur un
+  canal de fichier, fermer, entree() (les arguments de la ligne de commande, comme l'entrée de Lugus), jeter_cube
+  (service 13 : les pages du cube remises à zéro), le service 29. Le bloc des fichiers est en XB_IO ; les chemins sont
+  relatifs au dossier courant. Pas encore : lire sur l'entrée standard (canal 1).
+- Trois défauts trouvés en faisant compiler vtxc128 par lui-même, en code machine :
+  - x_service prenait tout appel f(10|13|26|29|32|33, x) pour un service : noeud(26, l) (N_POUR vaut 26) était
+    compilé comme « mettre à zéro un bloc ». Seul __service l'est maintenant.
+  - Depuis 0.858a, une fonction du prélude cachée par le programme garde sa version (« __prelude_NOM ») : le prélude
+    de vtxc128 avait donc son propre « nouveau », un second tas qui partait du même mot que celui de vtxc128 ; en code
+    machine, __texte_tas y écrasait le contexte du compilateur. « nouveau » n'a plus d'ombre : un programme qui a son
+    tas le donne au prélude.
+  - Une erreur du code machine (adresse hors des 48 bits, mémoire pleine…) vide aussi le texte déjà écrit (canal 1).
+- Le point fixe natif : vtxc128 forgé par lui-même sur Lugus (génération 1), puis ce code machine compile vtxc128.vtx
+  sans Lugus ni Rust (4,4 s au lieu d'environ 40 s sur Lugus) : l'exécutable écrit est le même, octet pour octet, et la
+  génération suivante aussi. Les mots (code.mots) qu'il écrit sont ceux de vtxc128 sur Lugus, pour vtxc128.vtx et pour
+  les 49 programmes des exemples et du banc.
+- `lugus autonomie vtxc/vtxc128.vtx [DOSSIER]` : les trois générations et la comparaison (Linux et Windows).
+- Pour déboguer le code machine : VTX_X64_TOUT=1 avec VTX_X64_CARTE=FICHIER donne la carte des fonctions (leur adresse
+  dans l'image), à lire avec gdb.

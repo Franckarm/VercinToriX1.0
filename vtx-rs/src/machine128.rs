@@ -429,6 +429,10 @@ pub fn passer_vtxc128_forge_d(compilateur: &[u128], source: &str, base: &str, ci
     let x64 = std::fs::read(dossier.join("code.x64")).ok();
     let xm = std::fs::read_to_string(dossier.join("code.xm")).unwrap_or_default();
     let xd = std::fs::read_to_string(dossier.join("code.xd")).unwrap_or_default();
+    // 0.859k : la carte des fonctions (avec VTX_X64_TOUT=1) recopiée là où VTX_X64_CARTE le dit, pour un débogueur
+    if let Ok(p) = std::env::var("VTX_X64_CARTE") {
+        let _ = std::fs::copy(dossier.join("x64.carte"), p);
+    }
     let _ = std::fs::remove_dir_all(&dossier);
     let messages: String = s.texte.iter().filter_map(|&v| char::from_u32((v & 0x1F_FFFF) as u32)).collect();
     if let Err(e) = r {

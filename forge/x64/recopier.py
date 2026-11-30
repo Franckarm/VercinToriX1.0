@@ -79,6 +79,49 @@ for k, (nom, m) in enumerate(MORCEAUX):
     lignes.append("    }")
 lignes.append("}")
 consts += ["constante %s = %d;" % (nom, k) for k, (nom, _) in enumerate(MORCEAUX)]
+
+# 0.859k : les fichiers (fichiers.s : la variante l de Linux, w de Windows) ; leurs entrées et les deux mots posés par
+# vtxc128 (l'adresse du bloc, celle de l'IAT)
+IO = ["ouvrir", "lire", "ecrire", "fermer", "fin", "nombre"]
+with tempfile.TemporaryDirectory() as d:
+    o = os.path.join(d, "f.o")
+    b = os.path.join(d, "f.bin")
+    subprocess.check_call(["as", "-o", o, os.path.join(ici, "fichiers.s")])
+    subprocess.check_call(["objcopy", "-O", "binary", "-j", ".text", o, b])
+    fo = open(b, "rb").read()
+    fsyms = {}
+    for l in subprocess.check_output(["nm", o], text=True).splitlines():
+        a, _, n = l.split()
+        fsyms[n] = int(a, 16)
+lignes.append("")
+lignes.append("// 0.859k : les fichiers (forge/x64/fichiers.s) : w = 1 pour Windows ; les entrées dans c.x_rio")
+lignes.append("fonction x_io_routines(c: Ctx, w) {")
+for w, suf in [(0, "l"), (1, "w")]:
+    de = fsyms["io_debut_" + suf]
+    a = fsyms["io_debut_w"] if suf == "l" else len(fo)
+    coupes = [(fsyms["io_%s_%s" % (n, suf)], "e", k) for k, n in enumerate(IO)]
+    coupes.append((fsyms["io_bloc_" + suf], "b", 0))
+    if suf == "w":
+        coupes.append((fsyms["io_iat_w"], "i", 0))
+    coupes.sort()
+    lignes.append("    si w == %d {" % w)
+    pos = de
+    for off, genre, k in coupes:
+        for i in range(pos, off, 32):
+            lignes.append('        x_hex(c, "' + " ".join("%02X" % x for x in fo[i:min(off, i + 32)]) + '");')
+        if genre == "e":
+            lignes.append("        x_ici(c, elem(c.x_rio, %d));   // io_%s" % (k, IO[k]))
+            pos = off
+        else:
+            lignes.append("        x_abs(c, %s);" % ("5, XB_IO" if genre == "b" else "3, 1000000"))
+            lignes.append('        x_hex(c, "00 00 00 00");')
+            pos = off + 8
+    for i in range(pos, a, 32):
+        lignes.append('        x_hex(c, "' + " ".join("%02X" % x for x in fo[i:min(a, i + 32)]) + '");')
+    lignes.append("    }")
+lignes.append("}")
+consts += ["constante XIO_%s = %d;" % (n.upper(), k) for k, n in enumerate(IO)]
+consts.append("constante XIO_N = %d;" % len(IO))
 p = os.path.join(racine, "vtxc", "vtxc128.vtx")
 s = open(p, encoding="utf-8").read()
 m1 = "// ---- 0.859g : les routines du flottant (forge/x64/recopier.py écrit ce qui suit, depuis qflot.s)\n"

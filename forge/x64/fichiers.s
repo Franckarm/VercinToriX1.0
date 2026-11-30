@@ -1,0 +1,713 @@
+# 0.859k : les fichiers en code machine (comme les services 1 à 4 de Lugus, lire_car et ecrire_car sur un canal de
+# fichier) : Linux (les appels du noyau) et Windows (KERNEL32 : CreateFileW, ReadFile, WriteFile, CloseHandle,
+# GetFileSizeEx, VirtualAlloc, VirtualFree). Un fichier lu est chargé en entier (lu caractère par caractère, en
+# UTF-8) ; un fichier écrit est gardé et écrit à sa fermeture (en UTF-8 ; « octets: » : un octet par valeur), comme
+# Lugus. Les chemins : relatifs au dossier courant.
+# Le bloc (dans la mémoire du programme) : son adresse est posée par vtxc128 dans io_bloc (et l'IAT dans io_iat).
+#   0 : drapeaux ; 64 + 64 i : le canal i + 2 : genre (0 libre, 1 lu, 2 écrit, 3 octets), tampon, longueur, position,
+#   capacité ; TPATH (1088) : le chemin en UTF-8, fini par 0 ; WPATH (5184) : en UTF-16 (Windows) ; 13376 + 4096 i :
+#   le chemin du canal écrit i.
+# Entrées : io_ouvrir (rax : 1 lire, 2 écrire ; le chemin dans TPATH) -> rax le canal ou -1 ; io_lire (rax : le
+# canal) -> rax le caractère ou -1 ; io_ecrire (rax : le canal, rcx : la valeur) ; io_fermer (rax) -> 0 ou -1 ;
+# io_fin (rax) -> 0 ou 1. Tous les registres gardés sauf rax.
+        .intel_syntax noprefix
+        .text
+        .set TPATH, 1088
+        .set WPATH, 5184
+        .set CHEMINS, 13376
+        .set CAP, 64 * 1024 * 1024
+
+        .macro GARDER_TOUT
+        push rbx
+        push rcx
+        push rdx
+        push rsi
+        push rdi
+        push rbp
+        push r8
+        push r9
+        push r10
+        push r11
+        push r12
+        push r13
+        push r14
+        push r15
+        mov rbp, rsp
+        and rsp, -16
+        sub rsp, 96
+        .endm
+
+        .macro RENDRE_TOUT
+        mov rsp, rbp
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop r11
+        pop r10
+        pop r9
+        pop r8
+        pop rbp
+        pop rdi
+        pop rsi
+        pop rdx
+        pop rcx
+        pop rbx
+        .endm
+
+        .macro IO s, WIN
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s
+
+# r12 : le bloc ; r15 : l'IAT (Windows)
+io_debut_\s:
+        mov r12, [rip + io_bloc_\s]
+        .if \WIN
+        mov r15, [rip + io_iat_\s]
+        .endif
+        ret
+
+# l'entrée du canal rax dans r13 (0 s'il n'est pas un canal de fichier)
+io_entree_\s:
+        xor r13d, r13d
+        sub rax, 2
+        cmp rax, 16
+        jae 1f
+        shl rax, 6
+        lea r13, [r12 + 64 + rax]
+1:      ret
+
+# un tampon de rcx octets -> rax (0 si refusé)
+io_allouer_\s:
+        .if \WIN
+        mov rdx, rcx
+        xor ecx, ecx
+        mov r8d, 0x3000
+        mov r9d, 4
+        sub rsp, 40                     # (appelé : la pile réalignée, l'ombre des 32 octets)
+        call [r15 + 8 * 3]
+        add rsp, 40
+        .else
+        mov rsi, rcx
+        mov eax, 9
+        xor edi, edi
+        mov edx, 3
+        mov r10d, 0x22
+        mov r8, -1
+        xor r9d, r9d
+        syscall
+        cmp rax, -4096
+        jb 1f
+        xor eax, eax
+1:
+        .endif
+        ret
+
+# le tampon r13 rendu
+io_liberer_\s:
+        mov rax, [r13 + 8]
+        test rax, rax
+        jz 1f
+        .if \WIN
+        mov rcx, rax
+        xor edx, edx
+        mov r8d, 0x8000
+        sub rsp, 40
+        call [r15 + 8 * 8]
+        add rsp, 40
+        .else
+        mov rdi, rax
+        mov rsi, [r13 + 32]
+        mov eax, 11
+        syscall
+        .endif
+1:      ret
+
+        .if \WIN
+# le chemin TPATH (UTF-8) en UTF-16 dans WPATH
+io_large_\s:
+        lea rsi, [r12 + TPATH]
+        lea rdi, [r12 + WPATH]
+1:      movzx eax, byte ptr [rsi]
+        test eax, eax
+        jz 9f
+        inc rsi
+        cmp eax, 0x80
+        jb 5f
+        mov ecx, eax                    # un octet de tête : le nombre d'octets qui suivent
+        and eax, 0x1F
+        mov edx, 1
+        cmp ecx, 0xE0
+        jb 2f
+        and eax, 0x0F
+        mov edx, 2
+        cmp ecx, 0xF0
+        jb 2f
+        and eax, 0x07
+        mov edx, 3
+2:      movzx ecx, byte ptr [rsi]
+        test ecx, ecx
+        jz 9f
+        inc rsi
+        shl eax, 6
+        and ecx, 0x3F
+        or eax, ecx
+        dec edx
+        jnz 2b
+        cmp eax, 0x10000
+        jb 5f
+        sub eax, 0x10000                # une paire de substitution
+        mov ecx, eax
+        shr ecx, 10
+        add ecx, 0xD800
+        mov [rdi], cx
+        add rdi, 2
+        and eax, 0x3FF
+        add eax, 0xDC00
+5:      mov [rdi], ax
+        add rdi, 2
+        jmp 1b
+9:      mov word ptr [rdi], 0
+        ret
+        .endif
+
+io_ouvrir_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        mov rbx, rax                    # le mode
+        mov ecx, 1                      # le canal : le plus grand ouvert, plus un (au moins 2)
+        xor edx, edx
+1:      cmp qword ptr [r12 + 64 + rdx], 0
+        je 2f
+        mov rax, rdx
+        shr rax, 6
+        add rax, 2
+        cmp rax, rcx
+        cmovg rcx, rax
+2:      add rdx, 64
+        cmp rdx, 1024
+        jb 1b
+        inc rcx
+        mov r14, rcx                    # le canal
+        mov rax, rcx
+        call io_entree_\s
+        test r13, r13
+        jz 90f
+        cmp rbx, 2
+        je 20f
+        # lire : le fichier entier
+        .if \WIN
+        call io_large_\s
+        lea rcx, [r12 + WPATH]
+        mov edx, 0x80000000
+        mov r8d, 1
+        xor r9d, r9d
+        mov qword ptr [rsp + 32], 3
+        mov qword ptr [rsp + 40], 0x80
+        mov qword ptr [rsp + 48], 0
+        call [r15 + 8 * 4]
+        cmp rax, -1
+        je 90f
+        mov rbx, rax                    # le fichier
+        mov rcx, rax
+        lea rdx, [rsp + 64]
+        call [r15 + 8 * 7]
+        mov rsi, [rsp + 64]             # la taille
+        .else
+        lea rdi, [r12 + TPATH]
+        xor esi, esi
+        mov eax, 2
+        syscall
+        test rax, rax
+        js 90f
+        mov rbx, rax
+        mov rdi, rax
+        xor esi, esi
+        mov edx, 2
+        mov eax, 8
+        syscall                         # lseek(fd, 0, SEEK_END)
+        push rax
+        push rax
+        mov rdi, rbx
+        xor esi, esi
+        xor edx, edx
+        mov eax, 8
+        syscall
+        pop rsi
+        pop rsi
+        test rsi, rsi
+        js 91f
+        .endif
+        mov [r13 + 16], rsi
+        mov qword ptr [r13 + 24], 0
+        lea rcx, [rsi + 16]
+        mov [r13 + 32], rcx
+        call io_allouer_\s
+        test rax, rax
+        jz 91f
+        mov [r13 + 8], rax
+        xor r14d, r14d                  # lu jusqu'ici (le canal se retrouve depuis r13)
+3:      mov rax, [r13 + 16]
+        sub rax, r14
+        jle 4f
+        .if \WIN
+        mov rcx, rbx
+        mov rdx, [r13 + 8]
+        add rdx, r14
+        mov r8, rax
+        lea r9, [rsp + 72]
+        mov qword ptr [rsp + 72], 0
+        mov qword ptr [rsp + 32], 0
+        call [r15 + 8 * 5]
+        test eax, eax
+        jz 4f
+        mov rax, [rsp + 72]
+        test rax, rax
+        jz 4f
+        .else
+        mov rdi, rbx
+        mov rsi, [r13 + 8]
+        add rsi, r14
+        mov rdx, rax
+        xor eax, eax
+        syscall
+        test rax, rax
+        jle 4f
+        .endif
+        add r14, rax
+        jmp 3b
+4:      mov [r13 + 16], r14             # ce qui a été lu
+        .if \WIN
+        mov rcx, rbx
+        call [r15 + 8 * 6]
+        .else
+        mov rdi, rbx
+        mov eax, 3
+        syscall
+        .endif
+        mov qword ptr [r13], 1
+        mov rax, r13                    # le canal : (r13 - r12 - 64) / 64 + 2
+        sub rax, r12
+        sub rax, 64
+        shr rax, 6
+        add rax, 2
+        jmp 99f
+20:     # écrire : le chemin gardé ; « octets: » : un octet par valeur
+        mov qword ptr [r13], 2
+        lea rsi, [r12 + TPATH]
+        mov rcx, [rsi]
+        movabs rdx, 0x00FFFFFFFFFFFFFF
+        and rcx, rdx
+        movabs rdx, 0x003A73746574636F
+        cmp rcx, rdx
+        jne 21f
+        mov qword ptr [r13], 3
+        add rsi, 7
+21:     mov rax, r13
+        sub rax, r12
+        sub rax, 64
+        shr rax, 6                      # i
+        shl rax, 12
+        lea rdi, [r12 + CHEMINS + rax]
+        mov ecx, 4095
+22:     mov al, [rsi]
+        mov [rdi], al
+        test al, al
+        jz 23f
+        inc rsi
+        inc rdi
+        dec ecx
+        jnz 22b
+        mov byte ptr [rdi], 0
+23:     mov rcx, CAP
+        mov [r13 + 32], rcx
+        call io_allouer_\s
+        test rax, rax
+        jz 92f
+        mov [r13 + 8], rax
+        mov qword ptr [r13 + 16], 0
+        mov rax, r14
+        jmp 99f
+91:     .if \WIN
+        mov rcx, rbx
+        call [r15 + 8 * 6]
+        .else
+        mov rdi, rbx
+        mov eax, 3
+        syscall
+        .endif
+92:     mov qword ptr [r13], 0
+        mov qword ptr [r13 + 8], 0
+90:     mov rax, -1
+99:     RENDRE_TOUT
+        ret
+
+# lire_car : le caractère suivant (UTF-8), -1 à la fin
+io_lire_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        call io_entree_\s
+        mov rax, -1
+        test r13, r13
+        jz 99f
+        cmp qword ptr [r13], 1
+        jne 99f
+        mov rcx, [r13 + 24]
+        cmp rcx, [r13 + 16]
+        jae 99f
+        mov rsi, [r13 + 8]
+        movzx eax, byte ptr [rsi + rcx]
+        inc rcx
+        cmp eax, 0x80
+        jb 9f
+        mov edx, 1
+        mov r8d, eax
+        and eax, 0x1F
+        cmp r8d, 0xE0
+        jb 2f
+        and eax, 0x0F
+        mov edx, 2
+        cmp r8d, 0xF0
+        jb 2f
+        and eax, 0x07
+        mov edx, 3
+2:      cmp rcx, [r13 + 16]
+        jae 9f
+        movzx r8d, byte ptr [rsi + rcx]
+        inc rcx
+        shl eax, 6
+        and r8d, 0x3F
+        or eax, r8d
+        dec edx
+        jnz 2b
+9:      mov [r13 + 24], rcx
+99:     RENDRE_TOUT
+        ret
+
+# ecrire_car sur un canal de fichier : le caractère en UTF-8 (« ? » s'il n'en est pas un), ou l'octet
+io_ecrire_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        mov rbx, rcx                    # la valeur
+        call io_entree_\s
+        test r13, r13
+        jz 99f
+        mov rax, [r13]
+        cmp rax, 2
+        je 2f
+        cmp rax, 3
+        jne 99f
+        mov rcx, [r13 + 16]             # un octet
+        cmp rcx, [r13 + 32]
+        jae 99f
+        mov rsi, [r13 + 8]
+        mov [rsi + rcx], bl
+        inc rcx
+        mov [r13 + 16], rcx
+        jmp 99f
+2:      mov ecx, ebx
+        call io_utf8_\s
+        test edx, edx
+        jnz 3f
+        mov eax, '?'
+        mov edx, 1
+3:      mov rcx, [r13 + 16]
+        lea r8, [rcx + 4]
+        cmp r8, [r13 + 32]
+        jae 99f
+        mov rsi, [r13 + 8]
+        mov [rsi + rcx], eax
+        add rcx, rdx
+        mov [r13 + 16], rcx
+99:     RENDRE_TOUT
+        ret
+
+# fermer : un fichier écrit l'est ici (créé ou remplacé) ; le tampon rendu
+io_fermer_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        mov r14, rax
+        call io_entree_\s
+        xor ebx, ebx                    # le résultat
+        test r13, r13
+        jz 99f
+        mov rax, [r13]
+        test rax, rax
+        jz 99f
+        cmp rax, 2
+        jb 50f                          # lu : rendu seulement
+        mov rax, r14
+        sub rax, 2
+        shl rax, 12
+        lea rsi, [r12 + CHEMINS + rax]
+        lea rdi, [r12 + TPATH]
+1:      mov al, [rsi]
+        mov [rdi], al
+        inc rsi
+        inc rdi
+        test al, al
+        jnz 1b
+        .if \WIN
+        call io_large_\s
+        lea rcx, [r12 + WPATH]
+        mov edx, 0x40000000
+        xor r8d, r8d
+        xor r9d, r9d
+        mov qword ptr [rsp + 32], 2
+        mov qword ptr [rsp + 40], 0x80
+        mov qword ptr [rsp + 48], 0
+        call [r15 + 8 * 4]
+        cmp rax, -1
+        je 40f
+        mov r14, rax
+        xor esi, esi                    # écrit jusqu'ici
+2:      mov r8, [r13 + 16]
+        sub r8, rsi
+        jle 3f
+        mov rcx, r14
+        mov rdx, [r13 + 8]
+        add rdx, rsi
+        lea r9, [rsp + 72]
+        mov qword ptr [rsp + 72], 0
+        mov qword ptr [rsp + 32], 0
+        call [r15 + 8 * 1]
+        test eax, eax
+        jz 39f
+        mov rax, [rsp + 72]
+        test rax, rax
+        jz 39f
+        add rsi, rax
+        jmp 2b
+39:     mov rbx, -1
+3:      mov rcx, r14
+        call [r15 + 8 * 6]
+        jmp 50f
+        .else
+        lea rdi, [r12 + TPATH]
+        mov esi, 0x241                  # O_WRONLY | O_CREAT | O_TRUNC
+        mov edx, 0x1A4                  # 0644
+        mov eax, 2
+        syscall
+        test rax, rax
+        js 40f
+        mov r14, rax
+        xor r9d, r9d
+2:      mov rdx, [r13 + 16]
+        sub rdx, r9
+        jle 3f
+        mov rdi, r14
+        mov rsi, [r13 + 8]
+        add rsi, r9
+        mov eax, 1
+        syscall
+        test rax, rax
+        jle 39f
+        add r9, rax
+        jmp 2b
+39:     mov rbx, -1
+3:      mov rdi, r14
+        mov eax, 3
+        syscall
+        jmp 50f
+        .endif
+40:     mov rbx, -1
+50:     call io_liberer_\s
+        mov qword ptr [r13], 0
+        mov qword ptr [r13 + 8], 0
+99:     mov rax, rbx
+        RENDRE_TOUT
+        ret
+
+# fin_de : 0 s'il reste à lire, sinon 1
+io_fin_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        call io_entree_\s
+        mov eax, 1
+        test r13, r13
+        jz 99f
+        cmp qword ptr [r13], 1
+        jne 99f
+        mov rcx, [r13 + 24]
+        cmp rcx, [r13 + 16]
+        jae 99f
+        xor eax, eax
+99:     RENDRE_TOUT
+        ret
+
+# un caractère (ecx) en UTF-8 : eax les octets, edx leur nombre (0 : pas un caractère)
+io_utf8_\s:
+        and ecx, 0x1FFFFF
+        xor edx, edx
+        cmp ecx, 0x10FFFF
+        ja 9f
+        mov eax, ecx
+        and eax, 0xFFFFF800
+        cmp eax, 0xD800
+        je 9f
+        mov eax, ecx
+        mov edx, 1
+        cmp ecx, 0x80
+        jb 8f
+        mov r8d, ecx
+        and r8d, 0x3F
+        or r8d, 0x80
+        cmp ecx, 0x800
+        jae 1f
+        shr ecx, 6
+        or ecx, 0xC0
+        shl r8d, 8
+        or r8d, ecx
+        mov eax, r8d
+        mov edx, 2
+        ret
+1:      shl r8d, 8
+        mov r9d, ecx
+        shr r9d, 6
+        and r9d, 0x3F
+        or r9d, 0x80
+        or r8d, r9d
+        cmp ecx, 0x10000
+        jae 2f
+        shl r8d, 8
+        shr ecx, 12
+        or ecx, 0xE0
+        or r8d, ecx
+        mov eax, r8d
+        mov edx, 3
+        ret
+2:      shl r8d, 8
+        mov r9d, ecx
+        shr r9d, 12
+        and r9d, 0x3F
+        or r9d, 0x80
+        or r8d, r9d
+        shl r8d, 8
+        shr ecx, 18
+        or ecx, 0xF0
+        or r8d, ecx
+        mov eax, r8d
+        mov edx, 4
+8:      ret
+9:      xor eax, eax
+        ret
+
+
+# entrée() : le nombre suivant de la ligne de commande (les mots qui ne sont pas des nombres sautés, comme Lugus) ;
+# rdx:rax (0 quand il n'y en a plus). Linux : argv (rsp au départ, gardé par vtxc128 dans le bloc + 8) ; Windows :
+# GetCommandLineA. Le bloc + 16 : le pointeur courant (0 : pas commencé), + 24 : le rang dans argv.
+io_nombre_\s:
+        GARDER_TOUT
+        call io_debut_\s
+1:      call io_mot_\s                  # rsi : le mot suivant (fini par un espace ou 0), 0 s'il n'y en a plus
+        test rsi, rsi
+        jz 8f
+        xor eax, eax                    # le nombre (128 bits) dans rdx:rax
+        xor edx, edx
+        xor ecx, ecx                    # des chiffres vus
+2:      movzx ebx, byte ptr [rsi]
+        test ebx, ebx
+        jz 4f
+        cmp ebx, ' '
+        je 4f
+        cmp ebx, 9
+        je 4f
+        sub ebx, '0'
+        cmp ebx, 9
+        ja 1b                           # pas un nombre : le mot suivant
+        imul rdx, rdx, 10               # rdx:rax = rdx:rax * 10 + chiffre
+        mov r8, rdx
+        mov r9d, 10
+        mul r9
+        add rdx, r8
+        add rax, rbx
+        adc rdx, 0
+        inc ecx
+        inc rsi
+        jmp 2b
+4:      test ecx, ecx
+        jz 1b
+        jmp 9f
+8:      xor eax, eax
+        xor edx, edx
+9:      mov [rbp + 8 * 11], rdx         # rendu dans rdx (gardé sur la pile par GARDER_TOUT)
+        RENDRE_TOUT
+        ret
+
+# rsi : le début du mot suivant de la ligne de commande (avancé après), 0 s'il n'y en a plus
+io_mot_\s:
+        .if \WIN
+        mov rsi, [r12 + 16]
+        test rsi, rsi
+        jnz 3f
+        sub rsp, 40
+        call [r15 + 8 * 9]              # GetCommandLineA : sauter le nom du programme
+        add rsp, 40
+        mov rsi, rax
+        cmp byte ptr [rsi], '"'
+        jne 2f
+        inc rsi
+1:      mov al, [rsi]
+        test al, al
+        jz 3f
+        inc rsi
+        cmp al, '"'
+        jne 1b
+        jmp 3f
+2:      mov al, [rsi]
+        test al, al
+        jz 3f
+        cmp al, ' '
+        je 3f
+        inc rsi
+        jmp 2b
+3:      mov al, [rsi]                   # les espaces
+        cmp al, ' '
+        je 4f
+        cmp al, 9
+        jne 5f
+4:      inc rsi
+        jmp 3b
+5:      test al, al
+        jz 7f
+        mov rdi, rsi                    # le mot : jusqu'au prochain espace
+6:      mov al, [rdi]
+        test al, al
+        jz 61f
+        cmp al, ' '
+        je 61f
+        inc rdi
+        jmp 6b
+61:     mov [r12 + 16], rdi
+        ret
+7:      mov [r12 + 16], rsi
+        xor esi, esi
+        ret
+        .else
+        mov rax, [r12 + 8]              # rsp au départ : argc, argv[0], argv[1]…
+        test rax, rax
+        jz 7f
+        mov rcx, [r12 + 24]
+        test rcx, rcx
+        jnz 1f
+        mov ecx, 1
+1:      cmp rcx, [rax]
+        jae 7f
+        mov rsi, [rax + 8 + 8 * rcx]
+        inc rcx
+        mov [r12 + 24], rcx
+        ret
+7:      xor esi, esi
+        ret
+        .endif
+
+        .balign 8
+io_bloc_\s:
+        .quad 0
+        .if \WIN
+io_iat_\s:
+        .quad 0
+        .endif
+        .endm
+
+        IO l, 0
+        IO w, 1
