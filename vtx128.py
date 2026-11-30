@@ -387,7 +387,7 @@ def lexer(src, compat=None, prelude=False):
         jetons.bruts.append(texte)
     jetons.append(("eof", None, ligne))
     jetons.bruts.append("")
-    if not prelude:
+    if not prelude and src is not PRELUDE:
         jetons = regions(jetons)
     return cubes_nommes(jetons)
 

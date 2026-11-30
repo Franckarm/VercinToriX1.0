@@ -716,7 +716,7 @@ def compiler_arbre(src, dossier=None, partition=True):
     if a.donnees:
         fs = V.injecter_donnees(fs, a.donnees)
     noms = {f.nom for f in fs}
-    ap = V.Analyseur(V.lexer(V.PRELUDE, True))
+    ap = V.Analyseur(V.lexer(V.PRELUDE, True, prelude=True))
     ap.textes = a.textes
     pre = [f for f in ap.programme() if f.nom not in noms]
     for f in pre:
