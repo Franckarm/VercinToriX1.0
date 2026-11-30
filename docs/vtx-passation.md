@@ -1358,3 +1358,15 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - `lugus autonomie vtxc/vtxc128.vtx [DOSSIER]` : les trois générations et la comparaison (Linux et Windows).
 - Pour déboguer le code machine : VTX_X64_TOUT=1 avec VTX_X64_CARTE=FICHIER donne la carte des fonctions (leur adresse
   dans l'image), à lire avec gdb.
+
+## 0.859l (30 novembre) : les tableaux de quits et de logiques en code machine
+- L'instruction 31 (N_RECRIRE, t[i] = v d'un tableau de quits ou de logiques) : abaissée en instructions ordinaires
+  (x_rangee_ecrite, les mêmes __qi et __qv que Lugus) ; la lecture (N_RLIRE) par rangee_basse ; __large et
+  __code_logique en code machine (vrai et faux écrits : leur code 2 et 1, pas leur valeur d'entier).
+- Les comptes vectoriels (64 quits d'un coup) : x_elargir répète sur 128 bits les masques BITS_F, BITS_V, 2^64 - 1
+  comme expr_large (sinon la moitié haute du mot était perdue : 102 au lieu de 150).
+- Avec « dunon; », un tableau de quits reste « pas encore » (le mot de quits a 128 bits).
+- mesures/banc/quits.vtx. test_x64 : 129 conformes, 0 écart. Le point fixe tient.
+- L'inventaire (VTX_X64_TOUT=1 sur les 221 programmes du dépôt) : 74 ont encore un manque ; d'abord __service
+  (presenter 30, horloge 29, cadence 25, presenter_cube 11, gene et noter_gene 20, touche, souris…), puis le
+  flottant_petuar en dunon (29), les valeurs 70 et 71, gdot, __mot128.

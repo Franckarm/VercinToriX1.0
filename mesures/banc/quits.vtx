@@ -1,0 +1,19 @@
+// 0.859l : les tableaux de quits et de logiques en code machine (l'instruction 31 : t[i] = v ; les comptes vectoriels)
+tableau a[300] de quits @2[0];
+tableau b[300] de quits @2[100];
+tableau la[130] de logique @2[200];
+tableau lb[130] de logique @2[300];
+fonction principal() {
+    pour i dans 0..300 { a[i] = (i * 5) % 4; b[i] = (i * 7) % 4; }
+    pour i dans 0..300 { b[i] = a[i]; }
+    pour i dans 0..300 { si i % 3 == 0 { b[i] = 3 - a[i]; } }
+    soit e = 0; soit d = 0; soit s = 0;
+    pour i dans 0..300 { si a[i] == b[i] { e = e + 1; } }
+    pour i dans 0..300 { si a[i] != b[i] { d = d + 1; } }
+    pour i dans 0..300 { s = s + b[i]; }
+    pour i dans 0..130 { la[i] = vrai; lb[i] = faux; }
+    pour i dans 0..130 { si i % 2 == 0 { lb[i] = la[i]; } }
+    soit n = 0;
+    pour i dans 0..130 { si la[i] == lb[i] { n = n + 1; } }
+    sortie(e); sortie(d); sortie(s); sortie(n);
+}

@@ -18640,6 +18640,10 @@ fonction x_expr(c: Ctx, e: Noeud) {
         si na > 0 {
             x_op_imm_r(c, 0, 4, 8 * na);
         }
+    } sinon si g == N_RLIRE && c.x_large == 0 {
+        x_pas_encore(c, "un tableau de quits ou de logiques avec « dunon; »", e.ligne);    } sinon si g == N_RLIRE {
+        // 0.859l : t[i] d'un tableau de quits ou de logiques : abaissé en lecture du mot (comme Lugus)
+        x_expr(c, rangee_basse(c, e));
     } sinon {
         x_pas_encore_de(c, "une sorte de valeur", g, 0, e.ligne);
     }
@@ -18660,6 +18664,14 @@ fonction x_integre(c: Ctx, e: Noeud) {
         x_mov_ri(c, 1, 0x5555555555555555);
         x_suite(c, 3, 0xC82148);
     } sinon si egal(n, "entier") && na == 1 && x_entier(c, e.premier) {
+        x_expr(c, e.premier);
+    } sinon si egal(n, "__large") && na == 1 && c.x_large == 1 {
+        // 0.859l : le mot de 128 bits d'un tableau de quits : sans « dunon; », le calcul est déjà sur 128 bits
+        x_expr(c, e.premier);
+    } sinon si egal(n, "__code_logique") && na == 1 && e.premier.genre == N_BLIT {
+        x_mov_ri(c, 0, e.premier.val);
+    } sinon si egal(n, "__code_logique") && na == 1 {
+        // 0.859l : un logique rangé dans un tableau de logiques : son code (0 à 3) est sa valeur
         x_expr(c, e.premier);
     } sinon {
         retour 0;
@@ -18938,9 +18950,86 @@ fonction x_instr(c: Ctx, s: Noeud) {
         }
     } sinon si g == N_BLOC {
         x_instrs(c, s.premier);
+    } sinon si g == N_RECRIRE && c.x_large == 0 {
+        x_pas_encore(c, "un tableau de quits ou de logiques avec « dunon; »", s.ligne);
+    } sinon si g == N_RECRIRE {
+        // 0.859l : t[i] = v d'un tableau de quits ou de logiques : abaissé comme pour Lugus (les mêmes variables
+        // __qi, __qv : soit __qi = i ; soit __qv = v ; mot = (mot & ~(3 << d)) | ((__qv & 3) << d))
+        x_instrs(c, x_rangee_ecrite(c, s));
     } sinon {
         x_pas_encore_de(c, "une sorte d'instruction", g, 0, s.ligne);
     }
+}
+
+// 0.859l : une copie de l'arbre d'un mot de quits (expr_large) où les masques de 64 bits sont répétés sur 128
+fonction x_elargir(e: Noeud): Noeud {
+    si e == nul {
+        retour nul;
+    }
+    soit g = e.genre;
+    si g == N_NOMBRE {
+        soit v = e.val;
+        si v == BITS_F || v == BITS_V || v == 18446744073709551615 {
+            retour Noeud { genre: N_NOMBRE, val: v | (v << 64), ligne: e.ligne };
+        }
+        retour e;
+    }
+    si g == N_NON {
+        retour Noeud { genre: N_NON, a: x_elargir(e.a), ligne: e.ligne };
+    }
+    si g == N_BIN && code_large_bin(e.op) != 0 {
+        soit b = e.b;
+        si !egal(e.op, ">>") && !egal(e.op, "<<") {
+            b = x_elargir(e.b);
+        }
+        retour Noeud { genre: N_BIN, op: e.op, a: x_elargir(e.a), b: b, ligne: e.ligne };
+    }
+    si g == N_APPEL && e.premier != nul && (egal(e.nom, "comme_logique") || egal(e.nom, "entier") || egal(e.nom, "__large")
+            || code_large_appel(e.nom) != 0) {
+        soit premier = x_elargir(e.premier);
+        soit d = premier;
+        soit a = e.premier.suivant;
+        si a != nul {
+            soit copie = x_elargir(a);
+            si copie == a {
+                copie = Noeud { genre: a.genre, val: a.val, nom: a.nom, op: a.op, a: a.a, b: a.b, c: a.c, premier: a.premier,
+                                ligne: a.ligne };
+            }
+            si d == e.premier {
+                d = Noeud { genre: d.genre, val: d.val, nom: d.nom, op: d.op, a: d.a, b: d.b, c: d.c, premier: d.premier,
+                            ligne: d.ligne };
+                premier = d;
+            }
+            d.suivant = copie;
+        }
+        si egal(e.nom, "__large") || egal(e.nom, "entier") {
+            retour premier;
+        }
+        retour Noeud { genre: N_APPEL, nom: e.nom, premier: premier, ligne: e.ligne };
+    }
+    retour e;
+}
+
+// 0.859l : l'écriture d'un quit rangé, abaissée en instructions ordinaires (les noms de Lugus : __qi et __qv du rang s.val)
+fonction x_rangee_ecrite(c: Ctx, s: Noeud): Noeud {
+    soit t = tableau_de(c, s.nom);
+    soit l = s.ligne;
+    soit ni = nom_cache("__qi", s.val);
+    soit nv = nom_cache("__qv", s.val);
+    soit v = abaisser_expr(c, s.c);
+    si t.sorte == 2 {
+        v = Noeud { genre: N_APPEL, nom: "__code_logique", premier: v, ligne: l };
+    }
+    soit s1 = Noeud { genre: N_AFFECTER, nom: ni, a: abaisser_expr(c, s.a), ligne: l };
+    soit s2 = Noeud { genre: N_AFFECTER, nom: nv, a: v, ligne: l };
+    soit m = mot_rangee(t, var_n(ni, l), l);
+    soit d = decalage_rangee(var_n(ni, l), l);
+    soit garde = bin("&", m, Noeud { genre: N_NON, a: bin("<<", nombre(3, l), d, l), ligne: l }, l);
+    soit neuf = bin("|", garde, bin("<<", bin("&", var_n(nv, l), nombre(3, l), l), d, l), l);
+    s1.suivant = s2;
+    s2.suivant = Noeud { genre: N_ECRIRE, val: t.etage, b: m.b, c: appel1("__large", neuf, l), ligne: l, zet: m.zet,
+                         zlo: m.zlo, zhi: m.zhi };
+    retour s1;
 }
 
 fonction x_fonction(c: Ctx, f: Fonction) {
@@ -19688,6 +19777,9 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         si na > 0 {
             x_op_imm_r(c, 0, 4, 16 * na);
         }
+    } sinon si g == N_RLIRE {
+        // 0.859l : t[i] d'un tableau de quits ou de logiques : abaissé en lecture du mot (comme Lugus)
+        x_expr(c, rangee_basse(c, e));
     } sinon {
         x_pas_encore_de(c, "une sorte de valeur", g, 0, e.ligne);
     }
@@ -19720,6 +19812,17 @@ fonction x2_integre(c: Ctx, e: Noeud) {
         x_mov_ri(c, 1, 0x5555555555555555);
         x_hex(c, "48 21 C8 48 21 CA");
     } sinon si egal(n, "entier") && na == 1 && x_entier(c, e.premier) {
+        x2_expr(c, e.premier);
+    } sinon si egal(n, "__code_logique") && na == 1 && e.premier.genre == N_BLIT {
+        // 0.859l : vrai ou faux écrit : son code de logique (2 ou 1), pas sa valeur d'entier
+        x_mov_ri(c, 0, e.premier.val);
+        x_hex(c, "31 D2");
+    } sinon si egal(n, "__large") && na == 1 {
+        // 0.859l : le mot de 128 bits d'un tableau de quits : comme expr_large, les masques des quits (BITS_F, BITS_V,
+        // 2^64 - 1) répétés sur les deux moitiés ; le reste est déjà sur 128 bits
+        x2_expr(c, x_elargir(e.premier));
+    } sinon si egal(n, "__code_logique") && na == 1 {
+        // 0.859l : le code d'un logique rangé : la valeur telle quelle
         x2_expr(c, e.premier);
     } sinon {
         retour 0;
