@@ -357,8 +357,10 @@ constante ZONE_TOUT = 4;     // étage inconnu
 constante ZONE_ES = 5;       // entrées et sorties
 constante N_VALIDER = 34;
 constante MAX_SEGMENTS = 18;
-constante COPIES_DEBUT = 0xE00000;
-constante COPIES_FIN = 0xF00000;    // la copie des blocs de données (fonction __init)
+// 0.859l : les copies des tableaux cumulés par les segments, dans le cube 1 de l'étage 3 (avant : 0xE00000, qui
+// recouvrait les listes libres et le ramasse-miettes du prélude ; docs/vtx-carte-des-roles.md)
+constante COPIES_DEBUT = 0x1000000;
+constante COPIES_FIN = 0x1100000;
 constante DRAPEAU = 16777215; // étage 3, dernière adresse : données déjà copiées    // t[i] = v : nom, a = indice, c = valeur, val = numéro des deux variables cachées
 
 // types : 0 entier, 1..T_LOG-1 une référence à la structure de ce numéro, T_LOG le logique
@@ -1527,6 +1529,9 @@ fonction lexer(c: Ctx) {
         }
     }
     dernier = nouveau_jeton(c, dernier, 6, 0, 0, ligne);
+    si c.lex_compat == 0 {
+        regions(c);
+    }
     cubes_nommes(c);
 }
 
@@ -1590,6 +1595,196 @@ fonction pousser_op(l: Liste, m: Liste, t) {
 fonction pousser_num(l: Liste, m: Liste, v) {
     ajouter(l, v);
     ajouter(m, 1);
+}
+
+// --------------------------------------------------------------------------------------------- les régions (0.859l)
+// « region NOM @E[A..B]; » au niveau du programme : une suite d'adresses réservée au programme ; « @NOM[i] » réécrit en
+// « @E[(A) + (i)] » ; refusées : deux régions du même nom, deux régions qui se recouvrent, une région sur une réserve
+// du prélude ou du compilateur ; et, dans tout programme, une écriture à une adresse écrite dans une réserve. Comme
+// vtx128.py (regions) : les mêmes jetons, les mêmes messages. La carte des rôles : docs/vtx-carte-des-roles.md.
+fonction reserve_qui(etage, a, b) {
+    si etage == 3 && a < 14680256 && 8388608 < b {
+        retour 1;
+    }
+    si etage == 3 && a < 16777202 && 15728640 < b {
+        retour 2;
+    }
+    si etage == 3 && a < COPIES_FIN && COPIES_DEBUT < b {
+        retour 3;
+    }
+    retour 0;
+}
+fonction reserve_texte(m: Liste, r) {
+    si r == 1 {
+        ajouter_texte(m, "au prélude (son tas et ses mots de contrôle) (@3[8388608..14680256])");
+    } sinon si r == 2 {
+        ajouter_texte(m, "au prélude (le journal des hypothèses) (@3[15728640..16777202])");
+    } sinon {
+        ajouter_texte(m, "au compilateur (les copies des tableaux cumulés) (@3[16777216..17825792])");
+    }
+}
+fonction jeton_num_suivi(j: Jeton) {
+    retour j != nul && j.genre == 3;
+}
+fonction regions(c: Ctx) {
+    // 1. une écriture à une adresse écrite dans une réserve : refusée (seul son propriétaire y écrit)
+    soit j0 = c.jetons;
+    tantque j0 != nul && j0.genre != 6 && c.erreur == 0 {
+        si jeton_op(j0, "@") && jeton_num_suivi(j0.suivant) && jeton_op(j0.suivant.suivant, "[")
+           && jeton_num_suivi(j0.suivant.suivant.suivant) && jeton_op(j0.suivant.suivant.suivant.suivant, "]")
+           && jeton_op(j0.suivant.suivant.suivant.suivant.suivant, "=") {
+            soit e0 = j0.suivant.val;
+            soit a0 = j0.suivant.suivant.suivant.val;
+            soit r0 = reserve_qui(e0, a0, a0 + 1);
+            si r0 != 0 {
+                soit m0 = liste();
+                ajouter_texte(m0, "@");
+                ajouter_decimal(m0, e0);
+                ajouter_texte(m0, "[");
+                ajouter_decimal(m0, a0);
+                ajouter_texte(m0, "] appartient ");
+                reserve_texte(m0, r0);
+                ajouter_texte(m0, " : le programme n'y écrit pas");
+                erreur(c, j0.ligne, texte_de(m0, 0, m0.n));
+                retour;
+            }
+        }
+        j0 = j0.suivant;
+    }
+    // 2. les déclarations, retirées des jetons
+    soit noms = liste();
+    soit etages = liste();
+    soit debuts = liste();
+    soit fins = liste();
+    soit prec: Jeton = nul;
+    soit j = c.jetons;
+    soit prof = 0;
+    tantque j != nul && j.genre != 6 && c.erreur == 0 {
+        soit decl = 0;
+        si prof == 0 && j.genre == 1 && egal(j.texte, "region") && j.suivant.genre == 1 && jeton_op(j.suivant.suivant, "@") {
+            si prec == nul || jeton_op(prec, ";") || jeton_op(prec, "}") {
+                decl = 1;
+            }
+        }
+        si decl == 1 {
+            soit l = j.ligne;
+            soit nom = j.suivant.texte;
+            soit k = j.suivant.suivant;
+            si !jeton_num_suivi(k.suivant) || k.suivant.val < 1 || k.suivant.val > 3 {
+                erreur_nom(c, l, "l'étage d'une région s'écrit @1, @2 ou @3 (l'étage 0 porte le code)", nom);
+                retour;
+            }
+            soit etage = k.suivant.val;
+            k = k.suivant.suivant;
+            si !jeton_op(k, "[") || !jeton_num_suivi(k.suivant) || !jeton_op(k.suivant.suivant, "..")
+               || !jeton_num_suivi(k.suivant.suivant.suivant) || !jeton_op(k.suivant.suivant.suivant.suivant, "]")
+               || !jeton_op(k.suivant.suivant.suivant.suivant.suivant, ";") {
+                erreur_nom(c, l, "une région s'écrit « region NOM @E[A..B]; » (A et B des nombres écrits)", nom);
+                retour;
+            }
+            soit a = k.suivant.val;
+            soit b = k.suivant.suivant.suivant.val;
+            si !(a < b) || b > 281474976710656 {
+                erreur_nom(c, l, "une région va de A à B (A plus petit que B, B au plus 2^48)", nom);
+                retour;
+            }
+            pour q dans 0..noms.n {
+                si egal(elem(noms, q), nom) {
+                    erreur_nom(c, l, "cette région est déjà déclarée", nom);
+                    retour;
+                }
+            }
+            pour q2 dans 0..noms.n {
+                si elem(etages, q2) == etage && a < elem(fins, q2) && elem(debuts, q2) < b {
+                    soit m1 = liste();
+                    ajouter_texte(m1, "cette région recouvre la région « ");
+                    ajouter_texte(m1, elem(noms, q2));
+                    ajouter_texte(m1, " »");
+                    erreur_nom(c, l, texte_de(m1, 0, m1.n), nom);
+                    retour;
+                }
+            }
+            soit r = reserve_qui(etage, a, b);
+            si r != 0 {
+                soit m2 = liste();
+                ajouter_texte(m2, "cette région recouvre ce qui appartient ");
+                reserve_texte(m2, r);
+                erreur_nom(c, l, texte_de(m2, 0, m2.n), nom);
+                retour;
+            }
+            ajouter(noms, nom);
+            ajouter(etages, etage);
+            ajouter(debuts, a);
+            ajouter(fins, b);
+            soit fin_decl = k.suivant.suivant.suivant.suivant.suivant;
+            si prec == nul {
+                c.jetons = fin_decl.suivant;
+            } sinon {
+                prec.suivant = fin_decl.suivant;
+            }
+            j = fin_decl.suivant;
+        } sinon {
+            si jeton_ouvre(j) {
+                prof = prof + 1;
+            } sinon si jeton_ferme(j) {
+                prof = prof - 1;
+            }
+            prec = j;
+            j = j.suivant;
+        }
+    }
+    si noms.n == 0 || c.erreur != 0 {
+        retour;
+    }
+    // 3. les accès « @NOM[i] » : « @E[(A) + (i)] »
+    soit x = c.jetons;
+    tantque x != nul && x.genre != 6 && c.erreur == 0 {
+        si jeton_op(x, "@") && x.suivant.genre == 1 {
+            soit d = 0 - 1;
+            pour q3 dans 0..noms.n {
+                si egal(elem(noms, q3), x.suivant.texte) {
+                    d = q3;
+                }
+            }
+            si d != 0 - 1 {
+                soit l2 = x.ligne;
+                soit ouvre = x.suivant.suivant;
+                si !jeton_op(ouvre, "[") {
+                    erreur_nom(c, l2, "« [ » attendu après la région", elem(noms, d));
+                    retour;
+                }
+                soit fc = jeton_fermant(ouvre);
+                si fc == nul {
+                    erreur_nom(c, l2, "« [ » attendu après la région", elem(noms, d));
+                    retour;
+                }
+                soit ls = liste();
+                soit ms = liste();
+                pousser_num(ls, ms, elem(etages, d));
+                pousser_op(ls, ms, "[");
+                pousser_op(ls, ms, "(");
+                pousser_num(ls, ms, elem(debuts, d));
+                pousser_op(ls, ms, ")");
+                pousser_op(ls, ms, "+");
+                pousser_op(ls, ms, "(");
+                soit pre = chaine_jetons(ls, ms, l2);
+                soit apres = ouvre.suivant;
+                x.suivant = pre;
+                soit fin_pre = fin_de_chaine(pre);
+                si apres == fc {
+                    fin_pre.suivant = fc;
+                } sinon {
+                    fin_pre.suivant = apres;
+                }
+                soit fermeture = jeton_de_op("]", l2);
+                fermeture.suivant = fc.suivant;
+                fc.texte = ")";
+                fc.suivant = fermeture;
+                x = pre;
+            }
+        }
+        x = x.suivant;
+    }
 }
 
 fonction cubes_nommes(c: Ctx) {
@@ -24106,7 +24301,7 @@ fonction accord_segments(c: Ctx, st: Noeud): Noeud {
             morceaux = chainer(morceaux, m);
         }
     } sinon {
-        // une copie de chaque tableau cumulé par segment, dans @3[14680064…]
+        // une copie de chaque tableau cumulé par segment, dans @3[16777216…] (le cube 1 de l'étage 3)
         soit bases = liste();            // par segment et par tableau : étage, début, fin, copie
         pour k2 dans 0..n {
             pour i dans 0..privees.n / 3 {
@@ -26341,7 +26536,7 @@ fonction principal() {
                 nm = tz.taille * struct_numero(c, tz.st).nb;
             }
             si tz.etage == 3 && tz.base < COPIES_FIN && tz.base + nm > COPIES_DEBUT {
-                erreur_nom(c, 0, "ce tableau occupe @3[14680064..15728640], réservé aux copies des tableaux cumulés :", tz.nom);
+                erreur_nom(c, 0, "ce tableau occupe @3[16777216..17825792], réservé aux copies des tableaux cumulés :", tz.nom);
             }
             tz = tz.suivant;
         }

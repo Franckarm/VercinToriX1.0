@@ -308,7 +308,7 @@ def echappements(t, ligne):
     return "".join(out)
 
 
-def lexer(src, compat=None):
+def lexer(src, compat=None, prelude=False):
     """Les jetons. compat : les couleurs écrites au sens du SPU-64 (le prélude, et COMPAT_64)."""
     compat = COMPAT_64 if compat is None else compat
     src = ADN_LIT.sub(_adn_valeur, src)
@@ -387,7 +387,132 @@ def lexer(src, compat=None):
         jetons.bruts.append(texte)
     jetons.append(("eof", None, ligne))
     jetons.bruts.append("")
+    if not prelude:
+        jetons = regions(jetons)
     return cubes_nommes(jetons)
+
+
+# 0.859l : les régions réservées du prélude et du compilateur (étage 3), avec leur propriétaire ; voir
+# docs/vtx-carte-des-roles.md. Une région du programme ne les recouvre pas, et le programme n'y écrit pas à une adresse
+# écrite.
+RESERVES = [(3, 8388608, 14680256, "au prélude (son tas et ses mots de contrôle)"),
+            (3, 15728640, 16777202, "au prélude (le journal des hypothèses)"),
+            (3, 0x1000000, 0x1100000, "au compilateur (les copies des tableaux cumulés)")]
+
+
+def reserve_de(etage, a, b):
+    for e, x, y, qui in RESERVES:
+        if e == etage and a < y and x < b:
+            return (x, y, qui)
+    return None
+
+
+def regions(jetons):
+    """0.859l : les régions nommées (la propriété, décidée avec le créateur le 30 novembre). Au niveau du programme,
+
+        region journal @3[16000000..16100000];
+
+    réserve une suite d'adresses d'un étage au programme ; `@journal[i]` lit et écrit son mot i (les jetons sont
+    réécrits en `@3[(16000000) + (i)]`, comme les cubes nommés ; les deux compilateurs font la même réécriture). Le
+    compilateur refuse deux régions du même nom, deux régions qui se recouvrent, une région sur une réserve du prélude
+    ou du compilateur ; et, dans tout programme, une écriture à une adresse écrite (`@3[14680056] = …`) dans une
+    réserve."""
+    t = list(jetons)
+    bruts = getattr(jetons, "bruts", None)
+    # une écriture à une adresse écrite dans une réserve : refusée (seul son propriétaire y écrit)
+    for i in range(len(t) - 5):
+        if (t[i][:2] == ("op", "@") and t[i + 1][0] == "num" and t[i + 2][:2] == ("op", "[") and t[i + 3][0] == "num"
+                and t[i + 4][:2] == ("op", "]") and t[i + 5][:2] == ("op", "=")):
+            r = reserve_de(t[i + 1][1], t[i + 3][1], t[i + 3][1] + 1)
+            if r is not None:
+                raise VtxError(f"ligne {t[i][2]} : @{t[i + 1][1]}[{t[i + 3][1]}] appartient {r[2]} "
+                               f"(@{t[i + 1][1]}[{r[0]}..{r[1]}]) : le programme n'y écrit pas")
+    if not any(k == "id" and v == "region" for k, v, _ in t):
+        return jetons
+    decl, garde, gbruts = [], [], []
+    prof, i = 0, 0
+    while i < len(t):
+        k, v, l = t[i]
+        avant = t[i - 1][:2] if i > 0 else ("op", ";")
+        if (prof == 0 and k == "id" and v == "region" and i + 2 < len(t) and t[i + 1][0] == "id"
+                and t[i + 2][:2] == ("op", "@") and avant in (("op", ";"), ("op", "}"))):
+            nom, j = t[i + 1][1], i + 2
+            if t[j + 1][0] != "num" or t[j + 1][1] not in (1, 2, 3):
+                raise VtxError(f"ligne {l} : l'étage d'une région s'écrit @1, @2 ou @3 (l'étage 0 porte le code) « {nom} »")
+            etage, j = t[j + 1][1], j + 2
+            if (t[j][:2] != ("op", "[") or t[j + 1][0] != "num" or t[j + 2][:2] != ("op", "..") or t[j + 3][0] != "num"
+                    or t[j + 4][:2] != ("op", "]") or t[j + 5][:2] != ("op", ";")):
+                raise VtxError(f"ligne {l} : une région s'écrit « region NOM @E[A..B]; » (A et B des nombres écrits) « {nom} »")
+            a, b = t[j + 1][1], t[j + 3][1]
+            if not a < b or b > (1 << 48):
+                raise VtxError(f"ligne {l} : une région va de A à B (A plus petit que B, B au plus 2^48) « {nom} »")
+            if any(d[0] == nom for d in decl):
+                raise VtxError(f"ligne {l} : cette région est déjà déclarée « {nom} »")
+            for d in decl:
+                if d[1] == etage and a < d[3] and d[2] < b:
+                    raise VtxError(f"ligne {l} : cette région recouvre la région « {d[0]} » « {nom} »")
+            r = reserve_de(etage, a, b)
+            if r is not None:
+                raise VtxError(f"ligne {l} : cette région recouvre ce qui appartient {r[2]} (@{etage}[{r[0]}..{r[1]}]) « {nom} »")
+            decl.append((nom, etage, a, b))
+            i = j + 6
+            continue
+        if k == "op" and v in ("{", "(", "["):
+            prof += 1
+        elif k == "op" and v in ("}", ")", "]"):
+            prof -= 1
+        garde.append(t[i])
+        if bruts is not None:
+            gbruts.append(bruts[i])
+        i += 1
+    if not decl:
+        return jetons
+    noms = {d[0]: d for d in decl}
+    paires = [(garde[q], gbruts[q] if bruts is not None and q < len(gbruts) else str(garde[q][1])) for q in range(len(garde))]
+
+    def fermer(seq, q):
+        p_ = 0
+        while q < len(seq):
+            if seq[q][0][:2] == ("op", "["):
+                p_ += 1
+            elif seq[q][0][:2] == ("op", "]"):
+                p_ -= 1
+                if p_ == 0:
+                    return q
+            elif seq[q][0][0] == "eof":
+                break
+            q += 1
+        raise VtxError(f"ligne {seq[max(q - 1, 0)][0][2]} : « ] » attendu")
+
+    def recrire(seq):
+        sortie, i = [], 0
+        while i < len(seq):
+            (k, v, l), _ = seq[i]
+            if (k, v) == ("op", "@") and i + 1 < len(seq) and seq[i + 1][0][0] == "id" and seq[i + 1][0][1] in noms:
+                nom, etage, a, _ = noms[seq[i + 1][0][1]]
+                j = i + 2
+                if j >= len(seq) or seq[j][0][:2] != ("op", "["):
+                    raise VtxError(f"ligne {l} : « [ » attendu après la région « {nom} »")
+                fj = fermer(seq, j)
+                x = recrire(seq[j + 1:fj])
+
+                def o(c):
+                    return (("op", c, l), c)
+
+                def num(c):
+                    return (("num", c, l), str(c))
+                sortie += [o("@"), num(etage), o("["), o("("), num(a), o(")"), o("+"), o("(")] + x + [o(")"), o("]")]
+                i = fj + 1
+                continue
+            sortie.append(seq[i])
+            i += 1
+        return sortie
+
+    neuf = recrire(paires)
+    r = Jetons()
+    r.extend(j for j, _ in neuf)
+    r.bruts = [b for _, b in neuf]
+    return r
 
 
 def cubes_nommes(jetons):
@@ -12881,7 +13006,7 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
         noms = {f.nom for f in fs}
         # le prélude continue la numérotation des textes du programme (un texte écrit dans le prélude a sa propre
         # étiquette, et pas celle d'un texte du programme)
-        ap = Analyseur(lexer(PRELUDE, True))
+        ap = Analyseur(lexer(PRELUDE, True, prelude=True))
         ap.en_prelude = True
         ap.textes = a.textes
         pre = [f for f in ap.programme() if f.nom not in noms]
@@ -12919,7 +13044,9 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
 # devient celui de la partition : mesure après mesure. Rien n'est à écrire dans le programme.
 
 TOUT = (None, 0, 1 << 24)          # zone inconnue : tous les étages
-COPIES_DEBUT, COPIES_FIN = 0xE00000, 0xF00000   # étage 3 : copies des tableaux cumulés par les segments
+# étage 3 : copies des tableaux cumulés par les segments ; 0.859l : dans le cube 1 de l'étage 3 (avant : 0xE00000,
+# qui recouvrait les listes libres et le ramasse-miettes du prélude ; docs/vtx-carte-des-roles.md)
+COPIES_DEBUT, COPIES_FIN = 0x1000000, 0x1100000
 ZONE_COPIES = (3, COPIES_DEBUT, COPIES_FIN)
 ES = ("es", 0, 1)                   # entrées et sorties : leur ordre compte
 NOTES_NOMS = ["la", "la#", "si", "do", "do#", "ré", "ré#", "mi", "fa", "fa#", "sol", "sol#"]

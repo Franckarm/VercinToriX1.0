@@ -113,11 +113,10 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
 **Les copies des segments (dans le compilateur)**
 - couche : logiciel
 - rôle : une copie de chaque tableau cumulé par une boucle en segments.
-- possède : l'étage 3 de 14 680 064 (0xE00000) à 15 728 640 (0xF00000).
+- possède : l'étage 3 de 16 777 216 à 17 825 792 (le cube 1 de l'étage 3 ; avant la 0.859l : 0xE00000, qui recouvrait
+  les listes libres du prélude, voir §5).
 - reçoit : les boucles en segments.
 - transmet : les tableaux cumulés.
-- **défaut : cette région recouvre les listes libres, les poignées protégées et les mots du ramasse-miettes du prélude
-  (voir §5).**
 
 **Le lecteur d'ADN (chimie/adn.vtx)**
 - couche : logiciel
@@ -186,14 +185,30 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
 | Ce qui est possédé deux fois | Par qui | État |
 |---|---|---|
 | le tas de l'étage 3 (à partir de 8 388 608) | vtxc128 (son `nouveau`) et le prélude (`__prelude_nouveau`) | **réparé** en 0.859k : le prélude prend le `nouveau` du programme |
-| l'étage 3 de 14 680 064 à 14 680 255 | les copies des segments et le prélude (listes libres, poignées protégées, ramasse-miettes) | **ouvert** : un programme qui cumule des tableaux par segments et libère des blocs (ou ramasse) peut s'écraser lui-même |
+| l'étage 3 de 14 680 064 à 14 680 255 | les copies des segments et le prélude (listes libres, poignées protégées, ramasse-miettes) | **réparé** en 0.859l (décidé avec le créateur) : les copies vont au cube 1 de l'étage 3 |
 | le haut de l'étage 3 au-delà de 14 080 048 | le tas de vtxc128 (sans borne) et la réserve du prélude | **à mesurer** : jusqu'où monte le tas de vtxc128 quand il se compile |
 | une place du cube et son anticube | le cube et son miroir | **permis** : la règle de Pauli (le miroir déclaré seulement) |
 
-## 6. Ce qui suit (décidé)
+## 6. La propriété, faite respecter (0.859l)
 
-1. **Le compilateur fait respecter la propriété** : une région se déclare avec un seul propriétaire (comme un cube
-   nommé), toute autre écriture est refusée ; le Druide le signale dans Ogmios, avec sa potion.
-2. **Un contrat à chaque flèche** : ce qu'une pièce transmet se vérifie à l'arrivée, par un test simple et peu coûteux
-   (pas une relecture complète qui ralentirait la machine). Les flèches déjà gardées : vtxc128 → Lugus (le point fixe),
-   code machine → Lugus (test_x64), forge → Lugus (test_forge128), Taranis → processeur (les empreintes de Gergovie).
+- **`region NOM @E[A..B];`** (au niveau du programme, A et B des nombres écrits) réserve les adresses A à B - 1 de
+  l'étage E au programme ; `@NOM[i]` lit et écrit son mot i (réécrit en `@E[(A) + (i)]`, comme un cube nommé). Les deux
+  compilateurs refusent, avec le même message : deux régions du même nom, deux régions qui se recouvrent, une région sur
+  une réserve du prélude ou du compilateur.
+- **Les réserves** (étage 3) : le tas du prélude et ses mots de contrôle (8 388 608 à 14 680 256), le journal des
+  hypothèses (15 728 640 à 16 777 202), les copies des segments (16 777 216 à 17 825 792). Dans tout programme, une
+  écriture à une adresse écrite dans une réserve (`@3[14680056] = …`) est refusée : seul son propriétaire y écrit.
+- **Le Druide** le dit dans Ogmios : une région écrite à la main (`@E[K…]`, K un grand nombre ou une constante) reçoit
+  sa potion `region NOM @E[K..FIN];` ; une adresse dans une région déclarée, son nom.
+- Pas encore : une adresse calculée (`@3[p + 1]`) n'est pas vérifiée (le prix d'une vérification à chaque écriture ;
+  un test léger reste à trouver) ; un tableau déclaré dans une région n'est pas comparé à elle.
+
+## 7. Un contrat à chaque flèche (0.859l)
+
+`tests/test_roles.py` (dans verifier.py) vérifie la propriété (les réserves ne se recouvrent pas ; les deux compilateurs
+ont les mêmes ; les blocs du code machine), les régions dans les deux compilateurs, et dresse la liste des flèches avec le
+test qui garde chacune : vtxc128 → Lugus (le point fixe), le code machine → vtxc128 (`lugus autonomie`), le code machine
+→ Lugus (test_x64), la forge → Lugus (test_forge128), Taranis → le processeur, vtx128.py → vtxc128, le Druide → la
+forge, Gutuater → la forge, le Vergobret → le programme forgé, le cube → son anticube, le prélude → le programme, le
+Druide → Ogmios, le lecteur d'ADN → importer, le code machine → le Druide. Sans contrat encore : ranger_cube → le disque,
+en code machine (pas encore écrit).

@@ -434,6 +434,63 @@ fonction voir_adresses(j: Jetons, cs: Conseils) {
     }
 }
 
+// 0.859l : une région de la mémoire écrite à la main (@E[K + …], K un grand nombre écrit ou une constante, pas une
+// adresse de cube) : une région la réserve au programme (la carte des rôles : un seul propriétaire), et le compilateur
+// refuse qu'une autre la recouvre ; une région déjà déclarée là : par son nom
+fonction region_declaree(j: Jetons, e: texte, k): texte {
+    pour q dans 0..longueur(j.textes) {
+        si j.genres[q] == 1 && jeton(j, q) == "region" && j.genres[q + 1] == 1 && jeton(j, q + 2) == "@"
+           && jeton(j, q + 3) == e && jeton(j, q + 4) == "[" && jeton(j, q + 6) == ".." {
+            soit a = nombre(jeton(j, q + 5));
+            soit b = nombre(jeton(j, q + 7));
+            si k >= a && k < b {
+                retour jeton(j, q + 1);
+            }
+        }
+    }
+    retour "";
+}
+
+fonction voir_regions(j: Jetons, cs: Conseils) {
+    soit vus = tableau(0);
+    soit dits = 0;
+    pour k dans 0..longueur(j.textes) {
+        si dits < 8 && jeton(j, k) == "@" && j.genres[k + 1] == 2 && jeton(j, k + 2) == "["
+           && (jeton(j, k - 1) != "region" && jeton(j, k - 2) != "region") {
+            soit e: texte = jeton(j, k + 1);
+            soit q = k + 3;
+            soit kt: texte = jeton(j, q);
+            soit kv: texte = kt;
+            si j.genres[q] == 1 {
+                kv = valeur_constante(j, kt);
+            }
+            soit suite: texte = jeton(j, q + 1);
+            soit ecrit = j.genres[q] == 2 || (j.genres[q] == 1 && kv != kt);
+            si ecrit && (suite == "+" || suite == "]") && e != "0" {
+                soit kn = nombre(kv);
+                si kn >= 65536 {
+                    // une seule fois par page de 65 536 mots (des adresses voisines : une même région)
+                    soit cle: texte = e + ":" + texte(kn >> 16);
+                    si rang_texte(vus, cle) == (0 - 1) {
+                        ajouter(vus, cle);
+                        soit deja = region_declaree(j, e, kn);
+                        si longueur(deja) > 0 {
+                            dire(cs, "vrai", j.lignes[k],
+                                 "cette adresse est dans la région « " + deja + " » : par son nom (@" + deja + "[…]), on voit à qui elle appartient",
+                                 "@" + deja + "[…]");
+                        } sinon {
+                            dire(cs, "inconnu", j.lignes[k],
+                                 "une région de la mémoire écrite à la main (@" + e + "[" + kt + "…]) : déclarée, elle n'a qu'un propriétaire, le programme, et le compilateur refuse qu'une autre la recouvre (FIN : la première adresse après elle, à écrire)",
+                                 "region NOM @" + e + "[" + kv + "..FIN];");
+                        }
+                        dits = dits + 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
 // 3. une constante définie deux fois (le compilateur la prend sans rien dire : 0.831, la constante VIDE de Gergovie)
 fonction voir_constantes(j: Jetons, cs: Conseils) {
     soit noms = tableau(0);
@@ -614,6 +671,7 @@ fonction principal() {
     voir_constantes(j, cs);
     voir_selon(j, cs);
     voir_adresses(j, cs);
+    voir_regions(j, cs);
     voir_bases(j, cs);
     voir_largeurs(j, cs);
     voir_comparaisons(j, cs);

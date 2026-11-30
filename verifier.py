@@ -169,6 +169,8 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_valeur_sue.py")]))
     etapes.append(("le Druide conseiller : les mêmes mots, et ses conseils (« lugus druide »)",
                    [sys.executable, os.path.join("tests", "test_druide_conseiller.py")]))
+    etapes.append(("la carte des rôles : les réserves, les régions dans les deux compilateurs, le contrat de chaque flèche",
+                   [sys.executable, os.path.join("tests", "test_roles.py")]))
     etapes.append(("Taranis, la sonde : le SPIR-V de vtx sur une carte par Vulkan (ou SwiftShader), les mêmes mots que le processeur",
                    [sys.executable, os.path.join("tests", "test_taranis.py")]))
     etapes.append(("Taranis, les noyaux : des boucles en segments tirées au hasard, forgées pour la carte (SPIR-V), les mêmes mots que Lugus",
