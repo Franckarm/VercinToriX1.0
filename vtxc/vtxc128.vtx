@@ -301,7 +301,7 @@ structure Ctx {
     x_rcar, x_rtrop,               // 0.859g : ecrire_car, le texte trop long
     x_sans_d, x_frais: Noeud, x_ombres: Liste, x_oreg: Liste, x_odisp: Liste,   // 0.859i : le déballage, les ombres
     x_reserve, x_sreg: Liste, x_sdisp: Liste, x_slibre: Liste,   // 0.859i : r10 et r11 au déballage en ligne ; les places xmm
-    x_arn_off: Liste, x_releve: Liste, x_mesure, x_arn_so: Liste,   // 0.859i : le Druide : les molécules sans déballage (son ARN) ; le relevé (code.xd)
+    x_arn_off: Liste, x_releve: Liste, x_mesure, x_arn_so: Liste, x_tout, x_rate, x_arn_sov: Liste,   // 0.859i : le Druide : les molécules sans déballage (son ARN) ; le relevé (code.xd)
     rs_sans_d,          // 0.859c : 1 pendant l'écriture du calcul ordinaire d'une expression déballée
     rs_vd: Liste,       // 0.859c : les variables flottantes déballées de la fonction en cours
     rs_vb: Liste, rs_zb: Liste,   // 0.859b : Ésus : les bornes des variables de la fonction, des cases des zones
@@ -18919,6 +18919,12 @@ fonction x_instr(c: Ctx, s: Noeud) {
 }
 
 fonction x_fonction(c: Ctx, f: Fonction) {
+    // 0.859k : l'inventaire (VTX_X64_TOUT=1 : la forge pose x64.tout) : un manque n'arrête pas les fonctions suivantes,
+    // pour les lister tous (le code n'est pas écrit)
+    si c.x64 != 0 && c.x_tout && c.x_ok == 0 {
+        c.x_ok = 1;
+        c.x_rate = 1;
+    }
     si c.x64 == 0 || c.x_ok != 1 {
         retour;
     }
@@ -19066,7 +19072,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
                 soit nom6 = elem(c.x_vnoms, k6);
                 soit v6 = var_ou_nul(c, nom6);
                 si v6 != nul && (v6.type == T_F || v6.type == T_S) && x_ombre(c, nom6) == 0 && elem(cpt, k6) > mv6
-                        && !x_ecrite_autrement(f.corps, nom6) {
+                        && !x_ecrite_autrement(f.corps, nom6) && !x_ombre_coupee(c, f.nom, nom6) {
                     mv6 = elem(cpt, k6);
                     best = k6;
                 }
@@ -19076,6 +19082,24 @@ fonction x_fonction(c: Ctx, f: Fonction) {
                 ajouter(c.x_oreg, 6 + r6);
                 nm = nm + 1;
                 ajouter(c.x_odisp, 0 - 8 * (ns + nm));
+            }
+        }
+    }
+    // 0.859k : le relevé des ombres, variable par variable (« ombre MOL VAR ÉTAT » : 1 gardée, 0 coupée par l'ARN)
+    si c.x_reserve && !x_dans(c.x_arn_so, f.nom) {
+        pour k7 dans 0..nv {
+            soit nom7 = elem(c.x_vnoms, k7);
+            soit v7 = var_ou_nul(c, nom7);
+            si v7 != nul && (v7.type == T_F || v7.type == T_S) && elem(cpt, k7) > 0 && !x_ecrite_autrement(f.corps, nom7) {
+                rs_l(c.x_releve, "ombre ");
+                rs_l(c.x_releve, f.nom);
+                rs_l(c.x_releve, " ");
+                rs_l(c.x_releve, nom7);
+                si x_ombre_coupee(c, f.nom, nom7) {
+                    rs_l(c.x_releve, " 0\n");
+                } sinon {
+                    rs_l(c.x_releve, " 1\n");
+                }
             }
         }
     }
@@ -21219,6 +21243,7 @@ fonction x_ecrire_poids(c: Ctx) {
 fonction x_lire_arn(c: Ctx) {
     c.x_arn_off = liste();
     c.x_arn_so = liste();
+    c.x_arn_sov = liste();
     soit l = lire_fichier("druide.arn");
     si l == nul {
         retour;
@@ -21238,6 +21263,20 @@ fonction x_lire_arn(c: Ctx) {
             }
             si k2 + 1 < j && elem(l, k2 + 1) == '0' {
                 ajouter(c.x_arn_off, texte_de(l, i + 9, k2));
+            }
+        }
+        // 0.859k : « ombre NOM VARIABLE 0 » : cette variable seule n'a pas d'ombre (« NOM VARIABLE » gardé)
+        si x_debute(t, "ombre ") && !x_debute(t, "ombres ") {
+            soit k4 = i + 6;
+            tantque k4 < j && elem(l, k4) != ' ' {
+                k4 = k4 + 1;
+            }
+            soit k5 = k4 + 1;
+            tantque k5 < j && elem(l, k5) != ' ' {
+                k5 = k5 + 1;
+            }
+            si k5 + 1 < j && elem(l, k5 + 1) == '0' {
+                ajouter(c.x_arn_sov, texte_de(l, i + 6, k5));
             }
         }
         // 0.859j : « ombres NOM 0 » : la molécule déballe sans garder ses variables dans les registres xmm
@@ -21268,6 +21307,18 @@ fonction x_debute(t, p) {
 
 fonction x_deballe_coupe(c: Ctx, nom) {
     retour x_dans(c.x_arn_off, nom);
+}
+
+// « MOL VAR » dans les ombres coupées par l'ARN
+fonction x_ombre_coupee(c: Ctx, mol, var) {
+    si c.x_arn_sov == nul {
+        retour 0;
+    }
+    soit lt = liste();
+    rs_l(lt, mol);
+    rs_l(lt, " ");
+    rs_l(lt, var);
+    retour x_dans(c.x_arn_sov, texte_de(lt, 0, lt.n));
 }
 
 fonction x_dans(l: Liste, nom) {
@@ -22218,6 +22269,8 @@ fonction x_debut(c: Ctx) {
     // 0.859j : la passe de mesure du Druide (VTX_DRUIDE=poids : la forge pose druide.mesure) : chaque molécule compte
     // ses appels et ses tours de boucle, écrits à la fin sur la sortie des erreurs (« poids MOLÉCULE N »)
     c.x_mesure = lire_fichier("druide.mesure") != nul;
+    c.x_tout = lire_fichier("x64.tout") != nul;
+    c.x_rate = 0;
     c.x_labs = liste();
     c.x_jp = liste();
     c.x_jl = liste();
@@ -22737,6 +22790,9 @@ fonction x_ecrire(c: Ctx) {
         }
     }
     x_ecrire_releve(c);
+    si c.x_rate {
+        c.x_ok = 0;
+    }
     soit m = ouvrir_ecriture("code.xm");
     si c.x_ok != 1 {
         pour k dans 0..c.x_manq.n {

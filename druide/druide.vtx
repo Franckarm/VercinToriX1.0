@@ -626,10 +626,19 @@ fonction deballe_poser(mol: texte, etage, v) {
 // un gène du code machine : « deballer MOL » (4047) ou « ombres MOL » (4049) ; l'état 2 connecté (0 : jamais vu),
 // 1 déconnecté ; étage 3 : jugé (1 rejeté, 3 gardé)
 fonction gx_freq(g: texte) {
-    si commence_par(g, "ombres ") == 1 {
+    si commence_par(g, "ombres ") == 1 || commence_par(g, "ombre ") == 1 {
         retour F_OMBRES;
     }
     retour F_DEBALLE;
+}
+
+// 0.859k : la molécule d'un gène (« ombre MOL VAR » : MOL)
+fonction gx_molecule(g: texte): texte {
+    soit r = gene_mol(g);
+    si commence_par(g, "ombre ") == 1 && position(r, " ") != (0 - 1) {
+        retour sous_texte(r, 0, position(r, " "));
+    }
+    retour r;
 }
 
 fonction gx_etat(g: texte) {
@@ -652,6 +661,11 @@ fonction dire_gx(g: texte, v): texte {
     soit quoi = "le déballage";
     si commence_par(g, "ombres ") == 1 {
         quoi = "les ombres (les variables gardées dans xmm)";
+    } sinon si commence_par(g, "ombre ") == 1 {
+        si v == 1 {
+            retour "retire l'ombre de " + gene_mol(g);
+        }
+        retour "rend l'ombre de " + gene_mol(g);
     }
     si v == 1 {
         retour "déconnecte " + quoi + " dans " + gene_mol(g);
@@ -666,9 +680,14 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
     ecrire_texte(carnet, "# carnet du Druide pour " + prog + " : le déballage du code machine (deballer MOL : 2 connecté, 1 déconnecté)\n");
     soit lm = ["x"];
     retirer(lm);
+    soit lv = ["x"];
+    retirer(lv);
     soit total = 0;
     pour l dans decouper(releve, "\n") {
         soit m = mots(l);
+        si longueur(m) == 4 && m[0] == "ombre" {
+            ajouter(lv, m[1] + " " + m[2]);
+        }
         si longueur(m) >= 4 && m[0] == "deballer" {
             ajouter(lm, m[1]);
             deballe_poser(m[1], 2, nombre(m[3]));
@@ -714,6 +733,9 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
     pour kq dans 0..longueur(lm) {
         ajouter(genes, "deballer " + lm[kq]);
         ajouter(genes, "ombres " + lm[kq]);
+    }
+    pour kv dans 0..longueur(lv) {
+        ajouter(genes, "ombre " + lv[kv]);
     }
     soit mute = "";
     pour ka dans 0..longueur(genes) {
@@ -778,10 +800,19 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
         soit candidates = ["x"];
         retirer(candidates);
         pour kc dans 0..longueur(genes) {
-            soit mc = gene_mol(genes[kc]);
-            // les ombres ne s'essaient que là où le déballage est connecté
-            si deballe_lire(mc, 2) * 50 >= total && gx_lire(genes[kc], 3) == 0
-                    && (commence_par(genes[kc], "ombres ") == 0 || gx_etat("deballer " + mc) == 2) {
+            soit mc = gx_molecule(genes[kc]);
+            soit gc = genes[kc];
+            // les ombres ne s'essaient que là où le déballage est connecté ; une ombre seule, là où les ombres le sont
+            // et une fois les ombres de la molécule jugées
+            soit ok_o = 1;
+            si commence_par(gc, "ombres ") == 1 && gx_etat("deballer " + mc) != 2 {
+                ok_o = 0;
+            }
+            si commence_par(gc, "ombre ") == 1 && (gx_etat("deballer " + mc) != 2 || gx_etat("ombres " + mc) != 2
+                    || gx_lire("ombres " + mc, 3) == 0) {
+                ok_o = 0;
+            }
+            si deballe_lire(mc, 2) * 50 >= total && gx_lire(gc, 3) == 0 && ok_o == 1 {
                 ajouter(candidates, genes[kc]);
             }
         }
@@ -812,7 +843,7 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
             dit = "déconnecté";
         }
         soit juge = gx_lire(genes[kd], 3);
-        ecrire_texte(carnet, genes[kd] + " : " + dit + " ; poids " + texte(deballe_lire(gene_mol(genes[kd]), 2))
+        ecrire_texte(carnet, genes[kd] + " : " + dit + " ; poids " + texte(deballe_lire(gx_molecule(genes[kd]), 2))
                      + nom_si(juge == 3, " ; jugé : gardé") + nom_si(juge == 1, " ; jugé : la mutation rejetée") + "\n");
     }
     fermer(carnet);
@@ -830,7 +861,7 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
     soit garde = ["x"];
     retirer(garde);
     pour la dans decouper(lire_fichier(base + ".arn"), "\n") {
-        si longueur(la) > 0 && commence_par(la, "deballer ") == 0 && commence_par(la, "ombres ") == 0
+        si longueur(la) > 0 && commence_par(la, "deballer ") == 0 && commence_par(la, "ombre") == 0
                 && commence_par(la, "# ARN du Druide (déballage)") == 0 {
             ajouter(garde, la);
         }
@@ -839,7 +870,7 @@ fonction deballer_principal(chemin: texte, prog: texte, base: texte) {
     pour kg dans 0..longueur(garde) {
         ecrire_texte(arn, garde[kg] + "\n");
     }
-    ecrire_texte(arn, "# ARN du Druide (déballage) pour " + prog + ", lu par la forge du code machine : deballer MOLÉCULE 0 (les routines à la place des doubles) ; ombres MOLÉCULE 0 (sans variables gardées dans xmm)\n");
+    ecrire_texte(arn, "# ARN du Druide (déballage) pour " + prog + ", lu par la forge du code machine : deballer MOLÉCULE 0 (les routines à la place des doubles) ; ombres MOLÉCULE 0 (sans variables gardées dans xmm) ; ombre MOLÉCULE VARIABLE 0 (cette variable seule)\n");
     soit coupees = 0;
     pour ke dans 0..longueur(genes) {
         soit ee = gx_etat(genes[ke]);
