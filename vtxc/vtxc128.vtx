@@ -302,6 +302,7 @@ structure Ctx {
     x_sans_d, x_frais: Noeud, x_ombres: Liste, x_oreg: Liste, x_odisp: Liste,   // 0.859i : le déballage, les ombres
     x_reserve, x_sreg: Liste, x_sdisp: Liste, x_slibre: Liste,   // 0.859i : r10 et r11 au déballage en ligne ; les places xmm
     x_arn_off: Liste, x_releve: Liste, x_mesure, x_arn_so: Liste, x_tout, x_rate, x_arn_sov: Liste,
+    x_rpcube, x_rpcube_vu,   // 0.859l : presenter_cube en code machine
     x_rbloc, x_rbloc_vu,   // 0.859l : sauver_bloc, charger_bloc en code machine
     x_fref: Liste, x_rtramp,   // 0.859l : les fonctions passées en valeur (leur nom), le trampoline du code machine
     x_io, x_rio: Liste, x_rchemin, x_rjeter, x_rjeter_vu,   // 0.859k : les fichiers, entrée, jeter_cube   // 0.859i : le Druide : les molécules sans déballage (son ARN) ; le relevé (code.xd)
@@ -19362,6 +19363,40 @@ fonction x_routine_bloc(c: Ctx) {
     x_hex(c, "41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 59 5B C3");
 }
 
+// 0.859l : R_PCUBE (presenter_cube(f), écrit par forge/x64/pcube_gen.py) : l'image rangée dans le cube f de l'étage 2
+// (0xRRGGBB, ecran(l, h) l'a dimensionnée) posée à l'étage 1 (comme rgb) ; rdx:rax l'empreinte (FNV-1a de 64 bits des
+// points), 2^128 - 1 sans écran (comme Lugus) ; tous les registres gardés sauf rax et rdx. Sans fenêtre, rien n'est montré
+fonction x_routine_pcube(c: Ctx) {
+    soit p_b = x_lab(c);
+    soit p_echec = x_lab(c);
+    soit p_fin = x_lab(c);
+    soit p_sortie = x_lab(c);
+    x_ici(c, c.x_rpcube);
+    x_hex(c, "53 51 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 BB FF FF FF 00 48 21 C3 48 C1 E3 18 48 B8 FA FF DF 00 00 00 00 C0 31 D2");
+    x_call(c, c.x_rlire);
+    x_hex(c, "49 89 C4 49 89 D5 48 B8 FB FF DF 00 00 00 00 C0 31 D2");
+    x_call(c, c.x_rlire);
+    x_hex(c, "4D 85 ED 75 3E 48 85 D2 75 39 49 8D 4C 24 FF 48 81 F9 FF 0F 00 00 77 2B 48 8D 48 FF 48 81 F9 FF 0F 00 00 77 1E 49 0F AF C4 48 3D 00 00 00 01 77 12 49 89 C6 45 31 FF 48 BD 25 23 22 84 E4 9C F2 CB EB 0A 45 31 F6 49 C7 C7 FF FF FF FF");
+    x_hex(c, "49 83 FF FF");
+    x_jcc(c, 4, p_echec);
+    x_ici(c, p_b);
+    x_hex(c, "4D 39 F7");
+    x_jcc(c, 3, p_fin);
+    x_hex(c, "48 89 D8 4C 09 F8 48 BA 00 00 00 00 00 00 00 80 48 09 D0 31 D2");
+    x_call(c, c.x_rlire);
+    x_hex(c, "25 FF FF FF 00 48 31 C5 48 B9 B3 01 00 00 00 01 00 00 48 0F AF E9 48 89 C6 C1 EE 10 48 69 F6 01 01 00 00 48 C1 E6 30 48 89 C7 C1 EF 08 81 E7 FF 00 00 00 48 69 FF 01 01 00 00 48 C1 E7 20 48 09 FE 0F B6 F8 48 69 FF 01 01 00 00 48 C1 E7 10 48 09 FE 48 81 CE FF FF 00 00 48 B8 00 00 00 00 00 00 00 40 4C 09 F8 31 D2 52 50 48 89 F0");
+    x_call(c, c.x_recrit);
+    x_hex(c, "48 83 C4 10 49 FF C7");
+    x_jmp(c, p_b);
+    x_ici(c, p_echec);
+    x_hex(c, "48 C7 C0 FF FF FF FF 48 C7 C2 FF FF FF FF");
+    x_jmp(c, p_sortie);
+    x_ici(c, p_fin);
+    x_hex(c, "48 89 E8 31 D2");
+    x_ici(c, p_sortie);
+    x_hex(c, "41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 59 5B C3");
+}
+
 // 0.859l : une copie de l'arbre d'un mot de quits (expr_large) où les masques de 64 bits sont répétés sur 128
 fonction x_elargir(e: Noeud): Noeud {
     si e == nul {
@@ -20936,7 +20971,8 @@ fonction x_service(c: Ctx, e: Noeud) {
     }
     soit code = k.val;
     si code != 10 && code != 26 && code != 32 && code != 33 && code != 13 && code != 29 && code != 18 && code != 19
-            && code != 25 && code != 22 && code != 35 && code != 36 && code != 6 && code != 7 && code != 28 {
+            && code != 25 && code != 22 && code != 35 && code != 36 && code != 6 && code != 7 && code != 28
+            && code != 12 && code != 16 && code != 17 && code != 20 && code != 21 && code != 23 && code != 34 {
         retour 0;
     }
     x_expr(c, k.suivant);
@@ -20951,6 +20987,21 @@ fonction x_service(c: Ctx, e: Noeud) {
         si c.x_large == 1 {
             x_hex(c, "31 D2");
         }
+        retour 1;
+    }
+    si code == 12 || code == 16 || code == 17 || code == 20 || code == 21 || code == 23 {
+        // 0.859l : sans fenêtre (comme Lugus lu par un tube) : presenter ne montre rien et rend 0 ; souris, touche,
+        // molette, appuyee, le glissement : rien n'est arrivé (0). La fenêtre : à venir
+        x_hex(c, "31 C0");
+        si c.x_large == 1 {
+            x_hex(c, "31 D2");
+        }
+        retour 1;
+    }
+    si code == 34 {
+        // 0.859l : presenter_cube(f) : l'image du cube f posée à l'étage 1, son empreinte (R_PCUBE)
+        c.x_rpcube_vu = 1;
+        x_call(c, c.x_rpcube);
         retour 1;
     }
     si code == 28 {
@@ -23346,6 +23397,7 @@ fonction x_debut(c: Ctx) {
     c.x_rchemin = x_lab(c);
     c.x_rjeter = x_lab(c);
     c.x_rbloc = x_lab(c);
+    c.x_rpcube = x_lab(c);
     c.x_fref = liste();
     c.x_rtramp = x_lab(c);
     c.x_rjeter_vu = 0;
@@ -23429,6 +23481,9 @@ fonction x_routines(c: Ctx) {
     }
     si c.x_rbloc_vu == 1 {
         x_routine_bloc(c);
+    }
+    si c.x_rpcube_vu == 1 {
+        x_routine_pcube(c);
     }
     x_flot_routines(c);
     // R_SORTIE : rax écrit (rendu tel quel), après une virgule sauf le premier
