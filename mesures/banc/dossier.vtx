@@ -1,0 +1,7 @@
+// 0.859l : lister_dossier, dossier_present, bruit en code machine (le dossier d : a lister dans le dossier courant)
+fonction principal() {
+    soit t = lister_dossier("d");
+    pour x dans t { afficher(x); }
+    afficher(dossier_present("d"), dossier_present("d/a"), dossier_present("absent"), longueur(lister_dossier("")) > 0);
+    sortie(bruit() != bruit());
+}

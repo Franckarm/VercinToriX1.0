@@ -56,7 +56,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -782,6 +782,376 @@ io_cadence_\s:
         mov ebx, 60000
 2:      inc rbx
         mov [r12 + 56], rbx
+        RENDRE_TOUT
+        ret
+
+
+# 0.859l : lister un dossier (le service 28 de Lugus) : le chemin dans TPATH (vide : « . ») ; ses noms, triés octet par
+# octet, un par ligne, un sous-dossier fini par « / », se lisent comme un fichier : rax le canal ; -1 s'il est absent,
+# -2 s'il n'est pas un dossier. Un brouillon de 16 Mo : les noms à 8 Mo, leurs adresses à 12 Mo (Linux : les
+# entrées du noyau d'abord, à 0).
+io_lister_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        cmp byte ptr [r12 + TPATH], 0
+        jne 1f
+        mov word ptr [r12 + TPATH], 0x2E          # « . »
+1:      mov ecx, 1                      # le canal : le plus grand ouvert, plus un (au moins 2)
+        xor edx, edx
+2:      cmp qword ptr [r12 + 64 + rdx], 0
+        je 3f
+        mov rax, rdx
+        shr rax, 6
+        add rax, 2
+        cmp rax, rcx
+        cmovg rcx, rax
+3:      add rdx, 64
+        cmp rdx, 1024
+        jb 2b
+        inc rcx
+        mov r14, rcx
+        mov rax, rcx
+        call io_entree_\s
+        mov rbx, -1
+        test r13, r13
+        jz 99f
+        .if \WIN
+        call io_large_\s
+        lea rcx, [r12 + WPATH]
+        call [r15 + 8 * 12]             # GetFileAttributesW
+        cmp eax, -1
+        je 99f
+        mov rbx, -2
+        test eax, 0x10
+        jz 99f
+        .else
+        lea rdi, [r12 + TPATH]
+        mov esi, 0x90000                # O_RDONLY | O_DIRECTORY | O_CLOEXEC
+        xor edx, edx
+        mov eax, 2
+        syscall
+        test rax, rax
+        jns 4f
+        cmp rax, -2                     # ENOENT : absent
+        je 99f
+        mov rbx, -2
+        jmp 99f
+4:      mov [rsp + 80], rax             # le dossier ouvert
+        .endif
+        mov rcx, 16 * 1024 * 1024
+        call io_allouer_\s
+        mov rbx, -1
+        test rax, rax
+        jz 98f
+        mov [rsp + 72], rax             # le brouillon
+        lea rdi, [rax + 8 * 1024 * 1024]  # les noms
+        lea r8, [rax + 12 * 1024 * 1024]  # leurs adresses
+        xor r9d, r9d                    # leur nombre
+        .if \WIN
+        # WPATH + « \* »
+        lea rsi, [r12 + WPATH]
+5:      cmp word ptr [rsi], 0
+        je 6f
+        add rsi, 2
+        jmp 5b
+6:      mov dword ptr [rsi], 0x002A005C
+        mov word ptr [rsi + 4], 0
+        mov [rsp + 64], rdi
+        lea rcx, [r12 + WPATH]
+        mov rdx, [rsp + 72]             # WIN32_FIND_DATAW au début du brouillon
+        call [r15 + 8 * 13]             # FindFirstFileW
+        mov rdi, [rsp + 64]
+        cmp rax, -1
+        je 30f
+        mov [rsp + 80], rax
+10:     mov rsi, [rsp + 72]
+        add rsi, 44                     # cFileName
+        # « . » et « .. » sautés
+        cmp word ptr [rsi], 0x2E
+        jne 11f
+        cmp word ptr [rsi + 2], 0
+        je 19f
+        cmp word ptr [rsi + 2], 0x2E
+        jne 11f
+        cmp word ptr [rsi + 4], 0
+        je 19f
+11:     mov [r8 + 8 * r9], rdi
+        inc r9
+12:     movzx eax, word ptr [rsi]       # UTF-16 -> UTF-8
+        test eax, eax
+        jz 16f
+        add rsi, 2
+        cmp eax, 0xD800
+        jb 13f
+        cmp eax, 0xDC00
+        jae 13f
+        movzx ecx, word ptr [rsi]
+        add rsi, 2
+        sub eax, 0xD800
+        shl eax, 10
+        sub ecx, 0xDC00
+        add eax, ecx
+        add eax, 0x10000
+13:     cmp eax, 0x80
+        jae 14f
+        mov [rdi], al
+        inc rdi
+        jmp 12b
+14:     cmp eax, 0x800
+        jae 15f
+        mov ecx, eax
+        shr ecx, 6
+        or ecx, 0xC0
+        mov [rdi], cl
+        and eax, 0x3F
+        or eax, 0x80
+        mov [rdi + 1], al
+        add rdi, 2
+        jmp 12b
+15:     cmp eax, 0x10000
+        jae 17f
+        mov ecx, eax
+        shr ecx, 12
+        or ecx, 0xE0
+        mov [rdi], cl
+        mov ecx, eax
+        shr ecx, 6
+        and ecx, 0x3F
+        or ecx, 0x80
+        mov [rdi + 1], cl
+        and eax, 0x3F
+        or eax, 0x80
+        mov [rdi + 2], al
+        add rdi, 3
+        jmp 12b
+17:     mov ecx, eax
+        shr ecx, 18
+        or ecx, 0xF0
+        mov [rdi], cl
+        mov ecx, eax
+        shr ecx, 12
+        and ecx, 0x3F
+        or ecx, 0x80
+        mov [rdi + 1], cl
+        mov ecx, eax
+        shr ecx, 6
+        and ecx, 0x3F
+        or ecx, 0x80
+        mov [rdi + 2], cl
+        and eax, 0x3F
+        or eax, 0x80
+        mov [rdi + 3], al
+        add rdi, 4
+        jmp 12b
+16:     mov rax, [rsp + 72]
+        test dword ptr [rax], 0x10      # FILE_ATTRIBUTE_DIRECTORY
+        jz 18f
+        mov byte ptr [rdi], 0x2F
+        inc rdi
+18:     mov byte ptr [rdi], 0
+        inc rdi
+19:     mov [rsp + 64], rdi
+        mov [rsp + 56], r8
+        mov [rsp + 48], r9
+        mov rcx, [rsp + 80]
+        mov rdx, [rsp + 72]
+        call [r15 + 8 * 14]             # FindNextFileW
+        mov rdi, [rsp + 64]
+        mov r8, [rsp + 56]
+        mov r9, [rsp + 48]
+        test eax, eax
+        jnz 10b
+        mov [rsp + 64], rdi
+        mov [rsp + 56], r8
+        mov [rsp + 48], r9
+        mov rcx, [rsp + 80]
+        call [r15 + 8 * 15]             # FindClose
+        mov rdi, [rsp + 64]
+        mov r8, [rsp + 56]
+        mov r9, [rsp + 48]
+30:
+        .else
+        mov r10, [rsp + 72]             # les entrées du noyau
+        xor r11d, r11d                  # leur longueur
+20:     mov [rsp + 64], rdi
+        mov [rsp + 56], r8
+        mov [rsp + 48], r9
+        mov [rsp + 40], r10
+        mov [rsp + 32], r11
+        mov rdi, [rsp + 80]
+        lea rsi, [r10 + r11]
+        mov edx, 8 * 1024 * 1024 - 65536
+        sub rdx, r11
+        mov eax, 217                    # getdents64
+        syscall
+        mov rdi, [rsp + 64]
+        mov r8, [rsp + 56]
+        mov r9, [rsp + 48]
+        mov r10, [rsp + 40]
+        mov r11, [rsp + 32]
+        test rax, rax
+        jle 21f
+        add r11, rax
+        cmp r11, 8 * 1024 * 1024 - 131072
+        jb 20b
+21:     xor ecx, ecx                    # chaque entrée : d_ino 8, d_off 8, d_reclen 2, d_type 1, d_name
+22:     cmp rcx, r11
+        jae 29f
+        lea rsi, [r10 + rcx + 19]
+        movzx edx, word ptr [r10 + rcx + 16]
+        add rcx, rdx
+        cmp byte ptr [rsi], 0x2E
+        jne 23f
+        cmp byte ptr [rsi + 1], 0
+        je 22b
+        cmp byte ptr [rsi + 1], 0x2E
+        jne 23f
+        cmp byte ptr [rsi + 2], 0
+        je 22b
+23:     mov [r8 + 8 * r9], rdi
+        inc r9
+        movzx edx, byte ptr [rsi - 1]   # d_type
+        mov [rsp + 24], rsi
+24:     mov al, [rsi]
+        test al, al
+        jz 25f
+        mov [rdi], al
+        inc rdi
+        inc rsi
+        jmp 24b
+25:     cmp edx, 4                      # DT_DIR
+        je 27f
+        cmp edx, 10                     # DT_LNK
+        je 26f
+        test edx, edx                   # DT_UNKNOWN
+        jnz 28f
+26:     # fstatat(le dossier, le nom, brouillon, 0) : le lien suivi
+        mov [rsp + 64], rdi
+        mov [rsp + 56], r8
+        mov [rsp + 48], r9
+        mov [rsp + 40], r10
+        mov [rsp + 32], r11
+        mov [rsp + 16], rcx
+        mov rdi, [rsp + 80]
+        mov rsi, [rsp + 24]
+        lea rdx, [r10 + 8 * 1024 * 1024 - 65536]
+        xor r10d, r10d
+        mov eax, 262
+        syscall
+        mov rdi, [rsp + 64]
+        mov r8, [rsp + 56]
+        mov r9, [rsp + 48]
+        mov r10, [rsp + 40]
+        mov r11, [rsp + 32]
+        mov rcx, [rsp + 16]
+        test rax, rax
+        jnz 28f
+        mov eax, [r10 + 8 * 1024 * 1024 - 65536 + 24]   # st_mode
+        and eax, 0xF000
+        cmp eax, 0x4000
+        jne 28f
+27:     mov byte ptr [rdi], 0x2F
+        inc rdi
+28:     mov byte ptr [rdi], 0
+        inc rdi
+        jmp 22b
+29:     mov [rsp + 64], rdi
+        mov [rsp + 56], r8
+        mov [rsp + 48], r9
+        mov rdi, [rsp + 80]
+        mov eax, 3
+        syscall
+        mov rdi, [rsp + 64]
+        mov r8, [rsp + 56]
+        mov r9, [rsp + 48]
+        .endif
+        # le tri (par insertion, octet par octet ; un nom qui est le début d'un autre passe avant)
+        mov r10d, 1
+40:     cmp r10, r9
+        jae 49f
+        mov r11, [r8 + 8 * r10]
+        mov rcx, r10
+41:     test rcx, rcx
+        jz 45f
+        mov rsi, [r8 + 8 * rcx - 8]
+        mov rdx, r11
+42:     mov al, [rsi]
+        mov bl, [rdx]
+        cmp al, bl
+        jne 43f
+        test al, al
+        jz 45f
+        inc rsi
+        inc rdx
+        jmp 42b
+43:     jb 45f                          # le précédent est plus petit : à sa place
+        mov rax, [r8 + 8 * rcx - 8]
+        mov [r8 + 8 * rcx], rax
+        dec rcx
+        jmp 41b
+45:     mov [r8 + 8 * rcx], r11
+        inc r10
+        jmp 40b
+49:     # le texte : les noms, un par ligne
+        mov rcx, rdi
+        sub rcx, [rsp + 72]
+        sub rcx, 8 * 1024 * 1024        # les octets des noms (avec leurs 0, qui deviennent des fins de ligne)
+        inc rcx
+        mov [rsp + 64], r8
+        mov [rsp + 56], r9
+        mov [rsp + 48], rcx
+        call io_allouer_\s
+        mov r8, [rsp + 64]
+        mov r9, [rsp + 56]
+        mov rbx, -1
+        test rax, rax
+        jz 97f
+        mov [r13 + 8], rax
+        mov rcx, [rsp + 48]
+        mov [r13 + 32], rcx
+        mov rdi, rax
+        xor ecx, ecx
+50:     cmp rcx, r9
+        jae 52f
+        mov rsi, [r8 + 8 * rcx]
+51:     mov al, [rsi]
+        inc rsi
+        test al, al
+        jz 53f
+        mov [rdi], al
+        inc rdi
+        jmp 51b
+53:     mov byte ptr [rdi], 10
+        inc rdi
+        inc rcx
+        jmp 50b
+52:     sub rdi, [r13 + 8]
+        mov [r13 + 16], rdi
+        mov qword ptr [r13 + 24], 0
+        mov qword ptr [r13 + 40], 1
+        mov qword ptr [r13], 1
+        mov rbx, r14
+97:     # le brouillon rendu
+        mov rax, [rsp + 72]
+        .if \WIN
+        mov rcx, rax
+        xor edx, edx
+        mov r8d, 0x8000
+        call [r15 + 8 * 8]
+        .else
+        mov rdi, rax
+        mov rsi, 16 * 1024 * 1024
+        mov eax, 11
+        syscall
+        .endif
+        jmp 99f
+98:     .if \WIN
+        .else
+        mov rdi, [rsp + 80]
+        mov eax, 3
+        syscall
+        .endif
+99:     mov rax, rbx
         RENDRE_TOUT
         ret
 
