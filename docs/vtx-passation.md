@@ -1384,3 +1384,9 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   octets lus tels quels, le mode 5, des octets écrits) : le même fichier que Lugus, octet pour octet. gdot et __mot128.
   test_x64 : 135 conformes. Restent : la fenêtre (presenter, presenter_cube, touche, souris, molette, appuyee : 54 cas),
   ranger_cube, cube_mere, lister_dossier, dossier_present, face, centre, bruit, arrondi.
+- lister_dossier et dossier_present (io_lister : Linux getdents64 et fstatat ; Windows GetFileAttributesW,
+  FindFirstFileW, FindNextFileW, FindClose : 16 imports), bruit (le compteur du processeur mélangé), presenter_cube
+  (R_PCUBE, forge/x64/pcube_gen.py) ; presenter, souris, touche, molette, appuyee, le glissement : sans fenêtre (comme
+  Lugus lu par un tube). L'inventaire : 19 programmes sur 227 ont encore un manque : le flottant_petuar avec « dunon; »
+  (le lecteur d'ADN), ranger_cube et cube_mere (le Druide), Ogmios en vtx (des paramètres qui ne sont pas des
+  entiers, lancer), le flottant_32 écrit (N_SNOMBRE), la fenêtre.
