@@ -1380,3 +1380,7 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   plus : 12). L'inventaire : 62 programmes sur 222 ont encore un manque (74 avant).
 - Restent des services : presenter et presenter_cube (la fenêtre), touche, souris, molette, appuyee, ranger_cube,
   cube_mere, sauver_bloc, charger_bloc, lister_dossier, dossier_present, face, centre.
+- sauver_bloc et charger_bloc en code machine (R_BLOC, écrit par forge/x64/bloc_gen.py ; io_ouvrir : le mode 3, des
+  octets lus tels quels, le mode 5, des octets écrits) : le même fichier que Lugus, octet pour octet. gdot et __mot128.
+  test_x64 : 135 conformes. Restent : la fenêtre (presenter, presenter_cube, touche, souris, molette, appuyee : 54 cas),
+  ranger_cube, cube_mere, lister_dossier, dossier_present, face, centre, bruit, arrondi.

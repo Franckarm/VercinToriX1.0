@@ -1,0 +1,6 @@
+fonction principal() {
+    soit a = 0x0003000200010004 + (7 << 64);
+    soit b = 0x0005000600070008;
+    sortie(gdot(a, b));
+    sortie(gdot(0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF));
+}

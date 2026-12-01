@@ -4,7 +4,7 @@
 # UTF-8) ; un fichier écrit est gardé et écrit à sa fermeture (en UTF-8 ; « octets: » : un octet par valeur), comme
 # Lugus. Les chemins : relatifs au dossier courant.
 # Le bloc (dans la mémoire du programme) : son adresse est posée par vtxc128 dans io_bloc (et l'IAT dans io_iat).
-#   0 : drapeaux ; 64 + 64 i : le canal i + 2 : genre (0 libre, 1 lu, 2 écrit, 3 octets), tampon, longueur, position,
+#   0 : drapeaux ; 64 + 64 i : le canal i + 2 : genre (0 libre, 1 lu, 2 écrit, 3 octets, 4 octets lus), tampon, longueur, position,
 #   capacité ; TPATH (1088) : le chemin en UTF-8, fini par 0 ; WPATH (5184) : en UTF-16 (Windows) ; 13376 + 4096 i :
 #   le chemin du canal écrit i.
 # Entrées : io_ouvrir (rax : 1 lire, 2 écrire ; le chemin dans TPATH) -> rax le canal ou -1 ; io_lire (rax : le
@@ -192,7 +192,10 @@ io_ouvrir_\s:
         call io_entree_\s
         test r13, r13
         jz 90f
+        mov [r13 + 40], rbx             # le mode (3 : des octets lus tels quels, 5 : des octets écrits, 0.859l)
         cmp rbx, 2
+        je 20f
+        cmp rbx, 5
         je 20f
         # lire : le fichier entier
         .if \WIN
@@ -285,7 +288,10 @@ io_ouvrir_\s:
         syscall
         .endif
         mov qword ptr [r13], 1
-        mov rax, r13                    # le canal : (r13 - r12 - 64) / 64 + 2
+        cmp qword ptr [r13 + 40], 3
+        jne 61f
+        mov qword ptr [r13], 4          # 0.859l : des octets lus (sauver_bloc, charger_bloc)
+61:     mov rax, r13                    # le canal : (r13 - r12 - 64) / 64 + 2
         sub rax, r12
         sub rax, 64
         shr rax, 6
@@ -302,7 +308,10 @@ io_ouvrir_\s:
         jne 21f
         mov qword ptr [r13], 3
         add rsi, 7
-21:     mov rax, r13
+21:     cmp qword ptr [r13 + 40], 5
+        jne 63f
+        mov qword ptr [r13], 3          # 0.859l : des octets écrits, sans « octets: » (sauver_bloc)
+63:     mov rax, r13
         sub rax, r12
         sub rax, 64
         shr rax, 6                      # i
@@ -349,14 +358,18 @@ io_lire_\s:
         mov rax, -1
         test r13, r13
         jz 99f
+        cmp qword ptr [r13], 4
+        je 70f
         cmp qword ptr [r13], 1
         jne 99f
-        mov rcx, [r13 + 24]
+70:     mov rcx, [r13 + 24]
         cmp rcx, [r13 + 16]
         jae 99f
         mov rsi, [r13 + 8]
         movzx eax, byte ptr [rsi + rcx]
         inc rcx
+        cmp qword ptr [r13], 4          # des octets : l'octet tel quel
+        je 9f
         cmp eax, 0x80
         jb 9f
         mov edx, 1
@@ -435,6 +448,8 @@ io_fermer_\s:
         jz 99f
         cmp rax, 2
         jb 50f                          # lu : rendu seulement
+        cmp rax, 4
+        je 50f                          # des octets lus : rendus seulement
         mov rax, r14
         sub rax, 2
         shl rax, 12
@@ -525,8 +540,11 @@ io_fin_\s:
         mov eax, 1
         test r13, r13
         jz 99f
+        cmp qword ptr [r13], 4
+        je 71f
         cmp qword ptr [r13], 1
         jne 99f
+71:
         mov rcx, [r13 + 24]
         cmp rcx, [r13 + 16]
         jae 99f

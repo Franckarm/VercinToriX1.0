@@ -1,0 +1,12 @@
+// 0.859l : sauver_bloc et charger_bloc en code machine (16 octets par mot, le bas d abord, comme Lugus)
+tableau t[10] @2[5000];
+tableau u[10] @2[6000];
+fonction principal() {
+    pour i dans 0..10 { t[i] = i * 1000003 + (i << 100); }
+    sortie(sauver_bloc("bloc.bin", 9223372036854780808, 10));
+    sortie(charger_bloc("bloc.bin", 9223372036854781808, 4));
+    sortie(u[3] == t[3]); sortie(u[4]);
+    sortie(charger_bloc("absent.bin", 9223372036854781808, 4));
+    sortie(charger_bloc("bloc.bin", 9223372036854781808, 50));
+    sortie(u[9] == t[9]);
+}
