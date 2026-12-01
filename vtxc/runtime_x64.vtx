@@ -1,0 +1,539 @@
+// 0.859m : le runtime du code machine, écrit en vtx : ce que la machine Lugus fait en Rust pour un service et que le
+// code machine fait en vtx. Compilé seulement pour le code machine (--x64), seulement si le programme appelle
+// ranger_cube ou cube_mere ; vtxc128 le porte (texte_runtime_x64, recopié par vtxc/runtime_x64.py).
+// ranger_cube (le service 11) et cube_mere (30), comme spu128.rs, miroir.rs (ecrire_double) et hote.rs
+// (mere_mettre_a_jour). Différence : le cube mère est relu sans être réparé par son anti-cube et son ombre.
+// Dans le prélude, + n'additionne pas des textes : __texte_plus. Le brouillon : le cube 2 de l'étage 3 (le nom du cube mère au mot 0 et suivants ; les pages du cube mère, une par
+// tranche de 65 536 mots, à partir du mot 65 536).
+
+fonction __x_brouillon() {
+    retour 13835058055282163712 | 33554432;
+}
+
+fonction __x_m64(v) {
+    retour v & 18446744073709551615;
+}
+
+fonction __x_brasser(z0) {
+    soit z = __x_m64(z0 + 11400714819323198485);
+    z = __x_m64((z ^ (z >> 30)) * 13787848793156543929);
+    z = __x_m64((z ^ (z >> 27)) * 10723151780598845931);
+    retour z ^ (z >> 31);
+}
+
+// un écrivain (un tableau de trois mots) : le canal, l'empreinte FNV-1a de 64 bits de ce qui est écrit, le complément
+// (l'anti-cube)
+fonction __x_ecrivain(canal, compl) {
+    soit w = tableau(3);
+    w[0] = canal;
+    w[1] = 14695981039346656037;
+    w[2] = compl;
+    retour w;
+}
+
+fonction __x_octet(w, b) {
+    soit o = b & 255;
+    si w[2] == 1 {
+        o = 255 - o;
+    }
+    ecrire_car(w[0], o);
+    w[1] = __x_m64((w[1] ^ o) * 1099511628211);
+}
+
+fonction __x_mot(w, v, n) {
+    pour i dans 0..n {
+        __x_octet(w, v >> (8 * i));
+    }
+}
+
+fonction __x_entete(w, quoi) {
+    // « VTXCU128 », ou « VTXANS28 » (l'anti-cube), « VTXOMB28 » (l'ombre) : jamais complémentée
+    soit a = w[2];
+    w[2] = 0;
+    __x_octet(w, 86);
+    __x_octet(w, 84);
+    __x_octet(w, 88);
+    si quoi == 0 {
+        __x_octet(w, 67);
+        __x_octet(w, 85);
+        __x_octet(w, 49);
+    } sinon si quoi == 1 {
+        __x_octet(w, 65);
+        __x_octet(w, 78);
+        __x_octet(w, 83);
+    } sinon {
+        __x_octet(w, 79);
+        __x_octet(w, 77);
+        __x_octet(w, 66);
+    }
+    __x_octet(w, 50);
+    __x_octet(w, 56);
+    w[2] = a;
+}
+
+// la page dont le premier mot est à l'adresse a, sur le canal c : ses 65 536 mots (16 octets chacun, le bas d'abord),
+// puis ses brins (deux bits chacun, quatre par octet) ; drapeaux : 1 tout complémenté, 2 les mots et les brins
+// retournés ; h l'empreinte FNV-1a jusque-là, rendue après. Le code machine la fait d'un coup (io_page) ; écrite ici
+// octet par octet, elle dit ce qu'il fait
+fonction __x_ecrire_page(c, a, drapeaux, h) {
+    soit cpl = drapeaux & 1;
+    soit ret = (drapeaux >> 1) & 1;
+    pour j dans 0..65536 {
+        soit q = j;
+        si ret == 1 {
+            q = 65535 - j;
+        }
+        soit v = @[a + q];
+        pour i dans 0..16 {
+            soit o = (v >> (8 * i)) & 255;
+            si cpl == 1 {
+                o = 255 - o;
+            }
+            ecrire_car(c, o);
+            h = __x_m64((h ^ o) * 1099511628211);
+        }
+    }
+    pour k dans 0..16384 {
+        soit ob = 0;
+        pour r dans 0..4 {
+            soit q2 = 4 * k + r;
+            si ret == 1 {
+                q2 = 65535 - q2;
+            }
+            ob = ob | ((brin(a + q2) & 3) << (2 * r));
+        }
+        si cpl == 1 {
+            ob = 255 - ob;
+        }
+        ecrire_car(c, ob);
+        h = __x_m64((h ^ ob) * 1099511628211);
+    }
+    retour h;
+}
+
+// une page lue d'un canal d'octets (ses 65 536 mots, puis leurs brins) dans la page dont le premier mot est à
+// l'adresse a ; 1, ou 0 si le fichier finit avant. Le code machine la lit d'un coup (io_lire_page)
+fonction __x_lire_page(c, a) {
+    pour j dans 0..65536 {
+        soit vb = __x_lire(c, 8);
+        soit vh = __x_lire(c, 8);
+        si vb == (0 - 1) || vh == (0 - 1) {
+            retour 0;
+        }
+        @[a + j] = (vh << 64) | vb;
+    }
+    pour k dans 0..16384 {
+        soit ob = lire_car(c);
+        si ob == (0 - 1) {
+            retour 0;
+        }
+        pour r dans 0..4 {
+            soit b = (ob >> (2 * r)) & 3;
+            soit q = a + 4 * k + r;
+            si b == 1 {
+                marquer_adn(q, 1);
+            } sinon si b == 2 {
+                marquer_arn(q, 1);
+            } sinon {
+                liberer_brin(q, 1);
+            }
+        }
+    }
+    retour 1;
+}
+
+// l'ombre d'une page : pour chaque colonne gg, le ou exclusif de ses mots, et de ceux dont le rang bb a le bit k
+fonction __x_ombre(w, a) {
+    pour gg dans 0..256 {
+        soit c0 = 0;
+        soit cs = tableau(8);
+        pour bb dans 0..256 {
+            soit v = @[a + gg * 256 + bb];
+            si v != 0 {
+                c0 = c0 ^ v;
+                pour k dans 0..8 {
+                    si (bb >> k) & 1 == 1 {
+                        cs[k] = cs[k] ^ v;
+                    }
+                }
+            }
+        }
+        __x_mot(w, c0, 16);
+        pour k2 dans 0..8 {
+            __x_mot(w, cs[k2], 16);
+        }
+    }
+}
+
+// le chemin de l'anti-cube (« anti » devant le nom) et de l'ombre (le premier « cube » changé en « ombre »)
+fonction __x_ombre_de(nom: texte): texte {
+    soit n = longueur(nom);
+    pour i dans 0..n {
+        si i + 4 <= n && texte_egal(sous_texte(nom, i, i + 4), "cube") == 1 {
+            retour __texte_plus(__texte_plus(sous_texte(nom, 0, i), "ombre"), sous_texte(nom, i + 4, n));
+        }
+    }
+    retour nom;
+}
+
+// le cube, son anti-cube et son ombre (comme miroir::ecrire_double) ; les pages : leurs clés (u32) et l'adresse de leur
+// premier mot ; rend l'empreinte FNV-1a du fichier du cube, ou -1
+fonction __x_ecrire_double(nom: texte, cles, adrs) {
+    soit np = longueur(cles);
+    soit c = ouvrir_ecriture(__texte_plus("octets:", nom));
+    si c == (0 - 1) {
+        retour 0 - 1;
+    }
+    soit w = __x_ecrivain(c, 0);
+    __x_entete(w, 0);
+    pour i dans 0..np {
+        __x_mot(w, cles[i], 4);
+        w[1] = __x_ecrire_page(c, adrs[i], 0, w[1]);
+    }
+    si fermer(c) != 0 {
+        retour 0 - 1;
+    }
+    soit h = w[1];
+    soit ca = ouvrir_ecriture(__texte_plus("octets:anti", nom));
+    si ca == (0 - 1) {
+        retour 0 - 1;
+    }
+    soit wa = __x_ecrivain(ca, 1);
+    __x_entete(wa, 1);
+    soit i2 = np;
+    tantque i2 > 0 {
+        i2 = i2 - 1;
+        soit k = cles[i2];
+        __x_mot(wa, (k - (k & 255)) | (255 - (k & 255)), 4);
+        wa[1] = __x_ecrire_page(ca, adrs[i2], 3, wa[1]);
+    }
+    si fermer(ca) != 0 {
+        retour 0 - 1;
+    }
+    soit co = ouvrir_ecriture(__texte_plus("octets:", __x_ombre_de(nom)));
+    si co == (0 - 1) {
+        retour 0 - 1;
+    }
+    soit wo = __x_ecrivain(co, 0);
+    __x_entete(wo, 2);
+    pour i3 dans 0..np {
+        __x_mot(wo, cles[i3], 4);
+        __x_ombre(wo, adrs[i3]);
+    }
+    si fermer(co) != 0 {
+        retour 0 - 1;
+    }
+    retour h;
+}
+
+// une page utile : présente (le service 41 du code machine), avec un mot ou un brin non nul
+fonction __x_page_utile(a) {
+    si __service(41, a) != 1 {
+        retour 0;
+    }
+    pour j dans 0..65536 {
+        si @[a + j] != 0 || brin(a + j) != 0 {
+            retour 1;
+        }
+    }
+    retour 0;
+}
+
+fonction __x_lettre(e): texte {
+    si e == 0 {
+        retour "Đ";
+    }
+    retour texte(e);
+}
+
+// le nom du cube mère gardé dans le brouillon (vide : pas de cube mère)
+fonction __x_mere(): texte {
+    soit b = __x_brouillon();
+    soit t: texte = "";
+    pour i dans 0..@[b] {
+        t = __texte_plus(t, car_texte(@[b + 1 + i]));
+    }
+    retour t;
+}
+
+fonction ranger_cube(etage, f) {
+    retour __x_ranger_cube(cube_adresse(etage, f, 0));
+}
+
+fonction cube_mere(nom: texte) {
+    retour __x_cube_mere(nom);
+}
+
+fonction __x_ranger_cube(adr) {
+    soit e = (adr >> 62) & 3;
+    soit f = (adr & 281474976710655) >> 24;
+    soit cles = tableau(0);
+    soit adrs = tableau(0);
+    pour p dans 0..256 {
+        soit a0 = (e << 62) | (f << 24) | (p << 16);
+        si __x_page_utile(a0) == 1 {
+            ajouter(cles, p);
+            ajouter(adrs, a0);
+        }
+    }
+    soit m = __x_mere();
+    soit nom: texte = __texte_plus(__texte_plus(__texte_plus(__texte_plus("cube128-", __x_lettre(e)), "-"), texte(f)), ".cub");
+    si longueur(m) > 0 {
+        nom = __texte_plus(__texte_plus(__texte_plus(__texte_plus(__texte_plus(__texte_plus("cube128-", m), "-"), __x_lettre(e)), "-"), texte(f)), ".cub");
+    }
+    soit h = __x_ecrire_double(nom, cles, adrs);
+    si h == (0 - 1) {
+        retour 0 - 1;
+    }
+    si longueur(m) > 0 {
+        si __x_mere_a_jour(m, e, f, longueur(cles), h) != 0 {
+            retour 0 - 1;
+        }
+    }
+    retour longueur(cles);
+}
+
+fonction __x_fnv_texte(t: texte) {
+    soit h = 14695981039346656037;
+    pour i dans 0..longueur(t) {
+        h = __x_m64((h ^ car(t, i)) * 1099511628211);
+    }
+    retour h;
+}
+
+// lire n octets (le bas d'abord) ; -1 si le fichier finit avant
+fonction __x_lire(c, n) {
+    soit v = 0;
+    pour i dans 0..n {
+        soit o = lire_car(c);
+        si o == (0 - 1) {
+            retour 0 - 1;
+        }
+        v = v | (o << (8 * i));
+    }
+    retour v;
+}
+
+// le cube mère mis à jour (comme hote::mere_mettre_a_jour, en 128 bits) ; 0, ou -1
+fonction __x_mere_a_jour(m: texte, e, f, pages, hfich) {
+    soit chemin: texte = __texte_plus(__texte_plus("cube128-", m), ".cub");
+    soit pk = tableau(0);
+    soit pv = tableau(0);
+    __x_points(chemin, pk, pv);
+    // la marque du format (un cube mère d'avant est refait) ; la coiffe et la queue retirées
+    soit marque = 0;
+    pour q dans 0..longueur(pk) {
+        si pk[q] == 16777213 && pv[q] == 6220694074204243250 {
+            marque = 1;
+        }
+    }
+    soit k2 = tableau(0);
+    soit v2 = tableau(0);
+    si marque == 1 {
+        pour q2 dans 0..longueur(pk) {
+            si pk[q2] != 16777214 && pk[q2] != 16777215 && pk[q2] != 16777213 && pk[q2] != ((e << 24) | f) {
+                ajouter(k2, pk[q2]);
+                ajouter(v2, pv[q2]);
+            }
+        }
+    }
+    soit indicatif = __x_fnv_texte(m);
+    soit lo = (512 | (pages & 511)) | ((hfich & 18014398509481983) << 10);
+    ajouter(k2, (e << 24) | f);
+    ajouter(v2, (indicatif << 64) | lo);
+    ajouter(k2, 16777213);
+    ajouter(v2, 6220694074204243250);
+    soit somme = 0;
+    soit oux = 0;
+    pour q3 dans 0..longueur(k2) {
+        soit w = v2[q3];
+        soit g = __x_brasser(__x_brasser(__x_brasser(k2[q3]) ^ __x_m64(w >> 64)) ^ __x_m64(w));
+        somme = __x_m64(somme + g);
+        oux = oux ^ g;
+    }
+    soit n = longueur(k2) - 1;
+    soit coiffe = __x_brasser(__x_brasser(__x_brasser(n) ^ somme) ^ oux);
+    ajouter(k2, 16777214);
+    ajouter(v2, coiffe);
+    ajouter(k2, 16777215);
+    ajouter(v2, (indicatif << 64) | n);
+    // les pages : chacune dans une tranche du brouillon (remis à zéro avant), dans l'ordre de leurs numéros
+    soit b = __x_brouillon();
+    jeter_cube(3, 2);
+    soit nb = 0;
+    soit pgs = tableau(0);
+    pour q4 dans 0..longueur(k2) {
+        soit pg = k2[q4] >> 16;
+        soit vu = 0;
+        pour z dans 0..longueur(pgs) {
+            si pgs[z] == pg {
+                vu = 1;
+            }
+        }
+        si vu == 0 {
+            ajouter(pgs, pg);
+        }
+    }
+    // trier les pages (peu nombreuses)
+    pour a1 dans 0..longueur(pgs) {
+        soit a1s = a1 + 1;
+        pour a2 dans a1s..longueur(pgs) {
+            si pgs[a2] < pgs[a1] {
+                soit t0 = pgs[a1];
+                pgs[a1] = pgs[a2];
+                pgs[a2] = t0;
+            }
+        }
+    }
+    soit cles = tableau(0);
+    soit adrs = tableau(0);
+    pour i dans 0..longueur(pgs) {
+        soit pg2 = pgs[i];
+        ajouter(cles, (((pg2 >> 8) & 3) << 8) | (pg2 & 255));
+        ajouter(adrs, b + 65536 * (i + 1));
+    }
+    pour q5 dans 0..longueur(k2) {
+        soit pg3 = k2[q5] >> 16;
+        pour i2 dans 0..longueur(pgs) {
+            si pgs[i2] == pg3 {
+                @[b + 65536 * (i2 + 1) + (k2[q5] & 65535)] = v2[q5];
+            }
+        }
+    }
+    // le nom du cube mère, gardé au début du brouillon, remis
+    __x_garder_mere(m);
+    si __x_ecrire_double(chemin, cles, adrs) == (0 - 1) {
+        retour 0 - 1;
+    }
+    retour 0;
+}
+
+fonction __x_garder_mere(m: texte) {
+    soit b = __x_brouillon();
+    @[b] = longueur(m);
+    pour i dans 0..longueur(m) {
+        @[b + 1 + i] = car(m, i);
+    }
+}
+
+fonction __x_car_mere(x) {
+    si (x >= 48 && x <= 57) || (x >= 65 && x <= 90) || (x >= 97 && x <= 122) || x == 95 || x == 45 {
+        retour 1;
+    }
+    si x >= 192 && x <= 255 && x != 215 && x != 247 {
+        retour 1;
+    }
+    retour 0;
+}
+
+// cube_mere(nom) : l'indicatif (FNV-1a du nom) ; vide : plus de cube mère (0) ; un nom refusé : -2
+fonction __x_cube_mere(nom: texte) {
+    soit n = longueur(nom);
+    si n == 0 {
+        __x_garder_mere("");
+        retour 0;
+    }
+    si n > 64 || car(nom, 0) == 45 || car(nom, n - 1) == 45 {
+        retour (0 - 1) - 1;
+    }
+    pour i dans 0..n {
+        si __x_car_mere(car(nom, i)) == 0 {
+            retour (0 - 1) - 1;
+        }
+    }
+    // le dernier morceau après un « - » n'est pas un nombre
+    soit d = 0;
+    pour i2 dans 0..n {
+        si car(nom, i2) == 45 {
+            d = i2 + 1;
+        }
+    }
+    soit chiffres = 1;
+    pour i3 dans d..n {
+        si car(nom, i3) < 48 || car(nom, i3) > 57 {
+            chiffres = 0;
+        }
+    }
+    si chiffres == 1 {
+        retour (0 - 1) - 1;
+    }
+    // un autre cube mère : ses sous-cubes rangés reviennent (Lugus les relit page par page, au premier accès ; le code
+    // machine les relit ici, d'un coup ; une page déjà en mémoire reste)
+    si texte_egal(__x_mere(), nom) == 0 {
+        __x_garder_mere(nom);
+        __x_charger_mere(nom);
+    }
+    retour __x_fnv_texte(nom);
+}
+
+// les points non nuls d'un cube rangé (fichier « octets: ») : leurs places (étage << 24 | adresse) dans pk, leurs valeurs
+// dans pv ; rien si le fichier n'est pas un cube
+fonction __x_points(chemin: texte, pk, pv) {
+    soit c = ouvrir_lecture(__texte_plus("octets:", chemin));
+    si c == (0 - 1) {
+        retour;
+    }
+    si __x_lire(c, 8) == 4049353257231340630 {
+        soit fini = 0;
+        tantque fini == 0 {
+            soit hp = __x_lire(c, 4);
+            si hp == (0 - 1) {
+                fini = 1;
+            } sinon {
+                soit base = (((hp >> 8) & 3) << 24) | ((hp & 255) << 16);
+                soit lu = __x_brouillon() + 16777216;
+                si __x_lire_page(c, lu) == 0 {
+                    fini = 1;
+                } sinon {
+                    pour j dans 0..65536 {
+                        soit v = @[lu + j];
+                        si v != 0 {
+                            ajouter(pk, base | j);
+                            ajouter(pv, v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fermer(c);
+    jeter_cube(3, 3);
+}
+
+// les sous-cubes du cube mère m (ses descripteurs) relus en mémoire, sauf les pages qui y sont déjà
+fonction __x_charger_mere(m: texte) {
+    soit pk = tableau(0);
+    soit pv = tableau(0);
+    __x_points(__texte_plus(__texte_plus("cube128-", m), ".cub"), pk, pv);
+    pour q dans 0..longueur(pk) {
+        soit k = pk[q];
+        // les descripteurs (étage << 24 | fréquence) ; la marque, la coiffe et la queue (étage 0, #FFFFFD à #FFFFFF) n'en sont pas
+        si k != 16777213 && k != 16777214 && k != 16777215 {
+            soit e = k >> 24;
+            soit f = k & 16777215;
+            soit nom: texte = __texte_plus(__texte_plus(__texte_plus(__texte_plus(__texte_plus(__texte_plus("octets:cube128-", m), "-"), __x_lettre(e)), "-"), texte(f)), ".cub");
+            soit c = ouvrir_lecture(nom);
+            si c != (0 - 1) {
+                si __x_lire(c, 8) == 4049353257231340630 {
+                    soit fini = 0;
+                    tantque fini == 0 {
+                        soit hp = __x_lire(c, 4);
+                        si hp == (0 - 1) {
+                            fini = 1;
+                        } sinon {
+                            soit a = (e << 62) | (f << 24) | ((hp & 255) << 16);
+                            si __service(41, a) == 1 {
+                                a = __x_brouillon() + 16777216;
+                            }
+                            si __x_lire_page(c, a) == 0 {
+                                fini = 1;
+                            }
+                        }
+                    }
+                }
+                fermer(c);
+            }
+        }
+    }
+    jeter_cube(3, 3);
+}

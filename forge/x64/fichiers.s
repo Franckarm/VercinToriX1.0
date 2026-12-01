@@ -16,6 +16,7 @@
         .set WPATH, 5184
         .set CHEMINS, 13376
         .set CAP, 64 * 1024 * 1024
+        .set STDIN, 78912               # 0.859m : l'entrée (canal 1) : longueur, position, fin, puis 2048 octets à + 32
 
         .macro GARDER_TOUT
         push rbx
@@ -56,7 +57,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -197,6 +198,24 @@ io_ouvrir_\s:
         je 20f
         cmp rbx, 5
         je 20f
+        # 0.859m : « octets: » à la lecture (le code machine seulement : le runtime de ranger_cube) : des octets lus tels
+        # quels (le genre 4), le préfixe retiré du chemin
+        lea rsi, [r12 + TPATH]
+        mov rcx, [rsi]
+        movabs rdx, 0x00FFFFFFFFFFFFFF
+        and rcx, rdx
+        movabs rdx, 0x003A73746574636F
+        cmp rcx, rdx
+        jne 65f
+        mov qword ptr [r13 + 40], 3
+        lea rdi, [r12 + TPATH]
+64:     mov al, [rsi + 7]
+        mov [rdi], al
+        inc rsi
+        inc rdi
+        test al, al
+        jnz 64b
+65:
         # lire : le fichier entier
         .if \WIN
         call io_large_\s
@@ -354,6 +373,8 @@ io_ouvrir_\s:
 io_lire_\s:
         GARDER_TOUT
         call io_debut_\s
+        cmp rax, 1                      # 0.859m : lire_car(1) : l'entrée du programme (en UTF-8)
+        je 80f
         call io_entree_\s
         mov rax, -1
         test r13, r13
@@ -393,7 +414,76 @@ io_lire_\s:
         dec edx
         jnz 2b
 9:      mov [r13 + 24], rcx
+        jmp 99f
+80:     call io_stdin_octet_\s
+        cmp rax, -1
+        je 99f
+        cmp eax, 0x80
+        jb 99f
+        mov ebx, eax
+        mov r14d, 1
+        and ebx, 0x1F
+        cmp eax, 0xE0
+        jb 82f
+        and ebx, 0x0F
+        mov r14d, 2
+        cmp eax, 0xF0
+        jb 82f
+        and ebx, 0x07
+        mov r14d, 3
+82:     call io_stdin_octet_\s
+        cmp rax, -1
+        je 84f
+        shl ebx, 6
+        and eax, 0x3F
+        or ebx, eax
+        dec r14d
+        jnz 82b
+84:     mov eax, ebx
 99:     RENDRE_TOUT
+        ret
+
+# 0.859m : un octet de l'entrée du programme -> rax (-1 à la fin) ; lue par morceaux de 2048 octets (ce qui est là :
+# une ligne tapée, ou la suite d'un tube)
+io_stdin_octet_\s:
+        mov rcx, [r12 + STDIN + 8]
+        cmp rcx, [r12 + STDIN]
+        jb 5f
+        cmp qword ptr [r12 + STDIN + 16], 0
+        jne 8f
+        .if \WIN
+        sub rsp, 56                     # (appelé : la pile réalignée, l'ombre, le cinquième argument, le compte)
+        mov rcx, -10
+        call [r15 + 8 * 0]              # GetStdHandle(STD_INPUT_HANDLE)
+        mov rcx, rax
+        lea rdx, [r12 + STDIN + 32]
+        mov r8d, 2048
+        mov qword ptr [rsp + 40], 0
+        lea r9, [rsp + 40]
+        mov qword ptr [rsp + 32], 0
+        call [r15 + 8 * 5]              # ReadFile
+        mov rdx, [rsp + 40]
+        add rsp, 56
+        test eax, eax
+        jz 7f
+        mov rax, rdx
+        .else
+        xor eax, eax                    # read(0, tampon, 2048)
+        xor edi, edi
+        lea rsi, [r12 + STDIN + 32]
+        mov edx, 2048
+        syscall
+        .endif
+        test rax, rax
+        jle 7f
+        mov [r12 + STDIN], rax
+        xor ecx, ecx
+5:      movzx eax, byte ptr [r12 + STDIN + 32 + rcx]
+        inc rcx
+        mov [r12 + STDIN + 8], rcx
+        ret
+7:      mov qword ptr [r12 + STDIN + 16], 1
+8:      mov rax, -1
         ret
 
 # ecrire_car sur un canal de fichier : le caractère en UTF-8 (« ? » s'il n'en est pas un), ou l'octet
@@ -857,10 +947,14 @@ io_lister_\s:
 6:      mov dword ptr [rsi], 0x002A005C
         mov word ptr [rsi + 4], 0
         mov [rsp + 64], rdi
+        mov [rsp + 56], r8              # r8 et r9 : volatils pour Windows (0.859m : ils n'étaient pas gardés ici)
+        mov [rsp + 48], r9
         lea rcx, [r12 + WPATH]
         mov rdx, [rsp + 72]             # WIN32_FIND_DATAW au début du brouillon
         call [r15 + 8 * 13]             # FindFirstFileW
         mov rdi, [rsp + 64]
+        mov r8, [rsp + 56]
+        mov r9, [rsp + 48]
         cmp rax, -1
         je 30f
         mov [rsp + 80], rax
@@ -1153,6 +1247,139 @@ io_lister_\s:
         .endif
 99:     mov rax, rbx
         RENDRE_TOUT
+        ret
+
+# 0.859m : une page de Lugus écrite d'un coup sur un canal d'octets (le runtime de ranger_cube) : rax le canal, rcx la
+# page (son premier mot ; 0 : une page à zéro), r8 : bit 0 tout complémenté (l'anti-cube), bit 1 les mots et les brins
+# retournés ; r9 l'empreinte FNV-1a de 64 bits jusque-là -> rax l'empreinte après les octets écrits. Les 65 536 mots
+# (16 octets chacun, le bas d'abord), puis les brins (deux bits chacun, quatre par octet). Sans la place : rien.
+io_page_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        mov rbx, rcx
+        mov r10, r8
+        mov r11, r9
+        call io_entree_\s
+        mov rax, r11
+        test r13, r13
+        jz 99f
+        cmp qword ptr [r13], 3
+        jne 99f
+        mov rdi, [r13 + 16]
+        lea rcx, [rdi + 1048576 + 16384]
+        cmp rcx, [r13 + 32]
+        ja 99f
+        add rdi, [r13 + 8]
+        mov r9, 0x100000001B3
+        xor edx, edx
+1:      mov rcx, rdx
+        test r10, 2
+        jz 2f
+        mov ecx, 65535
+        sub rcx, rdx
+2:      xor r14d, r14d
+        xor r15d, r15d
+        test rbx, rbx
+        jz 3f
+        shl rcx, 4
+        mov r14, [rbx + rcx]
+        mov r15, [rbx + rcx + 8]
+3:      test r10, 1
+        jz 4f
+        not r14
+        not r15
+4:      mov [rdi], r14
+        mov [rdi + 8], r15
+        add rdi, 16
+        mov ecx, 8
+5:      movzx r8d, r14b
+        xor rax, r8
+        imul rax, r9
+        shr r14, 8
+        dec ecx
+        jnz 5b
+        mov ecx, 8
+6:      movzx r8d, r15b
+        xor rax, r8
+        imul rax, r9
+        shr r15, 8
+        dec ecx
+        jnz 6b
+        inc rdx
+        cmp rdx, 65536
+        jb 1b
+        # les brins : l'octet k porte ceux des mots 4k à 4k + 3 (deux bits chacun, le premier en bas)
+        xor edx, edx
+7:      xor r14d, r14d
+        xor esi, esi
+8:      lea rcx, [rsi + 4 * rdx]
+        test r10, 2
+        jz 9f
+        neg rcx
+        add rcx, 65535
+9:      xor r8d, r8d
+        test rbx, rbx
+        jz 10f
+        movzx r8d, byte ptr [rbx + 1048576 + rcx]
+        and r8d, 3
+10:     lea ecx, [rsi + rsi]
+        shl r8d, cl
+        or r14d, r8d
+        inc esi
+        cmp esi, 4
+        jb 8b
+        test r10, 1
+        jz 11f
+        not r14d
+11:     mov [rdi], r14b
+        inc rdi
+        movzx r8d, r14b
+        xor rax, r8
+        imul rax, r9
+        inc rdx
+        cmp rdx, 16384
+        jb 7b
+        add qword ptr [r13 + 16], 1048576 + 16384
+99:     RENDRE_TOUT
+        ret
+
+# 0.859m : une page lue d'un coup d'un canal d'octets lus (un cube rangé) : rax le canal, rcx la page (son premier mot)
+# -> rax 1 (ses 65 536 mots et leurs brins lus), 0 si le fichier finit avant (rien n'est lu)
+io_lire_page_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        mov rbx, rcx
+        call io_entree_\s
+        xor eax, eax
+        test r13, r13
+        jz 99f
+        cmp qword ptr [r13], 4
+        jne 99f
+        mov rsi, [r13 + 24]
+        lea rcx, [rsi + 1048576 + 16384]
+        cmp rcx, [r13 + 16]
+        ja 99f
+        mov [r13 + 24], rcx
+        add rsi, [r13 + 8]
+        mov rdi, rbx
+        mov ecx, 1048576 / 8
+        rep movsq
+        # les brins : quatre par octet (deux bits chacun, le premier en bas), un octet par mot dans la page
+        mov ecx, 16384
+1:      movzx eax, byte ptr [rsi]
+        inc rsi
+        mov edx, 4
+2:      mov r8d, eax
+        and r8d, 3
+        mov [rdi], r8b
+        inc rdi
+        shr eax, 2
+        dec edx
+        jnz 2b
+        dec ecx
+        jnz 1b
+        mov eax, 1
+99:     RENDRE_TOUT
         ret
 
         .balign 8
