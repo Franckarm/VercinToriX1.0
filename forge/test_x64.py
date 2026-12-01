@@ -121,7 +121,12 @@ def essayer(k):
             return (nom, "refus", r.stderr.strip().splitlines()[-1:] or ["?"])
         return (nom, "pas encore", [re.sub(r" \(ligne.*", "", raisons[0])])
     ref = subprocess.run([LUGUS, f], capture_output=True, text=True, timeout=600)
-    nat = subprocess.run([exe], capture_output=True, text=True, timeout=600)
+    # 0.859m : le code machine dans un dossier à lui (un programme qui range des cubes ne lit pas ceux de Lugus)
+    dn = os.path.join(TMP, "n%d" % k)
+    os.makedirs(dn, exist_ok=True)
+    with open(os.path.join(dn, "p.vtx"), "w", encoding="utf-8") as o:
+        o.write(src)
+    nat = subprocess.run([exe], capture_output=True, text=True, timeout=600, cwd=dn)
     if ref.returncode != 0:
         # Lugus s'arrête sur une erreur : le code machine doit s'arrêter aussi
         if nat.returncode == 0:

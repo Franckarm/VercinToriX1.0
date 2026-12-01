@@ -861,3 +861,28 @@ fonction principal() {
   sont montrés que sur Lugus.
 - Les sections 6 ter et 8 gardent quelques exemples écrits pour le SPU-32 : leur sens vaut sur Lugus, leurs nombres
   (tailles, sentinelles) suivent les sections 3 et 9.
+
+## 13. Le langage est-il complet ? (revue du 1er décembre 2026, 0.859m)
+
+Assez pour de vrais programmes : vtxc128 (le compilateur, 27 000 lignes), le lecteur d'ADN, le Druide, Taranis sont
+écrits en vtx, et se forgent en code machine. Ce qui est là : les entiers (32, 128 bits, 64 avec `dunon;`), les
+flottants quaternaires (32, 64, 128), le logique de Belnap et `selon`, les textes, les structures aux champs typés, les
+tableaux dynamiques (imbriqués), les dictionnaires et le savoir à quatre valeurs, les fonctions en valeur et leurs
+types, les modules promis par empreinte, les fichiers, les dossiers, l'entrée, le hasard, les mathématiques de
+128 bits, l'hypothèse (annuler, valider), les réactions, les cubes, les régions.
+
+Ce qui manque, du plus utile au moins utile (rien n'est décidé : à choisir par le créateur) :
+
+1. **Les arguments du programme en texte.** `entrée()` ne rend que des nombres : un chemin passé au programme s'écrit
+   aujourd'hui caractère par caractère (le lecteur d'ADN). Le pilote `vtx` (la ligne de commande) en aura besoin.
+2. **Une bibliothèque de base partagée.** `lire_fichier` est réécrit dans trois programmes (le Druide, le conseiller,
+   Gutuater) ; manquent aussi `ecrire_fichier`, `joindre` (l'inverse de `decouper`), un texte formaté.
+3. **Les fonctions sans nom et les fermetures** (`fonction(a) { retour a + k; }` dans une expression) : refusées ; une
+   valeur de fonction ne capture rien (l'adresse d'une molécule nommée).
+4. **Un espace de noms par module** : `importer` insère le texte (section 12).
+5. **Une valeur ou son absence, et les erreurs** : des sentinelles (−1, −2). Le logique de Belnap pourrait porter
+   l'état (inconnu : absent ; variable : contradiction), comme le flottant le fait déjà.
+6. **`entier_64` par variable** : un alias du 128 sur Lugus (section 12).
+7. **Une fonction pour plusieurs types** : les variantes du prélude (`__…_x`, `_f`, `_s`, `_w`, `_i`) ne sont pas
+   ouvertes aux programmes.
+8. La date (seulement `horloge`), le réseau, lancer un programme (seulement dans Ogmios) : absents.

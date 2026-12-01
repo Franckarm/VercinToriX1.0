@@ -1,0 +1,12 @@
+# Ésus : les quatre points des variables de mauvais.vtx (molécule variable bas haut zéros uns, puis le plus petit et le plus grand avec le signe)
+principal __sa1 0 0 ffffffffffffffffffffffffffffffff 0 0 0
+principal __sb1 186a0 186a0 fffffffffffffffffffffffffffe795f 186a0 186a0 186a0
+principal i 0 186a1 fffffffffffffffffffffffffffe0000 0 0 186a1
+__mettre c 0 ffffffffffffffffffffffffffffffff 0 0 -80000000000000000000000000000000 7fffffffffffffffffffffffffffffff
+__mettre x 0 ffffffffffffffffffffffffffffffff 0 0 -80000000000000000000000000000000 7fffffffffffffffffffffffffffffff
+__mettre n 0 ffffffffffffffffffffffffffffffff 0 0 -80000000000000000000000000000000 7fffffffffffffffffffffffffffffff
+__mettre_nombre c 0 ffffffffffffffffffffffffffffffff 0 0 -80000000000000000000000000000000 7fffffffffffffffffffffffffffffff
+__mettre_nombre n 0 ffffffffffffffffffffffffffffffff 0 0 -80000000000000000000000000000000 7fffffffffffffffffffffffffffffff
+ecrire_entier c 0 ffffffffffffffffffffffffffffffff 0 0 -80000000000000000000000000000000 7fffffffffffffffffffffffffffffff
+ecrire_entier n 0 ffffffffffffffffffffffffffffffff 0 0 -80000000000000000000000000000000 7fffffffffffffffffffffffffffffff
+afficher x 0 ffffffffffffffffffffffffffffffff 0 0 -80000000000000000000000000000000 7fffffffffffffffffffffffffffffff

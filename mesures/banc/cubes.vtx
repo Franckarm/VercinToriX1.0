@@ -1,0 +1,17 @@
+// 0.859m : les cubes rangés sur le disque (ranger_cube, cube_mere) : lancé trois fois de suite, chaque passage relit
+// ce que le précédent a rangé. Le code machine (son runtime écrit en vtx) et Lugus : la même sortie, les mêmes fichiers.
+fonction principal() {
+    afficher(cube_mere("essai"));
+    soit a = cube_adresse(1, 4040, 0);
+    afficher(@[a + 5]);
+    afficher(@[a + 70000]);
+    afficher(@[cube_adresse(0, 4041, 3)]);
+    @[a + 5] = @[a + 5] + 1;
+    @[a + 70000] = @[a + 70000] + 340282366920938463463374607431768211455;
+    @[cube_adresse(0, 4041, 3)] = @[cube_adresse(0, 4041, 3)] + 7;
+    marquer_adn(cube_adresse(0, 4041, 9), 3);
+    afficher(ranger_cube(1, 4040));
+    afficher(ranger_cube(0, 4041));
+    afficher(brin(cube_adresse(0, 4041, 10)));
+    afficher(cube_mere("x-12"));
+}

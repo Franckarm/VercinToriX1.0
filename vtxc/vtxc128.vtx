@@ -304,7 +304,7 @@ structure Ctx {
     x_arn_off: Liste, x_releve: Liste, x_mesure, x_arn_so: Liste, x_tout, x_rate, x_arn_sov: Liste,
     x_rpcube, x_rpcube_vu,   // 0.859l : presenter_cube en code machine
     x_rbloc, x_rbloc_vu,   // 0.859l : sauver_bloc, charger_bloc en code machine
-    x_w, x_d64,   // 0.859m : « dunon; » et des entiers ou flottants de 128 bits : tout en 128 bits, l'entier ramené à 64
+    x_w, x_d64, x_pleine,   // 0.859m (x_pleine : dans __large, à toute la largeur) : « dunon; » et des entiers ou flottants de 128 bits : tout en 128 bits, l'entier ramené à 64
     x_fref: Liste, x_rtramp,   // 0.859l : les fonctions passées en valeur (leur nom), le trampoline du code machine
     x_io, x_rio: Liste, x_rchemin, x_rjeter, x_rjeter_vu,   // 0.859k : les fichiers, entrée, jeter_cube   // 0.859i : le Druide : les molécules sans déballage (son ARN) ; le relevé (code.xd)
     rs_sans_d,          // 0.859c : 1 pendant l'écriture du calcul ordinaire d'une expression déballée
@@ -19872,7 +19872,7 @@ fonction x2_simple(c: Ctx, e: Noeud) {
 fonction x2_charger(c: Ctx, e: Noeud, rlo, rhi) {
     si x2_simple(c, e) == 1 {
         soit v = x_val(e);
-        si c.x_d64 == 1 && e.genre == N_NOMBRE {
+        si c.x_d64 == 1 && c.x_pleine == 0 && e.genre == N_NOMBRE {
             v = v & 18446744073709551615;
         }
         x2_mov_ri(c, rlo, v & 18446744073709551615);
@@ -19934,7 +19934,7 @@ fonction x2_bin(c: Ctx, e: Noeud) {
         o = x_op_signe(o);
     }
     // 0.859m : « dunon; » en 128 bits : l'entier sur 64 bits (le résultat ramené à la fin)
-    soit d64 = c.x_d64 == 1 && typ(c, e) != T_W;
+    soit d64 = c.x_d64 == 1 && c.x_pleine == 0 && typ(c, e) != T_W;
     si d64 {
         x2_operandes(c, e.a, e.b);
         x2_d64_operandes(c, car(o, 0) == '.');
@@ -20028,7 +20028,7 @@ fonction x2_cmp(c: Ctx, e: Noeud) {
         o = x_op_signe(o);
     }
     x2_operandes(c, e.a, e.b);
-    si c.x_d64 == 1 && typ(c, e.a) != T_W && typ(c, e.b) != T_W {
+    si c.x_d64 == 1 && c.x_pleine == 0 && typ(c, e.a) != T_W && typ(c, e.b) != T_W {
         // 0.859m : « dunon; » en 128 bits : la comparaison de l'entier sur 64 bits
         x2_d64_operandes(c, car(o, 0) == '.');
     }
@@ -20147,7 +20147,7 @@ fonction x2_expr(c: Ctx, e: Noeud) {
     } sinon si g == N_NON {
         x2_expr(c, e.a);
         x_hex(c, "48 F7 D0 48 F7 D2");
-        si c.x_d64 == 1 && typ(c, e) != T_W {
+        si c.x_d64 == 1 && c.x_pleine == 0 && typ(c, e) != T_W {
             x_hex(c, "31 D2");
         }
     } sinon si g == N_BIN {
@@ -20294,7 +20294,11 @@ fonction x2_integre(c: Ctx, e: Noeud) {
     } sinon si egal(n, "__large") && na == 1 {
         // 0.859l : le mot de 128 bits d'un tableau de quits : comme expr_large, les masques des quits (BITS_F, BITS_V,
         // 2^64 - 1) répétés sur les deux moitiés ; le reste est déjà sur 128 bits
+        // 0.859m : à toute la largeur, même avec « dunon; » en 128 bits (comme Lugus)
+        soit pl0 = c.x_pleine;
+        c.x_pleine = 1;
         x2_expr(c, x_elargir(e.premier));
+        c.x_pleine = pl0;
     } sinon si egal(n, "__code_logique") && na == 1 {
         // 0.859l : le code d'un logique rangé : la valeur telle quelle
         x2_expr(c, e.premier);

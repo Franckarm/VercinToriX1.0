@@ -1390,3 +1390,33 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   Lugus lu par un tube). L'inventaire : 19 programmes sur 227 ont encore un manque : le flottant_petuar avec « dunon; »
   (le lecteur d'ADN), ranger_cube et cube_mere (le Druide), Ogmios en vtx (des paramètres qui ne sont pas des
   entiers, lancer), le flottant_32 écrit (N_SNOMBRE), la fenêtre.
+
+## 0.859m (1er décembre) : le runtime du code machine écrit en vtx ; le Druide et le lecteur d'ADN forgés
+- L'essai 0.859m (Windows) : tout comme Lugus sauf dossier-x64.exe (0xC0000005) : r8 et r9 (volatils pour Windows)
+  n'étaient pas gardés autour de FindFirstFileW dans io_lister. Corrigé.
+- **Le runtime du code machine** (`vtxc/runtime_x64.vtx`, recopié dans vtxc128 par `vtxc/runtime_x64.py`, la fonction
+  texte_runtime_x64) : ce que la machine Lugus fait en Rust pour un service, le code machine le fait en vtx. Glissé
+  devant le prélude (le premier d'un nom l'emporte) seulement pour --x64 et si le programme nomme ranger_cube,
+  cube_mere ou __service. Il contient ranger_cube et cube_mere (comme spu128.rs, miroir::ecrire_double et
+  hote::mere_mettre_a_jour) : le cube, son anti-cube, son ombre, le cube mère et sa coiffe, octet pour octet.
+  Dans le prélude, + n'additionne pas des textes : __texte_plus.
+- Deux fonctions du runtime sont faites d'un coup par le code machine (io_page, io_lire_page dans fichiers.s :
+  65 536 mots et leurs brins) ; en vtx, les mêmes octet par octet, pour Lugus. Le service 41 (le code machine
+  seulement) : la page existe-t-elle. ranger_cube : 2,4 s avant, 0,1 s après.
+- **Les sous-cubes relus** : Lugus relit une page rangée au premier accès ; le code machine relit d'un coup tous les
+  sous-cubes du cube mère quand le programme le nomme (cube_mere), sauf les pages déjà en mémoire. Sans cube mère, un
+  cube rangé n'est pas relu par le code machine (pas encore : l'étape des cubes sur le disque).
+- **« dunon; » avec des entiers ou flottants de 128 bits** (entier_128, flottant_petuar, sinus_128, 1LL…) : tout le
+  code machine du programme est en 128 bits (rdx:rax), l'entier ramené à 64 bits comme Lugus le fait (les opérandes
+  d'une opération de l'entier : le haut nul, ou le signe de 64 bits pour ./ .% .< .>> ; le résultat : le haut nul).
+- **lire_car(1) : l'entrée du programme** (lire_ligne) en code machine, en UTF-8, par morceaux de 2048 octets
+  (Linux read ; Windows GetStdHandle et ReadFile).
+- Les services 27 (le compilateur du lecteur d'ADN : inconnu, comme Lugus sans compilateur), 30 (cube_mere),
+  31 (face et centre : 0, le code machine n'a pas le cube du programme, comme Lugus sans lui) ; le flottant_32 écrit
+  (N_SNOMBRE).
+- Vérifié (Linux) : le lecteur d'ADN forgé (chimie/adn.vtx) relit un ADN intact et 44 ADN abîmés comme Lugus (même
+  compte rendu, même ADN relu) en 15 ms au lieu de 68 ; le Druide forgé, trois forges de suite depuis rien : la même
+  sortie et les mêmes 79 fichiers que Lugus, en 0,9 s au lieu de 3 s ; mesures/banc/cubes.vtx (trois passages).
+- forge/test_x64.py : 138 conformes, 0 écart (le code machine lancé dans un dossier à lui). L'inventaire : restent Ogmios en vtx (des paramètres qui ne sont pas des entiers, lancer), comme_flottant_petuar,
+  vers_ieee128, arrondi à deux arguments, __rompre (les promesses touche), le champ d'une valeur qui n'est pas une
+  structure, les paramètres entier_32, la fenêtre.
