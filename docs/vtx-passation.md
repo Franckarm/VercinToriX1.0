@@ -1460,3 +1460,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   l'intégrée `bas`). Une variable qui reçoit autre chose (`soit longueur = 5;`) laisse l'appel à la fonction. Les deux
   compilateurs (`valeurs` / `valeurs_de`), un test de plus ; `verifier.py --deux` : conforme.
   Pas encore : un paramètre qui porte le nom d'une fonction du prélude (son contenu n'est pas connu à la compilation).
+- Les fermetures, suite (demandes du créateur, 5 décembre) : trois phases (vive, fanée, morte) au lieu d'une mort
+  brutale ; `vit N` (appels par phase) et `dure D` (millisecondes par phase, `horloge`) ; `phase(f)` (vrai, inconnu,
+  faux) ; `raviver(f)` ; une mort n'efface que les places de la fermeture seule (effacables / N_EMASQUE : posées à la fin
+  de la fonction autour). La fermeture : un bloc de 9 mots (voir le prélude).
+- 4 fait : les espaces de noms, `importer "x.vtx" comme NOM;` : le chargeur entoure le texte de `__module NOM;` et
+  `__fin_module;` (au début de la ligne qui suit : les lignes ne changent pas) ; une passe sur les jetons (modules,
+  dans les deux compilateurs, avant regions) fond `NOM.x` en `NOM__x` et renomme les noms du niveau du programme du
+  module, le plus profond d'abord. Un fichier est lu une fois par chaîne de noms de modules. tests/test_modules.py.

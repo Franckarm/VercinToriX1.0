@@ -112,6 +112,28 @@ for machine, nom_m in (("lugus", "Lugus"), ("vtx64", "Dunon")):
     verifier(f"{nom_m} : un module promis absent : introuvable, pour les deux",
              isinstance(mp, str) and "introuvable" in mp and isinstance(mlp, str) and "introuvable" in mlp, f"{mp} / {mlp}")
 
+# 0.859n : les espaces de noms (« importer "x.vtx" comme NOM; », point 4 de la revue du langage)
+ecrire("ns_outils.vtx", "fonction double(v) { retour v * 2; }\n")
+ecrire("ns_autre.vtx", "fonction aire(r) { retour r * r; }\n")
+ecrire("ns_geo.vtx", 'importer "ns_outils.vtx" comme o;\nconstante PI = 3;\nstructure Point { x, y }\n'
+                     'structure Cercle { centre: Point, rayon }\nfonction aire(c: Cercle) { retour PI * c.rayon * c.rayon; }\n'
+                     'fonction cercle(x, y, rayon): Cercle {\n    retour Cercle { centre: Point { x: x, y: y }, rayon: rayon };\n}\n'
+                     'fonction double(v) { retour o.double(v); }   // un commentaire au bout\n')
+NS = ecrire("ns.vtx", 'importer "ns_geo.vtx" comme geo;\nimporter "ns_autre.vtx" comme a;\nimporter "ns_outils.vtx";\n'
+                      'importer "ns_geo.vtx" comme g2;\nfonction aire(x) { retour x + 1000; }\nfonction principal() {\n'
+                      '    soit c = geo.cercle(1, 2, 10);\n    afficher(geo.aire(c), a.aire(3), aire(1), geo.PI);\n'
+                      '    soit p = geo.Point { x: 5, y: 6 };\n    afficher(p.x + p.y, c.centre.y, geo.double(21), double(4), g2.double(5));\n}\n')
+try:
+    import vtx128
+    mref = list(vtx128.assembler(vtx128.compiler(open(NS, encoding="utf-8").read(), dossier=d)))
+except Exception as ex:
+    mref = "refus : " + str(ex)
+_, mlu = compiler("lugus", NS)
+verifier("Lugus : les espaces de noms (comme NOM, un module dans un module, deux copies d'un module) : vtx128.py et "
+         "vtxc128, les mêmes mots", isinstance(mlu, list) and mref == mlu, f"{str(mref)[:120]} / {str(mlu)[:120]}")
+verifier("Lugus : les espaces de noms : le programme tourne", jouer("lugus", NS) == "300 9 1001 3\n11 2 42 8 10",
+         jouer("lugus", NS))
+
 shutil.rmtree(d, ignore_errors=True)
 print("les modules promis : " + ("tout est conforme" if echecs == 0 else f"{echecs} écart(s)"))
 sys.exit(1 if echecs else 0)

@@ -872,7 +872,7 @@ types, les modules promis par empreinte, les fichiers, les dossiers, l'entrée, 
 128 bits, l'hypothèse (annuler, valider), les réactions, les cubes, les régions.
 
 Ce qui manque, du plus utile au moins utile. L'ordre choisi par le créateur (le 1er décembre) : 1, 2, 7, 6, 5, 3, 4,
-8. Faits (0.859n) : 1, 2, 7, 6, 5 et 3 (section 14 ; pour le 5, la voie A choisie par le créateur, B plus tard pour
+8. Faits (0.859n) : 1, 2, 7, 6, 5, 3 et 4 (section 14 ; pour le 5, la voie A choisie par le créateur, B plus tard pour
 le débogage).
 
 1. **Les arguments du programme en texte.** `entrée()` ne rend que des nombres : un chemin passé au programme s'écrit
@@ -889,7 +889,7 @@ le débogage).
    ouvertes aux programmes.
 8. La date (seulement `horloge`), le réseau, lancer un programme (seulement dans Ogmios) : absents.
 
-## 14. Ajouts de la 0.859n (les points 1, 2, 7, 6, 5 et 3 de la revue)
+## 14. Ajouts de la 0.859n (les points 1, 2, 7, 6, 5, 3 et 4 de la revue)
 
 **Les arguments du programme en texte.** `nombre_arguments()` : combien de mots suivent le programme sur la ligne de
 commande ; `argument(i): texte` : le mot i (le premier : 0 ; un argument qui n'existe pas : le texte vide). `entrée()`
@@ -978,11 +978,22 @@ pas copiées, elles vivent dans une boîte d'ARN (un bloc du tas, une par appel 
 autour et ses fonctions sans nom lisent et écrivent toutes. La boîte survit à la fonction autour tant qu'une fermeture
 la tient (le ramasse-miettes la garde).
 
-- `fonction(x) vit N { … }` (N : 1, 2, 3…) : après N appels, la fermeture meurt ; à l'appel suivant, les places de
-  la boîte qu'elle nomme sont effacées (mises à zéro, une fois) et l'appel ne fait rien : il rend 0, l'état inconnu.
-  But : ne pas garder un état de travail qui se dégrade, reprendre un fichier en erreur sur un nombre d'essais compté.
-- `confirmer(f)` : la fermeture vit toujours, et les places qu'elle nomme deviennent de l'ADN : elles ne s'écrivent
+- **Trois phases** : *vive*, *fanée*, *morte*. `fonction(x) vit N { … }` : N appels dans chaque phase ;
+  `dure D` : D millisecondes dans chaque phase (`horloge`) ; les deux ensemble : la phase la plus avancée. Fanée, la
+  fermeture travaille encore, mais sa mémoire vieillit (on le lit avec `phase`). Morte : à l'appel suivant, ses places à
+  elle sont effacées (une fois) et l'appel ne fait rien : il rend 0, l'état inconnu.
+- **Pas d'effet de bord** : une fermeture qui meurt n'efface que les variables qu'elle est seule à nommer ; une variable
+  que la fonction autour lit ou écrit, ou qu'une autre fermeture nomme, reste.
+- `phase(f)` : *vrai* (vive, confirmée, ou une fonction nommée), *inconnu* (fanée), *faux* (morte).
+- `raviver(f)` : une fermeture vive ou fanée redevient vive (ses appels et son âge remis à zéro) ; une morte reste morte.
+- `confirmer(f)` : la fermeture ne meurt plus, et les places qu'elle nomme deviennent de l'ADN : elles ne s'écrivent
   plus (une écriture arrête la machine, comme pour `fixer`). Les autres places de la boîte restent de l'ARN.
+
+```
+soit essais = 0;
+soit relire = fonction() vit 2 { essais = essais + 1; retour lire_fichier("donnees.txt"); };
+selon phase(relire) { vrai { … } inconnu { … } faux { … } variable { } }
+```
 
 Pas encore : une fonction sans nom dans une fonction sans nom ; capturer la variable d'une boucle `pour` (la copier
 d'abord dans une variable : refusé en le disant) ; plus de 64 variables prises dans une même fonction. Les deux
@@ -992,3 +1003,15 @@ machine).
 Une variable qui reçoit une fonction (une fonction sans nom, le nom d'une fonction, ou une variable qui en tient une)
 s'appelle elle-même, même si une fonction du prélude ou intégrée porte son nom (`soit bas = fonction() { … }; bas();`).
 Pas encore pour un paramètre : un paramètre qui porte le nom d'une fonction du prélude appelle la fonction.
+
+**Les espaces de noms (le point 4).** `importer "geometrie.vtx" comme geo;` : les fonctions, constantes, structures,
+tableaux et réactions du module se nomment `geo.aire(…)`, `geo.PI`, `geo.Point { x: 1, y: 2 }`, `p: geo.Point` ;
+dans le module, ils gardent leur nom court. Deux modules qui ont chacun une fonction `aire` ne se gênent plus.
+
+- `importer` sans `comme` reste comme avant (le texte du fichier inséré, ses noms tels quels).
+- Un module peut en importer un autre avec `comme` (dans geometrie.vtx : `importer "outils.vtx" comme o;`, puis
+  `o.double(v)`) ; un fichier importé sous deux noms (`comme g1`, `comme g2`) donne deux copies.
+- Les deux compilateurs font la même réécriture des jetons (`geo.aire` devient le nom `geo__aire`).
+- Pas encore : Dunon (le SPU-64) ne connaît pas `comme` ; un nom de module ne doit pas être aussi le nom d'une variable
+  (`geo.x` serait lu comme le module) ; un module importé *sans* `comme` à l'intérieur d'un module nommé prend le nom de
+  celui-ci ; les régions et cubes nommés d'un module ne sont pas renommés.

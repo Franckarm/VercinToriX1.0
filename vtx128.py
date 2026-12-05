@@ -388,8 +388,82 @@ def lexer(src, compat=None, prelude=False):
     jetons.append(("eof", None, ligne))
     jetons.bruts.append("")
     if not prelude and src is not PRELUDE:
+        jetons = modules(jetons)
         jetons = regions(jetons)
     return cubes_nommes(jetons)
+
+
+MODULE_DEBUT, MODULE_FIN = "__module", "__fin_module"
+
+
+def modules(jetons):
+    """0.859n : les espaces de noms (point 4 de la revue). « importer "geometrie.vtx" comme geo; » : le fichier est
+    inséré entre « __module geo; » et « __fin_module; » ; ses noms du niveau du programme (fonction, constante,
+    structure, tableau, reaction) y sont renommés geo__NOM, et, partout, « geo.NOM » devient le jeton geo__NOM. Un
+    module dans un module : le plus profond d'abord (geo__m__f). Les deux compilateurs font la même réécriture."""
+    t = list(jetons)
+    if not any(k == "id" and v == MODULE_DEBUT for k, v, _ in t):
+        return jetons
+    bruts = list(getattr(jetons, "bruts", [str(x[1]) for x in t]))
+    alias = {t[i + 1][1] for i in range(len(t) - 1) if t[i][:2] == ("id", MODULE_DEBUT)}
+    # 1. « geo.NOM » : un seul jeton
+    i = 0
+    while i + 2 < len(t):
+        if (t[i][0] == "id" and t[i][1] in alias and t[i + 1][:2] == ("op", ".") and t[i + 2][0] == "id"
+                and not (i > 0 and t[i - 1][:2] == ("op", "."))):
+            n = t[i][1] + "__" + t[i + 2][1]
+            t[i:i + 3] = [("id", n, t[i][2])]
+            bruts[i:i + 3] = [n]
+        i += 1
+
+    # 2. les modules, le plus profond d'abord
+    while True:
+        debut = None
+        for i, x in enumerate(t):
+            if x[:2] == ("id", MODULE_DEBUT):
+                debut = i
+            elif x[:2] == ("id", MODULE_FIN):
+                fin = i
+                break
+        else:
+            break
+        if debut is None:
+            raise VtxError(f"ligne {t[fin][2]} : « {MODULE_FIN} » sans module")
+        a = t[debut + 1][1]
+        corps = t[debut + 3:fin]
+        noms, prof = set(), 0
+        for q, (k, v, _) in enumerate(corps):
+            if k == "op" and v in ("{", "(", "["):
+                prof += 1
+            elif k == "op" and v in ("}", ")", "]"):
+                prof -= 1
+            elif (prof == 0 and q + 1 < len(corps) and corps[q + 1][0] == "id"
+                  and ((k == "kw" and v in ("fonction", "constante"))
+                       or (k == "id" and v in ("structure", "tableau", "reaction")))):
+                noms.add(corps[q + 1][1])
+        pile, nouveau = [], []
+        for q, (k, v, l) in enumerate(corps):
+            if k == "op" and v in ("{", "(", "["):
+                dans_structure = v == "{" and q >= 2 and corps[q - 2][:2] == ("id", "structure") and not pile
+                pile.append((v, dans_structure))
+            elif k == "op" and v in ("}", ")", "]") and pile:
+                pile.pop()
+            if k == "id" and v in noms:
+                avant = corps[q - 1][:2] if q > 0 else None
+                apres = corps[q + 1][:2] if q + 1 < len(corps) else None
+                champ = (avant == ("op", ".")
+                         or (pile and pile[-1][1] and avant != ("op", ":"))
+                         or (pile and pile[-1][0] == "{" and apres == ("op", ":") and avant in (("op", "{"), ("op", ","))))
+                if not champ:
+                    v = a + "__" + v
+                    bruts[debut + 3 + q] = v
+            nouveau.append((k, v, l))
+        t[debut:fin + 2] = nouveau
+        bruts[debut:fin + 2] = bruts[debut + 3:fin]
+    r = Jetons()
+    r.extend(t)
+    r.bruts = bruts
+    return r
 
 
 # 0.859l : les régions réservées du prélude et du compilateur (étage 3), avec leur propriétaire ; voir
@@ -2117,13 +2191,17 @@ class Analyseur:
                 self.suivant()
         self.attendre(")")
         rtype = self.type_opt(False) or "e"
-        vit = 0
-        if self.regard()[:2] == ("id", "vit"):
-            self.suivant()
+        vit = dure = 0
+        while self.regard()[:2] in (("id", "vit"), ("id", "dure")):
+            quoi = self.suivant()[1]
             k2, n, l2 = self.suivant()
-            if k2 != "num" or n < 1:
-                raise VtxError(f"ligne {l2} : « vit N » : un nombre d'appels écrit (1 ou plus)")
-            vit = n
+            if k2 != "num" or n < 1 or (vit if quoi == "vit" else dure):
+                raise VtxError(f"ligne {l2} : « vit N » (un nombre d'appels) ou « dure D » (des millisecondes) : un "
+                               f"nombre écrit, 1 ou plus, une fois")
+            if quoi == "vit":
+                vit = n
+            else:
+                dure = n
         autour, etat_autour = self.declarees, self.f_etat
         self.declarees, self.f_etat, self.dans_lambda = dict(zip(params, ptypes)), False, True
         try:
@@ -2168,7 +2246,44 @@ class Analyseur:
         f.touche = None
         self.lambdas.append(f)
         boite = ("var", "__boite", l) if self.captures else ("nombre", 0)
-        return ("appel", "__fermer", [("fref", nom, l), ("nombre", vit), boite, ("nombre", masque)], l)
+        self.masques.append(masque)
+        return ("appel", "__fermer", [("fref", nom, l), ("nombre", vit), ("nombre", dure), boite, ("nombre", masque),
+                                      ("emasque", len(self.masques) - 1)], l)
+
+    def effacables(self, corps):
+        """0.859n : les places qu'une fermeture efface à sa mort : les siennes seules (ni la fonction autour ni une autre
+        fermeture ne les nomme) ; une mort n'efface rien d'autre (pas d'effet de bord)"""
+        place = {c[0]: k for k, c in enumerate(self.captures)}
+        autour = 0
+
+        def chercher(n):
+            nonlocal autour
+            if isinstance(n, tuple) and n:
+                if n[0] in ("var", "affecter") and isinstance(n[1], str) and n[1] in place:
+                    autour |= 1 << place[n[1]]
+                for x in n[1:]:
+                    chercher(x)
+            elif isinstance(n, list):
+                for x in n:
+                    chercher(x)
+        chercher(corps)
+        eff = []
+        for i, m in enumerate(self.masques):
+            autres = autour
+            for j, m2 in enumerate(self.masques):
+                if j != i:
+                    autres |= m2
+            eff.append(m & ~autres)
+
+        def poser(n):
+            if isinstance(n, list):
+                return [poser(x) for x in n]
+            if not isinstance(n, tuple) or not n:
+                return n
+            if n[0] == "emasque":
+                return ("nombre", eff[n[1]])
+            return tuple(poser(x) if isinstance(x, (list, tuple)) else x for x in n)
+        return poser(corps)
 
     def reboiter(self, n, place, b):
         """0.859n : les variables capturées lues et écrites dans la boîte b (une place, son type)"""
@@ -2447,12 +2562,14 @@ class Analyseur:
                 self.suivant()
                 self.f_etat = True
             self.declarees = dict(zip(params, ptypes))
-            self.captures, self.lambdas = [], []
+            self.captures, self.lambdas, self.masques = [], [], []
             touche = self.promesse_touche(l)
             corps = self.bloc()
             if self.f_etat:
                 corps = [("ecrire", 3, ("nombre", ETAT_RESULTAT), ("nombre", 0), l)] + corps
                 self.f_etat = False
+            if self.masques:
+                corps = self.effacables(corps)
             if self.captures:
                 corps = self.boiter(corps, params, l)
             if VECTORISER:
@@ -4004,59 +4121,125 @@ fonction copier_arn_tableau(t) {
     retour r;
 }
 // 0.859n : les fermetures (« fonction(a) { … } » dans une expression) : la boîte d'ARN des variables partagées (une
-// par fonction qui en écrit), la fermeture [sa fonction, les appels qui restent (0 : sans fin ; -1 : morte), sa boîte,
-// les places de la boîte qu'elle nomme (un bit chacune)], et leur appel
+// par appel de la fonction qui en écrit) ; la fermeture : [0 sa fonction, 1 vit (appels par phase, 0 : sans compte),
+// 2 sa boîte, 3 ses places (un bit chacune), 4 appels faits, 5 dure (millisecondes par phase, 0 : sans), 6 sa naissance,
+// 7 son sort (0 en vie, 1 confirmée, 2 morte), 8 les places qu'elle efface à sa mort (les siennes seules)].
+// Trois phases : vive (vrai), fanée (inconnu : elle travaille encore, sa mémoire vieillit), morte (faux : ses places
+// effacées, l'appel ne fait rien) ; « vit N » : N appels par phase ; « dure D » : D millisecondes par phase.
 fonction __boite_neuve(n) {
     soit b = __verifier(nouveau(n));
     marquer_arn(b, n);
     retour b;
 }
-fonction __fermer(code, vit, boite, places) {
-    soit c = __verifier(nouveau(4));
+
+fonction __fermer(code, vit, dure, boite, places, efface) {
+    soit c = __verifier(nouveau(9));
     @[c] = code;
     @[c + 1] = vit;
     @[c + 2] = boite;
     @[c + 3] = places;
-    marquer_arn(c, 4);
+    @[c + 4] = 0;
+    @[c + 5] = dure;
+    @[c + 6] = 0;
+    si dure > 0 {
+        @[c + 6] = horloge();
+    }
+    @[c + 7] = 0;
+    @[c + 8] = efface;
+    marquer_arn(c, 9);
     retour c;
 }
+
 fonction __ferme_morte() {
     retour 0;
 }
+
+// la phase d'une fermeture en vie : 2 vive, 1 fanée, 0 morte (selon ses appels, puis selon son âge)
+fonction __phase(v) {
+    soit p = 2;
+    soit n = @[v + 1];
+    si n > 0 {
+        si @[v + 4] >= n + n {
+            p = 0;
+        } sinon si @[v + 4] >= n {
+            p = 1;
+        }
+    }
+    soit d = @[v + 5];
+    si d > 0 && p > 0 {
+        soit age = horloge() - @[v + 6];
+        si age >= d + d {
+            p = 0;
+        } sinon si age >= d {
+            p = 1;
+        }
+    }
+    retour p;
+}
+
+// l'appel d'une valeur de fonction : une fonction nommée (un mot de code) telle quelle ; une fermeture : son compte, sa
+// phase, et sa boîte rangée pour son prologue (@3[16777211])
 fonction __resoudre(v) {
     si (v >> 62) != 3 {
         retour v;
     }
-    soit r = @[v + 1];
-    si r == (0 - 1) {
-        // morte (ses appels sont passés) : ses places de la boîte effacées (sauf une place fixée), une fois ; l'appel ne
-        // fait rien (0, l'état inconnu)
-        soit b = @[v + 2];
-        si b != 0 {
-            soit m = @[v + 3];
-            pour k dans 0..64 {
-                si ((m >> k) & 1) == 1 && brin(b + k) != 1 {
-                    @[b + k] = 0;
+    soit sort = @[v + 7];
+    si sort == 0 {
+        si __phase(v) == 0 {
+            // morte : ses places à elle effacées (sauf une place fixée), une fois
+            soit b = @[v + 2];
+            si b != 0 {
+                soit m = @[v + 8];
+                pour k dans 0..64 {
+                    si ((m >> k) & 1) == 1 && brin(b + k) != 1 {
+                        @[b + k] = 0;
+                    }
                 }
             }
-            @[v + 2] = 0;
+            @[v + 7] = 2;
+            sort = 2;
+        } sinon {
+            @[v + 4] = @[v + 4] + 1;
         }
+    }
+    si sort == 2 {
         @3[16777210] = 0;
         retour __ferme_morte;
-    }
-    si r == 1 {
-        @[v + 1] = 0 - 1;
-    } sinon si r > 1 {
-        @[v + 1] = r - 1;
     }
     @3[16777211] = v;
     retour @[v];
 }
+
+// la phase d'une valeur de fonction : vrai (vive, ou confirmée, ou une fonction nommée), inconnu (fanée), faux (morte)
+fonction phase(f): logique {
+    si (f >> 62) != 3 || @[f + 7] == 1 {
+        retour vrai;
+    }
+    si @[f + 7] == 2 || __phase(f) == 0 {
+        retour faux;
+    }
+    si __phase(f) == 1 {
+        retour inconnu;
+    }
+    retour vrai;
+}
+
+// raviver(f) : une fermeture en vie (vive ou fanée) redevient vive : ses appels et son âge remis à zéro
+fonction raviver(f) {
+    si (f >> 62) == 3 && @[f + 7] == 0 && __phase(f) > 0 {
+        @[f + 4] = 0;
+        si @[f + 5] > 0 {
+            @[f + 6] = horloge();
+        }
+    }
+    retour f;
+}
+
 // confirmer(f) : la fermeture et ses places de la boîte fixées en ADN : elle vit toujours, et les variables qu'elle
 // nomme ne s'écrivent plus (les autres places de la boîte restent de l'ARN)
 fonction confirmer(f) {
-    si (f >> 62) == 3 && @[f + 1] != (0 - 1) {
-        @[f + 1] = 0;
+    si (f >> 62) == 3 && @[f + 7] == 0 && __phase(f) > 0 {
+        @[f + 7] = 1;
         soit b = @[f + 2];
         si b != 0 {
             soit m = @[f + 3];
@@ -4070,6 +4253,7 @@ fonction confirmer(f) {
     }
     retour f;
 }
+
 fonction __boite_lire_e(a) { retour @[a]; }
 fonction __boite_ecrire_e(a, v) { @[a] = v; }
 fonction __boite_lire_i(a): entier_32 { retour entier_32(@[a]); }
@@ -12721,7 +12905,7 @@ def injecter_donnees(fs, donnees):
 
 
 IMPORT = re.compile(r'^[ \t]*importer[ \t]+(?:"([^"]+)"(?:[ \t]+empreinte[ \t]+"([0-9a-fA-F]{16})")?'
-                    r'|empreinte[ \t]+"([0-9a-fA-F]{16})")[ \t]*;[ \t]*$', re.M)
+                    r'|empreinte[ \t]+"([0-9a-fA-F]{16})")(?:[ \t]+comme[ \t]+([^\W\d]\w*))?[ \t]*;[ \t]*$', re.M)
 CUBE_CATALOGUE = "cube128-1-392.cub"     # 0.62c : le cube du catalogue (lugus cataloguer)
 
 
@@ -12843,40 +13027,68 @@ def resoudre_imports(src, dossier, vus=None):
         nom, chemin = chemin_import(m, dossier)
         if empreinte_promise(m):
             lire_module(m, nom, chemin)
-        if chemin in vus:
+        a = m.group(4)
+        if (chemin, a) in vus:
             return ""
-        vus.add(chemin)
-        texte = lire_module(m, nom, chemin)
-        return resoudre_imports(texte, os.path.dirname(chemin), vus)
+        vus.add((chemin, a))
+        texte = resoudre_imports(lire_module(m, nom, chemin), os.path.dirname(chemin), vus)
+        return f"{MODULE_DEBUT} {a}; {texte}\n{MODULE_FIN};" if a else texte
 
     return IMPORT.sub(remplace, src)
 
 
-def resoudre_carte(src, dossier, nom="programme", vus=None, racine=None):
+def resoudre_carte(src, dossier, nom="programme", vus=None, racine=None, chaine=""):
     """Comme resoudre_imports, ligne à ligne ; rend le texte assemblé et, pour chaque ligne, (fichier, ligne d'origine).
     Les fichiers importés sont nommés par leur chemin relatif au dossier du programme principal."""
     vus = set() if vus is None else vus
+    haut = racine is None
     racine = racine or dossier
     lignes, carte = [], []
+    attente = ATTENTE_MODULE
+    if haut:
+        attente.clear()
     for i, l in enumerate(src.split("\n"), 1):
         m = IMPORT.match(l)
         if not m:
+            if attente:
+                l = "".join(attente) + l
+                attente.clear()
             lignes.append(l)
             carte.append((nom, i))
             continue
         nom_f, chemin = chemin_import(m, dossier)
         if empreinte_promise(m):
             lire_module(m, nom_f, chemin)
-        if chemin in vus:
+        a = m.group(4)
+        # 0.859n : un fichier est lu une fois par chaîne de noms de modules (g1 et g2 : deux copies ; dans chacune, ses
+        # propres modules)
+        ch_mod = chaine + "\x01" + a if a else chaine
+        if (chemin, ch_mod) in vus:
             lignes.append("")
             carte.append((nom, i))
             continue
-        vus.add(chemin)
+        vus.add((chemin, ch_mod))
         texte = lire_module(m, nom_f, chemin)
-        sl, sc = resoudre_carte(texte, os.path.dirname(chemin), os.path.relpath(chemin, racine), vus, racine)
+        avant = "".join(attente)
+        attente.clear()
+        sl, sc = resoudre_carte(texte, os.path.dirname(chemin), os.path.relpath(chemin, racine), vus, racine, ch_mod)
+        if a:
+            # 0.859n : l'espace de noms (les jetons le lisent : voir modules) ; les lignes ne changent pas
+            # la fin au début de la ligne qui suit (la dernière ligne du module peut finir par un commentaire), comme
+            # vtxc128 : les lignes ne changent pas
+            sl = [f"{MODULE_DEBUT} {a}; " + sl[0]] + sl[1:]
+            attente.append(f"{MODULE_FIN}; ")
+        sl = [avant + sl[0]] + sl[1:]
         lignes += sl
         carte += sc
+    if haut and attente:
+        lignes.append("".join(attente))
+        carte.append((nom, len(carte) + 1))
+        attente.clear()
     return lignes, carte
+
+
+ATTENTE_MODULE = []     # 0.859n : les fins de module à écrire au début de la ligne suivante
 
 
 def compiler(src, prelude=True, optim=True, dossier=None, partition=True, melange=None):
@@ -14102,7 +14314,16 @@ TESTS_128.append(
 TESTS_128.append(
     ("Lugus : les fonctions sans nom (fermetures : boîte d'ARN partagée, « vit N », confirmer ; 0.859n)",
      'fonction compteur(depart, pas) { retour fonction() { depart = depart + pas; retour depart; }; } fonction appliquer(g, x) { retour g(x); } fonction principal() { soit a = compteur(0, 1); soit b = compteur(100, 10); a(); a(); b(); sortie(a()); sortie(b()); soit total = 0; soit ajoute = fonction(x) { total = total + x; }; pour i dans 1..5 { ajoute(i); } sortie(total); sortie(appliquer(fonction(v) { retour v * 2 + total; }, 1)); soit r: flottant = 1.5; soit h = fonction() vit 2 { r = r * 2.0; retour 1; }; sortie(h()); sortie(h()); sortie(h()); sortie(entier(r)); soit k = 3; soit m = fonction(y) vit 1 { retour y + k; }; confirmer(m); sortie(m(1)); sortie(m(2)); soit n: entier_64 = entier_64(5); soit moins = fonction(): entier_64 { n = n - entier_64(1); retour n; }; moins(); sortie(moins()); sortie(n); } ',
-     (), [3, 120, 10, 12, 1, 1, 0, 0, 4, 5, 3, 3]))
+     (), [3, 120, 10, 12, 1, 1, 1, 12, 4, 5, 3, 3]))
+TESTS_128.append(
+    ("Lugus : les trois phases d'une fermeture (vive, fanée, morte), raviver, dure, phase ; une mort n'efface que ses places (0.859n)",
+     "fonction principal() { soit essais = 0; soit g = fonction() vit 1 { essais = essais + 1; retour essais; }; "
+     "sortie(entier(phase(g))); sortie(g()); sortie(entier(phase(g))); sortie(g()); sortie(entier(phase(g))); sortie(g()); "
+     "soit total = 10; soit h = fonction() vit 1 { total = total + 1; retour total; }; h(); h(); h(); sortie(total); "
+     "soit k = fonction() vit 1 { retour 5; }; k(); raviver(k); sortie(entier(phase(k))); k(); k(); sortie(k()); "
+     "soit lent = fonction() dure 100000 { retour 9; }; sortie(lent()); sortie(entier(phase(lent))); "
+     "sortie(entier(phase(principal))); }",
+     (), [2, 1, 0, 2, 1, 0, 12, 2, 0, 9, 2, 2]))
 TESTS_128.append(
     ("Lugus : une variable qui reçoit une fonction l'emporte sur la fonction du prélude ou intégrée de même nom (0.859n)",
      'fonction carre(x) { retour x * x; } fonction principal() { soit longueur = 5; soit t = [1, 2, 3]; sortie(longueur(t) + longueur); soit bas = fonction() { retour 7; }; sortie(bas()); soit car = carre; sortie(car(4)); soit haut = bas; sortie(haut()); } ',
