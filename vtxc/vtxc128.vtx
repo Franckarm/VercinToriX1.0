@@ -222,6 +222,7 @@ structure Ctx {
     ffin,
     fcour: Fonction,
     nselon,
+    declarees: Liste, f_etat, netat,   // 0.859n : les fonctions à état (« : T? », selon … vrai(v))
     nrangee,
     nvect,
     blocs: Donnee,
@@ -321,6 +322,7 @@ structure Ctx {
 
 // genres des noeuds
 constante N_NOMBRE = 1;
+constante ETAT_RESULTAT = 16777210;      // 0.859n : @3[…] : l'état du dernier résultat d'une fonction à état
 constante N_VAR = 2;
 constante N_ETIQ = 3;
 constante N_NON = 4;
@@ -1141,7 +1143,7 @@ fonction operateur(c: Ctx, i) {
     si x == '-' || x == '+' || x == '*' || x == '/' || x == '%' || x == '&' || x == '|' || x == '^' || x == '~'
         || x == '<' || x == '>' || x == '=' || x == '@' || x == '[' || x == ']' || x == '(' || x == ')' || x == '{'
         || x == '}' || x == ';' || x == ',' || x == '.' || x == '!' || x == ':' || x == 215 || x == 247 || x == 176
-        || x == 183 {
+        || x == 183 || x == '?' {
         retour 1;
     }
     retour 0;
@@ -2928,7 +2930,7 @@ fonction code_logique(t) {
 }
 
 // Une branche de selon : codes logiques (bits 0 à 3 de val) et corps
-structure Branche { codes, liste: Noeud, corps: Noeud, ligne, suivant: Branche }
+structure Branche { codes, liste: Noeud, corps: Noeud, ligne, suivant: Branche, lien, llien }
 
 // « selon (a, b, c) » ou « selon {a, b, c} » : de 2 à 4 lectures d'un coup (0.6l). Une virgule au premier niveau
 // des parenthèses le dit : « selon (x) » reste un selon ordinaire.
@@ -3261,6 +3263,7 @@ fonction analyse_selon(c: Ctx, l): Noeud {
     soit autre: Noeud = nul;
     soit a_autre = 0;
     soit vus = 0;
+    soit a_liens = 0;
     tantque c.erreur == 0 && !est_op(c, "}") {
         soit l2 = c.tok.ligne;
         si est_id(c, "autre") {
@@ -3274,6 +3277,8 @@ fonction analyse_selon(c: Ctx, l): Noeud {
             soit premier: Noeud = nul;
             soit dernier: Noeud = nul;
             soit encore = 1;
+            soit lien = 0;
+            soit llien = 0;
             tantque encore && c.erreur == 0 {
                 soit ln = c.tok.ligne;
                 soit k = 0 - 1;
@@ -3287,6 +3292,17 @@ fonction analyse_selon(c: Ctx, l): Noeud {
                 }
                 vus = vus | (1 << k);
                 avancer(c);
+                si k == 2 && est_op(c, "(") {
+                    // 0.859n : vrai(v) : le résultat d'une fonction à état, nommé v dans la branche
+                    avancer(c);
+                    si c.tok.genre != 1 {
+                        erreur(c, c.tok.ligne, "vrai(nom) : un nom de variable attendu");
+                    }
+                    lien = c.tok.texte;
+                    llien = c.tok.ligne;
+                    avancer(c);
+                    attendre(c, ")");
+                }
                 soit q = Noeud { genre: N_QNOMBRE, val: k, ligne: l2 };
                 si dernier == nul {
                     premier = q;
@@ -3299,12 +3315,47 @@ fonction analyse_selon(c: Ctx, l): Noeud {
                     avancer(c);
                 }
             }
-            branches = Branche { liste: premier, corps: bloc(c), ligne: l2, suivant: branches };
+            branches = Branche { liste: premier, corps: bloc(c), ligne: l2, suivant: branches, lien: lien,
+                                 llien: llien };
+            si lien != 0 {
+                a_liens = 1;
+            }
         }
     }
     attendre(c, "}");
     c.nselon = c.nselon + 1;
     soit tmp = nom_selon(c.nselon);
+    soit avant: Noeud = nul;
+    si a_liens {
+        // 0.859n : selon f(x) { vrai(v) { … } … } : la valeur, puis l'état rangé par la fonction à état (comme vtx128.py)
+        soit tmpv = joindre_textes(tmp, "_v");
+        avant = Noeud { genre: N_SOIT, nom: tmpv, a: x, ligne: l };
+        x = appel1("comme_logique", Noeud { genre: N_LIRE, val: 3, b: nombre(ETAT_RESULTAT, l), ligne: l }, l);
+        // les branches dans l'ordre du texte
+        soit ordre = liste();
+        soit bb = branches;
+        tantque bb != nul {
+            ajouter(ordre, bits(bb));
+            bb = bb.suivant;
+        }
+        soit kb = ordre.n;
+        tantque kb > 0 {
+            kb = kb - 1;
+            soit br: Branche = elem(ordre, kb);
+            si br.lien != 0 && !egal(br.lien, "_") {
+                soit lv = Noeud { genre: N_VAR, nom: tmpv, ligne: br.llien };
+                soit sb: Noeud = nul;
+                si declaree(c, br.lien) {
+                    sb = Noeud { genre: N_AFFECTER, nom: br.lien, a: lv, ligne: br.llien };
+                } sinon {
+                    declarer(c, br.lien);
+                    sb = Noeud { genre: N_SOIT, nom: br.lien, a: lv, ligne: br.llien };
+                }
+                sb.suivant = br.corps;
+                br.corps = sb;
+            }
+        }
+    }
     // les branches sont déjà dans l'ordre inverse : on construit la chaîne de la dernière à la première
     soit chaine: Noeud = autre;
     soit a_chaine = a_autre;     // un « autre » vide compte : vtx.py émet alors le saut vers la fin
@@ -3332,7 +3383,33 @@ fonction analyse_selon(c: Ctx, l): Noeud {
         a_chaine = 1;
         b = b.suivant;
     }
-    retour Noeud { genre: N_SOIT, nom: tmp, val: T_LOG, a: x, ligne: l, suivant: chaine };
+    soit st_sel = Noeud { genre: N_SOIT, nom: tmp, val: T_LOG, a: x, ligne: l, suivant: chaine };
+    si avant != nul {
+        avant.suivant = st_sel;
+        retour avant;
+    }
+    retour st_sel;
+}
+
+// 0.859n : les variables déclarées dans la fonction en cours (paramètres, soit, pour) : vrai(v) d'un selon déclare v,
+// ou l'affecte s'il l'est déjà (comme vtx128.py)
+fonction declarer(c: Ctx, nom) {
+    si c.declarees == nul {
+        c.declarees = liste();
+    }
+    ajouter(c.declarees, nom);
+}
+
+fonction declaree(c: Ctx, nom) {
+    si c.declarees == nul {
+        retour 0;
+    }
+    pour i dans 0..c.declarees.n {
+        si egal(elem(c.declarees, i), nom) {
+            retour 1;
+        }
+    }
+    retour 0;
 }
 
 // « f(a): x, y, z; » : des appels en série. Les jetons sont réécrits en « f(a, x); f(a, y); f(a, z); », chaque appel
@@ -3449,6 +3526,7 @@ fonction instruction(c: Ctx): Noeud {
         avancer(c);
         soit s = noeud(N_SOIT, l);
         s.nom = nom_variable(c);
+        declarer(c, s.nom);
         soit annote = est_op(c, ":");
         s.val = type_opt(c);
         si annote && s.val == 0 {
@@ -3518,6 +3596,7 @@ fonction instruction(c: Ctx): Noeud {
         avancer(c);
         soit s4 = noeud(N_POUR, l);
         s4.nom = nom_variable(c);
+        declarer(c, s4.nom);
         soit annot = type_opt(c);
         si !est_kw(c, "dans") {
             erreur(c, l, "« dans » attendu");
@@ -3675,6 +3754,25 @@ fonction instruction(c: Ctx): Noeud {
             s5.a = expr(c, 0);
         }
         fin_instr(c);
+        si c.f_etat == 1 {
+            // 0.859n : dans une fonction à état (comme vtx128.py) : inconnu, variable, faux rendent cet état (et 0) ;
+            // « retour x; » rend x, vrai (x calculé d'abord)
+            soit place = nombre(ETAT_RESULTAT, l);
+            si s5.a == nul || s5.a.genre == N_QNOMBRE || (s5.a.genre == N_BLIT && s5.a.val == 1) {
+                soit code = 0;
+                si s5.a != nul {
+                    code = s5.a.val;
+                }
+                s5.a = nombre(0, l);
+                retour Noeud { genre: N_ECRIRE, val: 3, b: place, c: nombre(code, l), ligne: l, suivant: s5 };
+            }
+            c.netat = c.netat + 1;
+            soit tmp = nom_cache("__etat", c.netat);
+            soit vt = s5.a;
+            s5.a = var_n(tmp, l);
+            soit ec = Noeud { genre: N_ECRIRE, val: 3, b: place, c: nombre(2, l), ligne: l, suivant: s5 };
+            retour Noeud { genre: N_SOIT, nom: tmp, a: vt, ligne: l, suivant: ec };
+        }
         retour s5;
     }
     si est_kw(c, "arrêter") || est_kw(c, "continuer") {
@@ -8328,6 +8426,18 @@ fonction programme(c: Ctx) {
             }
             attendre(c, ")");
             f.rtype = type_opt_r(c);
+            // 0.859n : « : T? » : une fonction à état (comme vtx128.py)
+            c.f_etat = 0;
+            si est_op(c, "?") {
+                avancer(c);
+                c.f_etat = 1;
+            }
+            c.declarees = liste();
+            soit pd = f.params;
+            tantque pd != nul {
+                ajouter(c.declarees, pd.nom);
+                pd = pd.suivant;
+            }
             // une fonction qui promet garde sa molécule (elle n'est pas recopiée en ligne) : sa promesse se vérifie à part
             f.promet = promesse_touche(c);
             f.etiq = nouvelle_etiquette(c);
@@ -8361,7 +8471,13 @@ fonction programme(c: Ctx) {
                 c.der_fonction = f;
                 noter_fonction(f);
             }
-            f.corps = vectoriser(c, bloc(c));
+            soit corps_f = bloc(c);
+            si c.f_etat == 1 {
+                corps_f = Noeud { genre: N_ECRIRE, val: 3, b: nombre(ETAT_RESULTAT, l), c: nombre(0, l), ligne: l,
+                                  suivant: corps_f };
+                c.f_etat = 0;
+            }
+            f.corps = vectoriser(c, corps_f);
         } sinon {
             erreur(c, l, "déclaration attendue");
         }

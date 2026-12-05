@@ -251,7 +251,7 @@ JETON = re.compile(
     |(?P<flt>\d[\d_]*\.\d[\d_]*(?:[eE][-+]?\d+)?|\d[\d_]*[eE][-+]?\d+)|(?P<dec>\d[\d_]*)
     |(?P<car>'(?:\\.|[^'\\\n])')|(?P<str>"(?:\\.|[^"\\\n])*")
     |(?P<id>[^\W\d]\w*)
-    |(?P<op><<q|>>q|->|<<|>>|<=|>=|==|!=|&&|\|\||\.>>|\.<=|\.>=|\.<|\.>|\./|\.%|\.\.|[-+*/%&|^~<>=@\[\](){};,.!:×÷°·])""",
+    |(?P<op><<q|>>q|->|<<|>>|<=|>=|==|!=|&&|\|\||\.>>|\.<=|\.>=|\.<|\.>|\./|\.%|\.\.|[-+*/%&|^~<>=@\[\](){};,.!:?×÷°·])""",
     re.X,
 )
 
@@ -786,6 +786,7 @@ def symbole_unite(k, v):
 # les mêmes entrées pour lui, il ne réagit pas : il redonne son souvenir ; et ce qui en dépend voit les mêmes entrées.
 SOUVENIRS = os.environ.get("VTX_SOUVENIRS", "1") != "0"     # VTX_SOUVENIRS=0 : sans (pour mesurer)
 SOUVENIRS_DEBUT, SOUVENIRS_FIN = 0x1000000, 0x2000000
+ETAT_RESULTAT = 16777210     # 0.859n : @3[…] : l'état du dernier résultat d'une fonction à état (« : entier? »)
 RESULTATS_DEBUT = 0x3000000  # @3[…] : les résultats d'une réaction après le premier (-> q, r), lus par l'atome qui l'appelle
 SOUVENIR_BITS = 4
 SOUVENIR_PLACES = 1 << SOUVENIR_BITS     # la colonne des souvenirs d'un atome : seize places
@@ -2029,7 +2030,9 @@ class Analyseur:
             return [("soit", tmps[i], es[i], l, "q") for i in range(n)] + (chaine or [])
         e = self.expr()
         self.attendre("{")
-        branches, vus, autre = [], set(), None
+        branches, vus, autre, liens = [], set(), None, []
+        if not hasattr(self, "declarees"):
+            self.declarees = set()
         while not self.est_op("}"):
             k2, v2, l2 = self.suivant()
             if k2 == "id" and v2 == "autre":
@@ -2037,6 +2040,15 @@ class Analyseur:
                     raise VtxError(f"ligne {l2} : « autre » apparaît deux fois")
                 autre = self.bloc()
                 continue
+            lien = None
+            if k2 == "id" and v2 == "vrai" and self.est_op("("):
+                # 0.859n : vrai(v) : le résultat d'une fonction à état, nommé v dans la branche (vrai(_) : sans nom)
+                self.suivant()
+                k3, v3, l3 = self.suivant()
+                if k3 != "id":
+                    raise VtxError(f"ligne {l3} : vrai(nom) : un nom de variable attendu")
+                self.attendre(")")
+                lien = (v3, l3)
             noms = [(v2, l2, k2)]
             while self.est_op(","):
                 self.suivant()
@@ -2050,10 +2062,27 @@ class Analyseur:
                     raise VtxError(f"ligne {ln} : la valeur « {n_} » a déjà sa branche")
                 vus.add(n_)
                 codes.append(LOGIQUES[n_])
-            branches.append((codes, self.bloc(), l2))
+            corps_b = self.bloc()
+            if lien is not None:
+                liens.append((lien, corps_b))
+            branches.append((codes, corps_b, l2))
         self.attendre("}")
         self.nselon = getattr(self, "nselon", 0) + 1
         tmp = f"__selon{self.nselon}"
+        avant = []
+        if liens:
+            # 0.859n : selon f(x) { vrai(v) { … } inconnu { … } } : la valeur, puis l'état rangé par la fonction à état
+            tmpv = tmp + "_v"
+            avant = [("soit", tmpv, e, l, None)]
+            e = ("appel", "comme_logique", [("lire", 3, ("nombre", ETAT_RESULTAT))], l)
+            for (nom_, ln), corps_b in liens:
+                if nom_ == "_":
+                    continue
+                if nom_ in self.declarees:
+                    corps_b.insert(0, ("affecter", nom_, ("var", tmpv, ln), ln))
+                else:
+                    self.declarees.add(nom_)
+                    corps_b.insert(0, ("soit", nom_, ("var", tmpv, ln), ln, None))
         chaine = autre
         for codes, corps, lb in reversed(branches):
             cond = None
@@ -2061,7 +2090,7 @@ class Analyseur:
                 t = ("bin", "==", ("var", tmp, lb), ("qnombre", c))
                 cond = t if cond is None else ("bin", "||", cond, t)
             chaine = [("si", cond, corps, chaine, lb)]
-        return [("soit", tmp, e, l, "q")] + (chaine or [])
+        return avant + [("soit", tmp, e, l, "q")] + (chaine or [])
 
     def identifiant(self):
         k, v, l = self.suivant()
@@ -2304,8 +2333,18 @@ class Analyseur:
                     self.suivant()
             self.attendre(")")
             rtype = self.type_opt(False) or "e"
+            # 0.859n : « : T? » : une fonction à état ; son résultat a un état (vrai : là ; inconnu : absent ; variable :
+            # une contradiction, une erreur ; faux : refusé), rangé à part (ETAT_RESULTAT), lu par « selon … vrai(v) »
+            self.f_etat = False
+            if self.est_op("?"):
+                self.suivant()
+                self.f_etat = True
+            self.declarees = set(params)
             touche = self.promesse_touche(l)
             corps = self.bloc()
+            if self.f_etat:
+                corps = [("ecrire", 3, ("nombre", ETAT_RESULTAT), ("nombre", 0), l)] + corps
+                self.f_etat = False
             if VECTORISER:
                 corps = self.vectoriser(corps)
             fonctions.append(Fonction(nom, params, self.abaisser(corps), l, ptypes, rtype))
@@ -2693,6 +2732,7 @@ class Analyseur:
             self.suivant()
             if v == "soit":
                 nom = self.nom_variable()
+                getattr(self, "declarees", set()).add(nom)
                 t = self.type_opt()
                 self.attendre("=")
                 e = self.expr()
@@ -2716,6 +2756,7 @@ class Analyseur:
                 return ("tantque", cond, corps, l)
             if v == "pour":
                 nom = self.nom_variable()
+                getattr(self, "declarees", set()).add(nom)
                 annot = self.type_opt()
                 k2, v2, l2 = self.suivant()
                 if not (k2 == "kw" and v2 == "dans"):
@@ -2820,6 +2861,18 @@ class Analyseur:
                     raise VtxError(f"ligne {l} : « retour » interdit dans « supposons » : la supposition doit finir")
                 e = None if self.fin_possible() else self.expr()
                 self.fin()
+                if getattr(self, "f_etat", False):
+                    # 0.859n : dans une fonction à état : « retour inconnu; », « retour variable; », « retour faux; » rendent
+                    # cet état (et 0) ; « retour x; » rend x, vrai (x calculé d'abord : il peut appeler une autre
+                    # fonction à état)
+                    place = ("nombre", ETAT_RESULTAT)
+                    if e is None or e[0] == "qnombre" or (e[0] == "blit" and e[1] == 1):
+                        code = 0 if e is None else e[1]
+                        return [("ecrire", 3, place, ("nombre", code), l), ("retour", ("nombre", 0), l)]
+                    self.netat = getattr(self, "netat", 0) + 1
+                    tmp = f"__etat{self.netat}"
+                    return [("soit", tmp, e, l, None), ("ecrire", 3, place, ("nombre", 2), l),
+                            ("retour", ("var", tmp, l), l)]
                 return ("retour", e, l)
             raise VtxError(f"ligne {l} : « {v} » inattendu ici")
         if k == "id" and v == "supposons" and self.regard(1)[0] == "id" and self.regard(2)[:2] == ("id", "parmi"):
@@ -13806,6 +13859,11 @@ TESTS_128.append(
     ("Lugus : l'entier_64 coupe à 64 bits (calculs, signés, conversions, abs/min/max, paramètre, champ ; 0.859n)",
      'structure S { n: entier_64, m } fonction triple(x: entier_64): entier_64 {     retour x * 3; } fonction principal() {     soit a: entier_64 = 18446744073709551615;     sortie(a + 1);     soit b: entier_64 = a * a;     sortie(b);     sortie(a .< 0);     sortie(a < 5);     soit c: entier_64 = 0 - 7;     sortie(c);     sortie(c ./ 2);     sortie(c .>> 1);     sortie(c .% 3);     sortie(~c);     soit e: entier = c;     sortie(e + 1);     sortie(entier_64(340282366920938463463374607431768211455));     sortie(entier_64(0.0 - 5.0));     sortie(entier_128_signe(c));     soit w: entier_128 = c;     sortie(entier(w));     sortie(abs(c));     sortie(min(c, 5));     sortie(max(c, 5));     sortie(triple(a));     soit d = c + 2;     sortie(d);     sortie(entier(flottant_signe(c)));     soit s = S { n: 0 - 1, m: 0 - 1 };     sortie(s.n);     s.n = s.n + 2;     sortie(s.n);     sortie(c << 60);     sortie(a / 0); } ',
      (), [0, 1, 1, 0, 18446744073709551609, 18446744073709551613, 18446744073709551612, 18446744073709551615, 6, 18446744073709551610, 18446744073709551615, 18446744073709551611, 340282366920938463463374607431768211449, 18446744073709551609, 7, 18446744073709551609, 5, 18446744073709551613, 18446744073709551611, 340282366920938463463374607431768211449, 18446744073709551615, 1, 10376293541461622784, 18446744073709551615]))
+
+TESTS_128.append(
+    ("Lugus : les fonctions à état (« : entier? », retour inconnu / variable, selon … vrai(v) ; 0.859n)",
+     'fonction chercher(t, v): entier? {     pour i dans 0..longueur(t) {         si t[i] == v {             retour i;         }     }     retour inconnu; } fonction diviser(a, b): entier? {     si b == 0 {         retour variable;     }     retour a / b; } fonction rien(): texte? { } fonction principal() {     soit t = [4, 8, 15, 16];     selon chercher(t, 15) {         vrai(i) { sortie(i); }         inconnu { sortie(0 - 1); }     }     selon chercher(t, 99) {         vrai(i) { sortie(i); }         inconnu { sortie(100); }     }     selon diviser(10, 0) {         vrai(q) { sortie(q); }         variable { sortie(200); }         autre { sortie(300); }     }     selon diviser(10, 2) {         vrai(q) { sortie(q); }         variable { sortie(200); }     }     selon rien() {         vrai(_) { sortie(1); }         inconnu { sortie(400); }     } } ',
+     (), [2, 100, 200, 5, 400]))
 
 ERREURS_128 = [
     ("Lugus : un point ne s'additionne pas", "fonction principal() { soit p = #FF8000 + #000001; }"),

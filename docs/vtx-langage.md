@@ -872,7 +872,8 @@ types, les modules promis par empreinte, les fichiers, les dossiers, l'entrée, 
 128 bits, l'hypothèse (annuler, valider), les réactions, les cubes, les régions.
 
 Ce qui manque, du plus utile au moins utile. L'ordre choisi par le créateur (le 1er décembre) : 1, 2, 7, 6, 5, 3, 4,
-8. Faits (0.859n) : 1, 2, 7 et 6 (section 14).
+8. Faits (0.859n) : 1, 2, 7, 6 et 5 (section 14 ; pour le 5, la voie A choisie par le créateur, B plus tard pour le
+débogage).
 
 1. **Les arguments du programme en texte.** `entrée()` ne rend que des nombres : un chemin passé au programme s'écrit
    aujourd'hui caractère par caractère (le lecteur d'ADN). Le pilote `vtx` (la ligne de commande) en aura besoin.
@@ -936,3 +937,26 @@ soit a: entier_64 = 18446744073709551615;
 sortie(a + 1);       // 0
 sortie(a .< 0);      // 1 : -1 en 64 bits signés
 ```
+
+**Une valeur ou son absence : les fonctions à état (le point 5, voie A).** Une fonction déclarée `: T?` rend sa valeur
+avec un état de Belnap : `retour x;` rend x, *vrai* ; `retour inconnu;` (ou la fin de la fonction sans retour) : rien
+n'a été trouvé ; `retour variable;` : une contradiction, une erreur ; `retour faux;` : refusé. L'appel se lit avec
+`selon`, la branche `vrai(v)` nomme la valeur (`vrai(_)` : sans la nommer) :
+
+```
+fonction chercher(t, v): entier? {
+    pour i dans 0..longueur(t) {
+        si t[i] == v { retour i; }
+    }
+    retour inconnu;
+}
+selon chercher(t, 15) {
+    vrai(i) { afficher(i); }
+    inconnu { afficher("absent"); }
+}
+```
+
+L'état est rangé à part (le mot @3[16777210]) ; `selon … vrai(v)` le lit juste après l'appel. Les deux compilateurs le
+traduisent en instructions ordinaires : Lugus, la forge et le code machine le font sans rien de plus. Pas encore : le
+compilateur n'exige pas que l'état d'une fonction à état soit regardé (un appel lu comme une valeur ordinaire prend la
+valeur, 0 si l'état n'est pas vrai) ; la voie B (une erreur qui remonte, pour le débogage) viendra plus tard.
