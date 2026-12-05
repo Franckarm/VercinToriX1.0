@@ -294,3 +294,5 @@ mesures/src/neutrons8.c
 mesures/src/neutrons8.rs
 mesures/src/neutrons4.c
 mesures/src/neutrons4.rs
+exemples/essai8/geo.vtx
+exemples/essai8/point8.vtx

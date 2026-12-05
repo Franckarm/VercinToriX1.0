@@ -134,6 +134,46 @@ verifier("Lugus : les espaces de noms (comme NOM, un module dans un module, deux
 verifier("Lugus : les espaces de noms : le programme tourne", jouer("lugus", NS) == "300 9 1001 3\n11 2 42 8 10",
          jouer("lugus", NS))
 
+# 0.859n : le point 8 : lancer une commande (Lugus et le code machine de Linux), le réseau (Lugus)
+LANCE = ecrire("lance.vtx", 'fonction principal() {\n    afficher("avant");\n    afficher(lancer("echo dedans"));\n'
+                            '    afficher(lancer("exit 3"));\n}\n')
+vu = jouer("lugus", LANCE)
+verifier("Lugus : lancer une commande (sa sortie à sa place, son code rendu)", vu == "avant\ndedans\n0\n3", vu)
+if os.name != "nt":
+    exe = os.path.join(d, "lance.exe")
+    r = subprocess.run([os.path.join(BIN, "lugus" + X), "forger", LANCE, "--x64-linux", "--seul", "-o", exe], capture_output=True,
+                       text=True)
+    r = subprocess.run([exe], capture_output=True, text=True, cwd=d) if os.path.exists(exe) else None
+    verifier("le code machine de Linux : lancer une commande", r is not None and r.stdout.strip() == "avant\ndedans\n0\n3",
+             r.stdout if r else "pas forgé")
+import socket
+import threading
+serveur = socket.socket()
+serveur.bind(("127.0.0.1", 0))
+serveur.listen(2)
+port = serveur.getsockname()[1]
+
+
+def servir():
+    for _ in range(1):
+        c, _ = serveur.accept()
+        f = c.makefile("rwb")
+        f.write(b"re\xc3\xa7u : " + f.readline())
+        f.flush()
+        f.close()
+        c.shutdown(socket.SHUT_RDWR)
+        c.close()
+
+
+threading.Thread(target=servir, daemon=True).start()
+RESEAU = ecrire("reseau.vtx", 'fonction principal() {\n    soit c = connecter("127.0.0.1:%d");\n'
+                              '    ecrire_texte(c, "Bonjour Gergovie\\n");\n    afficher(lire_ligne_de(c));\n'
+                              '    afficher(lire_ligne_de(c) == "");\n    fermer(c);\n}\n' % port)
+vu = jouer("lugus", RESEAU)
+verifier("Lugus : le réseau (connecter, écrire, lire une ligne en UTF-8, la fin, fermer)",
+         vu == "reçu : Bonjour Gergovie\n1", vu)
+serveur.close()
+
 shutil.rmtree(d, ignore_errors=True)
 print("les modules promis : " + ("tout est conforme" if echecs == 0 else f"{echecs} écart(s)"))
 sys.exit(1 if echecs else 0)

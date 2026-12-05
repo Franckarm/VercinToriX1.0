@@ -161,6 +161,8 @@ pub fn service(code: u64, arg: u64, m: u64) -> Option<u64> {
         17 => TOUCHES.lock().unwrap().pop_front().unwrap_or(0) as u64,
         // 0.849 : horloge_us (l'argument 1) : les microsecondes
         18 if arg == 1 => depuis_debut_us() & m,
+        // 0.859n : la date (l'argument 2) : les secondes depuis le 1er janvier 1970, en temps universel
+        18 if arg == 2 => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) & m,
         18 => depuis_debut() & m,
         19 => CADENCE_MS.swap(arg.min(60_000) as u32, Ordering::Relaxed) as u64,
         20 => (MOLETTE.swap(0, Ordering::Relaxed) as i64 as u64) & m,

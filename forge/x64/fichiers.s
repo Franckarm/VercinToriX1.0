@@ -57,7 +57,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -814,6 +814,26 @@ io_horloge_\s:
         GARDER_TOUT
         mov rbx, rax
         call io_debut_\s
+        cmp rbx, 2                      # 0.859n : 2 : la date, les secondes depuis 1970 (temps universel)
+        jne 20f
+        .if \WIN
+        lea rcx, [r12 + 32]
+        call [r15 + 8 * 16]             # GetSystemTimeAsFileTime (des centaines de nanosecondes depuis 1601)
+        mov rax, [r12 + 32]
+        mov rcx, 116444736000000000
+        sub rax, rcx
+        xor edx, edx
+        mov rcx, 10000000
+        div rcx
+        .else
+        mov eax, 228                    # clock_gettime(CLOCK_REALTIME, bloc + 32)
+        xor edi, edi
+        lea rsi, [r12 + 32]
+        syscall
+        mov rax, [r12 + 32]
+        .endif
+        jmp 9f
+20:
         .if \WIN
         lea rcx, [r12 + 32]
         call [r15 + 8 * 10]             # QueryPerformanceCounter
@@ -1386,6 +1406,113 @@ io_lire_page_\s:
 # rax (i << 32) | k : le caractère k de l'argument i (le premier après le programme : 0), -1 après le dernier ou sans
 # argument i. Linux : argv, en UTF-8 ; Windows : GetCommandLineA (un mot entre guillemets est un argument), octet par
 # octet. Sans toucher à la lecture des nombres (entrée)
+# 0.859n : lancer(commande) : la commande (dans TPATH, en UTF-8) lancée par le système (Linux : /bin/sh -c ; Windows :
+# cmd /c), attendue ; rend son code de sortie, ou -1 (impossible, ou tuée). Le bloc + 32 : le statut ; + 81000 :
+# STARTUPINFOW (104 octets) puis PROCESS_INFORMATION (24) pour Windows.
+io_lancer_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        .if \WIN
+        lea rdi, [r12 + TPATH]          # « cmd /c » devant : la commande décalée de 7 octets
+        xor ecx, ecx
+1:      cmp byte ptr [rdi + rcx], 0
+        je 2f
+        inc rcx
+        cmp rcx, 4080
+        jb 1b
+        jmp 8f
+2:      mov al, [rdi + rcx]
+        mov [rdi + rcx + 7], al
+        dec rcx
+        jns 2b
+        mov dword ptr [rdi], 0x20646D63         # « cmd »
+        mov word ptr [rdi + 4], 0x632F          # « /c »
+        mov byte ptr [rdi + 6], 0x20
+        call io_large_\s
+        lea rdi, [r12 + 81000]          # STARTUPINFOW et PROCESS_INFORMATION à zéro
+        xor eax, eax
+        mov ecx, 128
+        rep stosb
+        mov dword ptr [r12 + 81000], 104
+        xor ecx, ecx                    # CreateProcessW(0, ligne, 0, 0, 0, 0, 0, 0, &si, &pi)
+        lea rdx, [r12 + WPATH]
+        xor r8d, r8d
+        xor r9d, r9d
+        mov qword ptr [rsp + 32], 0
+        mov qword ptr [rsp + 40], 0
+        mov qword ptr [rsp + 48], 0
+        mov qword ptr [rsp + 56], 0
+        lea rax, [r12 + 81000]
+        mov [rsp + 64], rax
+        lea rax, [r12 + 81104]
+        mov [rsp + 72], rax
+        call [r15 + 8 * 17]             # CreateProcessW
+        test eax, eax
+        jz 8f
+        mov rcx, [r12 + 81104]
+        mov edx, -1
+        call [r15 + 8 * 18]             # WaitForSingleObject(processus, INFINITE)
+        mov rcx, [r12 + 81104]
+        lea rdx, [r12 + 32]
+        mov dword ptr [r12 + 32], -1
+        call [r15 + 8 * 19]             # GetExitCodeProcess
+        mov rcx, [r12 + 81112]
+        call [r15 + 8 * 6]              # CloseHandle (le fil)
+        mov rcx, [r12 + 81104]
+        call [r15 + 8 * 6]              # CloseHandle (le processus)
+        mov eax, dword ptr [r12 + 32]
+        cmp eax, -1
+        je 8f
+        jmp 9f
+        .else
+        mov eax, 57                     # fork
+        syscall
+        test rax, rax
+        js 8f
+        jnz 5f
+        mov rax, [r12 + 8]              # l'enfant : execve("/bin/sh", ["sh", "-c", commande], l'environnement)
+        mov rcx, [rax]
+        lea rdx, [rax + 8 * rcx + 16]
+        sub rsp, 32
+        lea rax, [rip + 20f]
+        mov [rsp], rax
+        lea rax, [rip + 21f]
+        mov [rsp + 8], rax
+        lea rax, [r12 + TPATH]
+        mov [rsp + 16], rax
+        mov qword ptr [rsp + 24], 0
+        lea rdi, [rip + 22f]
+        mov rsi, rsp
+        mov eax, 59
+        syscall
+        mov edi, 127                    # execve a échoué : exit(127)
+        mov eax, 60
+        syscall
+5:      mov rdi, rax                    # le parent : wait4(pid, &statut, 0, 0)
+        lea rsi, [r12 + 32]
+        xor edx, edx
+        xor r10d, r10d
+        mov eax, 61
+        syscall
+        test rax, rax
+        js 8f
+        mov eax, dword ptr [r12 + 32]
+        test eax, 0x7F
+        jnz 8f                          # tuée par un signal
+        shr eax, 8
+        and eax, 0xFF
+        jmp 9f
+        .endif
+8:      mov rax, -1
+9:      RENDRE_TOUT
+        ret
+        .if \WIN
+        .else
+20:     .asciz "sh"
+21:     .asciz "-c"
+22:     .asciz "/bin/sh"
+        .endif
+
 io_argument_\s:
         GARDER_TOUT
         call io_debut_\s

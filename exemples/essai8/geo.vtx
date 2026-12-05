@@ -1,0 +1,5 @@
+// un module pour l'essai du point 4 : importé « comme geo »
+constante PI = 3;
+structure Point { x, y }
+fonction aire(r) { retour PI * r * r; }
+fonction point(x, y): Point { retour Point { x: x, y: y }; }

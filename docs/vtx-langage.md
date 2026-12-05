@@ -872,7 +872,7 @@ types, les modules promis par empreinte, les fichiers, les dossiers, l'entrée, 
 128 bits, l'hypothèse (annuler, valider), les réactions, les cubes, les régions.
 
 Ce qui manque, du plus utile au moins utile. L'ordre choisi par le créateur (le 1er décembre) : 1, 2, 7, 6, 5, 3, 4,
-8. Faits (0.859n) : 1, 2, 7, 6, 5, 3 et 4 (section 14 ; pour le 5, la voie A choisie par le créateur, B plus tard pour
+8. Faits (0.859n) : 1, 2, 7, 6, 5, 3, 4 et 8 (section 14 ; pour le 5, la voie A choisie par le créateur, B plus tard pour
 le débogage).
 
 1. **Les arguments du programme en texte.** `entrée()` ne rend que des nombres : un chemin passé au programme s'écrit
@@ -889,7 +889,7 @@ le débogage).
    ouvertes aux programmes.
 8. La date (seulement `horloge`), le réseau, lancer un programme (seulement dans Ogmios) : absents.
 
-## 14. Ajouts de la 0.859n (les points 1, 2, 7, 6, 5, 3 et 4 de la revue)
+## 14. Ajouts de la 0.859n (les huit points de la revue)
 
 **Les arguments du programme en texte.** `nombre_arguments()` : combien de mots suivent le programme sur la ligne de
 commande ; `argument(i): texte` : le mot i (le premier : 0 ; un argument qui n'existe pas : le texte vide). `entrée()`
@@ -985,6 +985,9 @@ la tient (le ramasse-miettes la garde).
 - **Pas d'effet de bord** : une fermeture qui meurt n'efface que les variables qu'elle est seule à nommer ; une variable
   que la fonction autour lit ou écrit, ou qu'une autre fermeture nomme, reste.
 - `phase(f)` : *vrai* (vive, confirmée, ou une fonction nommée), *inconnu* (fanée), *faux* (morte).
+- Les places effacées sont rendues : leur brin redevient libre (ni ADN ni ARN ; `est_arn` le dit). Comme une mort
+  n'efface que les places de la fermeture seule, plus personne ne les lit : le 0 qui y reste n'est jamais pris pour une
+  valeur.
 - `raviver(f)` : une fermeture vive ou fanée redevient vive (ses appels et son âge remis à zéro) ; une morte reste morte.
 - `confirmer(f)` : la fermeture ne meurt plus, et les places qu'elle nomme deviennent de l'ADN : elles ne s'écrivent
   plus (une écriture arrête la machine, comme pour `fixer`). Les autres places de la boîte restent de l'ARN.
@@ -1015,3 +1018,19 @@ dans le module, ils gardent leur nom court. Deux modules qui ont chacun une fonc
 - Pas encore : Dunon (le SPU-64) ne connaît pas `comme` ; un nom de module ne doit pas être aussi le nom d'une variable
   (`geo.x` serait lu comme le module) ; un module importé *sans* `comme` à l'intérieur d'un module nommé prend le nom de
   celui-ci ; les régions et cubes nommés d'un module ne sont pas renommés.
+
+**La date, lancer, le réseau (le point 8).**
+
+- `maintenant()` : les secondes écoulées depuis le 1er janvier 1970 à minuit, en temps universel (UTC).
+  `date_annee(s)`, `date_mois(s)`, `date_jour(s)`, `date_heure(s)`, `date_minute(s)`, `date_seconde(s)`,
+  `date_jour_semaine(s)` (1 lundi … 7 dimanche), `date_texte(s)` (« 2026-12-05 19:50:00 »). L'heure de Paris :
+  `maintenant() + 3600` en hiver, `+ 7200` en été (le fuseau du système n'est pas encore lu).
+- `lancer(commande)` : la commande lancée par le système (`sh -c` ; Windows : `cmd /c`), attendue ; rend son code de
+  sortie (0 : réussi), -1 si elle n'a pas pu partir. Ce que le programme a déjà écrit sort avant ce qu'écrit la
+  commande.
+- `connecter("hôte:port")` : une liaison TCP, un canal qui s'écrit (`ecrire_car`, `ecrire_texte`) et se lit
+  (`lire_car`, `lire_ligne_de(canal)`, en UTF-8) comme un fichier, et se ferme avec `fermer`. -1 si impossible.
+  `lire_ligne_de` lit aussi une ligne d'un fichier ouvert.
+- Lugus (Linux et Windows), vtx128.py et le code machine (Linux et Windows) : la date et lancer. Le réseau : Lugus et
+  vtx128.py ; le code machine rend -1 (pas encore). Sans dossier de travail (les tests, le corpus), lancer et connecter
+  sont refusés comme les fichiers.

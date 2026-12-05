@@ -1,0 +1,17 @@
+// L'essai des points 3, 4 et 8 (0.859o) : les fermetures en trois phases, les espaces de noms, la date, lancer
+importer "geo.vtx" comme geo;
+fonction aire(x) { retour x + 1000; }
+fonction principal() {
+    afficher("espaces de noms :", geo.aire(2), aire(2), geo.point(5, 6).y);
+    soit g = fonction() vit 1 { retour 7; };
+    afficher("phases :", phase(g), g(), phase(g), g(), phase(g), g());
+    soit s = maintenant();
+    afficher("date (UTC) :", date_texte(s), "jour", date_jour_semaine(s), s > 1764000000);
+    afficher("Paris (hiver) :", date_texte(s + 3600));
+    afficher("avant la commande");
+    soit r = lancer("echo la commande parle");
+    afficher("code :", r);
+    soit r3 = lancer("exit 3");
+    afficher("code de exit 3 :", r3);
+    afficher("reseau (code machine : -1) :", connecter("127.0.0.1:1"));
+}

@@ -328,6 +328,8 @@ class CPU:
         if c == 1:
             return self.texte_entree.popleft() if self.texte_entree else M128
         f = self.fichiers.get(c)
+        if f is not None and f[0] == "r":
+            return self.lire_reseau(f)
         if f is None or f[0] != "l" or f[2] >= len(f[1]):
             return M128
         f[2] += 1
@@ -342,6 +344,41 @@ class CPU:
             self.fichiers[c][1].append(v)
         elif c in self.fichiers and self.fichiers[c][0] == "o":
             self.fichiers[c][1].append(v & 255)
+        elif c in self.fichiers and self.fichiers[c][0] == "r":
+            self.fichiers[c][3] += chr(v & 0x1FFFFF).encode("utf-8", "replace")
+
+    def lire_reseau(self, f):
+        """0.859n : un caractère reçu (UTF-8) d'une liaison ; ce qui reste à envoyer part d'abord ; M128 à la fin"""
+        if f[3]:
+            try:
+                f[1].sendall(bytes(f[3]))
+            except OSError:
+                pass
+            f[3] = bytearray()
+
+        def octet():
+            if not f[2]:
+                try:
+                    b = f[1].recv(4096)
+                except OSError:
+                    b = b""
+                if not b:
+                    return None
+                f[2] += b
+            o = f[2][0]
+            del f[2][0]
+            return o
+        o = octet()
+        if o is None:
+            return M128
+        n = 0 if o < 0x80 else 3 if o >= 0xF0 else 2 if o >= 0xE0 else 1
+        v = o if n == 0 else o & (0x3F >> n)
+        for _ in range(n):
+            s = octet()
+            if s is None:
+                return M128
+            v = (v << 6) | (s & 0x3F)
+        return v
 
     def texte_memoire(self, adr):
         n = self.lire(adr)
@@ -367,6 +404,29 @@ class CPU:
             else:
                 self.fichiers[canal] = ["e", [], 0, chemin]
             return canal
+        if code == 42:
+            # 0.859n : connecter("hôte:port") : une liaison TCP, un canal qui se lit et s'écrit comme un fichier
+            if self.dossier is None:
+                return M128
+            import socket
+            hote, _, port = self.texte_memoire(arg).rpartition(":")
+            try:
+                so = socket.create_connection((hote, int(port)), timeout=30)
+            except (OSError, ValueError):
+                return M128
+            canal = max([1] + list(self.fichiers)) + 1
+            self.fichiers[canal] = ["r", so, bytearray(), bytearray()]
+            return canal
+        if code == 3 and arg in self.fichiers and self.fichiers[arg][0] == "r":
+            f = self.fichiers.pop(arg)
+            r = 0
+            try:
+                if f[3]:
+                    f[1].sendall(bytes(f[3]))
+            except OSError:
+                r = M128
+            f[1].close()
+            return r
         if code == 3:
             f = self.fichiers.pop(arg, None)
             if f and f[0] == "o":
@@ -534,6 +594,19 @@ class CPU:
             ancienne = self.__dict__.get("_cadence", 16)
             self._cadence = min(arg, 60000)
             return ancienne
+        if code == 18 and arg == 2:
+            import time
+            return int(time.time())              # 0.859n : la date (secondes depuis 1970, temps universel)
+        if code == 40:
+            # 0.859n : lancer(commande), attendue ; son code de sortie, -1 (M128) impossible ; refusé sans dossier
+            if self.dossier is None:
+                return M128
+            import subprocess
+            try:
+                r = subprocess.run(self.texte_memoire(arg), shell=True, cwd=self.dossier)
+            except OSError:
+                return M128
+            return r.returncode if r.returncode >= 0 else M128
         if code == 18:
             import time
             debut = self.__dict__.setdefault("_debut", time.monotonic())

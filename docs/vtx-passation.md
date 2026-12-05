@@ -1468,3 +1468,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   `__fin_module;` (au début de la ligne qui suit : les lignes ne changent pas) ; une passe sur les jetons (modules,
   dans les deux compilateurs, avant regions) fond `NOM.x` en `NOM__x` et renomme les noms du niveau du programme du
   module, le plus profond d'abord. Un fichier est lu une fois par chaîne de noms de modules. tests/test_modules.py.
+- Le brin libre : à sa mort, une fermeture rend ses places (liberer_brin).
+- 8 fait : la date (service 18, argument 2 : les secondes depuis 1970 ; le code machine : clock_gettime(REALTIME) ou
+  GetSystemTimeAsFileTime), le calendrier écrit en vtx dans le prélude (date_…) ; lancer (service 40 : Rust
+  Command sh -c / cmd /C ; vtx128.py subprocess ; le code machine : fork, execve /bin/sh, wait4, ou CreateProcessW
+  « cmd /c », WaitForSingleObject, GetExitCodeProcess ; la sortie gardée vidée d'abord) ; connecter (service 42 :
+  TcpStream dans Lugus, socket dans vtx128.py ; le code machine rend -1). Quatre imports de KERNEL32 de plus (20).
+  tests/test_modules.py : lancer (Lugus, code machine de Linux) et le réseau (Lugus, un serveur local).
+  À essayer sur Windows : lancer et la date du code machine (CreateProcessW n'a pas tourné ici).

@@ -57,6 +57,8 @@ pub struct Spu128 {
     // les fichiers d'octets (ouvrir_ecriture("octets:nom")) : chaque mot écrit donne un octet (ses 8 bits bas) ; une
     // image (PNG), un son : ce que le texte ne sait pas porter
     octets: HashMap<u128, (std::path::PathBuf, Vec<u8>)>,
+    /// 0.859n : les liaisons du réseau (connecter) : le flux TCP, les octets reçus pas encore lus, ce qui reste à envoyer
+    reseau: HashMap<u128, (std::net::TcpStream, std::collections::VecDeque<u8>, Vec<u8>)>,
     // le dernier canal d'octets écrit, et son tampon (une adresse, oubliée dès qu'un fichier s'ouvre ou se ferme) : un PNG
     // de 6 millions d'octets n'interroge plus la table à chaque octet
     octets_vite: (u128, usize),
@@ -337,6 +339,7 @@ impl Spu128 {
             texte_entree: VecDeque::new(),
             fichiers: HashMap::new(),
             octets: HashMap::new(),
+            reseau: HashMap::new(),
             octets_vite: (u128::MAX, 0),
             dossier: None,
             pages_vues: std::collections::HashSet::new(),
@@ -724,6 +727,9 @@ impl Spu128 {
             }
             return self.texte_entree.pop_front().unwrap_or(u128::MAX);
         }
+        if self.reseau.contains_key(&c) {
+            return self.lire_reseau(c);
+        }
         match self.fichiers.get_mut(&c) {
             Some(f) if f.0 && f.2 < f.1.len() => {
                 f.2 += 1;
@@ -744,6 +750,11 @@ impl Spu128 {
                 Some(f) => f(v),
                 None => self.texte.push(v),
             }
+        } else if let Some(l) = self.reseau.get_mut(&c) {
+            let mut b = [0u8; 4];
+            if let Some(ch) = char::from_u32((v & 0x1F_FFFF) as u32) {
+                l.2.extend_from_slice(ch.encode_utf8(&mut b).as_bytes());
+            }
         } else if let Some(f) = self.fichiers.get_mut(&c) {
             if !f.0 {
                 f.1.push(v);
@@ -756,7 +767,40 @@ impl Spu128 {
 
     /// un canal libre (après ceux des fichiers de texte et d'octets)
     fn canal_libre(&self) -> u128 {
-        self.fichiers.keys().chain(self.octets.keys()).copied().chain(std::iter::once(1)).max().unwrap() + 1
+        self.fichiers.keys().chain(self.octets.keys()).chain(self.reseau.keys()).copied().chain(std::iter::once(1)).max().unwrap() + 1
+    }
+
+    /// 0.859n : un caractère reçu (UTF-8) d'une liaison ; ce qui reste à envoyer part d'abord ; u128::MAX à la fin
+    fn lire_reseau(&mut self, c: u128) -> u128 {
+        use std::io::{Read, Write};
+        let l = self.reseau.get_mut(&c).unwrap();
+        if !l.2.is_empty() {
+            let _ = l.0.write_all(&l.2);
+            l.2.clear();
+        }
+        let octet = |l: &mut (std::net::TcpStream, std::collections::VecDeque<u8>, Vec<u8>)| -> Option<u8> {
+            if l.1.is_empty() {
+                let mut b = [0u8; 4096];
+                match l.0.read(&mut b) {
+                    Ok(n) if n > 0 => l.1.extend(&b[..n]),
+                    _ => return None,
+                }
+            }
+            l.1.pop_front()
+        };
+        let o = match octet(l) {
+            Some(o) => o,
+            None => return u128::MAX,
+        };
+        let n = if o < 0x80 { 0 } else if o >= 0xF0 { 3 } else if o >= 0xE0 { 2 } else { 1 };
+        let mut v = if n == 0 { o as u32 } else { (o & (0x3F >> n)) as u32 };
+        for _ in 0..n {
+            match octet(l) {
+                Some(s) => v = (v << 6) | (s & 0x3F) as u32,
+                None => return u128::MAX,
+            }
+        }
+        v as u128
     }
     fn texte_memoire(&mut self, adr: u128) -> String {
         let n = self.lire(adr).min(4096);
@@ -790,6 +834,29 @@ impl Spu128 {
                     self.fichiers.insert(canal, (false, Vec::new(), 0, chemin.to_string_lossy().into_owned()));
                 }
                 Ok(canal)
+            }
+            3 if self.reseau.contains_key(&arg) => {
+                use std::io::Write;
+                let mut l = self.reseau.remove(&arg).unwrap();
+                let r = if l.2.is_empty() || l.0.write_all(&l.2).is_ok() { 0 } else { u128::MAX };
+                let _ = l.0.shutdown(std::net::Shutdown::Both);
+                Ok(r)
+            }
+            // 0.859n : connecter("hôte:port") : une liaison TCP, un canal qui se lit et s'écrit comme un fichier ;
+            // u128::MAX impossible (ou pas de dossier de travail : comme les fichiers)
+            42 => {
+                if self.dossier.is_none() {
+                    return Ok(u128::MAX);
+                }
+                let adresse = self.texte_memoire(arg);
+                match std::net::TcpStream::connect(adresse.as_str()) {
+                    Ok(f) => {
+                        let canal = self.canal_libre();
+                        self.reseau.insert(canal, (f, std::collections::VecDeque::new(), Vec::new()));
+                        Ok(canal)
+                    }
+                    Err(_) => Ok(u128::MAX),
+                }
             }
             3 => {
                 self.octets_vite = (u128::MAX, 0);
@@ -1044,6 +1111,39 @@ impl Spu128 {
             }
             // 0.849 : gene(lieu), noter_gene : le Vergobret vit dans la carte (la forge) : la machine ne sait rien
             // 0.859n : les arguments du programme en texte : leur nombre ; le caractère k de l'argument i (-1 après)
+            // 0.859n : lancer(commande) : lancée par le système (sh -c ; Windows : cmd /c), attendue ; son code de sortie,
+            // ou u128::MAX (impossible, tuée, ou pas de dossier de travail : comme les fichiers)
+            40 => {
+                let d = match &self.dossier {
+                    Some(d) => d.clone(),
+                    None => return Ok(u128::MAX),
+                };
+                let cmd = self.texte_memoire(arg);
+                use std::io::Write;
+                // le texte déjà écrit (gardé pour la fin quand la sortie est un tube) sort avant celui de la commande
+                if self.sortie.is_empty() && !self.texte.is_empty() {
+                    let t: String = self.texte.iter().filter_map(|&v| char::from_u32((v & 0x1F_FFFF) as u32)).collect();
+                    print!("{}", t);
+                    self.texte.clear();
+                }
+                let _ = std::io::stdout().flush();
+                let mut p = if cfg!(windows) {
+                    let mut p = std::process::Command::new("cmd");
+                    p.arg("/C").arg(&cmd);
+                    p
+                } else {
+                    let mut p = std::process::Command::new("sh");
+                    p.arg("-c").arg(&cmd);
+                    p
+                };
+                if !d.as_os_str().is_empty() {
+                    p.current_dir(d);
+                }
+                Ok(match p.status() {
+                    Ok(s) => s.code().map(|c| c as u32 as u128).unwrap_or(u128::MAX),
+                    Err(_) => u128::MAX,
+                })
+            }
             37 => Ok(self.arguments.len() as u128),
             38 => {
                 let (i, k) = ((arg >> 32) as usize, (arg & 0xFFFF_FFFF) as usize);

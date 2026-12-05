@@ -4186,13 +4186,15 @@ fonction __resoudre(v) {
     soit sort = @[v + 7];
     si sort == 0 {
         si __phase(v) == 0 {
-            // morte : ses places à elle effacées (sauf une place fixée), une fois
+            // morte : ses places à elle effacées (sauf une place fixée), une fois, et rendues : leur brin redevient libre
+            // (ni ADN ni ARN : est_arn le dit)
             soit b = @[v + 2];
             si b != 0 {
                 soit m = @[v + 8];
                 pour k dans 0..64 {
                     si ((m >> k) & 1) == 1 && brin(b + k) != 1 {
                         @[b + k] = 0;
+                        liberer_brin(b + k, 1);
                     }
                 }
             }
@@ -7924,6 +7926,100 @@ fonction lire_ligne(): texte {
 // que les nombres) : leur nombre, et l'argument i (le premier : 0) ; un argument qui n'existe pas : le texte vide
 fonction nombre_arguments() {
     retour __service(37, 0);
+}
+// 0.859n : la date (le point 8) : maintenant() rend les secondes écoulées depuis le 1er janvier 1970 à minuit, en temps
+// universel (UTC) ; les fonctions date_… les découpent (le calendrier grégorien) ; l'heure locale : ajouter le décalage
+// soi-même (Paris : 3600 en hiver, 7200 en été)
+fonction maintenant() {
+    retour __service(18, 2);
+}
+fonction __date_civile(s) {
+    // l'année * 10000 + le mois * 100 + le jour (l'algorithme « civil_from_days » de H. Hinnant)
+    soit z = s / 86400 + 719468;
+    soit ere = z / 146097;
+    soit jde = z - ere * 146097;
+    soit ade = (jde - jde / 1460 + jde / 36524 - jde / 146096) / 365;
+    soit a = ade + ere * 400;
+    soit jda = jde - (365 * ade + ade / 4 - ade / 100);
+    soit mp = (5 * jda + 2) / 153;
+    soit j = jda - (153 * mp + 2) / 5 + 1;
+    soit m = mp + 3;
+    si mp >= 10 {
+        m = mp - 9;
+    }
+    si m <= 2 {
+        a = a + 1;
+    }
+    retour a * 10000 + m * 100 + j;
+}
+fonction date_annee(s) {
+    retour __date_civile(s) / 10000;
+}
+fonction date_mois(s) {
+    retour (__date_civile(s) / 100) % 100;
+}
+fonction date_jour(s) {
+    retour __date_civile(s) % 100;
+}
+fonction date_heure(s) {
+    retour (s % 86400) / 3600;
+}
+fonction date_minute(s) {
+    retour (s % 3600) / 60;
+}
+fonction date_seconde(s) {
+    retour s % 60;
+}
+fonction date_jour_semaine(s) {
+    // 1 lundi … 7 dimanche (le 1er janvier 1970 était un jeudi)
+    retour (s / 86400 + 3) % 7 + 1;
+}
+fonction __date_chiffres(t, i, v, n) {
+    pour k dans 0..n {
+        changer_car(t, i + n - 1 - k, 48 + v % 10);
+        v = v / 10;
+    }
+}
+fonction date_texte(s): texte {
+    // « AAAA-MM-JJ hh:mm:ss »
+    soit c = __date_civile(s);
+    soit t = texte_neuf(19);
+    __date_chiffres(t, 0, c / 10000, 4);
+    changer_car(t, 4, 45);
+    __date_chiffres(t, 5, (c / 100) % 100, 2);
+    changer_car(t, 7, 45);
+    __date_chiffres(t, 8, c % 100, 2);
+    changer_car(t, 10, 32);
+    __date_chiffres(t, 11, (s % 86400) / 3600, 2);
+    changer_car(t, 13, 58);
+    __date_chiffres(t, 14, (s % 3600) / 60, 2);
+    changer_car(t, 16, 58);
+    __date_chiffres(t, 17, s % 60, 2);
+    retour t;
+}
+// 0.859n : lancer(commande) : la commande lancée par le système (Linux, macOS : sh -c ; Windows : cmd /c), attendue ;
+// rend son code de sortie (0 : réussi), ou -1 si elle n'a pas pu être lancée. Comme pour les fichiers : refusé (-1)
+// sans dossier de travail
+fonction lancer(commande: texte) {
+    retour __service(40, commande);
+}
+// 0.859n : le réseau : connecter("hôte:port") ouvre une liaison TCP (-1 si impossible) ; elle se lit (lire_car,
+// lire_ligne_de) et s'écrit (ecrire_car, ecrire_texte) comme un fichier, et se ferme avec fermer. Pas encore dans le code
+// machine (-1)
+fonction connecter(adresse: texte) {
+    retour __service(42, adresse);
+}
+// une ligne lue d'un canal (un fichier ou une liaison), sans sa fin ; le texte vide à la fin
+fonction lire_ligne_de(canal): texte {
+    soit t = __verifier(nouveau(4097));
+    soit c = lire_car(canal);
+    tantque c != 10 && c != (0 - 1) {
+        si c != 13 && longueur(t) < 4096 {
+            __mettre(t, c);
+        }
+        c = lire_car(canal);
+    }
+    retour __texte_fin(t);
 }
 fonction argument(i): texte {
     soit n = 0;
@@ -14324,6 +14420,13 @@ TESTS_128.append(
      "soit lent = fonction() dure 100000 { retour 9; }; sortie(lent()); sortie(entier(phase(lent))); "
      "sortie(entier(phase(principal))); }",
      (), [2, 1, 0, 2, 1, 0, 12, 2, 0, 9, 2, 2]))
+TESTS_128.append(
+    ("Lugus : la date (maintenant, date_annee… date_jour_semaine, date_texte ; 0.859n)",
+     "fonction principal() { soit s = 1765000000; sortie(date_annee(s)); sortie(date_mois(s)); sortie(date_jour(s)); "
+     "sortie(date_heure(s)); sortie(date_minute(s)); sortie(date_seconde(s)); sortie(date_jour_semaine(s)); "
+     "sortie(date_jour(951782400)); sortie(date_mois(951782400)); sortie(longueur(date_texte(s))); "
+     "sortie(car(date_texte(s), 4)); sortie(maintenant() > 1764000000); }",
+     (), [2025, 12, 6, 5, 46, 40, 6, 29, 2, 19, 45, 1]))
 TESTS_128.append(
     ("Lugus : une variable qui reçoit une fonction l'emporte sur la fonction du prélude ou intégrée de même nom (0.859n)",
      'fonction carre(x) { retour x * x; } fonction principal() { soit longueur = 5; soit t = [1, 2, 3]; sortie(longueur(t) + longueur); soit bas = fonction() { retour 7; }; sortie(bas()); soit car = carre; sortie(car(4)); soit haut = bas; sortie(haut()); } ',
