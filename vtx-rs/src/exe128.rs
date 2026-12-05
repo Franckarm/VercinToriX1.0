@@ -236,6 +236,7 @@ pub fn jouer(p: Paquet) -> ! {
     s.dossier = Some(dossier);
     s.charger(&p.mots);
     s.entree.extend(args.iter().filter_map(|x| x.parse::<u128>().ok()));
+    s.arguments = args.clone();
     s.presenter = Some(Box::new(super::pas128::presenter128));
     s.machine_fille = Some(super::machine128::machine_fille);
     s.parler = Some(super::parler_hote);

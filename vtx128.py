@@ -7350,6 +7350,86 @@ fonction decouper(t, sep) {
     __ajouter(r, sous_texte(t, debut, n));
     retour r;
 }
+// 0.859n : la bibliothèque de base (une fois pour tous les programmes ; un programme peut toujours écrire la sienne,
+// du même nom) : un fichier lu en entier (le texte vide s'il n'est pas là ; les retours chariot retirés), un texte écrit
+// dans un fichier (0, ou -1), des textes joints, un modèle rempli ({} : le texte suivant)
+fonction lire_fichier(nom: texte): texte {
+    soit canal = ouvrir_lecture(nom);
+    si canal == (0 - 1) {
+        retour texte_neuf(0);
+    }
+    soit cs = tableau(0);
+    soit ch = lire_car(canal);
+    tantque ch != (0 - 1) {
+        si ch != 13 {
+            __ajouter(cs, ch);
+        }
+        ch = lire_car(canal);
+    }
+    fermer(canal);
+    soit r = texte_neuf(longueur(cs));
+    pour i dans 0..longueur(cs) {
+        changer_car(r, i, cs[i]);
+    }
+    retour r;
+}
+fonction ecrire_fichier(nom: texte, t: texte) {
+    soit canal = ouvrir_ecriture(nom);
+    si canal == (0 - 1) {
+        retour 0 - 1;
+    }
+    pour i dans 0..longueur(t) {
+        ecrire_car(canal, car(t, i));
+    }
+    retour fermer(canal);
+}
+fonction joindre(morceaux, sep: texte): texte {
+    soit n = longueur(morceaux);
+    soit m = longueur(sep);
+    soit total = 0;
+    pour i dans 0..n {
+        total = total + longueur(morceaux[i]);
+    }
+    si n > 1 {
+        total = total + m * (n - 1);
+    }
+    soit r = texte_neuf(total);
+    soit p = 0;
+    pour i dans 0..n {
+        si i > 0 {
+            pour k dans 0..m {
+                changer_car(r, p, car(sep, k));
+                p = p + 1;
+            }
+        }
+        soit x = morceaux[i];
+        pour k dans 0..longueur(x) {
+            changer_car(r, p, car(x, k));
+            p = p + 1;
+        }
+    }
+    retour r;
+}
+fonction formater(modele: texte, valeurs): texte {
+    soit morceaux = tableau(0);
+    soit n = longueur(modele);
+    soit debut = 0;
+    soit v = 0;
+    soit i = 0;
+    tantque i < n {
+        si i + 1 < n && car(modele, i) == 123 && car(modele, i + 1) == 125 && v < longueur(valeurs) {
+            __ajouter(morceaux, sous_texte(modele, debut, i));
+            __ajouter(morceaux, valeurs[v]);
+            v = v + 1;
+            i = i + 2;
+            debut = i;
+        } sinon {
+            i = i + 1;
+        }
+    }
+    __ajouter(morceaux, sous_texte(modele, debut, n));
+    retour joindre(morceaux, texte_neuf(0));
+}
 fonction assembler(tab, sep): texte {
     soit p = tab & 16777215;
     soit d = @3[p + 2];
@@ -7396,6 +7476,22 @@ fonction lire_ligne(): texte {
         c = lire_car(1);
     }
     retour __texte_fin(t);
+}
+// 0.859n : les arguments du programme en texte (ce qui suit le programme sur la ligne de commande ; entrée() n'en lit
+// que les nombres) : leur nombre, et l'argument i (le premier : 0) ; un argument qui n'existe pas : le texte vide
+fonction nombre_arguments() {
+    retour __service(37, 0);
+}
+fonction argument(i): texte {
+    soit n = 0;
+    tantque __service(38, (i << 32) | n) != (0 - 1) {
+        n = n + 1;
+    }
+    soit t = texte_neuf(n);
+    pour k dans 0..n {
+        changer_car(t, k, __service(38, (i << 32) | k));
+    }
+    retour t;
 }
 fonction pgcd(a, b) {
     tantque b != 0 {

@@ -48,6 +48,8 @@ pub struct Spu128 {
     annuaire: [Vec<*mut Page>; 4],
     a_des_adn: bool,
     pub entree: VecDeque<u128>,
+    /// 0.859n : les arguments du programme en texte (nombre_arguments, argument : les services 37 et 38)
+    pub arguments: Vec<String>,
     pub sortie: Vec<u128>,
     pub texte: Vec<u128>,
     pub texte_entree: VecDeque<u128>,
@@ -329,6 +331,7 @@ impl Spu128 {
             annuaire: [Vec::new(), Vec::new(), Vec::new(), Vec::new()],
             a_des_adn: false,
             entree: VecDeque::new(),
+            arguments: Vec::new(),
             sortie: Vec::new(),
             texte: Vec::new(),
             texte_entree: VecDeque::new(),
@@ -1040,6 +1043,12 @@ impl Spu128 {
                 Ok(canal)
             }
             // 0.849 : gene(lieu), noter_gene : le Vergobret vit dans la carte (la forge) : la machine ne sait rien
+            // 0.859n : les arguments du programme en texte : leur nombre ; le caractère k de l'argument i (-1 après)
+            37 => Ok(self.arguments.len() as u128),
+            38 => {
+                let (i, k) = ((arg >> 32) as usize, (arg & 0xFFFF_FFFF) as usize);
+                Ok(self.arguments.get(i).and_then(|a| a.chars().nth(k)).map_or(u128::MAX, |c| c as u128))
+            }
             35 => Ok(u128::MAX),
             36 => Ok(0),
             34 => {

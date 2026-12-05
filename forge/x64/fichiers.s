@@ -57,7 +57,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -1379,6 +1379,141 @@ io_lire_page_\s:
         dec ecx
         jnz 1b
         mov eax, 1
+99:     RENDRE_TOUT
+        ret
+
+# 0.859n : les arguments du programme en texte (les services 37 et 38, comme Lugus) : rax -1 : leur nombre ;
+# rax (i << 32) | k : le caractère k de l'argument i (le premier après le programme : 0), -1 après le dernier ou sans
+# argument i. Linux : argv, en UTF-8 ; Windows : GetCommandLineA (un mot entre guillemets est un argument), octet par
+# octet. Sans toucher à la lecture des nombres (entrée)
+io_argument_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        mov r13, rax                    # (r8 à r11 : volatils pour Windows)
+        .if \WIN
+        call [r15 + 8 * 9]              # GetCommandLineA (la pile : alignée par GARDER_TOUT, l'ombre réservée)
+        mov rsi, rax
+        .endif
+        mov r8, r13
+        mov r9, r13
+        shr r9, 32                      # i
+        mov r10d, r13d                  # k
+        cmp r8, -1
+        jne 1f
+        mov r9d, 0x7FFFFFFF             # le nombre : chercher un argument qui n'existe pas
+1:
+        .if \WIN
+        cmp byte ptr [rsi], '"'         # sauter le nom du programme
+        jne 3f
+        inc rsi
+2:      mov al, [rsi]
+        test al, al
+        jz 10f
+        inc rsi
+        cmp al, '"'
+        jne 2b
+        jmp 10f
+3:      mov al, [rsi]
+        test al, al
+        jz 10f
+        cmp al, ' '
+        je 10f
+        inc rsi
+        jmp 3b
+10:     xor ecx, ecx                    # le rang du mot
+11:     mov al, [rsi]                   # les espaces
+        cmp al, ' '
+        je 12f
+        cmp al, 9
+        jne 13f
+12:     inc rsi
+        jmp 11b
+13:     test al, al
+        jz 30f                          # plus de mot : rcx arguments
+        cmp al, '"'
+        jne 15f
+        inc rsi
+        mov rbx, rsi
+14:     mov al, [rsi]
+        test al, al
+        jz 16f
+        cmp al, '"'
+        je 16f
+        inc rsi
+        jmp 14b
+15:     mov rbx, rsi
+17:     mov al, [rsi]
+        test al, al
+        jz 16f
+        cmp al, ' '
+        je 16f
+        cmp al, 9
+        je 16f
+        inc rsi
+        jmp 17b
+16:     mov rdi, rsi                    # le mot : [rbx, rdi)
+        cmp byte ptr [rsi], '"'
+        jne 18f
+        inc rsi
+18:     cmp rcx, r9
+        je 40f
+        inc rcx
+        jmp 11b
+        .else
+        xor ecx, ecx
+        mov rax, [r12 + 8]              # rsp au départ : argc, argv[0], argv[1]…
+        test rax, rax
+        jz 30f
+        mov rcx, [rax]
+        dec rcx                         # les arguments après le programme
+        cmp r9, rcx
+        jae 30f
+        mov rbx, [rax + 16 + 8 * r9]
+        mov rdi, rbx
+19:     cmp byte ptr [rdi], 0
+        je 40f
+        inc rdi
+        jmp 19b
+        .endif
+30:     mov rax, rcx                    # pas d'argument i : leur nombre (rax -1 demandé), sinon -1
+        cmp r8, -1
+        je 99f
+        mov rax, -1
+        jmp 99f
+40:     xor ecx, ecx                    # le caractère k de [rbx, rdi)
+41:     mov rax, -1
+        cmp rbx, rdi
+        jae 99f
+        movzx eax, byte ptr [rbx]
+        inc rbx
+        .if \WIN
+        .else
+        cmp eax, 0xC0                   # UTF-8 : les octets de suite
+        jb 44f
+        mov edx, 1
+        and eax, 0x1F
+        cmp byte ptr [rbx - 1], 0xE0
+        jb 42f
+        mov edx, 2
+        and eax, 0x0F
+        cmp byte ptr [rbx - 1], 0xF0
+        jb 42f
+        mov edx, 3
+        and eax, 0x07
+42:     cmp rbx, rdi
+        jae 44f
+        movzx esi, byte ptr [rbx]
+        inc rbx
+        shl eax, 6
+        and esi, 0x3F
+        or eax, esi
+        dec edx
+        jnz 42b
+        .endif
+44:     cmp rcx, r10
+        je 99f
+        inc rcx
+        jmp 41b
 99:     RENDRE_TOUT
         ret
 

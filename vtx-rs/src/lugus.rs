@@ -356,6 +356,7 @@ fn jouer_avec(mots: &[u128], entrees: &[String], dossier: Option<std::path::Path
         }
     };
     spu.entree.extend(entrees.iter().filter(|a| *a != "--veille").filter_map(|x| x.parse::<u128>().ok()));
+    spu.arguments = entrees.iter().filter(|a| *a != "--veille").cloned().collect();
     brancher_clavier(&mut spu);
     let debut = std::time::Instant::now();
     let r = spu.executer(u64::MAX);
@@ -611,6 +612,7 @@ fn lugus() {
         spu.dossier = std::path::Path::new(&args[2]).parent().map(|p| p.to_path_buf());
         spu.charger(&mots);
         spu.entree.extend(args[3..].iter().filter_map(|x| x.parse::<u128>().ok()));
+        spu.arguments = args[3..].to_vec();
         let debut = std::time::Instant::now();
         let r = spu.executer(u64::MAX);
         let duree = debut.elapsed();
@@ -844,6 +846,7 @@ fn lugus() {
         spu.dossier = std::path::Path::new(&args[2]).parent().map(|p| p.to_path_buf());
         spu.charger(&mots);
         spu.entree.extend(entrees.iter().filter_map(|x| x.parse::<u128>().ok()));
+        spu.arguments = entrees.to_vec();
         let r = spu.executer(u64::MAX);
         if !spu.sortie.is_empty() {
             println!("sorties : {}", spu.sortie.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", "));
