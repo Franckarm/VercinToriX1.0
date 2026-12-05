@@ -786,6 +786,10 @@ def symbole_unite(k, v):
 # les mêmes entrées pour lui, il ne réagit pas : il redonne son souvenir ; et ce qui en dépend voit les mêmes entrées.
 SOUVENIRS = os.environ.get("VTX_SOUVENIRS", "1") != "0"     # VTX_SOUVENIRS=0 : sans (pour mesurer)
 SOUVENIRS_DEBUT, SOUVENIRS_FIN = 0x1000000, 0x2000000
+ENV_COURANT = 16777211       # 0.859n : @3[…] : la fermeture appelée (lue à l'entrée de sa fonction)
+TYPES_BOITE = ("e", "i", "l", "f", "s", "x", "w", "p", "q", "t")   # 0.859n : __boite_lire_T, __boite_ecrire_T du prélude
+TYPE_LITTERAL = {"fnombre": "f", "snombre": "s", "inombre": "i", "wnombre": "w", "xnombre": "x", "qnombre": "q",
+                 "pnombre": "p", "etiq": "t"}   # 0.859n : le type d'une variable capturée déclarée sans type, d'après sa valeur écrite
 ETAT_RESULTAT = 16777210     # 0.859n : @3[…] : l'état du dernier résultat d'une fonction à état (« : entier? »)
 RESULTATS_DEBUT = 0x3000000  # @3[…] : les résultats d'une réaction après le premier (-> q, r), lus par l'atome qui l'appelle
 SOUVENIR_BITS = 4
@@ -2032,7 +2036,7 @@ class Analyseur:
         self.attendre("{")
         branches, vus, autre, liens = [], set(), None, []
         if not hasattr(self, "declarees"):
-            self.declarees = set()
+            self.declarees = {}
         while not self.est_op("}"):
             k2, v2, l2 = self.suivant()
             if k2 == "id" and v2 == "autre":
@@ -2081,7 +2085,7 @@ class Analyseur:
                 if nom_ in self.declarees:
                     corps_b.insert(0, ("affecter", nom_, ("var", tmpv, ln), ln))
                 else:
-                    self.declarees.add(nom_)
+                    self.declarees[nom_] = None
                     corps_b.insert(0, ("soit", nom_, ("var", tmpv, ln), ln, None))
         chaine = autre
         for codes, corps, lb in reversed(branches):
@@ -2091,6 +2095,107 @@ class Analyseur:
                 cond = t if cond is None else ("bin", "||", cond, t)
             chaine = [("si", cond, corps, chaine, lb)]
         return avant + [("soit", tmp, e, l, "q")] + (chaine or [])
+
+    def fonction_sans_nom(self, l):
+        """0.859n : « fonction(a, b) { … } » dans une expression : une fonction sans nom, écrite à part (__fermeN) ; les
+        variables de la fonction autour qu'elle nomme sont partagées et vivantes : elles vivent dans une boîte d'ARN (un
+        bloc du tas) que la fonction autour et la fonction sans nom lisent et écrivent toutes deux. « vit N » : la boîte
+        est effacée après N appels (la fermeture est alors morte : 0, et l'état inconnu) ; confirmer(f) la fixe en ADN
+        (elle vit alors toujours, et ne s'écrit plus). La valeur : un bloc [la fonction, les appels qui restent, la
+        boîte], appelé par le trampoline après __resoudre."""
+        if getattr(self, "dans_lambda", False):
+            raise VtxError(f"ligne {l} : une fonction sans nom dans une fonction sans nom : pas encore")
+        if not hasattr(self, "declarees"):
+            raise VtxError(f"ligne {l} : une fonction sans nom s'écrit dans une fonction")
+        self.suivant()
+        self.attendre("(")
+        params, ptypes = [], []
+        while not self.est_op(")"):
+            params.append(self.nom_variable())
+            ptypes.append(self.type_opt() or "e")
+            if self.est_op(","):
+                self.suivant()
+        self.attendre(")")
+        rtype = self.type_opt(False) or "e"
+        vit = 0
+        if self.regard()[:2] == ("id", "vit"):
+            self.suivant()
+            k2, n, l2 = self.suivant()
+            if k2 != "num" or n < 1:
+                raise VtxError(f"ligne {l2} : « vit N » : un nombre d'appels écrit (1 ou plus)")
+            vit = n
+        autour, etat_autour = self.declarees, self.f_etat
+        self.declarees, self.f_etat, self.dans_lambda = dict(zip(params, ptypes)), False, True
+        try:
+            corps = self.bloc()
+            siennes = self.declarees
+        finally:
+            self.declarees, self.f_etat, self.dans_lambda = autour, etat_autour, False
+        # les variables de la fonction autour qu'elle nomme : capturées (une place chacune dans la boîte)
+        noms = []
+
+        def chercher(n):
+            if isinstance(n, tuple) and n:
+                if n[0] in ("var", "affecter") and isinstance(n[1], str):
+                    noms.append(n[1])
+                for x in n[1:]:
+                    chercher(x)
+            elif isinstance(n, list):
+                for x in n:
+                    chercher(x)
+        chercher(corps)
+        for x in noms:
+            if x in siennes or x not in autour:
+                continue
+            if autour[x] == "pour":
+                raise VtxError(f"ligne {l} : la variable de boucle « {x} » ne se capture pas : copiez-la dans une variable")
+            if x not in [c[0] for c in self.captures]:
+                t = autour[x] or "e"
+                self.captures.append((x, t if t in TYPES_BOITE else "e"))
+        place = {c[0]: (k, c[1]) for k, c in enumerate(self.captures)}
+        if len(self.captures) > 64:
+            raise VtxError(f"ligne {l} : plus de 64 variables prises par des fonctions sans nom dans une fonction")
+        masque = 0
+        for x in noms:
+            if x in place and x not in siennes:
+                masque |= 1 << place[x][0]
+        self.nlambda = getattr(self, "nlambda", 0) + 1
+        nom = f"__ferme{self.nlambda}"
+        lue = ("lire", None, ("bin", "+", ("lire", 3, ("nombre", ENV_COURANT)), ("nombre", 2)))
+        prologue = [("soit", "__b", lue, l, None)]
+        corps = prologue + self.reboiter(corps, {x: pl for x, pl in place.items() if x in noms and x not in siennes}, "__b")
+        f = Fonction(nom, params, self.abaisser(corps), l, ptypes, rtype)
+        f.touche = None
+        self.lambdas.append(f)
+        boite = ("var", "__boite", l) if self.captures else ("nombre", 0)
+        return ("appel", "__fermer", [("fref", nom, l), ("nombre", vit), boite, ("nombre", masque)], l)
+
+    def reboiter(self, n, place, b):
+        """0.859n : les variables capturées lues et écrites dans la boîte b (une place, son type)"""
+        if isinstance(n, list):
+            return [self.reboiter(x, place, b) for x in n]
+        if not isinstance(n, tuple) or not n:
+            return n
+        if n[0] == "var" and len(n) == 3 and n[1] in place:
+            k, t = place[n[1]]
+            return ("appel", f"__boite_lire_{t}", [("bin", "+", ("var", b, n[2]), ("nombre", k))], n[2])
+        if n[0] in ("affecter", "soit") and isinstance(n[1], str) and n[1] in place:
+            k, t = place[n[1]]
+            v = self.reboiter(n[2], place, b)
+            return ("expr", ("appel", f"__boite_ecrire_{t}", [("bin", "+", ("var", b, n[3]), ("nombre", k)), v], n[3]), n[3])
+        return tuple(self.reboiter(x, place, b) if isinstance(x, (list, tuple)) else x for x in n)
+
+    def boiter(self, corps, params, l):
+        """0.859n : dans la fonction autour : la boîte d'ARN créée d'abord, les paramètres capturés rangés dedans, chaque
+        variable capturée lue et écrite dans la boîte"""
+        place = {c[0]: (k, c[1]) for k, c in enumerate(self.captures)}
+        tete = [("soit", "__boite", ("appel", "__boite_neuve", [("nombre", len(self.captures))], l), l, None)]
+        for x in params:
+            if x in place:
+                k, t = place[x]
+                tete.append(("expr", ("appel", f"__boite_ecrire_{t}", [("bin", "+", ("var", "__boite", l), ("nombre", k)),
+                                                               ("var", x, l)], l), l))
+        return tete + self.reboiter(corps, place, "__boite")
 
     def identifiant(self):
         k, v, l = self.suivant()
@@ -2207,7 +2312,9 @@ class Analyseur:
             return "L"
         if v == "flottant" and not getattr(self, "compat", True):
             return "x"                         # Lugus : le flottant par défaut a 128 bits
-        if v in ("entier_64", "long") and not getattr(self, "compat", True) and ENTIER_LARGE:
+        if v in ("entier_64", "long") and ENTIER_LARGE and (not getattr(self, "compat", True)
+                                                          or (getattr(self, "en_prelude", False) and not COMPAT_64)):
+            # (le prélude aussi : ses boîtes d'entier_64, __boite_lire_l, comme vtxc128)
             return "l"                         # 0.859n : Lugus : l'entier_64 coupe à 64 bits (avec « dunon; » : l'entier)
         return TYPES[v]
 
@@ -2339,16 +2446,22 @@ class Analyseur:
             if self.est_op("?"):
                 self.suivant()
                 self.f_etat = True
-            self.declarees = set(params)
+            self.declarees = dict(zip(params, ptypes))
+            self.captures, self.lambdas = [], []
             touche = self.promesse_touche(l)
             corps = self.bloc()
             if self.f_etat:
                 corps = [("ecrire", 3, ("nombre", ETAT_RESULTAT), ("nombre", 0), l)] + corps
                 self.f_etat = False
+            if self.captures:
+                corps = self.boiter(corps, params, l)
             if VECTORISER:
                 corps = self.vectoriser(corps)
             fonctions.append(Fonction(nom, params, self.abaisser(corps), l, ptypes, rtype))
             fonctions[-1].touche = touche
+            # 0.859n : les fonctions sans nom écrites dans celle-ci, à sa suite (comme vtxc128)
+            fonctions.extend(self.lambdas)
+            self.lambdas = []
             # un tableau rangé (32 quits par mot) est traduit ici en lectures de mots ; vtxc le traduit à la génération :
             # une telle fonction n'est pas recopiée en ligne (voir ENLIGNE), pour que les deux compilateurs en décident
             # de même
@@ -2732,11 +2845,12 @@ class Analyseur:
             self.suivant()
             if v == "soit":
                 nom = self.nom_variable()
-                getattr(self, "declarees", set()).add(nom)
                 t = self.type_opt()
                 self.attendre("=")
                 e = self.expr()
                 self.fin()
+                if hasattr(self, "declarees"):
+                    self.declarees[nom] = t or TYPE_LITTERAL.get(e[0])
                 return ("soit", nom, e, l, t)
             if v == "si":
                 cond = self.expr()
@@ -2756,7 +2870,8 @@ class Analyseur:
                 return ("tantque", cond, corps, l)
             if v == "pour":
                 nom = self.nom_variable()
-                getattr(self, "declarees", set()).add(nom)
+                if hasattr(self, "declarees"):
+                    self.declarees[nom] = "pour"
                 annot = self.type_opt()
                 k2, v2, l2 = self.suivant()
                 if not (k2 == "kw" and v2 == "dans"):
@@ -3539,6 +3654,8 @@ class Analyseur:
 
     def primaire(self):
         k, v, l = self.regard()
+        if k == "kw" and v == "fonction" and self.regard(1)[:2] == ("op", "("):
+            return self.fonction_sans_nom(l)
         if k == "num":
             self.suivant()
             if v > MASK:
@@ -3886,6 +4003,93 @@ fonction copier_arn_tableau(t) {
     marquer_arn(0xC000000000000000 + @3[(r & 16777215) + 2], @3[(r & 16777215) + 1]);
     retour r;
 }
+// 0.859n : les fermetures (« fonction(a) { … } » dans une expression) : la boîte d'ARN des variables partagées (une
+// par fonction qui en écrit), la fermeture [sa fonction, les appels qui restent (0 : sans fin ; -1 : morte), sa boîte,
+// les places de la boîte qu'elle nomme (un bit chacune)], et leur appel
+fonction __boite_neuve(n) {
+    soit b = __verifier(nouveau(n));
+    marquer_arn(b, n);
+    retour b;
+}
+fonction __fermer(code, vit, boite, places) {
+    soit c = __verifier(nouveau(4));
+    @[c] = code;
+    @[c + 1] = vit;
+    @[c + 2] = boite;
+    @[c + 3] = places;
+    marquer_arn(c, 4);
+    retour c;
+}
+fonction __ferme_morte() {
+    retour 0;
+}
+fonction __resoudre(v) {
+    si (v >> 62) != 3 {
+        retour v;
+    }
+    soit r = @[v + 1];
+    si r == (0 - 1) {
+        // morte (ses appels sont passés) : ses places de la boîte effacées (sauf une place fixée), une fois ; l'appel ne
+        // fait rien (0, l'état inconnu)
+        soit b = @[v + 2];
+        si b != 0 {
+            soit m = @[v + 3];
+            pour k dans 0..64 {
+                si ((m >> k) & 1) == 1 && brin(b + k) != 1 {
+                    @[b + k] = 0;
+                }
+            }
+            @[v + 2] = 0;
+        }
+        @3[16777210] = 0;
+        retour __ferme_morte;
+    }
+    si r == 1 {
+        @[v + 1] = 0 - 1;
+    } sinon si r > 1 {
+        @[v + 1] = r - 1;
+    }
+    @3[16777211] = v;
+    retour @[v];
+}
+// confirmer(f) : la fermeture et ses places de la boîte fixées en ADN : elle vit toujours, et les variables qu'elle
+// nomme ne s'écrivent plus (les autres places de la boîte restent de l'ARN)
+fonction confirmer(f) {
+    si (f >> 62) == 3 && @[f + 1] != (0 - 1) {
+        @[f + 1] = 0;
+        soit b = @[f + 2];
+        si b != 0 {
+            soit m = @[f + 3];
+            pour k dans 0..64 {
+                si ((m >> k) & 1) == 1 {
+                    marquer_adn(b + k, 1);
+                }
+            }
+        }
+        fixer(f);
+    }
+    retour f;
+}
+fonction __boite_lire_e(a) { retour @[a]; }
+fonction __boite_ecrire_e(a, v) { @[a] = v; }
+fonction __boite_lire_i(a): entier_32 { retour entier_32(@[a]); }
+fonction __boite_ecrire_i(a, v: entier_32) { @[a] = v; }
+fonction __boite_lire_l(a): entier_64 { retour entier_64(@[a]); }
+fonction __boite_ecrire_l(a, v: entier_64) { @[a] = v; }
+fonction __boite_lire_f(a): flottant_64 { retour comme_flottant(@[a]); }
+fonction __boite_ecrire_f(a, v: flottant_64) { @[a] = bits(v); }
+fonction __boite_lire_s(a): flottant_32 { retour comme_flottant_32(@[a]); }
+fonction __boite_ecrire_s(a, v: flottant_32) { @[a] = bits(v); }
+fonction __boite_lire_x(a): flottant_petuar { retour comme_flottant_petuar(@[a]); }
+fonction __boite_ecrire_x(a, v: flottant_petuar) { @[a] = bits(v); }
+fonction __boite_lire_w(a): entier_128 { retour entier_128(@[a]); }
+fonction __boite_ecrire_w(a, v: entier_128) { @[a] = v; }
+fonction __boite_lire_p(a): point { retour comme_point(@[a]); }
+fonction __boite_ecrire_p(a, v: point) { @[a] = bits(v); }
+fonction __boite_lire_q(a): logique { retour comme_logique(@[a]); }
+fonction __boite_ecrire_q(a, v: logique) { @[a] = entier(v); }
+fonction __boite_lire_t(a): texte { retour @[a]; }
+fonction __boite_ecrire_t(a, v: texte) { @[a] = v; }
 fonction est_fixe(h) { retour brin(h) == 1; }
 fonction est_arn(h) { retour brin(h) == 2; }
 fonction tas_marque() {
@@ -10721,6 +10925,8 @@ class Generateur:
                 return "x"
             if nom == "entier_64":
                 return "l" if ENTIER_LARGE and not COMPAT_64 else "e"
+            if nom == "__resoudre" and len(e[2]) == 1:
+                return self.typ(e[2][0])         # 0.859n : la cible d'un appel par valeur, telle quelle
             if nom in RETOURS:
                 return RETOURS[nom]
             if nom in INTEGRES:
@@ -12363,6 +12569,9 @@ def resoudre_valeurs(fs):
     recopiée en ligne). Rend 1 si un appel par valeur existe (le trampoline est alors écrit)."""
     noms = {f.nom for f in fs}
     vu = [0]
+    # 0.859n : avec des fonctions sans nom, la cible d'un appel par valeur passe par __resoudre (une fermeture : sa
+    # fonction, ses appels comptés, sa boîte)
+    fermes = any(f.nom.startswith("__ferme") and f.nom[7:].isdigit() for f in fs)
 
     def locales(f):
         acc = set(f.params)
@@ -12388,7 +12597,10 @@ def resoudre_valeurs(fs):
             return ("fref", n[1], n[2])
         if n[0] == "appel" and len(n) >= 4 and n[1] in loc and n[1] not in noms and n[1] not in INTEGRES:
             vu[0] = 1
-            return ("appelv", ("var", n[1], n[3]), [refaire(a, loc) for a in n[2]], n[3])
+            cible = ("var", n[1], n[3])
+            if fermes:
+                cible = ("appel", "__resoudre", [cible], n[3])
+            return ("appelv", cible, [refaire(a, loc) for a in n[2]], n[3])
         return tuple(refaire(x, loc) for x in n)
 
     refs = set()
@@ -13864,6 +14076,10 @@ TESTS_128.append(
     ("Lugus : les fonctions à état (« : entier? », retour inconnu / variable, selon … vrai(v) ; 0.859n)",
      'fonction chercher(t, v): entier? {     pour i dans 0..longueur(t) {         si t[i] == v {             retour i;         }     }     retour inconnu; } fonction diviser(a, b): entier? {     si b == 0 {         retour variable;     }     retour a / b; } fonction rien(): texte? { } fonction principal() {     soit t = [4, 8, 15, 16];     selon chercher(t, 15) {         vrai(i) { sortie(i); }         inconnu { sortie(0 - 1); }     }     selon chercher(t, 99) {         vrai(i) { sortie(i); }         inconnu { sortie(100); }     }     selon diviser(10, 0) {         vrai(q) { sortie(q); }         variable { sortie(200); }         autre { sortie(300); }     }     selon diviser(10, 2) {         vrai(q) { sortie(q); }         variable { sortie(200); }     }     selon rien() {         vrai(_) { sortie(1); }         inconnu { sortie(400); }     } } ',
      (), [2, 100, 200, 5, 400]))
+TESTS_128.append(
+    ("Lugus : les fonctions sans nom (fermetures : boîte d'ARN partagée, « vit N », confirmer ; 0.859n)",
+     'fonction compteur(depart, pas) { retour fonction() { depart = depart + pas; retour depart; }; } fonction appliquer(g, x) { retour g(x); } fonction principal() { soit a = compteur(0, 1); soit b = compteur(100, 10); a(); a(); b(); sortie(a()); sortie(b()); soit total = 0; soit ajoute = fonction(x) { total = total + x; }; pour i dans 1..5 { ajoute(i); } sortie(total); sortie(appliquer(fonction(v) { retour v * 2 + total; }, 1)); soit r: flottant = 1.5; soit h = fonction() vit 2 { r = r * 2.0; retour 1; }; sortie(h()); sortie(h()); sortie(h()); sortie(entier(r)); soit k = 3; soit m = fonction(y) vit 1 { retour y + k; }; confirmer(m); sortie(m(1)); sortie(m(2)); soit n: entier_64 = entier_64(5); soit moins = fonction(): entier_64 { n = n - entier_64(1); retour n; }; moins(); sortie(moins()); sortie(n); } ',
+     (), [3, 120, 10, 12, 1, 1, 0, 0, 4, 5, 3, 3]))
 
 ERREURS_128 = [
     ("Lugus : un point ne s'additionne pas", "fonction principal() { soit p = #FF8000 + #000001; }"),

@@ -872,8 +872,8 @@ types, les modules promis par empreinte, les fichiers, les dossiers, l'entrée, 
 128 bits, l'hypothèse (annuler, valider), les réactions, les cubes, les régions.
 
 Ce qui manque, du plus utile au moins utile. L'ordre choisi par le créateur (le 1er décembre) : 1, 2, 7, 6, 5, 3, 4,
-8. Faits (0.859n) : 1, 2, 7, 6 et 5 (section 14 ; pour le 5, la voie A choisie par le créateur, B plus tard pour le
-débogage).
+8. Faits (0.859n) : 1, 2, 7, 6, 5 et 3 (section 14 ; pour le 5, la voie A choisie par le créateur, B plus tard pour
+le débogage).
 
 1. **Les arguments du programme en texte.** `entrée()` ne rend que des nombres : un chemin passé au programme s'écrit
    aujourd'hui caractère par caractère (le lecteur d'ADN). Le pilote `vtx` (la ligne de commande) en aura besoin.
@@ -889,7 +889,7 @@ débogage).
    ouvertes aux programmes.
 8. La date (seulement `horloge`), le réseau, lancer un programme (seulement dans Ogmios) : absents.
 
-## 14. Ajouts de la 0.859n (les points 1, 2 et 7 de la revue)
+## 14. Ajouts de la 0.859n (les points 1, 2, 7, 6, 5 et 3 de la revue)
 
 **Les arguments du programme en texte.** `nombre_arguments()` : combien de mots suivent le programme sur la ligne de
 commande ; `argument(i): texte` : le mot i (le premier : 0 ; un argument qui n'existe pas : le texte vide). `entrée()`
@@ -960,3 +960,31 @@ L'état est rangé à part (le mot @3[16777210]) ; `selon … vrai(v)` le lit ju
 traduisent en instructions ordinaires : Lugus, la forge et le code machine le font sans rien de plus. Pas encore : le
 compilateur n'exige pas que l'état d'une fonction à état soit regardé (un appel lu comme une valeur ordinaire prend la
 valeur, 0 si l'état n'est pas vrai) ; la voie B (une erreur qui remonte, pour le débogage) viendra plus tard.
+
+**Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
+l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
+
+```
+fonction compteur(depart, pas) {
+    retour fonction() { depart = depart + pas; retour depart; };
+}
+soit a = compteur(0, 1);
+a(); a();
+afficher(a());          // 3
+```
+
+Les variables de la fonction autour qu'elle nomme (paramètres compris) sont **partagées et vivantes** : elles ne sont
+pas copiées, elles vivent dans une boîte d'ARN (un bloc du tas, une par appel de la fonction autour), que la fonction
+autour et ses fonctions sans nom lisent et écrivent toutes. La boîte survit à la fonction autour tant qu'une fermeture
+la tient (le ramasse-miettes la garde).
+
+- `fonction(x) vit N { … }` (N : 1, 2, 3…) : après N appels, la fermeture meurt ; à l'appel suivant, les places de
+  la boîte qu'elle nomme sont effacées (mises à zéro, une fois) et l'appel ne fait rien : il rend 0, l'état inconnu.
+  But : ne pas garder un état de travail qui se dégrade, reprendre un fichier en erreur sur un nombre d'essais compté.
+- `confirmer(f)` : la fermeture vit toujours, et les places qu'elle nomme deviennent de l'ADN : elles ne s'écrivent
+  plus (une écriture arrête la machine, comme pour `fixer`). Les autres places de la boîte restent de l'ARN.
+
+Pas encore : une fonction sans nom dans une fonction sans nom ; capturer la variable d'une boucle `pour` (la copier
+d'abord dans une variable : refusé en le disant) ; plus de 64 variables prises dans une même fonction. Les deux
+compilateurs donnent les mêmes mots ; Lugus et le code machine les jouent (l'entier_64 reste refusé par le code
+machine).

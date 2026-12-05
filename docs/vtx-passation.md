@@ -1445,3 +1445,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   inconnu / variable / faux`, `selon … vrai(v)`), traduites par les deux analyseurs en instructions ordinaires (le mot
   d'état @3[16777210], ETAT_RESULTAT) : Lugus, la forge et le code machine sans rien de plus. `verifier.py --deux` :
   conforme, le témoin complété (1 sortie).
+- 3 fait : les fonctions sans nom (`fonction(a) { … }` dans une expression) : écrites à part (`__fermeN`, après la
+  fonction autour) ; les variables de la fonction autour qu'elles nomment vivent dans une boîte d'ARN (`__boite`, une
+  par appel de la fonction autour, `__boite_neuve`) ; la valeur est un bloc [fonction, appels restants, boîte, places
+  nommées (un bit chacune)] (`__fermer`) ; un appel par valeur passe par `__resoudre` (seulement si le programme a des
+  fonctions sans nom) qui range la fermeture appelée en @3[16777211] (ENV_COURANT), où son prologue relit sa boîte.
+  `vit N` (demande du créateur : effacer la boîte sauvegardée après 1, 2 ou 3 appels) : morte, ses places effacées,
+  l'appel rend 0 et l'état inconnu ; `confirmer(f)` : ses places en ADN. Les mêmes mots ; vtxc128 : le prélude amène
+  ses fonctions dès qu'il voit `fonction (` ; vtx128.py lit maintenant `entier_64` du prélude comme `l` (les boîtes
+  d'entier_64), comme vtxc128. Le code machine : une expression seule qui appelle une valeur (`f();`) est acceptée.
