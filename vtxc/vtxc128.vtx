@@ -189,7 +189,7 @@ structure Molecule { nom, params: Param, atomes: Atome, contrats: Contrat, resul
 structure Var { nom, off, type, genre, haut, reg, score, suivant: Var, vdeb, vfin }   // vdeb, vfin : sa période (les vibrations)
 structure Fonction { nom, params: Param, nb, rtype, corps: Noeud, etiq, ligne, garde, suivant: Fonction, suite: Fonction,
                      er: Liste, ew: Liste, prelude, el, el_corps: Noeud, el_sans, el_pure, el_actif, mol: Molecule,
-                     dbg_t: Liste, dbg_tt: Liste, dbg_tf: Liste, dbg_v: Var, promet, vref, gen, rsr }   // rsr (0.852) : 1 si elle peut lancer le ramasse-miettes ; mol : la molécule d'une réaction ; dbg_ : code.sym ; promet : « touche … » (0.6r)
+                     dbg_t: Liste, dbg_tt: Liste, dbg_tf: Liste, dbg_v: Var, promet, vref, gen, rsr, surch }   // rsr (0.852) : 1 si elle peut lancer le ramasse-miettes ; mol : la molécule d'une réaction ; dbg_ : code.sym ; promet : « touche … » (0.6r)
 structure Constante { nom, val, type, haut, suivant: Constante }
 // sorte : 0 tableau d'entiers, 1 de quits, 2 de logiques (64 par mot), 3 de structures (st : son numéro)
 structure Tableau { nom, etage, base, taille, sorte, st, suivant: Tableau }
@@ -8327,7 +8327,12 @@ fonction programme(c: Ctx) {
             si fonction_de(c, f.nom) != nul {
                 garder = 0;
                 si !c.en_prelude {
-                    erreur_nom(c, l, "fonction déjà définie :", f.nom);
+                    // 0.859n : une fonction pour plusieurs types (comme vtx128.py, surcharger)
+                    si surcharger(c, f, l) == 1 {
+                        garder = 1;
+                    } sinon {
+                        erreur_nom(c, l, "fonction déjà définie :", f.nom);
+                    }
                 } sinon si fonction_de(c, joindre_textes("__prelude_", f.nom)) == nul && !egal(f.nom, "nouveau") {
                     // (0.859k : sauf « nouveau » : un programme qui a son tas le donne aussi au prélude ; deux tas qui
                     // partent du même mot se recouvriraient : vtxc128, compilé en code machine, en écrasait son contexte)
@@ -8839,6 +8844,72 @@ fonction nom_variante(base, s) {
     retour texte_de(l, 0, l.n);
 }
 
+// 0.859n : le suffixe des variantes que portent les types des paramètres (comme vtx128.py, suffixe_params) : le
+// flottant le plus large, sinon l'entier le plus large (i : tous en entier_32) ; 0 : la version de base
+fonction suffixe_params(f: Fonction) {
+    soit vx = 0;
+    soit vf = 0;
+    soit vs = 0;
+    soit vw = 0;
+    soit tous_i = 1;
+    soit p = f.params;
+    si p == nul {
+        retour 0;
+    }
+    tantque p != nul {
+        si p.type == T_X { vx = 1; }
+        si p.type == T_F { vf = 1; }
+        si p.type == T_S { vs = 1; }
+        si p.type == T_W { vw = 1; }
+        si p.type != T_I { tous_i = 0; }
+        p = p.suivant;
+    }
+    si vx { retour 'x'; }
+    si vf { retour 'f'; }
+    si vs { retour 's'; }
+    si vw { retour 'w'; }
+    si tous_i { retour 'i'; }
+    retour 0;
+}
+
+// 0.859n : une fonction pour plusieurs types : une deuxième fonction du programme du même nom (le même nombre de
+// paramètres) ; celle de base (sans type de nombre) garde le nom, les autres deviennent ses variantes (__nom_x…),
+// choisies à l'appel comme celles du prélude. 1 : faite ; 0 : déjà définie
+fonction surcharger(c: Ctx, f: Fonction, l) {
+    soit g = fonction_de(c, f.nom);
+    si g.prelude {
+        retour 0;
+    }
+    si g.nb != f.nb {
+        erreur_nom(c, l, "les versions d'une fonction ont le même nombre de paramètres :", f.nom);
+        retour 1;
+    }
+    soit sf = suffixe_params(f);
+    soit sg = suffixe_params(g);
+    si sf == 0 {
+        si sg == 0 {
+            retour 0;
+        }
+        soit v = nom_variante(f.nom, sg);
+        si fonction_de(c, v) != nul {
+            retour 0;
+        }
+        g.nom = v;
+        g.surch = 2;
+        noter_fonction(g);
+        f.surch = 1;
+        retour 1;
+    }
+    soit v2 = nom_variante(f.nom, sf);
+    si sf == sg || fonction_de(c, v2) != nul {
+        retour 0;
+    }
+    f.nom = v2;
+    f.surch = 2;
+    g.surch = 1;
+    retour 1;
+}
+
 fonction a_variantes(c: Ctx, base) {
     soit sg = "xfswi";
     pour k dans 0..5 {
@@ -8862,8 +8933,11 @@ fonction nom_generique(c: Ctx, e: Noeud) {
         retour 0;
     }
     soit pf = fonction_de(c, base);
-    si pf == nul || !pf.prelude || pf.nb != nb_args(e.premier) {
+    si pf == nul || (!pf.prelude && pf.surch != 1) || pf.nb != nb_args(e.premier) {
         retour 0;
+    }
+    si pf.surch == 1 {
+        pf.gen = 1;
     }
     si pf.gen == 0 {
         si a_variantes(c, base) { pf.gen = 1; } sinon { pf.gen = 2; }
@@ -8894,7 +8968,7 @@ fonction nom_generique(c: Ctx, e: Noeud) {
     }
     soit nv = nom_variante(base, suf);
     soit fv = fonction_de(c, nv);
-    si fv == nul || !fv.prelude {
+    si fv == nul || (pf.surch == 1 && fv.surch != 2) || (pf.surch != 1 && !fv.prelude) {
         retour base;
     }
     retour nv;

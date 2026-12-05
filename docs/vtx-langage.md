@@ -871,7 +871,8 @@ tableaux dynamiques (imbriqués), les dictionnaires et le savoir à quatre valeu
 types, les modules promis par empreinte, les fichiers, les dossiers, l'entrée, le hasard, les mathématiques de
 128 bits, l'hypothèse (annuler, valider), les réactions, les cubes, les régions.
 
-Ce qui manque, du plus utile au moins utile (rien n'est décidé : à choisir par le créateur) :
+Ce qui manque, du plus utile au moins utile. L'ordre choisi par le créateur (le 1er décembre) : 1, 2, 7, 6, 5, 3, 4,
+8. Faits (0.859n) : 1, 2 et 7 (section 14).
 
 1. **Les arguments du programme en texte.** `entrée()` ne rend que des nombres : un chemin passé au programme s'écrit
    aujourd'hui caractère par caractère (le lecteur d'ADN). Le pilote `vtx` (la ligne de commande) en aura besoin.
@@ -886,3 +887,38 @@ Ce qui manque, du plus utile au moins utile (rien n'est décidé : à choisir pa
 7. **Une fonction pour plusieurs types** : les variantes du prélude (`__…_x`, `_f`, `_s`, `_w`, `_i`) ne sont pas
    ouvertes aux programmes.
 8. La date (seulement `horloge`), le réseau, lancer un programme (seulement dans Ogmios) : absents.
+
+## 14. Ajouts de la 0.859n (les points 1, 2 et 7 de la revue)
+
+**Les arguments du programme en texte.** `nombre_arguments()` : combien de mots suivent le programme sur la ligne de
+commande ; `argument(i): texte` : le mot i (le premier : 0 ; un argument qui n'existe pas : le texte vide). `entrée()`
+continue d'en lire les nombres. Lugus (`lugus prog.vtx a b`), la forge et le code machine (Linux : argv en UTF-8 ;
+Windows : la ligne de commande, un mot entre guillemets est un argument).
+
+```
+fonction principal() {
+    pour i dans 0..nombre_arguments() {
+        afficher(argument(i));
+    }
+}
+```
+
+**La bibliothèque de base** (dans le prélude ; un programme peut garder la sienne, du même nom) :
+`lire_fichier(nom): texte` (le fichier entier, les retours chariot retirés ; le texte vide s'il n'est pas là),
+`ecrire_fichier(nom, t)` (0, ou -1), `joindre(morceaux, sep): texte` (l'inverse de `decouper`),
+`formater(modele, valeurs): texte` (chaque `{}` du modèle reçoit le texte suivant :
+`formater("{} + {} = {}", [texte(2), texte(3), "cinq"])`).
+
+**Une fonction pour plusieurs types de nombres.** Plusieurs fonctions du programme peuvent porter le même nom, avec le
+même nombre de paramètres, chacune pour un type de nombre. L'appel choisit celle qui convient aux arguments, comme pour
+les mots du prélude : le flottant le plus large parmi eux (flottant, flottant_64, flottant_32), sinon l'entier le plus
+large (entier_128, puis entier_32 si tous le sont) ; sinon, ou si cette version n'existe pas, la version de base (celle
+dont les paramètres n'ont pas de type de nombre, ou la première écrite). Deux versions pour les mêmes types : refusé.
+
+```
+fonction moitie(n) { retour n / 2; }
+fonction moitie(r: flottant): flottant { retour r / 2.0; }
+// moitie(7) vaut 3, moitie(7.0) vaut 3.5
+```
+
+Pas encore : choisir entre textes, logiques ou structures (seulement des nombres), ni un nombre de paramètres différent.

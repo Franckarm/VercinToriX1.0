@@ -11722,13 +11722,15 @@ class Generateur:
         if base in NON_GENERIQUES:
             return None
         pf = self.fonctions.get(base) or self.reserve.get(base)
-        if pf is None or getattr(pf, "origine", "") != "prélude" or len(pf.params) != len(args):
+        # 0.859n : ou une fonction du programme écrite pour plusieurs types (ses variantes : origine « surcharge »)
+        siennes = pf is not None and getattr(pf, "surcharge", False)
+        if pf is None or (getattr(pf, "origine", "") != "prélude" and not siennes) or len(pf.params) != len(args):
             return None
         noms = {s: "__" + base.lstrip("_") + "_" + s for s in GEN_ORDRE}
 
         def du_prelude(n):
             f = self.fonctions.get(n) or self.reserve.get(n)
-            return f is not None and getattr(f, "origine", "") == "prélude"
+            return f is not None and getattr(f, "origine", "") == ("surcharge" if siennes else "prélude")
         if not any(du_prelude(n) for n in noms.values()):
             return None
         ts = ["q" if a[0] == "blit" else self.typ(a) for a in args]
@@ -12321,6 +12323,44 @@ def resoudre_valeurs(fs):
         if f.nom in refs:
             f.reference = True
     return 1 if vu[0] or refs else 0
+
+
+def suffixe_params(f):
+    """0.859n : le suffixe des variantes (comme le prélude) que portent les types des paramètres : le flottant le plus
+    large, sinon l'entier le plus large (i : tous en entier_32) ; None : la version de base (l'entier, le texte…)"""
+    ts = f.ptypes
+    return next((t for t in GEN_ORDRE if t in ts and (t != "i" or all(x == "i" for x in ts))), None)
+
+
+def surcharger(fs):
+    """0.859n : une fonction pour plusieurs types : le programme peut écrire plusieurs fonctions du même nom, chacune
+    pour un type de nombre (flottant, flottant_32, entier_128, entier_32…) et le même nombre de paramètres. Celle de
+    base (sans type de nombre) garde le nom ; les autres deviennent ses variantes (__nom_x, __nom_f…), choisies à
+    l'appel par les types des arguments, comme celles du prélude. Dans l'ordre du programme (comme vtxc128)."""
+    base, noms = {}, {f.nom for f in fs}
+    for f in fs:
+        g = base.get(f.nom)
+        if g is None:
+            base[f.nom] = f
+            continue
+        n = f.nom
+        if len(f.params) != len(g.params):
+            raise VtxError(f"ligne {f.ligne} : les versions de « {n} » ont le même nombre de paramètres")
+        sf, sg = suffixe_params(f), suffixe_params(g)
+        if sf is None:
+            v = "__" + n.lstrip("_") + "_" + sg if sg is not None else None
+            if v is None or v in noms:
+                raise VtxError(f"ligne {f.ligne} : fonction « {n} » déjà définie")
+            g.nom, g.origine = v, "surcharge"
+            noms.add(v)
+            base[n] = f
+        else:
+            v = "__" + n.lstrip("_") + "_" + sf
+            if sf == sg or v in noms:
+                raise VtxError(f"ligne {f.ligne} : fonction « {n} » déjà définie")
+            f.nom, f.origine = v, "surcharge"
+            noms.add(v)
+        base[n].surcharge = True
 
 
 def elaguer(fs):
@@ -13084,6 +13124,7 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
     a = Analyseur(lexer(src))
     a.compat = COMPAT_64
     fs = a.programme()
+    surcharger(fs)
     if remplacer is not None:
         fs = remplacer(a, fs)
     elif a.exemples and EXEMPLES:
@@ -13105,7 +13146,28 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
         ap = Analyseur(lexer(PRELUDE, True, prelude=True))
         ap.en_prelude = True
         ap.textes = a.textes
-        pre = [f for f in ap.programme() if f.nom not in noms]
+        # 0.859n : une fonction du prélude qui porte le nom d'une fonction du programme reste, sous « __prelude_NOM », pour
+        # les appels du prélude (comme vtxc128 depuis la 0.858a, ombres_du_prelude) ; sauf « nouveau »
+        pre = []
+        for f in ap.programme():
+            if f.nom in noms:
+                if f.nom == "nouveau" or "__prelude_" + f.nom in noms:
+                    continue
+                f.nom = "__prelude_" + f.nom
+            pre.append(f)
+        ombres = {f.nom[10:] for f in pre if f.nom.startswith("__prelude_")}
+        if ombres:
+            def _ombre(x):
+                if isinstance(x, list):
+                    return [_ombre(y) for y in x]
+                if not isinstance(x, tuple) or not x:
+                    return x
+                x = tuple(_ombre(y) if isinstance(y, (list, tuple)) else y for y in x)
+                if x[0] == "appel" and isinstance(x[1], str) and x[1] in ombres:
+                    return ("appel", "__prelude_" + x[1]) + x[2:]
+                return x
+            for f in pre:
+                f.corps = _ombre(f.corps)
         for f in pre:
             f.origine = "prélude"
         fs = fs + pre
