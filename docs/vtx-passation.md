@@ -1420,3 +1420,19 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - forge/test_x64.py : 138 conformes, 0 écart (le code machine lancé dans un dossier à lui). L'inventaire : restent Ogmios en vtx (des paramètres qui ne sont pas des entiers, lancer), comme_flottant_petuar,
   vers_ieee128, arrondi à deux arguments, __rompre (les promesses touche), le champ d'une valeur qui n'est pas une
   structure, les paramètres entier_32, la fenêtre.
+
+## 0.859n (5 décembre) : les points 1, 2 et 7 de la revue du langage
+- L'essai 0.859n (Windows) : tout comme Lugus (dossier corrigé, les cubes rangés, le Druide trois forges, le point fixe).
+- Les essais : la section 3 (Gergovie au processeur seul) devient l'apprentissage de Gutuater au processeur (Gergovie
+  mesurée avec VTX_REGLAGE=1, puis `lugus gutuater\gutuater.vtx` sur son nemeton), à la demande du créateur.
+- L'ordre choisi par le créateur pour la revue : 1, 2, 7, 6, 5, 3, 4, 8.
+- 1 : `nombre_arguments()`, `argument(i)` (services 37 et 38 ; Lugus, la forge, le code machine : io_argument).
+- 2 : `lire_fichier`, `ecrire_fichier`, `joindre`, `formater` dans le prélude.
+- 7 : plusieurs fonctions du programme du même nom, une par type de nombre (`surcharger`, dans les deux compilateurs ;
+  le choix à l'appel par `generique` / `nom_generique`, comme les variantes du prélude).
+- vtx128.py garde maintenant les ombres du prélude (`__prelude_NOM`) comme vtxc128 depuis la 0.858a : sans
+  optimisation, les deux compilateurs différaient pour un programme qui reprend le nom d'une fonction du prélude.
+- Le témoin de vtxc128 seul refait : 20 sorties changées, seulement les empreintes du réglage 100 (le prélude entier).
+- `verifier.py --deux` : tout est conforme.
+- Suivant : 6 (`entier_64` par variable : un type de plus, comme `entier_32`, dans les deux compilateurs et le code
+  machine).
