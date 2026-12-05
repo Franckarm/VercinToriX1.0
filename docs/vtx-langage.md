@@ -66,8 +66,8 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 | `point` (`point_de_matiere`) | 128 bits | `p.r`, `p.v`, `p.b` (32 bits), `p.etat`, `p.reflet`, `p.lumiere`… | le mot du cube |
 | structures, tableaux, dictionnaires | des adresses | | sections 6, 8 |
 
-**Attention** : sur Lugus, `entier_64` et `long` sont aujourd'hui des **alias de l'entier de 128 bits** (ils ne coupent
-rien) ; seul `dunon;` fait compter en 64 bits. C'est une limite (section 12).
+**`entier_64`** (ou `long`) : sur Lugus (0.859n), un vrai entier de 64 bits, rangé sans signe et coupé à 64 bits à
+chaque calcul, comme `entier_32` l'est à 32 (section 14). Avec `dunon;`, c'est l'entier.
 
 **Les flottants quaternaires.** *Inconnu* : le nombre n'a pas été calculé (une mémoire jamais écrite est inconnue).
 *Variable* : contradiction (`0/0`, ∞ − ∞, 0 × ∞, racine d'un négatif) ; l'IEEE confond ces deux cas dans un seul NaN.
@@ -849,8 +849,8 @@ fonction principal() {
 
 ## 12. Limites connues (0.845)
 
-- **`entier_64` et `long` ne coupent rien sur Lugus** : ce sont des alias de l'entier de 128 bits. Le passage en 64 bits
-  se fait par programme (`dunon;`), pas par variable (la liste de sécurité du 128 : `docs/vtx-liste-128.md`).
+- **`entier_64`** coupe à 64 bits sur Lugus depuis la 0.859n ; la forge et le code machine ne le traduisent pas encore
+  (ils le disent ; `dunon;` compte tout le programme en 64 bits, et partout).
 - `t[i]` est vérifié pour une variable, `t[i][j]` et `s.champ[i]` ; pas encore pour une poignée calculée (`f()[i]`).
 - Un type de fonction ne peut pas contenir un autre type de fonction (`fonction(fonction(entier)): entier`).
 - `importer` insère le texte du module : pas d'espace de noms (deux modules qui ont une fonction du même nom se gênent).
@@ -872,7 +872,7 @@ types, les modules promis par empreinte, les fichiers, les dossiers, l'entrée, 
 128 bits, l'hypothèse (annuler, valider), les réactions, les cubes, les régions.
 
 Ce qui manque, du plus utile au moins utile. L'ordre choisi par le créateur (le 1er décembre) : 1, 2, 7, 6, 5, 3, 4,
-8. Faits (0.859n) : 1, 2 et 7 (section 14).
+8. Faits (0.859n) : 1, 2, 7 et 6 (section 14).
 
 1. **Les arguments du programme en texte.** `entrée()` ne rend que des nombres : un chemin passé au programme s'écrit
    aujourd'hui caractère par caractère (le lecteur d'ADN). Le pilote `vtx` (la ligne de commande) en aura besoin.
@@ -922,3 +922,17 @@ fonction moitie(r: flottant): flottant { retour r / 2.0; }
 ```
 
 Pas encore : choisir entre textes, logiques ou structures (seulement des nombres), ni un nombre de paramètres différent.
+
+**`entier_64` par variable (le point 6).** Sur Lugus, une variable, un paramètre, un résultat ou un champ de type
+`entier_64` (ou `long`) a 64 bits : rangé sans signe, coupé à 64 bits à chaque calcul (`+ - * << /`, `~`), signé pour
+`./ .% .>>` et `.< .<= .> .>=` (le bit 63). Un calcul qui mêle un entier_64 et un entier est un entier_64 ; un entier
+rangé dans un entier_64 est coupé. `entier_64(x)` convertit (un flottant : tronqué, saturé à 64 bits signés) ;
+`entier(x)` rend les 64 bits tels quels ; `entier_128_signe(x)`, `flottant_signe(x)` les lisent signés ; `abs`, `min`,
+`max` le comptent signé. Avec `dunon;`, `entier_64` est l'entier (64 bits). Pas encore : la forge (le Rust) et le code
+machine le refusent en le disant, comme l'entier_32.
+
+```
+soit a: entier_64 = 18446744073709551615;
+sortie(a + 1);       // 0
+sortie(a .< 0);      // 1 : -1 en 64 bits signés
+```

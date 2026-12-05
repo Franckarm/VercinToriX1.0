@@ -370,6 +370,7 @@ constante DRAPEAU = 16777215; // étage 3, dernière adresse : données déjà c
 constante T_LOG = 1000000;
 constante T_F = 1000001;     // flottant : le flottant quaternaire de 64 bits
 constante T_I = 1000002;     // entier_32 : rangé sans signe dans 64 bits
+constante T_L = 1000010;     // 0.859n : entier_64 de Lugus : rangé sans signe dans 64 bits (coupé à chaque calcul)
 constante T_T = 1000003;
 constante T_W = 1000006;     // entier_petuar : deux mots dans R1:R4 (le mot bas d'abord)
 constante T_X = 1000007;     // flottant_petuar : le flottant quaternaire de 128 bits, deux mots dans R1:R4
@@ -646,7 +647,7 @@ fonction ranger_noms(k, noms) {
 // les mots-clés et les intégrés, rangés une fois au départ
 fonction tables_glacees() {
     ranger_noms(K_MOTS, "fonction soit si sinon tantque retour constante pour dans donnees arrêter continuer hypothèse annuler valider selon");
-    ranger_noms(K_INTEGRES, "__service addm4 arrondi bas bits brin bruit cmp3 comme_flottant comme_flottant_32 comme_flottant_petuar de_ieee128 de_ieee64 ecrire_car entier entier_128 entier_128_de entier_128_signe entier_32 entier_petuar entier_petuar_de entier_petuar_signe entrée __rompre fermer fin_de flottant flottant_128 flottant_32 flottant_64 flottant_petuar flottant_signe gdot gemv haut liberer_brin lire_car marquer_adn marquer_arn max4 min4 mul_haut mul_haut_signe nb_bits __large ouvrir_ecriture ouvrir_lecture pile qegal racine sortie vers_ieee128 vers_ieee64 point point32 matiere comme_point melanger antipoint avec_etat avec_reflet avec_lumiere avec_transparence avec_profondeur avec_rugosite flottant_petuar_signe __mot128");
+    ranger_noms(K_INTEGRES, "__service addm4 arrondi bas bits brin bruit cmp3 comme_flottant comme_flottant_32 comme_flottant_petuar de_ieee128 de_ieee64 ecrire_car entier entier_128 entier_128_de entier_128_signe entier_32 entier_64 entier_petuar entier_petuar_de entier_petuar_signe entrée __rompre fermer fin_de flottant flottant_128 flottant_32 flottant_64 flottant_petuar flottant_signe gdot gemv haut liberer_brin lire_car marquer_adn marquer_arn max4 min4 mul_haut mul_haut_signe nb_bits __large ouvrir_ecriture ouvrir_lecture pile qegal racine sortie vers_ieee128 vers_ieee64 point point32 matiere comme_point melanger antipoint avec_etat avec_reflet avec_lumiere avec_transparence avec_profondeur avec_rugosite flottant_petuar_signe __mot128");
 }
 
 fonction est_mot_cle(t) {
@@ -2274,6 +2275,7 @@ fonction nom_type_sig(c: Ctx, t): texte {
     }
     si t == 0 { retour "entier"; }
     si t == T_I { retour "entier_32"; }
+    si t == T_L { retour "entier_64"; }
     si t == T_F { retour "flottant_64"; }
     si t == T_S { retour "flottant_32"; }
     si t == T_LOG { retour "logique"; }
@@ -2374,6 +2376,10 @@ fonction un_type(c: Ctx, touche_ok) {
         retour T_P;
     }
     si egal(nom, "long") || egal(nom, "entier_64") {
+        // 0.859n : sur Lugus, l'entier_64 coupe à 64 bits ; avec « dunon; », c'est l'entier
+        si c.dunon != 1 {
+            retour T_L;
+        }
         retour 0;
     }
     si egal(nom, "entier_32") {
@@ -5464,7 +5470,7 @@ fonction est_lourde(c: Ctx, nom, chemin: Liste) {
 }
 
 fonction type_souvenir(t) {
-    retour t == 0 || t == T_I || t == T_F || t == T_S || t == T_X || t == T_W || t == T_P;
+    retour t == 0 || t == T_I || t == T_L || t == T_F || t == T_S || t == T_X || t == T_W || t == T_P;
 }
 
 fonction souvenir_possible(c: Ctx, m: Molecule, a: Atome) {
@@ -5519,6 +5525,7 @@ fonction case_place(place, k, l): Noeud {
 fonction relu_place(t, place, k, l): Noeud {
     soit n = case_place(place, k, l);
     si t == T_I { retour appel1("entier_32", n, l); }
+    si t == T_L { retour appel1("entier_64", n, l); }
     si t == T_F { retour appel1("comme_flottant", n, l); }
     si t == T_S { retour appel1("comme_flottant_32", n, l); }
     si t == T_X { retour appel1("comme_flottant_petuar", n, l); }
@@ -6601,7 +6608,7 @@ fonction atome_corps(c: Ctx, m: Molecule, a: Atome) {
                 lu = appel1("comme_flottant_petuar", lu, l);
             } sinon si tr == T_LOG {
                 lu = appel1("comme_logique", lu, l);
-            } sinon si tr != 0 && tr != T_I {
+            } sinon si tr != 0 && tr != T_I && tr != T_L {
                 erreur(c, l, "un résultat de ce genre après le premier : pas encore");
             }
             emettre_st(m, Noeud { genre: N_SOIT, nom: elem(a.sorties, i), a: lu, ligne: l });
@@ -7361,6 +7368,7 @@ fonction une_reaction(c: Ctx, l) {
 //   A|nom ou rien|ligne|souvenir 0/1|liaisons données (a,b)|liaisons lues (a,b)|texte
 fonction lettre_type(t) {
     si t == T_I { retour 'i'; }
+    si t == T_L { retour 'l'; }
     si t == T_F { retour 'f'; }
     si t == T_S { retour 's'; }
     si t == T_X { retour 'x'; }
@@ -7466,6 +7474,7 @@ fonction sorte_dbg(f: Fonction, v: Var): texte {
     si v.type == T_LOG { retour "q"; }
     si v.type == T_F { retour "f"; }
     si v.type == T_I { retour "i"; }
+    si v.type == T_L { retour "l"; }
     si v.type == T_S { retour "s"; }
     si v.type == T_W { retour "w"; }
     si v.type == T_X { retour "x"; }
@@ -7728,7 +7737,7 @@ fonction accord(c: Ctx, a, b, quoi, l) {
 
 fonction est_conversion(nom) {
     retour egal(nom, "flottant") || egal(nom, "flottant_64") || egal(nom, "flottant_32") || egal(nom, "flottant_petuar")
-        || egal(nom, "flottant_128") || egal(nom, "entier") || egal(nom, "entier_32") || egal(nom, "entier_128")
+        || egal(nom, "flottant_128") || egal(nom, "entier") || egal(nom, "entier_32") || egal(nom, "entier_64") || egal(nom, "entier_128")
         || egal(nom, "entier_petuar") || egal(nom, "arrondi") || egal(nom, "plancher") || egal(nom, "plafond")
         || egal(nom, "abs") || egal(nom, "valeur_absolue");
 }
@@ -8561,7 +8570,7 @@ fonction position_champ(st: Struct, nom) {
 }
 
 fonction est_entier_t(t) {
-    retour t == 0 || t == T_I;
+    retour t == 0 || t == T_I || t == T_L;
 }
 
 // les champs d'un point : 100 + la voie (r 3, v 2, b 1), 200 + le codon (etat 0 … rugosite 5) ; 0 sinon
@@ -8593,20 +8602,23 @@ fonction joindre_types(c: Ctx, a, b, ligne) {
         retour a;
     }
     si a == T_X || b == T_X {
-        si (a == T_X || a == 0 || a == T_I || a == T_F || a == T_S) && (b == T_X || b == 0 || b == T_I || b == T_F || b == T_S) {
+        si (a == T_X || est_entier_t(a) || a == T_F || a == T_S) && (b == T_X || est_entier_t(b) || b == T_F || b == T_S) {
             retour T_X;
         }
         erreur(c, ligne, "l'opération mélange un flottant_petuar et un autre type : convertissez avec flottant_petuar()");
         retour 0;
     }
     si a == T_W || b == T_W {
-        si (a == T_W || a == 0 || a == T_I) && (b == T_W || b == 0 || b == T_I) {
+        si (a == T_W || est_entier_t(a)) && (b == T_W || est_entier_t(b)) {
             retour T_W;
         }
         erreur(c, ligne, "l'opération mélange un entier_petuar et un autre type : convertissez avec entier_petuar()");
         retour 0;
     }
     si est_entier_t(a) && est_entier_t(b) {
+        si a == T_L || b == T_L {
+            retour T_L;                        // 0.859n : avec un entier_64, le calcul coupe à 64 bits
+        }
         retour 0;
     }
     si (a == T_F || b == T_F) && (a == T_F || est_entier_t(a) || a == T_S) && (b == T_F || est_entier_t(b) || b == T_S) {
@@ -8738,6 +8750,9 @@ fonction retour_integre_lent(nom) {
     si egal(nom, "entier_32") {
         retour T_I;
     }
+    si egal(nom, "entier_64") {
+        retour 0;                                // 0.859n : T_L sur Lugus (typ) ; l'entier avec « dunon; »
+    }
     si egal(nom, "__mot128") {
         retour 0;
     }
@@ -8847,6 +8862,7 @@ fonction nom_variante(base, s) {
 // 0.859n : le suffixe des variantes que portent les types des paramètres (comme vtx128.py, suffixe_params) : le
 // flottant le plus large, sinon l'entier le plus large (i : tous en entier_32) ; 0 : la version de base
 fonction suffixe_params(f: Fonction) {
+    soit vl = 0;
     soit vx = 0;
     soit vf = 0;
     soit vs = 0;
@@ -8861,6 +8877,7 @@ fonction suffixe_params(f: Fonction) {
         si p.type == T_F { vf = 1; }
         si p.type == T_S { vs = 1; }
         si p.type == T_W { vw = 1; }
+        si p.type == T_L { vl = 1; }
         si p.type != T_I { tous_i = 0; }
         p = p.suivant;
     }
@@ -8868,6 +8885,7 @@ fonction suffixe_params(f: Fonction) {
     si vf { retour 'f'; }
     si vs { retour 's'; }
     si vw { retour 'w'; }
+    si vl { retour 'l'; }
     si tous_i { retour 'i'; }
     retour 0;
 }
@@ -8911,8 +8929,8 @@ fonction surcharger(c: Ctx, f: Fonction, l) {
 }
 
 fonction a_variantes(c: Ctx, base) {
-    soit sg = "xfswi";
-    pour k dans 0..5 {
+    soit sg = "xfswli";
+    pour k dans 0..6 {
         soit v = fonction_de(c, nom_variante(base, car(sg, k)));
         si v != nul && v.prelude {
             retour 1;
@@ -8949,6 +8967,7 @@ fonction nom_generique(c: Ctx, e: Noeud) {
     soit vf = 0;
     soit vs = 0;
     soit vw = 0;
+    soit vl = 0;
     soit tous_i = 1;
     soit a = e.premier;
     tantque a != nul {
@@ -8957,12 +8976,13 @@ fonction nom_generique(c: Ctx, e: Noeud) {
         si ta == T_F { vf = 1; }
         si ta == T_S { vs = 1; }
         si ta == T_W { vw = 1; }
+        si ta == T_L { vl = 1; }
         si ta != T_I { tous_i = 0; }
         a = a.suivant;
     }
     soit suf = 0;
     si vx { suf = 'x'; } sinon si vf { suf = 'f'; } sinon si vs { suf = 's'; } sinon si vw { suf = 'w'; }
-    sinon si tous_i { suf = 'i'; }
+    sinon si vl { suf = 'l'; } sinon si tous_i { suf = 'i'; }
     si suf == 0 {
         retour base;
     }
@@ -8995,7 +9015,7 @@ fonction type_surcharge(c: Ctx, e: Noeud) {
     soit special = 0;
     tantque a != nul {
         soit ta = typ(c, a);
-        si ta == T_F || ta == T_S || ta == T_I || ta == T_W || ta == T_X {
+        si ta == T_F || ta == T_S || ta == T_I || ta == T_L || ta == T_W || ta == T_X {
             special = 1;
         }
         a = a.suivant;
@@ -9141,6 +9161,10 @@ fonction typ(c: Ctx, e: Noeud) {
         si est_maths_128(nom) && un_argument_x(c, e.premier) {
             retour T_X;
         }
+        si egal(nom, "entier_64") {
+            si c.dunon == 1 { retour 0; }
+            retour T_L;
+        }
         si retour_integre(nom) != 0 - 1 {
             retour retour_integre(nom);
         }
@@ -9227,8 +9251,15 @@ fonction conv(c: Ctx, t, voulu, e: Noeud) {
         erreur(c, e.ligne, "une valeur de fonction ne va pas là où l'on attend un autre type");
         retour;
     }
-    si voulu == 0 && t == T_I {
-        retour;                                  // l'entier_32 est déjà rangé sans signe dans 64 bits
+    si voulu == 0 && (t == T_I || t == T_L) {
+        retour;                                  // l'entier_32 (l'entier_64) est déjà rangé sans signe
+    }
+    si voulu == T_L && t == T_I {
+        retour;
+    }
+    si voulu == T_L && t == 0 {
+        rri_w(c, 28, 1, 1, 0, 1);                // 0.859n : ZEXT.64 : un entier rangé dans un entier_64
+        retour;
     }
     si voulu == T_F && est_entier_t(t) {
         rr(c, 72, 1, 1);                         // ITOF
@@ -9419,6 +9450,8 @@ fonction comparer_entiers(c: Ctx, op, a: Noeud, b: Noeud, inverse, lab) {
     si signe {
         si t == T_I {
             charger(c, 8, 2147483648);
+        } sinon si t == T_L {
+            charger(c, 8, 9223372036854775808);
         } sinon {
             si c.dunon == 1 { charger(c, 8, 9223372036854775808); } sinon { charger(c, 8, SIGNE); }
         }
@@ -9691,7 +9724,7 @@ fonction gen_v(c: Ctx, e: Noeud, voulu) {
         }
         retour t;
     }
-    si voulu == T_X && (t == 0 || t == T_I || t == T_F || t == T_S) {
+    si voulu == T_X && (est_entier_t(t) || t == T_F || t == T_S) {
         conversion_nom(c, "flottant_petuar", e, e.ligne);      // élargi en flottant de 128 bits
         retour T_X;
     }
@@ -9929,6 +9962,8 @@ fonction expr_e(c: Ctx, e: Noeud) {
         rr(c, 18, 1, 1);
         si tn == T_I {
             rr(c, 28, 1, 1);
+        } sinon si tn == T_L {
+            rri_w(c, 28, 1, 1, 0, 1);
         }
     } sinon si g == N_NONLOG {
         soit lv = nouvelle_etiquette(c);
@@ -10108,6 +10143,8 @@ fonction gen_bin(c: Ctx, e: Noeud) {
         si egal(o, "<<q") { rrr(c, 8, 1, 1, 2); } sinon { rrr(c, 9, 1, 1, 2); }
         si tq2 == T_I && egal(o, "<<q") {
             rr(c, 28, 1, 1);
+        } sinon si tq2 == T_L && egal(o, "<<q") {
+            rri_w(c, 28, 1, 1, 0, 1);
         }
         retour;
     }
@@ -10122,6 +10159,17 @@ fonction gen_bin(c: Ctx, e: Noeud) {
     }
     si t == T_X {
         expr_x(c, e);
+        retour;
+    }
+    si t == T_L && code_signe(o) != 0 {
+        // 0.859n : entier_64 signé : étendu par le signe de 64 bits, calculé, ramené à 64
+        deux(c, e.a, e.b);
+        rri_w(c, 29, 1, 1, 0, 1);
+        si !egal(o, ".>>") {
+            rri_w(c, 29, 2, 2, 0, 1);
+        }
+        rrr(c, code_signe(o), 1, 1, 2);
+        rri_w(c, 28, 1, 1, 0, 1);
         retour;
     }
     si t == T_I && code_signe(o) != 0 {
@@ -10143,6 +10191,8 @@ fonction gen_bin(c: Ctx, e: Noeud) {
     rrr(c, k, 1, pk >> 4, pk & 15);
     si t == T_I && (egal(o, "+") || egal(o, "-") || egal(o, "*") || egal(o, "<<") || egal(o, "/")) {
         rr(c, 28, 1, 1);
+    } sinon si t == T_L && (egal(o, "+") || egal(o, "-") || egal(o, "*") || egal(o, "<<") || egal(o, "/")) {
+        rri_w(c, 28, 1, 1, 0, 1);                // 0.859n : l'entier_64 coupe à 64 bits
     }
 }
 
@@ -10819,7 +10869,7 @@ fonction appel(c: Ctx, e: Noeud) {
             appel(c, Noeud { genre: N_APPEL, nom: texte_de(px, 0, px.n), premier: premier, ligne: l });
             retour;
         }
-        si tsur == T_F || tsur == T_S || tsur == T_I {
+        si tsur == T_F || tsur == T_S || tsur == T_I || tsur == T_L {
             surcharge(c, e, tsur);
             retour;
         }
@@ -10924,7 +10974,7 @@ fonction fonction_point(c: Ctx, e: Noeud) {
         }
     } sinon si egal(nom, "comme_point") {
         soit t0 = typ(c, a);
-        si t0 != T_W && t0 != 0 && t0 != T_I && t0 != T_P {
+        si t0 != T_W && !est_entier_t(t0) && t0 != T_P {
             erreur(c, l, "comme_point() prend les bits d'un point (un entier_128)");
         }
         gen(c, a);
@@ -10968,6 +11018,7 @@ fonction conversion(c: Ctx, e: Noeud) {
         si t == T_X || est_entier_t(t) || t == T_F || t == T_S || t == T_W {
             gen(c, x);
             si t == 0 { rri_w(c, 72, 1, 1, c.dunon, 3); }    // ITOF.L #0 : depuis l'entier, sans signe (#1 : dunon)
+            si t == T_L { rri_w(c, 72, 1, 1, 1, 3); }        // 0.859n : depuis l'entier_64
             si t == T_I { rri_w(c, 72, 1, 1, 2, 3); }
             si t == T_F { rri_w(c, 110, 1, 1, 1, 3); }       // FCONV.L #1 : depuis le flottant de 64 bits
             si t == T_S { rri_w(c, 110, 1, 1, 2, 3); }
@@ -10976,7 +11027,7 @@ fonction conversion(c: Ctx, e: Noeud) {
             interdit = 1;
         }
     } sinon si egal(nom, "comme_flottant_petuar") {
-        interdit = t != T_W && t != 0 && t != T_I && t != T_X;
+        interdit = t != T_W && !est_entier_t(t) && t != T_X;
         si !interdit {
             gen(c, x);
         }
@@ -10986,7 +11037,7 @@ fonction conversion(c: Ctx, e: Noeud) {
         interdit = !est_entier_t(t);
         si !interdit {
             gen(c, x);
-            si t == 0 { rri_w(c, 73, 1, 1, c.dunon, 3); } sinon { rri_w(c, 73, 1, 1, 2, 3); }
+            si t == 0 { rri_w(c, 73, 1, 1, c.dunon, 3); } sinon si t == T_L { rri_w(c, 73, 1, 1, 1, 3); } sinon { rri_w(c, 73, 1, 1, 2, 3); }
         }
     } sinon si egal(nom, "vers_ieee128") {
         interdit = t != T_X;
@@ -11019,6 +11070,9 @@ fonction conversion(c: Ctx, e: Noeud) {
         } sinon si egal(nom, "entier_32") {
             rri_w(c, 74, 1, 1, 0, 3);
             rri_w(c, 28, 1, 1, 0, 2);                   // ZEXT.32
+        } sinon si egal(nom, "entier_64") {
+            rri_w(c, 74, 1, 1, 1, 3);                   // 0.859n : FTOI.L #1 : saturé aux entiers signés de 64 bits
+            rri_w(c, 28, 1, 1, 0, 1);                   // ZEXT.64
         } sinon {
             interdit = 1;
         }
@@ -11046,11 +11100,12 @@ fonction conversion(c: Ctx, e: Noeud) {
         si est_entier_t(t) {
             gen(c, x);
             si t == T_I { rr(c, 29, 1, 1); }
+            si t == T_L { rri_w(c, 29, 1, 1, 0, 1); }
             rr(c, 73, 1, 1);
         } sinon {
             interdit = 1;
         }
-    } sinon si egal(nom, "entier") || egal(nom, "entier_32") {
+    } sinon si egal(nom, "entier") || egal(nom, "entier_32") || egal(nom, "entier_64") {
         gen(c, x);
         si t == T_W {
             // 0.833 : l'entier a 128 bits : un entier_128 est déjà un entier ; avec « dunon; », les 64 bits bas
@@ -11061,6 +11116,8 @@ fonction conversion(c: Ctx, e: Noeud) {
         }
         si egal(nom, "entier_32") {
             rr(c, 28, 1, 1);
+        } sinon si egal(nom, "entier_64") && c.dunon != 1 {
+            rri_w(c, 28, 1, 1, 0, 1);                   // 0.859n : ZEXT.64
         }
     } sinon si egal(nom, "arrondi") {
         si t == T_F || t == T_S {
@@ -11154,13 +11211,13 @@ fonction surcharge(c: Ctx, e: Noeud, t) {
         }
         gen_v(c, a, t);
         soit fin = nouvelle_etiquette(c);
-        si t == T_I {
-            charger(c, 2, 2147483648);
+        si t == T_I || t == T_L {
+            si t == T_I { charger(c, 2, 2147483648); } sinon { charger(c, 2, 9223372036854775808); }
             rrr(c, 20, 3, 1, 2);
             cmp(c, 3, 0);
             saut(c, 49, fin);
             rrr(c, 2, 1, 0, 1);
-            rr(c, 28, 1, 1);
+            si t == T_I { rr(c, 28, 1, 1); } sinon { rri_w(c, 28, 1, 1, 0, 1); }
         } sinon {
             // l'état d'un nombre négatif est 1 (Belnap : faux) ; inconnu et variable restent eux-mêmes
             si t == T_F { charger(c, 2, 62); } sinon { charger(c, 2, 30); }
@@ -11189,7 +11246,7 @@ fonction surcharge(c: Ctx, e: Noeud, t) {
         cmp(c, 3, 0);
         saut(c, 50, prendre);
     } sinon {
-        charger(c, 8, 2147483648);
+        si t == T_L { charger(c, 8, 9223372036854775808); } sinon { charger(c, 8, 2147483648); }
         rrr(c, 22, 6, 1, 8);
         rrr(c, 22, 7, 2, 8);
         si est_min { cmp(c, 7, 6); } sinon { cmp(c, 6, 7); }
@@ -20164,6 +20221,11 @@ fonction x2_expr(c: Ctx, e: Noeud) {
 
     si e == nul {
         x_hex(c, "31 C0 31 D2");
+        retour;
+    }
+    si typ(c, e) == T_L {
+        // 0.859n : l'entier_64 de Lugus (coupé à 64 bits) : pas encore en code machine (comme l'entier_32)
+        x_pas_encore(c, "l'entier_64", e.ligne);
         retour;
     }
     soit g = e.genre;

@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as d:
     attendus = ["ligne 3 (sûr) : la constante « VIDE » est déjà définie à la ligne 2",
                 "ligne 6 (à vérifier) : ce « selon » ne dit rien pour inconnu",
                 "la potion : inconnu { } variable { }",
-                "ligne 13 (sûr) : sur Lugus, « entier_64 » compte en 128 bits",
+                "ligne 13 (sûr) : sur Lugus, « entier_64 » coupe à 64 bits",
                 "ligne 14 (sûr) : une adresse du cube écrite à la main",
                 "la potion : cube cube_49 @2 frequence 49;",
                 "ligne 15 (sûr) : une famille de cubes écrite à la main",

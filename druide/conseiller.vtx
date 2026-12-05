@@ -511,7 +511,8 @@ fonction voir_constantes(j: Jetons, cs: Conseils) {
     }
 }
 
-// 4. entier_64 ou long dans un programme de Lugus : ils ne coupent rien (des alias de l'entier de 128 bits)
+// 4. entier_64 ou long dans un programme de Lugus : ils coupent à 64 bits (0.859n), mais la forge et le code machine ne
+// les traduisent pas encore ; « dunon; » compte tout le programme en 64 bits, et partout
 fonction voir_largeurs(j: Jetons, cs: Conseils) {
     soit dunon = 0;
     pour k dans 0..longueur(j.textes) {
@@ -523,7 +524,7 @@ fonction voir_largeurs(j: Jetons, cs: Conseils) {
         pour k2 dans 0..longueur(j.textes) {
             si j.genres[k2] == 1 && (jeton(j, k2) == "entier_64" || jeton(j, k2) == "long") && jeton(j, k2 - 1) == ":" {
                 dire(cs, "vrai", j.lignes[k2],
-                     "sur Lugus, « " + jeton(j, k2) + " » compte en 128 bits (c'est un alias de l'entier) : pour compter en 64 bits, « dunon; » en tête du programme",
+                     "sur Lugus, « " + jeton(j, k2) + " » coupe à 64 bits, mais la forge et le code machine ne le traduisent pas encore : pour un programme forgé, « dunon; » en tête compte tout en 64 bits",
                      "");
                 retour;
             }

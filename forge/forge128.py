@@ -760,6 +760,8 @@ class Forge(V.Generateur):
     def __init__(self, g, etiquettes):
         super().__init__(list(g.fonctions.values()), True, g.blobs, dict(g.reserve))
         self.structs, self.types_champs, self.textes = g.structs, g.types_champs, g.textes
+        if any(t == "l" for cs in self.types_champs.values() for t in cs.values()):
+            raise VtxError("la forge ne traduit pas encore l'entier_64 (un champ ; 0.859n : Lugus et le code machine, oui)")
         self.etiq = etiquettes
         self.ramasse = None
         self.graphe = {}
@@ -820,6 +822,8 @@ class Forge(V.Generateur):
         self.boucles, self.ntmp, self.nboucle = [], 0, 0
         self.appelees = set()
         params = []
+        if "l" in f.ptypes or f.rtype == "l":
+            raise VtxError(f"ligne {f.ligne} : la forge ne traduit pas encore l'entier_64 (0.859n : Lugus et le code machine, oui)")
         for p, t in zip(f.params, f.ptypes):
             if p in self.vars:
                 raise VtxError(f"ligne {f.ligne} : paramètre « {p} » en double")
@@ -848,6 +852,8 @@ class Forge(V.Generateur):
                 t = (st[4] or self.typ(st[2])) if chaque else "e"
             else:
                 t = st[4] if len(st) > 4 and st[4] else self.typ(st[2])
+            if t == "l":
+                raise VtxError(f"ligne {l} : la forge ne traduit pas encore l'entier_64 (0.859n : Lugus et le code machine, oui)")
             self.vtypes[nom] = t
             self.vars[nom] = -1
             locales.append(nom)
