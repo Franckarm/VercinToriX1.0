@@ -15,6 +15,7 @@ powershell -NoProfile -Command "Expand-Archive -Force 'vtx-@V@.zip' 'essai-@V@'"
 if errorlevel 1 goto :sanszip
 cd /d "%~dp0essai-@V@\vtx-0.6"
 set NEMC=%USERPROFILE%\.vercintorix\nemeton\gergovie_etages
+set NEMP=%USERPROFILE%\.vercintorix\nemeton\gergovie
 
 call :titre "1. la machine (lugus, vtx64) et Ogmios"
 pushd vtx-rs
@@ -37,11 +38,17 @@ popd
 call :titre "2. le temoin C++ (le processeur)"
 call :cpp
 
-call :titre "3. vtx au processeur (lugus forger : la forge en vtx, sans Python)"
+call :titre "3. Gutuater apprend au processeur : Gergovie mesuree boucle par boucle, puis son carnet"
 vtx-rs\target\release\lugus.exe forger belenos\gergovie.vtx -o gergovie.exe > "%TMPS%" 2>&1
 type "%TMPS%"
 type "%TMPS%" >> "%LOG%"
+set VTX_REGLAGE=1
 call :jouer gergovie.exe
+set VTX_REGLAGE=
+echo %NEMP%> "%TMPS%.in"
+vtx-rs\target\release\lugus.exe gutuater\gutuater.vtx < "%TMPS%.in" > "%TMPS%" 2>&1
+type "%TMPS%"
+type "%TMPS%" >> "%LOG%"
 
 call :titre "4. Taranis (la carte), le noyau unique"
 set VTX_EPISSAGE=rapide
