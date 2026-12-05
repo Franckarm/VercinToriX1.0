@@ -1454,3 +1454,4 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   l'appel rend 0 et l'état inconnu ; `confirmer(f)` : ses places en ADN. Les mêmes mots ; vtxc128 : le prélude amène
   ses fonctions dès qu'il voit `fonction (` ; vtx128.py lit maintenant `entier_64` du prélude comme `l` (les boîtes
   d'entier_64), comme vtxc128. Le code machine : une expression seule qui appelle une valeur (`f();`) est acceptée.
+  `verifier.py --deux` : conforme (74 min), le témoin de vtxc128 seul complété (1 sortie, et les empreintes du réglage 100).
