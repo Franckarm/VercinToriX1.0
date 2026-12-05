@@ -1441,3 +1441,7 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   `entier_64()`, les conversions). Les mêmes mots dans les deux compilateurs ; un test de plus dans TESTS_128. La forge
   (forge128.py, et le Rust de vtxc128) et le code machine le refusent en le disant (comme l'entier_32). Le Druide
   conseiller le dit (conseil 4 changé). `verifier.py --deux` : conforme, le témoin de vtxc128 seul complété (1 sortie).
+- 5 fait (la voie A, choisie par le créateur ; B plus tard pour le débogage) : les fonctions à état (`: T?`, `retour
+  inconnu / variable / faux`, `selon … vrai(v)`), traduites par les deux analyseurs en instructions ordinaires (le mot
+  d'état @3[16777210], ETAT_RESULTAT) : Lugus, la forge et le code machine sans rien de plus. `verifier.py --deux` :
+  conforme, le témoin complété (1 sortie).
