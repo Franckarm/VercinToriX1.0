@@ -223,7 +223,7 @@ structure Ctx {
     fcour: Fonction,
     nselon,
     declarees: Liste, f_etat, netat,   // 0.859n : les fonctions à état (« : T? », selon … vrai(v))
-    fermes, dtypes: Liste, captures: Liste, ctypes: Liste, lambdas: Fonction, lderniere: Fonction, nlambda, dans_lambda,   // 0.859n : les fermetures
+    fermes, vals: Liste, dtypes: Liste, captures: Liste, ctypes: Liste, lambdas: Fonction, lderniere: Fonction, nlambda, dans_lambda,   // 0.859n : les fermetures
     nrangee,
     nvect,
     blocs: Donnee,
@@ -27173,6 +27173,26 @@ fonction locales_de(n: Noeud, l: Liste) {
     }
 }
 
+// 0.859n : les variables qui reçoivent une fonction (une fonction sans nom, ou le nom d'une fonction) : leur appel est un
+// appel par valeur, même si une fonction (du prélude, ou intégrée) porte leur nom (comme valeurs de vtx128.py)
+fonction valeurs_de(c: Ctx, n: Noeud, l: Liste) {
+    tantque n != nul {
+        si (n.genre == N_SOIT || n.genre == N_AFFECTER) && n.nom != 0 && n.a != nul {
+            soit v = n.a;
+            si (v.genre == N_APPEL && egal(v.nom, "__fermer")) || v.genre == N_FREF
+                    || (v.genre == N_VAR && (fonction_de(c, v.nom) != nul || dans_noms(l, v.nom))) {
+                ajouter(l, n.nom);
+            }
+        }
+        valeurs_de(c, n.a, l);
+        valeurs_de(c, n.b, l);
+        valeurs_de(c, n.c, l);
+        valeurs_de(c, n.premier, l);
+        valeurs_de(c, n.deuxieme, l);
+        n = n.suivant;
+    }
+}
+
 fonction refaire_valeurs(c: Ctx, n: Noeud, loc: Liste) {
     tantque n != nul {
         si n.genre == N_VAR && !dans_noms(loc, n.nom) && fonction_de(c, n.nom) != nul {
@@ -27182,7 +27202,8 @@ fonction refaire_valeurs(c: Ctx, n: Noeud, loc: Liste) {
             si c.tramp == 0 {
                 c.tramp = nouvelle_etiquette(c);
             }
-        } sinon si n.genre == N_APPEL && dans_noms(loc, n.nom) && fonction_de(c, n.nom) == nul && !est_integre(n.nom) {
+        } sinon si n.genre == N_APPEL && dans_noms(loc, n.nom)
+                && (dans_noms(c.vals, n.nom) || (fonction_de(c, n.nom) == nul && !est_integre(n.nom))) {
             n.genre = N_APPELV;
             n.a = Noeud { genre: N_VAR, nom: n.nom, ligne: n.ligne };
             si c.fermes == 1 {
@@ -27232,6 +27253,8 @@ fonction resoudre_valeurs(c: Ctx) {
             p = p.suivant;
         }
         locales_de(f.corps, loc);
+        c.vals = liste();
+        valeurs_de(c, f.corps, c.vals);
         refaire_valeurs(c, f.corps, loc);
         f = f.suivant;
     }

@@ -12588,6 +12588,27 @@ def resoudre_valeurs(fs):
         tour(f.corps)
         return acc
 
+    def valeurs(f):
+        """0.859n : les variables qui reçoivent une fonction (une fonction sans nom, ou le nom d'une fonction) : leur
+        appel est un appel par valeur, même si une fonction (du prélude, ou intégrée) porte leur nom"""
+        acc = set()
+
+        def est_fonction(v):
+            return isinstance(v, tuple) and v and ((v[0] == "appel" and v[1] == "__fermer") or v[0] == "fref"
+                                                   or (v[0] == "var" and (v[1] in noms or v[1] in acc)))
+
+        def tour(n):
+            if isinstance(n, tuple) and n:
+                if n[0] in ("soit", "affecter") and isinstance(n[1], str) and est_fonction(n[2]):
+                    acc.add(n[1])
+                for x in n[1:]:
+                    tour(x)
+            elif isinstance(n, list):
+                for x in n:
+                    tour(x)
+        tour(f.corps)
+        return acc
+
     def refaire(n, loc):
         if isinstance(n, list):
             return [refaire(x, loc) for x in n]
@@ -12595,7 +12616,8 @@ def resoudre_valeurs(fs):
             return n
         if n[0] == "var" and len(n) == 3 and n[1] not in loc and n[1] in noms:
             return ("fref", n[1], n[2])
-        if n[0] == "appel" and len(n) >= 4 and n[1] in loc and n[1] not in noms and n[1] not in INTEGRES:
+        if n[0] == "appel" and len(n) >= 4 and n[1] in loc and (n[1] in vals
+                                                                 or (n[1] not in noms and n[1] not in INTEGRES)):
             vu[0] = 1
             cible = ("var", n[1], n[3])
             if fermes:
@@ -12606,6 +12628,7 @@ def resoudre_valeurs(fs):
     refs = set()
     for f in fs:
         loc = locales(f)
+        vals = valeurs(f)
         f.corps = refaire(f.corps, loc)
         acc = set()
 
@@ -14080,6 +14103,10 @@ TESTS_128.append(
     ("Lugus : les fonctions sans nom (fermetures : boîte d'ARN partagée, « vit N », confirmer ; 0.859n)",
      'fonction compteur(depart, pas) { retour fonction() { depart = depart + pas; retour depart; }; } fonction appliquer(g, x) { retour g(x); } fonction principal() { soit a = compteur(0, 1); soit b = compteur(100, 10); a(); a(); b(); sortie(a()); sortie(b()); soit total = 0; soit ajoute = fonction(x) { total = total + x; }; pour i dans 1..5 { ajoute(i); } sortie(total); sortie(appliquer(fonction(v) { retour v * 2 + total; }, 1)); soit r: flottant = 1.5; soit h = fonction() vit 2 { r = r * 2.0; retour 1; }; sortie(h()); sortie(h()); sortie(h()); sortie(entier(r)); soit k = 3; soit m = fonction(y) vit 1 { retour y + k; }; confirmer(m); sortie(m(1)); sortie(m(2)); soit n: entier_64 = entier_64(5); soit moins = fonction(): entier_64 { n = n - entier_64(1); retour n; }; moins(); sortie(moins()); sortie(n); } ',
      (), [3, 120, 10, 12, 1, 1, 0, 0, 4, 5, 3, 3]))
+TESTS_128.append(
+    ("Lugus : une variable qui reçoit une fonction l'emporte sur la fonction du prélude ou intégrée de même nom (0.859n)",
+     'fonction carre(x) { retour x * x; } fonction principal() { soit longueur = 5; soit t = [1, 2, 3]; sortie(longueur(t) + longueur); soit bas = fonction() { retour 7; }; sortie(bas()); soit car = carre; sortie(car(4)); soit haut = bas; sortie(haut()); } ',
+     (), [8, 7, 16, 7]))
 
 ERREURS_128 = [
     ("Lugus : un point ne s'additionne pas", "fonction principal() { soit p = #FF8000 + #000001; }"),

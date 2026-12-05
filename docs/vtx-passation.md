@@ -1455,3 +1455,8 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   ses fonctions dès qu'il voit `fonction (` ; vtx128.py lit maintenant `entier_64` du prélude comme `l` (les boîtes
   d'entier_64), comme vtxc128. Le code machine : une expression seule qui appelle une valeur (`f();`) est acceptée.
   `verifier.py --deux` : conforme (74 min), le témoin de vtxc128 seul complété (1 sortie, et les empreintes du réglage 100).
+- Une variable qui reçoit une fonction (une fonction sans nom, le nom d'une fonction, ou une autre variable de ce genre)
+  l'emporte à l'appel sur la fonction du prélude ou intégrée du même nom (`soit bas = fonction() {…}; bas();` appelait
+  l'intégrée `bas`). Une variable qui reçoit autre chose (`soit longueur = 5;`) laisse l'appel à la fonction. Les deux
+  compilateurs (`valeurs` / `valeurs_de`), un test de plus ; `verifier.py --deux` : conforme.
+  Pas encore : un paramètre qui porte le nom d'une fonction du prélude (son contenu n'est pas connu à la compilation).

@@ -988,3 +988,7 @@ Pas encore : une fonction sans nom dans une fonction sans nom ; capturer la vari
 d'abord dans une variable : refusé en le disant) ; plus de 64 variables prises dans une même fonction. Les deux
 compilateurs donnent les mêmes mots ; Lugus et le code machine les jouent (l'entier_64 reste refusé par le code
 machine).
+
+Une variable qui reçoit une fonction (une fonction sans nom, le nom d'une fonction, ou une variable qui en tient une)
+s'appelle elle-même, même si une fonction du prélude ou intégrée porte son nom (`soit bas = fonction() { … }; bas();`).
+Pas encore pour un paramètre : un paramètre qui porte le nom d'une fonction du prélude appelle la fonction.
