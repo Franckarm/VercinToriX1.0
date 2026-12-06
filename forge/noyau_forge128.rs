@@ -365,6 +365,29 @@ fn retenir(sv: Souvenir) {
     }
 }
 
+/// 0.859o : ce que Gutuater fait, écrit pour le Druide, son professeur (gutuater.mesures, dans le nemeton) : « mesure
+/// fils LIGNE A B » (A : la variante, moins de fils ; B : l'autre), « doute fils LIGNE MIN MAX » (il a renoncé : le
+/// travail varie). Avec VTX_REGLAGE seulement (les essais) : les tests ne touchent pas au nemeton.
+#[allow(dead_code)]
+fn noter_professeur(l: String) {
+    if std::env::var("VTX_REGLAGE").is_err() {
+        return;
+    }
+    if let Some(d) = dossier_gutuater() {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(d.join("gutuater.mesures")) {
+            let _ = writeln!(f, "{}", l);
+        }
+    }
+}
+
+/// 0.859o : le conseil du professeur pour une boucle : la patience (gutuater.arn : « patience LIGNE vrai »)
+#[allow(dead_code)]
+fn patience_druide(ligne: u32) -> bool {
+    static P: std::sync::OnceLock<std::collections::HashMap<(String, u32), u8>> = std::sync::OnceLock::new();
+    P.get_or_init(|| lire_arn("gutuater")).get(&("patience".to_string(), ligne)) == Some(&2)
+}
+
 #[allow(dead_code)]
 fn dire_reglage(m: String) {
     // 0.847 : les fils du processeur (combien de cœurs pour une boucle) : c'est Gutuater, qui vit dans le processeur
@@ -425,6 +448,10 @@ impl Reglage {
         if t > e.pire {
             e.pire = t;
         }
+        // 0.859o : le Druide, son professeur, a pu lui dire d'être patient pour cette boucle (gutuater.arn : « patience
+        // LIGNE vrai ») : quand le travail varie d'un passage à l'autre, il ne renonce pas ; il juge sur le meilleur
+        // passage de chaque essai (ce que la boucle coûte au mieux), comme les autres boucles
+        let patience = patience_druide(ligne);
         if e.mesures < 2 {
             return;
         }
@@ -435,10 +462,11 @@ impl Reglage {
         // 0.814 : deux passages du même essai à plus du double l'un de l'autre : le travail de cette boucle change d'un
         // passage à l'autre (une même boucle qui joue des étages différents) ; le temps ne peut pas juger : variable ;
         // il garde tous les fils (ce qui ne perd jamais beaucoup) et ne retient rien
-        if pire > 2.0 * temps && e.deviner != usize::MAX {
+        if pire > 2.0 * temps && e.deviner != usize::MAX && !patience {
             e.confiance = Confiance::Variable;
             e.fige = true;
             e.meilleur = tous;
+            noter_professeur(format!("doute fils {} {} {}", ligne, (temps * 1e6) as u64, (pire * 1e6) as u64));
             dire_reglage(format!("la boucle de la ligne {} : son travail change d'un passage à l'autre ({:.1} à {:.1} ms) ; \
                                   le temps ne peut pas juger : tous les fils ({})", ligne, temps * 1e3, pire * 1e3, tous));
             return;
@@ -448,10 +476,14 @@ impl Reglage {
             if temps <= e.t_meilleur * 1.3 {
                 e.confiance = Confiance::Vrai;
                 e.fige = true;
+                if essai < tous && e.t_tous > 0.0 {
+                    noter_professeur(format!("mesure fils {} {} {}", ligne, (temps * 1e6) as u64, (e.t_tous * 1e6) as u64));
+                }
                 dire_reglage(format!("la boucle de la ligne {} : se souvient, {} cœur(s) (sur {} fils) ; confirmé", ligne, essai, tous));
             } else {
                 // démenti : il oublie et réapprend, depuis tous les fils
                 e.confiance = Confiance::Faux;
+                noter_professeur(format!("mesure fils {} {} {}", ligne, (temps * 1e6) as u64, (e.t_meilleur * 1e6) as u64));
                 dire_reglage(format!("la boucle de la ligne {} : souvenir démenti ({:.1} ms au lieu de {:.1}) ; il réapprend", ligne,
                                      temps * 1e3, e.t_meilleur * 1e3));
                 e.deviner = 0;
@@ -502,6 +534,13 @@ impl Reglage {
         }
         e.fige = true;
         e.confiance = Confiance::Vrai;
+        // 0.859o : pour le professeur : moins de fils a gagné (le meilleur contre tous), ou n'a pas gagné (le dernier essai
+        // contre le meilleur, qui est tous)
+        if e.meilleur < tous {
+            noter_professeur(format!("mesure fils {} {} {}", ligne, (e.t_meilleur * 1e6) as u64, (e.t_tous * 1e6) as u64));
+        } else if essai < tous {
+            noter_professeur(format!("mesure fils {} {} {}", ligne, (temps * 1e6) as u64, (e.t_meilleur * 1e6) as u64));
+        }
         let sv = (self.cle, tous, e.meilleur, e.t_meilleur, e.t_tous);
         drop(e);
         retenir(sv);

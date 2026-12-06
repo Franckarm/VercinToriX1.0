@@ -38,7 +38,7 @@ popd
 call :titre "2. le temoin C++ (le processeur)"
 call :cpp
 
-call :titre "3. Gutuater apprend au processeur : Gergovie mesuree boucle par boucle, puis son carnet"
+call :titre "3. Gutuater apprend au processeur : Gergovie mesuree boucle par boucle, puis son carnet, le Druide en professeur"
 vtx-rs\target\release\lugus.exe forger belenos\gergovie.vtx -o gergovie.exe > "%TMPS%" 2>&1
 type "%TMPS%"
 type "%TMPS%" >> "%LOG%"
@@ -46,6 +46,13 @@ set VTX_REGLAGE=1
 call :jouer gergovie.exe
 set VTX_REGLAGE=
 echo %NEMP%> "%TMPS%.in"
+vtx-rs\target\release\lugus.exe gutuater\gutuater.vtx < "%TMPS%.in" > "%TMPS%" 2>&1
+type "%TMPS%"
+type "%TMPS%" >> "%LOG%"
+call :titre "3b. Gergovie une seconde fois : Gutuater suit les conseils du Druide, qui juge encore"
+set VTX_REGLAGE=1
+call :jouer gergovie.exe
+set VTX_REGLAGE=
 vtx-rs\target\release\lugus.exe gutuater\gutuater.vtx < "%TMPS%.in" > "%TMPS%" 2>&1
 type "%TMPS%"
 type "%TMPS%" >> "%LOG%"

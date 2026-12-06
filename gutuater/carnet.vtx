@@ -74,6 +74,15 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
     retirer(tlieux);
     retirer(tun);
     retirer(tzero);
+    // 0.859o : les doutes de l'agent (« doute GENE LIEU MIN MAX » : il a renoncé, le travail variait), pour le professeur
+    soit dnoms = ["fils"];
+    soit dlieux = [0];
+    soit dmin = [0];
+    soit dmax = [0];
+    retirer(dnoms);
+    retirer(dlieux);
+    retirer(dmin);
+    retirer(dmax);
     // 1. le carnet d'avant, puis 2. les mesures du programme (une mesure : une preuve, ou rien dans le bruit)
     soit nm = 0;
     soit textes = [lire_fichier(dossier + agent + ".carnet"), lire_fichier(dossier + agent + ".mesures")];
@@ -107,6 +116,15 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
                     }
                     vp[ji] = 0;
                     vc[ji] = DEFINITIF;
+                    nm = nm + 1;
+                }
+            }
+            si quel == 1 && longueur(m) >= 5 {
+                si m[0] == "doute" {
+                    ajouter(dnoms, m[1]);
+                    ajouter(dlieux, nombre(m[2]));
+                    ajouter(dmin, nombre(m[3]));
+                    ajouter(dmax, nombre(m[4]));
                     nm = nm + 1;
                 }
             }
@@ -219,6 +237,29 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
             reste = reste + "temps " + tnoms[kp] + " " + texte(tlieux[kp]) + " 0 " + texte(tzero[kp]) + "\n";
         }
     }
+    // 0.859o : le Druide, professeur de l'agent : un doute devient un conseil, la patience pour cette boucle (un gène
+    // « patience », vrai : l'agent ne renonce plus et juge sur le meilleur passage de chaque essai)
+    pour kd dans 0..longueur(dnoms) {
+        soit jd = longueur(noms);
+        pour ke dans 0..longueur(noms) {
+            si noms[ke] == "patience" && lieux[ke] == dlieux[kd] {
+                jd = ke;
+            }
+        }
+        si jd == longueur(noms) {
+            ajouter(noms, "patience");
+            ajouter(lieux, dlieux[kd]);
+            ajouter(vp, 0);
+            ajouter(vc, 0);
+            ajouter(gains, 0);
+        }
+        si vp[jd] < 3 {
+            vp[jd] = 3;
+        }
+        afficher("druide (professeur de " + nom_agent + ") : la boucle de la ligne " + texte(dlieux[kd]) + " : " + nom_agent
+                 + " a renoncé (" + texte(dmin[kd] / 1000) + " à " + texte(dmax[kd] / 1000)
+                 + " ms d'un passage à l'autre) ; conseil : la patience, ne pas renoncer et juger sur le meilleur passage");
+    }
     // 3. l'usure, puis le carnet et l'ARN
     soit carnet = ouvrir_ecriture(dossier + agent + ".carnet");
     soit arn = ouvrir_ecriture(dossier + agent + ".arn");
@@ -241,6 +282,19 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
             dit = dit + " (infidèle : tu pour toujours)";
         }
         afficher(dit);
+        // 0.859o : le professeur juge ce que l'agent croit avoir appris des fils (combien de cœurs) : une preuve seule
+        // reste une hypothèse (l'ARN) ; trois, et trois fois plus que de l'autre côté, font un savoir
+        si noms[k] == "fils" {
+            soit avis = "une hypothèse : à confirmer par les essais suivants";
+            si e == "vrai" {
+                avis = "confirmé : moins de fils y gagne, c'est un savoir";
+            } sinon si e == "faux" {
+                avis = "confirmé : tous les fils y valent mieux, c'est un savoir";
+            } sinon si e == "variable" {
+                avis = "les preuves se contredisent : à remesurer";
+            }
+            afficher("druide (professeur de " + nom_agent + ") : la boucle de la ligne " + lieu_t + " : " + avis);
+        }
     }
     fermer(carnet);
     fermer(arn);

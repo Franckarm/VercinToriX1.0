@@ -1490,3 +1490,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   d'avant (l'étage 1 de renouveler) ne connaît pas les fonctions récentes du prélude (« argument » refusé). systeme()
   (service 43 ; code machine : la cible écrite). lancer sous Windows : `cmd /s /c "…"` (les guillemets de la commande
   passent ; Rust : raw_arg). tests/test_modules.py : vtx PROG.vtx ARGUMENTS et vtx forger.
+- Le Druide professeur de Gutuater (demande du créateur, 6 décembre : « Gutuater a besoin d'un prof », comme Taranis
+  pour le Vergobret). Le programme forgé écrit, avec VTX_REGLAGE (les essais), ce que Gutuater fait des fils dans
+  gutuater.mesures (le nemeton) : « mesure fils LIGNE A B » (moins de fils contre tous) et « doute fils LIGNE MIN MAX »
+  (il renonçait). carnet.vtx : le Druide juge chaque boucle par la loi des preuves (une hypothèse, ou un savoir) et
+  change un doute en conseil (le gène « patience LIGNE », vrai dans gutuater.arn) ; le noyau le lit
+  (patience_druide) : il ne renonce plus et juge sur le meilleur passage. Avant, « 0 mesure lue » à chaque essai :
+  les fils ne passaient pas par le carnet. L'essai : la section 3b rejoue Gergovie avec les conseils.
+- Décidé : Bardos, le nom par défaut du bot personnalisable par lequel le Druide parle à l'utilisateur (son nom, son
+  genre, sa personnalité au choix de l'utilisateur à chaque session), lié au modèle (le Druide garde le savoir).

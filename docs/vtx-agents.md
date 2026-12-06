@@ -101,3 +101,12 @@ compilateur) : il peut se tromper de contexte, d'où l'état « à vérifier » 
 - Le Druide qui lit l'arbre du compilateur (vtxc128 sur une machine fille, comme le lecteur d'ADN) au lieu des jetons.
 - La garde des mêmes mots, automatique (Gutuater compare vtx128.py et vtxc128 sur ce qu'il forge).
 - Le réglage des fils (le choix des cœurs) écrit en vtx, dans Gutuater.
+
+## Le Druide, professeur de Gutuater (0.859o)
+
+Gutuater n'apprend plus seul les fils (combien de cœurs pour une boucle) : le programme forgé lui écrit ce qu'il a
+fait (`gutuater.mesures` : « mesure fils LIGNE A B », « doute fils LIGNE MIN MAX ») et le Druide, à la lecture du
+carnet, juge chaque boucle par la loi des preuves (une hypothèse à confirmer, ou un savoir) et change un renoncement
+en conseil : la **patience** (`gutuater.arn` : « patience LIGNE vrai »), que le programme lit au lancement suivant :
+il ne renonce plus quand le travail varie, il juge sur le meilleur passage. Les messages commencent par
+« druide (professeur de Gutuater) ».
