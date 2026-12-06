@@ -110,3 +110,10 @@ carnet, juge chaque boucle par la loi des preuves (une hypothèse à confirmer, 
 en conseil : la **patience** (`gutuater.arn` : « patience LIGNE vrai »), que le programme lit au lancement suivant :
 il ne renonce plus quand le travail varie, il juge sur le meilleur passage. Les messages commencent par
 « druide (professeur de Gutuater) ».
+
+## Le cube du Druide pour l'utilisateur (0.859o)
+
+Le Druide a un cube à lui dans l'espace de l'utilisateur (`~/.vercintorix/cubes/cube128-druide.cub`, le cube mère, et
+ses sous-cubes par fréquence : 4100 la machine, 4101 les savoirs de chaque programme, 4102 ce que les agents savent de
+cette machine par gène, 4103 réservé au parler et à Bardos). `lugus druide/utilisateur.vtx` (une ligne : le nemeton)
+y range les carnets de tous les programmes et dit ce qu'il transmettra. En vtx : `cube_mere("~NOM")`.

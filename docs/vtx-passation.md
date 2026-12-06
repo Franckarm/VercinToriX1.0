@@ -1499,3 +1499,14 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   les fils ne passaient pas par le carnet. L'essai : la section 3b rejoue Gergovie avec les conseils.
 - Décidé : Bardos, le nom par défaut du bot personnalisable par lequel le Druide parle à l'utilisateur (son nom, son
   genre, sa personnalité au choix de l'utilisateur à chaque session), lié au modèle (le Druide garde le savoir).
+- Le cube du Druide pour l'utilisateur (demande du créateur) : druide/utilisateur.vtx. cube_mere("~NOM") : un cube mère
+  de l'espace de l'utilisateur (~/.vercintorix/cubes, ou VTX_UTILISATEUR/cubes ; Lugus : mere_dossier dans spu128.rs ;
+  refusé sans dossier de travail, comme les fichiers). Le Druide y range les carnets de Gutuater et du Vergobret de
+  chaque programme du nemeton : 4100 la machine, 4101 chaque savoir par programme, 4102 par gène tous programmes
+  confondus (ce qu'il transmettra : une règle quand les savoirs penchent à trois contre un), 4103 réservé au parler et à
+  Bardos. L'essai : section 5b. Pas encore : le code machine (« ~ » refusé), vtx128.py, et la transmission elle-même
+  (un programme nouveau qui part de ce que sait le cube).
+- Décidé (6 décembre) : le Druide corrigera toutes les 6 images les étages ombre et reflet que Gutuater calculera en
+  simplifié (position, définition) ; l'écart toléré, le Druide l'apprend des données du fichier d'où vient l'image, avec
+  une clé d'aide à la correction selon le système et l'éditeur du programme (un jeu testé par son éditeur sur une
+  machine, adapté à celle du client). À faire après l'entier_64 et la voie B.

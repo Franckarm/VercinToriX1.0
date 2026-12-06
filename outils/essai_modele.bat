@@ -77,6 +77,12 @@ vtx-rs\target\release\lugus.exe vergobret\vergobret.vtx < "%TMPS%.in" > "%TMPS%"
 type "%TMPS%"
 type "%TMPS%" >> "%LOG%"
 
+call :titre "5b. le cube du Druide dans l'espace de l'utilisateur (ce qu'il sait de cette machine)"
+echo %USERPROFILE%\.vercintorix\nemeton> "%TMPS%.in"
+vtx-rs\target\release\lugus.exe druide\utilisateur.vtx < "%TMPS%.in" > "%TMPS%" 2>&1
+type "%TMPS%"
+type "%TMPS%" >> "%LOG%"
+
 call :titre "6. le Druide sur Gergovie (il lit aussi ce qu'elle importe)"
 call :jouer "vtx-rs\target\release\lugus.exe druide belenos\gergovie.vtx"
 @EXTRA@

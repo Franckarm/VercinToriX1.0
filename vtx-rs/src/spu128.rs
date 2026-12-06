@@ -66,6 +66,8 @@ pub struct Spu128 {
     pages_vues: std::collections::HashSet<(usize, u128)>,
     /// 0.63 : le nom du cube mère (service 30) : les cubes se rangent et se relisent sous lui
     pub mere: Option<String>,
+    /// 0.859o : un cube mère de l'espace de l'utilisateur (« ~NOM ») : son dossier (~/.vercintorix/cubes)
+    pub mere_dossier: Option<std::path::PathBuf>,
     /// 0.64 : le cube du programme lancé depuis son cube : son code (l'étage Đ), ses faces (les étages 1 à 3, une par
     /// moitié de point), l'état de sa lecture ; lus par le service 31 (face, centre)
     pub cube_programme: Option<crate::hote::CubeProgramme>,
@@ -344,6 +346,7 @@ impl Spu128 {
             dossier: None,
             pages_vues: std::collections::HashSet::new(),
             mere: None,
+            mere_dossier: None,
             cube_programme: None,
             borne_indice: 0,
             pas: 0,
@@ -406,7 +409,7 @@ impl Spu128 {
         if !self.pages_vues.insert(cle) {
             return;
         }
-        let dossier = self.dossier.clone().unwrap();
+        let dossier = self.mere_dossier.clone().unwrap_or_else(|| self.dossier.clone().unwrap());
         let f = i >> 24;
         let b = match crate::miroir::lire_double(&dossier.join(self.nom_fichier_cube(e, f as u64)), ENTETE) {
             Some(b) => b,
@@ -1018,13 +1021,37 @@ impl Spu128 {
                 // TETE-NOM-ÉTAGE-FRÉQUENCE.cub et met à jour TETE-NOM.cub (le squelette), et les pages se relisent sous
                 // ce nom. Rend l'indicatif (FNV-1a du nom) ; un nom vide : plus de cube mère (0) ; un nom refusé :
                 // tout à un moins un (faux)
-                let nom = self.texte_memoire(arg);
+                let mut nom = self.texte_memoire(arg);
                 if nom.is_empty() {
                     self.mere = None;
+                    self.mere_dossier = None;
                     return Ok(0);
+                }
+                // 0.859o : « ~NOM » : un cube de l'espace de l'utilisateur (~/.vercintorix/cubes, ou VTX_UTILISATEUR/cubes),
+                // pas du dossier du programme : le cube du Druide, qui apprend pour cet utilisateur, d'un programme à l'autre
+                let mut ailleurs = None;
+                if let Some(n) = nom.strip_prefix('~') {
+                    if self.dossier.is_none() {
+                        return Ok(u128::MAX - 1);
+                    }
+                    let base = match std::env::var_os("VTX_UTILISATEUR") {
+                        Some(b) => std::path::PathBuf::from(b),
+                        None => match std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+                            Some(m) => std::path::PathBuf::from(m).join(".vercintorix"),
+                            None => return Ok(u128::MAX - 1),
+                        },
+                    };
+                    let d = base.join("cubes");
+                    let _ = std::fs::create_dir_all(&d);
+                    ailleurs = Some(d);
+                    nom = n.to_string();
                 }
                 if !crate::hote::nom_de_mere_valide(&nom) {
                     return Ok(u128::MAX - 1);
+                }
+                if self.mere_dossier != ailleurs {
+                    self.mere_dossier = ailleurs;
+                    self.pages_vues.clear();
                 }
                 let h = crate::hote::fnv64_texte(&nom);
                 if self.mere.as_deref() != Some(nom.as_str()) {
@@ -1232,9 +1259,10 @@ impl Spu128 {
     fn ranger_cube(&mut self, adr: u128) -> u128 {
         let (e, i) = Self::place(adr);
         let f = i >> 24;
-        let d = match &self.dossier {
-            Some(d) => d.clone(),
-            None => return u128::MAX,
+        let d = match (&self.mere_dossier, &self.dossier) {
+            (_, None) => return u128::MAX,
+            (Some(m), _) => m.clone(),
+            (None, Some(d)) => d.clone(),
         };
         let mut cles: Vec<u128> = self.pages[e]
             .iter()
