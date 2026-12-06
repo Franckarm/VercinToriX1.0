@@ -1564,21 +1564,25 @@ io_lancer_\s:
         GARDER_TOUT
         call io_debut_\s
         .if \WIN
-        lea rdi, [r12 + TPATH]          # « cmd /c » devant : la commande décalée de 7 octets
-        xor ecx, ecx
+        lea rdi, [r12 + TPATH]          # « cmd /s /c " » devant, « " » derrière (0.859o : cmd retire ces deux
+        xor ecx, ecx                    # guillemets-là seulement : ceux de la commande restent)
 1:      cmp byte ptr [rdi + rcx], 0
         je 2f
         inc rcx
         cmp rcx, 4080
         jb 1b
         jmp 8f
-2:      mov al, [rdi + rcx]
-        mov [rdi + rcx + 7], al
+2:      mov word ptr [rdi + rcx + 11], 0x0022   # le guillemet de la fin, puis 0
         dec rcx
-        jns 2b
-        mov dword ptr [rdi], 0x20646D63         # « cmd »
-        mov word ptr [rdi + 4], 0x632F          # « /c »
-        mov byte ptr [rdi + 6], 0x20
+        js 4f
+3:      mov al, [rdi + rcx]
+        mov [rdi + rcx + 11], al
+        dec rcx
+        jns 3b
+4:      mov dword ptr [rdi], 0x20646D63         # « cmd »
+        mov dword ptr [rdi + 4], 0x2F20732F     # « /s / »
+        mov word ptr [rdi + 8], 0x2063          # « c »
+        mov byte ptr [rdi + 10], 0x22           # « " »
         call io_large_\s
         lea rdi, [r12 + 81000]          # STARTUPINFOW et PROCESS_INFORMATION à zéro
         xor eax, eax

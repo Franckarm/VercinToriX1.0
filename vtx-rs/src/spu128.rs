@@ -842,6 +842,8 @@ impl Spu128 {
                 let _ = l.0.shutdown(std::net::Shutdown::Both);
                 Ok(r)
             }
+            // 0.859o : systeme() : 1 Linux (et les autres Unix), 2 Windows
+            43 => Ok(if cfg!(windows) { 2 } else { 1 }),
             // 0.859n : connecter("hôte:port") : une liaison TCP, un canal qui se lit et s'écrit comme un fichier ;
             // u128::MAX impossible (ou pas de dossier de travail : comme les fichiers)
             42 => {
@@ -1127,11 +1129,16 @@ impl Spu128 {
                     self.texte.clear();
                 }
                 let _ = std::io::stdout().flush();
-                let mut p = if cfg!(windows) {
+                #[cfg(windows)]
+                let mut p = {
+                    // cmd /s /c "…" : les guillemets de la commande passent tels quels (raw_arg : pas l'échappement de Rust)
+                    use std::os::windows::process::CommandExt;
                     let mut p = std::process::Command::new("cmd");
-                    p.arg("/C").arg(&cmd);
+                    p.raw_arg(format!("/s /c \"{}\"", cmd));
                     p
-                } else {
+                };
+                #[cfg(not(windows))]
+                let mut p = {
                     let mut p = std::process::Command::new("sh");
                     p.arg("-c").arg(&cmd);
                     p

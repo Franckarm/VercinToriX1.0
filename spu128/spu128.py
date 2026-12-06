@@ -404,6 +404,9 @@ class CPU:
             else:
                 self.fichiers[canal] = ["e", [], 0, chemin]
             return canal
+        if code == 43:
+            import os
+            return 2 if os.name == "nt" else 1     # 0.859o : systeme()
         if code == 42:
             # 0.859n : connecter("hôte:port") : une liaison TCP, un canal qui se lit et s'écrit comme un fichier
             if self.dossier is None:

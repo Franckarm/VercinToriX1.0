@@ -8006,6 +8006,10 @@ fonction lancer(commande: texte) {
 // 0.859n : le réseau : connecter("hôte:port") ouvre une liaison TCP (-1 si impossible) ; elle se lit (lire_car,
 // lire_ligne_de) et s'écrit (ecrire_car, ecrire_texte) comme un fichier, et se ferme avec fermer ; le code machine aussi
 // (0.859o : Linux, un DNS à lui ; Windows, ws2_32)
+// 0.859o : le système : 1 Linux (et les autres Unix), 2 Windows
+fonction systeme() {
+    retour __service(43, 0);
+}
 fonction connecter(adresse: texte) {
     retour __service(42, adresse);
 }

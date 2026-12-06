@@ -1035,3 +1035,12 @@ dans le module, ils gardent leur nom court. Deux modules qui ont chacun une fonc
   le code machine de Linux parle au système directement, socket et DNS compris, le premier « nameserver » de
   /etc/resolv.conf, en UDP ; celui de Windows charge ws2_32.dll au premier `connecter`). IPv4 seulement. Sans dossier de travail (les tests, le corpus), lancer et connecter
   sont refusés comme les fichiers.
+
+**Le pilote `vtx` (0.859o).** vtxc128 en code machine (`lugus forger vtxc/vtxc128.vtx --x64 --seul -o vtx`) se lance
+comme un outil, sans Lugus, Rust ni Python :
+
+- `vtx PROG.vtx [ARGUMENTS…]` : PROG forgé en code machine pour ce système (à côté de lui : `PROG` ou `PROG.exe`),
+  puis lancé avec ses arguments.
+- `vtx forger PROG.vtx [-o EXE]` : l'exécutable seulement.
+- `vtx version`.
+- `systeme()` : 1 Linux, 2 Windows. Pas encore : le code de sortie du programme n'est pas rendu par `vtx`.

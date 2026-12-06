@@ -1484,3 +1484,9 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   en UDP, SO_RCVTIMEO 3 s, les CNAME et la compression sautés ; essayé avec un faux serveur DNS par unshare -m).
   Windows : LoadLibraryA et GetProcAddress (22 imports), ws2_32 (WSAStartup, getaddrinfo, socket, connect, send,
   recv, closesocket, freeaddrinfo) au bloc + 81200 ; à essayer (essai 0.859p : example.com:80).
+- Le pilote vtx (l'autonomie : demande du créateur) : dans vtxc128, principal passe au pilote quand le premier argument
+  n'est pas un nombre (le protocole de Lugus et des générations reste : des nombres) ; compiler_tout (la compilation,
+  commune) ; c.x_sortie (le nom de l'exécutable) ; le pilote n'emploie que __service (37, 38, 40, 43) : le vtxc128
+  d'avant (l'étage 1 de renouveler) ne connaît pas les fonctions récentes du prélude (« argument » refusé). systeme()
+  (service 43 ; code machine : la cible écrite). lancer sous Windows : `cmd /s /c "…"` (les guillemets de la commande
+  passent ; Rust : raw_arg). tests/test_modules.py : vtx PROG.vtx ARGUMENTS et vtx forger.

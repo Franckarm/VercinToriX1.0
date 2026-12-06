@@ -183,6 +183,24 @@ if os.name != "nt":
              r is not None and r.stdout.strip() == "reçu : Bonjour Gergovie\n1", r.stdout if r else "pas forgé")
 serveur.close()
 
+# 0.859o : le pilote « vtx » : vtxc128 en code machine, lancé comme un outil (forger puis lancer, les arguments)
+if os.name != "nt":
+    vtx = os.path.join(d, "vtx")
+    subprocess.run([os.path.join(BIN, "lugus" + X), "forger", os.path.join(racine, "vtxc", "vtxc128.vtx"), "--x64-linux",
+                    "--seul", "-o", vtx], capture_output=True, text=True)
+    ARGS = ecrire("args.vtx", "fonction principal() {\n    pour i dans 0..nombre_arguments() {\n"
+                              "        afficher(i, argument(i));\n    }\n}\n")
+    r = subprocess.run([vtx, "args.vtx", "un deux", "trois"], capture_output=True, text=True, cwd=d, timeout=120) \
+        if os.path.exists(vtx) else None
+    verifier("le pilote vtx (vtxc128 en code machine) : vtx PROG.vtx ARGUMENTS (forgé, puis lancé)",
+             r is not None and r.stdout.strip() == "0 un deux\n1 trois", r.stdout + r.stderr if r else "pas forgé")
+    r = subprocess.run([vtx, "forger", "args.vtx", "-o", "a.bin"], capture_output=True, text=True, cwd=d, timeout=120) \
+        if os.path.exists(vtx) else None
+    r2 = subprocess.run([os.path.join(d, "a.bin"), "x"], capture_output=True, text=True) \
+        if os.path.exists(os.path.join(d, "a.bin")) else None
+    verifier("le pilote vtx : vtx forger PROG.vtx -o EXE", r2 is not None and r2.stdout.strip() == "0 x",
+             (r.stdout if r else "") + (r2.stdout if r2 else ""))
+
 shutil.rmtree(d, ignore_errors=True)
 print("les modules promis : " + ("tout est conforme" if echecs == 0 else f"{echecs} écart(s)"))
 sys.exit(1 if echecs else 0)
