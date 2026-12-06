@@ -1,0 +1,28 @@
+// 0.859s : l'entier_64 : Lugus, le code machine et la forge doivent sortir les mêmes nombres
+fonction z() { retour 0; }
+fonction g(a: entier_64, b: entier_64): entier_64 { si a .< b { retour b - a; } retour a ./ (b + 1); }
+fonction principal() {
+    soit a: entier_64 = 0 - 1000;
+    soit b: entier_64 = 7;
+    sortie(a ./ b); sortie(a .% b); sortie(a / b); sortie(a % b);
+    sortie(a ./ z()); sortie(a .% z()); sortie(a / z());
+    sortie(a .>> 70); sortie(a >> 70); sortie(a << 70); sortie(a .>> 63);
+    soit m: entier_64 = 9223372036854775808;
+    sortie(m ./ (0 - 1)); sortie(m .% (0 - 1));
+    soit big = 340282366920938463463374607431768211455;
+    sortie(a & big); sortie(a | big); sortie(a ^ big); sortie(a + big); sortie(a % big);
+    sortie(g(a, b)); sortie(g(b, a)); sortie(g(m, m));
+    soit n = 0;
+    pour i dans 0..50 {
+        soit k: entier_64 = i * 3 - 70;
+        si k .< 0 && k .> 0 - 40 { n = n + 1; }
+        si k .>= 10 { n = n + 100; }
+        si k > 10 { n = n + 10000; }
+    }
+    sortie(n);
+    soit s: entier_64 = 1;
+    tantque s .> 0 { s = s * 3; }
+    sortie(s);
+    sortie(entier_64(big)); sortie(entier_64(a) == a); sortie(~a); sortie(~big);
+    sortie(entier_64(0.5)); sortie(entier_64(0.0 - 0.5));
+}

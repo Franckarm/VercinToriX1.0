@@ -1,0 +1,50 @@
+// 0.859t : la voie B : des erreurs qui remontent (echouer, essayer … sinon). Lugus et le code machine : la même sortie.
+fonction diviser(a, b) {
+    si b == 0 {
+        echouer("division par zéro");
+    }
+    retour a / b;
+}
+fonction moyenne(t) {
+    soit s = 0;
+    pour x dans t {
+        s = s + x;
+    }
+    retour diviser(s, longueur(t));
+}
+fonction chercher(t, v): entier? {
+    pour i dans 0..longueur(t) {
+        si t[i] == v { retour i; }
+    }
+    si v == 99 { echouer("on ne cherche pas 99"); }
+    retour inconnu;
+}
+fonction principal() {
+    afficher(moyenne([4, 6, 8]));
+    essayer {
+        afficher(moyenne([]));
+        afficher("pas ici");
+    } sinon (e) {
+        afficher("rattrapé : " + e);
+        afficher(trace_erreur());
+    }
+    soit n = 0;
+    pour k dans 0..5 {
+        essayer {
+            si k == 3 { echouer("trois"); }
+            n = n + diviser(10, k);
+        } sinon (e) {
+            afficher("k = " + texte(k) + " : " + e);
+        }
+    }
+    afficher(n);
+    selon chercher([1, 2], 99) {
+        vrai(i) { afficher(i); }
+        inconnu { afficher("absent"); }
+        variable { afficher("erreur dans chercher"); }
+    }
+    essayer { echouer("ignorée"); }
+    afficher(__erreur_prendre() == "");
+    afficher(moyenne([]));
+    afficher("jamais");
+}

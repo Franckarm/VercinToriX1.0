@@ -1510,3 +1510,23 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   simplifié (position, définition) ; l'écart toléré, le Druide l'apprend des données du fichier d'où vient l'image, avec
   une clé d'aide à la correction selon le système et l'éditeur du programme (un jeu testé par son éditeur sur une
   machine, adapté à celle du client). À faire après l'entier_64 et la voie B.
+- 0.859s : l'entier_64 dans le code machine et la forge (vtxc128 seulement : les mots ne changent pas). Code machine
+  (x2_…) : x_mot accepte T_L ; x2_bin le calcule comme Lugus (./ .% .>> : étendus par le signe de 64 bits, puis coupés ;
+  + - * << / : coupés ; & | ^ % >> : tels quels) ; x2_cmp signé : btc 63 sur les deux mots, puis sans signe (le ^ 2^63
+  de Lugus) ; ~ coupé ; x_expr_v coupe un entier rangé dans un entier_64 (variables, paramètres, retour, champs) ;
+  entier_64() (un flottant : saturé aux 64 bits signés), abs/min/max signés, flottant_signe, entier_128_signe ; pas
+  d'accumulateur pour une fonction qui rend un entier_64. Forge (rs_…) : rs_mot, rs_bin_l, ~, comparaisons signées
+  (^ 1 << 63), rs_expr_v, champs, entier_64(), abs/min/max, flottant_signe (sur 64 bits). Vérifié : test_x64 (deux
+  programmes de plus, 151 conformes), test_forge_vtx conforme, exemples/essai8/long64.vtx (essai section 7b).
+  Pas encore : l'entier_32 (même chemin, à faire pareil), forge128.py (le repli Python) refuse toujours.
+- 0.859t : la voie B (des erreurs qui remontent, pour le débogage) : `echouer(m);`, `essayer { … } sinon (e) { … }`,
+  `trace_erreur()`. Traduite par les deux analyseurs (vtx128.py : b_… de l'Analyseur ; vtxc128 : b_… et les champs
+  b_… du Ctx) en instructions ordinaires, seulement si le programme nomme echouer ou essayer (les autres : pas un mot de
+  changé ; le prélude n'a aucun texte écrit pour cela, les textes de la trace viennent du programme). Les appels des
+  fonctions du programme (« fonction NOM ( » hors accolades, relevés dans les jetons) et des variables déclarées sont
+  sortis de leur instruction (__sortiN) et vérifiés (si @3[16777209] != 0 : retour, la ligne notée par __vb_ligne ;
+  dans un essayer : arrêter ; principal : __vb_fin ; une fonction à état : l'état 3) ; une instruction qui a appelé
+  (le compteur d'appels de primaire) est vérifiée après ; la condition d'un si ou d'un tantque, avant les branches.
+  essayer : pour __essN dans 0..1 { … } puis si l'erreur { soit e = __vb_prendre(); … } (c.pile 4 ; une fonction
+  sans nom : 5). La branche variable d'un selon prend l'erreur. Vérifié : mêmes mots (trois programmes d'essai), un test
+  de plus dans TESTS_128 et ERREURS_128, le code machine pareil à Lugus ; la forge : pareil sans fonction sans nom.

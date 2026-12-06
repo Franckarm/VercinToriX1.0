@@ -297,3 +297,5 @@ mesures/src/neutrons4.rs
 exemples/essai8/geo.vtx
 exemples/essai8/point8.vtx
 druide/utilisateur.vtx
+exemples/essai8/long64.vtx
+exemples/essai8/erreurs.vtx

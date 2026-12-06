@@ -849,8 +849,9 @@ fonction principal() {
 
 ## 12. Limites connues (0.845)
 
-- **`entier_64`** coupe à 64 bits sur Lugus depuis la 0.859n ; la forge et le code machine ne le traduisent pas encore
-  (ils le disent ; `dunon;` compte tout le programme en 64 bits, et partout).
+- **`entier_64`** coupe à 64 bits sur Lugus depuis la 0.859n, dans le code machine x86-64 et la forge de vtxc128 depuis
+  la 0.859s ; l'ancienne forge Python (forge128.py, le repli) le refuse encore en le disant. `entier_128_signe` d'un
+  entier_64 n'est pas encore dans la forge (le code machine l'a).
 - `t[i]` est vérifié pour une variable, `t[i][j]` et `s.champ[i]` ; pas encore pour une poignée calculée (`f()[i]`).
 - Un type de fonction ne peut pas contenir un autre type de fonction (`fonction(fonction(entier)): entier`).
 - `importer` insère le texte du module : pas d'espace de noms (deux modules qui ont une fonction du même nom se gênent).
@@ -929,8 +930,9 @@ Pas encore : choisir entre textes, logiques ou structures (seulement des nombres
 `./ .% .>>` et `.< .<= .> .>=` (le bit 63). Un calcul qui mêle un entier_64 et un entier est un entier_64 ; un entier
 rangé dans un entier_64 est coupé. `entier_64(x)` convertit (un flottant : tronqué, saturé à 64 bits signés) ;
 `entier(x)` rend les 64 bits tels quels ; `entier_128_signe(x)`, `flottant_signe(x)` les lisent signés ; `abs`, `min`,
-`max` le comptent signé. Avec `dunon;`, `entier_64` est l'entier (64 bits). Pas encore : la forge (le Rust) et le code
-machine le refusent en le disant, comme l'entier_32.
+`max` le comptent signé. Avec `dunon;`, `entier_64` est l'entier (64 bits). Depuis la 0.859s, le code machine x86-64
+(`lugus forger --x64-…`, et `vtx forger`) et la forge de vtxc128 (le Rust) le traduisent aussi, avec les mêmes
+résultats que Lugus (exemples/essai8/long64.vtx) ; l'entier_32 y reste refusé.
 
 ```
 soit a: entier_64 = 18446744073709551615;
@@ -959,7 +961,38 @@ selon chercher(t, 15) {
 L'état est rangé à part (le mot @3[16777210]) ; `selon … vrai(v)` le lit juste après l'appel. Les deux compilateurs le
 traduisent en instructions ordinaires : Lugus, la forge et le code machine le font sans rien de plus. Pas encore : le
 compilateur n'exige pas que l'état d'une fonction à état soit regardé (un appel lu comme une valeur ordinaire prend la
-valeur, 0 si l'état n'est pas vrai) ; la voie B (une erreur qui remonte, pour le débogage) viendra plus tard.
+valeur, 0 si l'état n'est pas vrai).
+
+**Une erreur qui remonte : la voie B (0.859t, pour le débogage).** `echouer(message);` lève une erreur : la fonction
+s'arrête, et chaque fonction qui l'a appelée aussi, jusqu'au premier `essayer` qui l'attend ; si aucun ne l'attend,
+`principal` écrit l'erreur et sa trace (les fonctions traversées, avec leurs lignes) et le programme s'arrête.
+
+```
+fonction diviser(a, b) {
+    si b == 0 { echouer("division par zéro"); }
+    retour a / b;
+}
+essayer {
+    afficher(diviser(10, 0));
+    afficher("pas ici");
+} sinon (e) {
+    afficher("rattrapé : " + e);       // e : le message (un texte)
+    afficher(trace_erreur());          // « dans diviser (ligne 2) », une ligne par fonction traversée
+}
+```
+
+`sinon (e)` nomme le message ; `sinon { … }` sans nom ; `essayer { … }` seul : l'erreur est oubliée. Dans une fonction
+à état (`: T?`), une erreur qui la traverse rend l'état *variable* (une contradiction) : la branche `variable` d'un
+`selon` la reçoit, et l'erreur y est rattrapée (comme par un `essayer`). Une erreur est la valeur *variable* de Belnap
+qui remonte.
+
+Comment : rien ne change dans un programme qui ne nomme ni `echouer` ni `essayer` (pas un mot). Dans un programme qui
+les nomme, chaque appel d'une fonction du programme (ou d'une variable qui tient une fonction) est fait avant le reste
+de son instruction, mis dans une variable et vérifié aussitôt (le mot @3[16777209]) ; une instruction qui appelle
+encore une fonction (la droite de `&&` et `||`, la condition d'un `tantque`, les bornes d'un `pour`) est vérifiée
+juste après. `essayer` est une boucle d'un tour : on n'en sort pas par `arrêter` ou `continuer` (refusé en le disant ;
+`retour` oui). Pas dans une hypothèse, un `supposons` ou une boucle en segments. Les deux compilateurs donnent les
+mêmes mots ; Lugus, le code machine et la forge les jouent (la forge ne sait pas encore les fonctions sans nom).
 
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
@@ -1000,8 +1033,7 @@ selon phase(relire) { vrai { … } inconnu { … } faux { … } variable { } }
 
 Pas encore : une fonction sans nom dans une fonction sans nom ; capturer la variable d'une boucle `pour` (la copier
 d'abord dans une variable : refusé en le disant) ; plus de 64 variables prises dans une même fonction. Les deux
-compilateurs donnent les mêmes mots ; Lugus et le code machine les jouent (l'entier_64 reste refusé par le code
-machine).
+compilateurs donnent les mêmes mots ; Lugus et le code machine les jouent.
 
 Une variable qui reçoit une fonction (une fonction sans nom, le nom d'une fonction, ou une variable qui en tient une)
 s'appelle elle-même, même si une fonction du prélude ou intégrée porte son nom (`soit bas = fonction() { … }; bas();`).

@@ -865,6 +865,7 @@ TYPES_BOITE = ("e", "i", "l", "f", "s", "x", "w", "p", "q", "t")   # 0.859n : __
 TYPE_LITTERAL = {"fnombre": "f", "snombre": "s", "inombre": "i", "wnombre": "w", "xnombre": "x", "qnombre": "q",
                  "pnombre": "p", "etiq": "t"}   # 0.859n : le type d'une variable capturée déclarée sans type, d'après sa valeur écrite
 ETAT_RESULTAT = 16777210     # 0.859n : @3[…] : l'état du dernier résultat d'une fonction à état (« : entier? »)
+ERREUR_MESSAGE = 16777209    # 0.859t : @3[…] : la voie B : le message de l'erreur qui remonte (0 : pas d'erreur)
 RESULTATS_DEBUT = 0x3000000  # @3[…] : les résultats d'une réaction après le premier (-> q, r), lus par l'atome qui l'appelle
 SOUVENIR_BITS = 4
 SOUVENIR_PLACES = 1 << SOUVENIR_BITS     # la colonne des souvenirs d'un atome : seize places
@@ -1937,6 +1938,8 @@ class Analyseur:
         self.structs, self.tableaux = {}, {}
         self.ctx, self.nhyp = [], 0
         self.exemples = []                # (expression, ligne, texte) : rejoués à chaque compilation
+        # 0.859t : la voie B (echouer, essayer … sinon) : active si le programme les nomme ; f_nom : la fonction écrite
+        self.mode_b, self.f_nom, self.nappels, self.ness, self.vars_essai = False, None, 0, 0, set()
 
     def regard(self, k=0):
         return self.t[min(self.i + k, len(self.t) - 1)]
@@ -2141,6 +2144,9 @@ class Analyseur:
                 vus.add(n_)
                 codes.append(LOGIQUES[n_])
             corps_b = self.bloc()
+            if 3 in codes and self.b_actif():
+                # 0.859t : la branche variable d'un selon prend l'erreur qui remonte (elle est rattrapée là)
+                corps_b.insert(0, ("expr", ("appel", "__vb_prendre", [], l2), l2))
             if lien is not None:
                 liens.append((lien, corps_b))
             branches.append((codes, corps_b, l2))
@@ -2204,11 +2210,16 @@ class Analyseur:
                 dure = n
         autour, etat_autour = self.declarees, self.f_etat
         self.declarees, self.f_etat, self.dans_lambda = dict(zip(params, ptypes)), False, True
+        nom_autour, vars_autour = self.f_nom, self.vars_essai
+        self.f_nom, self.vars_essai = "fonction sans nom", set()
+        self.ctx.append(("lambda",))
         try:
             corps = self.bloc()
             siennes = self.declarees
         finally:
             self.declarees, self.f_etat, self.dans_lambda = autour, etat_autour, False
+            self.f_nom, self.vars_essai = nom_autour, vars_autour
+            self.ctx.pop()
         # les variables de la fonction autour qu'elle nomme : capturées (une place chacune dans la boîte)
         noms = []
 
@@ -2477,6 +2488,18 @@ class Analyseur:
 
     def programme(self):
         fonctions = []
+        if not self.en_prelude:
+            self.mode_b = any(j[0] == "id" and j[1] in ("echouer", "échouer", "essayer") for j in self.t)
+            # les fonctions du programme (« fonction NOM ( » hors de toute accolade) : leurs appels sont vérifiés
+            self.b_fonctions, self.nsortis, prof = set(), 0, 0
+            for q in range(len(self.t) - 2):
+                if self.t[q][:2] == ("op", "{"):
+                    prof += 1
+                elif self.t[q][:2] == ("op", "}"):
+                    prof -= 1
+                elif prof == 0 and self.t[q][:2] == ("kw", "fonction") and self.t[q + 1][0] == "id" \
+                        and self.t[q + 2][:2] == ("op", "("):
+                    self.b_fonctions.add(self.t[q + 1][1])
         while self.regard()[0] != "eof":
             k, v, l = self.regard()
             if k == "kw" and v == "constante":
@@ -2564,7 +2587,9 @@ class Analyseur:
             self.declarees = dict(zip(params, ptypes))
             self.captures, self.lambdas, self.masques = [], [], []
             touche = self.promesse_touche(l)
+            self.f_nom, self.vars_essai = nom, set()
             corps = self.bloc()
+            self.f_nom = None
             if self.f_etat:
                 corps = [("ecrire", 3, ("nombre", ETAT_RESULTAT), ("nombre", 0), l)] + corps
                 self.f_etat = False
@@ -2899,13 +2924,138 @@ class Analyseur:
         while not self.est_op("}"):
             if self.regard()[0] == "eof":
                 raise VtxError("« } » manquant en fin de fichier")
+            n0, l0 = self.nappels, self.regard()[2]
+            selon_ = self.regard()[:2] == ("kw", "selon")
             st = self.instruction()
-            if isinstance(st, list):
+            if not isinstance(st, list):
+                st = [st]
+            if self.nappels != n0 and self.b_actif():
+                if not selon_:
+                    st = [y for x in st for y in self.b_sortir_appels(x)]
                 instr.extend(st)
+                instr.append(self.b_verifier(l0))
             else:
-                instr.append(st)
+                instr.extend(st)
         self.attendre("}")
         return instr
+
+    # ---- 0.859t : la voie B : une erreur qui remonte. echouer(m) pose le message (@3[ERREUR_MESSAGE]) ; après chaque
+    # instruction qui appelle une fonction, une vérification : l'erreur posée, la fonction rend tout de suite (sa ligne
+    # notée dans la trace ; une fonction à état rend l'état variable), ou, dans un essayer (une boucle d'un tour), en
+    # sort ; principal écrit l'erreur qui n'a pas été rattrapée. Seulement dans un programme qui nomme echouer ou
+    # essayer : les autres ne changent pas d'un mot.
+    def b_actif(self):
+        return self.mode_b and self.f_nom is not None and not any(c[0] in ("hyp", "sup", "segment") for c in self.ctx)
+
+    def b_dans_essayer(self):
+        for c in reversed(self.ctx):
+            if c[0] == "lambda":
+                return False
+            if c[0] == "essayer":
+                return True
+        return False
+
+    def b_texte(self, t):
+        n = self.textes.setdefault(t, len(self.textes))
+        return ("etiq", f"TEXTE{n}")
+
+    def b_action(self, l, trace):
+        if self.b_dans_essayer():
+            return [("arreter", l)]
+        lst = []
+        if trace:
+            lst.append(("expr", ("appel", "__vb_ligne", [self.b_texte(f"  dans {self.f_nom} (ligne {l})")], l), l))
+        if self.f_nom == "principal":
+            lst.append(("expr", ("appel", "__vb_fin", [self.b_texte("erreur : ")], l), l))
+        if self.f_etat:
+            lst.append(("ecrire", 3, ("nombre", ETAT_RESULTAT), ("nombre", 3), l))
+            lst.append(("retour", ("nombre", 0), l))
+        else:
+            lst.append(("retour", None, l))
+        return lst
+
+    def b_verifier(self, l):
+        return ("si", ("bin", "!=", ("lire", 3, ("nombre", ERREUR_MESSAGE)), ("nombre", 0)), self.b_action(l, True), None, l)
+
+    def b_sortir_appels(self, st):
+        """les appels des fonctions du programme (et d'une variable qui tient une fonction) faits avant l'instruction,
+        chacun dans une variable et vérifié aussitôt (une erreur arrête l'instruction avant la suite de son calcul) ; pas
+        dans la droite de && et ||"""
+        avant = []
+
+        def sortir(e):
+            if isinstance(e, list):
+                return [sortir(x) for x in e]
+            if not isinstance(e, tuple) or not e:
+                return e
+            if e[0] == "appel":
+                e = ("appel", e[1], sortir(e[2])) + e[3:]
+                if e[1] in self.b_fonctions or e[1] in getattr(self, "declarees", {}):
+                    self.nsortis += 1
+                    tmp = f"__sorti{self.nsortis}"
+                    avant.append(("soit", tmp, e, e[3], None))
+                    avant.append(self.b_verifier(e[3]))
+                    return ("var", tmp, e[3])
+                return e
+            if e[0] == "bin" and e[1] in ("&&", "||"):
+                return ("bin", e[1], sortir(e[2]), e[3]) + e[4:]
+            return tuple(sortir(x) for x in e)
+
+        g = st[0]
+        if g in ("soit", "affecter"):
+            st = st[:2] + (sortir(st[2]),) + st[3:]
+        elif g == "retour" and st[1] is not None:
+            st = (g, sortir(st[1])) + st[2:]
+        elif g == "si":
+            st = (g, sortir(st[1])) + st[2:]
+        elif g == "expr" and st[1][0] == "appel":
+            st = (g, ("appel", st[1][1], sortir(st[1][2])) + st[1][3:]) + st[2:]
+        elif g == "expr":
+            st = (g, sortir(st[1])) + st[2:]
+        return avant + [st]
+
+    def b_echouer(self, l):
+        self.suivant()
+        self.attendre("(")
+        m = self.expr()
+        self.attendre(")")
+        self.fin()
+        if not self.b_actif():
+            raise VtxError(f"ligne {l} : « echouer » s'écrit dans une fonction, hors d'une hypothèse, d'un « supposons » "
+                           f"ou d'une boucle en segments")
+        return [("expr", ("appel", "__vb_echouer", [m, self.b_texte(f"  dans {self.f_nom} (ligne {l})")], l), l)] + \
+            self.b_action(l, False)
+
+    def b_essayer(self, l):
+        self.suivant()
+        if not self.b_actif():
+            raise VtxError(f"ligne {l} : « essayer » s'écrit dans une fonction, hors d'une hypothèse, d'un « supposons » "
+                           f"ou d'une boucle en segments")
+        self.ness += 1
+        n = self.ness
+        self.ctx.append(("essayer", n))
+        corps = self.bloc()
+        self.ctx.pop()
+        nom, attrape = None, []
+        if self.regard()[:2] == ("kw", "sinon"):
+            self.suivant()
+            if self.est_op("("):
+                self.suivant()
+                nom = self.nom_variable()
+                self.attendre(")")
+            attrape = self.bloc()
+        prendre = ("appel", "__vb_prendre", [], l)
+        if nom is None:
+            tete = [("expr", prendre, l)]
+        elif nom in self.vars_essai:
+            tete = [("affecter", nom, prendre, l)]
+        else:
+            self.vars_essai.add(nom)
+            if hasattr(self, "declarees"):
+                self.declarees[nom] = "t"
+            tete = [("soit", nom, prendre, l, None)]
+        return [("pour", f"__ess{n}", ("nombre", 0), ("nombre", 1), corps, l, 1),
+                ("si", ("bin", "!=", ("lire", 3, ("nombre", ERREUR_MESSAGE)), ("nombre", 0)), tete + attrape, None, l)]
 
     def serie(self):
         """« f(a): x, y, z; » : des appels en série. Les jetons sont réécrits en « f(a, x); f(a, y); f(a, z); », chaque
@@ -2958,6 +3108,10 @@ class Analyseur:
     def instruction(self):
         self.serie()
         k, v, l = self.regard()
+        if self.mode_b and k == "id" and v in ("echouer", "échouer") and self.regard(1)[:2] == ("op", "("):
+            return self.b_echouer(l)
+        if self.mode_b and k == "id" and v == "essayer" and self.regard(1)[:2] == ("op", "{"):
+            return self.b_essayer(l)
         if k == "kw":
             self.suivant()
             if v == "soit":
@@ -2970,19 +3124,29 @@ class Analyseur:
                     self.declarees[nom] = t or TYPE_LITTERAL.get(e[0])
                 return ("soit", nom, e, l, t)
             if v == "si":
+                n0 = self.nappels
                 cond = self.expr()
+                nc = self.nappels != n0
                 alors = self.bloc()
                 sinon = None
                 if self.regard()[:2] == ("kw", "sinon"):
                     self.suivant()
                     sinon = [self.instruction()] if self.regard()[:2] == ("kw", "si") else self.bloc()
+                if nc and self.b_actif():
+                    # 0.859t : la condition a appelé une fonction : vérifiée avant chaque branche
+                    alors = [self.b_verifier(l)] + alors
+                    sinon = [self.b_verifier(l)] + (sinon or [])
                 return ("si", cond, alors, sinon, l)
             if v == "selon":
                 return self.selon(l)
             if v == "tantque":
+                n0 = self.nappels
                 cond = self.expr()
+                nc = self.nappels != n0
                 self.ctx.append(("boucle",))
                 corps = self.bloc()
+                if nc and self.b_actif():
+                    corps = [self.b_verifier(l)] + corps
                 self.ctx.pop()
                 return ("tantque", cond, corps, l)
             if v == "pour":
@@ -3071,6 +3235,9 @@ class Analyseur:
                     raise VtxError(f"ligne {l} : « {v} » ne peut pas sortir d'une hypothèse : utilisez annuler ou valider")
                 if self.ctx and self.ctx[-1][0] == "sup":
                     raise VtxError(f"ligne {l} : « {v} » ne peut pas sortir d'une lecture de « supposons » : utilisez écarter")
+                if self.ctx and self.ctx[-1][0] == "essayer":
+                    raise VtxError(f"ligne {l} : « {v} » ne peut pas sortir d'un « essayer » (une boucle autour : arrêtez-la "
+                                   f"après)")
                 return ("arreter" if v == "arrêter" else "continuer", l)
             if v == "hypothèse":
                 if any(c[0] == "segment" for c in self.ctx):
@@ -3843,6 +4010,7 @@ class Analyseur:
                     if self.est_op(","):
                         self.suivant()
                 self.attendre(")")
+                self.nappels += 1
                 return ("appel", v, args, l)
             if v in self.consts:
                 c = self.consts[v]
@@ -4256,6 +4424,42 @@ fonction confirmer(f) {
     retour f;
 }
 
+// 0.859t : la voie B (echouer, essayer … sinon) : @3[16777209] le message de l'erreur qui remonte (0 : pas d'erreur),
+// @3[16777208] sa trace (les fonctions qu'elle a traversées, une par ligne). Les textes viennent du programme (un texte
+// écrit dans le prélude serait rangé dans chaque programme) ; le prélude n'a pas les opérations des textes.
+fonction __vb_echouer(m, t) {
+    si @3[16777209] == 0 {
+        si m == 0 {
+            m = t;
+        }
+        @3[16777208] = __texte_tas(t);
+        @3[16777209] = __texte_tas(m);
+    }
+}
+fonction __vb_ligne(t) {
+    soit nl = texte_neuf(1);
+    changer_car(nl, 0, 10);
+    @3[16777208] = __texte_plus(__texte_plus(__vb_lire(16777208), nl), t);
+}
+fonction __vb_lire(a) {
+    si @3[a] == 0 {
+        retour texte_neuf(0);
+    }
+    retour @3[a];
+}
+fonction __vb_prendre(): texte {
+    soit m = __vb_lire(16777209);
+    @3[16777209] = 0;
+    retour m;
+}
+fonction __vb_fin(e) {
+    __afficher_t(__texte_plus(e, __vb_lire(16777209)));
+    __afficher_t(__vb_lire(16777208));
+}
+// la trace de la dernière erreur (rattrapée ou non) : les fonctions qu'elle a traversées, une par ligne
+fonction trace_erreur(): texte {
+    retour __vb_lire(16777208);
+}
 fonction __boite_lire_e(a) { retour @[a]; }
 fonction __boite_ecrire_e(a, v) { @[a] = v; }
 fonction __boite_lire_i(a): entier_32 { retour entier_32(@[a]); }
@@ -14435,12 +14639,17 @@ TESTS_128.append(
     ("Lugus : une variable qui reçoit une fonction l'emporte sur la fonction du prélude ou intégrée de même nom (0.859n)",
      'fonction carre(x) { retour x * x; } fonction principal() { soit longueur = 5; soit t = [1, 2, 3]; sortie(longueur(t) + longueur); soit bas = fonction() { retour 7; }; sortie(bas()); soit car = carre; sortie(car(4)); soit haut = bas; sortie(haut()); } ',
      (), [8, 7, 16, 7]))
+TESTS_128.append(
+    ("Lugus : la voie B, une erreur qui remonte (echouer, essayer … sinon, la branche variable d'un selon, 0.859t)",
+     'fonction f(n) { si n > 5 { echouer("grand"); } retour n * 2; } fonction h(n): entier? { si n == 0 { retour inconnu; } retour f(n) + 1; } fonction somme(t) { soit s = 0; pour i dans 0..longueur(t) { s = s + f(t[i]); } retour s; } fonction interne(n) { essayer { retour f(n); } sinon (e) { sortie(longueur(e)); } retour 99; } fonction principal() { sortie(somme([1, 2])); essayer { sortie(somme([1, 9])); sortie(1000); } sinon (e) { sortie(longueur(e)); sortie(e == "grand"); } sortie(interne(2)); sortie(interne(7)); selon h(9) { vrai(v) { sortie(v); } variable { sortie(77); } } selon h(2) { vrai(v) { sortie(v); } variable { sortie(77); } } soit k = 0; essayer { tantque f(k) < 100 { k = k + 1; } } sinon (e) { sortie(k); } soit c = fonction(x) { retour f(x) + 100; }; essayer { sortie(c(1)); sortie(c(10)); } sinon (e) { sortie(55); } essayer { essayer { echouer("a"); } sinon (e) { echouer("bb"); } } sinon (e) { sortie(longueur(e)); } pour i dans 0..4 { essayer { si i == 2 { echouer("x"); } sortie(i); } sinon (e) { sortie(200 + i); } } sortie(f(1) + f(2)); sortie(f(8)); sortie(12345); } ', (), [6, 5, 1, 4, 5, 99, 77, 5, 6, 102, 55, 2, 0, 1, 202, 3, 6]))
 
 ERREURS_128 = [
     ("Lugus : un point ne s'additionne pas", "fonction principal() { soit p = #FF8000 + #000001; }"),
     ("Lugus : champ inconnu d'un point", "fonction principal() { soit p = #FF8000; sortie(p.a); }"),
     ("Lugus : poids de melanger écrit", "fonction principal() { soit k = 3; soit p = melanger(#FF8000, #000000, k); }"),
     ("Lugus : un flottant de 128 bits ne se range pas en 64 sans le dire", "fonction principal() { soit d: flottant_64 = 1.5; }"),
+    ("Lugus : arrêter ne sort pas d'un essayer (0.859t)",
+     "fonction principal() { pour i dans 0..3 { essayer { si i == 1 { arrêter; } } sinon (e) { sortie(1); } } }"),
 ]
 
 ERREURS = [
