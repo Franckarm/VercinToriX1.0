@@ -1,4 +1,4 @@
-// L'essai des points 3, 4 et 8 (0.859o) : les fermetures en trois phases, les espaces de noms, la date, lancer
+// L'essai des points 3, 4 et 8 (0.859o ; le réseau du code machine : 0.859p) : les fermetures en trois phases, les espaces de noms, la date, lancer
 importer "geo.vtx" comme geo;
 fonction aire(x) { retour x + 1000; }
 fonction principal() {
@@ -13,5 +13,17 @@ fonction principal() {
     afficher("code :", r);
     soit r3 = lancer("exit 3");
     afficher("code de exit 3 :", r3);
-    afficher("reseau (code machine : -1) :", connecter("127.0.0.1:1"));
+    afficher("reseau, port ferme (-1) :", connecter("127.0.0.1:1"));
+    soit w = connecter("example.com:80");
+    afficher("reseau, example.com :", w > 1 && w < 100);
+    ecrire_texte(w, "HEAD / HTTP/1.0");
+    ecrire_car(w, 13);
+    ecrire_car(w, 10);
+    ecrire_texte(w, "Host: example.com");
+    ecrire_car(w, 13);
+    ecrire_car(w, 10);
+    ecrire_car(w, 13);
+    ecrire_car(w, 10);
+    afficher("reponse :", lire_ligne_de(w));
+    fermer(w);
 }

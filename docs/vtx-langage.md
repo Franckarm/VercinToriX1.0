@@ -1031,6 +1031,7 @@ dans le module, ils gardent leur nom court. Deux modules qui ont chacun une fonc
 - `connecter("hôte:port")` : une liaison TCP, un canal qui s'écrit (`ecrire_car`, `ecrire_texte`) et se lit
   (`lire_car`, `lire_ligne_de(canal)`, en UTF-8) comme un fichier, et se ferme avec `fermer`. -1 si impossible.
   `lire_ligne_de` lit aussi une ligne d'un fichier ouvert.
-- Lugus (Linux et Windows), vtx128.py et le code machine (Linux et Windows) : la date et lancer. Le réseau : Lugus et
-  vtx128.py ; le code machine rend -1 (pas encore). Sans dossier de travail (les tests, le corpus), lancer et connecter
+- Lugus (Linux et Windows), vtx128.py et le code machine (Linux et Windows) : la date, lancer et le réseau (0.859o :
+  le code machine de Linux parle au système directement, socket et DNS compris, le premier « nameserver » de
+  /etc/resolv.conf, en UDP ; celui de Windows charge ws2_32.dll au premier `connecter`). IPv4 seulement. Sans dossier de travail (les tests, le corpus), lancer et connecter
   sont refusés comme les fichiers.

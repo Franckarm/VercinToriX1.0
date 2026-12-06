@@ -57,7 +57,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -379,6 +379,8 @@ io_lire_\s:
         mov rax, -1
         test r13, r13
         jz 99f
+        cmp qword ptr [r13], 6          # 0.859o : une liaison du réseau
+        je 60f
         cmp qword ptr [r13], 4
         je 70f
         cmp qword ptr [r13], 1
@@ -440,7 +442,114 @@ io_lire_\s:
         dec r14d
         jnz 82b
 84:     mov eax, ebx
+        jmp 99f
+60:     call io_liaison_octet_\s       # 0.859o : une liaison : un caractère en UTF-8, reçu par morceaux
+        cmp rax, -1
+        je 99f
+        cmp eax, 0x80
+        jb 99f
+        mov ebx, eax
+        mov r14d, 1
+        and ebx, 0x1F
+        cmp eax, 0xE0
+        jb 62f
+        and ebx, 0x0F
+        mov r14d, 2
+        cmp eax, 0xF0
+        jb 62f
+        and ebx, 0x07
+        mov r14d, 3
+62:     call io_liaison_octet_\s
+        cmp rax, -1
+        je 64f
+        shl ebx, 6
+        and eax, 0x3F
+        or ebx, eax
+        dec r14d
+        jnz 62b
+64:     mov eax, ebx
 99:     RENDRE_TOUT
+        ret
+
+# 0.859o : un octet reçu d'une liaison (r13) -> rax (-1 à la fin) ; ce qui attend d'être envoyé part d'abord. La
+# liaison : + 8 le tampon (16 384 octets : la réception, puis l'envoi à + 8192), + 16 reçus, + 24 lus, + 32 la taille,
+# + 40 la fin vue, + 48 le socket, + 56 à envoyer
+io_liaison_octet_\s:
+        mov rcx, [r13 + 24]
+        cmp rcx, [r13 + 16]
+        jb 5f
+        cmp qword ptr [r13 + 40], 1
+        je 8f
+        sub rsp, 8
+        call io_liaison_envoyer_\s
+        add rsp, 8
+        .if \WIN
+        sub rsp, 40
+        mov rcx, [r13 + 48]
+        mov rdx, [r13 + 8]
+        mov r8d, 8192
+        xor r9d, r9d
+        call [r12 + 81200 + 8 * 6]      # recv
+        add rsp, 40
+        movsxd rax, eax
+        .else
+        xor eax, eax                    # read(socket, tampon, 8192)
+        mov rdi, [r13 + 48]
+        mov rsi, [r13 + 8]
+        mov edx, 8192
+        syscall
+        .endif
+        test rax, rax
+        jle 7f
+        mov [r13 + 16], rax
+        xor ecx, ecx
+5:      mov rsi, [r13 + 8]
+        movzx eax, byte ptr [rsi + rcx]
+        inc rcx
+        mov [r13 + 24], rcx
+        ret
+7:      mov qword ptr [r13 + 40], 1
+8:      mov rax, -1
+        ret
+
+# 0.859o : ce qui attend d'être envoyé sur la liaison (r13) part (rbx et r14 gardés)
+io_liaison_envoyer_\s:
+        push rbx
+        push r14
+        xor ebx, ebx
+        mov r14, [r13 + 56]
+1:      cmp rbx, r14
+        jae 8f
+        .if \WIN
+        sub rsp, 40
+        mov rcx, [r13 + 48]
+        mov rdx, [r13 + 8]
+        lea rdx, [rdx + rbx + 8192]
+        mov r8, r14
+        sub r8, rbx
+        xor r9d, r9d
+        call [r12 + 81200 + 8 * 5]      # send
+        add rsp, 40
+        movsxd rax, eax
+        .else
+        mov rdi, [r13 + 48]             # sendto(socket, …, MSG_NOSIGNAL, 0, 0) : une liaison coupée ne tue pas
+        mov rsi, [r13 + 8]
+        lea rsi, [rsi + rbx + 8192]
+        mov rdx, r14
+        sub rdx, rbx
+        mov r10d, 0x4000
+        xor r8d, r8d
+        xor r9d, r9d
+        mov eax, 44
+        syscall
+        .endif
+        test rax, rax
+        jle 8f
+        add rbx, rax
+        jmp 1b
+8:      mov qword ptr [r13 + 56], 0
+        pop r14
+        pop rbx
         ret
 
 # 0.859m : un octet de l'entrée du programme -> rax (-1 à la fin) ; lue par morceaux de 2048 octets (ce qui est là :
@@ -497,6 +606,8 @@ io_ecrire_\s:
         mov rax, [r13]
         cmp rax, 2
         je 2f
+        cmp rax, 6
+        je 6f
         cmp rax, 3
         jne 99f
         mov rcx, [r13 + 16]             # un octet
@@ -521,6 +632,25 @@ io_ecrire_\s:
         mov [rsi + rcx], eax
         add rcx, rdx
         mov [r13 + 16], rcx
+        jmp 99f
+6:      mov ecx, ebx                    # 0.859o : une liaison : en UTF-8 dans le tampon d'envoi (parti quand plein, à la
+        call io_utf8_\s                 # lecture suivante, ou à fermer)
+        test edx, edx
+        jnz 61f
+        mov eax, '?'
+        mov edx, 1
+61:     cmp qword ptr [r13 + 56], 8188
+        jb 62f
+        push rax
+        push rdx
+        call io_liaison_envoyer_\s
+        pop rdx
+        pop rax
+62:     mov rcx, [r13 + 56]
+        mov rsi, [r13 + 8]
+        mov [rsi + rcx + 8192], eax
+        add rcx, rdx
+        mov [r13 + 56], rcx
 99:     RENDRE_TOUT
         ret
 
@@ -536,6 +666,8 @@ io_fermer_\s:
         mov rax, [r13]
         test rax, rax
         jz 99f
+        cmp rax, 6
+        je 70f
         cmp rax, 2
         jb 50f                          # lu : rendu seulement
         cmp rax, 4
@@ -615,6 +747,16 @@ io_fermer_\s:
         jmp 50f
         .endif
 40:     mov rbx, -1
+        jmp 50f
+70:     call io_liaison_envoyer_\s      # 0.859o : une liaison : le reste envoyé, le socket fermé
+        .if \WIN
+        mov rcx, [r13 + 48]
+        call [r12 + 81200 + 8 * 7]      # closesocket
+        .else
+        mov rdi, [r13 + 48]
+        mov eax, 3
+        syscall
+        .endif
 50:     call io_liberer_\s
         mov qword ptr [r13], 0
         mov qword ptr [r13 + 8], 0
@@ -630,6 +772,8 @@ io_fin_\s:
         mov eax, 1
         test r13, r13
         jz 99f
+        cmp qword ptr [r13], 6
+        je 72f
         cmp qword ptr [r13], 4
         je 71f
         cmp qword ptr [r13], 1
@@ -638,6 +782,13 @@ io_fin_\s:
         mov rcx, [r13 + 24]
         cmp rcx, [r13 + 16]
         jae 99f
+        xor eax, eax
+        jmp 99f
+72:     call io_liaison_octet_\s       # 0.859o : une liaison : un octet attendu, puis remis
+        cmp rax, -1
+        mov eax, 1
+        je 99f
+        dec qword ptr [r13 + 24]
         xor eax, eax
 99:     RENDRE_TOUT
         ret
@@ -1511,6 +1662,454 @@ io_lancer_\s:
 20:     .asciz "sh"
 21:     .asciz "-c"
 22:     .asciz "/bin/sh"
+        .endif
+
+# 0.859o : connecter("hôte:port") (dans TPATH) : une liaison TCP, un canal (le genre 6) ; -1 si impossible. L'hôte :
+# une adresse IPv4 écrite, « localhost », ou un nom demandé au DNS (Linux : le serveur de /etc/resolv.conf, en UDP ;
+# Windows : getaddrinfo de ws2_32.dll, chargée au premier appel)
+io_connecter_\s:
+        GARDER_TOUT
+        call io_debut_\s
+        mov ecx, 1                      # le canal : le plus grand ouvert, plus un (comme ouvrir)
+        xor edx, edx
+1:      cmp qword ptr [r12 + 64 + rdx], 0
+        je 2f
+        mov rax, rdx
+        shr rax, 6
+        add rax, 2
+        cmp rax, rcx
+        cmovg rcx, rax
+2:      add rdx, 64
+        cmp rdx, 1024
+        jb 1b
+        inc rcx
+        mov r14, rcx
+        mov rax, rcx
+        call io_entree_\s
+        test r13, r13
+        jz 90f
+        lea rsi, [r12 + TPATH]          # le dernier « : » : le port après
+        xor ebx, ebx
+3:      mov al, [rsi]
+        test al, al
+        jz 4f
+        cmp al, ':'
+        cmove rbx, rsi
+        inc rsi
+        jmp 3b
+4:      test rbx, rbx
+        jz 90f
+        mov byte ptr [rbx], 0
+        inc rbx                         # rbx : le port écrit
+        mov ecx, 16384
+        call io_allouer_\s
+        test rax, rax
+        jz 90f
+        mov [r13 + 8], rax
+        mov qword ptr [r13 + 32], 16384
+        .if \WIN
+        call io_ws_\s
+        test rax, rax
+        jz 91f
+        lea rdi, [r12 + 81700]          # les indices : AF_INET, SOCK_STREAM, IPPROTO_TCP
+        xor eax, eax
+        mov ecx, 48
+        rep stosb
+        mov dword ptr [r12 + 81704], 2
+        mov dword ptr [r12 + 81708], 1
+        mov dword ptr [r12 + 81712], 6
+        lea rcx, [r12 + TPATH]
+        mov rdx, rbx
+        lea r8, [r12 + 81700]
+        lea r9, [r12 + 81760]
+        call [r12 + 81200 + 8 * 1]      # getaddrinfo
+        test eax, eax
+        jnz 91f
+        mov ecx, 2
+        mov edx, 1
+        mov r8d, 6
+        call [r12 + 81200 + 8 * 3]      # socket
+        cmp rax, -1
+        je 92f
+        mov [rsp + 80], rax
+        mov rcx, rax
+        mov rax, [r12 + 81760]
+        mov rdx, [rax + 32]             # ai_addr
+        mov r8d, [rax + 16]             # ai_addrlen
+        call [r12 + 81200 + 8 * 4]      # connect
+        mov [rsp + 88], rax
+        mov rcx, [r12 + 81760]
+        call [r12 + 81200 + 8 * 2]      # freeaddrinfo
+        cmp dword ptr [rsp + 88], 0
+        je 6f
+        mov rcx, [rsp + 80]
+        call [r12 + 81200 + 8 * 7]      # closesocket
+        jmp 91f
+92:     mov rcx, [r12 + 81760]
+        call [r12 + 81200 + 8 * 2]
+        jmp 91f
+        .else
+        xor r8d, r8d                    # le port
+5:      movzx eax, byte ptr [rbx]
+        test eax, eax
+        jz 51f
+        sub eax, '0'
+        cmp eax, 9
+        ja 91f
+        imul r8d, r8d, 10
+        add r8d, eax
+        inc rbx
+        jmp 5b
+51:     mov [rsp + 88], r8
+        lea rsi, [r12 + TPATH]
+        call io_ipv4_\s
+        cmp byte ptr [rsi], 0
+        jne 52f
+        cmp rax, -1
+        jne 54f
+52:     lea rsi, [r12 + TPATH]          # « localhost »
+        lea rdi, [rip + 30f]
+53:     mov al, [rsi]
+        cmp al, [rdi]
+        jne 55f
+        inc rsi
+        inc rdi
+        test al, al
+        jnz 53b
+        mov eax, 0x0100007F
+        jmp 54f
+55:     call io_dns_\s
+        cmp rax, -1
+        je 91f
+54:     mov [rsp + 72], eax             # l'adresse
+        mov edi, 2                      # socket(AF_INET, SOCK_STREAM, 0)
+        mov esi, 1
+        xor edx, edx
+        mov eax, 41
+        syscall
+        test rax, rax
+        js 91f
+        mov [rsp + 80], rax
+        mov word ptr [rsp + 48], 2      # sockaddr_in : la famille, le port (octets du réseau), l'adresse
+        mov rax, [rsp + 88]
+        xchg al, ah
+        mov [rsp + 50], ax
+        mov eax, [rsp + 72]
+        mov [rsp + 52], eax
+        mov qword ptr [rsp + 56], 0
+        mov rdi, [rsp + 80]
+        lea rsi, [rsp + 48]
+        mov edx, 16
+        mov eax, 42                     # connect
+        syscall
+        test rax, rax
+        jns 6f
+        mov rdi, [rsp + 80]
+        mov eax, 3
+        syscall
+        jmp 91f
+        .endif
+6:      mov rax, [rsp + 80]
+        mov [r13 + 48], rax
+        mov qword ptr [r13 + 16], 0
+        mov qword ptr [r13 + 24], 0
+        mov qword ptr [r13 + 40], 0
+        mov qword ptr [r13 + 56], 0
+        mov qword ptr [r13], 6
+        mov rax, r14
+        jmp 99f
+91:     call io_liberer_\s
+        mov qword ptr [r13 + 8], 0
+90:     mov rax, -1
+99:     RENDRE_TOUT
+        ret
+        .if \WIN
+        .else
+30:     .asciz "localhost"
+        .endif
+
+        .if \WIN
+# 0.859o : ws2_32.dll chargée et démarrée une fois (ses fonctions au bloc + 81200) -> rax 0 si impossible
+io_ws_\s:
+        cmp qword ptr [r12 + 81200], 0
+        jne 8f
+        push rbx
+        push r14
+        sub rsp, 40
+        lea rcx, [rip + 20f]
+        call [r15 + 8 * 20]             # LoadLibraryA
+        test rax, rax
+        jz 7f
+        mov rbx, rax
+        lea r14, [rip + 21f]            # les noms, l'un après l'autre
+        xor eax, eax
+        mov [rsp + 32], rax
+1:      mov rcx, rbx
+        mov rdx, r14
+        call [r15 + 8 * 21]             # GetProcAddress
+        test rax, rax
+        jz 7f
+        mov rcx, [rsp + 32]
+        mov [r12 + 81200 + 8 * rcx], rax
+        inc rcx
+        mov [rsp + 32], rcx
+2:      mov al, [r14]
+        inc r14
+        test al, al
+        jnz 2b
+        cmp rcx, 8
+        jb 1b
+        mov ecx, 0x0202
+        lea rdx, [r12 + 81264]
+        call [r12 + 81200]              # WSAStartup
+        test eax, eax
+        jnz 7f
+        add rsp, 40
+        pop r14
+        pop rbx
+8:      mov eax, 1
+        ret
+7:      mov qword ptr [r12 + 81200], 0
+        add rsp, 40
+        pop r14
+        pop rbx
+        xor eax, eax
+        ret
+20:     .asciz "ws2_32.dll"
+21:     .asciz "WSAStartup"
+        .asciz "getaddrinfo"
+        .asciz "freeaddrinfo"
+        .asciz "socket"
+        .asciz "connect"
+        .asciz "send"
+        .asciz "recv"
+        .asciz "closesocket"
+        .else
+# 0.859o : une adresse IPv4 écrite (rsi : « a.b.c.d ») -> eax (les octets du réseau), rax -1 sinon ; rsi après elle
+io_ipv4_\s:
+        xor edx, edx                    # l'adresse
+        xor ecx, ecx                    # les nombres lus
+1:      xor r8d, r8d
+        xor r9d, r9d                    # des chiffres
+2:      movzx eax, byte ptr [rsi]
+        sub eax, '0'
+        cmp eax, 9
+        ja 3f
+        imul r8d, r8d, 10
+        add r8d, eax
+        inc r9d
+        inc rsi
+        cmp r8d, 255
+        ja 9f
+        jmp 2b
+3:      test r9d, r9d
+        jz 9f
+        shl r8d, cl
+        shl r8d, cl
+        shl r8d, cl
+        shl r8d, cl
+        shl r8d, cl
+        shl r8d, cl
+        shl r8d, cl
+        shl r8d, cl
+        or edx, r8d
+        add ecx, 1
+        cmp ecx, 4
+        je 8f
+        cmp byte ptr [rsi], '.'
+        jne 9f
+        inc rsi
+        jmp 1b
+8:      mov eax, edx
+        ret
+9:      mov rax, -1
+        ret
+
+# 0.859o : le nom TPATH demandé au DNS (en UDP, au premier « nameserver » de /etc/resolv.conf) -> eax l'adresse
+# (la première réponse A), rax -1 sinon. Le tampon de la liaison (r13 + 8) sert : le fichier, la question (+ 8192), la
+# réponse (+ 12288)
+io_dns_\s:
+        push rbx
+        push r14
+        push r15
+        mov r15, [r13 + 8]
+        lea rdi, [rip + 40f]            # /etc/resolv.conf
+        xor esi, esi
+        mov eax, 2
+        syscall
+        test rax, rax
+        js 90f
+        mov rbx, rax
+        xor eax, eax
+        mov rdi, rbx
+        mov rsi, r15
+        mov edx, 4095
+        syscall
+        push rax
+        mov rdi, rbx
+        mov eax, 3
+        syscall
+        pop rcx
+        test rcx, rcx
+        jle 90f
+        mov byte ptr [r15 + rcx], 0
+        xor ecx, ecx                    # « nameserver » au début d'une ligne
+1:      lea rsi, [r15 + rcx]
+        test rcx, rcx
+        jz 2f
+        cmp byte ptr [rsi - 1], 10
+        jne 4f
+2:      lea rdi, [rip + 41f]
+3:      mov al, [rdi]
+        test al, al
+        jz 5f
+        cmp al, [rsi]
+        jne 4f
+        inc rsi
+        inc rdi
+        jmp 3b
+4:      cmp byte ptr [r15 + rcx], 0
+        je 90f
+        inc rcx
+        jmp 1b
+5:      mov al, [rsi]
+        cmp al, ' '
+        je 6f
+        cmp al, 9
+        jne 7f
+6:      inc rsi
+        jmp 5b
+7:      call io_ipv4_\s
+        cmp rax, -1
+        je 4b
+        mov r14d, eax                   # le serveur
+        lea rdi, [r15 + 8192]           # la question : l'en-tête
+        mov dword ptr [rdi], 0x00017456 # le numéro, RD
+        mov dword ptr [rdi + 4], 0x00000100
+        mov dword ptr [rdi + 8], 0
+        lea rdx, [rdi + 12]             # la longueur du morceau
+        lea rdi, [rdi + 13]
+        lea rsi, [r12 + TPATH]
+        xor ecx, ecx
+10:     mov al, [rsi]
+        test al, al
+        jz 12f
+        cmp al, '.'
+        je 11f
+        mov [rdi], al
+        inc rdi
+        inc rsi
+        inc ecx
+        cmp ecx, 63
+        ja 90f
+        jmp 10b
+11:     mov [rdx], cl
+        mov rdx, rdi
+        inc rdi
+        inc rsi
+        xor ecx, ecx
+        jmp 10b
+12:     mov [rdx], cl
+        mov byte ptr [rdi], 0
+        mov dword ptr [rdi + 1], 0x01000100     # le type A, la classe IN
+        lea rbx, [rdi + 5]
+        sub rbx, r15
+        sub rbx, 8192                   # la longueur de la question
+        mov edi, 2                      # socket(AF_INET, SOCK_DGRAM, 0)
+        mov esi, 2
+        xor edx, edx
+        mov eax, 41
+        syscall
+        test rax, rax
+        js 90f
+        push rax
+        push rax
+        mov qword ptr [r15 + 16300], 3  # SO_RCVTIMEO : 3 secondes
+        mov qword ptr [r15 + 16308], 0
+        mov rdi, rax
+        mov esi, 1
+        mov edx, 20
+        lea r10, [r15 + 16300]
+        mov r8d, 16
+        mov eax, 54
+        syscall
+        mov word ptr [r15 + 16320], 2   # le serveur, port 53
+        mov word ptr [r15 + 16322], 0x3500
+        mov [r15 + 16324], r14d
+        mov qword ptr [r15 + 16328], 0
+        mov rdi, [rsp]
+        lea rsi, [r15 + 8192]
+        mov rdx, rbx
+        xor r10d, r10d
+        lea r8, [r15 + 16320]
+        mov r9d, 16
+        mov eax, 44                     # sendto
+        syscall
+        mov rdi, [rsp]
+        lea rsi, [r15 + 12288]
+        mov edx, 4000
+        xor r10d, r10d
+        xor r8d, r8d
+        xor r9d, r9d
+        mov eax, 45                     # recvfrom
+        syscall
+        mov rbx, rax
+        pop rdi
+        pop rdi
+        mov eax, 3
+        syscall
+        cmp rbx, 12
+        jl 90f
+        lea rsi, [r15 + 12288]          # la réponse
+        movzx r14d, word ptr [rsi + 6]
+        xchg r14b, r14b
+        rol r14w, 8                     # le nombre de réponses
+        mov ecx, 12
+        call 50f                        # la question sautée
+        add ecx, 4
+20:     test r14d, r14d
+        jz 90f
+        call 50f
+        lea rax, [rcx + 10]
+        cmp rax, rbx
+        ja 90f
+        movzx eax, word ptr [rsi + rcx]
+        movzx edx, word ptr [rsi + rcx + 8]
+        rol dx, 8
+        add ecx, 10
+        cmp eax, 0x0100                 # le type A, sur 4 octets
+        jne 21f
+        cmp edx, 4
+        jne 21f
+        mov eax, [rsi + rcx]
+        jmp 91f
+21:     add ecx, edx
+        dec r14d
+        jmp 20b
+50:     cmp rcx, rbx                    # un nom sauté (rsi + rcx)
+        jae 52f
+        movzx eax, byte ptr [rsi + rcx]
+        test eax, eax
+        jz 51f
+        mov edx, eax
+        and edx, 0xC0
+        cmp edx, 0xC0
+        je 53f
+        lea rcx, [rcx + rax + 1]
+        jmp 50b
+51:     inc ecx
+        ret
+53:     add ecx, 2
+        ret
+52:     mov rcx, rbx
+        ret
+90:     mov rax, -1
+91:     pop r15
+        pop r14
+        pop rbx
+        ret
+40:     .asciz "/etc/resolv.conf"
+41:     .asciz "nameserver"
         .endif
 
 io_argument_\s:

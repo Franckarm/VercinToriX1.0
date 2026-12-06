@@ -1476,3 +1476,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   TcpStream dans Lugus, socket dans vtx128.py ; le code machine rend -1). Quatre imports de KERNEL32 de plus (20).
   tests/test_modules.py : lancer (Lugus, code machine de Linux) et le réseau (Lugus, un serveur local).
   À essayer sur Windows : lancer et la date du code machine (CreateProcessW n'a pas tourné ici).
+- 0.859o (6 décembre) : l'essai 0.859o (Windows) : les points 3, 4 et 8 comme Linux, Lugus et le code machine.
+  Le réseau dans le code machine (l'autonomie d'abord, demande du créateur) : io_connecter (fichiers.s), un canal du
+  genre 6 (+ 8 le tampon de 16 384 octets : la réception, l'envoi à + 8192 ; + 16 reçus, + 24 lus, + 40 la fin vue,
+  + 48 le socket, + 56 à envoyer) ; lire_car, ecrire_car, fin_de, fermer le connaissent. Linux : socket, connect,
+  read, sendto (MSG_NOSIGNAL), l'hôte : IPv4 écrite, « localhost », ou le DNS (io_dns : resolv.conf, une question A
+  en UDP, SO_RCVTIMEO 3 s, les CNAME et la compression sautés ; essayé avec un faux serveur DNS par unshare -m).
+  Windows : LoadLibraryA et GetProcAddress (22 imports), ws2_32 (WSAStartup, getaddrinfo, socket, connect, send,
+  recv, closesocket, freeaddrinfo) au bloc + 81200 ; à essayer (essai 0.859p : example.com:80).

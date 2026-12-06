@@ -155,7 +155,7 @@ port = serveur.getsockname()[1]
 
 
 def servir():
-    for _ in range(1):
+    for _ in range(2):
         c, _ = serveur.accept()
         f = c.makefile("rwb")
         f.write(b"re\xc3\xa7u : " + f.readline())
@@ -172,6 +172,15 @@ RESEAU = ecrire("reseau.vtx", 'fonction principal() {\n    soit c = connecter("1
 vu = jouer("lugus", RESEAU)
 verifier("Lugus : le réseau (connecter, écrire, lire une ligne en UTF-8, la fin, fermer)",
          vu == "reçu : Bonjour Gergovie\n1", vu)
+if os.name != "nt":
+    # 0.859o : le réseau dans le code machine de Linux (le socket, sendto, read ; « localhost »)
+    ecrire("reseau2.vtx", open(RESEAU, encoding="utf-8").read().replace("127.0.0.1:", "localhost:"))
+    exe = os.path.join(d, "reseau.exe")
+    subprocess.run([os.path.join(BIN, "lugus" + X), "forger", os.path.join(d, "reseau2.vtx"), "--x64-linux", "--seul", "-o", exe],
+                   capture_output=True, text=True)
+    r = subprocess.run([exe], capture_output=True, text=True, cwd=d, timeout=30) if os.path.exists(exe) else None
+    verifier("le code machine de Linux : le réseau (connecter « localhost », écrire, lire, la fin, fermer)",
+             r is not None and r.stdout.strip() == "reçu : Bonjour Gergovie\n1", r.stdout if r else "pas forgé")
 serveur.close()
 
 shutil.rmtree(d, ignore_errors=True)
