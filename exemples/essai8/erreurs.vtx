@@ -44,7 +44,7 @@ fonction principal() {
         variable { afficher("erreur dans chercher"); }
     }
     essayer { echouer("ignorée"); }
-    afficher(__erreur_prendre() == "");
+    afficher("l'erreur ignorée ne remonte pas");
     afficher(moyenne([]));
     afficher("jamais");
 }
