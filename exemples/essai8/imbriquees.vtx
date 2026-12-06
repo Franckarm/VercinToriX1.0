@@ -1,0 +1,30 @@
+// 0.859u : des fonctions sans nom imbriquées, la variable de boucle prise par valeur (Lugus et le code machine)
+fonction fabrique(depart) {
+    soit total = depart;
+    retour fonction(pas) {
+        soit compte = 0;
+        retour fonction() { compte = compte + 1; total = total + pas; retour total * 100 + compte; };
+    };
+}
+fonction principal() {
+    soit f = fabrique(10);
+    soit a = f(1);
+    soit b = f(5);
+    afficher(a()); afficher(a()); afficher(b()); afficher(a());
+    soit base = 1000;
+    soit g = fonction(x) {
+        soit sa = x * 10;
+        soit h = fonction(y) {
+            soit sb = y + sa;
+            soit k = fonction(z) { sa = sa + 1; retour z + sb + sa; };
+            retour k(1) + k(1) + base;
+        };
+        retour h(5);
+    };
+    afficher(g(2));
+    soit fs = [0];
+    retirer(fs);
+    pour i dans 0..4 { ajouter(fs, fonction() { retour i * 10; }); }
+    pour q dans fs { afficher(q()); }
+    pour s: texte dans ["xy", "z"] { soit m = fonction(n) { retour longueur(s) + n; }; afficher(m(10)); }
+}

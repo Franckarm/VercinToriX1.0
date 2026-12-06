@@ -1530,3 +1530,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   essayer : pour __essN dans 0..1 { … } puis si l'erreur { soit e = __vb_prendre(); … } (c.pile 4 ; une fonction
   sans nom : 5). La branche variable d'un selon prend l'erreur. Vérifié : mêmes mots (trois programmes d'essai), un test
   de plus dans TESTS_128 et ERREURS_128, le code machine pareil à Lugus ; la forge : pareil sans fonction sans nom.
+- 0.859u : les fonctions sans nom imbriquées et la variable de boucle prise (les deux compilateurs). Une fonction sans
+  nom de profondeur p a sa boîte (__boite, ses captures et ses masques à elle, effacables et boiter avec sa « __b »
+  rangée aussi : boiter(…, garder=env) / boiter_env) ; son env s'appelle __b (p = 1) ou __bp. Les variables de deux
+  niveaux au-dessus : capturées par le grand-niveau, l'env du niveau du dessus capturé par lui, lues par
+  __boite_lire_e(env + k_env) + k (reboiter avec une base, reboiter_k) ; plus haut : refusé. Le niveau autour gardé
+  dans pile_lambda (Python : tuples ; vtxc128 : structure Niveau). La variable de boucle : par valeur, __fermer_n
+  (neuf mots + n) puis __fermer_v_T(c, 9 + j, v), lue par le prologue __f = @3[ENV_COURANT] ; son type : types_pour /
+  tpn, tpt. Un test de plus dans TESTS_128 et ERREURS_128 ; mêmes mots ; le code machine pareil à Lugus.

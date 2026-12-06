@@ -1031,8 +1031,32 @@ soit relire = fonction() vit 2 { essais = essais + 1; retour lire_fichier("donne
 selon phase(relire) { vrai { … } inconnu { … } faux { … } variable { } }
 ```
 
-Pas encore : une fonction sans nom dans une fonction sans nom ; capturer la variable d'une boucle `pour` (la copier
-d'abord dans une variable : refusé en le disant) ; plus de 64 variables prises dans une même fonction. Les deux
+Depuis la 0.859u : une fonction sans nom s'écrit dans une fonction sans nom. Chacune a sa boîte pour celles qu'elle
+écrit, et la boîte de celle qui l'entoure se range dans la sienne (une chaîne de boîtes) : une fonction sans nom voit
+les variables de la fonction qui l'entoure et celles du niveau au-dessus, partagées et vivantes.
+
+```
+fonction fabrique(depart) {
+    soit total = depart;
+    retour fonction(pas) {
+        soit compte = 0;
+        retour fonction() { compte = compte + 1; total = total + pas; retour total; };
+    };
+}
+```
+
+La variable d'une boucle `pour` se prend aussi, par valeur : chaque fonction sans nom garde la valeur du tour où elle
+est née (rangée dans sa fermeture, après ses neuf mots), sans partage et sans effet de bord ; elle ne l'écrit pas
+(refusé en le disant).
+
+```
+pour i dans 0..4 { ajouter(fs, fonction() { retour i * 10; }); }    // 0, 10, 20, 30
+```
+
+Pas encore : une variable de plus de deux niveaux au-dessus, ou la variable de boucle de deux niveaux au-dessus
+(refusées en le disant : la copier dans une variable du niveau du dessous) ; plus de 64 variables prises dans une même
+fonction ; une fonction sans nom qui rend un flottant, appelée par sa variable, est lue comme un entier (écrire
+`comme_flottant(f())`). Les deux
 compilateurs donnent les mêmes mots ; Lugus et le code machine les jouent.
 
 Une variable qui reçoit une fonction (une fonction sans nom, le nom d'une fonction, ou une variable qui en tient une)
