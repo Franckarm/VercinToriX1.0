@@ -1,0 +1,88 @@
+importer "lugus.vtx";
+// le corpus de conformité de Lugus (spu128/corpus128.txt), joué par Lugus en vtx : une ligne comme CPU.ligne_corpus()
+fonction lg_ligne(): texte {
+    si @2[LG_R + LG_ARRET] == 2 {
+        retour "ERREUR " + lg_tx(@2[LG_R + LG_ERR]);
+    }
+    soit r = lg_ut(@2[LG_R + LG_PAS]) + "|";
+    pour i dans 0..@2[LG_R + LG_NSOR] {
+        si i > 0 { r = r + ","; }
+        r = r + lg_ut(@2[LG_SOR + i]);
+    }
+    r = r + "|";
+    soit km = tableau(0);
+    soit kb = tableau(0);
+    pour k dans 0..@2[LG_R + LG_NMOTS] {
+        soit p = @2[LG_PRISES + k];
+        soit cle = @2[p];
+        si ((cle >> 126) & 1) == 1 {
+            // une tombe (un cube jeté)
+        } sinon si ((cle >> 125) & 1) == 1 {
+            si @2[p + 1] != 0 { ajouter(kb, (cle ^ (1 << 125)) - 1); }
+        } sinon si ((cle - 1) >> 120) >= 1 && @2[p + 1] != 0 {
+            ajouter(km, cle - 1);
+        }
+    }
+    trier(km);
+    trier(kb);
+    pour j dans 0..longueur(km) {
+        si j > 0 { r = r + ","; }
+        r = r + lg_ut(km[j]) + ":" + lg_ut(@2[lg_case(km[j] + 1) + 1]);
+    }
+    r = r + "|B:";
+    pour j2 dans 0..longueur(kb) {
+        si j2 > 0 { r = r + ","; }
+        r = r + lg_ut(kb[j2]) + ":" + lg_ut(@2[lg_case((kb[j2] + 1) | (1 << 125)) + 1]);
+    }
+    si @2[LG_R + LG_NTXT] > 0 {
+        r = r + "|T:";
+        pour j3 dans 0..@2[LG_R + LG_NTXT] {
+            si j3 > 0 { r = r + ","; }
+            r = r + lg_ut(@2[LG_TXT + j3]);
+        }
+    }
+    retour r;
+}
+fonction lg_tx(v): texte { retour v; }
+fonction lg_ut(v): texte {
+    si (v >> 127) == 0 { retour texte(v); }
+    retour texte(v / 10) + texte(v % 10);
+}
+
+fonction principal() {
+    soit c = ouvrir_lecture(argument(0));
+    soit ch = lire_car(c);
+    tantque ch != (0 - 1) {
+        soit mots = tableau(0);
+        soit ent = tableau(0);
+        soit v = 0;
+        soit vu = 0;
+        soit partie = 0;
+        tantque ch != (0 - 1) && ch != 10 {
+            si ch >= 48 && ch <= 57 {
+                v = v * 10 + ch - 48;
+                vu = 1;
+            } sinon si ch == 44 || ch == 59 {
+                si vu == 1 {
+                    si partie == 0 { ajouter(mots, v); } sinon { ajouter(ent, v); }
+                }
+                v = 0;
+                vu = 0;
+                si ch == 59 { partie = 1; }
+            }
+            ch = lire_car(c);
+        }
+        si vu == 1 {
+            si partie == 0 { ajouter(mots, v); } sinon { ajouter(ent, v); }
+        }
+        si longueur(mots) > 0 {
+            lg_charger(mots, ent);
+            lg_jouer(50000000);
+            si @2[LG_R + LG_ARRET] == 0 {
+                lg_erreur("limite de 50000000 instructions atteinte");
+            }
+            afficher(lg_ligne());
+        }
+        si ch == 10 { ch = lire_car(c); }
+    }
+}

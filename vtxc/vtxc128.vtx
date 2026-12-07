@@ -19557,7 +19557,10 @@ constante XIO_ARGUMENT = 11;
 constante XIO_LANCER = 12;
 constante XIO_CONNECTER = 13;
 constante XIO_FENETRE = 14;
-constante XIO_N = 15;
+constante XIO_FIL = 15;
+constante XIO_ATTENDRE = 16;
+constante XIO_FIL_FIN = 17;
+constante XIO_N = 18;
 // ---- fin des entrées
 constante XB_OUTN = 0;
 constante XB_VU = 8;
@@ -19574,6 +19577,8 @@ constante XB_ZONES = 65792;
 // table des pages de la mémoire (4096 cases : clé, adresse)
 constante XB_CK = 0;
 constante XB_CP = 8;
+constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
+constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
 constante XB_TAB = 64;
 constante XB_FIN_TAB = 65600;
 constante XB_TXT = 65600;    // 0.859g : le texte écrit, montré à la fin après la ligne des sorties (comme Lugus)
@@ -20519,6 +20524,9 @@ fonction x_integre(c: Ctx, e: Noeud) {
         // popcnt rax, rax
         x_expr(c, e.premier);
         x_suite(c, 5, 0xC0B80F48F3);
+    } sinon si egal(n, "__rompre") && na == 0 {
+        // 0.860 : un contrat rompu (son message déjà écrit) : la machine s'arrête, comme HALT de Lugus
+        x_jmp(c, c.x_rfin);
     } sinon si egal(n, "bruit") && na == 0 {
         x_hex(c, "51 0F 31 48 C1 E2 20 48 09 D0 48 BA 15 7C 4A 7F B9 79 37 9E 48 01 D0 48 89 C2 48 C1 EA 1E 48 31 D0 48 BA B9 E5 E4 1C 6D 47 58 BF 48 0F AF C2 48 89 C2 48 C1 EA 1B 48 31 D0 48 BA EB 11 31 13 BB 49 D0 94 48 0F AF C2 48 89 C2 48 C1 EA 1F 48 31 D0 59");
     } sinon si egal(n, "gdot") && na == 2 && x_entier(c, e.premier) && x_entier(c, e.premier.suivant) {
@@ -20811,6 +20819,68 @@ fonction x_instr(c: Ctx, s: Noeud) {
             }
             dn = dn.suivant;
         }
+    } sinon si g == N_ACCORD && x_accord_fils(c, s) {
+        // 0.860 : une boucle « en bandes » sur plusieurs cœurs : un fil par morceau (le premier dans ce fil-ci), chacun
+        // avec une copie du cadre et des registres ; la mémoire de Lugus commune (io_fil, io_attendre, io_fil_fin)
+        x_io_marquer(c);
+        soit motp = 8;
+        si c.x_large == 1 {
+            motp = 16;
+        }
+        x_hex(c, "48 C7 04 25");
+        x_abs(c, 5, XB_IO + 81904);
+        si c.x_sans_cadre {
+            xo32(c, 4294967295);             // -1 : pas de cadre à recopier
+        } sinon {
+            xo32(c, motp * c.x_np);
+        }
+        soit m0: Noeud = s.premier.premier;
+        soit etiq = liste();
+        soit me0: Noeud = s.premier;
+        soit premier_vu = 0;
+        tantque me0 != nul {
+            soit mk: Noeud = me0.premier;
+            tantque mk != nul {
+                si premier_vu == 1 {
+                    soit lk = x_lab(c);
+                    ajouter(etiq, lk);
+                    x_hex(c, "48 8D 05");
+                    x_rel(c, lk);
+                    x_call(c, elem(c.x_rio, XIO_FIL));
+                }
+                premier_vu = 1;
+                mk = mk.suivant;
+            }
+            me0 = me0.suivant;
+        }
+        soit seul: Noeud = m0.suivant;
+        m0.suivant = nul;
+        x_instr(c, m0);
+        m0.suivant = seul;
+        x_call(c, elem(c.x_rio, XIO_ATTENDRE));
+        soit fin_acc = x_lab(c);
+        x_jmp(c, fin_acc);
+        soit km2 = 0;
+        soit me1: Noeud = s.premier;
+        soit deja = 0;
+        tantque me1 != nul {
+            soit mm: Noeud = me1.premier;
+            tantque mm != nul {
+                soit suite_m: Noeud = mm.suivant;
+                si deja == 1 {
+                    x_ici(c, elem(etiq, km2));
+                    mm.suivant = nul;
+                    x_instr(c, mm);
+                    mm.suivant = suite_m;
+                    x_call(c, elem(c.x_rio, XIO_FIL_FIN));
+                    km2 = km2 + 1;
+                }
+                deja = 1;
+                mm = suite_m;
+            }
+            me1 = me1.suivant;
+        }
+        x_ici(c, fin_acc);
     } sinon si g == N_ACCORD {
         // les tâches l'une après l'autre (comme le générateur sans cœurs)
         soit me = s.premier;
@@ -21956,6 +22026,9 @@ fonction x2_integre(c: Ctx, e: Noeud) {
         x_hex(c, "F3 48 0F B8 CA");
         x_hex(c, "F3 48 0F B8 C0");
         x_hex(c, "48 01 C8 31 D2");
+    } sinon si egal(n, "__rompre") && na == 0 {
+        // 0.860 : un contrat rompu (son message déjà écrit) : la machine s'arrête, comme HALT de Lugus
+        x_jmp(c, c.x_rfin);
     } sinon si egal(n, "bruit") && na == 0 {
         // 0.859l : un nombre imprévisible (le compteur du processeur, mélangé par splitmix64) ; comme Lugus, jamais le
         // même d'une exécution à l'autre
@@ -22369,6 +22442,12 @@ fonction x_memoire_routines(c: Ctx) {
     soit vide = x_lab(c);
     soit garder = x_lab(c);
     x_hex(c, "52 56 41 50");
+    // 0.860 : des fils travaillent : ni la dernière page vue (elle est commune), ni de page créée sans le verrou
+    soit verrouiller = x_lab(c);
+    x_hex(c, "48 83 3C 25");
+    x_abs(c, 5, XB_FILS);
+    xo(c, 0);
+    x_jcc(c, 5, cherche);
     // la dernière page vue
     x_hex(c, "48 3B 0C 25");
     x_abs(c, 5, XB_CK);
@@ -22391,15 +22470,66 @@ fonction x_memoire_routines(c: Ctx) {
     x_ici(c, trouve);
     x_hex(c, "4A 8B 04 C5");
     x_abs(c, 5, XB_TAB + 8);
+    x_hex(c, "48 83 3C 25");
+    x_abs(c, 5, XB_FILS);
+    xo(c, 0);
+    x_jcc(c, 5, sortie_);
     x_jmp(c, garder);
     x_ici(c, vide);
     x_hex(c, "31 C0 85 FF");
     x_jcc(c, 4, sortie_);
+    x_hex(c, "48 83 3C 25");
+    x_abs(c, 5, XB_FILS);
+    xo(c, 0);
+    x_jcc(c, 5, verrouiller);
     x_call(c, c.x_rallouer);
-    x_hex(c, "4A 89 0C C5");
-    x_abs(c, 5, XB_TAB);
+    // la page d'abord, la clé ensuite (un fil qui lit la clé trouve la page)
     x_hex(c, "4A 89 04 C5");
     x_abs(c, 5, XB_TAB + 8);
+    x_hex(c, "4A 89 0C C5");
+    x_abs(c, 5, XB_TAB);
+    x_jmp(c, garder);
+    // 0.860 : sous le verrou : la case cherchée de nouveau (un autre fil a pu créer la page), sinon créée
+    soit v1 = x_lab(c);
+    soit b2 = x_lab(c);
+    soit t2 = x_lab(c);
+    soit v2 = x_lab(c);
+    soit lib = x_lab(c);
+    x_ici(c, verrouiller);
+    x_ici(c, v1);
+    x_hex(c, "B8 01 00 00 00 48 87 04 25");
+    x_abs(c, 5, XB_VERROU);
+    x_hex(c, "48 85 C0");
+    x_jcc(c, 4, b2 - 0);
+    x_hex(c, "F3 90");
+    x_jmp(c, v1);
+    x_ici(c, b2);
+    x_hex(c, "48 89 CE 48 B8 15 7C 4A 7F B9 79 37 9E 48 0F AF F0 48 C1 EE 34");
+    soit b3 = x_lab(c);
+    x_ici(c, b3);
+    x_hex(c, "4C 8D 04 36 4A 8B 04 C5");
+    x_abs(c, 5, XB_TAB);
+    x_hex(c, "48 39 C8");
+    x_jcc(c, 4, t2);
+    x_hex(c, "48 85 C0");
+    x_jcc(c, 4, v2);
+    x_hex(c, "FF C6 81 E6 FF 0F 00 00");
+    x_jmp(c, b3);
+    x_ici(c, t2);
+    x_hex(c, "4A 8B 04 C5");
+    x_abs(c, 5, XB_TAB + 8);
+    x_jmp(c, lib);
+    x_ici(c, v2);
+    x_call(c, c.x_rallouer);
+    x_hex(c, "4A 89 04 C5");
+    x_abs(c, 5, XB_TAB + 8);
+    x_hex(c, "4A 89 0C C5");
+    x_abs(c, 5, XB_TAB);
+    x_ici(c, lib);
+    x_hex(c, "48 C7 04 25");
+    x_abs(c, 5, XB_VERROU);
+    x_hex(c, "00 00 00 00");
+    x_jmp(c, sortie_);
     x_ici(c, garder);
     x_hex(c, "48 89 0C 25");
     x_abs(c, 5, XB_CK);
@@ -23470,6 +23600,11 @@ fonction x_flottants(c: Ctx, e: Noeud) {
     } sinon si egal(n, "flottant_petuar") || egal(n, "flottant_128") {
         vers = T_X;
     }
+    si egal(n, "comme_flottant_petuar") && te == T_X && c.x_large == 1 && !x_est_fl(t) {
+        // 0.860 : les 128 bits lus comme un flottant_petuar, quel que soit le type entier qui les porte
+        x_expr(c, a);
+        retour 1;
+    }
     si vers != 0 && te == vers && (t == 0 || t == T_I || t == T_L || t == T_W || x_est_fl(t)) {
         x_fl_val(c, a, vers);
         retour 1;
@@ -23830,6 +23965,10 @@ fonction x_jetons_128(c: Ctx) {
         }
         // le runtime du code machine (ranger_cube, cube_mere) compte en 128 bits
         si j.genre == 1 && (egal(j.texte, "ranger_cube") || egal(j.texte, "cube_mere")) {
+            retour 1;
+        }
+        // 0.860 : le point de matière (128 bits) : « dunon; » passe aussi en 128 bits (les entiers coupés à 64)
+        si j.genre == 12 || (j.genre == 1 && (egal(j.texte, "point") || egal(j.texte, "matiere"))) {
             retour 1;
         }
         si j.genre == 1 && j.texte != 0 {
@@ -24420,6 +24559,58 @@ fonction x_ombre_apres(c: Ctx, s: Noeud) {
 }
 
 // le Druide du code machine : y a-t-il une expression à déballer dans la fonction ?
+// 0.860 : un accord qui peut aller sur plusieurs fils : une boucle « en bandes » (promise par le programme), ses
+// morceaux libres (une seule mesure), sans retour (le morceau finit dans son fil), et sans appel d'une fonction qui
+// lance elle-même des fils (la zone des fils est une par accord) ni d'une fonction en valeur
+fonction x_accord_fils(c: Ctx, s: Noeud) {
+    si c.x64 == 0 || !dans_liste_n(c.lignes_bandes, s.ligne) || s.premier == nul {
+        retour 0;
+    }
+    // « en bandes » promet que les morceaux ne se touchent pas : toutes les mesures ensemble
+    soit n = 0;
+    soit me = s.premier;
+    tantque me != nul {
+        soit m = me.premier;
+        tantque m != nul {
+            n = n + 1;
+            m = m.suivant;
+        }
+        si !x_fil_sur(c, me.premier, liste()) {
+            retour 0;
+        }
+        me = me.suivant;
+    }
+    retour n >= 2 && n <= 60;
+}
+
+fonction x_fil_sur(c: Ctx, n: Noeud, vus: Liste) {
+    retour x_fil_sur2(c, n, vus, 0);
+}
+
+// dedans : 1 dans une fonction appelée (son retour est le sien)
+fonction x_fil_sur2(c: Ctx, n: Noeud, vus: Liste, dedans) {
+    tantque n != nul {
+        si (n.genre == N_RETOUR && dedans == 0) || n.genre == N_APPELV || n.genre == N_ACCORD {
+            retour 0;
+        }
+        si n.genre == N_APPEL && n.nom != 0 {
+            soit f = fonction_de(c, n.nom);
+            si f != nul && contient_texte(vus, n.nom) == 0 {
+                ajouter(vus, n.nom);
+                si !x_fil_sur2(c, f.corps, vus, 1) {
+                    retour 0;
+                }
+            }
+        }
+        si !x_fil_sur2(c, n.a, vus, dedans) || !x_fil_sur2(c, n.b, vus, dedans) || !x_fil_sur2(c, n.c, vus, dedans)
+                || !x_fil_sur2(c, n.premier, vus, dedans) || !x_fil_sur2(c, n.deuxieme, vus, dedans) {
+            retour 0;
+        }
+        n = n.suivant;
+    }
+    retour 1;
+}
+
 fonction x_cherche_d(c: Ctx, n: Noeud) {
     tantque n != nul {
         si n.genre == N_BIN && rs_op_d(n.op) {
@@ -25170,7 +25361,7 @@ fonction x_en_ligne(c: Ctx, k) {
 // 0.859k : les fichiers (forge/x64/fichiers.s) : w = 1 pour Windows ; les entrées dans c.x_rio
 fonction x_io_routines(c: Ctx, w) {
     si w == 0 {
-        x_hex(c, "4C 8B 25 B1 17 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06 4D 8D 6C 04 40 C3 48");
+        x_hex(c, "4C 8B 25 19 2C 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06 4D 8D 6C 04 40 C3 48");
         x_hex(c, "89 CE B8 09 00 00 00 31 FF BA 03 00 00 00 41 BA 22 00 00 00 49 C7 C0 FF FF FF FF 45 31 C9 0F 05");
         x_hex(c, "48 3D 00 F0 FF FF 72 02 31 C0 C3 49 8B 45 08 48 85 C0 74 0E 48 89 C7 49 8B 75 20 B8 0B 00 00 00");
         x_hex(c, "0F 05 C3");
@@ -25374,19 +25565,187 @@ fonction x_io_routines(c: Ctx, w) {
         x_ici(c, elem(c.x_rio, 11));   // io_argument
         x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
         x_hex(c, "60 E8 1D E9 FF FF 49 89 C5 4D 89 E8 4D 89 E9 49 C1 E9 20 45 89 EA 49 83 F8 FF 75 06 41 B9 FF FF");
-        x_hex(c, "FF 7F 31 C9 49 8B 44 24 08 48 85 C0 74 1D 48 8B 08 48 FF C9 49 39 C9 73 12 4A 8B 5C C8 10 48 89");
-        x_hex(c, "DF 80 3F 00 74 17 48 FF C7 EB F6 48 89 C8 49 83 F8 FF 74 69 48 C7 C0 FF FF FF FF EB 60 31 C9 48");
-        x_hex(c, "C7 C0 FF FF FF FF 48 39 FB 73 52 0F B6 03 48 FF C3 3D C0 00 00 00 72 3B BA 01 00 00 00 83 E0 1F");
-        x_hex(c, "80 7B FF E0 72 16 BA 02 00 00 00 83 E0 0F 80 7B FF F0 72 08 BA 03 00 00 00 83 E0 07 48 39 FB 73");
-        x_hex(c, "12 0F B6 33 48 FF C3 C1 E0 06 83 E6 3F 09 F0 FF CA 75 E9 4C 39 D1 74 05 48 FF C1 EB A2 48 89 EC");
-        x_hex(c, "41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3");
+        x_hex(c, "FF 7F 31 C9 49 8B 44 24 08 48 85 C0 74 34 41 83 F9 FF 75 11 48 8B 58 08 48 89 DF 80 3F 00 74 34");
+        x_hex(c, "48 FF C7 EB F6 48 8B 08 48 FF C9 49 39 C9 73 12 4A 8B 5C C8 10 48 89 DF 80 3F 00 74 17 48 FF C7");
+        x_hex(c, "EB F6 48 89 C8 49 83 F8 FF 74 69 48 C7 C0 FF FF FF FF EB 60 31 C9 48 C7 C0 FF FF FF FF 48 39 FB");
+        x_hex(c, "73 52 0F B6 03 48 FF C3 3D C0 00 00 00 72 3B BA 01 00 00 00 83 E0 1F 80 7B FF E0 72 16 BA 02 00");
+        x_hex(c, "00 00 83 E0 0F 80 7B FF F0 72 08 BA 03 00 00 00 83 E0 07 48 39 FB 73 12 0F B6 33 48 FF C3 C1 E0");
+        x_hex(c, "06 83 E6 3F 09 F0 FF CA 75 E9 4C 39 D1 74 05 48 FF C1 EB A2 48 89 EC 41 5F 41 5E 41 5D 41 5C 41");
+        x_hex(c, "5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3");
         x_ici(c, elem(c.x_rio, 14));   // io_fenetre
-        x_hex(c, "31 C0 C3 90");
+        x_hex(c, "83 F8 02 75 34 52 51 48 8B 15 47 14 00 00 48 8B 92 C8 3F 01 00 48 85 D2 74 1A 48 89 C8 48 C1 E8");
+        x_hex(c, "20 48 3B 82 20 01 00 00 73 0A 48 8B 92 18 01 00 00 89 0C 82 59 5A 31 C0 C3 53 51 52 56 57 55 41");
+        x_hex(c, "50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC 60 48 89 C3 49 89 CE");
+        x_hex(c, "E8 D0 E7 FF FF 4D 8B AC 24 C8 3F 01 00 49 89 9C 24 E0 3F 01 00 48 83 FB 01 74 76 48 83 FB 04 74");
+        x_hex(c, "70 48 83 FB 03 75 0D 49 8B 84 24 D0 3F 01 00 E9 7D 03 00 00 4D 85 ED 0F 84 72 03 00 00 49 83 BD");
+        x_hex(c, "00 01 00 00 00 0F 84 64 03 00 00 E8 CD 0B 00 00 48 83 FB 0C 0F 84 D0 01 00 00 48 83 FB 10 0F 84");
+        x_hex(c, "4E 02 00 00 48 83 FB 11 0F 84 50 02 00 00 48 83 FB 14 0F 84 7A 02 00 00 48 83 FB 15 0F 84 8D 02");
+        x_hex(c, "00 00 48 83 FB 17 0F 84 D0 02 00 00 E9 1E 03 00 00 4D 85 ED 75 6B 49 83 BC 24 D0 3F 01 00 00 0F");
+        x_hex(c, "85 0A 03 00 00 49 C7 84 24 D8 3F 01 00 01 00 00 00 B9 00 00 01 00 E8 39 E7 FF FF 48 85 C0 74 4E");
+        x_hex(c, "49 89 C5 49 89 84 24 C8 3F 01 00 49 C7 84 24 D8 3F 01 00 02 00 00 00 E8 18 04 00 00 85 C0 74 2E");
+        x_hex(c, "41 C7 85 40 0C 00 00 56 65 72 63 41 C7 85 44 0C 00 00 69 6E 74 6F 41 C7 85 48 0C 00 00 72 69 78");
+        x_hex(c, "00 49 83 BC 24 E0 3F 01 00 04 74 23 EB 62 49 8B 84 24 D8 3F 01 00 49 89 84 24 D0 3F 01 00 49 C7");
+        x_hex(c, "84 24 C8 3F 01 00 00 00 00 00 E9 80 02 00 00 49 8D B4 24 40 04 00 00 49 8D BD 40 0C 00 00 B9 F4");
+        x_hex(c, "01 00 00 8A 06 88 07 84 C0 74 0D 48 FF C6 48 FF C7 FF C9 75 EE C6 07 00 49 83 BD 00 01 00 00 00");
+        x_hex(c, "0F 84 BA 00 00 00 E8 37 09 00 00 E9 B0 00 00 00 44 89 F0 4C 89 F2 48 C1 EA 20 85 C0 0F 84 2D 02");
+        x_hex(c, "00 00 85 D2 0F 84 25 02 00 00 3D 00 10 00 00 0F 87 1A 02 00 00 81 FA 00 10 00 00 0F 87 0E 02 00");
+        x_hex(c, "00 49 89 85 08 01 00 00 49 89 95 10 01 00 00 49 89 85 28 01 00 00 49 89 95 30 01 00 00 48 0F AF");
+        x_hex(c, "C2 49 3B 85 20 01 00 00 76 27 48 89 C6 48 8D 0C 85 00 00 00 00 E8 1A E6 FF FF 48 85 C0 0F 84 CC");
+        x_hex(c, "01 00 00 49 89 85 18 01 00 00 49 89 B5 20 01 00 00 49 83 BD 00 01 00 00 00 75 25 49 C7 84 24 D8");
+        x_hex(c, "3F 01 00 06 00 00 00 E8 8D 07 00 00 85 C0 0F 84 FA FE FF FF 49 C7 84 24 D0 3F 01 00 64 00 00 00");
+        x_hex(c, "B8 01 00 00 00 E9 87 01 00 00 E8 9C 01 00 00 49 8B 8D 88 01 00 00 48 85 C9 74 5F 48 89 C2 48 29");
+        x_hex(c, "CA 4D 8B 44 24 38 4D 85 C0 75 06 41 B8 11 00 00 00 49 FF C8 4D 69 C0 E8 03 00 00 4C 39 C2 73 3A");
+        x_hex(c, "49 29 D0 4C 89 C0 31 D2 B9 40 42 0F 00 48 F7 F1 49 89 85 70 10 00 00 48 69 D2 E8 03 00 00 49 89");
+        x_hex(c, "95 78 10 00 00 B8 23 00 00 00 49 8D BD 70 10 00 00 31 F6 0F 05 E8 31 01 00 00 49 89 85 88 01 00");
+        x_hex(c, "00 E8 73 08 00 00 49 8B 85 70 01 00 00 E9 FF 00 00 00 49 8B 85 38 01 00 00 E9 F3 00 00 00 49 8B");
+        x_hex(c, "85 78 01 00 00 49 3B 85 80 01 00 00 0F 84 DD 00 00 00 48 89 C1 83 E1 3F 49 8B 94 CD 00 02 00 00");
+        x_hex(c, "48 FF C0 49 89 85 78 01 00 00 48 89 D0 E9 BF 00 00 00 49 8B 85 68 01 00 00 48 99 B9 78 00 00 00");
+        x_hex(c, "48 F7 F9 49 89 95 68 01 00 00 E9 A2 00 00 00 4C 89 F0 48 3D 00 00 01 00 72 14 48 2D 00 00 01 00");
+        x_hex(c, "48 3D 00 01 00 00 0F 83 83 00 00 00 EB 23 48 83 F8 61 72 0B 48 83 F8 7A 77 75 83 E8 20 EB 12 48");
+        x_hex(c, "3D 00 01 00 00 73 68 83 F8 0A 75 05 B8 0D 00 00 00 41 0F B6 84 05 00 06 00 00 EB 55 49 8B 85 40");
+        x_hex(c, "01 00 00 49 8B 95 48 01 00 00 31 C9 49 89 8D 40 01 00 00 49 89 8D 48 01 00 00 48 C7 C1 00 80 FF");
+        x_hex(c, "FF 48 39 C8 48 0F 4C C1 48 39 CA 48 0F 4C D1 B9 FF 7F 00 00 48 39 C8 48 0F 4F C1 48 39 CA 48 0F");
+        x_hex(c, "4F D1 0F B7 C0 0F B7 D2 C1 E2 10 09 D0 EB 02 31 C0 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A");
+        x_hex(c, "41 59 41 58 5D 5F 5E 5A 59 5B C3 51 52 56 57 41 53 B8 E4 00 00 00 BF 01 00 00 00 49 8D B5 60 10");
+        x_hex(c, "00 00 0F 05 49 8B 85 60 10 00 00 48 69 C0 40 42 0F 00 48 89 C1 49 8B 85 68 10 00 00 31 D2 BE E8");
+        x_hex(c, "03 00 00 48 F7 F6 48 01 C8 41 5B 5F 5E 5A 59 C3 48 85 D2 74 1F 41 8B BD 00 10 00 00 B8 01 00 00");
+        x_hex(c, "00 52 56 0F 05 5E 5A 48 85 C0 7E 0E 48 01 C6 48 29 C2 EB DC B8 01 00 00 00 C3 31 C0 C3 48 85 D2");
+        x_hex(c, "74 1C 41 8B BD 00 10 00 00 31 C0 52 56 0F 05 5E 5A 48 85 C0 7E 0E 48 01 C6 48 29 C2 EB DF B8 01");
+        x_hex(c, "00 00 00 C3 31 C0 C3 49 8D B5 80 10 00 00 BA 20 00 00 00 E8 C5 FF FF FF 85 C0 74 39 41 0F B6 85");
+        x_hex(c, "80 10 00 00 83 F8 01 74 0B 85 C0 74 28 E8 09 08 00 00 EB D3 41 8B 95 84 10 00 00 48 C1 E2 02 48");
+        x_hex(c, "81 FA 00 20 00 00 77 0D 49 8D B5 00 20 00 00 E8 89 FF FF FF C3 31 C0 C3 49 8B 44 24 08 48 85 C0");
+        x_hex(c, "74 2F 48 8B 08 48 8D 44 C8 10 48 8B 38 48 85 FF 74 1F 48 89 F2 8A 0A 84 C9 74 0C 3A 0F 75 0C 48");
+        x_hex(c, "FF C2 48 FF C7 EB EE 48 89 F8 C3 48 83 C0 08 EB D9 31 C0 C3 55 53 41 56 41 57 45 31 F6 48 8D 35");
+        x_hex(c, "2C 04 00 00 E8 AF FF FF FF 48 85 C0 74 25 8A 08 84 C9 74 1F 48 FF C0 80 F9 3A 75 F2 0F B6 08 83");
+        x_hex(c, "E9 30 83 F9 09 77 0C 4D 6B F6 0A 49 01 CE 48 FF C0 EB E9 49 8D BD 00 20 00 00 66 C7 07 01 00 48");
+        x_hex(c, "8D 7F 02 48 8D 35 EF 03 00 00 8A 06 88 07 48 FF C6 48 FF C7 84 C0 75 F2 48 FF CF 4C 89 F0 4D 8D");
+        x_hex(c, "85 9F 10 00 00 41 C6 00 00 B9 0A 00 00 00 31 D2 48 F7 F1 80 C2 30 49 FF C8 41 88 10 48 85 C0 75");
+        x_hex(c, "ED 4D 89 C7 41 8A 00 88 07 49 FF C0 48 FF C7 84 C0 75 F1 B8 29 00 00 00 BF 01 00 00 00 BE 01 00");
+        x_hex(c, "00 00 31 D2 0F 05 48 85 C0 0F 88 22 03 00 00 49 89 85 00 10 00 00 89 C7 B8 2A 00 00 00 49 8D B5");
+        x_hex(c, "00 20 00 00 BA 6E 00 00 00 0F 05 48 85 C0 0F 85 FD 02 00 00 31 DB 48 8D 35 6D 03 00 00 E8 D6 FE");
+        x_hex(c, "FF FF 49 8D BD 00 24 00 00 48 85 C0 75 33 48 8D 35 61 03 00 00 E8 BE FE FF FF 48 85 C0 0F 84 F7");
+        x_hex(c, "00 00 00 49 8D BD 00 24 00 00 8A 08 84 C9 74 0A 88 0F 48 FF C0 48 FF C7 EB F0 48 8D 05 3B 03 00");
+        x_hex(c, "00 8A 08 88 0F 48 FF C0 48 FF C7 84 C9 75 F2 B8 02 00 00 00 49 8D BD 00 24 00 00 31 F6 31 D2 0F");
+        x_hex(c, "05 48 85 C0 0F 88 B0 00 00 00 48 89 C5 45 31 C9 B8 00 00 00 00 48 89 EF 4B 8D B4 0D 00 40 00 00");
+        x_hex(c, "BA 00 80 00 00 4C 29 CA 74 0C 0F 05 48 85 C0 7E 05 49 01 C1 EB DA B8 03 00 00 00 48 89 EF 0F 05");
+        x_hex(c, "49 8D B5 00 40 00 00 4E 8D 14 0E 48 8D 46 02 4C 39 D0 77 66 48 83 C6 02 E8 88 02 00 00 49 89 F0");
+        x_hex(c, "E8 80 02 00 00 49 89 F1 E8 78 02 00 00 49 89 F3 E8 70 02 00 00 4C 39 D6 77 40 41 0F B7 01 86 E0");
+        x_hex(c, "83 F8 12 75 C6 41 0F B7 03 86 E0 83 F8 10 75 BB 41 0F B7 08 86 E9 85 C9 74 1C 49 8D 78 02 4C 89");
+        x_hex(c, "FA 8A 07 3A 02 75 A4 48 FF C7 48 FF C2 FF C9 75 F0 80 3A 00 75 95 49 8D 5B 02 49 8D BD 00 20 00");
+        x_hex(c, "00 C7 07 6C 00 0B 00 C7 47 04 00 00 00 00 C7 47 08 00 00 00 00 BA 0C 00 00 00 48 85 DB 74 2D 66");
+        x_hex(c, "C7 47 06 12 00 66 C7 47 08 10 00 48 8D 35 37 02 00 00 B9 14 00 00 00 48 8D 7F 0C F3 A4 48 89 DE");
+        x_hex(c, "B9 10 00 00 00 F3 A4 BA 30 00 00 00 49 8D B5 00 20 00 00 E8 B8 FC FF FF 85 C0 0F 84 71 01 00 00");
+        x_hex(c, "49 8D B5 80 10 00 00 BA 08 00 00 00 E8 CC FC FF FF 85 C0 0F 84 58 01 00 00 41 80 BD 80 10 00 00");
+        x_hex(c, "01 0F 85 4A 01 00 00 41 0F B7 95 86 10 00 00 48 C1 E2 02 48 81 FA 00 80 00 00 0F 87 31 01 00 00");
+        x_hex(c, "49 8D B5 00 40 00 00 E8 91 FC FF FF 85 C0 0F 84 1D 01 00 00 49 8D B5 F8 3F 00 00 8B 46 0C 49 89");
+        x_hex(c, "85 08 10 00 00 0F B7 46 1A 49 89 85 58 10 00 00 0F B6 46 22 49 89 85 40 10 00 00 0F B6 46 23 49");
+        x_hex(c, "89 85 50 10 00 00 0F B7 46 18 83 C0 03 83 E0 FC 0F B6 4E 1D 48 8D 44 C8 28 48 01 C6 8B 06 49 89");
+        x_hex(c, "85 10 10 00 00 0F B6 46 26 49 89 85 18 10 00 00 49 8D BD 00 20 00 00 C7 07 65 00 02 00 41 8B 85");
+        x_hex(c, "40 10 00 00 88 47 04 41 8B 8D 50 10 00 00 29 C1 FF C1 88 4F 05 66 C7 47 06 00 00 49 8D B5 00 20");
+        x_hex(c, "00 00 BA 08 00 00 00 E8 C4 FB FF FF E8 16 FC FF FF 85 C0 74 7C 41 0F B6 85 81 10 00 00 49 89 85");
+        x_hex(c, "48 10 00 00 41 8B 95 84 10 00 00 48 C1 E2 02 48 81 FA 00 20 00 00 76 07 49 8D B5 00 20 00 00 49");
+        x_hex(c, "8D B5 00 20 00 00 49 8D BD 00 40 00 00 48 89 D1 F3 A4 48 8D 35 E4 00 00 00 B9 0C 00 00 00 E8 37");
+        x_hex(c, "00 00 00 85 C0 74 2A 49 89 85 38 10 00 00 48 8D 35 D4 00 00 00 B9 10 00 00 00 E8 1B 00 00 00 85");
+        x_hex(c, "C0 74 0E 49 89 85 30 10 00 00 B8 01 00 00 00 EB 02 31 C0 41 5F 41 5E 5B 5D C3 49 8D BD 00 20 00");
+        x_hex(c, "00 C6 07 10 C6 47 01 00 89 C8 C1 E8 02 83 C0 02 66 89 47 02 66 89 4F 04 66 C7 47 06 00 00 48 8D");
+        x_hex(c, "51 08 48 8D 7F 08 F3 A4 49 8D B5 00 20 00 00 E8 FC FA FF FF E8 4E FB FF FF 85 C0 74 07 41 8B 85");
+        x_hex(c, "88 10 00 00 C3 0F B7 06 86 E0 48 8D 74 06 02 C3 44 49 53 50 4C 41 59 3D 00 2F 74 6D 70 2F 2E 58");
+        x_hex(c, "31 31 2D 75 6E 69 78 2F 58 00 58 41 55 54 48 4F 52 49 54 59 3D 00 48 4F 4D 45 3D 00 2F 2E 58 61");
+        x_hex(c, "75 74 68 6F 72 69 74 79 00 4D 49 54 2D 4D 41 47 49 43 2D 43 4F 4F 4B 49 45 2D 31 00 00 57 4D 5F");
+        x_hex(c, "50 52 4F 54 4F 43 4F 4C 53 57 4D 5F 44 45 4C 45 54 45 5F 57 49 4E 44 4F 57 41 8B 85 08 10 00 00");
+        x_hex(c, "8D 48 01 49 89 8D 00 01 00 00 8D 48 02 49 89 8D 28 10 00 00 49 8D BD 00 20 00 00 C7 07 01 00 0A");
+        x_hex(c, "00 41 8B 85 00 01 00 00 89 47 04 41 8B 85 10 10 00 00 89 47 08 C7 47 0C 00 00 00 00 41 8B 85 08");
+        x_hex(c, "01 00 00 66 89 47 10 41 8B 85 10 01 00 00 66 89 47 12 66 C7 47 14 00 00 66 C7 47 16 01 00 C7 47");
+        x_hex(c, "18 00 00 00 00 C7 47 1C 02 08 00 00 C7 47 20 00 00 00 00 C7 47 24 4F 80 02 00 C7 47 28 37 00 04");
+        x_hex(c, "00 41 8B 85 28 10 00 00 89 47 2C 41 8B 85 00 01 00 00 89 47 30 C7 47 34 00 00 00 00 C7 47 38 12");
+        x_hex(c, "00 07 00 41 8B 85 00 01 00 00 89 47 3C 41 8B 85 38 10 00 00 89 47 40 C7 47 44 04 00 00 00 C7 47");
+        x_hex(c, "48 20 00 00 00 C7 47 4C 01 00 00 00 41 8B 85 30 10 00 00 89 47 50 C7 47 54 08 00 02 00 41 8B 85");
+        x_hex(c, "00 01 00 00 89 47 58 49 8D B5 00 20 00 00 BA 5C 00 00 00 E8 78 F9 FF FF 85 C0 74 05 E8 01 00 00");
+        x_hex(c, "00 C3 49 8D B5 40 0C 00 00 31 C9 80 3C 0E 00 74 0A FF C1 81 F9 F4 01 00 00 72 F0 49 8D BD 00 20");
+        x_hex(c, "00 00 C6 07 12 C6 47 01 00 8D 41 03 C1 E8 02 83 C0 06 66 89 47 02 41 8B 95 00 01 00 00 89 57 04");
+        x_hex(c, "C7 47 08 27 00 00 00 C7 47 0C 1F 00 00 00 C7 47 10 08 00 00 00 89 4F 14 48 8D 7F 18 89 CA F3 A4");
+        x_hex(c, "C7 07 00 00 00 00 8D 52 1B 83 E2 FC 49 8D B5 00 20 00 00 E8 F8 F8 FF FF C3 53 41 56 41 57 49 8B");
+        x_hex(c, "85 58 10 00 00 48 C1 E0 02 48 83 E8 20 49 8B 8D 08 01 00 00 48 C1 E1 02 31 D2 48 F7 F1 48 85 C0");
+        x_hex(c, "0F 84 D1 00 00 00 49 89 C7 31 DB 49 3B 9D 10 01 00 00 0F 83 BF 00 00 00 4D 8B B5 10 01 00 00 49");
+        x_hex(c, "29 DE 4D 39 FE 4D 0F 4F F7 49 8D BD 00 20 00 00 C6 07 48 C6 47 01 02 49 8B 85 08 01 00 00 49 0F");
+        x_hex(c, "AF C6 48 8D 50 06 66 89 57 02 41 8B 85 00 01 00 00 89 47 04 41 8B 85 28 10 00 00 89 47 08 41 8B");
+        x_hex(c, "85 08 01 00 00 66 89 47 0C 66 44 89 77 0E 66 C7 47 10 00 00 66 89 5F 12 41 8B 85 18 10 00 00 C6");
+        x_hex(c, "47 14 00 88 47 15 66 C7 47 16 00 00 49 8D B5 00 20 00 00 BA 18 00 00 00 E8 33 F8 FF FF 85 C0 74");
+        x_hex(c, "36 49 8B 85 08 01 00 00 48 0F AF C3 49 8B B5 18 01 00 00 48 8D 34 86 49 8B 95 08 01 00 00 49 0F");
+        x_hex(c, "AF D6 48 C1 E2 02 E8 05 F8 FF FF 85 C0 74 08 4C 01 F3 E9 34 FF FF FF 41 5F 41 5E 5B C3 B8 2D 00");
+        x_hex(c, "00 00 41 8B BD 00 10 00 00 49 8D B5 80 10 00 00 BA 20 00 00 00 41 BA 40 00 00 00 45 31 C0 45 31");
+        x_hex(c, "C9 0F 05 48 85 C0 7E 52 48 83 F8 20 74 19 49 8D B4 05 80 10 00 00 BA 20 00 00 00 48 29 C2 E8 DA");
+        x_hex(c, "F7 FF FF 85 C0 74 33 41 80 BD 80 10 00 00 01 75 22 41 8B 95 84 10 00 00 48 C1 E2 02 48 81 FA 00");
+        x_hex(c, "20 00 00 77 15 49 8D B5 00 20 00 00 E8 AC F7 FF FF EB 8A E8 03 00 00 00 EB 83 C3 53 41 0F B6 85");
+        x_hex(c, "80 10 00 00 83 E0 7F 83 F8 02 74 57 83 F8 03 0F 84 A4 00 00 00 83 F8 04 0F 84 BA 00 00 00 83 F8");
+        x_hex(c, "05 0F 84 B1 00 00 00 83 F8 06 0F 84 A8 00 00 00 83 F8 21 74 0A 83 F8 11 74 19 E9 0B 02 00 00 41");
+        x_hex(c, "8B 85 8C 10 00 00 41 3B 85 30 10 00 00 0F 85 F7 01 00 00 49 C7 85 70 01 00 00 01 00 00 00 E9 E7");
+        x_hex(c, "01 00 00 E8 E4 01 00 00 81 FB 00 01 00 00 73 09 41 C6 84 1D 00 06 00 00 01 85 C0 0F 84 C9 01 00");
+        x_hex(c, "00 49 8B 8D 80 01 00 00 48 89 CA 49 2B 95 78 01 00 00 48 83 FA 40 0F 83 AE 01 00 00 48 89 CA 83");
+        x_hex(c, "E2 3F 49 89 84 D5 00 02 00 00 48 FF C1 49 89 8D 80 01 00 00 E9 91 01 00 00 E8 8E 01 00 00 81 FB");
+        x_hex(c, "00 01 00 00 0F 83 80 01 00 00 41 C6 84 1D 00 06 00 00 00 E9 72 01 00 00 49 0F BF 85 98 10 00 00");
+        x_hex(c, "49 0F BF 95 9A 10 00 00 49 83 BD 60 01 00 00 00 74 22 48 89 C1 49 2B 8D 50 01 00 00 49 01 8D 40");
+        x_hex(c, "01 00 00 48 89 D1 49 2B 8D 58 01 00 00 49 01 8D 48 01 00 00 49 89 85 50 01 00 00 49 89 95 58 01");
+        x_hex(c, "00 00 49 C7 85 60 01 00 00 01 00 00 00 41 0F B7 8D 9C 10 00 00 45 31 C0 F7 C1 00 01 00 00 74 04");
+        x_hex(c, "41 83 C8 01 F7 C1 00 04 00 00 74 04 41 83 C8 02 F7 C1 00 02 00 00 74 04 41 83 C8 04 41 0F B6 8D");
+        x_hex(c, "80 10 00 00 83 E1 7F 45 0F B6 8D 81 10 00 00 83 F9 06 74 66 41 83 F9 04 75 16 83 F9 04 0F 85 C7");
+        x_hex(c, "00 00 00 49 83 85 68 01 00 00 78 E9 BA 00 00 00 41 83 F9 05 75 16 83 F9 04 0F 85 AB 00 00 00 49");
+        x_hex(c, "83 AD 68 01 00 00 78 E9 9E 00 00 00 41 BA 01 00 00 00 41 83 F9 02 75 06 41 BA 04 00 00 00 41 83");
+        x_hex(c, "F9 03 75 06 41 BA 02 00 00 00 83 F9 04 75 05 45 09 D0 EB 06 41 F7 D2 45 21 D0 31 C9 48 85 C0 78");
+        x_hex(c, "1C 48 85 D2 78 17 49 3B 85 08 01 00 00 7D 0E 49 3B 95 10 01 00 00 7D 05 B9 01 00 00 00 45 31 C9");
+        x_hex(c, "48 85 C0 49 0F 48 C1 48 85 D2 49 0F 48 D1 4D 8B 8D 08 01 00 00 49 FF C9 4C 39 C8 49 0F 4F C1 4D");
+        x_hex(c, "8B 8D 10 01 00 00 49 FF C9 4C 39 CA 49 0F 4F D1 41 C1 E0 18 C1 E1 1B 41 09 C8 C1 E2 0C 41 09 D0");
+        x_hex(c, "41 09 C0 4D 89 85 38 01 00 00 5B C3 41 0F B6 8D 81 10 00 00 41 2B 8D 40 10 00 00 0F 82 9E 00 00");
+        x_hex(c, "00 41 0F AF 8D 48 10 00 00 41 0F B7 95 9C 10 00 00 41 89 D0 83 E2 01 4D 8B 8D 48 10 00 00 49 83");
+        x_hex(c, "F9 02 72 02 01 D1 81 F9 00 20 00 00 73 71 41 8B 84 8D 00 40 00 00 85 C0 75 0A 29 D1 41 8B 84 8D");
+        x_hex(c, "00 40 00 00 3D 00 00 00 01 72 07 2D 00 00 00 01 EB 07 3D 00 FF 00 00 73 28 89 C3 83 FB 61 72 14");
+        x_hex(c, "83 FB 7A 77 0F 83 EB 20 41 F7 C0 04 00 00 00 74 03 8D 43 C0 3D 00 01 00 00 72 05 BB 00 01 00 00");
+        x_hex(c, "C3 48 8D 15 21 00 00 00 8B 0A 85 C9 74 11 39 C1 74 06 48 83 C2 0C EB F0 8B 42 04 8B 5A 08 C3 31");
+        x_hex(c, "C0 BB 00 01 00 00 C3 66 90 0D FF 00 00 0D 00 00 00 0D 00 00 00 8D FF 00 00 0D 00 00 00 0D 00 00");
+        x_hex(c, "00 1B FF 00 00 1B 00 00 00 1B 00 00 00 08 FF 00 00 08 00 00 00 08 00 00 00 09 FF 00 00 09 00 00");
+        x_hex(c, "00 09 00 00 00 FF FF 00 00 2E 00 01 00 2E 00 00 00 51 FF 00 00 25 00 01 00 25 00 00 00 52 FF 00");
+        x_hex(c, "00 26 00 01 00 26 00 00 00 53 FF 00 00 27 00 01 00 27 00 00 00 54 FF 00 00 28 00 01 00 28 00 00");
+        x_hex(c, "00 50 FF 00 00 24 00 01 00 24 00 00 00 57 FF 00 00 23 00 01 00 23 00 00 00 55 FF 00 00 21 00 01");
+        x_hex(c, "00 21 00 00 00 56 FF 00 00 22 00 01 00 22 00 00 00 63 FF 00 00 2D 00 01 00 2D 00 00 00 BE FF 00");
+        x_hex(c, "00 70 00 01 00 70 00 00 00 BF FF 00 00 71 00 01 00 71 00 00 00 C0 FF 00 00 72 00 01 00 72 00 00");
+        x_hex(c, "00 C1 FF 00 00 73 00 01 00 73 00 00 00 C2 FF 00 00 74 00 01 00 74 00 00 00 C3 FF 00 00 75 00 01");
+        x_hex(c, "00 75 00 00 00 C4 FF 00 00 76 00 01 00 76 00 00 00 C5 FF 00 00 77 00 01 00 77 00 00 00 C6 FF 00");
+        x_hex(c, "00 78 00 01 00 78 00 00 00 C7 FF 00 00 79 00 01 00 79 00 00 00 C8 FF 00 00 7A 00 01 00 7A 00 00");
+        x_hex(c, "00 C9 FF 00 00 7B 00 01 00 7B 00 00 00 E1 FF 00 00 00 00 00 00 10 00 00 00 E2 FF 00 00 00 00 00");
+        x_hex(c, "00 10 00 00 00 E3 FF 00 00 00 00 00 00 11 00 00 00 E4 FF 00 00 00 00 00 00 11 00 00 00 00 00 00");
+        x_hex(c, "00");
+        x_ici(c, elem(c.x_rio, 15));   // io_fil
+        x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
+        x_hex(c, "60 49 89 C6 E8 8B D6 FF FF 4D 8B AC 24 E8 3F 01 00 4D 85 ED 75 1E B9 00 00 01 00 E8 93 D6 FF FF");
+        x_hex(c, "48 85 C0 0F 84 77 01 00 00 49 89 C5 49 89 84 24 E8 3F 01 00 49 8B 5D 08 48 83 FB 3E 0F 83 78 01");
+        x_hex(c, "00 00 48 8D 43 01 49 89 45 08 4C 89 E0 48 2D 40 00 01 01 48 C7 00 01 00 00 00 49 8B 44 DD 40 48");
+        x_hex(c, "85 C0 75 24 B9 00 00 80 00 E8 45 D6 FF FF 48 85 C0 0F 84 43 01 00 00 48 05 00 00 80 00 48 25 00");
+        x_hex(c, "00 C0 FF 49 89 44 DD 40 49 89 C1 48 89 DF 48 C1 E7 09 49 8D BC 3D 00 04 00 00 49 89 79 F0 31 C9");
+        x_hex(c, "48 8B 44 CD 00 48 89 04 CF FF C1 83 F9 0E 72 F0 4C 89 77 70 F3 0F 7F B7 A0 00 00 00 F3 0F 7F BF");
+        x_hex(c, "B0 00 00 00 F3 44 0F 7F 87 C0 00 00 00 F3 44 0F 7F 8F D0 00 00 00 F3 44 0F 7F 97 E0 00 00 00 F3");
+        x_hex(c, "44 0F 7F 9F F0 00 00 00 F3 44 0F 7F A7 00 01 00 00 F3 44 0F 7F AF 10 01 00 00 F3 44 0F 7F B7 20");
+        x_hex(c, "01 00 00 F3 44 0F 7F BF 30 01 00 00 48 8D 75 78 4C 8B 55 40 4C 89 D1 48 29 F1 48 83 C1 10 49 8B");
+        x_hex(c, "84 24 F0 3F 01 00 48 83 F8 FF 75 07 49 89 F2 31 C9 31 C0 48 01 C1 4D 89 CB 49 81 EB 00 01 00 00");
+        x_hex(c, "49 29 CB 4C 89 D8 48 29 F0 48 83 E0 0F 49 29 C3 49 89 F8 4C 89 DF 4C 89 D2 48 29 F2 FC F3 A4 4C");
+        x_hex(c, "89 C7 49 83 BC 24 F0 3F 01 00 FF 74 08 49 8D 04 13 48 89 47 40 4C 89 5F 78 F0 49 FF 45 00 49 8D");
+        x_hex(c, "73 80 48 89 3E BF 00 0F 05 00 31 D2 45 31 D2 45 31 C0 B8 38 00 00 00 0F 05 48 85 C0 74 28 78 1A");
+        x_hex(c, "48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3 BF 03 00 00 00 B8");
+        x_hex(c, "E7 00 00 00 0F 05 48 8B 04 24 EB 00 48 8B 60 78 F3 0F 6F B0 A0 00 00 00 F3 0F 6F B8 B0 00 00 00");
+        x_hex(c, "F3 44 0F 6F 80 C0 00 00 00 F3 44 0F 6F 88 D0 00 00 00 F3 44 0F 6F 90 E0 00 00 00 F3 44 0F 6F 98");
+        x_hex(c, "F0 00 00 00 F3 44 0F 6F A0 00 01 00 00 F3 44 0F 6F A8 10 01 00 00 F3 44 0F 6F B0 20 01 00 00 F3");
+        x_hex(c, "44 0F 6F B8 30 01 00 00 FF 70 70 4C 8B 38 4C 8B 70 08 4C 8B 68 10 4C 8B 60 18 4C 8B 58 20 4C 8B");
+        x_hex(c, "50 28 4C 8B 48 30 4C 8B 40 38 48 8B 68 40 48 8B 78 48 48 8B 70 50 48 8B 50 58 48 8B 48 60 48 8B");
+        x_hex(c, "58 68 C3");
+        x_ici(c, elem(c.x_rio, 17));   // io_fil_fin
+        x_hex(c, "48 8B 05 4A 00 00 00 48 8B 80 E8 3F 01 00 F0 48 FF 08 B8 3C 00 00 00 31 FF 0F 05");
+        x_ici(c, elem(c.x_rio, 16));   // io_attendre
+        x_hex(c, "51 48 8B 05 2E 00 00 00 48 8B 88 E8 3F 01 00 48 85 C9 74 12 48 83 39 00 74 04 F3 90 EB F6 48 C7");
+        x_hex(c, "41 08 00 00 00 00 48 2D 40 00 01 01 48 C7 00 00 00 00 00 59 C3 90");
         x_abs(c, 5, XB_IO);
         x_hex(c, "00 00 00 00");
     }
     si w == 1 {
-        x_hex(c, "4C 8B 25 21 26 00 00 4C 8B 3D 22 26 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06");
+        x_hex(c, "4C 8B 25 A1 29 00 00 4C 8B 3D A2 29 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06");
         x_hex(c, "4D 8D 6C 04 40 C3 48 89 CA 31 C9 41 B8 00 30 00 00 41 B9 04 00 00 00 48 83 EC 28 41 FF 57 18 48");
         x_hex(c, "83 C4 28 C3 49 8B 45 08 48 85 C0 74 17 48 89 C1 31 D2 41 B8 00 80 00 00 48 83 EC 28 41 FF 57 40");
         x_hex(c, "48 83 C4 28 C3 49 8D B4 24 40 04 00 00 49 8D BC 24 40 14 00 00 0F B6 06 85 C0 74 7E 48 FF C6 3D");
@@ -25596,23 +25955,25 @@ fonction x_io_routines(c: Ctx, w) {
         x_ici(c, elem(c.x_rio, 11));   // io_argument
         x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
         x_hex(c, "60 E8 9D E8 FF FF 49 89 C5 41 FF 57 48 48 89 C6 4D 89 E8 4D 89 E9 49 C1 E9 20 45 89 EA 49 83 F8");
-        x_hex(c, "FF 75 06 41 B9 FF FF FF 7F 80 3E 22 75 12 48 FF C6 8A 06 84 C0 74 18 48 FF C6 3C 22 75 F3 EB 0F");
-        x_hex(c, "8A 06 84 C0 74 09 3C 20 74 05 48 FF C6 EB F1 31 C9 8A 06 3C 20 74 04 3C 09 75 05 48 FF C6 EB F1");
-        x_hex(c, "84 C0 74 44 3C 22 75 15 48 FF C6 48 89 F3 8A 06 84 C0 74 1F 3C 22 74 1B 48 FF C6 EB F1 48 89 F3");
-        x_hex(c, "8A 06 84 C0 74 0D 3C 20 74 09 3C 09 74 05 48 FF C6 EB ED 48 89 F7 80 3E 22 75 03 48 FF C6 4C 39");
-        x_hex(c, "C9 74 17 48 FF C1 EB A9 48 89 C8 49 83 F8 FF 74 27 48 C7 C0 FF FF FF FF EB 1E 31 C9 48 C7 C0 FF");
-        x_hex(c, "FF FF FF 48 39 FB 73 10 0F B6 03 48 FF C3 4C 39 D1 74 05 48 FF C1 EB E4 48 89 EC 41 5F 41 5E 41");
-        x_hex(c, "5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3");
+        x_hex(c, "FF 75 06 41 B9 FF FF FF 7F 41 83 F9 FF 75 34 80 3E 22 75 15 48 FF C6 48 89 F3 8A 06 84 C0 74 1B");
+        x_hex(c, "3C 22 74 17 48 FF C6 EB F1 48 89 F3 8A 06 84 C0 74 09 3C 20 74 05 48 FF C6 EB F1 48 89 F7 E9 91");
+        x_hex(c, "00 00 00 80 3E 22 75 12 48 FF C6 8A 06 84 C0 74 18 48 FF C6 3C 22 75 F3 EB 0F 8A 06 84 C0 74 09");
+        x_hex(c, "3C 20 74 05 48 FF C6 EB F1 31 C9 8A 06 3C 20 74 04 3C 09 75 05 48 FF C6 EB F1 84 C0 74 44 3C 22");
+        x_hex(c, "75 15 48 FF C6 48 89 F3 8A 06 84 C0 74 1F 3C 22 74 1B 48 FF C6 EB F1 48 89 F3 8A 06 84 C0 74 0D");
+        x_hex(c, "3C 20 74 09 3C 09 74 05 48 FF C6 EB ED 48 89 F7 80 3E 22 75 03 48 FF C6 4C 39 C9 74 17 48 FF C1");
+        x_hex(c, "EB A9 48 89 C8 49 83 F8 FF 74 27 48 C7 C0 FF FF FF FF EB 1E 31 C9 48 C7 C0 FF FF FF FF 48 39 FB");
+        x_hex(c, "73 10 0F B6 03 48 FF C3 4C 39 D1 74 05 48 FF C1 EB E4 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41");
+        x_hex(c, "5A 41 59 41 58 5D 5F 5E 5A 59 5B C3");
         x_ici(c, elem(c.x_rio, 14));   // io_fenetre
-        x_hex(c, "83 F8 02 75 34 52 51 48 8B 15 CB 0D 00 00 48 8B 92 C8 3F 01 00 48 85 D2 74 1A 48 89 C8 48 C1 E8");
+        x_hex(c, "83 F8 02 75 34 52 51 48 8B 15 11 11 00 00 48 8B 92 C8 3F 01 00 48 85 D2 74 1A 48 89 C8 48 C1 E8");
         x_hex(c, "20 48 3B 82 20 01 00 00 73 0A 48 8B 92 18 01 00 00 89 0C 82 59 5A 31 C0 C3 53 51 52 56 57 55 41");
         x_hex(c, "50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC 60 48 89 C3 49 89 CE");
-        x_hex(c, "E8 4C E7 FF FF 4D 8B AC 24 C8 3F 01 00 49 89 9C 24 E0 3F 01 00 48 83 FB 01 74 76 48 83 FB 04 74");
+        x_hex(c, "E8 12 E7 FF FF 4D 8B AC 24 C8 3F 01 00 49 89 9C 24 E0 3F 01 00 48 83 FB 01 74 76 48 83 FB 04 74");
         x_hex(c, "70 48 83 FB 03 75 0D 49 8B 84 24 D0 3F 01 00 E9 83 06 00 00 4D 85 ED 0F 84 78 06 00 00 49 83 BD");
         x_hex(c, "00 01 00 00 00 0F 84 6A 06 00 00 E8 7A 08 00 00 48 83 FB 0C 0F 84 BD 04 00 00 48 83 FB 10 0F 84");
         x_hex(c, "1D 05 00 00 48 83 FB 11 0F 84 1F 05 00 00 48 83 FB 14 0F 84 49 05 00 00 48 83 FB 15 0F 84 5C 05");
         x_hex(c, "00 00 48 83 FB 17 0F 84 D6 05 00 00 E9 24 06 00 00 4D 85 ED 0F 85 D5 01 00 00 49 83 BC 24 D0 3F");
-        x_hex(c, "01 00 00 0F 85 0C 06 00 00 49 C7 84 24 D8 3F 01 00 01 00 00 00 B9 00 10 00 00 E8 B8 E6 FF FF 48");
+        x_hex(c, "01 00 00 0F 85 0C 06 00 00 49 C7 84 24 D8 3F 01 00 01 00 00 00 B9 00 10 00 00 E8 7E E6 FF FF 48");
         x_hex(c, "85 C0 0F 84 28 02 00 00 49 89 C5 49 89 84 24 C8 3F 01 00 48 8D 0D F7 05 00 00 48 8D 35 FB 05 00");
         x_hex(c, "00 49 C7 84 24 D8 3F 01 00 02 00 00 00 31 FF BB 0D 00 00 00 E8 3C 07 00 00 85 C0 0F 84 EF 01 00");
         x_hex(c, "00 48 8D 0D 8C 06 00 00 48 8D 35 8F 06 00 00 49 C7 84 24 D8 3F 01 00 03 00 00 00 BF 0D 00 00 00");
@@ -25627,7 +25988,7 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "08 00 00 49 8D 85 00 0C 00 00 49 89 85 C0 08 00 00 49 C7 84 24 D8 3F 01 00 05 00 00 00 49 8D 8D");
         x_hex(c, "80 08 00 00 41 FF 55 00 85 C0 0F 84 A0 00 00 00 41 C7 85 40 08 00 00 28 00 00 00 66 41 C7 85 4C");
         x_hex(c, "08 00 00 01 00 66 41 C7 85 4E 08 00 00 20 00 49 83 BC 24 E0 3F 01 00 04 74 05 E9 B6 00 00 00 E8");
-        x_hex(c, "32 E5 FF FF 49 8D B4 24 40 14 00 00 49 8D BD 40 0C 00 00 B9 00 01 00 00 E8 31 00 00 00 49 8B 8D");
+        x_hex(c, "F8 E4 FF FF 49 8D B4 24 40 14 00 00 49 8D BD 40 0C 00 00 B9 00 01 00 00 E8 31 00 00 00 49 8B 8D");
         x_hex(c, "00 01 00 00 48 85 C9 0F 84 60 02 00 00 49 83 BD 90 00 00 00 00 0F 84 52 02 00 00 49 8D 95 40 0C");
         x_hex(c, "00 00 41 FF 95 90 00 00 00 E9 3F 02 00 00 FF C9 85 C9 74 16 0F B7 06 85 C0 74 0F 66 89 07 48 83");
         x_hex(c, "C6 02 48 83 C7 02 FF C9 EB E6 66 C7 07 00 00 C3 49 8B 84 24 D8 3F 01 00 4D 85 ED 74 1F 49 8B 8D");
@@ -25635,7 +25996,7 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "D0 3F 01 00 49 C7 84 24 C8 3F 01 00 00 00 00 00 E9 80 03 00 00 44 89 F0 4C 89 F2 48 C1 EA 20 85");
         x_hex(c, "C0 0F 84 6E 03 00 00 85 D2 0F 84 66 03 00 00 3D 00 10 00 00 0F 87 5B 03 00 00 81 FA 00 10 00 00");
         x_hex(c, "0F 87 4F 03 00 00 49 89 85 08 01 00 00 49 89 95 10 01 00 00 41 89 85 44 08 00 00 F7 DA 41 89 95");
-        x_hex(c, "48 08 00 00 F7 DA 48 0F AF C2 49 3B 85 20 01 00 00 76 42 48 89 C6 48 8D 0C 85 00 00 00 00 E8 D4");
+        x_hex(c, "48 08 00 00 F7 DA 48 0F AF C2 49 3B 85 20 01 00 00 76 42 48 89 C6 48 8D 0C 85 00 00 00 00 E8 9A");
         x_hex(c, "E3 FF FF 48 85 C0 0F 84 09 03 00 00 48 89 C7 49 8B 8D 18 01 00 00 48 85 C9 74 0C 31 D2 41 B8 00");
         x_hex(c, "80 00 00 41 FF 57 40 49 89 BD 18 01 00 00 49 89 B5 20 01 00 00 49 83 BD 00 01 00 00 00 0F 85 2A");
         x_hex(c, "01 00 00 49 8B 85 08 01 00 00 49 8B 95 10 01 00 00 B9 01 00 00 00 4C 8D 41 01 49 83 F8 08 77 25");
@@ -25684,7 +26045,7 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "49 8B 85 30 01 00 00 48 89 44 24 20 31 C0 48 89 44 24 28 48 89 44 24 30 48 89 44 24 58 49 8B 85");
         x_hex(c, "08 01 00 00 48 89 44 24 38 49 8B 85 10 01 00 00 48 89 44 24 40 49 8B 85 18 01 00 00 48 89 44 24");
         x_hex(c, "48 49 8D 85 40 08 00 00 48 89 44 24 50 B8 20 00 CC 00 48 89 44 24 60 41 FF 55 68 49 8B 8D 00 01");
-        x_hex(c, "00 00 48 89 DA 41 FF 55 38 48 83 C4 70 5B C3 53 56 57 41 54 41 55 48 83 EC 20 48 8B 1D B8 03 00");
+        x_hex(c, "00 00 48 89 DA 41 FF 55 38 48 83 C4 70 5B C3 53 56 57 41 54 41 55 48 83 EC 20 48 8B 1D FE 06 00");
         x_hex(c, "00 48 8B 9B C8 3F 01 00 48 89 CE 89 D7 48 85 DB 0F 84 95 03 00 00 83 FF 10 0F 84 92 00 00 00 83");
         x_hex(c, "FF 02 0F 84 89 00 00 00 83 FF 05 0F 84 90 00 00 00 83 FF 14 0F 84 A7 00 00 00 83 FF 0F 0F 84 A8");
         x_hex(c, "00 00 00 83 FF 08 0F 84 B4 00 00 00 81 FF 00 01 00 00 0F 84 CB 00 00 00 81 FF 04 01 00 00 0F 84");
@@ -25715,6 +26076,36 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "50 EB 48 41 F7 C0 13 00 00 00 75 3F FF 53 58 EB 3A 48 8B 8B 80 01 00 00 48 89 CA 48 2B 93 78 01");
         x_hex(c, "00 00 48 83 FA 40 73 18 48 89 CA 83 E2 3F 48 89 84 D3 00 02 00 00 48 FF C1 48 89 8B 80 01 00 00");
         x_hex(c, "C3 48 89 F1 89 FA FF 53 10 EB 02 31 C0 48 83 C4 20 41 5D 41 5C 5F 5E 5B C3");
+        x_ici(c, elem(c.x_rio, 15));   // io_fil
+        x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
+        x_hex(c, "60 49 89 C6 E8 75 D9 FF FF 4D 8B AC 24 E8 3F 01 00 4D 85 ED 75 43 B9 00 00 01 00 E8 84 D9 FF FF");
+        x_hex(c, "48 85 C0 0F 84 AD 01 00 00 49 89 C5 49 89 84 24 E8 3F 01 00 48 8D 0D CA 01 00 00 48 8D 35 D0 01");
+        x_hex(c, "00 00 BF 02 00 00 00 BB 01 00 00 00 E8 4B FA FF FF 85 C0 0F 84 97 01 00 00 49 8B 5D 08 48 83 FB");
+        x_hex(c, "3E 0F 83 95 01 00 00 48 8D 43 01 49 89 45 08 4C 89 E0 48 2D 40 00 01 01 48 C7 00 01 00 00 00 49");
+        x_hex(c, "8B 44 DD 40 48 85 C0 75 24 B9 00 00 80 00 E8 11 D9 FF FF 48 85 C0 0F 84 60 01 00 00 48 05 00 00");
+        x_hex(c, "80 00 48 25 00 00 C0 FF 49 89 44 DD 40 49 89 C1 48 89 DF 48 C1 E7 09 49 8D BC 3D 00 04 00 00 49");
+        x_hex(c, "89 79 F0 31 C9 48 8B 44 CD 00 48 89 04 CF FF C1 83 F9 0E 72 F0 4C 89 77 70 F3 0F 7F B7 A0 00 00");
+        x_hex(c, "00 F3 0F 7F BF B0 00 00 00 F3 44 0F 7F 87 C0 00 00 00 F3 44 0F 7F 8F D0 00 00 00 F3 44 0F 7F 97");
+        x_hex(c, "E0 00 00 00 F3 44 0F 7F 9F F0 00 00 00 F3 44 0F 7F A7 00 01 00 00 F3 44 0F 7F AF 10 01 00 00 F3");
+        x_hex(c, "44 0F 7F B7 20 01 00 00 F3 44 0F 7F BF 30 01 00 00 48 8D 75 78 4C 8B 55 40 4C 89 D1 48 29 F1 48");
+        x_hex(c, "83 C1 10 49 8B 84 24 F0 3F 01 00 48 83 F8 FF 75 07 49 89 F2 31 C9 31 C0 48 01 C1 4D 89 CB 49 81");
+        x_hex(c, "EB 00 01 00 00 49 29 CB 4C 89 D8 48 29 F0 48 83 E0 0F 49 29 C3 49 89 F8 4C 89 DF 4C 89 D2 48 29");
+        x_hex(c, "F2 FC F3 A4 4C 89 C7 49 83 BC 24 F0 3F 01 00 FF 74 08 49 8D 04 13 48 89 47 40 4C 89 5F 78 F0 49");
+        x_hex(c, "FF 45 00 48 C7 44 24 20 00 00 00 00 48 C7 44 24 28 00 00 00 00 31 C9 BA 00 00 01 00 4C 8D 05 5C");
+        x_hex(c, "00 00 00 49 89 F9 41 FF 55 10 48 85 C0 74 2D 48 89 C1 41 FF 57 30 48 89 EC 41 5F 41 5E 41 5D 41");
+        x_hex(c, "5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3 49 C7 84 24 E8 3F 01 00 00 00 00 00 B9 03 00 00");
+        x_hex(c, "00 41 FF 57 10 6B 65 72 6E 65 6C 33 32 2E 64 6C 6C 00 43 72 65 61 74 65 54 68 72 65 61 64 00 48");
+        x_hex(c, "89 C8 48 89 A0 90 00 00 00 48 8B 60 78 F3 0F 6F B0 A0 00 00 00 F3 0F 6F B8 B0 00 00 00 F3 44 0F");
+        x_hex(c, "6F 80 C0 00 00 00 F3 44 0F 6F 88 D0 00 00 00 F3 44 0F 6F 90 E0 00 00 00 F3 44 0F 6F 98 F0 00 00");
+        x_hex(c, "00 F3 44 0F 6F A0 00 01 00 00 F3 44 0F 6F A8 10 01 00 00 F3 44 0F 6F B0 20 01 00 00 F3 44 0F 6F");
+        x_hex(c, "B8 30 01 00 00 FF 70 70 4C 8B 38 4C 8B 70 08 4C 8B 68 10 4C 8B 60 18 4C 8B 58 20 4C 8B 50 28 4C");
+        x_hex(c, "8B 48 30 4C 8B 40 38 48 8B 68 40 48 8B 78 48 48 8B 70 50 48 8B 50 58 48 8B 48 60 48 8B 58 68 C3");
+        x_ici(c, elem(c.x_rio, 17));   // io_fil_fin
+        x_hex(c, "48 8B 05 5F 00 00 00 48 8B 80 E8 3F 01 00 48 89 E1 48 81 C9 FF FF 3F 00 48 8B 49 F1 48 8B A1 90");
+        x_hex(c, "00 00 00 F0 48 FF 08 31 C0 C3");
+        x_ici(c, elem(c.x_rio, 16));   // io_attendre
+        x_hex(c, "51 48 8B 05 34 00 00 00 48 8B 88 E8 3F 01 00 48 85 C9 74 12 48 83 39 00 74 04 F3 90 EB F6 48 C7");
+        x_hex(c, "41 08 00 00 00 00 48 2D 40 00 01 01 48 C7 00 00 00 00 00 59 C3 0F 1F 80 00 00 00 00");
         x_abs(c, 5, XB_IO);
         x_hex(c, "00 00 00 00");
         x_abs(c, 3, 1000000);
@@ -29351,6 +29742,10 @@ fonction pilote() {
         __service(44, 1);
         retour;
     }
+    si egal(cmd, "installer") {
+        pilote_installer();
+        retour;
+    }
     si egal(cmd, "mots") && pilote_nb() >= 2 {
         // 0.860 : les mots de Lugus (code.mots) et la carte des fonctions (code.carte), dans le dossier courant : ce
         // qu'Ogmios montre dans le cube (l'étage de l'ADN)
@@ -29409,6 +29804,7 @@ fonction pilote() {
     ecrire_texte(1, "vtx PROG.vtx [ARGUMENTS…] : forger PROG en code machine, puis le lancer\n");
     ecrire_texte(1, "vtx forger PROG.vtx [-o EXE] : forger seulement\n");
     ecrire_texte(1, "vtx mots PROG.vtx : les mots de Lugus et la carte (code.mots, code.carte), pour Ogmios\n");
+    ecrire_texte(1, "vtx installer [DOSSIER] [--essai] : vtx, Ogmios et ses raccourcis (la graine : ce seul exécutable)\n");
     ecrire_texte(1, "vtx version\n");
 }
 
@@ -29426,6 +29822,193 @@ fonction exe_par_defaut(prog) {
         ajouter_texte(l, ".exe");
     }
     retour texte_de(l, 0, l.n);
+}
+
+// 0.860 : l'installation, depuis la graine (ce seul exécutable) : un dossier (Windows : %LOCALAPPDATA%\Vercintorix ;
+// Linux : ~/.local/share/vercintorix), vtx copié dedans, Ogmios écrit (son texte est porté par vtx) et forgé, un dossier
+// de travail ; puis (sans --essai) les raccourcis « Ogmios vtx » (Bureau, menu Démarrer) et les fichiers .vtx ouverts
+// par Ogmios (Windows, pour l'utilisateur seul), ou ~/.local/bin/vtx (Linux)
+fonction pilote_installer() {
+    soit essai = 0;
+    soit dossier = liste();
+    pour i dans 1..pilote_nb() {
+        soit a = pilote_arg(i);
+        si egal(a, "--essai") {
+            essai = 1;
+        } sinon {
+            dossier = liste();
+            ajouter_texte(dossier, a);
+        }
+    }
+    soit win = pilote_systeme() == 2;
+    soit sep = "/";
+    si win {
+        sep = "\\";
+    }
+    si dossier.n == 0 {
+        // le dossier par défaut : son chemin développé par le système (lu dans un fichier écrit par lui)
+        si win {
+            pilote_lancer("echo %LOCALAPPDATA%\\Vercintorix> vtx_installer.tmp");
+        } sinon {
+            pilote_lancer("echo \"$HOME/.local/share/vercintorix\" > vtx_installer.tmp");
+        }
+        soit f = ouvrir_lecture("vtx_installer.tmp");
+        si f != 0 - 1 {
+            soit ch = lire_car(f);
+            tantque ch != 0 - 1 && ch != 10 && ch != 13 {
+                ajouter(dossier, ch);
+                ch = lire_car(f);
+            }
+            fermer(f);
+        }
+        si win {
+            pilote_lancer("del vtx_installer.tmp");
+        } sinon {
+            pilote_lancer("rm -f vtx_installer.tmp");
+        }
+    }
+    tantque dossier.n > 0 && (elem(dossier, dossier.n - 1) == 32 || elem(dossier, dossier.n - 1) == 92
+            || elem(dossier, dossier.n - 1) == 47) {
+        dossier.n = dossier.n - 1;
+    }
+    si dossier.n == 0 {
+        ecrire_texte(1, "vtx installer : pas de dossier\n");
+        __service(44, 1);
+        retour;
+    }
+    soit d = texte_de(dossier, 0, dossier.n);
+    soit moi = pilote_arg(4294967295);
+    ecrire_texte(1, "vtx installer : ");
+    ecrire_texte(1, d);
+    ecrire_car(1, 10);
+    // le dossier, et celui du travail
+    soit l1 = liste();
+    si win {
+        ajouter_texte(l1, "mkdir \"");
+        ajouter_texte(l1, d);
+        ajouter_texte(l1, "\\travail\" 2>nul");
+    } sinon {
+        ajouter_texte(l1, "mkdir -p \"");
+        ajouter_texte(l1, d);
+        ajouter_texte(l1, "/travail\"");
+    }
+    pilote_lancer(texte_de(l1, 0, l1.n));
+    // vtx lui-même
+    soit vexe = liste();
+    ajouter_texte(vexe, d);
+    ajouter_texte(vexe, sep);
+    ajouter_texte(vexe, "vtx");
+    si win {
+        ajouter_texte(vexe, ".exe");
+    }
+    soit vtxd = texte_de(vexe, 0, vexe.n);
+    soit l2 = liste();
+    si win {
+        ajouter_texte(l2, "copy /y \"");
+        ajouter_texte(l2, moi);
+        ajouter_texte(l2, "\" \"");
+        ajouter_texte(l2, vtxd);
+        ajouter_texte(l2, "\" >nul");
+    } sinon {
+        ajouter_texte(l2, "cp \"");
+        ajouter_texte(l2, moi);
+        ajouter_texte(l2, "\" \"");
+        ajouter_texte(l2, vtxd);
+        ajouter_texte(l2, "\" && chmod +x \"");
+        ajouter_texte(l2, vtxd);
+        ajouter_texte(l2, "\"");
+    }
+    si pilote_lancer(texte_de(l2, 0, l2.n)) != 0 {
+        ecrire_texte(1, "vtx installer : vtx n'a pas pu être copié depuis « ");
+        ecrire_texte(1, moi);
+        ecrire_texte(1, " » (lancez vtx avec son chemin)\n");
+        __service(44, 1);
+        retour;
+    }
+    ecrire_texte(1, "  vtx copié\n");
+    // Ogmios : son texte, puis forgé
+    soit og = liste();
+    ajouter_texte(og, d);
+    ajouter_texte(og, sep);
+    ajouter_texte(og, "ogmios.vtx");
+    soit ogv = texte_de(og, 0, og.n);
+    soit fo = ouvrir_ecriture(ogv);
+    si fo == 0 - 1 {
+        ecrire_texte(1, "vtx installer : impossible d'écrire ogmios.vtx\n");
+        __service(44, 1);
+        retour;
+    }
+    ecrire_texte(fo, texte_ogmios());
+    fermer(fo);
+    soit oe = liste();
+    ajouter_texte(oe, d);
+    ajouter_texte(oe, sep);
+    ajouter_texte(oe, "ogmios_vtx");
+    si win {
+        ajouter_texte(oe, ".exe");
+    }
+    soit ogexe = texte_de(oe, 0, oe.n);
+    si !forger_pilote(ogv, ogexe) {
+        ecrire_texte(1, "vtx installer : Ogmios n'a pas pu être forgé\n");
+        __service(44, 1);
+        retour;
+    }
+    ecrire_texte(1, "  Ogmios forgé : ");
+    ecrire_texte(1, ogexe);
+    ecrire_car(1, 10);
+    // un premier programme dans le dossier de travail
+    soit ex = liste();
+    ajouter_texte(ex, d);
+    ajouter_texte(ex, sep);
+    ajouter_texte(ex, "travail");
+    ajouter_texte(ex, sep);
+    ajouter_texte(ex, "essai.vtx");
+    soit exv = texte_de(ex, 0, ex.n);
+    soit fe = ouvrir_lecture(exv);
+    si fe == 0 - 1 {
+        soit fw = ouvrir_ecriture(exv);
+        si fw != 0 - 1 {
+            ecrire_texte(fw, "// votre premier programme : F5 le lance\nfonction principal() {\n    afficher(\"bonjour de Vercintorix\");\n}\n");
+            fermer(fw);
+        }
+    } sinon {
+        fermer(fe);
+    }
+    si essai == 1 {
+        ecrire_texte(1, "  (--essai : ni raccourcis ni association)\n");
+        retour;
+    }
+    si win {
+        soit l3 = liste();
+        ajouter_texte(l3, "powershell -NoProfile -Command \"$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))){ $s=$w.CreateShortcut((Join-Path $d 'Ogmios vtx.lnk')); $s.TargetPath='");
+        ajouter_texte(l3, ogexe);
+        ajouter_texte(l3, "'; $s.Arguments='essai.vtx \\\"");
+        ajouter_texte(l3, vtxd);
+        ajouter_texte(l3, "\\\"'; $s.WorkingDirectory='");
+        ajouter_texte(l3, d);
+        ajouter_texte(l3, "\\travail'; $s.Description='Ogmios, Vercintorix'; $s.Save() }\"");
+        pilote_lancer(texte_de(l3, 0, l3.n));
+        ecrire_texte(1, "  raccourcis « Ogmios vtx » : le Bureau, le menu Démarrer\n");
+        soit l4 = liste();
+        ajouter_texte(l4, "reg add HKCU\\Software\\Classes\\.vtx /ve /d Vercintorix.Programme /f >nul");
+        pilote_lancer(texte_de(l4, 0, l4.n));
+        soit l5 = liste();
+        ajouter_texte(l5, "reg add HKCU\\Software\\Classes\\Vercintorix.Programme\\shell\\open\\command /ve /d \"\\\"");
+        ajouter_texte(l5, ogexe);
+        ajouter_texte(l5, "\\\" \\\"%1\\\" \\\"");
+        ajouter_texte(l5, vtxd);
+        ajouter_texte(l5, "\\\"\" /f >nul");
+        pilote_lancer(texte_de(l5, 0, l5.n));
+        ecrire_texte(1, "  les fichiers .vtx s'ouvrent dans Ogmios (pour cet utilisateur)\n");
+    } sinon {
+        soit l6 = liste();
+        ajouter_texte(l6, "mkdir -p \"$HOME/.local/bin\" && ln -sf \"");
+        ajouter_texte(l6, vtxd);
+        ajouter_texte(l6, "\" \"$HOME/.local/bin/vtx\"");
+        pilote_lancer(texte_de(l6, 0, l6.n));
+        ecrire_texte(1, "  ~/.local/bin/vtx\n");
+    }
+    ecrire_texte(1, "vtx installer : fait\n");
 }
 
 // prog compilé en code machine pour ce système, écrit dans exe ; 1 si fait (les erreurs dites)
@@ -29450,6 +30033,14 @@ fonction forger_pilote(prog, exe) {
         retour 0;
     }
     x_ecrire(c);
+    si c.x_ok != 1 {
+        // 0.860 : ce que le code machine ne sait pas encore écrire, dit (avant : rien, puis un exécutable absent)
+        pour k dans 0..c.x_manq.n {
+            ecrire_car(1, elem(c.x_manq, k));
+        }
+        ecrire_texte(1, "vtx : pas forgé (le code machine ne sait pas encore tout ce programme)\n");
+        retour 0;
+    }
     si pilote_systeme() == 1 {
         soit m = liste();
         ajouter_texte(m, "chmod +x \"");
@@ -29666,6 +30257,11 @@ fonction prelude_et_runtime() {
         @[t + 1 + nr + i3] = car(p, i3);
     }
     retour t;
+}
+
+// 0.860 : Ogmios, porté par la graine (ogmios/ogmios.vtx, recopié par vtxc/ogmios_embarque.py)
+fonction texte_ogmios() {
+    retour "// machine : lugus\n// Ogmios 0.2 (vtx 0.860) : la disposition d'Ogmios (ogmios.exe, vtx-rs/src/fenetre.rs) : en haut les boutons (Ouvrir,\n// Enregistrer, Lancer, Pas à pas, les entrées, l'étage, la vue) ; à gauche le texte ; au centre la paillasse (la\n// réaction du curseur, ses atomes en cases rangées par vagues et ses liaisons en courbes ; hors d'une réaction, la carte\n// du programme : la fonction du curseur, celles qui l'appellent, celles qu'elle appelle) ; à droite le cube (l'étage 0,\n// l'ADN du programme après F5 : un mot, un point de sa couleur, à plat ou en perspective ; la fonction du curseur en\n// or) ; en bas les onglets (Sortie, Terminal, Pas à pas, Arbre) et les explications ; la barre d'état.\n// Ogmios 0.1 (0.859z) : l'éditeur, F5. À venir : 0.3 le pas à pas et le cube vivant (les étages 1 à 3), le terminal,\n// l'arbre ; 0.4 la paillasse qui réécrit le texte (tirer une liaison, poser un atome) ; 0.5 le Druide qui parle.\n// Ogmios écrit en vtx (premier temps) : Ogmios dans le langage lui-même, comme vtxc128. Ogmios, le dieu gaulois de\n// l'éloquence, tire les hommes par des chaînes d'or attachées à sa langue : ici, l'éditeur tient le texte du programme.\n//\n//     vtx toile128 ogmios/ogmios.vtx --fichier PROG.vtx\n//\n// Ce qu'il sait faire : ouvrir un programme, le montrer en couleurs (les mots du langage, les types, les nombres, les\n// textes, les commentaires, les liaisons ->), l'éditer (caractères, Entrée avec le retrait de la ligne, Retour arrière,\n// Suppr, Tab, les flèches, Début, Fin, les pages, la souris, la molette), l'enregistrer (Ctrl+S, les fins de ligne du\n// fichier gardées), le lancer (F5 : enregistré, puis compilé par vtxc128 et exécuté sur une machine fille, un Lugus neuf ;\n// son compte rendu vient en bas) ; Ctrl+Q ferme.\n//\n// 0.859y : en code machine, dans la fenêtre du code machine (Windows) : vtx forger ogmios/ogmios.vtx -o ogmios_vtx.exe,\n// puis « ogmios_vtx FICHIER.vtx [CHEMIN DE vtx.exe] » : F5 lance le programme avec ce vtx (sa sortie en bas). Sur Lugus\n// (lugus ogmios/ogmios.vtx FICHIER.vtx) : la machine fille, comme sur la toile.\n//\n// La mémoire (étage 2) : l'état, le texte (un caractère par mot), le début de chaque ligne, le compte rendu, la police.\n\nconstante L = 1280;             // l'image (0.860 : la disposition d'ogmios.exe)\nconstante H = 720;\nconstante CL = 6;               // une case de caractère\nconstante HL = 10;\nconstante MARGE = 5;            // la gouttière des numéros de ligne (en colonnes)\nconstante NCOL = 52;            // les colonnes de texte visibles\nconstante NRAP = 17;            // les lignes du compte rendu (l'onglet Sortie)\nconstante Y_PAN = 30;           // les panneaux du haut : le texte, la paillasse, le cube\nconstante HH = 466;\nconstante NV = 46;              // les lignes de texte visibles\nconstante X_PAIL = 349;         // la paillasse (le texte avant elle)\nconstante X_CUBE = 947;         // le cube (et les explications, en bas)\nconstante Y_BAS = 500;          // les onglets\nconstante Y_CONT = 520;         // ce qu'ils montrent\nconstante BAS = 20;             // la barre d'état\n\nconstante E_N = 0;              // l'état : le nombre de caractères\nconstante E_CUR = 1;            // la place du curseur\nconstante E_HAUT = 2;           // la première ligne montrée\nconstante E_NL = 3;             // le nombre de lignes\nconstante E_COLV = 4;           // la colonne voulue (pour monter et descendre)\nconstante E_MODIF = 5;          // 1 : modifié depuis l'enregistrement\nconstante E_CRLF = 6;           // 1 : le fichier avait des fins de ligne \\r\\n (gardées à l'enregistrement)\nconstante E_NRAP = 7;           // la longueur du compte rendu\nconstante E_BOUTONS = 8;        // les boutons de la souris à l'image d'avant\nconstante E_NOM = 9;            // le nom du fichier (un texte)\nconstante E_MSG = 10;           // le message de la barre (un texte, 0 : aucun)\nconstante E_GAUCHE = 11;        // la première colonne montrée\nconstante E_ONGLET = 12;        // 0.860 : l'onglet du bas (0 Sortie, 1 Terminal, 2 Pas à pas, 3 Arbre)\nconstante E_VUE = 13;           // le cube : 0 à plat, 1 en perspective\nconstante E_ETAGE = 14;         // l'étage montré\nconstante E_FOCUS = 15;         // le clavier : 0 le texte, 1 les entrées, 2 le nom à ouvrir\nconstante E_SAISIE = 16;        // le nom à ouvrir (un texte)\nconstante E_ENTREES = 17;       // les entrées du programme (un texte, ses arguments)\nconstante E_NADN = 18;          // les mots de l'ADN lus (code.mots)\nconstante E_NCARTE = 19;        // les fonctions de la carte (code.carte)\nconstante E_NF = 20;            // les fonctions du texte\nconstante E_FCOUR = 21;         // la fonction du curseur à la dernière image\nconstante E_MODIF_VU = 22;      // le texte à la dernière image (sa génération)\nconstante E_ADN_FIN = 23;       // la fin de la fonction trouvée par adn_de\nconstante E_GEN = 24;           // la génération du texte (chaque changement)\nconstante E_TOUT = 25;          // 1 : tout redessiner à la prochaine image\nconstante TXT = 1024;           // @2[TXT…] : le texte\nconstante MAXTXT = 1000000;\nconstante LIG = 2000000;        // @2[LIG…] : le début de chaque ligne\nconstante RAP = 3000000;        // @2[RAP…] : le compte rendu de F5\nconstante POL = 3900000;        // @2[POL…] : la police (deux mots par glyphe)\nconstante MOTS = 3950000;       // @2[MOTS…] : les mots du langage (des textes), puis les types\nconstante BOUT = 100;           // @2[BOUT…] : les boutons (x, y, l, h, la commande)\nconstante PR = 5490000;         // la réaction lue (0 ses atomes, 1 son nom, 2 ses entrées, 3… leurs noms, 19 son résultat,\n                                // 20 sa première ligne, 21 sa dernière, 22 ses vagues, 30… la hauteur des entrées)\nconstante PAIL = 5500000;       // ses atomes, 32 mots chacun (ligne, calcul, nom, sortie, entrées, leurs noms, vague, case)\nconstante ADN = 6000000;        // les mots de l'ADN\nconstante MAXADN = 1000000;\nconstante CNOM = 7100000;       // la carte : les noms, puis la place de leur premier mot\nconstante CMOT = 7110000;\nconstante FNOM = 7200000;       // les fonctions du texte : le nom, la première ligne, la dernière\nconstante FDEB = 7210000;\nconstante FFIN = 7220000;\nconstante SCR = 7300000;        // un brouillon\n\n// les couleurs\nconstante FOND = #1B1E24;       // la nuit\nconstante ENCRE = #D8D4C8;      // le lin\nconstante MOT = #E0A040;        // le bronze : les mots du langage\nconstante GENRE = #70B0A0;      // le vert-de-gris : les types\nconstante NOMBRE = #C890E8;     // la myrtille\nconstante CHAINE = #98C878;     // l'herbe\nconstante NOTE = #707A88;       // la brume : les commentaires\nconstante BRAISE = #FF7040;     // les liaisons ->\nconstante GOUTTE = #4A505C;     // les numéros de ligne\nconstante BARRE = #2A3040;      // la barre d'état\nconstante OR = #FFD060;         // le curseur\n\n// ---------------------------------------------------------------------------------------------- l'état\nfonction etat(k) { retour @2[k]; }\nfonction poser(k, v) { @2[k] = v; }\nfonction c_(i) { retour @2[TXT + i]; }\n\n// ---------------------------------------------------------------------------------------------- la police\nfonction preparer_police() {\n    pour k dans 0..116 {\n        @2[POL + 2 * k] = __glyphe_a(k);\n        @2[POL + 2 * k + 1] = __glyphe_b(k);\n    }\n}\n\n// un caractère dans la case (x, y) de l'image (en points)\nfonction lettre(x, y, ch, couleur: point) {\n    soit k = __glyphe(ch);\n    si k >= 116 {\n        k = 31;                 // « ? »\n    }\n    soit ga = @2[POL + 2 * k];\n    soit gb = @2[POL + 2 * k + 1];\n    pour col dans 0..5 {\n        soit v = gb;\n        si col < 4 {\n            v = (ga >> (7 * col)) & 127;\n        }\n        si v != 0 {\n            pour lig dans 0..7 {\n                si ((v >> lig) & 1) == 1 {\n                    @1[(y + lig + 1) * L + x + col] = couleur;\n                }\n            }\n        }\n    }\n}\n\n// un texte (le langage) à la case de colonne cx, de ligne cy\nfonction ecrire_a(cx, cy, t, couleur: point) {\n    pour i dans 0..longueur(t) {\n        si (cx + i) * CL < L {\n            lettre((cx + i) * CL, cy * HL, car(t, i), couleur);\n        }\n    }\n}\n\nfonction fond(x, y, l, h, couleur: point) {\n    pour j dans y..y + h {\n        soit b = j * L;\n        pour i dans x..x + l {\n            @1[b + i] = couleur;\n        }\n    }\n}\n\n// ---------------------------------------------------------------------------------------------- les mots du langage\nfonction mot(k, t) { @2[MOTS + k] = t; }\n\nfonction poser_mots() {\n    // les mots du langage (0..37), puis les types (40..)\n    mot(0, \"fonction\"); mot(1, \"soit\"); mot(2, \"si\"); mot(3, \"sinon\"); mot(4, \"tantque\"); mot(5, \"pour\");\n    mot(6, \"dans\"); mot(7, \"retour\"); mot(8, \"constante\"); mot(9, \"tableau\"); mot(10, \"reaction\"); mot(11, \"exige\");\n    mot(12, \"garantit\"); mot(13, \"exemple\"); mot(14, \"alors\"); mot(15, \"selon\"); mot(16, \"arrêter\"); mot(17, \"continuer\");\n    mot(18, \"hypothèse\"); mot(19, \"annuler\"); mot(20, \"valider\"); mot(21, \"vrai\"); mot(22, \"faux\"); mot(23, \"inconnu\");\n    mot(24, \"variable\"); mot(25, \"importer\"); mot(26, \"structure\"); mot(27, \"nouveau\"); mot(28, \"apres\"); mot(29, \"somme\");\n    mot(30, \"chaque\"); mot(31, \"pont\"); mot(32, \"vers\"); mot(33, \"donnees\"); mot(34, \"rendez\"); mot(35, \"vous\");\n    mot(36, \"min\"); mot(37, \"max\");\n    mot(40, \"entier\"); mot(41, \"flottant\"); mot(42, \"logique\"); mot(43, \"texte\"); mot(44, \"point\"); mot(45, \"entier_32\");\n    mot(46, \"flottant_32\"); mot(47, \"entier_64\"); mot(48, \"flottant_64\"); mot(49, \"entier_128\"); mot(50, \"flottant_128\");\n    mot(51, \"petuar\"); mot(52, \"entier_petuar\"); mot(53, \"flottant_petuar\"); mot(54, \"long\"); mot(55, \"point_de_matiere\");\n}\n\n// les caractères a..a+n du texte sont-ils le mot t ?\nfonction pareil(a, n, t) {\n    si n != longueur(t) {\n        retour 0;\n    }\n    pour i dans 0..n {\n        si c_(a + i) != car(t, i) {\n            retour 0;\n        }\n    }\n    retour 1;\n}\n\n// 1 : un mot du langage, 2 : un type, 0 : un nom\nfonction sorte_du_mot(a, n) {\n    pour k dans 0..38 {\n        si pareil(a, n, @2[MOTS + k]) {\n            retour 1;\n        }\n    }\n    pour k dans 40..56 {\n        si pareil(a, n, @2[MOTS + k]) {\n            retour 2;\n        }\n    }\n    retour 0;\n}\n\nfonction lettre_de_nom(ch) {\n    retour (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch >= 192;\n}\n\nfonction chiffre(ch) { retour ch >= '0' && ch <= '9'; }\n\n// ---------------------------------------------------------------------------------------------- les lignes\nfonction indexer() {\n    soit n = etat(E_N);\n    soit nl = 1;\n    @2[LIG] = 0;\n    pour i dans 0..n {\n        si c_(i) == 10 {\n            @2[LIG + nl] = i + 1;\n            nl = nl + 1;\n        }\n    }\n    poser(E_NL, nl);\n}\n\nfonction debut_ligne(k) { retour @2[LIG + k]; }\n\nfonction fin_ligne(k) {\n    si k + 1 < etat(E_NL) {\n        retour @2[LIG + k + 1] - 1;\n    }\n    retour etat(E_N);\n}\n\nfonction ligne_de(p) {\n    soit k = 0;\n    tantque k + 1 < etat(E_NL) && @2[LIG + k + 1] <= p {\n        k = k + 1;\n    }\n    retour k;\n}\n\nfonction lignes_visibles() {\n    retour NV;\n}\n\nfonction version(): texte {\n    retour \"0.2\";\n}\n\n// un texte rangé dans un mot (son adresse)\nfonction tx(v): texte {\n    retour v;\n}\n\n// le curseur reste à l'écran\nfonction suivre() {\n    soit k = ligne_de(etat(E_CUR));\n    si k < etat(E_HAUT) {\n        poser(E_HAUT, k);\n    }\n    soit nv = lignes_visibles();\n    si k >= etat(E_HAUT) + nv {\n        poser(E_HAUT, k + 1 - nv);\n    }\n    soit col = etat(E_CUR) - debut_ligne(k);\n    si col < etat(E_GAUCHE) {\n        poser(E_GAUCHE, col);\n    }\n    si col >= etat(E_GAUCHE) + NCOL {\n        poser(E_GAUCHE, col + 1 - NCOL);\n    }\n}\n\n// ---------------------------------------------------------------------------------------------- l'édition\nfonction inserer(ch) {\n    soit n = etat(E_N);\n    si n >= MAXTXT {\n        retour;\n    }\n    soit p = etat(E_CUR);\n    soit i = n;\n    tantque i > p {\n        @2[TXT + i] = @2[TXT + i - 1];\n        i = i - 1;\n    }\n    @2[TXT + p] = ch;\n    poser(E_GEN, etat(E_GEN) + 1);\n    poser(E_N, n + 1);\n    poser(E_CUR, p + 1);\n    poser(E_MODIF, 1);\n}\n\nfonction effacer(p) {\n    soit n = etat(E_N);\n    si p >= n {\n        retour;\n    }\n    pour i dans p..n - 1 {\n        @2[TXT + i] = @2[TXT + i + 1];\n    }\n    poser(E_GEN, etat(E_GEN) + 1);\n    poser(E_N, n - 1);\n    poser(E_MODIF, 1);\n}\n\n// la colonne voulue, sur la ligne k\nfonction aller_colonne(k, colv) {\n    soit d = debut_ligne(k);\n    soit f = fin_ligne(k);\n    soit p = d + colv;\n    si p > f {\n        p = f;\n    }\n    poser(E_CUR, p);\n}\n\nfonction colonne() {\n    retour etat(E_CUR) - debut_ligne(ligne_de(etat(E_CUR)));\n}\n\n// une touche : 1 si quelque chose a changé, 2 pour fermer\nfonction traiter(k) {\n    // 0.860 : le clavier va aux entrées (1) ou au nom à ouvrir (2)\n    si etat(E_FOCUS) != 0 {\n        soit case_f = E_ENTREES;\n        si etat(E_FOCUS) == 2 {\n            case_f = E_SAISIE;\n        }\n        soit tf = tx(etat(case_f));\n        si k == 13 || k == 27 || k == 9 {\n            si k == 13 && etat(E_FOCUS) == 2 && longueur(tf) > 0 {\n                poser(E_NOM, tf);\n                titre_fenetre(\"Ogmios \" + version() + \" (Vercintorix) : \" + tf);\n                charger();\n                poser(E_HAUT, 0);\n                poser(E_GAUCHE, 0);\n                poser(E_GEN, etat(E_GEN) + 1);\n            }\n            poser(E_FOCUS, 0);\n        } sinon si k == 8 {\n            si longueur(tf) > 0 {\n                poser(case_f, sous_texte(tf, 0, longueur(tf) - 1));\n            }\n        } sinon si k >= 32 && k < 65536 {\n            poser(case_f, tf + car_texte(k));\n        }\n        poser(E_TOUT, 1);\n        retour 1;\n    }\n    si k == 15 {                                   // Ctrl+O : le nom du fichier à ouvrir, tapé en bas\n        poser(E_FOCUS, 2);\n        poser(E_SAISIE, \"\");\n        poser(E_TOUT, 1);\n        retour 1;\n    }\n    si k == 65654 {                                // F7 : le pas à pas (Ogmios 0.3)\n        poser(E_ONGLET, 2);\n        poser(E_MSG, \"le pas à pas : Ogmios 0.3\");\n        poser(E_TOUT, 1);\n        retour 1;\n    }\n    soit cur = etat(E_CUR);\n    soit l = ligne_de(cur);\n    soit garder_colv = 0;\n    si k == 17 {                                   // Ctrl+Q\n        retour 2;\n    } sinon si k == 19 {                           // Ctrl+S\n        enregistrer();\n        poser(E_TOUT, 1);\n    } sinon si k == 65652 {                        // F5\n        lancer_f5();\n        poser(E_ONGLET, 0);\n        poser(E_TOUT, 1);\n    } sinon si k == 8 {                            // retour arrière\n        si cur > 0 {\n            poser(E_CUR, cur - 1);\n            effacer(cur - 1);\n        }\n    } sinon si k == 65582 {                        // Suppr\n        effacer(cur);\n    } sinon si k == 13 {                           // Entrée : la nouvelle ligne garde le retrait de celle-ci\n        soit d = debut_ligne(l);\n        soit r = 0;\n        tantque d + r < cur && c_(d + r) == ' ' {\n            r = r + 1;\n        }\n        inserer(10);\n        pour i dans 0..r {\n            inserer(' ');\n        }\n    } sinon si k == 9 {                            // Tab : quatre espaces\n        pour i dans 0..4 {\n            inserer(' ');\n        }\n    } sinon si k == 65573 {                        // ←\n        si cur > 0 {\n            poser(E_CUR, cur - 1);\n        }\n    } sinon si k == 65575 {                        // →\n        si cur < etat(E_N) {\n            poser(E_CUR, cur + 1);\n        }\n    } sinon si k == 65574 {                        // ↑\n        garder_colv = 1;\n        si l > 0 {\n            aller_colonne(l - 1, etat(E_COLV));\n        }\n    } sinon si k == 65576 {                        // ↓\n        garder_colv = 1;\n        si l + 1 < etat(E_NL) {\n            aller_colonne(l + 1, etat(E_COLV));\n        }\n    } sinon si k == 65572 {                        // Début\n        poser(E_CUR, debut_ligne(l));\n    } sinon si k == 65571 {                        // Fin\n        poser(E_CUR, fin_ligne(l));\n    } sinon si k == 65569 {                        // page précédente\n        garder_colv = 1;\n        soit nv = lignes_visibles();\n        soit cible = 0;\n        si l > nv {\n            cible = l - nv;\n        }\n        aller_colonne(cible, etat(E_COLV));\n    } sinon si k == 65570 {                        // page suivante\n        garder_colv = 1;\n        soit bas = l + lignes_visibles();\n        si bas >= etat(E_NL) {\n            bas = etat(E_NL) - 1;\n        }\n        aller_colonne(bas, etat(E_COLV));\n    } sinon si k >= 32 && k < 65536 {              // un caractère\n        inserer(k);\n    } sinon {\n        retour 0;\n    }\n    indexer();\n    si garder_colv == 0 {\n        poser(E_COLV, colonne());\n    }\n    suivre();\n    retour 1;\n}\n\n// un clic : sur un bouton, sa commande ; dans le texte, le curseur va où il est tombé ; la molette fait défiler\nfonction souris_et_molette() {\n    soit change = 0;\n    soit m = molette();\n    si m != 0 {\n        soit h = etat(E_HAUT);\n        // un cran vers soi : un nombre négatif (64 bits ou 128)\n        si m .< 0 || (m >= 9223372036854775808 && m < 18446744073709551616) {\n            h = h + 3;\n            si h >= etat(E_NL) {\n                h = etat(E_NL) - 1;\n            }\n        } sinon si h > 3 {\n            h = h - 3;\n        } sinon {\n            h = 0;\n        }\n        poser(E_HAUT, h);\n        change = 1;\n    }\n    soit s = souris();\n    soit b = souris_boutons(s);\n    si (b & 1) == 1 && (etat(E_BOUTONS) & 1) == 0 && souris_dedans(s) == 1 {\n        soit sx = souris_x(s);\n        soit sy = souris_y(s);\n        soit cmd = 0;\n        pour kb dans 0..15 {\n            soit bx = @2[BOUT + 5 * kb];\n            soit by = @2[BOUT + 5 * kb + 1];\n            si @2[BOUT + 5 * kb + 2] > 0 && sx >= bx && sx < bx + @2[BOUT + 5 * kb + 2] && sy >= by\n                    && sy < by + @2[BOUT + 5 * kb + 3] {\n                cmd = @2[BOUT + 5 * kb + 4];\n            }\n        }\n        si cmd == 1 {\n            poser(E_FOCUS, 1);\n            poser(E_TOUT, 1);\n            change = 1;\n        } sinon si cmd >= 100 && cmd < 104 {\n            poser(E_ETAGE, cmd - 100);\n            poser(E_TOUT, 1);\n            change = 1;\n        } sinon si cmd == 110 {\n            poser(E_VUE, 1 - etat(E_VUE));\n            poser(E_TOUT, 1);\n            change = 1;\n        } sinon si cmd >= 200 && cmd < 204 {\n            poser(E_ONGLET, cmd - 200);\n            poser(E_TOUT, 1);\n            change = 1;\n        } sinon si cmd != 0 {\n            poser(E_FOCUS, 0);\n            traiter(cmd);\n            change = 1;\n        } sinon si sy >= Y_PAN && sy < Y_PAN + HH && sx < X_PAIL - 4 {\n            poser(E_FOCUS, 0);\n            soit ly = (sy - Y_PAN) / HL;\n            soit cx = sx / CL;\n            si ly < lignes_visibles() && cx >= MARGE {\n                soit k = etat(E_HAUT) + ly;\n                si k >= etat(E_NL) {\n                    k = etat(E_NL) - 1;\n                }\n                aller_colonne(k, cx - MARGE + etat(E_GAUCHE));\n                poser(E_COLV, colonne());\n                change = 1;\n            }\n        }\n    }\n    poser(E_BOUTONS, b);\n    retour change;\n}\n\n// ---------------------------------------------------------------------------------------------- les fichiers\n// le chemin du fichier, un caractère par entrée, terminé par 0 (gardé un moment à la place du compte rendu)\nfonction lire_nom(): texte {\n    // 0.859y : en code machine (ogmios_vtx FICHIER [VTX]) le nom est le premier argument ; sur la toile, l'entrée\n    si nombre_arguments() > 0 {\n        retour argument(0);\n    }\n    soit n = 0;\n    soit x = entrée();\n    tantque x != 0 && x != (0 - 1) && n < 4096 {\n        @2[RAP + n] = x;\n        n = n + 1;\n        x = entrée();\n    }\n    soit t = texte_neuf(n);\n    pour i dans 0..n {\n        changer_car(t, i, @2[RAP + i]);\n    }\n    retour t;\n}\n\nfonction charger() {\n    soit n = 0;\n    soit crlf = 0;\n    soit canal = ouvrir_lecture(etat(E_NOM));\n    si canal != (0 - 1) {\n        soit ch = lire_car(canal);\n        tantque ch != (0 - 1) && n < MAXTXT {\n            si ch == 13 {\n                crlf = 1;\n            } sinon {\n                @2[TXT + n] = ch;\n                n = n + 1;\n            }\n            ch = lire_car(canal);\n        }\n        fermer(canal);\n        poser(E_MSG, \"ouvert\");\n    } sinon {\n        poser(E_MSG, \"nouveau fichier\");\n    }\n    poser(E_N, n);\n    poser(E_CRLF, crlf);\n    poser(E_CUR, 0);\n    indexer();\n}\n\nfonction enregistrer() {\n    soit canal = ouvrir_ecriture(etat(E_NOM));\n    si canal == (0 - 1) {\n        poser(E_MSG, \"enregistrement impossible\");\n        retour;\n    }\n    pour i dans 0..etat(E_N) {\n        soit ch = c_(i);\n        si ch == 10 && etat(E_CRLF) == 1 {\n            ecrire_car(canal, 13);\n        }\n        ecrire_car(canal, ch);\n    }\n    fermer(canal);\n    poser(E_MODIF, 0);\n    poser(E_MSG, \"enregistré\");\n}\n\n// F5 : enregistrer, puis la machine fille (le service 24 de Lugus) compile le programme avec vtxc128 et le lance ; son\n// compte rendu se lit comme un fichier. 0.859y : en code machine (pas de machine fille), le programme est lancé par le\n// pilote vtx (le second argument d'Ogmios, sinon « vtx »), sa sortie écrite dans ogmios_sortie.txt puis lue\nfonction lancer_f5() {\n    enregistrer();\n    soit canal = __service(24, etat(E_NOM));\n    si canal == (0 - 1) {\n        soit q = car_texte(34);\n        soit pilote = \"vtx\";\n        si nombre_arguments() > 1 {\n            pilote = argument(1);\n        }\n        soit code = lancer(q + pilote + q + \" \" + q + tx(etat(E_NOM)) + q + \" \" + tx(etat(E_ENTREES))\n                           + \" > ogmios_sortie.txt 2>&1\");\n        canal = ouvrir_lecture(\"ogmios_sortie.txt\");\n        si code == (0 - 1) {\n            poser(E_MSG, \"vtx n'a pas pu partir\");\n        } sinon {\n            // 0.860 : les mots de l'ADN et la carte, pour le cube (vtx mots)\n            lancer(q + pilote + q + \" mots \" + q + tx(etat(E_NOM)) + q + \" > ogmios_mots.txt 2>&1\");\n        }\n    }\n    soit n = 0;\n    si canal != (0 - 1) {\n        soit ch = lire_car(canal);\n        tantque ch != (0 - 1) && n < 800000 {\n            @2[RAP + n] = ch;\n            ecrire_car(1, ch);              // aussi dans la console\n            n = n + 1;\n            ch = lire_car(canal);\n        }\n        fermer(canal);\n    }\n    poser(E_NRAP, n);\n    poser(E_MSG, \"lancé (F5)\");\n    charger_adn();\n}\n\n// ---------------------------------------------------------------------------------------------- le dessin\n// une ligne du programme, en couleurs, à la ligne d'écran ly (dans le panneau du texte)\nfonction dessiner_ligne(k, ly) {\n    soit d = debut_ligne(k);\n    soit f = fin_ligne(k);\n    soit g = etat(E_GAUCHE);\n    soit y = Y_PAN + ly * HL;\n    // le numéro, aligné à droite\n    soit num = k + 1;\n    soit cx = MARGE - 2;\n    tantque num > 0 && cx .>= 0 {\n        lettre(cx * CL, y, '0' + num % 10, GOUTTE);\n        num = num / 10;\n        cx = cx - 1;\n    }\n    soit i = d;\n    tantque i < f {\n        soit ch = c_(i);\n        soit n = 1;\n        soit couleur = ENCRE;\n        si ch == '/' && i + 1 < f && c_(i + 1) == '/' {\n            n = f - i;\n            couleur = NOTE;\n        } sinon si ch == '\"' {\n            n = 1;\n            tantque i + n < f && c_(i + n) != '\"' {\n                n = n + 1;\n            }\n            si i + n < f {\n                n = n + 1;\n            }\n            couleur = CHAINE;\n        } sinon si ch == '-' && i + 1 < f && c_(i + 1) == '>' {\n            n = 2;\n            couleur = BRAISE;\n        } sinon si ch == '#' {\n            tantque i + n < f && lettre_de_nom(c_(i + n)) {\n                n = n + 1;\n            }\n            couleur = NOMBRE;\n        } sinon si chiffre(ch) {\n            tantque i + n < f && (lettre_de_nom(c_(i + n)) || c_(i + n) == '.') {\n                n = n + 1;\n            }\n            couleur = NOMBRE;\n        } sinon si lettre_de_nom(ch) {\n            tantque i + n < f && lettre_de_nom(c_(i + n)) {\n                n = n + 1;\n            }\n            soit s = sorte_du_mot(i, n);\n            si s == 1 {\n                couleur = MOT;\n            } sinon si s == 2 {\n                couleur = GENRE;\n            }\n        }\n        pour j dans i..i + n {\n            soit col = j - d;\n            si col >= g && col < g + NCOL {\n                lettre((MARGE + col - g) * CL, y, c_(j), couleur);\n            }\n        }\n        i = i + n;\n    }\n}\n\nfonction dessiner_nombre(cx, cy, v, couleur: point) {\n    soit t = texte(v);\n    ecrire_a(cx, cy, t, couleur);\n    retour cx + longueur(t);\n}\n\n// un texte en (x, y), en points (coupé à la largeur lmax, en points)\nfonction ecrire_px(x, y, t, couleur: point, lmax) {\n    pour i dans 0..longueur(t) {\n        si (i + 1) * CL <= lmax {\n            lettre(x + i * CL, y, car(t, i), couleur);\n        }\n    }\n}\n\n// un point de l'image (s'il y est)\nfonction poser_point(x, y, couleur: point) {\n    si x < L && y < H {\n        @1[(y + 1) * L + x] = couleur;\n    }\n}\n\n// un cadre\nfonction cadre(x, y, l, h, couleur: point) {\n    fond(x, y, l, 1, couleur);\n    fond(x, y + h - 1, l, 1, couleur);\n    fond(x, y, 1, h, couleur);\n    fond(x + l - 1, y, 1, h, couleur);\n}\n\n// un disque de rayon r\nfonction disque(cx, cy, r, couleur: point) {\n    pour dy dans 0..(2 * r + 1) {\n        pour dx dans 0..(2 * r + 1) {\n            soit ex = dx - r;\n            soit ey = dy - r;\n            si ex * ex + ey * ey <= r * r + r {\n                poser_point(cx + dx - r, cy + dy - r, couleur);\n            }\n        }\n    }\n}\n\n// a + (b - a) × k / n, quel que soit le sens\nfonction entre(a, b, k, n) {\n    si b >= a {\n        retour a + (b - a) * k / n;\n    }\n    retour a - (a - b) * k / n;\n}\n\n// une liaison : une courbe en S, d'une sortie (à droite) vers une entrée (à gauche), d'un trait de deux points\nfonction courbe(x0, y0, x1, y1, couleur: point) {\n    soit dx = x1 - x0;\n    si dx .< 0 { dx = 0 - dx; }\n    soit dy = y1 - y0;\n    si dy .< 0 { dy = 0 - dy; }\n    soit n = (dx + dy) / 2 + 2;\n    pour k dans 0..(n + 1) {\n        // x avance d'un pas régulier ; y suit 3t² - 2t³ (la tangente horizontale aux deux bouts)\n        soit t2 = k * k * (3 * n - 2 * k);\n        soit x = entre(x0, x1, k, n);\n        soit y = entre(y0, y1, t2, n * n * n);\n        poser_point(x, y, couleur);\n        poser_point(x, y + 1, couleur);\n    }\n}\n\n// un bouton de la barre : son rectangle est gardé pour le clic (BOUT + 5 k : x, y, l, h, commande)\nfonction bouton(k, x, t, cmd, actif) {\n    soit l = longueur(t) * CL + 14;\n    soit c = #353C4C;\n    si actif == 1 {\n        c = #4A4030;\n    }\n    fond(x, 5, l, 20, c);\n    cadre(x, 5, l, 20, #505A6C);\n    ecrire_px(x + 7, 10, t, ENCRE, l);\n    @2[BOUT + 5 * k] = x;\n    @2[BOUT + 5 * k + 1] = 5;\n    @2[BOUT + 5 * k + 2] = l;\n    @2[BOUT + 5 * k + 3] = 20;\n    @2[BOUT + 5 * k + 4] = cmd;\n    retour x + l + 4;\n}\n\nfonction dessiner_barre() {\n    fond(0, 0, L, Y_PAN - 2, BARRE);\n    soit x = 4;\n    x = bouton(0, x, \"Ouvrir\", 15, 0);\n    x = bouton(1, x, \"Enregistrer\", 19, 0);\n    x = bouton(2, x, \"Lancer (F5)\", 65652, 0);\n    x = bouton(3, x, \"Pas à pas (F7)\", 65654, 0);\n    x = x + 10;\n    ecrire_px(x, 10, \"Entrées :\", NOTE, 60);\n    x = x + 60;\n    soit le = 150;\n    soit ce = #12141A;\n    si etat(E_FOCUS) == 1 {\n        ce = #2A2418;\n    }\n    fond(x, 6, le, 18, ce);\n    cadre(x, 6, le, 18, #505A6C);\n    soit te = etat(E_ENTREES);\n    si te != 0 {\n        ecrire_px(x + 4, 10, te, ENCRE, le - 8);\n    }\n    @2[BOUT + 5 * 4] = x;\n    @2[BOUT + 5 * 4 + 1] = 6;\n    @2[BOUT + 5 * 4 + 2] = le;\n    @2[BOUT + 5 * 4 + 3] = 18;\n    @2[BOUT + 5 * 4 + 4] = 1;\n    x = x + le + 14;\n    ecrire_px(x, 10, \"Étage :\", NOTE, 48);\n    x = x + 46;\n    pour e dans 0..4 {\n        soit actif = 0;\n        si etat(E_ETAGE) == e {\n            actif = 1;\n        }\n        x = bouton(5 + e, x, texte(e), 100 + e, actif);\n    }\n    x = x + 10;\n    si etat(E_VUE) == 0 {\n        x = bouton(9, x, \"Vue : à plat\", 110, 0);\n    } sinon {\n        x = bouton(9, x, \"Vue : en perspective\", 110, 0);\n    }\n    @2[BOUT + 5 * 10 + 2] = 0;\n    ecrire_px(L - 6 * CL - 120, 10, \"Ogmios \" + version(), MOT, 140);\n}\n\n// ---------------------------------------------------------------------------------------------- les fonctions du texte\n// une ligne commence-t-elle (après ses espaces) par le mot t ? rend la place après lui, ou 0\nfonction ligne_commence(k, t) {\n    soit d = debut_ligne(k);\n    soit f = fin_ligne(k);\n    tantque d < f && c_(d) == ' ' {\n        d = d + 1;\n    }\n    soit n = longueur(t);\n    si d + n > f {\n        retour 0;\n    }\n    pour i dans 0..n {\n        si c_(d + i) != car(t, i) {\n            retour 0;\n        }\n    }\n    retour d + n;\n}\n\n// un nom écrit dans le texte (de a, ses lettres), en texte\nfonction nom_a(a) {\n    soit n = 0;\n    tantque n < 64 && lettre_de_nom(c_(a + n)) {\n        n = n + 1;\n    }\n    soit t = texte_neuf(n);\n    pour i dans 0..n {\n        changer_car(t, i, c_(a + i));\n    }\n    retour t;\n}\n\n// les fonctions du texte (« fonction NOM(… ») : leur nom, leur première et leur dernière ligne\nfonction lire_fonctions() {\n    soit nf = 0;\n    pour k dans 0..etat(E_NL) {\n        soit p = ligne_commence(k, \"fonction \");\n        si p != 0 && nf < 4000 && lettre_de_nom(c_(p)) {\n            @2[FNOM + nf] = nom_a(p);\n            @2[FDEB + nf] = k;\n            si nf > 0 {\n                @2[FFIN + nf - 1] = k - 1;\n            }\n            nf = nf + 1;\n        }\n    }\n    si nf > 0 {\n        @2[FFIN + nf - 1] = etat(E_NL) - 1;\n    }\n    poser(E_NF, nf);\n}\n\n// la fonction du texte qui tient la ligne k, ou -1\nfonction fonction_de_ligne(k) {\n    soit r = 0 - 1;\n    pour i dans 0..etat(E_NF) {\n        si @2[FDEB + i] <= k && @2[FFIN + i] >= k {\n            r = i;\n        }\n    }\n    retour r;\n}\n\n// le bloc du curseur : la ligne de la « fonction » ou de la « reaction » au-dessus de lui (-1 : aucune)\nfonction bloc_de(k) {\n    soit j = k + 1;\n    tantque j > 0 {\n        j = j - 1;\n        si ligne_commence(j, \"fonction \") != 0 || ligne_commence(j, \"reaction \") != 0 {\n            retour j;\n        }\n    }\n    retour 0 - 1;\n}\n\n// la fonction de nom t (le texte), ou -1\nfonction fonction_nommee(t) {\n    pour i dans 0..etat(E_NF) {\n        si texte_egal(@2[FNOM + i], t) == 1 {\n            retour i;\n        }\n    }\n    retour 0 - 1;\n}\n\n// la fonction f appelle-t-elle la fonction g (« g( » dans ses lignes, hors des textes et des commentaires) ?\nfonction appelle(f, g) {\n    soit t = @2[FNOM + g];\n    soit n = longueur(t);\n    soit d = debut_ligne(@2[FDEB + f]);\n    soit fin = fin_ligne(@2[FFIN + f]);\n    // la ligne de « fonction NOM » elle-même ne compte pas\n    soit i = fin_ligne(@2[FDEB + f]);\n    soit dedans = 0;\n    tantque i + n < fin {\n        soit ch = c_(i);\n        si ch == '\"' {\n            dedans = 1 - dedans;\n        } sinon si dedans == 0 && ch == '/' && c_(i + 1) == '/' {\n            tantque i < fin && c_(i) != 10 {\n                i = i + 1;\n            }\n        } sinon si dedans == 0 && c_(i + n) == '(' && (i == d || !lettre_de_nom(c_(i - 1))) && pareil(i, n, t) == 1 {\n            retour 1;\n        }\n        i = i + 1;\n    }\n    retour 0;\n}\n\n// ---------------------------------------------------------------------------------------------- la paillasse\n// la réaction qui tient la ligne k (ou la première du texte) : lue dans PAIL ; rend 1, ou 0 s'il n'y en a pas\nfonction lire_reaction(k) {\n    soit debut = 0 - 1;\n    soit premiere = 0 - 1;\n    soit kk = 0;\n    tantque kk < etat(E_NL) {\n        si ligne_commence(kk, \"reaction \") != 0 {\n            // sa fin : la ligne où l'accolade se referme\n            soit prof = 0;\n            soit fin = kk;\n            soit vu = 0;\n            soit j = kk;\n            tantque j < etat(E_NL) && (vu == 0 || prof > 0) {\n                pour p dans debut_ligne(j)..fin_ligne(j) {\n                    si c_(p) == '{' {\n                        prof = prof + 1;\n                        vu = 1;\n                    } sinon si c_(p) == '}' {\n                        prof = prof - 1;\n                    }\n                }\n                fin = j;\n                j = j + 1;\n            }\n            si premiere .< 0 {\n                premiere = kk;\n                @2[PR + 21] = fin;\n            }\n            si k >= kk && k <= fin {\n                debut = kk;\n                @2[PR + 21] = fin;\n            }\n            kk = fin + 1;\n        } sinon {\n            kk = kk + 1;\n        }\n    }\n    si debut .< 0 {\n        debut = premiere;\n        si premiere .< 0 {\n            retour 0;\n        }\n        // la fin de la première : relue\n        soit prof2 = 0;\n        soit vu2 = 0;\n        soit j2 = debut;\n        tantque j2 < etat(E_NL) && (vu2 == 0 || prof2 > 0) {\n            pour p2 dans debut_ligne(j2)..fin_ligne(j2) {\n                si c_(p2) == '{' {\n                    prof2 = prof2 + 1;\n                    vu2 = 1;\n                } sinon si c_(p2) == '}' {\n                    prof2 = prof2 - 1;\n                }\n            }\n            @2[PR + 21] = j2;\n            j2 = j2 + 1;\n        }\n    }\n    @2[PR + 20] = debut;\n    // l'en-tête : reaction NOM(a, b) -> m {\n    soit p0 = ligne_commence(debut, \"reaction \");\n    @2[PR + 1] = nom_a(p0);\n    soit np = 0;\n    soit q = p0;\n    soit fl = fin_ligne(debut);\n    tantque q < fl && c_(q) != '(' {\n        q = q + 1;\n    }\n    tantque q < fl && c_(q) != ')' {\n        si lettre_de_nom(c_(q)) && !lettre_de_nom(c_(q - 1)) && np < 16 {\n            @2[PR + 3 + np] = nom_a(q);\n            np = np + 1;\n        }\n        q = q + 1;\n    }\n    @2[PR + 2] = np;\n    @2[PR + 19] = 0;\n    tantque q + 1 < fl && !(c_(q) == '-' && c_(q + 1) == '>') {\n        q = q + 1;\n    }\n    si q + 1 < fl {\n        q = q + 2;\n        tantque q < fl && c_(q) == ' ' {\n            q = q + 1;\n        }\n        si lettre_de_nom(c_(q)) {\n            @2[PR + 19] = nom_a(q);\n        }\n    }\n    // les atomes : les lignes « … -> sortie »\n    soit na = 0;\n    pour l dans (debut + 1)..@2[PR + 21] {\n        soit d = debut_ligne(l);\n        soit f = fin_ligne(l);\n        // la fin du code (avant « // », hors d'un texte)\n        soit fc = d;\n        soit dedans = 0;\n        tantque fc < f && !(dedans == 0 && c_(fc) == '/' && fc + 1 < f && c_(fc + 1) == '/') {\n            si c_(fc) == '\"' {\n                dedans = 1 - dedans;\n            }\n            fc = fc + 1;\n        }\n        soit fl2 = d;\n        tantque fl2 + 1 < fc && !(c_(fl2) == '-' && c_(fl2 + 1) == '>') {\n            fl2 = fl2 + 1;\n        }\n        soit contrat = ligne_commence(l, \"exige\") != 0 || ligne_commence(l, \"garantit\") != 0 || ligne_commence(l, \"exemple\") != 0;\n        si fl2 + 1 < fc && !contrat && na < 64 {\n            soit a = PAIL + 32 * na;\n            @2[a] = l;\n            // la sortie\n            soit s = fl2 + 2;\n            tantque s < fc && c_(s) == ' ' {\n                s = s + 1;\n            }\n            @2[a + 3] = 0;\n            si s < fc && lettre_de_nom(c_(s)) {\n                @2[a + 3] = nom_a(s);\n            }\n            // le calcul : « nom = expression » ou « = expression » ; le nom s'il y en a un\n            soit e = d;\n            tantque e < fl2 && c_(e) == ' ' {\n                e = e + 1;\n            }\n            @2[a + 2] = 0;\n            soit eg = e;\n            tantque eg < fl2 && lettre_de_nom(c_(eg)) {\n                eg = eg + 1;\n            }\n            soit apres_nom = eg;\n            tantque apres_nom < fl2 && c_(apres_nom) == ' ' {\n                apres_nom = apres_nom + 1;\n            }\n            soit corps = e;\n            si apres_nom < fl2 && c_(apres_nom) == '=' && c_(apres_nom + 1) != '=' {\n                si eg > e {\n                    @2[a + 2] = nom_a(e);\n                }\n                corps = apres_nom + 1;\n            } sinon si c_(e) == '=' {\n                corps = e + 1;\n            }\n            tantque corps < fl2 && c_(corps) == ' ' {\n                corps = corps + 1;\n            }\n            soit fe = fl2;\n            tantque fe > corps && c_(fe - 1) == ' ' {\n                fe = fe - 1;\n            }\n            soit tq = texte_neuf(fe - corps);\n            pour z dans corps..fe {\n                changer_car(tq, z - corps, c_(z));\n            }\n            @2[a + 1] = tq;\n            // les noms qu'elle lit (gardés : ceux que la réaction connaît, plus tard ; ici tous les noms, une fois)\n            soit ne = 0;\n            soit dans2 = 0;\n            soit z2 = corps;\n            tantque z2 < fe {\n                soit c2 = c_(z2);\n                si c2 == '\"' {\n                    dans2 = 1 - dans2;\n                    z2 = z2 + 1;\n                } sinon si dans2 == 0 && (lettre_de_nom(c2) || c2 == '_') && !chiffre(c2) {\n                    soit nm = nom_a(z2);\n                    soit suiv = z2 + longueur(nm);\n                    // un appel (nom suivi de « ( ») n'est pas une liaison\n                    si c_(suiv) != '(' && ne < 6 {\n                        soit deja = 0;\n                        pour w dans 0..ne {\n                            si texte_egal(@2[a + 5 + w], nm) == 1 {\n                                deja = 1;\n                            }\n                        }\n                        si deja == 0 {\n                            @2[a + 5 + ne] = nm;\n                            ne = ne + 1;\n                        }\n                    }\n                    z2 = suiv;\n                    si longueur(nm) == 0 {\n                        z2 = z2 + 1;\n                    }\n                } sinon {\n                    z2 = z2 + 1;\n                }\n            }\n            @2[a + 4] = ne;\n            na = na + 1;\n        }\n    }\n    @2[PR] = na;\n    // ne garder que les entrées connues : un paramètre, la sortie d'un autre atome, ou « _ » (une entrée libre)\n    pour i dans 0..na {\n        soit a2 = PAIL + 32 * i;\n        soit garde = 0;\n        pour w2 dans 0..@2[a2 + 4] {\n            soit nmw = @2[a2 + 5 + w2];\n            si texte_egal(nmw, \"_\") == 1 || source_de(nmw) .>= 0 || param_de(nmw) .>= 0 {\n                @2[a2 + 5 + garde] = nmw;\n                garde = garde + 1;\n            }\n        }\n        @2[a2 + 4] = garde;\n    }\n    // les vagues : une entrée de la réaction est à la vague 0 ; un atome, un de plus que ce qu'il lit\n    pour i2 dans 0..na {\n        @2[PAIL + 32 * i2 + 11] = 1;\n    }\n    pour tour dans 0..na {\n        pour i3 dans 0..na {\n            soit a3 = PAIL + 32 * i3;\n            soit v = 1;\n            pour w3 dans 0..@2[a3 + 4] {\n                soit src = source_de(@2[a3 + 5 + w3]);\n                si src .>= 0 && src != i3 {\n                    soit vs = @2[PAIL + 32 * src + 11] + 1;\n                    si vs > v && vs <= na {\n                        v = vs;\n                    }\n                }\n            }\n            @2[a3 + 11] = v;\n        }\n    }\n    soit nv = 1;\n    pour i4 dans 0..na {\n        si @2[PAIL + 32 * i4 + 11] > nv {\n            nv = @2[PAIL + 32 * i4 + 11];\n        }\n    }\n    @2[PR + 22] = nv;\n    retour 1;\n}\n\n// l'atome qui donne la liaison t, ou -1\nfonction source_de(t) {\n    pour i dans 0..@2[PR] {\n        soit s = @2[PAIL + 32 * i + 3];\n        si s != 0 && texte_egal(s, t) == 1 {\n            retour i;\n        }\n    }\n    retour 0 - 1;\n}\n\nfonction param_de(t) {\n    pour i dans 0..@2[PR + 2] {\n        si texte_egal(@2[PR + 3 + i], t) == 1 {\n            retour i;\n        }\n    }\n    retour 0 - 1;\n}\n\n// l'élément d'un atome, par sa valence (les liaisons qu'il lit et celle qu'il donne) : H, O, N, C\nfonction element_lettre(v) {\n    si v <= 1 { retour 'H'; }\n    si v == 2 { retour 'O'; }\n    si v == 3 { retour 'N'; }\n    retour 'C';\n}\n\nfonction element_couleur(e): point {\n    si e == 'H' { retour #E8E8E8; }\n    si e == 'O' { retour #E05050; }\n    si e == 'N' { retour #5080F0; }\n    retour #9AA0A8;\n}\n\n// la paillasse : la réaction du curseur (ses atomes en cases, rangées par vagues ; ses liaisons en courbes), sinon la\n// carte du programme (la fonction du curseur, celles qui l'appellent à gauche, celles qu'elle appelle à droite)\nfonction dessiner_paillasse(k) {\n    soit x0 = X_PAIL;\n    soit lp = X_CUBE - X_PAIL - 8;\n    fond(x0, Y_PAN, lp, HH, #1E2128);\n    // la grille\n    soit gy = Y_PAN + 6;\n    tantque gy < Y_PAN + HH {\n        soit gx = x0 + 6;\n        tantque gx < x0 + lp {\n            poser_point(gx, gy, #2C313C);\n            gx = gx + 24;\n        }\n        gy = gy + 24;\n    }\n    // la réaction du curseur ; dans une fonction, la carte ; ailleurs, la première réaction du texte\n    soit r = lire_reaction(k);\n    si r == 0 || ((k < @2[PR + 20] || k > @2[PR + 21]) && fonction_de_ligne(k) .>= 0) {\n        dessiner_carte(k);\n        retour;\n    }\n    soit na = @2[PR];\n    soit nv = @2[PR + 22];\n    // l'onglet de la réaction\n    soit titre = \"réaction \" + tx(@2[PR + 1]);\n    fond(x0 + 8, Y_PAN + 4, (longueur(titre) + 4) * CL, 18, #2E3442);\n    fond(x0 + 8, Y_PAN + 20, (longueur(titre) + 4) * CL, 2, OR);\n    ecrire_px(x0 + 8 + 2 * CL, Y_PAN + 9, titre, ENCRE, lp);\n    // les colonnes : les entrées, puis une par vague\n    soit y_haut = Y_PAN + 30;\n    soit colw = (lp - 70) / nv;\n    si colw > 190 { colw = 190; }\n    soit lcase = colw - 30;\n    pour v dans 0..nv {\n        soit xb = x0 + 60 + colw * v;\n        si v % 2 == 1 {\n            fond(xb, y_haut, colw, Y_PAN + HH - y_haut, #22262E);\n        }\n        ecrire_px(xb + 8, y_haut + 4, \"vague \" + texte(v + 1), #707A88, colw);\n    }\n    // les cases : x, y, l, h (rangées dans PAIL + 12 …)\n    pour v2 dans 1..(nv + 1) {\n        soit rang = 0;\n        pour i dans 0..na {\n            soit a = PAIL + 32 * i;\n            si @2[a + 11] == v2 {\n                soit ne = @2[a + 4];\n                soit hc = 46 + 12 * ne;\n                @2[a + 12] = x0 + 60 + colw * (v2 - 1) + 15;\n                @2[a + 13] = y_haut + 22 + rang;\n                @2[a + 14] = lcase;\n                @2[a + 15] = hc;\n                rang = rang + hc + 16;\n            }\n        }\n    }\n    // les entrées de la réaction, à gauche\n    soit np = @2[PR + 2];\n    pour p dans 0..np {\n        soit py = y_haut + 40 + 30 * p;\n        @2[PR + 30 + p] = py;\n        disque(x0 + 40, py, 5, GENRE);\n        soit tp = @2[PR + 3 + p];\n        ecrire_px(x0 + 34 - longueur(tp) * CL, py - 4, tp, GENRE, 40);\n    }\n    // les liaisons, de la sortie qui les donne vers chaque entrée qui les lit\n    pour i2 dans 0..na {\n        soit a2 = PAIL + 32 * i2;\n        pour w dans 0..@2[a2 + 4] {\n            soit nm = @2[a2 + 5 + w];\n            soit ex = @2[a2 + 12];\n            soit ey = @2[a2 + 13] + 40 + 12 * w;\n            soit src = source_de(nm);\n            si src .>= 0 {\n                soit sa = PAIL + 32 * src;\n                courbe(@2[sa + 12] + @2[sa + 14], @2[sa + 13] + 10, ex, ey, #8A8478);\n            } sinon {\n                soit pr = param_de(nm);\n                si pr .>= 0 {\n                    courbe(x0 + 46, @2[PR + 30 + pr], ex, ey, GENRE);\n                }\n            }\n        }\n    }\n    // le résultat : un trait vers la droite\n    si @2[PR + 19] != 0 {\n        soit sr = source_de(@2[PR + 19]);\n        si sr .>= 0 {\n            soit ar = PAIL + 32 * sr;\n            soit xr = @2[ar + 12] + @2[ar + 14];\n            soit yr = @2[ar + 13] + 10;\n            fond(xr, yr, 20, 2, BRAISE);\n            disque(xr + 22, yr + 1, 4, BRAISE);\n            ecrire_px(xr + 30, yr - 3, \"rend \" + tx(@2[PR + 19]), BRAISE, 120);\n        }\n    }\n    // les cases\n    pour i3 dans 0..na {\n        soit a3 = PAIL + 32 * i3;\n        soit cx = @2[a3 + 12];\n        soit cy = @2[a3 + 13];\n        soit cl = @2[a3 + 14];\n        soit ch = @2[a3 + 15];\n        soit ne3 = @2[a3 + 4];\n        soit val = ne3;\n        si @2[a3 + 3] != 0 {\n            val = val + 1;\n        }\n        soit e = element_lettre(val);\n        soit ce = element_couleur(e);\n        soit choisie = 0;\n        si @2[a3] == k {\n            choisie = 1;\n        }\n        fond(cx, cy, cl, ch, #262B35);\n        fond(cx, cy, cl, 20, #303644);\n        si choisie == 1 {\n            cadre(cx, cy, cl, ch, OR);\n            cadre(cx + 1, cy + 1, cl - 2, ch - 2, OR);\n        } sinon {\n            cadre(cx, cy, cl, ch, ce);\n        }\n        disque(cx + 11, cy + 10, 7, ce);\n        lettre(cx + 9, cy + 6, e, #1B1E24);\n        soit tt = \"ligne \" + texte(@2[a3] + 1);\n        si @2[a3 + 2] != 0 {\n            tt = tx(@2[a3 + 2]);\n        }\n        ecrire_px(cx + 22, cy + 6, tt, ENCRE, cl - 24);\n        ecrire_px(cx + 5, cy + 24, @2[a3 + 1], #C8C4B8, cl - 8);\n        pour w3 dans 0..ne3 {\n            soit nm3 = @2[a3 + 5 + w3];\n            si texte_egal(nm3, \"_\") == 1 {\n                disque(cx, cy + 40 + 12 * w3, 4, NOTE);\n                ecrire_px(cx + 8, cy + 36 + 12 * w3, \"_ libre\", NOTE, cl - 10);\n            } sinon {\n                disque(cx, cy + 40 + 12 * w3, 3, #A8A4A0);\n                ecrire_px(cx + 8, cy + 36 + 12 * w3, nm3, #A8A4A0, cl - 10);\n            }\n        }\n        si @2[a3 + 3] != 0 {\n            disque(cx + cl, cy + 10, 4, MOT);\n            ecrire_px(cx + cl + 8, cy - 2, @2[a3 + 3], MOT, 80);\n        }\n    }\n    ecrire_px(x0 + 8, Y_PAN + HH - 14, texte(na) + \" atome(s), \" + texte(nv) + \" vague(s) ; la case d'or : la ligne du curseur\",\n              NOTE, lp - 16);\n}\n\n// la carte du programme : la fonction du curseur au centre, celles qui l'appellent à gauche, celles qu'elle appelle à\n// droite\nfonction dessiner_carte(k) {\n    soit x0 = X_PAIL;\n    soit lp = X_CUBE - X_PAIL - 8;\n    soit f = fonction_de_ligne(k);\n    fond(x0 + 8, Y_PAN + 4, 24 * CL, 18, #2E3442);\n    fond(x0 + 8, Y_PAN + 20, 24 * CL, 2, OR);\n    ecrire_px(x0 + 8 + 2 * CL, Y_PAN + 9, \"la carte du programme\", ENCRE, lp);\n    si f .< 0 {\n        ecrire_px(x0 + 16, Y_PAN + 40, \"pas de réaction ici : le curseur n'est dans aucune fonction\", NOTE, lp - 20);\n        ecrire_px(x0 + 16, Y_PAN + 56, \"(une réaction : reaction NOM(a, b) -> m { … }, une ligne par atome « … -> liaison »)\",\n                  NOTE, lp - 20);\n        retour;\n    }\n    soit lc = 150;\n    soit xc = x0 + lp / 2 - lc / 2;\n    soit yc = Y_PAN + HH / 2 - 20;\n    // à gauche, celles qui l'appellent ; à droite, celles qu'elle appelle (12 au plus de chaque côté)\n    soit ng = 0;\n    soit nd = 0;\n    pour g dans 0..etat(E_NF) {\n        si g != f && ng < 12 && appelle(g, f) == 1 {\n            soit yg = Y_PAN + 40 + 32 * ng;\n            courbe(x0 + 14 + 130, yg + 10, xc, yc + 20, #8A8478);\n            fond(x0 + 14, yg, 130, 22, #262B35);\n            cadre(x0 + 14, yg, 130, 22, #5080F0);\n            ecrire_px(x0 + 20, yg + 7, @2[FNOM + g], ENCRE, 120);\n            ng = ng + 1;\n        }\n        si g != f && nd < 12 && appelle(f, g) == 1 {\n            soit yd = Y_PAN + 40 + 32 * nd;\n            soit xd = x0 + lp - 14 - 130;\n            courbe(xc + lc, yc + 20, xd, yd + 10, #8A8478);\n            fond(xd, yd, 130, 22, #262B35);\n            cadre(xd, yd, 130, 22, #E05050);\n            ecrire_px(xd + 6, yd + 7, @2[FNOM + g], ENCRE, 120);\n            nd = nd + 1;\n        }\n    }\n    fond(xc, yc, lc, 40, #303644);\n    cadre(xc, yc, lc, 40, OR);\n    cadre(xc + 1, yc + 1, lc - 2, 38, OR);\n    ecrire_px(xc + 8, yc + 8, @2[FNOM + f], ENCRE, lc - 12);\n    ecrire_px(xc + 8, yc + 24, \"lignes \" + texte(@2[FDEB + f] + 1) + \" à \" + texte(@2[FFIN + f] + 1), NOTE, lc - 12);\n    ecrire_px(x0 + 14, Y_PAN + 26, \"appelée par\", #5080F0, 130);\n    ecrire_px(x0 + lp - 14 - 130, Y_PAN + 26, \"elle appelle\", #E05050, 130);\n}\n\n// ---------------------------------------------------------------------------------------------- le cube\n// un mot vu comme un point du cube chromatique : ses trois voies (comme point128 de Lugus)\nfonction couleur_mot(v) {\n    si (v >> 64) != 0 {\n        retour rgb((v >> 120) & 255, (v >> 88) & 255, (v >> 56) & 255);\n    }\n    si v < 4294967296 {\n        // un mot de 32 bits : le point #RRGGBBAA lui-même (comme vers_point32 de Lugus)\n        retour rgb((v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255);\n    }\n    retour rgb((v >> 56) & 255, (v >> 40) & 255, (v >> 24) & 255);\n}\n\n// les mots de l'ADN (code.mots, écrit par « vtx mots ») et la carte (code.carte : « nom|mot ») ; rend le nombre de mots\n// le dossier du fichier édité (jusqu'à son dernier « / » ou « \\ »), où « vtx mots » a pu écrire ; sinon le dossier courant\nfonction ouvrir_pres(t): entier {\n    soit nom = tx(etat(E_NOM));\n    soit p = 0;\n    pour i dans 0..longueur(nom) {\n        si car(nom, i) == '/' || car(nom, i) == 92 {\n            p = i + 1;\n        }\n    }\n    soit c = 0 - 1;\n    si p > 0 {\n        c = ouvrir_lecture(sous_texte(nom, 0, p) + tx(t));\n    }\n    si c == (0 - 1) {\n        c = ouvrir_lecture(t);\n    }\n    retour c;\n}\n\nfonction charger_adn() {\n    soit n = 0;\n    soit canal = ouvrir_pres(\"code.mots\");\n    si canal != (0 - 1) {\n        soit v = 0;\n        soit chiffres = 0;\n        soit ch = lire_car(canal);\n        tantque ch != (0 - 1) && ch != ';' && n < MAXADN {\n            si ch >= '0' && ch <= '9' {\n                v = v * 10 + ch - '0';\n                chiffres = 1;\n            } sinon si ch == ',' {\n                @2[ADN + n] = v;\n                n = n + 1;\n                v = 0;\n                chiffres = 0;\n            }\n            ch = lire_car(canal);\n        }\n        si chiffres == 1 {\n            @2[ADN + n] = v;\n            n = n + 1;\n        }\n        fermer(canal);\n    }\n    poser(E_NADN, n);\n    soit nc = 0;\n    soit cc = ouvrir_pres(\"code.carte\");\n    si cc != (0 - 1) {\n        soit ch2 = lire_car(cc);\n        tantque ch2 != (0 - 1) && nc < 4000 {\n            soit nom = texte_neuf(0);\n            soit lu = 0;\n            tantque ch2 != (0 - 1) && ch2 != '|' && ch2 != 10 && lu < 60 {\n                @2[SCR + lu] = ch2;\n                lu = lu + 1;\n                ch2 = lire_car(cc);\n            }\n            nom = texte_neuf(lu);\n            pour z dans 0..lu {\n                changer_car(nom, z, @2[SCR + z]);\n            }\n            soit place = 0;\n            si ch2 == '|' {\n                ch2 = lire_car(cc);\n                tantque ch2 >= '0' && ch2 <= '9' {\n                    place = place * 10 + ch2 - '0';\n                    ch2 = lire_car(cc);\n                }\n            }\n            tantque ch2 != (0 - 1) && ch2 != 10 {\n                ch2 = lire_car(cc);\n            }\n            si ch2 == 10 {\n                ch2 = lire_car(cc);\n            }\n            si lu > 0 {\n                @2[CNOM + nc] = nom;\n                @2[CMOT + nc] = place;\n                nc = nc + 1;\n            }\n        }\n        fermer(cc);\n    }\n    poser(E_NCARTE, nc);\n    retour n;\n}\n\n// la place d'une fonction dans l'ADN (selon la carte) : son premier mot, et le suivant après elle\nfonction adn_de(t) {\n    pour i dans 0..etat(E_NCARTE) {\n        si texte_egal(@2[CNOM + i], t) == 1 {\n            soit fin = etat(E_NADN);\n            pour j dans 0..etat(E_NCARTE) {\n                si @2[CMOT + j] > @2[CMOT + i] && @2[CMOT + j] < fin {\n                    fin = @2[CMOT + j];\n                }\n            }\n            @2[E_ADN_FIN] = fin;\n            retour @2[CMOT + i];\n        }\n    }\n    retour 0 - 1;\n}\n\nfonction dessiner_cube(k) {\n    soit x0 = X_CUBE;\n    soit lc = L - X_CUBE;\n    fond(x0, Y_PAN, lc, HH, #15171C);\n    soit e = etat(E_ETAGE);\n    ecrire_px(x0 + 8, Y_PAN + 6, \"le cube : l'étage \" + texte(e), ENCRE, lc - 10);\n    soit n = etat(E_NADN);\n    si e != 0 {\n        ecrire_px(x0 + 8, Y_PAN + 24, \"l'étage \" + texte(e) + \" vit pendant que le programme\", NOTE, lc - 10);\n        ecrire_px(x0 + 8, Y_PAN + 36, \"tourne : avec le pas à pas (Ogmios 0.3)\", NOTE, lc - 10);\n        retour;\n    }\n    si n == 0 {\n        ecrire_px(x0 + 8, Y_PAN + 24, \"l'étage 0, l'ADN du programme :\", NOTE, lc - 10);\n        ecrire_px(x0 + 8, Y_PAN + 36, \"F5 le compile, puis il se montre ici\", NOTE, lc - 10);\n        retour;\n    }\n    // la fonction du curseur : ses mots dans l'ADN\n    soit f = fonction_de_ligne(k);\n    soit md = 0 - 1;\n    soit mf = 0;\n    si f .>= 0 {\n        md = adn_de(@2[FNOM + f]);\n        mf = @2[E_ADN_FIN];\n    }\n    soit cx = x0 + (lc - 256) / 2;\n    soit cy = Y_PAN + 26;\n    si etat(E_VUE) == 0 {\n        // à plat : le mot #00GGBB en (BB, GG) ; le premier plan rouge (R = 0) : 65 536 mots\n        fond(cx - 1, cy - 1, 258, 258, #2A3040);\n        soit noir = rgb(8, 9, 12);\n        pour yy dans 0..256 {\n            pour xx dans 0..256 {\n                @1[(cy + yy + 1) * L + cx + xx] = noir;\n            }\n        }\n        // un petit programme : chaque mot en carré de z × z points (256 / z mots par rangée)\n        soit z = 1;\n        si n <= 4096 { z = 4; } sinon si n <= 16384 { z = 2; }\n        soit par = 256 / z;\n        soit nmax = n;\n        si nmax > 65536 { nmax = 65536; }\n        pour i dans 0..nmax {\n            soit v = @2[ADN + i];\n            soit c = couleur_mot(v);\n            si v == 0 {\n                c = rgb(0, 0, 0);\n            }\n            si md .>= 0 && i >= md && i < mf {\n                // la fonction du curseur : en or\n                c = rgb(255, 208, 96);\n            }\n            soit px = cx + (i % par) * z;\n            soit py = cy + (i / par) * z;\n            pour dz dans 0..z {\n                pour dz2 dans 0..z {\n                    @1[(py + dz + 1) * L + px + dz2] = c;\n                }\n            }\n        }\n    } sinon {\n        // en perspective : l'étage, un cube de 256 × 256 × 256 mots ; le mot #RRGGBB au point (BB, GG, RR)\n        soit ox = x0 + lc / 2;\n        soit oy = cy + 40;\n        // les arêtes du cube\n        pour t dans 0..256 {\n            poser_point(ox - 153 + (t * 3) / 5, oy + 89 - (t * 7) / 20 + 89, #3A4050);\n            poser_point(ox + (t * 3) / 5, oy + (t * 7) / 20 + 89, #3A4050);\n            poser_point(ox - 153 + (t * 3) / 5, oy + 89 - (t * 7) / 20 + 89 - 179, #3A4050);\n            poser_point(ox + (t * 3) / 5, oy + (t * 7) / 20 + 89 - 179, #3A4050);\n        }\n        pour i2 dans 0..n {\n            soit v2 = @2[ADN + i2];\n            si v2 != 0 {\n                soit bb = i2 & 255;\n                soit gg = (i2 >> 8) & 255;\n                soit rr = (i2 >> 16) & 255;\n                soit sx = ox - 153 + ((bb + 255 - gg) * 3) / 5;\n                soit sy = oy + ((bb + gg) * 7) / 20 + 89 - (rr * 7) / 10;\n                soit c2 = couleur_mot(v2);\n                si md .>= 0 && i2 >= md && i2 < mf {\n                    c2 = rgb(255, 208, 96);\n                }\n                si sx < L && sy < H {\n                    @1[(sy + 1) * L + sx] = c2;\n                }\n            }\n        }\n    }\n    soit yl = Y_PAN + 290;\n    ecrire_px(x0 + 8, yl, \"l'ADN : \" + texte(n) + \" mots (un mot, un point de\", NOTE, lc - 10);\n    ecrire_px(x0 + 8, yl + 12, \"couleur : #RRGGBB est sa place)\", NOTE, lc - 10);\n    si f .>= 0 && md .>= 0 {\n        ecrire_px(x0 + 8, yl + 30, \"en or : \" + tx(@2[FNOM + f]), OR, lc - 10);\n        ecrire_px(x0 + 8, yl + 42, \"mots \" + texte(md) + \" à \" + texte(mf) + \" (\" + texte(mf - md) + \" mots)\", OR, lc - 10);\n    } sinon si f .>= 0 {\n        ecrire_px(x0 + 8, yl + 30, tx(@2[FNOM + f]) + \" : pas dans l'ADN\", NOTE, lc - 10);\n        ecrire_px(x0 + 8, yl + 42, \"(jamais appelée : le compilateur l'a laissée)\", NOTE, lc - 10);\n    }\n    ecrire_px(x0 + 8, yl + 64, \"Vue : à plat ou en perspective (le bouton)\", NOTE, lc - 10);\n}\n\n// ---------------------------------------------------------------------------------------------- le bas\nfonction dessiner_bas(k) {\n    fond(0, Y_BAS - 2, L, H - Y_BAS + 2, FOND);\n    // les onglets\n    soit noms = [\"Sortie\", \"Terminal\", \"Pas à pas\", \"Arbre\"];\n    soit xo = 4;\n    pour i dans 0..4 {\n        soit lo = longueur(noms[i]) * CL + 20;\n        soit co = #252A34;\n        si etat(E_ONGLET) == i {\n            co = #353C4C;\n        }\n        fond(xo, Y_BAS, lo, 18, co);\n        si etat(E_ONGLET) == i {\n            fond(xo, Y_BAS + 16, lo, 2, OR);\n        }\n        ecrire_px(xo + 10, Y_BAS + 5, noms[i], ENCRE, lo);\n        @2[BOUT + 5 * (11 + i)] = xo;\n        @2[BOUT + 5 * (11 + i) + 1] = Y_BAS;\n        @2[BOUT + 5 * (11 + i) + 2] = lo;\n        @2[BOUT + 5 * (11 + i) + 3] = 18;\n        @2[BOUT + 5 * (11 + i) + 4] = 200 + i;\n        xo = xo + lo + 4;\n    }\n    soit lt = X_CUBE - 8;\n    fond(4, Y_CONT - 2, lt, H - BAS - Y_CONT, #12141A);\n    si etat(E_ONGLET) == 0 {\n        dessiner_rapport(lt);\n    } sinon si etat(E_ONGLET) == 1 {\n        ecrire_px(10, Y_CONT + 4, \"Le terminal : à venir (Ogmios 0.3). La sortie de F5 est dans l'onglet Sortie.\", NOTE, lt - 10);\n    } sinon si etat(E_ONGLET) == 2 {\n        ecrire_px(10, Y_CONT + 4, \"Le pas à pas (F7, F8, F9) : à venir (Ogmios 0.3) : la ligne, les variables, le cube vivant.\", NOTE, lt - 10);\n    } sinon {\n        ecrire_px(10, Y_CONT + 4, \"L'arbre des liaisons du tas : à venir (Ogmios 0.3).\", NOTE, lt - 10);\n    }\n    dessiner_explications(k);\n    // la barre d'état\n    fond(0, H - BAS, L, BAS, BARRE);\n    ecrire_px(6, H - BAS + 6, \"Ogmios \" + version(), MOT, 100);\n    soit nom = etat(E_NOM);\n    soit p = 0;\n    pour i2 dans 0..longueur(nom) {\n        si car(nom, i2) == '/' || car(nom, i2) == 92 {\n            p = i2 + 1;\n        }\n    }\n    soit court = tx(texte_neuf(longueur(nom) - p));\n    pour i3 dans p..longueur(nom) {\n        changer_car(court, i3 - p, car(nom, i3));\n    }\n    si etat(E_MODIF) == 1 {\n        court = court + \" *\";\n    }\n    ecrire_px(110, H - BAS + 6, court, ENCRE, 300);\n    soit cur = etat(E_CUR);\n    soit kc = ligne_de(cur);\n    ecrire_px(420, H - BAS + 6, \"ligne \" + texte(kc + 1) + \", colonne \" + texte(cur - debut_ligne(kc) + 1), ENCRE, 200);\n    si etat(E_FOCUS) == 2 {\n        ecrire_px(640, H - BAS + 6, \"ouvrir : \" + tx(etat(E_SAISIE)) + \"_   (Entrée, Échap)\", OR, 620);\n    } sinon si etat(E_MSG) != 0 {\n        ecrire_px(640, H - BAS + 6, etat(E_MSG), NOTE, 620);\n    }\n}\n\n// le compte rendu de F5 : ses dernières lignes\nfonction dessiner_rapport(lt) {\n    soit n = etat(E_NRAP);\n    si n == 0 {\n        ecrire_px(10, Y_CONT + 4, \"F5 enregistre, compile et lance le programme ; ce qu'il écrit vient ici.\", NOTE, lt - 10);\n        retour;\n    }\n    soit fin = n;\n    si fin > 0 && @2[RAP + fin - 1] == 10 {\n        fin = fin - 1;\n    }\n    soit debut = fin;\n    soit vues = 0;\n    tantque debut > 0 && vues < NRAP {\n        debut = debut - 1;\n        si @2[RAP + debut] == 10 {\n            vues = vues + 1;\n        }\n    }\n    si vues == NRAP {\n        debut = debut + 1;\n    }\n    soit lr = 0;\n    soit cx = 0;\n    pour i dans debut..fin {\n        soit ch = @2[RAP + i];\n        si ch == 10 {\n            lr = lr + 1;\n            cx = 0;\n        } sinon {\n            si (cx + 2) * CL < lt && lr < NRAP {\n                lettre(10 + cx * CL, Y_CONT + 4 + lr * HL, ch, ENCRE);\n            }\n            cx = cx + 1;\n        }\n    }\n}\n\n// les explications : ce qu'est la fonction (ou la réaction) du curseur\nfonction dessiner_explications(k) {\n    soit x0 = X_CUBE;\n    soit lx = L - X_CUBE - 4;\n    fond(x0, Y_BAS, lx, H - BAS - Y_BAS - 2, #1A1D24);\n    cadre(x0, Y_BAS, lx, H - BAS - Y_BAS - 2, #2E3442);\n    ecrire_px(x0 + 8, Y_BAS + 6, \"Explications\", MOT, lx);\n    soit y = Y_BAS + 24;\n    soit f = fonction_de_ligne(k);\n    si ligne_commence(@2[PR + 20], \"reaction \") != 0 && k >= @2[PR + 20] && k <= @2[PR + 21] {\n        ecrire_px(x0 + 8, y, \"la réaction \" + tx(@2[PR + 1]), ENCRE, lx - 10);\n        ecrire_px(x0 + 8, y + 12, texte(@2[PR]) + \" atome(s) en \" + texte(@2[PR + 22]) + \" vague(s)\", NOTE, lx - 10);\n        soit ent = \"\";\n        pour p dans 0..@2[PR + 2] {\n            si p > 0 { ent = ent + \", \"; }\n            ent = ent + tx(@2[PR + 3 + p]);\n        }\n        ecrire_px(x0 + 8, y + 24, \"entrées : \" + ent, NOTE, lx - 10);\n        si @2[PR + 19] != 0 {\n            ecrire_px(x0 + 8, y + 36, \"elle rend : \" + tx(@2[PR + 19]), NOTE, lx - 10);\n        }\n        ecrire_px(x0 + 8, y + 54, \"un atome : une case (H, O, N, C : sa\", NOTE, lx - 10);\n        ecrire_px(x0 + 8, y + 66, \"valence) ; une liaison : une courbe\", NOTE, lx - 10);\n        retour;\n    }\n    si f .< 0 {\n        ecrire_px(x0 + 8, y, \"le curseur est hors des fonctions\", NOTE, lx - 10);\n        ecrire_px(x0 + 8, y + 12, \"(constantes, structures, importations)\", NOTE, lx - 10);\n        retour;\n    }\n    ecrire_px(x0 + 8, y, \"la fonction \" + tx(@2[FNOM + f]), ENCRE, lx - 10);\n    ecrire_px(x0 + 8, y + 12, \"lignes \" + texte(@2[FDEB + f] + 1) + \" à \" + texte(@2[FFIN + f] + 1), NOTE, lx - 10);\n    soit na = 0;\n    soit nd = 0;\n    pour g dans 0..etat(E_NF) {\n        si g != f && appelle(g, f) == 1 { na = na + 1; }\n        si g != f && appelle(f, g) == 1 { nd = nd + 1; }\n    }\n    ecrire_px(x0 + 8, y + 24, \"appelée par \" + texte(na) + \" fonction(s), en appelle \" + texte(nd), NOTE, lx - 10);\n    si etat(E_NADN) > 0 {\n        soit md = adn_de(@2[FNOM + f]);\n        si md .>= 0 {\n            ecrire_px(x0 + 8, y + 36, \"dans l'ADN : \" + texte(@2[E_ADN_FIN] - md) + \" mots, à partir du mot \" + texte(md),\n                      NOTE, lx - 10);\n        } sinon {\n            ecrire_px(x0 + 8, y + 36, \"pas dans l'ADN (laissée par le compilateur)\", NOTE, lx - 10);\n        }\n    }\n    ecrire_px(x0 + 8, y + 54, \"la paillasse montre qui l'appelle et ce\", NOTE, lx - 10);\n    ecrire_px(x0 + 8, y + 66, \"qu'elle appelle ; le cube, ses mots en or\", NOTE, lx - 10);\n}\n\n// tout, ou seulement le texte (tout == 0 : les panneaux ne changent pas)\nfonction dessiner_tout(tout) {\n    soit cur = etat(E_CUR);\n    soit k = ligne_de(cur);\n    // le texte\n    fond(0, Y_PAN, X_PAIL - 4, HH, FOND);\n    fond(0, Y_PAN, MARGE * CL - 4, HH, #181B20);\n    soit nv = lignes_visibles();\n    soit h = etat(E_HAUT);\n    pour ly dans 0..nv {\n        si h + ly < etat(E_NL) {\n            dessiner_ligne(h + ly, ly);\n        }\n    }\n    soit col = cur - debut_ligne(k);\n    si k >= h && k < h + nv && col >= etat(E_GAUCHE) && col < etat(E_GAUCHE) + NCOL {\n        fond((MARGE + col - etat(E_GAUCHE)) * CL, Y_PAN + (k - h) * HL, 1, HL, OR);\n    }\n    si tout == 1 {\n        fond(X_PAIL - 4, Y_PAN, 4, HH, #0E1014);\n        fond(X_CUBE - 8, Y_PAN, 8, HH, #0E1014);\n        dessiner_barre();\n        lire_fonctions();\n        dessiner_paillasse(k);\n        dessiner_cube(k);\n    }\n    dessiner_bas(k);\n}\n\nfonction dessiner() {\n    dessiner_tout(1);\n}\n\n// ---------------------------------------------------------------------------------------------- Ogmios\nfonction principal() {\n    ecran(L, H);\n    preparer_police();\n    poser_mots();\n    @2[E_MODIF] = 0;\n    @2[E_NRAP] = 0;\n    @2[E_HAUT] = 0;\n    @2[E_GAUCHE] = 0;\n    @2[E_BOUTONS] = 0;\n    @2[E_COLV] = 0;\n    @2[E_ONGLET] = 0;\n    @2[E_VUE] = 0;\n    @2[E_ETAGE] = 0;\n    @2[E_FOCUS] = 0;\n    @2[E_NADN] = 0;\n    @2[E_NCARTE] = 0;\n    @2[E_NF] = 0;\n    @2[PR] = 0;\n    @2[PR + 20] = 0;\n    @2[PR + 21] = 0;\n    @2[E_GEN] = 0;\n    @2[E_TOUT] = 0;\n    poser(E_ENTREES, \"\");\n    poser(E_SAISIE, \"\");\n    soit nom = lire_nom();\n    si longueur(nom) == 0 {\n        nom = \"sans_nom.vtx\";\n    }\n    poser(E_NOM, nom);\n    titre_fenetre(\"Ogmios \" + version() + \" (Vercintorix) : \" + nom);\n    charger();\n    // l'ADN d'un F5 d'avant, s'il est là\n    charger_adn();\n    dessiner();\n    poser(E_FCOUR, bloc_de(ligne_de(etat(E_CUR))));\n    soit fini = 0;\n    tantque fini == 0 {\n        si presenter() != 0 {\n            fini = 1;\n        } sinon {\n            soit change = souris_et_molette();\n            soit k = touche();\n            tantque k != 0 && fini == 0 {\n                soit r = traiter(k);\n                si r == 2 {\n                    fini = 1;\n                } sinon si r == 1 && change == 0 {\n                    change = 1;\n                } sinon si r == 3 {\n                    change = 2;\n                }\n                k = touche();\n            }\n            si fini == 0 && change != 0 {\n                // les panneaux sont redessinés quand le texte change, quand le curseur passe dans une autre fonction\n                // (ou une autre ligne d'une réaction), ou sur un bouton\n                soit kk = ligne_de(etat(E_CUR));\n                soit fc = bloc_de(kk);\n                soit dans_r = @2[PR] > 0 && kk >= @2[PR + 20] && kk <= @2[PR + 21];\n                si change == 2 || etat(E_TOUT) == 1 || etat(E_MODIF_VU) != etat(E_GEN) || fc != etat(E_FCOUR) || dans_r {\n                    poser(E_FCOUR, fc);\n                    poser(E_MODIF_VU, etat(E_GEN));\n                    poser(E_TOUT, 0);\n                    dessiner_tout(1);\n                } sinon {\n                    dessiner_tout(0);\n                }\n            }\n        }\n    }\n}\n";
 }
 
 // 0.859m : le runtime du code machine, écrit en vtx (vtxc/runtime_x64.vtx, recopié par vtxc/runtime_x64.py)

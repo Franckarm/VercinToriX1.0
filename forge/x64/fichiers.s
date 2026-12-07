@@ -86,7 +86,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -2162,7 +2162,30 @@ io_argument_\s:
         mov r9d, 0x7FFFFFFF             # le nombre : chercher un argument qui n'existe pas
 1:
         .if \WIN
-        cmp byte ptr [rsi], '"'         # sauter le nom du programme
+        cmp r9d, -1                     # 0.860 : i = 0xFFFFFFFF : le programme lui-même (son premier mot)
+        jne 5f
+        cmp byte ptr [rsi], '"'
+        jne 7f
+        inc rsi
+        mov rbx, rsi
+6:      mov al, [rsi]
+        test al, al
+        jz 8f
+        cmp al, '"'
+        je 8f
+        inc rsi
+        jmp 6b
+7:      mov rbx, rsi
+9:      mov al, [rsi]
+        test al, al
+        jz 8f
+        cmp al, ' '
+        je 8f
+        inc rsi
+        jmp 9b
+8:      mov rdi, rsi
+        jmp 40f
+5:      cmp byte ptr [rsi], '"'         # sauter le nom du programme
         jne 3f
         inc rsi
 2:      mov al, [rsi]
@@ -2223,6 +2246,15 @@ io_argument_\s:
         mov rax, [r12 + 8]              # rsp au départ : argc, argv[0], argv[1]…
         test rax, rax
         jz 30f
+        cmp r9d, -1                     # 0.860 : le programme lui-même (argv[0])
+        jne 20f
+        mov rbx, [rax + 8]
+        mov rdi, rbx
+21:     cmp byte ptr [rdi], 0
+        je 40f
+        inc rdi
+        jmp 21b
+20:
         mov rcx, [rax]
         dec rcx                         # les arguments après le programme
         cmp r9, rcx
@@ -3029,9 +3061,1298 @@ io_wproc_\s:
         pop rbx
         ret
         .else
+# 0.860 : Linux : la fenêtre par le protocole X11 lui-même (une socket vers /tmp/.X11-unix/X<n>, sans libX11) : la
+# connexion (le cookie MIT-MAGIC-COOKIE-1 de ~/.Xauthority ou $XAUTHORITY), la fenêtre, son contexte graphique,
+# WM_DELETE_WINDOW, la table des touches ; l'image envoyée par bandes (PutImage, ZPixmap 32 bits) ; les événements lus
+# sans attendre. Les mêmes opérations que Windows (1 ouvrir, 2 un point, 3 l'état, 4 le titre, 12, 16, 17, 20, 21, 23)
+# et le même état (W_*), plus X_* (au-delà de 4096 octets). Pas d'agrandissement : l'image à sa taille.
+        .set X_SOCK, 4096
+        .set X_BASE, 4104
+        .set X_ROOT, 4112
+        .set X_DEPTH, 4120
+        .set X_GC, 4136
+        .set X_WMDEL, 4144
+        .set X_WMPROT, 4152
+        .set X_KMIN, 4160
+        .set X_KPER, 4168
+        .set X_KMAX, 4176
+        .set X_MAXREQ, 4184
+        .set X_TS, 4192
+        .set X_EV, 4224
+        .set X_REQ, 8192
+        .set X_KEYS, 16384
+        .set X_TAILLE, 65536
+        cmp eax, 2
+        jne 5f
+        push rdx
+        push rcx
+        mov rdx, [rip + io_bloc_\s]
+        mov rdx, [rdx + 81864]
+        test rdx, rdx
+        jz 4f
+        mov rax, rcx
+        shr rax, 32
+        cmp rax, [rdx + W_BUFN]
+        jae 4f
+        mov rdx, [rdx + W_BUF]
+        mov [rdx + 4 * rax], ecx
+4:      pop rcx
+        pop rdx
         xor eax, eax
         ret
+5:      GARDER_TOUT
+        mov rbx, rax
+        mov r14, rcx
+        call io_debut_\s
+        mov r13, [r12 + 81864]
+        mov [r12 + 81888], rbx
+        cmp rbx, 1
+        je 10f
+        cmp rbx, 4
+        je 10f
+        cmp rbx, 3
+        jne 6f
+        mov rax, [r12 + 81872]
+        jmp 91f
+6:      test r13, r13
+        jz 90f
+        cmp qword ptr [r13 + W_HWND], 0
+        je 90f
+        call io_xpompe_\s
+        cmp rbx, 12
+        je 20f
+        cmp rbx, 16
+        je 30f
+        cmp rbx, 17
+        je 31f
+        cmp rbx, 20
+        je 32f
+        cmp rbx, 21
+        je 33f
+        cmp rbx, 23
+        je 34f
+        jmp 90f
+# la première fois : la connexion au serveur X
+10:     test r13, r13
+        jnz 76f
+        cmp qword ptr [r12 + 81872], 0
+        jne 90f
+        mov qword ptr [r12 + 81880], 1
+        mov ecx, X_TAILLE
+        call io_allouer_\s
+        test rax, rax
+        jz 19f
+        mov r13, rax
+        mov [r12 + 81864], rax
+        mov qword ptr [r12 + 81880], 2
+        call io_xconnecter_\s
+        test eax, eax
+        jz 19f
+        mov dword ptr [r13 + W_TITRE], 0x63726556    # « Vercintorix » par défaut
+        mov dword ptr [r13 + W_TITRE + 4], 0x6F746E69
+        mov dword ptr [r13 + W_TITRE + 8], 0x00786972
+76:     cmp qword ptr [r12 + 81888], 4
+        je 70f
+        jmp 11f
+19:     mov rax, [r12 + 81880]
+        mov [r12 + 81872], rax
+        mov qword ptr [r12 + 81864], 0
+        jmp 90f
+# le titre : TPATH (UTF-8) recopié ; posé si la fenêtre est ouverte
+70:     lea rsi, [r12 + TPATH]
+        lea rdi, [r13 + W_TITRE]
+        mov ecx, 500
+71:     mov al, [rsi]
+        mov [rdi], al
+        test al, al
+        jz 72f
+        inc rsi
+        inc rdi
+        dec ecx
+        jnz 71b
+        mov byte ptr [rdi], 0
+72:     cmp qword ptr [r13 + W_HWND], 0
+        je 18f
+        call io_xtitre_\s
+        jmp 18f
+# la taille de l'image, le tampon, la fenêtre
+11:     mov eax, r14d
+        mov rdx, r14
+        shr rdx, 32
+        test eax, eax
+        jz 90f
+        test edx, edx
+        jz 90f
+        cmp eax, 4096
+        ja 90f
+        cmp edx, 4096
+        ja 90f
+        mov [r13 + W_L], rax
+        mov [r13 + W_H], rdx
+        mov [r13 + W_CW], rax
+        mov [r13 + W_CH], rdx
+        imul rax, rdx
+        cmp rax, [r13 + W_BUFN]
+        jbe 13f
+        mov rsi, rax
+        lea rcx, [rax * 4]
+        call io_allouer_\s
+        test rax, rax
+        jz 90f
+        mov [r13 + W_BUF], rax
+        mov [r13 + W_BUFN], rsi
+13:     cmp qword ptr [r13 + W_HWND], 0
+        jne 18f
+        mov qword ptr [r12 + 81880], 6
+        call io_xfenetre_\s
+        test eax, eax
+        jz 19b
+        mov qword ptr [r12 + 81872], 100
+18:     mov eax, 1
+        jmp 91f
+# présenter : la cadence, l'image
+20:     call io_xus_\s
+        mov rcx, [r13 + W_DERN]
+        test rcx, rcx
+        jz 22f
+        mov rdx, rax
+        sub rdx, rcx
+        mov r8, [r12 + 56]
+        test r8, r8
+        jnz 21f
+        mov r8d, 17
+21:     dec r8
+        imul r8, r8, 1000
+        cmp rdx, r8
+        jae 22f
+        sub r8, rdx                     # nanosleep(attente)
+        mov rax, r8
+        xor edx, edx
+        mov ecx, 1000000
+        div rcx
+        mov [r13 + X_TS + 16], rax
+        imul rdx, rdx, 1000
+        mov [r13 + X_TS + 24], rdx
+        mov eax, 35
+        lea rdi, [r13 + X_TS + 16]
+        xor esi, esi
+        syscall
+        call io_xus_\s
+22:     mov [r13 + W_DERN], rax
+        call io_ximage_\s
+        mov rax, [r13 + W_FERME]
+        jmp 91f
+30:     mov rax, [r13 + W_SOURIS]
+        jmp 91f
+31:     mov rax, [r13 + W_QH]
+        cmp rax, [r13 + W_QT]
+        je 90f
+        mov rcx, rax
+        and ecx, 63
+        mov rdx, [r13 + W_FILE + 8 * rcx]
+        inc rax
+        mov [r13 + W_QH], rax
+        mov rax, rdx
+        jmp 91f
+32:     mov rax, [r13 + W_MOL]
+        cqo
+        mov ecx, 120
+        idiv rcx
+        mov [r13 + W_MOL], rdx
+        jmp 91f
+33:     mov rax, r14                    # appuyee : le code de la touche (comme Windows)
+        cmp rax, 65536
+        jb 35f
+        sub rax, 65536
+        cmp rax, 256
+        jae 90f
+        jmp 39f
+35:     cmp rax, 'a'
+        jb 36f
+        cmp rax, 'z'
+        ja 90f
+        sub eax, 32
+        jmp 39f
+36:     cmp rax, 256
+        jae 90f
+        cmp eax, 10
+        jne 39f
+        mov eax, 13
+39:     movzx eax, byte ptr [r13 + W_BAS + rax]
+        jmp 91f
+34:     mov rax, [r13 + W_GX]
+        mov rdx, [r13 + W_GY]
+        xor ecx, ecx
+        mov [r13 + W_GX], rcx
+        mov [r13 + W_GY], rcx
+        mov rcx, -32768
+        cmp rax, rcx
+        cmovl rax, rcx
+        cmp rdx, rcx
+        cmovl rdx, rcx
+        mov ecx, 32767
+        cmp rax, rcx
+        cmovg rax, rcx
+        cmp rdx, rcx
+        cmovg rdx, rcx
+        movzx eax, ax
+        movzx edx, dx
+        shl edx, 16
+        or eax, edx
+        jmp 91f
+90:     xor eax, eax
+91:     RENDRE_TOUT
+        ret
+
+# les microsecondes (CLOCK_MONOTONIC) -> rax ; r13 : l'état
+io_xus_\s:
+        push rcx
+        push rdx
+        push rsi
+        push rdi
+        push r11
+        mov eax, 228
+        mov edi, 1
+        lea rsi, [r13 + X_TS]
+        syscall
+        mov rax, [r13 + X_TS]
+        imul rax, rax, 1000000
+        mov rcx, rax
+        mov rax, [r13 + X_TS + 8]
+        xor edx, edx
+        mov esi, 1000
+        div rsi
+        add rax, rcx
+        pop r11
+        pop rdi
+        pop rsi
+        pop rdx
+        pop rcx
+        ret
+
+# écrire rdx octets de rsi sur la socket -> rax 0 si une erreur ; rcx, r11, rdi, rsi, rdx changés
+io_xecrire_\s:
+1:      test rdx, rdx
+        jz 2f
+        mov edi, [r13 + X_SOCK]
+        mov eax, 1
+        push rdx
+        push rsi
+        syscall
+        pop rsi
+        pop rdx
+        test rax, rax
+        jle 3f
+        add rsi, rax
+        sub rdx, rax
+        jmp 1b
+2:      mov eax, 1
+        ret
+3:      xor eax, eax
+        ret
+
+# lire exactement rdx octets dans rsi (en attendant) -> rax 0 si une erreur
+io_xlire_\s:
+1:      test rdx, rdx
+        jz 2f
+        mov edi, [r13 + X_SOCK]
+        xor eax, eax
+        push rdx
+        push rsi
+        syscall
+        pop rsi
+        pop rdx
+        test rax, rax
+        jle 3f
+        add rsi, rax
+        sub rdx, rax
+        jmp 1b
+2:      mov eax, 1
+        ret
+3:      xor eax, eax
+        ret
+
+# une réponse du serveur (après une requête) : les événements d'avant sont traités ; X_EV : ses 32 premiers octets,
+# X_REQ : la suite (au plus 8 Ko gardés) -> rax 1, 0 si une erreur
+io_xreponse_\s:
+1:      lea rsi, [r13 + X_EV]
+        mov edx, 32
+        call io_xlire_\s
+        test eax, eax
+        jz 9f
+        movzx eax, byte ptr [r13 + X_EV]
+        cmp eax, 1
+        je 2f
+        test eax, eax
+        jz 9f                           # une erreur du serveur
+        call io_xevenement_\s
+        jmp 1b
+2:      mov edx, [r13 + X_EV + 4]
+        shl rdx, 2
+        cmp rdx, 8192
+        ja 9f
+        lea rsi, [r13 + X_REQ]
+        call io_xlire_\s
+        ret
+9:      xor eax, eax
+        ret
+
+# une variable d'environnement : rsi « NOM= » (fini par 0) -> rax sa valeur, 0 si absente ; r12 : le bloc
+io_xenv_\s:
+        mov rax, [r12 + 8]              # la pile au départ : argc, argv…, 0, envp…, 0
+        test rax, rax
+        jz 9f
+        mov rcx, [rax]
+        lea rax, [rax + 16 + 8 * rcx]   # envp
+1:      mov rdi, [rax]
+        test rdi, rdi
+        jz 9f
+        mov rdx, rsi
+2:      mov cl, [rdx]
+        test cl, cl
+        jz 3f
+        cmp cl, [rdi]
+        jne 4f
+        inc rdx
+        inc rdi
+        jmp 2b
+3:      mov rax, rdi
+        ret
+4:      add rax, 8
+        jmp 1b
+9:      xor eax, eax
+        ret
+
+# la connexion : la socket, le cookie, la poignée de main, la table des touches, les atomes -> rax 1, 0 si impossible
+io_xconnecter_\s:
+        push rbp
+        push rbx
+        push r14
+        push r15
+        # le numéro de l'écran : DISPLAY=:N (0 par défaut)
+        xor r14d, r14d
+        lea rsi, [rip + 60f]
+        call io_xenv_\s
+        test rax, rax
+        jz 2f
+1:      mov cl, [rax]
+        test cl, cl
+        jz 2f
+        inc rax
+        cmp cl, ':'
+        jne 1b
+3:      movzx ecx, byte ptr [rax]
+        sub ecx, '0'
+        cmp ecx, 9
+        ja 2f
+        imul r14, r14, 10
+        add r14, rcx
+        inc rax
+        jmp 3b
+2:      # sockaddr_un : la famille 1, « /tmp/.X11-unix/X » puis le numéro
+        lea rdi, [r13 + X_REQ]
+        mov word ptr [rdi], 1
+        lea rdi, [rdi + 2]
+        lea rsi, [rip + 61f]
+4:      mov al, [rsi]
+        mov [rdi], al
+        inc rsi
+        inc rdi
+        test al, al
+        jnz 4b
+        dec rdi
+        mov rax, r14                    # le numéro en chiffres
+        lea r8, [r13 + X_EV + 31]
+        mov byte ptr [r8], 0
+        mov ecx, 10
+5:      xor edx, edx
+        div rcx
+        add dl, '0'
+        dec r8
+        mov [r8], dl
+        test rax, rax
+        jnz 5b
+        mov r15, r8                     # (gardé : le numéro écrit, pour le cookie)
+6:      mov al, [r8]
+        mov [rdi], al
+        inc r8
+        inc rdi
+        test al, al
+        jnz 6b
+        mov eax, 41                     # socket(AF_UNIX, SOCK_STREAM, 0)
+        mov edi, 1
+        mov esi, 1
+        xor edx, edx
+        syscall
+        test rax, rax
+        js 99f
+        mov [r13 + X_SOCK], rax
+        mov edi, eax
+        mov eax, 42                     # connect
+        lea rsi, [r13 + X_REQ]
+        mov edx, 110
+        syscall
+        test rax, rax
+        jnz 99f
+        # le cookie : XAUTHORITY, sinon HOME/.Xauthority ; X_KEYS sert de tampon (le fichier, 32 Ko au plus)
+        xor ebx, ebx                    # rbx : l'adresse du cookie (16 octets), 0 sans
+        lea rsi, [rip + 62f]
+        call io_xenv_\s
+        lea rdi, [r13 + X_REQ + 1024]
+        test rax, rax
+        jnz 8f
+        lea rsi, [rip + 63f]
+        call io_xenv_\s
+        test rax, rax
+        jz 30f
+        lea rdi, [r13 + X_REQ + 1024]
+7:      mov cl, [rax]
+        test cl, cl
+        jz 71f
+        mov [rdi], cl
+        inc rax
+        inc rdi
+        jmp 7b
+71:     lea rax, [rip + 64f]
+8:      mov cl, [rax]
+        mov [rdi], cl
+        inc rax
+        inc rdi
+        test cl, cl
+        jnz 8b
+        mov eax, 2                      # open(chemin, O_RDONLY)
+        lea rdi, [r13 + X_REQ + 1024]
+        xor esi, esi
+        xor edx, edx
+        syscall
+        test rax, rax
+        js 30f
+        mov rbp, rax
+        xor r9d, r9d                    # lu
+9:      mov eax, 0
+        mov rdi, rbp
+        lea rsi, [r13 + X_KEYS + r9]
+        mov edx, 32768
+        sub rdx, r9
+        jz 10f
+        syscall
+        test rax, rax
+        jle 10f
+        add r9, rax
+        jmp 9b
+10:     mov eax, 3
+        mov rdi, rbp
+        syscall
+        # les entrées : famille(2) adresse(2+n) numéro(2+n) nom(2+n) données(2+n), longueurs gros-boutistes
+        lea rsi, [r13 + X_KEYS]
+        lea r10, [rsi + r9]
+11:     lea rax, [rsi + 2]
+        cmp rax, r10
+        ja 30f
+        add rsi, 2
+        call 50f                        # l'adresse (sautée)
+        mov r8, rsi                     # le numéro
+        call 50f
+        mov r9, rsi                     # le nom
+        call 50f
+        mov r11, rsi                    # les données
+        call 50f
+        cmp rsi, r10
+        ja 30f
+        # le nom MIT-MAGIC-COOKIE-1 (18), le numéro égal (ou vide), 16 octets
+        movzx eax, word ptr [r9]
+        xchg al, ah
+        cmp eax, 18
+        jne 11b
+        movzx eax, word ptr [r11]
+        xchg al, ah
+        cmp eax, 16
+        jne 11b
+        movzx ecx, word ptr [r8]
+        xchg cl, ch
+        test ecx, ecx
+        jz 12f
+        lea rdi, [r8 + 2]
+        mov rdx, r15
+13:     mov al, [rdi]
+        cmp al, [rdx]
+        jne 11b
+        inc rdi
+        inc rdx
+        dec ecx
+        jnz 13b
+        cmp byte ptr [rdx], 0
+        jne 11b
+12:     lea rbx, [r11 + 2]
+30:     # la poignée de main : 'l', 0, 11, 0, longueur du nom, des données, 0, 0, puis le nom, les données
+        lea rdi, [r13 + X_REQ]
+        mov dword ptr [rdi], 0x000B006C
+        mov dword ptr [rdi + 4], 0
+        mov dword ptr [rdi + 8], 0
+        mov edx, 12
+        test rbx, rbx
+        jz 31f
+        mov word ptr [rdi + 6], 18
+        mov word ptr [rdi + 8], 16
+        lea rsi, [rip + 65f]            # MIT-MAGIC-COOKIE-1, complété à 20
+        mov ecx, 20
+        lea rdi, [rdi + 12]
+        rep movsb
+        mov rsi, rbx
+        mov ecx, 16
+        rep movsb
+        mov edx, 48
+31:     lea rsi, [r13 + X_REQ]
+        call io_xecrire_\s
+        test eax, eax
+        jz 99f
+        lea rsi, [r13 + X_EV]
+        mov edx, 8
+        call io_xlire_\s
+        test eax, eax
+        jz 99f
+        cmp byte ptr [r13 + X_EV], 1
+        jne 99f
+        movzx edx, word ptr [r13 + X_EV + 6]
+        shl rdx, 2
+        cmp rdx, 32768
+        ja 99f
+        lea rsi, [r13 + X_KEYS]          # la suite (lue ici, avant la table des touches)
+        call io_xlire_\s
+        test eax, eax
+        jz 99f
+        lea rsi, [r13 + X_KEYS - 8]      # les décalages : depuis le début de la réponse
+        mov eax, [rsi + 12]
+        mov [r13 + X_BASE], rax
+        movzx eax, word ptr [rsi + 26]
+        mov [r13 + X_MAXREQ], rax
+        movzx eax, byte ptr [rsi + 34]
+        mov [r13 + X_KMIN], rax
+        movzx eax, byte ptr [rsi + 35]
+        mov [r13 + X_KMAX], rax
+        movzx eax, word ptr [rsi + 24]   # le nom du fabricant, aligné sur 4
+        add eax, 3
+        and eax, -4
+        movzx ecx, byte ptr [rsi + 29]   # les formats, 8 octets chacun
+        lea rax, [rax + 8 * rcx + 40]
+        add rsi, rax                     # le premier écran
+        mov eax, [rsi]
+        mov [r13 + X_ROOT], rax
+        movzx eax, byte ptr [rsi + 38]
+        mov [r13 + X_DEPTH], rax
+        # la table des touches : GetKeyboardMapping(kmin, kmax - kmin + 1)
+        lea rdi, [r13 + X_REQ]
+        mov dword ptr [rdi], 0x00020065
+        mov eax, [r13 + X_KMIN]
+        mov [rdi + 4], al
+        mov ecx, [r13 + X_KMAX]
+        sub ecx, eax
+        inc ecx
+        mov [rdi + 5], cl
+        mov word ptr [rdi + 6], 0
+        lea rsi, [r13 + X_REQ]
+        mov edx, 8
+        call io_xecrire_\s
+        call io_xreponse_\s
+        test eax, eax
+        jz 99f
+        movzx eax, byte ptr [r13 + X_EV + 1]
+        mov [r13 + X_KPER], rax
+        mov edx, [r13 + X_EV + 4]        # la table entière (gardée dans X_KEYS, au plus 32 Ko)
+        shl rdx, 2
+        cmp rdx, 8192
+        jbe 32f
+        lea rsi, [r13 + X_REQ]           # (io_xreponse ne garde que 8 Ko : relue en entier plus bas)
+32:     lea rsi, [r13 + X_REQ]
+        lea rdi, [r13 + X_KEYS]
+        mov rcx, rdx
+        rep movsb
+        # les atomes WM_PROTOCOLS et WM_DELETE_WINDOW
+        lea rsi, [rip + 66f]
+        mov ecx, 12
+        call 40f
+        test eax, eax
+        jz 99f
+        mov [r13 + X_WMPROT], rax
+        lea rsi, [rip + 67f]
+        mov ecx, 16
+        call 40f
+        test eax, eax
+        jz 99f
+        mov [r13 + X_WMDEL], rax
+        mov eax, 1
+        jmp 98f
+99:     xor eax, eax
+98:     pop r15
+        pop r14
+        pop rbx
+        pop rbp
+        ret
+# InternAtom : rsi le nom, ecx sa longueur (un multiple de 4) -> rax l'atome, 0 si une erreur
+40:     lea rdi, [r13 + X_REQ]
+        mov byte ptr [rdi], 16
+        mov byte ptr [rdi + 1], 0
+        mov eax, ecx
+        shr eax, 2
+        add eax, 2
+        mov [rdi + 2], ax
+        mov [rdi + 4], cx
+        mov word ptr [rdi + 6], 0
+        lea rdx, [rcx + 8]
+        lea rdi, [rdi + 8]
+        rep movsb
+        lea rsi, [r13 + X_REQ]
+        call io_xecrire_\s
+        call io_xreponse_\s
+        test eax, eax
+        jz 41f
+        mov eax, [r13 + X_EV + 8]
+41:     ret
+# un champ de .Xauthority : rsi sur sa longueur (gros-boutiste) -> rsi après lui
+50:     movzx eax, word ptr [rsi]
+        xchg al, ah
+        lea rsi, [rsi + rax + 2]
+        ret
+60:     .asciz "DISPLAY="
+61:     .asciz "/tmp/.X11-unix/X"
+62:     .asciz "XAUTHORITY="
+63:     .asciz "HOME="
+64:     .asciz "/.Xauthority"
+65:     .ascii "MIT-MAGIC-COOKIE-1"
+        .byte 0, 0
+66:     .ascii "WM_PROTOCOLS"
+67:     .ascii "WM_DELETE_WINDOW"
+
+# la fenêtre (W_L × W_H), son contexte graphique, WM_DELETE_WINDOW, le titre, puis montrée -> rax 1, 0 si une erreur
+io_xfenetre_\s:
+        mov eax, [r13 + X_BASE]
+        lea ecx, [rax + 1]
+        mov [r13 + W_HWND], rcx
+        lea ecx, [rax + 2]
+        mov [r13 + X_GC], rcx
+        lea rdi, [r13 + X_REQ]
+        mov dword ptr [rdi], 0x000A0001  # CreateWindow, profondeur 0 (celle du parent), 10 mots
+        mov eax, [r13 + W_HWND]
+        mov [rdi + 4], eax
+        mov eax, [r13 + X_ROOT]
+        mov [rdi + 8], eax
+        mov dword ptr [rdi + 12], 0      # x, y
+        mov eax, [r13 + W_L]
+        mov [rdi + 16], ax
+        mov eax, [r13 + W_H]
+        mov [rdi + 18], ax
+        mov word ptr [rdi + 20], 0       # la bordure
+        mov word ptr [rdi + 22], 1       # InputOutput
+        mov dword ptr [rdi + 24], 0      # le visuel du parent
+        mov dword ptr [rdi + 28], 0x802  # BackPixel, EventMask
+        mov dword ptr [rdi + 32], 0
+        mov dword ptr [rdi + 36], 0x2804F   # touches, boutons, mouvements, Expose, StructureNotify
+        # CreateGC (4 mots), puis WM_PROTOCOLS = [WM_DELETE_WINDOW], puis MapWindow
+        mov dword ptr [rdi + 40], 0x00040037
+        mov eax, [r13 + X_GC]
+        mov [rdi + 44], eax
+        mov eax, [r13 + W_HWND]
+        mov [rdi + 48], eax
+        mov dword ptr [rdi + 52], 0
+        mov dword ptr [rdi + 56], 0x00070012   # ChangeProperty, Replace, 7 mots
+        mov eax, [r13 + W_HWND]
+        mov [rdi + 60], eax
+        mov eax, [r13 + X_WMPROT]
+        mov [rdi + 64], eax
+        mov dword ptr [rdi + 68], 4      # ATOM
+        mov dword ptr [rdi + 72], 32     # format 32
+        mov dword ptr [rdi + 76], 1
+        mov eax, [r13 + X_WMDEL]
+        mov [rdi + 80], eax
+        mov dword ptr [rdi + 84], 0x00020008   # MapWindow
+        mov eax, [r13 + W_HWND]
+        mov [rdi + 88], eax
+        lea rsi, [r13 + X_REQ]
+        mov edx, 92
+        call io_xecrire_\s
+        test eax, eax
+        jz 9f
+        call io_xtitre_\s
+9:      ret
+
+# le titre (W_TITRE, UTF-8) : WM_NAME (STRING) et _NET_WM_NAME ne sont pas distingués : WM_NAME seul
+io_xtitre_\s:
+        lea rsi, [r13 + W_TITRE]
+        xor ecx, ecx
+1:      cmp byte ptr [rsi + rcx], 0
+        je 2f
+        inc ecx
+        cmp ecx, 500
+        jb 1b
+2:      lea rdi, [r13 + X_REQ]
+        mov byte ptr [rdi], 18
+        mov byte ptr [rdi + 1], 0
+        lea eax, [rcx + 3]
+        shr eax, 2
+        add eax, 6
+        mov [rdi + 2], ax
+        mov edx, [r13 + W_HWND]
+        mov [rdi + 4], edx
+        mov dword ptr [rdi + 8], 39      # WM_NAME
+        mov dword ptr [rdi + 12], 31     # STRING
+        mov dword ptr [rdi + 16], 8
+        mov [rdi + 20], ecx
+        lea rdi, [rdi + 24]
+        mov edx, ecx
+        rep movsb
+        mov dword ptr [rdi], 0
+        lea edx, [rdx + 27]
+        and edx, -4
+        lea rsi, [r13 + X_REQ]
+        call io_xecrire_\s
+        ret
+
+# l'image : W_BUF (0x00RRGGBB par point) envoyée par bandes de lignes (PutImage, ZPixmap)
+io_ximage_\s:
+        push rbx
+        push r14
+        push r15
+        mov rax, [r13 + X_MAXREQ]
+        shl rax, 2
+        sub rax, 32
+        mov rcx, [r13 + W_L]
+        shl rcx, 2                       # les octets d'une ligne
+        xor edx, edx
+        div rcx
+        test rax, rax
+        jz 9f
+        mov r15, rax                     # les lignes par requête
+        xor ebx, ebx                     # la première ligne de la bande
+1:      cmp rbx, [r13 + W_H]
+        jae 9f
+        mov r14, [r13 + W_H]
+        sub r14, rbx
+        cmp r14, r15
+        cmovg r14, r15
+        lea rdi, [r13 + X_REQ]
+        mov byte ptr [rdi], 72
+        mov byte ptr [rdi + 1], 2
+        mov rax, [r13 + W_L]
+        imul rax, r14
+        lea rdx, [rax + 6]
+        mov [rdi + 2], dx
+        mov eax, [r13 + W_HWND]
+        mov [rdi + 4], eax
+        mov eax, [r13 + X_GC]
+        mov [rdi + 8], eax
+        mov eax, [r13 + W_L]
+        mov [rdi + 12], ax
+        mov [rdi + 14], r14w
+        mov word ptr [rdi + 16], 0
+        mov [rdi + 18], bx
+        mov eax, [r13 + X_DEPTH]
+        mov byte ptr [rdi + 20], 0
+        mov [rdi + 21], al
+        mov word ptr [rdi + 22], 0
+        lea rsi, [r13 + X_REQ]
+        mov edx, 24
+        call io_xecrire_\s
+        test eax, eax
+        jz 9f
+        mov rax, [r13 + W_L]
+        imul rax, rbx
+        mov rsi, [r13 + W_BUF]
+        lea rsi, [rsi + 4 * rax]
+        mov rdx, [r13 + W_L]
+        imul rdx, r14
+        shl rdx, 2
+        call io_xecrire_\s
+        test eax, eax
+        jz 9f
+        add rbx, r14
+        jmp 1b
+9:      pop r15
+        pop r14
+        pop rbx
+        ret
+
+# les événements en attente, lus sans attendre (recvfrom, MSG_DONTWAIT)
+io_xpompe_\s:
+1:      mov eax, 45
+        mov edi, [r13 + X_SOCK]
+        lea rsi, [r13 + X_EV]
+        mov edx, 32
+        mov r10d, 0x40
+        xor r8d, r8d
+        xor r9d, r9d
+        syscall
+        test rax, rax
+        jle 9f
+        cmp rax, 32
+        je 2f
+        lea rsi, [r13 + X_EV + rax]      # un morceau : la suite, en attendant
+        mov edx, 32
+        sub rdx, rax
+        call io_xlire_\s
+        test eax, eax
+        jz 9f
+2:      cmp byte ptr [r13 + X_EV], 1
+        jne 3f
+        mov edx, [r13 + X_EV + 4]        # une réponse sans demande (ne devrait pas arriver) : sautée
+        shl rdx, 2
+        cmp rdx, 8192
+        ja 9f
+        lea rsi, [r13 + X_REQ]
+        call io_xlire_\s
+        jmp 1b
+3:      call io_xevenement_\s
+        jmp 1b
+9:      ret
+
+# un événement (X_EV, 32 octets) : les touches, la souris, la fermeture
+io_xevenement_\s:
+        push rbx
+        movzx eax, byte ptr [r13 + X_EV]
+        and eax, 0x7F
+        cmp eax, 2
+        je 20f
+        cmp eax, 3
+        je 21f
+        cmp eax, 4
+        je 40f
+        cmp eax, 5
+        je 40f
+        cmp eax, 6
+        je 40f
+        cmp eax, 33
+        je 30f
+        cmp eax, 17                     # DestroyNotify
+        je 31f
+        jmp 99f
+30:     mov eax, [r13 + X_EV + 12]       # ClientMessage : WM_DELETE_WINDOW
+        cmp eax, [r13 + X_WMDEL]
+        jne 99f
+31:     mov qword ptr [r13 + W_FERME], 1
+        jmp 99f
+# une touche : sa lettre (la colonne de Maj. si Maj. est tenue), puis le code de Lugus
+20:     call 50f                         # eax : le code (comme hote.rs), ebx : la touche (le code Windows)
+        cmp ebx, 256
+        jae 22f
+        mov byte ptr [r13 + W_BAS + rbx], 1
+22:     test eax, eax
+        jz 99f
+        mov rcx, [r13 + W_QT]
+        mov rdx, rcx
+        sub rdx, [r13 + W_QH]
+        cmp rdx, 64
+        jae 99f
+        mov rdx, rcx
+        and edx, 63
+        mov [r13 + W_FILE + 8 * rdx], rax
+        inc rcx
+        mov [r13 + W_QT], rcx
+        jmp 99f
+21:     call 50f
+        cmp ebx, 256
+        jae 99f
+        mov byte ptr [r13 + W_BAS + rbx], 0
+        jmp 99f
+# la souris : x, y (signés, 16 bits), l'état des boutons ; la molette : les boutons 4 et 5
+40:     movsx rax, word ptr [r13 + X_EV + 24]
+        movsx rdx, word ptr [r13 + X_EV + 26]
+        cmp qword ptr [r13 + W_LV], 0
+        je 41f
+        mov rcx, rax
+        sub rcx, [r13 + W_LX]
+        add [r13 + W_GX], rcx
+        mov rcx, rdx
+        sub rcx, [r13 + W_LY]
+        add [r13 + W_GY], rcx
+41:     mov [r13 + W_LX], rax
+        mov [r13 + W_LY], rdx
+        mov qword ptr [r13 + W_LV], 1
+        movzx ecx, word ptr [r13 + X_EV + 28]   # l'état avant l'événement
+        xor r8d, r8d
+        test ecx, 0x100
+        jz 42f
+        or r8d, 1
+42:     test ecx, 0x400
+        jz 43f
+        or r8d, 2
+43:     test ecx, 0x200
+        jz 44f
+        or r8d, 4
+44:     movzx ecx, byte ptr [r13 + X_EV]
+        and ecx, 0x7F
+        movzx r9d, byte ptr [r13 + X_EV + 1]    # le bouton
+        cmp ecx, 6
+        je 47f
+        cmp r9d, 4                       # la molette
+        jne 45f
+        cmp ecx, 4
+        jne 99f
+        add qword ptr [r13 + W_MOL], 120
+        jmp 99f
+45:     cmp r9d, 5
+        jne 46f
+        cmp ecx, 4
+        jne 99f
+        sub qword ptr [r13 + W_MOL], 120
+        jmp 99f
+46:     mov r10d, 1                      # 1 gauche, 2 milieu, 3 droit -> 1, 4, 2
+        cmp r9d, 2
+        jne 48f
+        mov r10d, 4
+48:     cmp r9d, 3
+        jne 49f
+        mov r10d, 2
+49:     cmp ecx, 4
+        jne 51f
+        or r8d, r10d
+        jmp 47f
+51:     not r10d
+        and r8d, r10d
+47:     xor ecx, ecx                     # dedans
+        test rax, rax
+        js 52f
+        test rdx, rdx
+        js 52f
+        cmp rax, [r13 + W_L]
+        jge 52f
+        cmp rdx, [r13 + W_H]
+        jge 52f
+        mov ecx, 1
+52:     xor r9d, r9d
+        test rax, rax
+        cmovs rax, r9
+        test rdx, rdx
+        cmovs rdx, r9
+        mov r9, [r13 + W_L]
+        dec r9
+        cmp rax, r9
+        cmovg rax, r9
+        mov r9, [r13 + W_H]
+        dec r9
+        cmp rdx, r9
+        cmovg rdx, r9
+        shl r8d, 24
+        shl ecx, 27
+        or r8d, ecx
+        shl edx, 12
+        or r8d, edx
+        or r8d, eax
+        mov [r13 + W_SOURIS], r8
+99:     pop rbx
+        ret
+# la touche de X_EV : eax le code de Lugus (0 : aucun), ebx le code de Windows (pour appuyee)
+50:     movzx ecx, byte ptr [r13 + X_EV + 1]   # le code de la touche
+        sub ecx, [r13 + X_KMIN]
+        jb 59f
+        imul ecx, [r13 + X_KPER]
+        movzx edx, word ptr [r13 + X_EV + 28]  # Maj. : la deuxième colonne
+        mov r8d, edx
+        and edx, 1
+        mov r9, [r13 + X_KPER]
+        cmp r9, 2
+        jb 53f
+        add ecx, edx
+53:     cmp ecx, 8192
+        jae 59f
+        mov eax, [r13 + X_KEYS + 4 * rcx]
+        test eax, eax
+        jnz 54f
+        sub ecx, edx                     # sans deuxième colonne : la première
+        mov eax, [r13 + X_KEYS + 4 * rcx]
+54:     cmp eax, 0x1000000              # un code Unicode : 0x1000000 + c
+        jb 58f
+        sub eax, 0x1000000
+        jmp 55f
+58:     cmp eax, 0xFF00
+        jae 60f
+55:     mov ebx, eax
+        cmp ebx, 'a'
+        jb 56f
+        cmp ebx, 'z'
+        ja 56f
+        sub ebx, 32
+        test r8d, 4                      # Ctrl+lettre : 1 à 26
+        jz 56f
+        lea eax, [rbx - 64]
+56:     cmp eax, 256
+        jb 57f
+        mov ebx, 256
+57:     ret
+60:     lea rdx, [rip + 70f]             # les touches sans caractère : (keysym, code de Lugus, code de Windows)
+61:     mov ecx, [rdx]
+        test ecx, ecx
+        jz 59f
+        cmp ecx, eax
+        je 62f
+        add rdx, 12
+        jmp 61b
+62:     mov eax, [rdx + 4]
+        mov ebx, [rdx + 8]
+        ret
+59:     xor eax, eax
+        mov ebx, 256
+        ret
+        .balign 4
+70:     .long 0xFF0D, 13, 13
+        .long 0xFF8D, 13, 13
+        .long 0xFF1B, 27, 27
+        .long 0xFF08, 8, 8
+        .long 0xFF09, 9, 9
+        .long 0xFFFF, 65582, 46
+        .long 0xFF51, 65573, 37
+        .long 0xFF52, 65574, 38
+        .long 0xFF53, 65575, 39
+        .long 0xFF54, 65576, 40
+        .long 0xFF50, 65572, 36
+        .long 0xFF57, 65571, 35
+        .long 0xFF55, 65569, 33
+        .long 0xFF56, 65570, 34
+        .long 0xFF63, 65581, 45
+        .long 0xFFBE, 65648, 112
+        .long 0xFFBF, 65649, 113
+        .long 0xFFC0, 65650, 114
+        .long 0xFFC1, 65651, 115
+        .long 0xFFC2, 65652, 116
+        .long 0xFFC3, 65653, 117
+        .long 0xFFC4, 65654, 118
+        .long 0xFFC5, 65655, 119
+        .long 0xFFC6, 65656, 120
+        .long 0xFFC7, 65657, 121
+        .long 0xFFC8, 65658, 122
+        .long 0xFFC9, 65659, 123
+        .long 0xFFE1, 0, 16
+        .long 0xFFE2, 0, 16
+        .long 0xFFE3, 0, 17
+        .long 0xFFE4, 0, 17
+        .long 0
         .endif
+
+
+# 0.860 : les fils (les boucles « en bandes » sur plusieurs cœurs). Le code d'un accord : io_fil pour chaque morceau
+# sauf le premier (rax : son adresse ; le bloc + 81904 : la taille des paramètres au-dessus de rbp), le premier morceau
+# dans le fil courant, puis io_attendre ; chaque morceau lancé finit par io_fil_fin. Un fil reçoit une copie du cadre de
+# la fonction (ses variables à lui) et ses registres ; la mémoire de Lugus est commune (R_PAGE ne garde plus la dernière
+# page vue pendant que les fils travaillent, et crée les pages sous un verrou). La zone des fils (le bloc + 81896) :
+# + 0 les fils en cours, + 8 les fils lancés de cet accord, + 16 CreateThread (Windows), + 64 + 8 k la pile du fil k
+# (8 Mo, le haut aligné sur 4 Mo : [haut - 16] son contexte), + 1024 + 512 k son contexte (les registres, xmm6 à xmm15,
+# l'adresse du morceau, sa pile, rbp, la pile du système).
+        .set FILS_DEPUIS_IO, 16842832 - 16      # du bloc des entrées et sorties au drapeau des fils (XB_FILS)
+io_fil_\s:
+        GARDER_TOUT
+        mov r14, rax                    # le morceau
+        call io_debut_\s
+        mov r13, [r12 + 81896]
+        test r13, r13
+        jnz 2f
+        mov ecx, 65536
+        call io_allouer_\s
+        test rax, rax
+        jz 90f
+        mov r13, rax
+        mov [r12 + 81896], rax
+        .if \WIN
+        lea rcx, [rip + 60f]            # kernel32 : CreateThread (au contexte + 16)
+        lea rsi, [rip + 61f]
+        mov edi, 2
+        mov ebx, 1
+        call io_wcharger_\s
+        test eax, eax
+        jz 91f
+        .endif
+2:      mov rbx, [r13 + 8]              # le fil k
+        cmp rbx, 62
+        jae 92f
+        lea rax, [rbx + 1]
+        mov [r13 + 8], rax
+        mov rax, r12                    # les fils travaillent : R_PAGE sans sa dernière page
+        sub rax, FILS_DEPUIS_IO
+        mov qword ptr [rax], 1
+        # sa pile : 8 Mo, le haut aligné sur 4 Mo
+        mov rax, [r13 + 64 + 8 * rbx]
+        test rax, rax
+        jnz 3f
+        mov ecx, 8 * 1024 * 1024
+        call io_allouer_\s
+        test rax, rax
+        jz 93f
+        add rax, 8 * 1024 * 1024
+        and rax, -4 * 1024 * 1024
+        mov [r13 + 64 + 8 * rbx], rax
+3:      mov r9, rax                     # r9 : le haut de sa pile
+        # son contexte
+        mov rdi, rbx
+        shl rdi, 9
+        lea rdi, [r13 + 1024 + rdi]
+        mov [r9 - 16], rdi
+        xor ecx, ecx
+4:      mov rax, [rbp + 8 * rcx]        # les quatorze registres gardés par GARDER_TOUT
+        mov [rdi + 8 * rcx], rax
+        inc ecx
+        cmp ecx, 14
+        jb 4b
+        mov [rdi + 112], r14
+        movdqu [rdi + 160], xmm6
+        movdqu [rdi + 176], xmm7
+        movdqu [rdi + 192], xmm8
+        movdqu [rdi + 208], xmm9
+        movdqu [rdi + 224], xmm10
+        movdqu [rdi + 240], xmm11
+        movdqu [rdi + 256], xmm12
+        movdqu [rdi + 272], xmm13
+        movdqu [rdi + 288], xmm14
+        movdqu [rdi + 304], xmm15
+        # le cadre de la fonction recopié : de sa pile (rbp + 120 : avant l'appel) jusqu'au-dessus de ses paramètres
+        lea rsi, [rbp + 120]            # la pile de la fonction
+        mov r10, [rbp + 64]             # son rbp
+        mov rcx, r10
+        sub rcx, rsi
+        add rcx, 16
+        mov rax, [r12 + 81904]          # la taille de ses paramètres ; -1 : la fonction n'a pas de cadre
+        cmp rax, -1
+        jne 6f
+        mov r10, rsi                    # sans cadre : rien à recopier, rbp gardé tel quel
+        xor ecx, ecx
+        xor eax, eax
+6:      add rcx, rax
+        mov r11, r9
+        sub r11, 256
+        sub r11, rcx
+        mov rax, r11
+        sub rax, rsi
+        and rax, 15
+        sub r11, rax                    # r11 ≡ rsi (mod 16)
+        mov r8, rdi                     # (le contexte)
+        mov rdi, r11
+        mov rdx, r10
+        sub rdx, rsi                    # rbp - pile
+        cld
+        rep movsb
+        mov rdi, r8
+        cmp qword ptr [r12 + 81904], -1
+        je 7f
+        lea rax, [r11 + rdx]
+        mov [rdi + 64], rax             # son rbp
+7:
+        mov [rdi + 120], r11            # sa pile
+        lock inc qword ptr [r13]
+        .if \WIN
+        mov qword ptr [rsp + 32], 0
+        mov qword ptr [rsp + 40], 0
+        xor ecx, ecx
+        mov edx, 65536
+        lea r8, [rip + io_fil_entree_\s]
+        mov r9, rdi
+        call [r13 + 16]                 # CreateThread
+        test rax, rax
+        jz 94f
+        mov rcx, rax
+        call [r15 + 8 * 6]              # CloseHandle
+        .else
+        lea rsi, [r11 - 128]            # la pile de départ de l'enfant : le contexte posé dessus
+        mov [rsi], rdi
+        mov edi, 0x50F00                # CLONE_VM | FS | FILES | SIGHAND | THREAD | SYSVSEM
+        xor edx, edx
+        xor r10d, r10d
+        xor r8d, r8d
+        mov eax, 56
+        syscall
+        test rax, rax
+        jz 5f
+        js 94f
+        .endif
+90:     RENDRE_TOUT
+        ret
+        .if \WIN
+91:     mov qword ptr [r12 + 81896], 0
+        .endif
+92:
+93:
+94:                                     # sans fil possible : la machine s'arrête (code 3)
+        .if \WIN
+        mov ecx, 3
+        call [r15 + 8 * 2]              # ExitProcess
+        .else
+        mov edi, 3
+        mov eax, 231
+        syscall
+        .endif
+        .if \WIN
+        .else
+5:      mov rax, [rsp]                  # l'enfant (Linux) : son contexte
+        jmp io_fil_commun_\s
+        .endif
+        .if \WIN
+60:     .asciz "kernel32.dll"
+61:     .asciz "CreateThread"
+# Windows : le fil part ici (rcx : son contexte) ; la pile du système gardée pour en sortir
+io_fil_entree_\s:
+        mov rax, rcx
+        mov [rax + 144], rsp
+        .endif
+# le départ commun : la pile du fil, ses registres, puis son morceau
+io_fil_commun_\s:
+        mov rsp, [rax + 120]
+        movdqu xmm6, [rax + 160]
+        movdqu xmm7, [rax + 176]
+        movdqu xmm8, [rax + 192]
+        movdqu xmm9, [rax + 208]
+        movdqu xmm10, [rax + 224]
+        movdqu xmm11, [rax + 240]
+        movdqu xmm12, [rax + 256]
+        movdqu xmm13, [rax + 272]
+        movdqu xmm14, [rax + 288]
+        movdqu xmm15, [rax + 304]
+        push qword ptr [rax + 112]
+        mov r15, [rax]
+        mov r14, [rax + 8]
+        mov r13, [rax + 16]
+        mov r12, [rax + 24]
+        mov r11, [rax + 32]
+        mov r10, [rax + 40]
+        mov r9, [rax + 48]
+        mov r8, [rax + 56]
+        mov rbp, [rax + 64]
+        mov rdi, [rax + 72]
+        mov rsi, [rax + 80]
+        mov rdx, [rax + 88]
+        mov rcx, [rax + 96]
+        mov rbx, [rax + 104]
+        ret
+
+# la fin d'un morceau lancé : le fil se compte fini, puis s'en va (jamais de retour)
+io_fil_fin_\s:
+        mov rax, [rip + io_bloc_\s]
+        mov rax, [rax + 81896]
+        .if \WIN
+        mov rcx, rsp                    # le contexte : sous le haut de la pile du fil
+        or rcx, 4 * 1024 * 1024 - 1
+        mov rcx, [rcx + 1 - 16]
+        mov rsp, [rcx + 144]
+        lock dec qword ptr [rax]
+        xor eax, eax
+        ret
+        .else
+        lock dec qword ptr [rax]
+        mov eax, 60
+        xor edi, edi
+        syscall
+        .endif
+
+# attendre que tous les fils de l'accord aient fini ; tous les registres gardés sauf rax
+io_attendre_\s:
+        push rcx
+        mov rax, [rip + io_bloc_\s]
+        mov rcx, [rax + 81896]
+        test rcx, rcx
+        jz 2f
+1:      cmp qword ptr [rcx], 0
+        je 3f
+        pause
+        jmp 1b
+3:      mov qword ptr [rcx + 8], 0
+2:      sub rax, FILS_DEPUIS_IO
+        mov qword ptr [rax], 0
+        pop rcx
+        ret
 
         .balign 8
 io_bloc_\s:

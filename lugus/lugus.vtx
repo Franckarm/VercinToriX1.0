@@ -1,0 +1,1056 @@
+// Lugus écrit en vtx (vtx 0.861) : la machine qui joue les mots de Lugus (le SPU-128), une demi-instruction à la fois,
+// d'après spu128/spu128.py (la référence). Sans Rust ni Python : forgée en code machine, elle tourne seule ; Ogmios 0.3
+// s'en sert pour le pas à pas. Elle redonne les 600 lignes du corpus de conformité de Lugus (spu128/corpus128.txt), en
+// code machine comme sur la machine Rust (tests/test_lugus_vtx.py).
+//
+// Ce qu'elle sait : tous les codes d'opération (les entiers de 128, 64 et 32 bits, le quaternaire, la mémoire, la pile,
+// les sauts et les appels, les tableaux vérifiés, les brins ADN et ARN, les flottants quaternaires des trois largeurs et
+// leurs conversions, l'échange IEEE, les voies, la matière, GDOT et GEMV), la console (canal 1), les entrées et les
+// sorties (canal 0), les services du tas, des bornes, du temps, du bruit, du système, jeter un cube.
+// Ce qu'elle ne sait pas encore (elle répond comme une machine sans dossier) : les fichiers, les dossiers, les cubes sur
+// le disque (ranger, charger, le cube mère), le réseau, les commandes, la compilation par le service 27, argument().
+//
+// Sa mémoire : une table hachée (la clé : l'étage et l'indice, plus un ; puis le mot), 2^24 cases à l'étage 2 de la
+// machine qui la joue, cubes 3000 et 3001 ; ses registres et son état au cube 3008, la console 3009, les sorties 3010, les
+// entrées 3011, les cases prises 3016 et suivants (au plus 12 582 912 mots : au-delà, « mémoire pleine »).
+//
+//     importer "lugus.vtx";  puis  lg_charger(mots, entrées) ; lg_pas() ; lg_jouer(n) ; lg_reg(k)
+
+constante LG_F = 3000;                  // la table des mots : 2^24 cases (la clé, puis le mot), sur les cubes 3000 et 3001
+constante LG_CASES = 16777216;
+constante LG_PLEIN = 12582912;          // les trois quarts : au-delà, la machine s'arrête (« mémoire pleine »)
+constante LG_NMOTS = 28;
+constante LG_PRISES = 50600083456; // (3016 << 24) : les cases prises, une par mot (sur les cubes 3016 et suivants)
+constante LG_R = 50465865728; // (3008 << 24) : les registres (16), puis l'état
+constante LG_PC = 16;
+constante LG_Z = 17;
+constante LG_C = 18;
+constante LG_N = 19;
+constante LG_ARRET = 20;                // 0 en marche, 1 arrêtée (HALT), 2 une erreur
+constante LG_PAS = 21;
+constante LG_NTXT = 22;                 // la console : sa longueur
+constante LG_NSOR = 23;                 // les sorties
+constante LG_NENT = 24;                 // les entrées données, et la prochaine lue
+constante LG_IENT = 25;
+constante LG_ERR = 26;                  // le message de l'erreur (un texte)
+constante LG_TXT = 50482642944; // (3009 << 24) : la console, un caractère par mot
+constante LG_SOR = 50499420160; // (3010 << 24) : les sorties
+constante LG_ENT = 50516197376; // (3011 << 24) : les entrées
+constante LG_M120 = 1329227995784915872903807060280344575;
+constante LG_M64 = 18446744073709551615;
+constante LG_M48 = 281474976710655;
+constante LG_V128 = 226854911280625642308916404954512140970;
+constante LG_F128 = 113427455640312821154458202477256070485;
+
+fonction lg_reg(k) { retour @2[LG_R + k]; }
+fonction lg_poser_reg(k, v) {
+    si k != 0 {
+        @2[LG_R + k] = v;
+    }
+}
+
+// la case d'une clé (l'étage et l'indice, plus un) : son adresse dans la table
+fonction lg_case(cle) {
+    soit k = (cle ^ (cle >> 64)) & LG_M64;
+    soit h = ((k * 11400714819323198485) & LG_M64) >> 40;
+    tantque @2[(LG_F << 24) + 2 * h] != 0 && @2[(LG_F << 24) + 2 * h] != cle {
+        h = (h + 1) & (LG_CASES - 1);
+    }
+    retour (LG_F << 24) + 2 * h;
+}
+
+// une adresse de Lugus -> sa clé (étage << 120 | indice, plus un), comme CPU.place
+fonction lg_cle(adr) {
+    si (adr >> 64) == 0 {
+        retour (((adr >> 62) & 3) << 120 | (adr & LG_M48)) + 1;
+    }
+    retour (((adr >> 126) & 3) << 120 | (adr & LG_M120)) + 1;
+}
+
+fonction lg_lire(adr) {
+    soit p = lg_case(lg_cle(adr));
+    retour @2[p + 1];
+}
+
+fonction lg_ecrire_mem(adr, v) {
+    soit cle = lg_cle(adr);
+    si @2[lg_case(cle | (1 << 125)) + 1] == 1 {
+        lg_erreur("écriture dans un mot ADN (fixé) à l'adresse étage " + texte((cle - 1) >> 120) + ", #"
+                  + lg_hex((cle - 1) & LG_M120, 30));
+        retour;
+    }
+    soit p = lg_case(cle);
+    si lg_nouvelle(p, cle) == 0 {
+        retour;
+    }
+    @2[p + 1] = v;
+}
+
+// une case prise : notée (pour la remettre à zéro vite) ; 0 si la table est trop pleine
+fonction lg_nouvelle(p, cle) {
+    si @2[p] == 0 {
+        soit n = @2[LG_R + LG_NMOTS];
+        si n >= LG_PLEIN {
+            lg_erreur("mémoire pleine (Lugus en vtx garde au plus 12 582 912 mots)");
+            retour 0;
+        }
+        @2[LG_PRISES + n] = p;
+        @2[LG_R + LG_NMOTS] = n + 1;
+        @2[p] = cle;
+    }
+    retour 1;
+}
+
+// le service 13 (jeter un cube) : ses mots et ses brins oubliés ; rend le nombre de ses pages qui avaient quelque chose
+fonction lg_jeter_cube(adr) {
+    soit c0 = lg_cle(adr) - 1;
+    soit e = c0 >> 120;
+    soit f = (c0 & LG_M120) >> 24;
+    pour k dans 0..256 {
+        @2[LG_R + 64 + k] = 0;
+    }
+    soit n = 0;
+    pour j dans 0..@2[LG_R + LG_NMOTS] {
+        soit p = @2[LG_PRISES + j];
+        soit cle = @2[p];
+        si ((cle >> 126) & 1) == 0 {
+            soit k0 = (cle & (340282366920938463463374607431768211455 ^ (1 << 125))) - 1;
+            si (k0 >> 120) == e && ((k0 & LG_M120) >> 24) == f && (((cle >> 125) & 1) == 0 || @2[p + 1] != 0) {
+                soit pg = (k0 >> 16) & 255;
+                si @2[LG_R + 64 + pg] == 0 {
+                    @2[LG_R + 64 + pg] = 1;
+                    n = n + 1;
+                }
+                @2[p] = cle | (1 << 126);            // une tombe : la case reste prise, sa clé ne répond plus
+                @2[p + 1] = 0;
+            }
+        }
+    }
+    retour n;
+}
+
+// la machine remise à neuf (les cases prises seulement)
+fonction lg_vider() {
+    pour k dans 0..@2[LG_R + LG_NMOTS] {
+        soit p = @2[LG_PRISES + k];
+        @2[p] = 0;
+        @2[p + 1] = 0;
+    }
+    @2[LG_R + LG_NMOTS] = 0;
+}
+
+fonction lg_signe_texte(v, l): texte {
+    si ((v >> (l - 1)) & 1) == 1 {
+        retour "-" + texte(((v ^ lg_masque(l)) + 1) & lg_masque(l));
+    }
+    retour texte(v & lg_masque(l));
+}
+
+fonction lg_hors(ligne, indice, l, n): texte {
+    soit fin = "rien : il est vide";
+    si n != 0 { fin = texte(n - 1); }
+    retour "ligne " + texte(ligne) + " : t[" + lg_signe_texte(indice, l) + "] est hors du tableau (sa longueur : " + texte(n)
+           + ", les indices vont de 0 à " + fin + ") ; la machine s'arrête plutôt que de lire ou d'écrire à côté";
+}
+
+// les quatre voies d'un mot (32 bits à la largeur 128, l / 4 sinon)
+fonction lg_voie(x, k, l) {
+    soit b = l / 4;
+    retour (x >> (b * k)) & ((1 << b) - 1);
+}
+
+fonction lg_hex(v, n): texte {
+    soit t = texte_neuf(n);
+    soit x = v;
+    pour k dans 0..n {
+        soit c = x & 15;
+        si c < 10 { changer_car(t, n - 1 - k, 48 + c); } sinon { changer_car(t, n - 1 - k, 55 + c); }
+        x = x >> 4;
+    }
+    retour t;
+}
+
+// la demi-instruction p : la moitié haute du mot p / 2 si p est pair, la basse sinon
+fonction lg_demi(p) {
+    soit w = @2[lg_case(((p >> 1) & LG_M120) + 1) + 1];
+    si (p & 1) == 0 {
+        retour w >> 64;
+    }
+    retour w & LG_M64;
+}
+
+fonction lg_erreur(t: texte) {
+    si @2[LG_R + LG_ARRET] == 2 {
+        retour;                     // la première erreur arrête la machine : c'est elle qu'on dit
+    }
+    @2[LG_R + LG_ARRET] = 2;
+    @2[LG_R + LG_ERR] = t;
+}
+
+// une machine neuve, les mots chargés à l'étage 0 ; les entrées : un tableau d'entiers (ou 0)
+fonction lg_charger(mots, entrees) {
+    lg_vider();
+    pour k dans 0..32 {
+        si k == LG_NMOTS { continuer; }
+        @2[LG_R + k] = 0;
+    }
+    @2[LG_R + 14] = 2147483647;
+    @2[LG_R + LG_ERR] = 0;
+    pour i dans 0..longueur(mots) {
+        lg_ecrire_mem(i, mots[i]);
+    }
+    si entrees != 0 {
+        pour j dans 0..longueur(entrees) {
+            @2[LG_ENT + j] = entrees[j];
+        }
+        @2[LG_R + LG_NENT] = longueur(entrees);
+    }
+}
+
+// la largeur (le champ w) : 0 128 bits, 1 64, 2 32
+fonction lg_largeur(wl) {
+    si wl == 0 { retour 128; }
+    si wl == 1 { retour 64; }
+    retour 32;
+}
+
+// la largeur d'une conversion (imm & 3) : 1 64 bits, 2 32 bits, sinon 128 (comme LARGEUR.get(…, 128))
+fonction lg_li(k) {
+    si k == 1 { retour 64; }
+    si k == 2 { retour 32; }
+    retour 128;
+}
+
+fonction lg_masque(l) {
+    si l == 128 { retour 340282366920938463463374607431768211455; }
+    retour (1 << l) - 1;
+}
+
+// la valeur, ses drapeaux (z, n ; c donné)
+fonction lg_poser(d, v, c, l) {
+    soit m = lg_masque(l);
+    soit x = v & m;
+    lg_poser_reg(d, x);
+    @2[LG_R + LG_Z] = x == 0;
+    @2[LG_R + LG_N] = (x >> (l - 1)) == 1;
+    @2[LG_R + LG_C] = c;
+}
+
+// le signe : v vu en complément à deux sur l bits, rendu sur 128 bits (comme une valeur négative de Python)
+fonction lg_signe(v, l) {
+    soit m = lg_masque(l);
+    soit x = v & m;
+    si l < 128 && (x >> (l - 1)) == 1 {
+        retour x | (340282366920938463463374607431768211455 ^ m);
+    }
+    retour x;
+}
+
+fonction lg_quits(op, a, b, nq) {
+    soit r = 0;
+    pour k dans 0..nq {
+        soit x = (a >> (2 * k)) & 3;
+        soit y = (b >> (2 * k)) & 3;
+        soit q = 0;
+        si op == 16 {
+            q = min(x, y);
+        } sinon si op == 17 {
+            q = max(x, y);
+        } sinon {
+            q = (x + y) & 3;
+        }
+        r = r | (q << (2 * k));
+    }
+    retour r;
+}
+
+fonction lg_sortie(v) {
+    soit n = @2[LG_R + LG_NSOR];
+    @2[LG_SOR + n] = v;
+    @2[LG_R + LG_NSOR] = n + 1;
+}
+
+fonction lg_texte(ch) {
+    soit n = @2[LG_R + LG_NTXT];
+    @2[LG_TXT + n] = ch;
+    @2[LG_R + LG_NTXT] = n + 1;
+}
+
+// les canaux : 0 les nombres, 1 la console ; les fichiers : pas encore
+fonction lg_ecrire_canal(c, v) {
+    si c == 0 {
+        lg_sortie(v);
+    } sinon si c == 1 {
+        lg_texte(v & 2097151);
+    }
+}
+
+fonction lg_lire_canal(c) {
+    si c == 0 {
+        soit i = @2[LG_R + LG_IENT];
+        si i < @2[LG_R + LG_NENT] {
+            @2[LG_R + LG_IENT] = i + 1;
+            retour @2[LG_ENT + i];
+        }
+        retour 0;
+    }
+    retour 340282366920938463463374607431768211455;
+}
+
+// les services (ceux du tas, des bornes, du temps, du système, du bruit) ; les autres : comme une machine sans dossier
+fonction lg_service(code, arg) {
+    si code == 26 {
+        // le bloc (place, nombre) remis à zéro : arg = place + n << 24 (étage 3)
+        soit p = arg & 16777215;
+        soit n = arg >> 24;
+        pour k dans 0..n {
+            lg_ecrire_mem((3 << 62) | (p + k), 0);
+        }
+        retour 0;
+    }
+    si code == 10 {
+        lg_erreur("le tas est plein");
+        retour 0;
+    }
+    si code == 32 {
+        @2[LG_R + 27] = arg;
+        retour 0;
+    }
+    si code == 33 {
+        lg_erreur(lg_hors(arg & 16777215, @2[LG_R + 27] & LG_M64, 64, arg >> 24));
+        retour 0;
+    }
+    si code == 18 {
+        retour horloge();
+    }
+    si code == 43 {
+        retour systeme();
+    }
+    si code == 44 {
+        @2[LG_R + LG_ARRET] = 1;
+        retour 0;
+    }
+    si code == 5 {
+        retour (bruit() << 64) | bruit();
+    }
+    si code == 3 || code == 12 {
+        retour 0;
+    }
+    si code == 13 {
+        retour lg_jeter_cube(arg);
+    }
+    si code == 30 && lg_lire(arg) == 0 {
+        retour 0;
+    }
+    si code == 25 {
+        retour @2[LG_R + LG_PAS];
+    }
+    si code == 4 {
+        retour 1;
+    }
+    si code == 19 {
+        retour 16;
+    }
+    si code == 16 || code == 17 || code == 20 || code == 21 || code == 23 || code == 31 || code == 48 || code == 22 {
+        retour 0;
+    }
+    // les fichiers, les dossiers, les cubes sur le disque, les commandes : pas encore (comme une machine sans dossier)
+    retour 340282366920938463463374607431768211455;
+}
+
+// les formats : quaternaires (nq quits de mantisse, l'exposant sur eb bits, son biais) et binaires de l'IEEE (p, b, emax)
+fonction lg_qnq(l) { si l == 128 { retour 56; } si l == 64 { retour 26; } retour 11; }
+fonction lg_qeb(l) { si l == 128 { retour 14; } si l == 64 { retour 10; } retour 8; }
+fonction lg_qbiais(l) { si l == 128 { retour 8247; } si l == 64 { retour 537; } retour 138; }
+fonction lg_ip(l) { si l == 128 { retour 113; } si l == 64 { retour 53; } retour 24; }
+fonction lg_ib(l) { si l == 128 { retour 16383; } si l == 64 { retour 1023; } retour 127; }
+fonction lg_iemax(l) { si l == 128 { retour 32767; } si l == 64 { retour 2047; } retour 255; }
+constante LG_O = 1048576;      // le décalage des exposants (ils restent positifs)
+
+fonction lg_bl(n) {
+    soit k = 0;
+    soit x = n;
+    tantque x != 0 {
+        k = k + 1;
+        x = x >> 1;
+    }
+    retour k;
+}
+
+// n >> sh, arrondi au plus proche (pair au milieu)
+fonction lg_rsh(n, sh) {
+    si sh == 0 { retour n; }
+    si sh > 128 { retour 0; }
+    si sh == 128 {
+        si n > (1 << 127) { retour 1; }
+        retour 0;
+    }
+    soit q = n >> sh;
+    soit r = n & ((1 << sh) - 1);
+    soit h = 1 << (sh - 1);
+    si r > h || (r == h && (q & 1) == 1) {
+        q = q + 1;
+    }
+    retour q;
+}
+
+fonction lg_qsigne(s, l) {
+    si s == 1 { retour 1 << (l - 2); }
+    retour 2 << (l - 2);
+}
+
+// M × 2^(X' - LG_O) > 0 -> l'exposant et la mantisse quaternaires (comme Format.arrondi)
+fonction lg_arrondi_q(m0, x0, l) {
+    soit nq = lg_qnq(l);
+    soit pq = 2 * nq;
+    soit biais = lg_qbiais(l);
+    soit emq = (1 << lg_qeb(l)) - 1;
+    soit m = m0;
+    soit x = x0;
+    si (x & 1) == 1 {
+        m = m << 1;
+        x = x - 1;
+    }
+    soit qv = x / 2;
+    soit l4 = (lg_bl(m) + 1) / 2;
+    soit q = qv + l4 - nq;
+    soit qmin = LG_O / 2 + 1 - biais;
+    si q < qmin { q = qmin; }
+    soit n = 0;
+    si q >= qv {
+        n = lg_rsh(m, 2 * (q - qv));
+    } sinon {
+        n = m << (2 * (qv - q));
+    }
+    si n == (1 << pq) {
+        n = 1 << (pq - 2);
+        q = q + 1;
+    }
+    si n < (1 << (pq - 2)) { retour n; }
+    si q + biais >= emq + LG_O / 2 { retour emq << pq; }
+    retour ((q + biais - LG_O / 2) << pq) | n;
+}
+
+// le flottant quaternaire a (de l bits) -> les bits du binary de l bits (inconnu, variable : le NaN canonique)
+fonction lg_vers_ieee(a, l) {
+    soit p = lg_ip(l);
+    soit b = lg_ib(l);
+    soit emax = lg_iemax(l);
+    soit pq = 2 * lg_qnq(l);
+    soit eb = lg_qeb(l);
+    soit e = lg_etat(a, l);
+    si e == 0 || e == 3 { retour (emax << (p - 1)) | (1 << (p - 2)); }
+    soit s = 0;
+    si e == 1 { s = 1; }
+    soit ef = (a >> pq) & ((1 << eb) - 1);
+    soit n = a & ((1 << pq) - 1);
+    si ef == (1 << eb) - 1 { retour (emax << (p - 1)) | (s << (l - 1)); }
+    si n == 0 { retour s << (l - 1); }
+    soit ex = 2 * max(ef, 1) + LG_O - 2 * lg_qbiais(l);
+    soit eh = lg_bl(n) - 1 + ex;
+    soit qmin = LG_O + 2 - b - p;
+    soit qb = max(eh - (p - 1), qmin);
+    soit nn = 0;
+    si qb >= ex {
+        nn = lg_rsh(n, qb - ex);
+    } sinon {
+        nn = n << (ex - qb);
+    }
+    si nn == (1 << p) {
+        nn = nn >> 1;
+        qb = qb + 1;
+    }
+    soit r = nn;
+    si nn >= (1 << (p - 1)) {
+        soit be = qb + (p - 1) + b;
+        si be >= emax + LG_O {
+            r = emax << (p - 1);
+        } sinon {
+            r = ((be - LG_O) << (p - 1)) | (nn - (1 << (p - 1)));
+        }
+    }
+    retour r | (s << (l - 1));
+}
+
+fonction lg_de_ieee(d, l) {
+    soit p = lg_ip(l);
+    soit b = lg_ib(l);
+    soit emax = lg_iemax(l);
+    soit s = (d >> (l - 1)) & 1;
+    soit e = (d >> (p - 1)) & emax;
+    soit m = d & ((1 << (p - 1)) - 1);
+    si e == emax {
+        si m != 0 { retour 3 << (l - 2); }
+        retour lg_qsigne(s, l) | (((1 << lg_qeb(l)) - 1) << (2 * lg_qnq(l)));
+    }
+    soit x = 0;
+    si e == 0 {
+        x = LG_O + 2 - b - p;
+    } sinon {
+        m = m | (1 << (p - 1));
+        x = LG_O + e - b - p + 1;
+    }
+    si m == 0 { retour lg_qsigne(s, l); }
+    retour lg_qsigne(s, l) | lg_arrondi_q(m, x, l);
+}
+
+// les flottants : ceux de la machine qui joue (les mêmes formats quaternaires) ; chaque largeur passe par le flottant de
+// 128 bits (exact depuis 64 et 32), puis revient à la sienne (un seul arrondi)
+fonction lg_etat(x, l) { retour (x >> (l - 2)) & 3; }
+
+// un flottant de 64 ou 32 bits -> les bits du même nombre en 128 bits (exact : la mantisse remontée, l'exposant rebaissé)
+fonction lg_bits128(x, l) {
+    si l == 128 { retour x; }
+    soit p = 52;
+    soit eb = 10;
+    soit biais = 537;
+    si l == 32 {
+        p = 22;
+        eb = 8;
+        biais = 138;
+    }
+    soit e = (x >> (l - 2)) & 3;
+    si e == 0 || e == 3 { retour e << 126; }
+    soit ef = (x >> p) & ((1 << eb) - 1);
+    soit n = x & ((1 << p) - 1);
+    si ef == (1 << eb) - 1 { retour (e << 126) | (16383 << 112); }
+    si n == 0 { retour e << 126; }
+    soit q = max(ef, 1) + 8247 - biais;
+    tantque n < (1 << 110) {
+        n = n << 2;
+        q = q - 1;
+    }
+    retour (e << 126) | (q << 112) | n;
+}
+
+fonction lg_vers128(x, l): flottant_petuar {
+    retour comme_flottant_petuar(lg_bits128(x & lg_masque(l), l));
+}
+
+fonction lg_de128(v: flottant_petuar, l) {
+    si l == 128 { retour entier(bits(v)); }
+    si l == 64 { retour entier(bits(flottant_64(v))); }
+    retour entier(bits(flottant_32(v)));
+}
+
+// le flottant x (de l bits) -> l'entier (tronqué ou arrondi au plus proche pair), saturé aux entiers signés de li bits ;
+// inconnu, variable : 0 (comme Format.vers_entier)
+fonction lg_vers_entier(x, l, arr, li) {
+    soit e = lg_etat(x, l);
+    si e == 0 || e == 3 { retour 0; }
+    soit lim = 1 << (li - 1);
+    soit pq = 2 * lg_qnq(l);
+    soit eb = lg_qeb(l);
+    soit ef = (x >> pq) & ((1 << eb) - 1);
+    soit n = x & ((1 << pq) - 1);
+    soit grand = 0;
+    si ef == (1 << eb) - 1 {
+        grand = 1;
+    }
+    soit nn = 0;
+    soit ex = 2 * max(ef, 1);
+    soit b2 = 2 * lg_qbiais(l);
+    si grand == 0 && n != 0 {
+        si ex >= b2 {
+            soit sh = ex - b2;
+            si sh + lg_bl(n) > li {
+                grand = 1;
+            } sinon {
+                nn = n << sh;
+            }
+        } sinon {
+            soit sh2 = b2 - ex;
+            si arr == 1 {
+                nn = lg_rsh(n, sh2);
+            } sinon si sh2 < 128 {
+                nn = n >> sh2;
+            }
+        }
+    }
+    si e == 2 {
+        si grand == 1 || nn >= lim { retour lim - 1; }
+        retour nn;
+    }
+    si grand == 1 || nn > lim { nn = lim; }
+    retour (0 - nn) & lg_masque(li);
+}
+
+// saturé aux entiers signés de li bits
+fonction lg_satur(n, li) {
+    si li == 128 { retour n; }
+    soit lim = 1 << (li - 1);
+    si n .>= lim { retour lim - 1; }
+    si n .< (0 - lim) { retour lim; }
+    retour n & lg_masque(li);
+}
+
+fonction lg_cmp(x, y, l) {
+    soit ex = lg_etat(x, l);
+    soit ey = lg_etat(y, l);
+    si ex == 0 || ex == 3 || ey == 0 || ey == 3 { retour 3; }
+    soit a: flottant_petuar = lg_vers128(x, l);
+    soit b: flottant_petuar = lg_vers128(y, l);
+    si a == b { retour 0; }
+    si a < b { retour 1; }
+    si a > b { retour 2; }
+    retour 3;
+}
+
+fonction lg_flottant(op, d, brut, tb, wl, imm) {
+    soit l = lg_largeur(wl);
+    soit m = lg_masque(l);
+    soit s = brut & m;
+    soit t = tb & m;
+    soit li = lg_li(imm & 3);
+    soit a: flottant_petuar = lg_vers128(s, l);
+    soit b: flottant_petuar = lg_vers128(t, l);
+    soit v = 0;
+    si op == 64 {
+        v = lg_de128(a + b, l);
+    } sinon si op == 65 {
+        v = lg_de128(a - b, l);
+    } sinon si op == 66 {
+        v = lg_de128(a * b, l);
+    } sinon si op == 67 {
+        v = lg_de128(a / b, l);
+    } sinon si op == 71 {
+        soit er = lg_etat(s, l);
+        si er == 0 || er == 3 || (s & ((1 << (l - 2)) - 1)) == 0 {
+            v = s;                                       // inconnu, variable, zéro : tels quels
+        } sinon si er == 1 {
+            v = 3 << (l - 2);                            // la racine d'un négatif : variable
+        } sinon si ((s >> (2 * lg_qnq(l))) & ((1 << lg_qeb(l)) - 1)) == (1 << lg_qeb(l)) - 1 {
+            v = s;                                       // l'infini
+        } sinon {
+            v = lg_de128(racine(a), l);
+        }
+    } sinon si op == 68 || op == 69 || op == 70 {
+        soit c = lg_cmp(s, t, l);
+        si op == 68 { v = c == 0; }
+        sinon si op == 69 { v = c == 1; }
+        sinon { v = c == 0 || c == 1; }
+    } sinon si op == 93 {
+        v = lg_cmp(s, t, l);
+    } sinon si op == 91 {
+        soit e = lg_etat(s, l);
+        v = s;
+        si e == 1 || e == 2 { v = s ^ (3 << (l - 2)); }
+    } sinon si op == 92 {
+        v = lg_etat(s, l);
+    } sinon si op == 72 || op == 73 {
+        soit x = brut & lg_masque(li);
+        si op == 73 && (x >> (li - 1)) == 1 {
+            soit nx = ((x ^ lg_masque(li)) + 1) & lg_masque(li);
+            v = lg_de128(0.0Q - flottant_petuar(nx), l);
+        } sinon {
+            v = lg_de128(flottant_petuar(x), l);
+        }
+    } sinon si op == 74 || op == 75 {
+        v = lg_vers_entier(s, l, op == 75, li);
+    } sinon si op == 108 {
+        v = lg_vers_ieee(s, l);
+    } sinon si op == 109 {
+        v = lg_de_ieee(brut & m, l);
+    } sinon si op == 110 {
+        // FCONV : du format G (imm & 3) vers celui-ci, par la valeur exacte (un seul arrondi, comme Format.vers)
+        soit lg = lg_li(imm & 3);
+        soit xg = brut & lg_masque(lg);
+        soit g = lg_etat(xg, lg);
+        soit pg = 2 * lg_qnq(lg);
+        soit ebg = lg_qeb(lg);
+        soit efg = (xg >> pg) & ((1 << ebg) - 1);
+        soit ng = xg & ((1 << pg) - 1);
+        si g == 0 || g == 3 {
+            v = g << (l - 2);
+        } sinon si efg == (1 << ebg) - 1 {
+            v = lg_qsigne(2 - g, l) | (((1 << lg_qeb(l)) - 1) << (2 * lg_qnq(l)));
+        } sinon si ng == 0 {
+            v = lg_qsigne(2 - g, l);
+        } sinon {
+            v = lg_qsigne(2 - g, l) | lg_arrondi_q(ng, 2 * max(efg, 1) + LG_O - 2 * lg_qbiais(lg), l);
+        }
+    } sinon {
+        lg_erreur("un flottant que Lugus en vtx ne sait pas encore jouer (code " + texte(op) + ", largeur " + texte(l) + ")");
+        retour 0;
+    }
+    lg_poser(d, v, 0, 128);          // comme la référence : les drapeaux sur les 128 bits
+    retour 1;
+}
+
+// les codons de la matière : 0 (30, 2), 1 à 5 (24, 18, 12, 6, 0 ; 6 bits)
+fonction lg_codon_dec(k) {
+    si k == 0 { retour 30; }
+    retour 30 - 6 * k;
+}
+fonction lg_codon_nb(k) {
+    si k == 0 { retour 2; }
+    retour 6;
+}
+
+// une demi-instruction ; rend 1 si la machine continue
+fonction lg_pas() {
+    si @2[LG_R + LG_ARRET] != 0 {
+        retour 0;
+    }
+    soit pc = @2[LG_R + LG_PC];
+    soit h = lg_demi(pc);
+    soit op = h >> 48;
+    soit d = (h >> 44) & 15;
+    soit sr = (h >> 40) & 15;
+    soit tr = (h >> 36) & 15;
+    soit wl = (h >> 32) & 15;
+    soit imm = h & 4294967295;
+    soit si_ = imm;
+    si (imm >> 31) == 1 {
+        si_ = imm | 340282366920938463463374607427473244160;
+    }
+    si wl > 2 {
+        lg_erreur("largeur refusée à la demi-instruction " + texte(pc));
+        retour 0;
+    }
+    soit l = lg_largeur(wl);
+    soit m = lg_masque(l);
+    soit sv = lg_reg(sr);
+    soit tv = lg_reg(tr);
+    soit dv = lg_reg(d);
+    soit sm = sv & m;
+    soit tm = tv & m;
+    soit suivant = (pc + 1) & LG_M120;
+    soit nq = l / 2;
+    si op == 0 {
+        // rien
+    } sinon si op == 1 || op == 6 {
+        soit y = tm;
+        si op == 6 { y = si_ & m; }
+        soit x = sm + y;
+        soit cx = x > m;
+        si l == 128 { cx = x < sm; }
+        lg_poser(d, x, cx, l);
+    } sinon si op == 2 || op == 7 || op == 14 || op == 15 {
+        soit y2 = tm;
+        si op == 7 || op == 15 { y2 = si_ & m; }
+        soit x2 = (sm - y2) & m;
+        si op == 2 || op == 7 {
+            lg_poser_reg(d, x2);
+        }
+        @2[LG_R + LG_Z] = x2 == 0;
+        @2[LG_R + LG_N] = (x2 >> (l - 1)) == 1;
+        @2[LG_R + LG_C] = sm < y2;
+    } sinon si op == 3 {
+        lg_poser(d, sm * tm, 0, l);
+    } sinon si op == 78 {
+        si l == 128 {
+            lg_poser(d, mul_haut(sm, tm), 0, l);
+        } sinon {
+            lg_poser(d, (sm * tm) >> l, 0, l);
+        }
+    } sinon si op == 30 {
+        si l == 128 {
+            lg_poser(d, mul_haut_signe(sm, tm), 0, l);
+        } sinon {
+            lg_poser(d, (lg_signe(sm, l) * lg_signe(tm, l)) .>> l, 0, l);
+        }
+    } sinon si op == 12 || op == 13 {
+        si tm == 0 {
+            si op == 12 { lg_poser(d, m, 0, l); } sinon { lg_poser(d, sm, 0, l); }
+        } sinon {
+            si op == 12 { lg_poser(d, sm / tm, 0, l); } sinon { lg_poser(d, sm % tm, 0, l); }
+        }
+    } sinon si op == 26 || op == 27 {
+        soit a = lg_signe(sm, l);
+        soit b = lg_signe(tm, l);
+        si b == 0 {
+            si op == 26 { lg_poser(d, m, 0, l); } sinon { lg_poser(d, sm, 0, l); }
+        } sinon {
+            soit q = a ./ b;
+            si op == 26 { lg_poser(d, q, 0, l); } sinon { lg_poser(d, a - q * b, 0, l); }
+        }
+    } sinon si op == 4 {
+        lg_poser(d, sm << 2, 0, l);
+    } sinon si op == 5 {
+        lg_poser(d, sm >> 2, 0, l);
+    } sinon si op == 8 {
+        lg_poser(d, sm << (tv & (l - 1)), 0, l);
+    } sinon si op == 9 {
+        lg_poser(d, sm >> (tv & (l - 1)), 0, l);
+    } sinon si op == 23 {
+        lg_poser(d, lg_signe(sm, l) .>> (tv & (l - 1)), 0, l);
+    } sinon si op == 20 {
+        lg_poser(d, sm & tm, 0, l);
+    } sinon si op == 21 {
+        lg_poser(d, sm | tm, 0, l);
+    } sinon si op == 22 {
+        lg_poser(d, sm ^ tm, 0, l);
+    } sinon si op == 18 {
+        lg_poser(d, sm ^ 340282366920938463463374607431768211455, 0, l);
+    } sinon si op == 28 {
+        lg_poser(d, sm, 0, 128);
+    } sinon si op == 29 {
+        lg_poser(d, lg_signe(sm, l), 0, 128);
+    } sinon si op == 76 {
+        soit c0 = @2[LG_R + LG_C];
+        soit t3 = sm + tm;
+        soit x3 = t3 + c0;
+        soit c3 = x3 > m;
+        si l == 128 { c3 = t3 < sm || x3 < t3; }
+        lg_poser(d, x3, c3, l);
+    } sinon si op == 77 {
+        soit y3 = tm + @2[LG_R + LG_C];
+        lg_poser(d, sm - y3, sm < y3, l);
+    } sinon si op == 80 {
+        soit nb = 0;
+        soit w = sm;
+        tantque w != 0 {
+            nb = nb + (w & 1);
+            w = w >> 1;
+        }
+        lg_poser(d, nb, 0, 128);
+    } sinon si op == 10 || op == 43 {
+        soit k = lg_demi(suivant);
+        si op == 10 {
+            lg_poser(d, k, 0, 128);
+        } sinon {
+            lg_poser(d, (k << 64) | (dv & LG_M64), 0, 128);
+        }
+        suivant = (suivant + 1) & LG_M120;
+    } sinon si op == 24 {
+        lg_poser(d, si_, 0, l);
+    } sinon si op == 25 {
+        lg_poser(d, imm, 0, l);
+    } sinon si op == 11 {
+        lg_poser_reg(d, sv);
+    } sinon si op == 31 || op == 34 {
+        soit e = tv & 3;
+        si op == 31 { e = imm & 3; }
+        lg_poser_reg(d, (sm & (340282366920938463463374607431768211455 ^ (3 << (l - 2)))) | (e << (l - 2)));
+    } sinon si op == 16 || op == 17 || op == 19 {
+        lg_poser(d, lg_quits(op, sm, tm, nq), 0, l);
+    } sinon si op == 79 {
+        soit xq = sm ^ tm;
+        lg_poser(d, (340282366920938463463374607431768211455 ^ (xq | (xq >> 1))) & LG_F128 & m, 0, l);
+    } sinon si op == 86 {
+        lg_poser(d, ((sm & tm) & LG_V128) | ((sm | tm) & LG_F128), 0, l);
+    } sinon si op == 87 {
+        lg_poser(d, ((sm | tm) & LG_V128) | ((sm & tm) & LG_F128), 0, l);
+    } sinon si op == 88 || op == 89 {
+        soit vq = ((sm & LG_V128) >> 1) | ((sm & LG_F128) << 1);
+        si op == 89 { vq = vq ^ m; }
+        lg_poser(d, vq, 0, l);
+    } sinon si op == 90 {
+        lg_poser(d, (sm >> ((tv & (nq - 1)) * 2)) & 3, 0, 128);
+    } sinon si op == 84 {
+        lg_poser(d, (lg_lire(sv + tv / nq) >> ((tv % nq) * 2)) & 3, 0, 128);
+    } sinon si op == 85 {
+        soit aq = sv + tv / nq;
+        soit kq = (tv % nq) * 2;
+        lg_ecrire_mem(aq, (lg_lire(aq) & (340282366920938463463374607431768211455 ^ (3 << kq))) | ((dv & 3) << kq));
+    } sinon si op == 32 {
+        lg_poser(d, lg_lire(sv + si_), 0, 128);
+    } sinon si op == 33 {
+        lg_ecrire_mem(dv + si_, sv);
+    } sinon si op == 41 {
+        lg_poser(d, lg_lire(sv + tv), 0, 128);
+    } sinon si op == 42 {
+        lg_ecrire_mem(dv + tv, sv);
+    } sinon si op == 44 || op == 45 {
+        soit hm = (3 << (l - 2));
+        soit poignee = sv;
+        si op == 45 { poignee = dv; }
+        soit n0 = lg_lire((poignee & m & (340282366920938463463374607431768211455 ^ hm)) | hm);
+        si tm >= n0 {
+            lg_erreur(lg_hors(imm, tm, l, n0));
+            retour 0;
+        }
+        soit base = lg_lire(((poignee + 2) & m & (340282366920938463463374607431768211455 ^ hm)) | hm);
+        soit cs = ((base + tm) & m & (340282366920938463463374607431768211455 ^ hm)) | hm;
+        si op == 44 {
+            lg_poser(d, lg_lire(cs), 0, 128);
+        } sinon {
+            lg_ecrire_mem(cs, sv);
+        }
+    } sinon si op == 37 {
+        lg_poser(d, lg_lire((lg_reg(13) + si_) & LG_M120), 0, 128);
+    } sinon si op == 38 {
+        lg_ecrire_mem((lg_reg(13) + si_) & LG_M120, dv);
+    } sinon si op == 39 {
+        @2[LG_R + 14] = (lg_reg(14) - 1) & LG_M120;
+        lg_ecrire_mem(lg_reg(14), sv);
+    } sinon si op == 40 {
+        soit vp = lg_lire(lg_reg(14));
+        @2[LG_R + 14] = (lg_reg(14) + 1) & LG_M120;
+        lg_poser_reg(d, vp);
+    } sinon si op == 48 || op == 49 || op == 50 || op == 51 || op == 53 || op == 54 {
+        soit saut = 1;
+        si op == 49 { saut = @2[LG_R + LG_Z]; }
+        si op == 50 { saut = 1 - @2[LG_R + LG_Z]; }
+        si op == 53 { saut = @2[LG_R + LG_C]; }
+        si op == 54 { saut = 1 - @2[LG_R + LG_C]; }
+        si op == 51 {
+            @2[LG_R + 14] = (lg_reg(14) - 1) & LG_M120;
+            lg_ecrire_mem(lg_reg(14), suivant);
+        }
+        si saut == 1 {
+            suivant = imm;
+        }
+    } sinon si op == 52 {
+        suivant = lg_lire(lg_reg(14)) & LG_M120;
+        @2[LG_R + 14] = (lg_reg(14) + 1) & LG_M120;
+    } sinon si op == 35 {
+        lg_poser_reg(d, lg_lire_canal(0));
+    } sinon si op == 36 {
+        lg_sortie(sv);
+    } sinon si op == 81 {
+        lg_poser(d, lg_lire_canal(sv), 0, l);
+    } sinon si op == 82 {
+        lg_ecrire_canal(tv, sv);
+    } sinon si op == 83 {
+        lg_poser(d, lg_service(sv, tv), 0, l);
+    } sinon si op == 94 {
+        // les brins de T mots à partir de S : si_ & 3 (0 libre, 1 ADN, 2 ARN) ; gardés dans la table, clé marquée
+        pour kb dans 0..tv {
+            soit cb = lg_cle(sv + kb) | (1 << 125);
+            soit pb = lg_case(cb);
+            si lg_nouvelle(pb, cb) == 0 {
+                retour 0;
+            }
+            @2[pb + 1] = si_ & 3;
+        }
+    } sinon si op == 95 {
+        lg_poser(d, @2[lg_case(lg_cle(sv) | (1 << 125)) + 1], 0, 128);
+    } sinon si op == 56 {
+        soit acc = 0;
+        pour kv dans 0..4 {
+            acc = acc + lg_voie(sv, kv, l) * lg_voie(tv, kv, l);
+        }
+        lg_poser(d, acc, 0, l);
+    } sinon si op == 57 {
+        soit sp = lg_reg(14);
+        soit gn = @2[lg_case(((sp + 4) & LG_M120) + 1) + 1];
+        soit gw = @2[lg_case(((sp + 3) & LG_M120) + 1) + 1];
+        soit gq = @2[lg_case(((sp + 2) & LG_M120) + 1) + 1];
+        soit gk = @2[lg_case(((sp + 1) & LG_M120) + 1) + 1];
+        soit go = @2[lg_case((sp & LG_M120) + 1) + 1];
+        pour gi dans 0..gn {
+            soit ga = 0;
+            pour gj dans 0..gw {
+                soit gvq = lg_lire(gq + gj);
+                soit gvk = lg_lire(gk + gi * gw + gj);
+                pour kv2 dans 0..4 {
+                    ga = ga + lg_voie(gvq, kv2, l) * lg_voie(gvk, kv2, l);
+                }
+            }
+            lg_ecrire_mem(go + gi, ga & m);
+        }
+    } sinon si op >= 128 && op <= 139 {
+        soit rv = 0;
+        si op == 137 {
+            soit b0 = sv & 4294967295;
+            rv = b0 | (b0 << 32) | (b0 << 64) | (b0 << 96);
+        } sinon si op == 138 {
+            rv = lg_voie(sv, tv & 3, 128);
+        } sinon si op == 139 {
+            soit kk = (imm & 3) * 32;
+            rv = (dv & (340282366920938463463374607431768211455 ^ (4294967295 << kk))) | ((sv & 4294967295) << kk);
+        } sinon {
+            pour kv3 dans 0..4 {
+                soit xa = lg_voie(sv, kv3, 128);
+                soit xb = lg_voie(tv, kv3, 128);
+                soit xr = 0;
+                si op == 128 { xr = xa + xb; }
+                sinon si op == 129 { xr = xa - xb; }
+                sinon si op == 130 { xr = xa * xb; }
+                sinon si op == 131 { xr = min(xa, xb); }
+                sinon si op == 132 { xr = max(xa, xb); }
+                sinon {
+                    soit fa: flottant_petuar = lg_vers128(xa, 32);
+                    soit fb: flottant_petuar = lg_vers128(xb, 32);
+                    si op == 133 { xr = lg_de128(fa + fb, 32); }
+                    sinon si op == 134 { xr = lg_de128(fa - fb, 32); }
+                    sinon si op == 135 { xr = lg_de128(fa * fb, 32); }
+                    sinon { xr = lg_de128(fa / fb, 32); }
+                }
+                rv = rv | ((xr & 4294967295) << (32 * kv3));
+            }
+        }
+        lg_poser(d, rv, 0, 128);
+    } sinon si op == 144 {
+        soit kc = tv & 7;
+        si kc <= 5 {
+            lg_poser(d, (sv >> lg_codon_dec(kc)) & ((1 << lg_codon_nb(kc)) - 1), 0, 128);
+        } sinon {
+            lg_poser(d, 0, 0, 128);
+        }
+    } sinon si op == 145 {
+        soit kc2 = imm & 7;
+        si kc2 <= 5 {
+            soit mk = ((1 << lg_codon_nb(kc2)) - 1) << lg_codon_dec(kc2);
+            lg_poser(d, (sv & (340282366920938463463374607431768211455 ^ mk)) | ((tv << lg_codon_dec(kc2)) & mk), 0, 128);
+        } sinon {
+            lg_poser(d, sv, 0, 128);
+        }
+    } sinon si op == 146 {
+        soit pm = min(imm & 511, 256);
+        soit rm = 0;
+        pour kv4 dans 1..4 {
+            rm = rm | ((((lg_voie(sv, kv4, 128) * (256 - pm) + lg_voie(tv, kv4, 128) * pm) >> 8) & 4294967295) << (32 * kv4));
+        }
+        soit a0 = lg_voie(sv, 0, 128);
+        soit b0b = lg_voie(tv, 0, 128);
+        soit mat = (((a0 >> 30) | (b0b >> 30)) & 3) << 30;
+        pour kc3 dans 1..6 {
+            soit dc = lg_codon_dec(kc3);
+            mat = mat | ((((a0 >> dc) & 63) * (256 - pm) + ((b0b >> dc) & 63) * pm) >> 8) << dc;
+        }
+        lg_poser(d, rm | (mat & 4294967295), 0, 128);
+    } sinon si op == 147 {
+        lg_poser(d, sv ^ (((1 << 96) - 1) << 32), 0, 128);
+    } sinon si op == 63 {
+        @2[LG_R + LG_ARRET] = 1;
+    } sinon si (op >= 64 && op <= 75) || op == 91 || op == 92 || op == 93 || op == 108 || op == 109 || op == 110 {
+        lg_flottant(op, d, sv, tv, wl, imm);
+    } sinon {
+        lg_erreur("un code d'opération que Lugus en vtx ne sait pas encore jouer : " + texte(op) + " (à la demi-instruction "
+                  + texte(pc) + ")");
+        retour 0;
+    }
+    @2[LG_R + LG_PC] = suivant;
+    @2[LG_R + LG_PAS] = @2[LG_R + LG_PAS] + 1;
+    retour @2[LG_R + LG_ARRET] == 0;
+}
+
+// jouer jusqu'à l'arrêt (au plus n demi-instructions) ; rend le nombre fait
+fonction lg_jouer(n) {
+    soit k = 0;
+    tantque k < n && lg_pas() == 1 {
+        k = k + 1;
+    }
+    retour k;
+}
+
+// les mots d'un fichier code.mots (« a,b,c… », jusqu'au « ; ») -> un tableau
+fonction lg_lire_mots(nom: texte) {
+    soit t = tableau(0);
+    soit c = ouvrir_lecture(nom);
+    si c == (0 - 1) {
+        retour t;
+    }
+    soit v = 0;
+    soit vu = 0;
+    soit ch = lire_car(c);
+    tantque ch != (0 - 1) && ch != 59 {
+        si ch >= 48 && ch <= 57 {
+            v = v * 10 + ch - 48;
+            vu = 1;
+        } sinon si ch == 44 {
+            ajouter(t, v);
+            v = 0;
+            vu = 0;
+        }
+        ch = lire_car(c);
+    }
+    si vu == 1 {
+        ajouter(t, v);
+    }
+    fermer(c);
+    retour t;
+}

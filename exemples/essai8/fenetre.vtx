@@ -53,8 +53,8 @@ fonction principal() {
             fini = 1;
         }
         images = images + 1;
-        si systeme() != 2 && images >= 2 {
-            fini = 1;          // Linux : pas encore de fenêtre en code machine (presenter rend 0)
+        si images >= 2 && __service(47, 0) != 100 {
+            fini = 1;          // sans fenêtre (pas de serveur X, ou Lugus lu par un tube) : deux images suffisent
         }
     }
     afficher("images : " + texte(images) + ", touches : " + texte(touches) + ", la dernière : " + texte(derniere));

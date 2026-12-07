@@ -1,0 +1,26 @@
+// lugus/essai.vtx : jouer un fichier de mots de Lugus (code.mots) sur Lugus écrit en vtx, puis montrer ses sorties, sa
+// console, son erreur et le nombre de pas.     vtx lugus/essai.vtx code.mots
+importer "lugus.vtx";
+fonction principal() {
+    soit mots = lg_lire_mots(argument(0));
+    lg_charger(mots, 0);
+    soit n = lg_jouer(500000000);
+    soit ns = @2[LG_R + LG_NSOR];
+    soit ligne = "";
+    pour i dans 0..ns {
+        si i > 0 { ligne = ligne + ","; }
+        ligne = ligne + texte(@2[LG_SOR + i]);
+    }
+    afficher(ligne);
+    soit nt = @2[LG_R + LG_NTXT];
+    soit t = texte_neuf(nt);
+    pour k dans 0..nt {
+        changer_car(t, k, @2[LG_TXT + k]);
+    }
+    ecrire_texte(1, t);
+    si @2[LG_R + LG_ARRET] == 2 {
+        afficher("lugus en vtx : " + tx(@2[LG_R + LG_ERR]));
+    }
+    afficher("(" + texte(@2[LG_R + LG_PAS]) + " pas)");
+}
+fonction tx(v): texte { retour v; }
