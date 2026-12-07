@@ -537,3 +537,25 @@ fonction __x_charger_mere(m: texte) {
     }
     jeter_cube(3, 3);
 }
+
+// 0.859x : presenter() : l'image de l'étage 1 (ecran(l, h) : un point #RRRRGGGGBBBBAAAA par mot) montrée dans une
+// fenêtre (Windows : io_fenetre, ouverte à la première image ; Linux : pas encore, rend 0 comme Lugus lu par un tube) ;
+// 1 quand la fenêtre a été fermée, (0 - 1) si le programme n'a pas préparé d'image
+fonction presenter() {
+    soit l = @3[14680058];
+    soit h = @3[14680059];
+    si l == 0 || h == 0 {
+        si __service(46, 0) == 0 && systeme() != 2 {
+            retour 0;
+        }
+        retour 0 - 1;
+    }
+    si __service(46, l | (h << 32)) == 0 {
+        retour 0;
+    }
+    pour i dans 0..(l * h) {
+        soit c = @1[i];
+        __service(45, (i << 32) | (((c >> 56) & 255) << 16) | (((c >> 40) & 255) << 8) | ((c >> 24) & 255));
+    }
+    retour __service(12, 0);
+}

@@ -17,6 +17,33 @@
         .set CHEMINS, 13376
         .set CAP, 64 * 1024 * 1024
         .set STDIN, 78912               # 0.859m : l'entrée (canal 1) : longueur, position, fin, puis 2048 octets à + 32
+        .set W_HWND, 128                # 0.859x : l'état de la fenêtre (io_fenetre) ; 0 à 127 : ses fonctions
+        .set W_L, 136
+        .set W_H, 144
+        .set W_BUF, 152
+        .set W_BUFN, 160
+        .set W_CW, 168
+        .set W_CH, 176
+        .set W_SOURIS, 184
+        .set W_GX, 192
+        .set W_GY, 200
+        .set W_LX, 208
+        .set W_LY, 216
+        .set W_LV, 224
+        .set W_MOL, 232
+        .set W_FERME, 240
+        .set W_QH, 248
+        .set W_QT, 256
+        .set W_DERN, 264
+        .set W_HINST, 272
+        .set W_FREQ, 280
+        .set W_FILE, 512
+        .set W_BAS, 1536
+        .set W_MSG, 2048
+        .set W_BMI, 2112
+        .set W_WC, 2176
+        .set W_RECT, 2256
+        .set W_TAILLE, 4096
 
         .macro GARDER_TOUT
         push rbx
@@ -57,7 +84,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -2246,6 +2273,690 @@ io_argument_\s:
         jmp 41b
 99:     RENDRE_TOUT
         ret
+
+
+# 0.859x : la fenêtre (Windows : user32, gdi32, chargées à la première image) : rax l'opération, rcx l'argument
+# -> rax ; tous les registres gardés sauf rax. 1 : ouvrir (rcx = l | h << 32) -> 1, 0 si impossible ; 2 : un point
+# (rcx = i << 32 | 0xRRGGBB) ; 12 : présenter (la cadence, l'image, les messages) -> 1 si la fenêtre a été fermée ;
+# 16 souris, 17 touche, 20 molette, 21 appuyee(rcx), 23 le glissement (comme hote.rs). L'état : un bloc de
+# W_TAILLE octets (son adresse au bloc + 81864 ; + 81872 : 1 si la fenêtre est impossible). Linux : 0 (à venir).
+io_fenetre_\s:
+        .if \WIN
+        cmp eax, 2
+        jne 5f
+        push rdx
+        push rcx
+        mov rdx, [rip + io_bloc_\s]
+        mov rdx, [rdx + 81864]
+        test rdx, rdx
+        jz 4f
+        mov rax, rcx
+        shr rax, 32
+        cmp rax, [rdx + W_BUFN]
+        jae 4f
+        mov rdx, [rdx + W_BUF]
+        mov [rdx + 4 * rax], ecx
+4:      pop rcx
+        pop rdx
+        xor eax, eax
+        ret
+5:      GARDER_TOUT
+        mov rbx, rax
+        mov r14, rcx
+        call io_debut_\s
+        mov r13, [r12 + 81864]
+        cmp rbx, 1
+        je 10f
+        test r13, r13
+        jz 90f
+        cmp qword ptr [r13 + W_HWND], 0
+        je 90f
+        call io_wpompe_\s
+        cmp rbx, 12
+        je 20f
+        cmp rbx, 16
+        je 30f
+        cmp rbx, 17
+        je 31f
+        cmp rbx, 20
+        je 32f
+        cmp rbx, 21
+        je 33f
+        cmp rbx, 23
+        je 34f
+        jmp 90f
+# ouvrir : la première fois, les bibliothèques et la classe
+10:     test r13, r13
+        jnz 11f
+        cmp qword ptr [r12 + 81872], 0
+        jne 90f
+        mov ecx, W_TAILLE
+        call io_allouer_\s
+        test rax, rax
+        jz 19f
+        mov r13, rax
+        mov [r12 + 81864], rax
+        lea rcx, [rip + 60f]
+        lea rsi, [rip + 61f]
+        xor edi, edi
+        mov ebx, 12
+        call io_wcharger_\s
+        test eax, eax
+        jz 19f
+        lea rcx, [rip + 62f]
+        lea rsi, [rip + 63f]
+        mov edi, 12
+        mov ebx, 1
+        call io_wcharger_\s
+        test eax, eax
+        jz 19f
+        lea rcx, [rip + 64f]
+        lea rsi, [rip + 65f]
+        mov edi, 13
+        mov ebx, 2
+        call io_wcharger_\s
+        test eax, eax
+        jz 19f
+        lea rcx, [rip + 66f]            # winmm : timeBeginPeriod(1), pour que Sleep tienne la cadence (sans : tant pis)
+        lea rsi, [rip + 67f]
+        mov edi, 15
+        mov ebx, 1
+        call io_wcharger_\s
+        test eax, eax
+        jz 12f
+        mov ecx, 1
+        call [r13 + 8 * 15]
+12:     xor ecx, ecx
+        call [r13 + 8 * 13]             # GetModuleHandleW(0)
+        mov [r13 + W_HINST], rax
+        mov dword ptr [r13 + W_WC], 3   # CS_HREDRAW | CS_VREDRAW
+        lea rax, [rip + io_wproc_\s]
+        mov [r13 + W_WC + 8], rax
+        mov rax, [r13 + W_HINST]
+        mov [r13 + W_WC + 24], rax
+        xor ecx, ecx
+        mov edx, 32512                  # IDC_ARROW
+        call [r13 + 8 * 9]
+        mov [r13 + W_WC + 40], rax
+        lea rax, [rip + 68f]
+        mov [r13 + W_WC + 64], rax
+        lea rcx, [r13 + W_WC]
+        call [r13 + 8 * 0]              # RegisterClassW
+        test eax, eax
+        jz 19f
+        mov dword ptr [r13 + W_BMI], 40
+        mov word ptr [r13 + W_BMI + 12], 1
+        mov word ptr [r13 + W_BMI + 14], 32
+        jmp 11f
+19:     mov qword ptr [r12 + 81872], 1
+        mov qword ptr [r12 + 81864], 0
+        jmp 90f
+# la taille de l'image (au plus 4096 × 4096), le tampon des points, la fenêtre
+11:     mov eax, r14d
+        mov rdx, r14
+        shr rdx, 32
+        test eax, eax
+        jz 90f
+        test edx, edx
+        jz 90f
+        cmp eax, 4096
+        ja 90f
+        cmp edx, 4096
+        ja 90f
+        mov [r13 + W_L], rax
+        mov [r13 + W_H], rdx
+        mov [r13 + W_BMI + 4], eax
+        neg edx
+        mov [r13 + W_BMI + 8], edx      # de haut en bas
+        neg edx
+        imul rax, rdx
+        cmp rax, [r13 + W_BUFN]
+        jbe 13f
+        mov rsi, rax
+        lea rcx, [rax * 4]
+        call io_allouer_\s
+        test rax, rax
+        jz 90f
+        mov rdi, rax
+        mov rcx, [r13 + W_BUF]
+        test rcx, rcx
+        jz 14f
+        xor edx, edx
+        mov r8d, 0x8000
+        call [r15 + 8 * 8]              # VirtualFree
+14:     mov [r13 + W_BUF], rdi
+        mov [r13 + W_BUFN], rsi
+13:     cmp qword ptr [r13 + W_HWND], 0
+        jne 18f
+        mov rax, [r13 + W_L]            # l'échelle : la plus grande (au plus 8) qui tient dans 1280 × 800
+        mov rdx, [r13 + W_H]
+        mov ecx, 1
+15:     lea r8, [rcx + 1]
+        cmp r8, 8
+        ja 16f
+        mov r9, rax
+        imul r9, r8
+        cmp r9, 1280
+        ja 16f
+        mov r9, rdx
+        imul r9, r8
+        cmp r9, 800
+        ja 16f
+        mov rcx, r8
+        jmp 15b
+16:     imul rax, rcx
+        imul rdx, rcx
+        mov [r13 + W_CW], rax
+        mov [r13 + W_CH], rdx
+        mov dword ptr [r13 + W_RECT], 0
+        mov dword ptr [r13 + W_RECT + 4], 0
+        mov [r13 + W_RECT + 8], eax
+        mov [r13 + W_RECT + 12], edx
+        lea rcx, [r13 + W_RECT]
+        mov edx, 0x00CF0000             # WS_OVERLAPPEDWINDOW
+        xor r8d, r8d
+        call [r13 + 8 * 8]              # AdjustWindowRect
+        mov eax, [r13 + W_RECT + 8]
+        sub eax, [r13 + W_RECT]
+        mov [rsp + 48], rax
+        mov eax, [r13 + W_RECT + 12]
+        sub eax, [r13 + W_RECT + 4]
+        mov [rsp + 56], rax
+        mov eax, 0x80000000             # CW_USEDEFAULT
+        mov [rsp + 32], rax
+        mov [rsp + 40], rax
+        xor eax, eax
+        mov [rsp + 64], rax
+        mov [rsp + 72], rax
+        mov [rsp + 88], rax
+        mov rax, [r13 + W_HINST]
+        mov [rsp + 80], rax
+        xor ecx, ecx
+        lea rdx, [rip + 68f]
+        lea r8, [rip + 69f]
+        mov r9d, 0x10CF0000             # WS_OVERLAPPEDWINDOW | WS_VISIBLE
+        call [r13 + 8 * 1]              # CreateWindowExW
+        test rax, rax
+        jz 90f
+        mov [r13 + W_HWND], rax
+18:     mov eax, 1
+        jmp 91f
+# présenter : attendre la cadence (le bloc + 56, comme io_cadence), montrer l'image
+20:     call io_wus_\s
+        mov rcx, [r13 + W_DERN]
+        test rcx, rcx
+        jz 22f
+        mov rdx, rax
+        sub rdx, rcx
+        mov r8, [r12 + 56]
+        test r8, r8
+        jnz 21f
+        mov r8d, 17
+21:     dec r8
+        imul r8, r8, 1000
+        cmp rdx, r8
+        jae 22f
+        sub r8, rdx
+        mov rax, r8
+        xor edx, edx
+        mov ecx, 1000
+        div rcx
+        mov rcx, rax
+        call [r13 + 8 * 14]             # Sleep
+        call io_wus_\s
+22:     mov [r13 + W_DERN], rax
+        call io_wblit_\s
+        mov rax, [r13 + W_FERME]
+        jmp 91f
+30:     mov rax, [r13 + W_SOURIS]
+        jmp 91f
+31:     mov rax, [r13 + W_QH]
+        cmp rax, [r13 + W_QT]
+        je 90f
+        mov rcx, rax
+        and ecx, 63
+        mov rdx, [r13 + W_FILE + 8 * rcx]
+        inc rax
+        mov [r13 + W_QH], rax
+        mov rax, rdx
+        jmp 91f
+32:     mov rax, [r13 + W_MOL]          # les crans (120 par cran) ; le reste attend
+        cqo
+        mov ecx, 120
+        idiv rcx
+        mov [r13 + W_MOL], rdx
+        jmp 91f
+33:     mov rax, r14                    # appuyee : le code Windows de la touche (hote.rs : code_windows)
+        cmp rax, 65536
+        jb 35f
+        sub rax, 65536
+        cmp rax, 256
+        jae 90f
+        jmp 39f
+35:     cmp rax, 'a'
+        jb 36f
+        cmp rax, 'z'
+        ja 90f
+        sub eax, 32
+        jmp 39f
+36:     cmp rax, 'A'
+        jb 37f
+        cmp rax, 'Z'
+        jbe 39f
+        jmp 90f
+37:     cmp rax, '0'
+        jb 38f
+        cmp rax, '9'
+        jbe 39f
+        jmp 90f
+38:     cmp eax, ' '
+        je 39f
+        cmp eax, 27
+        je 39f
+        cmp eax, 9
+        je 39f
+        cmp eax, 8
+        je 39f
+        cmp eax, 13
+        je 39f
+        cmp eax, 10
+        jne 90f
+        mov eax, 13
+39:     movzx eax, byte ptr [r13 + W_BAS + rax]
+        jmp 91f
+34:     mov rax, [r13 + W_GX]
+        mov rdx, [r13 + W_GY]
+        xor ecx, ecx
+        mov [r13 + W_GX], rcx
+        mov [r13 + W_GY], rcx
+        mov rcx, -32768
+        cmp rax, rcx
+        cmovl rax, rcx
+        cmp rdx, rcx
+        cmovl rdx, rcx
+        mov ecx, 32767
+        cmp rax, rcx
+        cmovg rax, rcx
+        cmp rdx, rcx
+        cmovg rdx, rcx
+        movzx eax, ax
+        movzx edx, dx
+        shl edx, 16
+        or eax, edx
+        jmp 91f
+90:     xor eax, eax
+91:     RENDRE_TOUT
+        ret
+60:     .asciz "user32.dll"
+61:     .asciz "RegisterClassW"
+        .asciz "CreateWindowExW"
+        .asciz "DefWindowProcW"
+        .asciz "PeekMessageW"
+        .asciz "TranslateMessage"
+        .asciz "DispatchMessageW"
+        .asciz "GetDC"
+        .asciz "ReleaseDC"
+        .asciz "AdjustWindowRect"
+        .asciz "LoadCursorW"
+        .asciz "SetCapture"
+        .asciz "ReleaseCapture"
+62:     .asciz "gdi32.dll"
+63:     .asciz "StretchDIBits"
+64:     .asciz "kernel32.dll"
+65:     .asciz "GetModuleHandleW"
+        .asciz "Sleep"
+66:     .asciz "winmm.dll"
+67:     .asciz "timeBeginPeriod"
+        .balign 2
+68:     .short 86, 116, 120, 70, 101, 110, 101, 116, 114, 101, 0
+69:     .short 86, 101, 114, 99, 105, 110, 116, 111, 114, 105, 120, 0
+
+# une bibliothèque (rcx : son nom) et ebx fonctions (rsi : leurs noms) rangées à partir de l'état + 8 * edi ->
+# eax 1, 0 si l'une manque ; r13 : l'état ; rsi, rdi, rbx perdus
+io_wcharger_\s:
+        push r14
+        sub rsp, 32
+        call [r15 + 8 * 20]             # LoadLibraryA
+        test rax, rax
+        jz 8f
+        mov r14, rax
+1:      mov rcx, r14
+        mov rdx, rsi
+        call [r15 + 8 * 21]             # GetProcAddress
+        test rax, rax
+        jz 8f
+        mov [r13 + 8 * rdi], rax
+        inc edi
+2:      mov al, [rsi]
+        inc rsi
+        test al, al
+        jnz 2b
+        dec ebx
+        jnz 1b
+        mov eax, 1
+        jmp 9f
+8:      xor eax, eax
+9:      add rsp, 32
+        pop r14
+        ret
+
+# les microsecondes (QueryPerformanceCounter) -> rax ; r13 : l'état
+io_wus_\s:
+        sub rsp, 40
+        cmp qword ptr [r13 + W_FREQ], 0
+        jne 1f
+        lea rcx, [r13 + W_FREQ]
+        call [r15 + 8 * 11]
+1:      lea rcx, [rsp + 32]
+        call [r15 + 8 * 10]
+        mov rax, [rsp + 32]
+        mov rcx, 1000000
+        mul rcx
+        mov rcx, [r13 + W_FREQ]
+        test rcx, rcx
+        jz 2f
+        cmp rdx, rcx
+        jae 2f
+        div rcx
+2:      add rsp, 40
+        ret
+
+# les messages en attente, traités (sans attendre) ; r13 : l'état
+io_wpompe_\s:
+        sub rsp, 56
+1:      lea rcx, [r13 + W_MSG]
+        xor edx, edx
+        xor r8d, r8d
+        xor r9d, r9d
+        mov qword ptr [rsp + 32], 1     # PM_REMOVE
+        call [r13 + 8 * 3]              # PeekMessageW
+        test eax, eax
+        jz 2f
+        lea rcx, [r13 + W_MSG]
+        call [r13 + 8 * 4]              # TranslateMessage
+        lea rcx, [r13 + W_MSG]
+        call [r13 + 8 * 5]              # DispatchMessageW
+        jmp 1b
+2:      add rsp, 56
+        ret
+
+# l'image (W_L × W_H points de 32 bits) étirée sur la fenêtre ; r13 : l'état
+io_wblit_\s:
+        push rbx
+        sub rsp, 112
+        cmp qword ptr [r13 + W_BUF], 0
+        je 9f
+        mov rcx, [r13 + W_HWND]
+        call [r13 + 8 * 6]              # GetDC
+        test rax, rax
+        jz 9f
+        mov rbx, rax
+        mov rcx, rbx
+        xor edx, edx
+        xor r8d, r8d
+        mov r9, [r13 + W_CW]
+        mov rax, [r13 + W_CH]
+        mov [rsp + 32], rax
+        xor eax, eax
+        mov [rsp + 40], rax
+        mov [rsp + 48], rax
+        mov [rsp + 88], rax             # DIB_RGB_COLORS
+        mov rax, [r13 + W_L]
+        mov [rsp + 56], rax
+        mov rax, [r13 + W_H]
+        mov [rsp + 64], rax
+        mov rax, [r13 + W_BUF]
+        mov [rsp + 72], rax
+        lea rax, [r13 + W_BMI]
+        mov [rsp + 80], rax
+        mov eax, 0x00CC0020             # SRCCOPY
+        mov [rsp + 96], rax
+        call [r13 + 8 * 12]             # StretchDIBits
+        mov rcx, [r13 + W_HWND]
+        mov rdx, rbx
+        call [r13 + 8 * 7]              # ReleaseDC
+9:      add rsp, 112
+        pop rbx
+        ret
+
+# la procédure de la fenêtre (appelée par Windows : rcx la fenêtre, edx le message, r8, r9)
+io_wproc_\s:
+        push rbx
+        push rsi
+        push rdi
+        push r12
+        push r13
+        sub rsp, 32
+        mov rbx, [rip + io_bloc_\s]
+        mov rbx, [rbx + 81864]
+        mov rsi, rcx
+        mov edi, edx
+        test rbx, rbx
+        jz 98f
+        cmp edi, 0x10                   # WM_CLOSE : la fenêtre reste, presenter rend 1
+        je 10f
+        cmp edi, 2                      # WM_DESTROY
+        je 10f
+        cmp edi, 5                      # WM_SIZE
+        je 11f
+        cmp edi, 0x14                   # WM_ERASEBKGND : rien (l'image couvre tout)
+        je 12f
+        cmp edi, 0x0F                   # WM_PAINT
+        je 13f
+        cmp edi, 8                      # WM_KILLFOCUS : tout relâché
+        je 14f
+        cmp edi, 0x100                  # WM_KEYDOWN, WM_SYSKEYDOWN
+        je 20f
+        cmp edi, 0x104
+        je 20f
+        cmp edi, 0x101                  # WM_KEYUP, WM_SYSKEYUP
+        je 21f
+        cmp edi, 0x105
+        je 21f
+        cmp edi, 0x102                  # WM_CHAR
+        je 22f
+        cmp edi, 0x20A                  # WM_MOUSEWHEEL
+        je 30f
+        cmp edi, 0x200                  # la souris (WM_MOUSEMOVE … WM_MBUTTONDBLCLK)
+        jb 80f
+        cmp edi, 0x209
+        jbe 40f
+        jmp 80f
+10:     mov qword ptr [rbx + W_FERME], 1
+        jmp 98f
+11:     movzx eax, r9w
+        mov [rbx + W_CW], rax
+        mov rax, r9
+        shr eax, 16
+        movzx eax, ax
+        mov [rbx + W_CH], rax
+        jmp 80f
+12:     mov eax, 1
+        jmp 99f
+13:     mov rcx, rsi
+        mov edx, edi
+        call [rbx + 8 * 2]              # DefWindowProcW (la fenêtre validée)
+        mov r13, rbx
+        call io_wblit_\s
+        jmp 98f
+14:     xor eax, eax
+        xor ecx, ecx
+15:     mov [rbx + W_BAS + 8 * rcx], rax
+        inc ecx
+        cmp ecx, 32
+        jb 15b
+        and qword ptr [rbx + W_SOURIS], ~(7 << 24)
+        jmp 80f
+20:     mov eax, r8d
+        and eax, 0xFFFF
+        cmp eax, 256
+        jae 80f
+        mov byte ptr [rbx + W_BAS + rax], 1
+        cmp eax, 33                     # flèches, pages, début, fin, insertion, suppression, F1 … F12 : 65536 + code
+        jb 80f
+        cmp eax, 40
+        jbe 25f
+        cmp eax, 45
+        je 25f
+        cmp eax, 46
+        je 25f
+        cmp eax, 112
+        jb 80f
+        cmp eax, 123
+        ja 80f
+25:     add eax, 65536
+        call 50f
+        jmp 80f
+21:     mov eax, r8d
+        and eax, 0xFFFF
+        cmp eax, 256
+        jae 80f
+        mov byte ptr [rbx + W_BAS + rax], 0
+        jmp 80f
+22:     mov eax, r8d                    # les caractères, Ctrl+lettre (1 à 26), Échap
+        and eax, 0xFFFF
+        cmp eax, 32
+        jae 23f
+        cmp eax, 1
+        jb 98f
+        cmp eax, 27
+        ja 98f
+23:     cmp eax, 0xD800
+        jb 24f
+        cmp eax, 0xDFFF
+        jbe 98f
+24:     call 50f
+        jmp 98f
+30:     mov rax, r8
+        shr rax, 16
+        movsx rax, ax
+        add [rbx + W_MOL], rax
+        jmp 98f
+40:     movsx rax, r9w                  # x, y dans la fenêtre (signés : hors d'elle quand elle tient la souris)
+        mov rdx, r9
+        shr rdx, 16
+        movsx rdx, dx
+        cmp qword ptr [rbx + W_LV], 0
+        je 41f
+        mov rcx, rax
+        sub rcx, [rbx + W_LX]
+        add [rbx + W_GX], rcx
+        mov rcx, rdx
+        sub rcx, [rbx + W_LY]
+        add [rbx + W_GY], rcx
+41:     mov [rbx + W_LX], rax
+        mov [rbx + W_LY], rdx
+        mov qword ptr [rbx + W_LV], 1
+        mov r10, rax
+        mov r11, rdx
+        mov rcx, [rbx + W_CW]
+        test rcx, rcx
+        jz 48f
+        cmp qword ptr [rbx + W_CH], 0
+        je 48f
+        cmp qword ptr [rbx + W_L], 0
+        je 48f
+        mov rax, r10                    # en points de l'image (arrondi vers le bas)
+        imul rax, [rbx + W_L]
+        cqo
+        idiv rcx
+        test rdx, rdx
+        jns 42f
+        dec rax
+42:     mov r10, rax
+        mov rax, r11
+        imul rax, [rbx + W_H]
+        cqo
+        idiv qword ptr [rbx + W_CH]
+        test rdx, rdx
+        jns 43f
+        dec rax
+43:     mov r11, rax
+        xor ecx, ecx                    # dedans
+        test r10, r10
+        js 44f
+        test r11, r11
+        js 44f
+        cmp r10, [rbx + W_L]
+        jge 44f
+        cmp r11, [rbx + W_H]
+        jge 44f
+        mov ecx, 1
+44:     xor eax, eax
+        test r10, r10
+        cmovs r10, rax
+        test r11, r11
+        cmovs r11, rax
+        mov rax, [rbx + W_L]
+        dec rax
+        cmp r10, rax
+        cmovg r10, rax
+        mov rax, [rbx + W_H]
+        dec rax
+        cmp r11, rax
+        cmovg r11, rax
+        mov rax, r8                     # les boutons : gauche 1, droit 2, milieu 4
+        and eax, 3
+        mov rdx, r8
+        shr edx, 2
+        and edx, 4
+        or eax, edx
+        shl eax, 24
+        shl ecx, 27
+        or eax, ecx
+        mov rdx, r11
+        shl edx, 12
+        or eax, edx
+        or eax, r10d
+        mov [rbx + W_SOURIS], rax
+48:     cmp edi, 0x201                  # un bouton appuyé : la fenêtre tient la souris ; tous relâchés : elle la rend
+        je 45f
+        cmp edi, 0x204
+        je 45f
+        cmp edi, 0x207
+        je 45f
+        cmp edi, 0x202
+        je 46f
+        cmp edi, 0x205
+        je 46f
+        cmp edi, 0x208
+        je 46f
+        jmp 98f
+45:     mov rcx, rsi
+        call [rbx + 8 * 10]             # SetCapture
+        jmp 98f
+46:     test r8d, 0x13
+        jnz 98f
+        call [rbx + 8 * 11]             # ReleaseCapture
+        jmp 98f
+# une touche dans la file (eax) ; 64 au plus, les suivantes perdues
+50:     mov rcx, [rbx + W_QT]
+        mov rdx, rcx
+        sub rdx, [rbx + W_QH]
+        cmp rdx, 64
+        jae 51f
+        mov rdx, rcx
+        and edx, 63
+        mov [rbx + W_FILE + 8 * rdx], rax
+        inc rcx
+        mov [rbx + W_QT], rcx
+51:     ret
+80:     mov rcx, rsi
+        mov edx, edi
+        call [rbx + 8 * 2]              # DefWindowProcW
+        jmp 99f
+98:     xor eax, eax
+99:     add rsp, 32
+        pop r13
+        pop r12
+        pop rdi
+        pop rsi
+        pop rbx
+        ret
+        .else
+        xor eax, eax
+        ret
+        .endif
 
         .balign 8
 io_bloc_\s:

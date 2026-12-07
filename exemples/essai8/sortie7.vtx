@@ -1,0 +1,7 @@
+// 0.859w : le code de sortie. quitter(7) arrête le programme (ce qu'il a écrit sort d'abord) et rend 7 au système ;
+// dans un .bat : %ERRORLEVEL%.
+fonction principal() {
+    afficher("avant quitter");
+    quitter(7);
+    afficher("jamais écrit");
+}

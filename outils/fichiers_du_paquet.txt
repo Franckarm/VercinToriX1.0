@@ -301,4 +301,6 @@ exemples/essai8/long64.vtx
 exemples/essai8/erreurs.vtx
 exemples/essai8/imbriquees.vtx
 exemples/essai8/court32.vtx
+exemples/essai8/fenetre.vtx
+exemples/essai8/sortie7.vtx
 belenos/gergovie_apprenti.vtx

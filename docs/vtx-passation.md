@@ -1557,3 +1557,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   non rattrapée) rend 1. Le pilote vtx rend le code du programme (__service(44, pilote_lancer(...))), 1 s'il n'a pas pu
   forger. L'apprenti de Gergovie trace « en bandes » (la carte de Windows refusait « en segments » : un lot échouait).
   vtx version : 0.859w.
+- 0.859x : la fenêtre du code machine (Windows). forge/x64/fichiers.s : io_fenetre (la 15e entrée de IO, XIO_FENETRE ;
+  rax l'opération : 1 ouvrir (rcx = l | h << 32), 2 un point (rcx = i << 32 | 0xRRGGBB, sans GARDER_TOUT), 12 présenter
+  (pomper les messages, attendre la cadence du bloc + 56 avec Sleep et timeBeginPeriod(1), StretchDIBits), 16, 17, 20,
+  21, 23 comme hote.rs) ; l'état (4096 octets, W_* en tête du fichier) pointé par le bloc + 81864, + 81872 = 1 si
+  impossible ; io_wproc (WM_CLOSE : W_FERME, la fenêtre reste ; WM_PAINT : DefWindowProc puis l'image ; clavier :
+  W_BAS et une file de 64 ; souris : en points de l'image, SetCapture tant qu'un bouton est tenu). x_service : 45, 46
+  et les anciens 12…23 appellent io_fenetre (« 51 48 89 C1 B8 op ; call ; 59 ») ; runtime_x64.vtx : presenter() (les
+  tokens « presenter » font porter le runtime). Linux : io_fenetre_l rend 0 (X11 à venir). Non essayé sur Windows ici
+  (pas de Windows ni de Wine dans l'atelier de Claude) : l'essai 0.859x section 9 le dit. vtx version : 0.859x.

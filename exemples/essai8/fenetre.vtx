@@ -1,0 +1,61 @@
+// 0.859x : une fenêtre ouverte par le code machine (vtx fenetre.vtx), sans Lugus, Rust ni Python.
+// Un dégradé qui tourne ; un carré suit la souris (blanc quand un bouton est appuyé) ; les flèches déplacent un
+// point rouge ; Échap ou la croix ferment. À la fin : combien d'images, de touches, et la dernière position.
+fonction principal() {
+    soit l = 320;
+    soit h = 200;
+    ecran(l, h);
+    cadence(16);
+    soit images = 0;
+    soit touches = 0;
+    soit px = 160;
+    soit py = 100;
+    soit fini = 0;
+    soit derniere = 0;
+    tantque fini == 0 && images < 3000 {
+        pour y dans 0..h {
+            pour x dans 0..l {
+                pixel(x, y, rgb((x + images) & 255, (y * 2) & 255, (x + y + images * 3) & 255));
+            }
+        }
+        soit m = souris();
+        soit c = rgb(255, 200, 0);
+        si souris_boutons(m) != 0 {
+            c = rgb(255, 255, 255);
+        }
+        si souris_dedans(m) == 1 {
+            pour dy dans 0..9 {
+                pour dx dans 0..9 {
+                    pixel(souris_x(m) + dx, souris_y(m) + dy, c);
+                }
+            }
+        }
+        soit t = touche();
+        tantque t != 0 {
+            touches = touches + 1;
+            derniere = t;
+            si t == touche_echap() {
+                fini = 1;
+            }
+            t = touche();
+        }
+        si appuyee(touche_gauche()) == 1 && px > 2 { px = px - 2; }
+        si appuyee(touche_droite()) == 1 && px < l - 6 { px = px + 2; }
+        si appuyee(touche_haut()) == 1 && py > 2 { py = py - 2; }
+        si appuyee(touche_bas()) == 1 && py < h - 6 { py = py + 2; }
+        pour dy2 dans 0..5 {
+            pour dx2 dans 0..5 {
+                pixel(px + dx2, py + dy2, rgb(255, 0, 0));
+            }
+        }
+        si presenter() != 0 {
+            fini = 1;
+        }
+        images = images + 1;
+        si systeme() != 2 && images >= 2 {
+            fini = 1;          // Linux : pas encore de fenêtre en code machine (presenter rend 0)
+        }
+    }
+    afficher("images : " + texte(images) + ", touches : " + texte(touches) + ", la dernière : " + texte(derniere));
+    afficher("le point rouge : " + texte(px) + ", " + texte(py));
+}

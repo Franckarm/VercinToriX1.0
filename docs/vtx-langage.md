@@ -1108,3 +1108,13 @@ comme un outil, sans Lugus, Rust ni Python :
 rattrape (`echouer` hors d'un `essayer`) rend 1. Lugus, vtx128.py, le code machine (Linux et Windows) et la forge le
 rendent ; le pilote `vtx PROG.vtx` rend le code du programme (1 s'il n'a pas pu le forger). Dans un `.bat` :
 `if errorlevel 1 …` ; dans un shell : `$?`.
+
+**La fenêtre du code machine (0.859x).** Un programme forgé en code machine pour Windows (`vtx PROG.vtx`, ou
+`lugus forger PROG.vtx --x64-windows`) ouvre sa fenêtre à la première image : `ecran(l, h)`, `pixel`, `presenter()`
+(qui attend la `cadence`, 16 ms par défaut), `souris()`, `souris_glisse()`, `molette()`, `touche()`, `appuyee(t)`, comme
+avec Lugus. La fenêtre est agrandie d'un nombre entier de fois (au plus 8, dans 1280 × 800) ; elle se redimensionne,
+l'image suit ; la croix la fait rendre 1 par `presenter()`. Comment : user32 et gdi32 chargées à la première image
+(LoadLibraryA), une procédure de fenêtre écrite en assembleur (forge/x64/fichiers.s, io_fenetre), et `presenter()`
+écrit en vtx dans le runtime du code machine (les points de 16 bits par canal ramenés à 8, un service par point :
+environ 0,6 ms pour 320 × 200). Pas encore : Linux (X11) : `presenter()` y rend 0 et la souris et le clavier ne disent
+rien, comme Lugus lu par un tube ; `presenter_cube` ; le titre de la fenêtre (« Vercintorix »).
