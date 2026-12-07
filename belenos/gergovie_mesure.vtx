@@ -1,0 +1,85 @@
+// machine : lugus
+// Belenos : la mesure de Gergovie étage par étage (0.859z, le point 1 du plan « comme Nvidia » : savoir ce que coûte
+// chaque partie de l'image avant de chercher à l'accélérer). Le vol de gergovie_apprenti (les mêmes images, en
+// définition pleine), chaque étage chronométré à part : les matériaux (le rayon jusqu'au point touché), l'ombre, le
+// reflet, la lumière, le cache (l'image finale). Rend la part de chacun, en millisecondes par image et en pour cent.
+//     lugus forger belenos/gergovie_mesure.vtx -o gergovie_mesure      (puis : gergovie_mesure)
+dunon;
+constante RN = 1;
+constante RD = 1;
+constante BLOCS = 0;
+importer "gergovie_scene.vtx";
+
+constante IMAGES = 30;
+
+fonction ms3(us): texte {
+    soit d = us % 1000;
+    soit z = "";
+    si d < 100 {
+        z = "0";
+    }
+    si d < 10 {
+        z = "00";
+    }
+    retour texte(us / 1000) + "," + z + texte(d);
+}
+
+fonction principal() {
+    soit t0 = horloge();
+    creer_monde();
+    afficher("le monde : " + texte(horloge() - t0) + " ms");
+    preparer_soleil(360, 70, 0);
+    ranger_lumiere(1, 0);
+    @2[OEIL + 5] = 0;
+    @2[CALQUE] = 0;
+    soit us_mat = 0;
+    soit us_omb = 0;
+    soit us_ref = 0;
+    soit us_lum = 0;
+    soit us_cache = 0;
+    soit film = 14695981039346656037;
+    pour im dans 0..IMAGES {
+        soit cx = (176 * 65536 + (96 * 65536 / IMAGES) * im) * RN / RD;
+        soit cy = (84 * 65536 - (24 * 65536 / IMAGES) * im) * RN / RD;
+        soit cz = (470 * 65536 - (160 * 65536 / IMAGES) * im) * RN / RD;
+        soit lacet = (504 + (16 * im) / IMAGES) & 1023;
+        soit tangage = (978 + (32 * im) / IMAGES) & 1023;
+        soit temps = im * 3;
+        soit ta = horloge_us();
+        pour i dans 0..(W * H) en bandes {
+            etage_materiaux(i, cx, cy, cz, lacet, tangage);
+        }
+        soit tb = horloge_us();
+        pour i2 dans 0..(W * H) en bandes {
+            etage_ombre(i2, cx, cy, cz);
+        }
+        soit tc = horloge_us();
+        pour i4 dans 0..(W * H) en bandes {
+            etage_reflet(i4, cx, cy, cz, temps);
+        }
+        soit td = horloge_us();
+        pour i6 dans 0..(W * H) en bandes {
+            etage_lumiere(i6, cx, cy, cz);
+        }
+        soit te = horloge_us();
+        pour i7 dans 0..(W * H) en bandes {
+            etage_cache(i7, FECRAN);
+        }
+        soit tf = horloge_us();
+        us_mat = us_mat + tb - ta;
+        us_omb = us_omb + tc - tb;
+        us_ref = us_ref + td - tc;
+        us_lum = us_lum + te - td;
+        us_cache = us_cache + tf - te;
+        film = ((film ^ @2[(FECRAN << 24) + (W * H / 2)]) * 1099511628211) & MOT64;
+    }
+    soit total = us_mat + us_omb + us_ref + us_lum + us_cache;
+    afficher("gergovie (mesure, " + texte(IMAGES) + " images de " + texte(W) + "x" + texte(H) + ") : "
+             + ms3(total / IMAGES) + " ms par image");
+    soit noms = ["les matériaux (le rayon)", "l'ombre", "le reflet", "la lumière", "le cache (l'image)"];
+    soit us = [us_mat, us_omb, us_ref, us_lum, us_cache];
+    pour k dans 0..5 {
+        afficher("  " + noms[k] + " : " + ms3(us[k] / IMAGES) + " ms par image, " + texte(us[k] * 100 / total) + " %");
+    }
+    afficher("gergovie (mesure) : empreinte " + texte(film));
+}

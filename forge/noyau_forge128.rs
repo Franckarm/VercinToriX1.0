@@ -1307,6 +1307,10 @@ impl Ctx {
         self.ecrire(a, v);
     }
     fn sys(&mut self, code: u128, arg: u128) -> u128 {
+        // 0.859z : le titre de la fenêtre (le code machine) : rien ici
+        if code == 48 {
+            return 0;
+        }
         // 0.859w : quitter(code) : ce qui est sorti, puis le code de sortie
         if code == 44 {
             (self.vider)(self);

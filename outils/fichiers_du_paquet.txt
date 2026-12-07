@@ -304,3 +304,4 @@ exemples/essai8/court32.vtx
 exemples/essai8/fenetre.vtx
 exemples/essai8/sortie7.vtx
 belenos/gergovie_apprenti.vtx
+belenos/gergovie_mesure.vtx

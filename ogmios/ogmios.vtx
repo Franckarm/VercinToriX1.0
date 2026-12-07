@@ -1,4 +1,6 @@
 // machine : lugus
+// Ogmios 0.1 : la première version numérotée d'Ogmios écrit en vtx (0.859z). Les suivantes : 0.2 la vue du cube
+// (la mémoire du programme en couleurs), 0.3 le pas à pas, 0.4 la paillasse, 0.5 le Druide qui parle.
 // Ogmios écrit en vtx (premier temps) : Ogmios dans le langage lui-même, comme vtxc128. Ogmios, le dieu gaulois de
 // l'éloquence, tire les hommes par des chaînes d'or attachées à sa langue : ici, l'éditeur tient le texte du programme.
 //
@@ -608,7 +610,7 @@ fonction dessiner() {
     }
     // la barre d'état
     fond(0, 29 * HL, L, HL, BARRE);
-    ecrire_a(1, 29, "Ogmios", MOT);
+    ecrire_a(1, 29, "Ogmios 0.1", MOT);
     soit nom = etat(E_NOM);
     // le nom, sans son dossier
     soit p = 0;
@@ -617,7 +619,7 @@ fonction dessiner() {
             p = i + 1;
         }
     }
-    soit x = 8;
+    soit x = 12;
     pour i dans p..longueur(nom) {
         si x < 40 {
             lettre(x * CL, 29 * HL, car(nom, i), ENCRE);
@@ -652,6 +654,7 @@ fonction principal() {
         nom = "sans_nom.vtx";
     }
     poser(E_NOM, nom);
+    titre_fenetre("Ogmios 0.1 (Vercintorix) : " + nom);
     charger();
     dessiner();
     soit fini = 0;

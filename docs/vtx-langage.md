@@ -1125,3 +1125,6 @@ code machine (100 ouverte, 0 jamais demandée, sinon l'étape qui a échoué, pl
 **Ogmios en vtx** (`ogmios/ogmios.vtx`) se forge en code machine : `vtx forger ogmios/ogmios.vtx -o ogmios_vtx.exe`,
 puis `ogmios_vtx FICHIER.vtx [CHEMIN DE vtx.exe]` ; F5 y lance le programme avec ce vtx (sa sortie en bas) ; sur Lugus
 (et sur la toile), F5 garde la machine fille.
+
+0.859z : `titre_fenetre(t)` pose le titre de la fenêtre du code machine (ailleurs : rien, rend 0) ; `mul_haut(a, b)`
+et `mul_haut_signe(a, b)` passent dans le code machine. Ogmios en vtx porte son premier numéro : Ogmios 0.1.

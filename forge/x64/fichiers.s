@@ -43,6 +43,8 @@
         .set W_BMI, 2112
         .set W_WC, 2176
         .set W_RECT, 2256
+        .set W_CLASSE, 3072             # 0.859z : le nom de la classe et le titre, en UTF-16 alignés (Windows les veut
+        .set W_TITRE, 3136              # alignés sur 2 : sinon RegisterClassW refuse, erreur 998)
         .set W_TAILLE, 4096
 
         .macro GARDER_TOUT
@@ -2305,7 +2307,10 @@ io_fenetre_\s:
         mov r14, rcx
         call io_debut_\s
         mov r13, [r12 + 81864]
+        mov [r12 + 81888], rbx         # 0.859z : l'opération en cours (ouvrir 1, titre 4)
         cmp rbx, 1
+        je 10f
+        cmp rbx, 4
         je 10f
         cmp rbx, 3                      # 0.859y : l'état (100 ouverte, sinon l'étape qui a échoué + 256 × l'erreur)
         jne 6f
@@ -2331,7 +2336,7 @@ io_fenetre_\s:
         jmp 90f
 # ouvrir : la première fois, les bibliothèques et la classe
 10:     test r13, r13
-        jnz 11f
+        jnz 76f
         cmp qword ptr [r12 + 81872], 0
         jne 90f
         mov qword ptr [r12 + 81880], 1  # 0.859y : l'étape en cours (dite si elle échoue)
@@ -2374,7 +2379,20 @@ io_fenetre_\s:
         jz 12f
         mov ecx, 1
         call [r13 + 8 * 17]
-12:     xor ecx, ecx
+12:     lea rcx, [rip + 60f]            # 0.859z : SetWindowTextW (le titre)
+        lea rsi, [rip + 71f]
+        mov edi, 18
+        mov ebx, 1
+        call io_wcharger_\s
+        lea rsi, [rip + 68f]            # le nom de la classe et le titre par défaut, recopiés alignés
+        lea rdi, [r13 + W_CLASSE]
+        mov ecx, 32
+        call 72f
+        lea rsi, [rip + 69f]
+        lea rdi, [r13 + W_TITRE]
+        mov ecx, 256
+        call 72f
+        xor ecx, ecx
         call [r13 + 8 * 14]             # GetModuleHandleW(0)
         mov [r13 + W_HINST], rax
         mov dword ptr [r13 + W_WC], 3   # CS_HREDRAW | CS_VREDRAW
@@ -2386,7 +2404,7 @@ io_fenetre_\s:
         mov edx, 32512                  # IDC_ARROW
         call [r13 + 8 * 9]
         mov [r13 + W_WC + 40], rax
-        lea rax, [rip + 68f]
+        lea rax, [r13 + W_CLASSE]
         mov [r13 + W_WC + 64], rax
         mov qword ptr [r12 + 81880], 5
         lea rcx, [r13 + W_WC]
@@ -2396,7 +2414,37 @@ io_fenetre_\s:
         mov dword ptr [r13 + W_BMI], 40
         mov word ptr [r13 + W_BMI + 12], 1
         mov word ptr [r13 + W_BMI + 14], 32
+76:     cmp qword ptr [r12 + 81888], 4
+        je 70f
         jmp 11f
+# 0.859z : le titre (le texte dans TPATH, en UTF-8) : recopié en UTF-16, posé si la fenêtre est ouverte
+70:     call io_large_\s
+        lea rsi, [r12 + WPATH]
+        lea rdi, [r13 + W_TITRE]
+        mov ecx, 256
+        call 72f
+        mov rcx, [r13 + W_HWND]
+        test rcx, rcx
+        jz 18f
+        cmp qword ptr [r13 + 8 * 18], 0
+        je 18f
+        lea rdx, [r13 + W_TITRE]
+        call [r13 + 8 * 18]             # SetWindowTextW
+        jmp 18f
+# des caractères UTF-16 de rsi vers rdi, ecx au plus (le dernier : 0)
+72:     dec ecx
+73:     test ecx, ecx
+        jz 74f
+        movzx eax, word ptr [rsi]
+        test eax, eax
+        jz 74f
+        mov [rdi], ax
+        add rsi, 2
+        add rdi, 2
+        dec ecx
+        jmp 73b
+74:     mov word ptr [rdi], 0
+        ret
 19:     mov rax, [r12 + 81880]          # l'étape, et l'erreur de Windows (GetLastError, si chargée)
         test r13, r13
         jz 17f
@@ -2492,8 +2540,8 @@ io_fenetre_\s:
         mov rax, [r13 + W_HINST]
         mov [rsp + 80], rax
         xor ecx, ecx
-        lea rdx, [rip + 68f]
-        lea r8, [rip + 69f]
+        lea rdx, [r13 + W_CLASSE]
+        lea r8, [r13 + W_TITRE]
         mov r9d, 0x10CF0000             # WS_OVERLAPPEDWINDOW | WS_VISIBLE
         mov qword ptr [r12 + 81880], 6
         call [r13 + 8 * 1]              # CreateWindowExW
@@ -2633,6 +2681,7 @@ io_fenetre_\s:
         .asciz "GetLastError"
 66:     .asciz "winmm.dll"
 67:     .asciz "timeBeginPeriod"
+71:     .asciz "SetWindowTextW"
         .balign 2
 68:     .short 86, 116, 120, 70, 101, 110, 101, 116, 114, 101, 0
 69:     .short 86, 101, 114, 99, 105, 110, 116, 111, 114, 105, 120, 0

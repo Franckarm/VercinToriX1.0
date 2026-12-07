@@ -404,6 +404,8 @@ class CPU:
             else:
                 self.fichiers[canal] = ["e", [], 0, chemin]
             return canal
+        if code == 48:
+            return 0                               # 0.859z : le titre de la fenêtre (le code machine) : rien ici
         if code == 44:
             # 0.859w : quitter(code) : le programme s'arrête, avec ce code de sortie
             self.code_sortie = arg & 255

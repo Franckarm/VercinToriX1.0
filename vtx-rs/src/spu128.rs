@@ -849,6 +849,8 @@ impl Spu128 {
             }
             // 0.859o : systeme() : 1 Linux (et les autres Unix), 2 Windows
             43 => Ok(if cfg!(windows) { 2 } else { 1 }),
+            // 0.859z : le titre de la fenêtre (le code machine sous Windows) : rien ici
+            48 => Ok(0),
             // 0.859w : quitter(code) : la machine s'arrête ; lugus sort avec ce code
             44 => {
                 self.code_sortie = Some((arg & 255) as i32);

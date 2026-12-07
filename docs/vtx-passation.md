@@ -1576,3 +1576,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   N_WNOMBRE, refusé avec « dunon; ») et le service 24 (pas de machine fille : -1). Ogmios en vtx : lire_nom prend
   argument(0), lancer_f5 (renommé : lancer est la fonction du prélude) lance vtx (argument(1)) avec la sortie dans
   ogmios_sortie.txt quand la machine fille manque. vtx version : 0.859y.
+- 0.859z : l'essai 0.859y a dit « étape 5, erreur 998 » : RegisterClassW refusait le nom de la classe, écrit en
+  UTF-16 dans le code à une adresse impaire (le .balign 2 de fichiers.s ne tient pas une fois les octets recopiés
+  n'importe où dans le programme ; Windows veut les chaînes UTF-16 alignées sur 2 : ERROR_NOACCESS). Le nom de la classe
+  et le titre sont recopiés dans l'état (W_CLASSE 3072, W_TITRE 3136, alignés). titre_fenetre(t) (le prélude, le service
+  48 : io_fenetre opération 4, TPATH vers W_TITRE, SetWindowTextW, user32 index 18 ; Lugus, spu128.py et la forge
+  rendent 0) ; le bloc + 81888 : l'opération en cours. mul_haut et mul_haut_signe dans le code machine (quatre produits
+  de 64 bits ; pas avec « dunon; »). Ogmios 0.1 (son premier numéro : la barre, le titre de la fenêtre). La mesure de
+  Gergovie étage par étage (belenos/gergovie_mesure.vtx) : ici (peu de cœurs) les matériaux, le rayon, font 73 % de
+  l'image, le reflet 12 %, l'ombre 5 %, la lumière 5 %, le cache 2 %. vtx version : 0.859z.

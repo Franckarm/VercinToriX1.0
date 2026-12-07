@@ -6721,6 +6721,10 @@ fonction presenter() {
     // 1 quand la fenêtre a été fermée, (0 - 1) si le programme n'a pas préparé d'image
     retour __service(12, 0);
 }
+// 0.859z : le titre de la fenêtre (le code machine sous Windows ; ailleurs, rien) ; rend 1 s'il est posé
+fonction titre_fenetre(t: texte) {
+    retour __service(48, t);
+}
 fonction presenter_cube(f) {
     // 0.849 : l'image rangée dans le cube de fréquence f de l'étage 2 (le point i : 0xRRGGBB, la taille d'ecran(l, h)),
     // posée à l'étage 1 et présentée ; rend l'empreinte de l'image (FNV-1a de 64 bits des points, dans l'ordre). Une
