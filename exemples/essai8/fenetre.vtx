@@ -12,6 +12,7 @@ fonction principal() {
     soit py = 100;
     soit fini = 0;
     soit derniere = 0;
+    soit debut = horloge();
     tantque fini == 0 && images < 3000 {
         pour y dans 0..h {
             pour x dans 0..l {
@@ -58,4 +59,11 @@ fonction principal() {
     }
     afficher("images : " + texte(images) + ", touches : " + texte(touches) + ", la dernière : " + texte(derniere));
     afficher("le point rouge : " + texte(px) + ", " + texte(py));
+    afficher("durée : " + texte(horloge() - debut) + " ms");
+    // 0.859y : l'état de la fenêtre du code machine : 100 ouverte ; 0 jamais demandée ; sinon l'étape qui a échoué
+    // (1 la mémoire, 2 user32, 3 gdi32, 4 kernel32, 5 la classe, 6 la fenêtre) + 256 × l'erreur de Windows
+    soit etat = __service(47, 0);
+    si etat < 1000000000 {
+        afficher("état de la fenêtre du code machine : " + texte(etat & 255) + ", erreur de Windows " + texte(etat >> 8));
+    }
 }

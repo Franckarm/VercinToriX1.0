@@ -17,26 +17,26 @@
         .set CHEMINS, 13376
         .set CAP, 64 * 1024 * 1024
         .set STDIN, 78912               # 0.859m : l'entrée (canal 1) : longueur, position, fin, puis 2048 octets à + 32
-        .set W_HWND, 128                # 0.859x : l'état de la fenêtre (io_fenetre) ; 0 à 127 : ses fonctions
-        .set W_L, 136
-        .set W_H, 144
-        .set W_BUF, 152
-        .set W_BUFN, 160
-        .set W_CW, 168
-        .set W_CH, 176
-        .set W_SOURIS, 184
-        .set W_GX, 192
-        .set W_GY, 200
-        .set W_LX, 208
-        .set W_LY, 216
-        .set W_LV, 224
-        .set W_MOL, 232
-        .set W_FERME, 240
-        .set W_QH, 248
-        .set W_QT, 256
-        .set W_DERN, 264
-        .set W_HINST, 272
-        .set W_FREQ, 280
+        .set W_HWND, 256                # 0.859x : l'état de la fenêtre (io_fenetre) ; 0 à 255 : ses fonctions
+        .set W_L, 264
+        .set W_H, 272
+        .set W_BUF, 280
+        .set W_BUFN, 288
+        .set W_CW, 296
+        .set W_CH, 304
+        .set W_SOURIS, 312
+        .set W_GX, 320
+        .set W_GY, 328
+        .set W_LX, 336
+        .set W_LY, 344
+        .set W_LV, 352
+        .set W_MOL, 360
+        .set W_FERME, 368
+        .set W_QH, 376
+        .set W_QT, 384
+        .set W_DERN, 392
+        .set W_HINST, 400
+        .set W_FREQ, 408
         .set W_FILE, 512
         .set W_BAS, 1536
         .set W_MSG, 2048
@@ -2307,7 +2307,11 @@ io_fenetre_\s:
         mov r13, [r12 + 81864]
         cmp rbx, 1
         je 10f
-        test r13, r13
+        cmp rbx, 3                      # 0.859y : l'état (100 ouverte, sinon l'étape qui a échoué + 256 × l'erreur)
+        jne 6f
+        mov rax, [r12 + 81872]
+        jmp 91f
+6:      test r13, r13
         jz 90f
         cmp qword ptr [r13 + W_HWND], 0
         je 90f
@@ -2330,6 +2334,7 @@ io_fenetre_\s:
         jnz 11f
         cmp qword ptr [r12 + 81872], 0
         jne 90f
+        mov qword ptr [r12 + 81880], 1  # 0.859y : l'étape en cours (dite si elle échoue)
         mov ecx, W_TAILLE
         call io_allouer_\s
         test rax, rax
@@ -2338,36 +2343,39 @@ io_fenetre_\s:
         mov [r12 + 81864], rax
         lea rcx, [rip + 60f]
         lea rsi, [rip + 61f]
+        mov qword ptr [r12 + 81880], 2
         xor edi, edi
-        mov ebx, 12
+        mov ebx, 13
         call io_wcharger_\s
         test eax, eax
         jz 19f
         lea rcx, [rip + 62f]
         lea rsi, [rip + 63f]
-        mov edi, 12
+        mov qword ptr [r12 + 81880], 3
+        mov edi, 13
         mov ebx, 1
         call io_wcharger_\s
         test eax, eax
         jz 19f
         lea rcx, [rip + 64f]
         lea rsi, [rip + 65f]
-        mov edi, 13
-        mov ebx, 2
+        mov qword ptr [r12 + 81880], 4
+        mov edi, 14
+        mov ebx, 3
         call io_wcharger_\s
         test eax, eax
         jz 19f
         lea rcx, [rip + 66f]            # winmm : timeBeginPeriod(1), pour que Sleep tienne la cadence (sans : tant pis)
         lea rsi, [rip + 67f]
-        mov edi, 15
+        mov edi, 17
         mov ebx, 1
         call io_wcharger_\s
         test eax, eax
         jz 12f
         mov ecx, 1
-        call [r13 + 8 * 15]
+        call [r13 + 8 * 17]
 12:     xor ecx, ecx
-        call [r13 + 8 * 13]             # GetModuleHandleW(0)
+        call [r13 + 8 * 14]             # GetModuleHandleW(0)
         mov [r13 + W_HINST], rax
         mov dword ptr [r13 + W_WC], 3   # CS_HREDRAW | CS_VREDRAW
         lea rax, [rip + io_wproc_\s]
@@ -2380,6 +2388,7 @@ io_fenetre_\s:
         mov [r13 + W_WC + 40], rax
         lea rax, [rip + 68f]
         mov [r13 + W_WC + 64], rax
+        mov qword ptr [r12 + 81880], 5
         lea rcx, [r13 + W_WC]
         call [r13 + 8 * 0]              # RegisterClassW
         test eax, eax
@@ -2388,7 +2397,18 @@ io_fenetre_\s:
         mov word ptr [r13 + W_BMI + 12], 1
         mov word ptr [r13 + W_BMI + 14], 32
         jmp 11f
-19:     mov qword ptr [r12 + 81872], 1
+19:     mov rax, [r12 + 81880]          # l'étape, et l'erreur de Windows (GetLastError, si chargée)
+        test r13, r13
+        jz 17f
+        mov rcx, [r13 + 8 * 16]
+        test rcx, rcx
+        jz 17f
+        call rcx                        # (la pile : alignée, 96 octets en dessous par GARDER_TOUT)
+        mov ecx, eax
+        mov rax, [r12 + 81880]
+        shl rcx, 8
+        or rax, rcx
+17:     mov [r12 + 81872], rax
         mov qword ptr [r12 + 81864], 0
         jmp 90f
 # la taille de l'image (au plus 4096 × 4096), le tampon des points, la fenêtre
@@ -2475,10 +2495,14 @@ io_fenetre_\s:
         lea rdx, [rip + 68f]
         lea r8, [rip + 69f]
         mov r9d, 0x10CF0000             # WS_OVERLAPPEDWINDOW | WS_VISIBLE
+        mov qword ptr [r12 + 81880], 6
         call [r13 + 8 * 1]              # CreateWindowExW
         test rax, rax
-        jz 90f
+        jz 19b
         mov [r13 + W_HWND], rax
+        mov qword ptr [r12 + 81872], 100
+        mov rcx, rax
+        call [r13 + 8 * 12]             # SetForegroundWindow : le clavier va à la fenêtre
 18:     mov eax, 1
         jmp 91f
 # présenter : attendre la cadence (le bloc + 56, comme io_cadence), montrer l'image
@@ -2502,7 +2526,7 @@ io_fenetre_\s:
         mov ecx, 1000
         div rcx
         mov rcx, rax
-        call [r13 + 8 * 14]             # Sleep
+        call [r13 + 8 * 15]             # Sleep
         call io_wus_\s
 22:     mov [r13 + W_DERN], rax
         call io_wblit_\s
@@ -2600,11 +2624,13 @@ io_fenetre_\s:
         .asciz "LoadCursorW"
         .asciz "SetCapture"
         .asciz "ReleaseCapture"
+        .asciz "SetForegroundWindow"
 62:     .asciz "gdi32.dll"
 63:     .asciz "StretchDIBits"
 64:     .asciz "kernel32.dll"
 65:     .asciz "GetModuleHandleW"
         .asciz "Sleep"
+        .asciz "GetLastError"
 66:     .asciz "winmm.dll"
 67:     .asciz "timeBeginPeriod"
         .balign 2
@@ -2711,7 +2737,7 @@ io_wblit_\s:
         mov [rsp + 80], rax
         mov eax, 0x00CC0020             # SRCCOPY
         mov [rsp + 96], rax
-        call [r13 + 8 * 12]             # StretchDIBits
+        call [r13 + 8 * 13]             # StretchDIBits
         mov rcx, [r13 + W_HWND]
         mov rdx, rbx
         call [r13 + 8 * 7]              # ReleaseDC

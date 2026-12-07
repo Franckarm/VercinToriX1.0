@@ -555,7 +555,13 @@ fonction presenter() {
     }
     pour i dans 0..(l * h) {
         soit c = @1[i];
-        __service(45, (i << 32) | (((c >> 56) & 255) << 16) | (((c >> 40) & 255) << 8) | ((c >> 24) & 255));
+        si (c >> 64) != 0 {
+            // 0.859y : un point de matière (128 bits : #RRRRRRRR_VVVVVVVV_BBBBBBBB_…), comme point128 de Lugus
+            __service(45, (i << 32) | (((c >> 120) & 255) << 16) | (((c >> 88) & 255) << 8) | ((c >> 56) & 255));
+        } sinon {
+            __service(45, (i << 32) | (((c >> 56) & 255) << 16) | (((c >> 40) & 255) << 8) | ((c >> 24) & 255));
+        }
     }
     retour __service(12, 0);
 }
+

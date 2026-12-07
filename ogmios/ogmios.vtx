@@ -10,6 +10,10 @@
 // fichier gardées), le lancer (F5 : enregistré, puis compilé par vtxc128 et exécuté sur une machine fille, un Lugus neuf ;
 // son compte rendu vient en bas) ; Ctrl+Q ferme.
 //
+// 0.859y : en code machine, dans la fenêtre du code machine (Windows) : vtx forger ogmios/ogmios.vtx -o ogmios_vtx.exe,
+// puis « ogmios_vtx FICHIER.vtx [CHEMIN DE vtx.exe] » : F5 lance le programme avec ce vtx (sa sortie en bas). Sur Lugus
+// (lugus ogmios/ogmios.vtx FICHIER.vtx) : la machine fille, comme sur la toile.
+//
 // La mémoire (étage 2) : l'état, le texte (un caractère par mot), le début de chaque ligne, le compte rendu, la police.
 
 constante L = 480;              // l'image : 80 colonnes de 6 points, 30 lignes de 10
@@ -269,7 +273,7 @@ fonction traiter(k) {
     } sinon si k == 19 {                           // Ctrl+S
         enregistrer();
     } sinon si k == 65652 {                        // F5
-        lancer();
+        lancer_f5();
     } sinon si k == 8 {                            // retour arrière
         si cur > 0 {
             poser(E_CUR, cur - 1);
@@ -382,6 +386,10 @@ fonction souris_et_molette() {
 // ---------------------------------------------------------------------------------------------- les fichiers
 // le chemin du fichier, un caractère par entrée, terminé par 0 (gardé un moment à la place du compte rendu)
 fonction lire_nom(): texte {
+    // 0.859y : en code machine (ogmios_vtx FICHIER [VTX]) le nom est le premier argument ; sur la toile, l'entrée
+    si nombre_arguments() > 0 {
+        retour argument(0);
+    }
     soit n = 0;
     soit x = entrée();
     tantque x != 0 && x != (0 - 1) && n < 4096 {
@@ -441,10 +449,23 @@ fonction enregistrer() {
 }
 
 // F5 : enregistrer, puis la machine fille (le service 24 de Lugus) compile le programme avec vtxc128 et le lance ; son
-// compte rendu se lit comme un fichier
-fonction lancer() {
+// compte rendu se lit comme un fichier. 0.859y : en code machine (pas de machine fille), le programme est lancé par le
+// pilote vtx (le second argument d'Ogmios, sinon « vtx »), sa sortie écrite dans ogmios_sortie.txt puis lue
+fonction lancer_f5() {
     enregistrer();
     soit canal = __service(24, etat(E_NOM));
+    si canal == (0 - 1) {
+        soit q = car_texte(34);
+        soit pilote = "vtx";
+        si nombre_arguments() > 1 {
+            pilote = argument(1);
+        }
+        soit code = lancer(q + pilote + q + " " + q + etat(E_NOM) + q + " > ogmios_sortie.txt 2>&1");
+        canal = ouvrir_lecture("ogmios_sortie.txt");
+        si code == (0 - 1) {
+            poser(E_MSG, "vtx n'a pas pu partir");
+        }
+    }
     soit n = 0;
     si canal != (0 - 1) {
         soit ch = lire_car(canal);

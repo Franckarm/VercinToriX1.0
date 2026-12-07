@@ -1566,3 +1566,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   et les anciens 12…23 appellent io_fenetre (« 51 48 89 C1 B8 op ; call ; 59 ») ; runtime_x64.vtx : presenter() (les
   tokens « presenter » font porter le runtime). Linux : io_fenetre_l rend 0 (X11 à venir). Non essayé sur Windows ici
   (pas de Windows ni de Wine dans l'atelier de Claude) : l'essai 0.859x section 9 le dit. vtx version : 0.859x.
+- 0.859y : l'essai 0.859x a montré que la fenêtre du code machine ne s'est pas ouverte (3000 images, aucune touche) :
+  cause inconnue (pas de Windows ici). Pour le savoir : l'état (le bloc + 81872 : 100 ouverte, sinon l'étape 1 à 6 et
+  256 × GetLastError ; + 81880 l'étape en cours), lu par __service(47) (io_fenetre opération 3) et écrit par
+  exemples/essai8/fenetre.vtx ; SetForegroundWindow après CreateWindowExW (le clavier allait peut-être à la console).
+  Les fonctions de la fenêtre : user32 0 à 12 (SetForegroundWindow 12), gdi32 13, kernel32 14 à 16 (GetLastError 16),
+  winmm 17 ; les champs W_* décalés de 128 (W_HWND 256). presenter du runtime : un point de 128 bits (point de
+  matière) converti comme point128 de Lugus. Le code machine sait le type point (T_P dans x_mot, N_PNOMBRE comme
+  N_WNOMBRE, refusé avec « dunon; ») et le service 24 (pas de machine fille : -1). Ogmios en vtx : lire_nom prend
+  argument(0), lancer_f5 (renommé : lancer est la fonction du prélude) lance vtx (argument(1)) avec la sortie dans
+  ogmios_sortie.txt quand la machine fille manque. vtx version : 0.859y.

@@ -1118,3 +1118,10 @@ l'image suit ; la croix la fait rendre 1 par `presenter()`. Comment : user32 et 
 écrit en vtx dans le runtime du code machine (les points de 16 bits par canal ramenés à 8, un service par point :
 environ 0,6 ms pour 320 × 200). Pas encore : Linux (X11) : `presenter()` y rend 0 et la souris et le clavier ne disent
 rien, comme Lugus lu par un tube ; `presenter_cube` ; le titre de la fenêtre (« Vercintorix »).
+
+Depuis la 0.859y : les points de matière (`point`, 128 bits) passent dans le code machine (variables, paramètres,
+constantes `#RRGGBB`, `@1[i] = p`) et s'y montrent comme avec Lugus ; `__service(47, 0)` dit l'état de la fenêtre du
+code machine (100 ouverte, 0 jamais demandée, sinon l'étape qui a échoué, plus 256 fois l'erreur de Windows).
+**Ogmios en vtx** (`ogmios/ogmios.vtx`) se forge en code machine : `vtx forger ogmios/ogmios.vtx -o ogmios_vtx.exe`,
+puis `ogmios_vtx FICHIER.vtx [CHEMIN DE vtx.exe]` ; F5 y lance le programme avec ce vtx (sa sortie en bas) ; sur Lugus
+(et sur la toile), F5 garde la machine fille.
