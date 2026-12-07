@@ -39,6 +39,7 @@ pub struct Spu128 {
     z: bool,
     c: bool,
     pub arrete: bool,
+    pub code_sortie: Option<i32>,      // 0.859w : quitter(code)
     pages: [HashMap<u128, Box<Page>>; 4],
     // seize pages en cache par étage, rangées par leur numéro (les zones d'un programme sont souvent loin l'une de l'autre)
     cache: [[(u128, *mut Page); 16]; 4],
@@ -358,6 +359,7 @@ impl Spu128 {
             compilateur: None,
             console_ecrire: None,
             console_lire: None,
+            code_sortie: None,
             arret: None,
             parler: None,
             patrouille: None,
@@ -847,6 +849,12 @@ impl Spu128 {
             }
             // 0.859o : systeme() : 1 Linux (et les autres Unix), 2 Windows
             43 => Ok(if cfg!(windows) { 2 } else { 1 }),
+            // 0.859w : quitter(code) : la machine s'arrête ; lugus sort avec ce code
+            44 => {
+                self.code_sortie = Some((arg & 255) as i32);
+                self.arrete = true;
+                Ok(0)
+            }
             // 0.859n : connecter("hôte:port") : une liaison TCP, un canal qui se lit et s'écrit comme un fichier ;
             // u128::MAX impossible (ou pas de dossier de travail : comme les fichiers)
             42 => {

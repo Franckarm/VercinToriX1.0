@@ -1551,3 +1551,9 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   l'éteint ; les tests de la forge lancent avec stdin=DEVNULL) ; le nom d'un programme forgé est échappé (une apostrophe
   cassait le Rust). Les fonctions passées en valeur dans la forge ont la valeur de Lugus (ETQ_ de leur étiquette) : la
   même mémoire. Le Druide de l'utilisateur lit druide.ombres (4104).
+- 0.859w : le code de sortie. quitter(code) = __service(44, code) : Lugus (spu128.rs code_sortie, lugus.rs sort avec
+  lui après sortie::finir), spu128.py, le code machine (x_service accepte 44 : « mov [XB_IO+81856], eax ; jmp R_FIN » ;
+  R_FIN prend edi/ecx du mot XB_IO+81856, 0 sinon), la forge (sys 44 : vider, finir, process::exit). __vb_fin (erreur
+  non rattrapée) rend 1. Le pilote vtx rend le code du programme (__service(44, pilote_lancer(...))), 1 s'il n'a pas pu
+  forger. L'apprenti de Gergovie trace « en bandes » (la carte de Windows refusait « en segments » : un lot échouait).
+  vtx version : 0.859w.

@@ -404,6 +404,11 @@ class CPU:
             else:
                 self.fichiers[canal] = ["e", [], 0, chemin]
             return canal
+        if code == 44:
+            # 0.859w : quitter(code) : le programme s'arrête, avec ce code de sortie
+            self.code_sortie = arg & 255
+            self.arrete = True
+            return 0
         if code == 43:
             import os
             return 2 if os.name == "nt" else 1     # 0.859o : systeme()

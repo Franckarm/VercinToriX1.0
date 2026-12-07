@@ -1307,6 +1307,13 @@ impl Ctx {
         self.ecrire(a, v);
     }
     fn sys(&mut self, code: u128, arg: u128) -> u128 {
+        // 0.859w : quitter(code) : ce qui est sorti, puis le code de sortie
+        if code == 44 {
+            (self.vider)(self);
+            finir(self);
+            sortie::finir();
+            std::process::exit((arg & 255) as i32);
+        }
         // 0.849 : presenter_cube(f) d'une image que la carte vient de rendre (une fréquence de la carte, 200 et plus) :
         // elle se montre depuis le miroir (8 octets), sans redescendre au processeur ni passer par l'étage 1
         if code == 34 {

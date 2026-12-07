@@ -1101,4 +1101,10 @@ comme un outil, sans Lugus, Rust ni Python :
   puis lancé avec ses arguments.
 - `vtx forger PROG.vtx [-o EXE]` : l'exécutable seulement.
 - `vtx version`.
-- `systeme()` : 1 Linux, 2 Windows. Pas encore : le code de sortie du programme n'est pas rendu par `vtx`.
+- `systeme()` : 1 Linux, 2 Windows.
+
+**Le code de sortie (0.859w).** `quitter(code)` arrête le programme aussitôt (ce qu'il a écrit sort d'abord) et rend
+`code` au système (0 à 255 ; 0 : réussi). Un programme qui finit sans `quitter` rend 0 ; une erreur que personne ne
+rattrape (`echouer` hors d'un `essayer`) rend 1. Lugus, vtx128.py, le code machine (Linux et Windows) et la forge le
+rendent ; le pilote `vtx PROG.vtx` rend le code du programme (1 s'il n'a pas pu le forger). Dans un `.bat` :
+`if errorlevel 1 …` ; dans un shell : `$?`.

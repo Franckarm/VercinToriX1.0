@@ -385,6 +385,12 @@ fn jouer_avec(mots: &[u128], entrees: &[String], dossier: Option<std::path::Path
     }
     // 0.68 : la fenêtre du programme reste ouverte jusqu'à ce qu'on la ferme (s'il en a ouvert une)
     sortie::finir();
+    // 0.859w : quitter(code) : le code de sortie du programme
+    if let Some(code) = spu.code_sortie {
+        if code != 0 {
+            sortir(code);
+        }
+    }
     spu
 }
 

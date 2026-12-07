@@ -4581,6 +4581,11 @@ fonction __vb_prendre(): texte {
 fonction __vb_fin(e) {
     __afficher_t(__texte_plus(e, __vb_lire(16777209)));
     __afficher_t(__vb_lire(16777208));
+    __service(44, 1);
+}
+// 0.859w : quitter(code) : le programme s'arrête, ce qui est sorti écrit, avec ce code de sortie (0 : réussi)
+fonction quitter(code) {
+    __service(44, code);
 }
 // la trace de la dernière erreur (rattrapée ou non) : les fonctions qu'elle a traversées, une par ligne
 fonction trace_erreur(): texte {
@@ -14774,6 +14779,9 @@ TESTS_128.append(
 TESTS_128.append(
     ("Lugus : la variable de boucle de deux niveaux au-dessus, le type d'une fonction sans nom, l'entier_32 (0.859v)",
      'fonction principal() { soit fs = [0]; retirer(fs); pour i dans 0..3 { ajouter(fs, fonction() { retour fonction() { retour i * 7; }; }); } pour k dans fs { soit kk = k(); sortie(kk()); } soit v: flottant = 1.5; soit h = fonction(): flottant { retour v * v; }; sortie(entier(h() * 100.0)); soit a: entier_32 = entier_32(0 - 17); sortie(a ./ entier_32(5)); sortie(abs(a)); } ', (), [0, 7, 14, 225, 4294967293, 17]))
+TESTS_128.append(
+    ("Lugus : quitter(code) arrête le programme et rend son code (0.859w)",
+     'fonction principal() { sortie(5); quitter(7); sortie(6); } ', (), [5]))
 
 ERREURS_128 = [
     ("Lugus : un point ne s'additionne pas", "fonction principal() { soit p = #FF8000 + #000001; }"),

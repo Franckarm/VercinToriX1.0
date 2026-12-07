@@ -74,34 +74,34 @@ fonction reflet_approche(i, cx, cy, cz, temps) {
 
 // les étages d'une image ; reduite : l'ombre et le reflet en définition réduite
 fonction etages(cx, cy, cz, lacet, tangage, temps, reduite) {
-    pour i dans 0..(W * H) en segments {
+    pour i dans 0..(W * H) en bandes {
         etage_materiaux(i, cx, cy, cz, lacet, tangage);
     }
     si reduite == 0 {
-        pour i2 dans 0..(W * H) en segments {
+        pour i2 dans 0..(W * H) en bandes {
             etage_ombre(i2, cx, cy, cz);
         }
     } sinon {
-        pour b dans 0..(W * H / 4) en segments {
+        pour b dans 0..(W * H / 4) en bandes {
             soit ia = (b / (W / 2)) * 2 * W + (b % (W / 2)) * 2;
             etage_ombre(ia, cx, cy, cz);
         }
-        pour i3 dans 0..(W * H) en segments {
+        pour i3 dans 0..(W * H) en bandes {
             si !est_ancre(i3) {
                 @2[(FOMB << 24) + i3] = ombre_approchee(i3, cx, cy, cz);
             }
         }
     }
     si reduite == 0 {
-        pour i4 dans 0..(W * H) en segments {
+        pour i4 dans 0..(W * H) en bandes {
             etage_reflet(i4, cx, cy, cz, temps);
         }
     } sinon {
-        pour b2 dans 0..(W * H / 4) en segments {
+        pour b2 dans 0..(W * H / 4) en bandes {
             soit ib = (b2 / (W / 2)) * 2 * W + (b2 % (W / 2)) * 2;
             etage_reflet(ib, cx, cy, cz, temps);
         }
-        pour i5 dans 0..(W * H) en segments {
+        pour i5 dans 0..(W * H) en bandes {
             si !est_ancre(i5) && (@2[(FOMB << 24) + i5] & 2) != 0 {
                 @2[(FREF << 24) + i5] = reflet_approche(i5, cx, cy, cz, temps);
             }
@@ -110,10 +110,10 @@ fonction etages(cx, cy, cz, lacet, tangage, temps, reduite) {
 }
 
 fonction lumiere_et_cache(cx, cy, cz) {
-    pour i6 dans 0..(W * H) en segments {
+    pour i6 dans 0..(W * H) en bandes {
         etage_lumiere(i6, cx, cy, cz);
     }
-    pour i7 dans 0..(W * H) en segments {
+    pour i7 dans 0..(W * H) en bandes {
         etage_cache(i7, FECRAN);
     }
 }
@@ -253,12 +253,12 @@ fonction principal() {
                 @2[(FAO << 24) + k] = @2[(FOMB << 24) + k];
                 @2[(FAR << 24) + k] = @2[(FREF << 24) + k];
             }
-            pour k2 dans 0..(W * H) en segments {
+            pour k2 dans 0..(W * H) en bandes {
                 si !est_ancre(k2) {
                     etage_ombre(k2, cx, cy, cz);
                 }
             }
-            pour k3 dans 0..(W * H) en segments {
+            pour k3 dans 0..(W * H) en bandes {
                 si !est_ancre(k3) {
                     etage_reflet(k3, cx, cy, cz, temps);
                 }
