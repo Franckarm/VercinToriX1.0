@@ -62,8 +62,9 @@ gestes += [(4 + i, "touche", ord(c)) for i, c in enumerate(" // été")]
 gestes += [(12, "touche", 13), (13, "touche", ord("x")), (14, "touche", 8), (15, "touche", ord("="))]
 gestes += [(16, "touche", 32), (17, "touche", ord("7")), (18, "touche", DEBUT), (19, "touche", 9), (20, "touche", SUPPR),
            (21, "touche", SUPPR), (22, "touche", SUPPR), (23, "touche", SUPPR)]
-# la souris : un clic sur la ligne 1, colonne 3 (la gouttière fait 5 colonnes de 6 points, une ligne fait 10 points)
-gestes += [(24, "souris", (5 + 3) * 6 + 2, 0 * 10 + 4, 1), (25, "souris", 50, 4, 0), (25, "touche", ord("!")), (26, "touche", 19)]
+# la souris : un clic sur la ligne 1, colonne 3 (la gouttière fait 5 colonnes de 6 points, une ligne fait 10 points ; 0.860 :
+# le texte commence sous la barre des boutons, à 30 points)
+gestes += [(24, "souris", (5 + 3) * 6 + 2, 30 + 0 * 10 + 4, 1), (25, "souris", 50, 34, 0), (25, "touche", ord("!")), (26, "touche", 19)]
 duree, r = jouer(f, gestes)
 attendu = ESSAI.replace("-> t\r\n", "-> t // été\r\n    = 7\r\n", 1).replace("// un", "// !un", 1)
 obtenu = open(f, encoding="utf-8", newline="").read()

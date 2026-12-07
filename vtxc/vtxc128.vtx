@@ -29333,7 +29333,7 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
 fonction pilote() {
     soit cmd = pilote_arg(0);
     si egal(cmd, "version") {
-        ecrire_texte(1, "vtx 0.859z : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
+        ecrire_texte(1, "vtx 0.860 : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
         retour;
     }
     si egal(cmd, "forger") && pilote_nb() >= 2 {
@@ -29349,6 +29349,38 @@ fonction pilote() {
             retour;
         }
         __service(44, 1);
+        retour;
+    }
+    si egal(cmd, "mots") && pilote_nb() >= 2 {
+        // 0.860 : les mots de Lugus (code.mots) et la carte des fonctions (code.carte), dans le dossier courant : ce
+        // qu'Ogmios montre dans le cube (l'étage de l'ADN)
+        soit progm = pilote_arg(1);
+        soit cm = ctx_neuf();
+        charger_source(cm, progm, 0, dossier_de(progm));
+        si cm.erreur == 0 {
+            cm.optim = 1;
+            compiler_tout(cm, 1);
+        }
+        si cm.erreur != 0 {
+            ecrire_texte(1, "vtx : compilation arrêtée\n");
+            __service(44, 1);
+            retour;
+        }
+        ecrire_carte(cm);
+        soit sm = ouvrir_ecriture("code.mots");
+        soit hdm = cm.lugus_demis;
+        pour im dans 0..(hdm.n + 1) / 2 {
+            si im > 0 {
+                ecrire_car(sm, ',');
+            }
+            soit lom = 0;
+            si 2 * im + 1 < hdm.n {
+                lom = elem(hdm, 2 * im + 1);
+            }
+            ecrire_mot128(sm, elem(hdm, 2 * im), lom);
+        }
+        fermer(sm);
+        ecrire_texte(1, "vtx : code.mots et code.carte écrits\n");
         retour;
     }
     si pilote_finit(cmd, ".vtx") {
@@ -29376,6 +29408,7 @@ fonction pilote() {
     }
     ecrire_texte(1, "vtx PROG.vtx [ARGUMENTS…] : forger PROG en code machine, puis le lancer\n");
     ecrire_texte(1, "vtx forger PROG.vtx [-o EXE] : forger seulement\n");
+    ecrire_texte(1, "vtx mots PROG.vtx : les mots de Lugus et la carte (code.mots, code.carte), pour Ogmios\n");
     ecrire_texte(1, "vtx version\n");
 }
 

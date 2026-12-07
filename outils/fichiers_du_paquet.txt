@@ -303,5 +303,6 @@ exemples/essai8/imbriquees.vtx
 exemples/essai8/court32.vtx
 exemples/essai8/fenetre.vtx
 exemples/essai8/sortie7.vtx
+exemples/essai8/ogmios_essai.vtx
 belenos/gergovie_apprenti.vtx
 belenos/gergovie_mesure.vtx

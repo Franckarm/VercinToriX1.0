@@ -1,0 +1,33 @@
+// Un essai pour Ogmios 0.2 : une réaction (la paillasse la dessine : ses atomes en cases, ses liaisons en courbes) et
+// des fonctions (la carte : qui appelle qui). F5 lance, puis le cube montre l'ADN du programme (les mots de la fonction
+// du curseur en or). Les flèches : le curseur passe d'une fonction à l'autre.
+reaction moyenne(a, b) -> m {
+    total = a + b     -> t
+    = t / 2           -> m
+}
+exemple moyenne(4, 6) == 5
+
+reaction pente(x0, y0, x1, y1) -> p {
+    dx = x1 - x0      -> d1
+    dy = y1 - y0      -> d2
+    = d2 * 100 / d1   -> p
+}
+
+fonction carre(x) {
+    retour x * x;
+}
+
+fonction somme_des_carres(n) {
+    soit s = 0;
+    pour i dans 1..(n + 1) {
+        s = s + carre(i);
+    }
+    retour s;
+}
+
+fonction principal() {
+    afficher("bonjour d'Ogmios");
+    sortie(moyenne(10, 20));
+    sortie(pente(0, 0, 4, 10));
+    sortie(somme_des_carres(10));
+}

@@ -1585,3 +1585,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   de 64 bits ; pas avec « dunon; »). Ogmios 0.1 (son premier numéro : la barre, le titre de la fenêtre). La mesure de
   Gergovie étage par étage (belenos/gergovie_mesure.vtx) : ici (peu de cœurs) les matériaux, le rayon, font 73 % de
   l'image, le reflet 12 %, l'ombre 5 %, la lumière 5 %, le cache 2 %. vtx version : 0.859z.
+- 0.860 : la fenêtre du code machine marche (l'essai 0.859z : état 100, 41 touches). Ogmios 0.2 (ogmios/ogmios.vtx,
+  image 1280 × 720, la disposition de fenetre.rs : disposer) : la barre des boutons (BOUT, cliquables), le texte (Y_PAN,
+  NV = 46 lignes, NCOL = 52), la paillasse (lire_reaction : la réaction du curseur dans PR et PAIL, 32 mots par atome ;
+  les vagues ; dessiner_paillasse ; hors d'une réaction, dans une fonction : dessiner_carte, appelle(f, g) par le texte),
+  le cube (charger_adn : code.mots et code.carte, près du fichier édité ou dans le dossier courant ; à plat, mots en
+  carrés de 4 ou 2 points pour un petit programme ; en perspective : le mot #RRGGBB au point (BB, GG, RR)), les
+  onglets, les explications, la barre d'état ; le dessin partiel (le texte seul) tant que le curseur reste dans le même
+  bloc (bloc_de) et que le texte ne change pas (E_GEN). F5 en code machine : vtx PROG ENTRÉES, puis vtx mots PROG. Le
+  pilote vtx sait « vtx mots PROG.vtx » (les mots de Lugus sans Rust). tests/test_ogmios.py : le clic du texte 30 points
+  plus bas. vtx version : 0.860.

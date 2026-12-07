@@ -1128,3 +1128,11 @@ puis `ogmios_vtx FICHIER.vtx [CHEMIN DE vtx.exe]` ; F5 y lance le programme avec
 
 0.859z : `titre_fenetre(t)` pose le titre de la fenêtre du code machine (ailleurs : rien, rend 0) ; `mul_haut(a, b)`
 et `mul_haut_signe(a, b)` passent dans le code machine. Ogmios en vtx porte son premier numéro : Ogmios 0.1.
+
+0.860 : **Ogmios 0.2**, la disposition d'Ogmios (ogmios.exe) écrite en vtx : les boutons en haut (Ouvrir, Enregistrer,
+Lancer, Pas à pas, les entrées du programme, l'étage, la vue) ; le texte à gauche ; la paillasse au centre (la réaction
+du curseur : ses atomes en cases rangées par vagues, leur élément H, O, N, C par la valence, ses liaisons en courbes, ses
+entrées et ce qu'elle rend ; dans une fonction : la carte du programme, celles qui l'appellent et celles qu'elle appelle) ;
+le cube à droite (l'étage 0, l'ADN du programme après F5, à plat ou en perspective, les mots de la fonction du curseur
+en or) ; en bas les onglets Sortie, Terminal, Pas à pas, Arbre (les trois derniers : Ogmios 0.3) et les explications.
+`vtx mots PROG.vtx` écrit les mots de Lugus et la carte (code.mots, code.carte) sans Rust : ce qu'Ogmios montre.
