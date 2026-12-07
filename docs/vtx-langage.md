@@ -932,7 +932,8 @@ rangé dans un entier_64 est coupé. `entier_64(x)` convertit (un flottant : tro
 `entier(x)` rend les 64 bits tels quels ; `entier_128_signe(x)`, `flottant_signe(x)` les lisent signés ; `abs`, `min`,
 `max` le comptent signé. Avec `dunon;`, `entier_64` est l'entier (64 bits). Depuis la 0.859s, le code machine x86-64
 (`lugus forger --x64-…`, et `vtx forger`) et la forge de vtxc128 (le Rust) le traduisent aussi, avec les mêmes
-résultats que Lugus (exemples/essai8/long64.vtx) ; l'entier_32 y reste refusé.
+résultats que Lugus (exemples/essai8/long64.vtx) ; l'entier_32 aussi depuis la 0.859v (exemples/essai8/court32.vtx),
+sauf dans le code machine avec `dunon;` (refusé en le disant).
 
 ```
 soit a: entier_64 = 18446744073709551615;
@@ -1053,10 +1054,11 @@ est née (rangée dans sa fermeture, après ses neuf mots), sans partage et sans
 pour i dans 0..4 { ajouter(fs, fonction() { retour i * 10; }); }    // 0, 10, 20, 30
 ```
 
-Pas encore : une variable de plus de deux niveaux au-dessus, ou la variable de boucle de deux niveaux au-dessus
-(refusées en le disant : la copier dans une variable du niveau du dessous) ; plus de 64 variables prises dans une même
-fonction ; une fonction sans nom qui rend un flottant, appelée par sa variable, est lue comme un entier (écrire
-`comme_flottant(f())`). Les deux
+Depuis la 0.859v : la variable de boucle de deux niveaux au-dessus se prend aussi (la fonction sans nom du milieu
+la prend par valeur, et celle du dedans la prend d'elle) ; `soit f = fonction(): flottant { … };` donne à `f` le type
+`fonction(): flottant` (son appel rend un flottant) ; la forge (le Rust) sait les fonctions passées en valeur et les
+fonctions sans nom (un aiguillage sur leurs numéros). Pas encore : une variable de plus de deux niveaux au-dessus
+(refusée en le disant) ; plus de 64 variables prises dans une même fonction. Les deux
 compilateurs donnent les mêmes mots ; Lugus et le code machine les jouent.
 
 Une variable qui reçoit une fonction (une fonction sans nom, le nom d'une fonction, ou une variable qui en tient une)

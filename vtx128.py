@@ -2219,6 +2219,8 @@ class Analyseur:
         self.declarees, self.f_etat, self.dans_lambda = dict(zip(params, ptypes)), False, True
         self.declarees[env] = "e"
         self.captures, self.masques, self.types_pour, self.prof_lambda = [], [], {}, prof
+        dessous_autour = getattr(self, "pour_dessous", [])
+        self.pour_dessous = []        # 0.859v : les variables de boucle d'autour que ses fonctions sans nom prennent
         nom_autour, vars_autour = self.f_nom, self.vars_essai
         self.f_nom, self.vars_essai = "fonction sans nom", set()
         self.ctx.append(("lambda",))
@@ -2226,7 +2228,9 @@ class Analyseur:
             corps = self.bloc()
             siennes = self.declarees
             siennes_caps, siennes_masques = self.captures, self.masques
+            dessous = self.pour_dessous
         finally:
+            self.pour_dessous = dessous_autour
             self.declarees, self.f_etat, self.dans_lambda = autour, etat_autour, dans_autour
             self.captures, self.masques, self.types_pour, self.prof_lambda = caps_autour, masques_autour, tpour_autour, prof - 1
             self.f_nom, self.vars_essai = nom_autour, vars_autour
@@ -2254,7 +2258,14 @@ class Analyseur:
             if x in siennes or x in autour or grand is None or x not in grand[0] or x in [g_[0] for g_ in gvars]:
                 continue
             if grand[0][x] == "pour":
-                raise VtxError(f"ligne {l} : la variable de boucle « {x} » de deux niveaux au-dessus : pas encore (copiez-la)")
+                # 0.859v : la variable de boucle de deux niveaux au-dessus : la fonction autour la prend par valeur et en
+                # fait une variable à elle (son prologue), que celle-ci prend comme les autres
+                if x in ecrits:
+                    raise VtxError(f"ligne {l} : une fonction sans nom ne change pas la variable de boucle « {x} »")
+                if x not in self.pour_dessous:
+                    self.pour_dessous.append(x)
+                autour[x] = grand[2].get(x, "e")
+                continue
             if x not in [c[0] for c in grand[1]]:
                 t = grand[0][x] or "e"
                 grand[1].append((x, t if t in TYPES_BOITE else "e"))
@@ -2282,6 +2293,10 @@ class Analyseur:
             if x not in [c[0] for c in self.captures]:
                 t = autour[x] or "e"
                 self.captures.append((x, t if t in TYPES_BOITE else "e"))
+        for x in dessous:
+            if x not in [p_[0] for p_ in pvars]:
+                t = self.types_pour.get(x, "e")
+                pvars.append((x, t if t in TYPES_BOITE else "e"))
         place = {c[0]: (k, c[1]) for k, c in enumerate(self.captures)}
         if len(self.captures) > 64:
             raise VtxError(f"ligne {l} : plus de 64 variables prises par des fonctions sans nom dans une fonction")
@@ -2296,6 +2311,10 @@ class Analyseur:
         if pvars:
             prologue.append(("soit", "__f", ("lire", 3, ("nombre", ENV_COURANT)), l, None))
             corps = self.reboiter(corps, {x: (9 + j, t) for j, (x, t) in enumerate(pvars)}, "__f")
+            for j, (x, t) in enumerate(pvars):
+                if x in dessous:
+                    prologue.append(("soit", x, ("appel", f"__boite_lire_{t}", [("bin", "+", ("var", "__f", l),
+                                                                                 ("nombre", 9 + j))], l), l, None))
         if gvars:
             env_autour = "__b" if prof == 2 else f"__b{prof - 1}"
             gplace = {c[0]: (k, c[1]) for k, c in enumerate(grand[1])}
@@ -2308,7 +2327,7 @@ class Analyseur:
             self.captures, self.masques = siennes_caps, siennes_masques
             if self.masques:
                 corps = self.effacables(corps)
-            corps = self.boiter(corps, list(params) + [env], l, garder=env)
+            corps = self.boiter(corps, list(params) + [env] + list(dessous), l, garder=[env] + list(dessous))
             self.captures, self.masques = sauve
         corps = prologue + corps
         f = Fonction(nom, params, self.abaisser(corps), l, ptypes, rtype)
@@ -2316,13 +2335,19 @@ class Analyseur:
         self.lambdas.append(f)
         boite = ("var", "__boite", l) if self.captures else ("nombre", 0)
         self.masques.append(masque)
+        # 0.859v : une fonction sans nom qui rend autre chose qu'un entier donne son type à la variable qui la reçoit
+        # (soit f = fonction(): flottant { … } : f() est un flottant)
+        sig = faire_sig(ptypes, rtype, None) if rtype != "e" else None
         if not pvars:
-            return ("appel", "__fermer", [("fref", nom, l), ("nombre", vit), ("nombre", dure), boite, ("nombre", masque),
-                                          ("emasque", len(self.masques) - 1)], l)
+            e = ("appel", "__fermer", [("fref", nom, l), ("nombre", vit), ("nombre", dure), boite, ("nombre", masque),
+                                       ("emasque", len(self.masques) - 1)], l)
+            self.lambda_sig = (e, sig)
+            return e
         e = ("appel", "__fermer_n", [("fref", nom, l), ("nombre", vit), ("nombre", dure), boite, ("nombre", masque),
                                      ("emasque", len(self.masques) - 1), ("nombre", len(pvars))], l)
         for j, (x, t) in enumerate(pvars):
             e = ("appel", f"__fermer_v_{t}", [e, ("nombre", 9 + j), ("var", x, l)], l)
+        self.lambda_sig = (e, sig)
         return e
 
     def effacables(self, corps):
@@ -2387,7 +2412,7 @@ class Analyseur:
                 k, t = place[x]
                 tete.append(("expr", ("appel", f"__boite_ecrire_{t}", [("bin", "+", ("var", "__boite", l), ("nombre", k)),
                                                                ("var", x, l)], l), l))
-        return tete + self.reboiter(corps, {x: pl for x, pl in place.items() if x != garder}, "__boite")
+        return tete + self.reboiter(corps, {x: pl for x, pl in place.items() if x not in (garder or [])}, "__boite")
 
     def identifiant(self):
         k, v, l = self.suivant()
@@ -3187,6 +3212,9 @@ class Analyseur:
                 self.attendre("=")
                 e = self.expr()
                 self.fin()
+                ls_ = getattr(self, "lambda_sig", None)
+                if t is None and ls_ is not None and ls_[0] is e and ls_[1] is not None:
+                    t = ls_[1]
                 if hasattr(self, "declarees"):
                     self.declarees[nom] = t or TYPE_LITTERAL.get(e[0])
                 return ("soit", nom, e, l, t)
@@ -14743,6 +14771,9 @@ TESTS_128.append(
 TESTS_128.append(
     ("Lugus : une fonction sans nom dans une fonction sans nom (la chaîne des boîtes), la variable de boucle prise par valeur (0.859u)",
      'fonction fabrique(depart) { soit total = depart; retour fonction(pas) { soit compte = 0; retour fonction() { compte = compte + 1; total = total + pas; retour total * 100 + compte; }; }; } fonction principal() { soit f = fabrique(10); soit a = f(1); soit b = f(5); sortie(a()); sortie(a()); sortie(b()); sortie(a()); soit base = 1000; soit g = fonction(x) { soit sa = x * 10; soit h = fonction(y) { soit sb = y + sa; soit k = fonction(z) { sa = sa + 1; retour z + sb + sa; }; retour k(1) + k(1) + base; }; retour h(5); }; sortie(g(2)); soit fs = [0]; retirer(fs); pour i dans 0..4 { ajouter(fs, fonction() { retour i * 10; }); } pour q dans fs { sortie(q()); } pour s: texte dans ["xy", "z"] { soit m = fonction(n) { retour longueur(s) + n; }; sortie(m(10)); } } ', (), [1101, 1202, 1701, 1803, 1095, 0, 10, 20, 30, 12, 11]))
+TESTS_128.append(
+    ("Lugus : la variable de boucle de deux niveaux au-dessus, le type d'une fonction sans nom, l'entier_32 (0.859v)",
+     'fonction principal() { soit fs = [0]; retirer(fs); pour i dans 0..3 { ajouter(fs, fonction() { retour fonction() { retour i * 7; }; }); } pour k dans fs { soit kk = k(); sortie(kk()); } soit v: flottant = 1.5; soit h = fonction(): flottant { retour v * v; }; sortie(entier(h() * 100.0)); soit a: entier_32 = entier_32(0 - 17); sortie(a ./ entier_32(5)); sortie(abs(a)); } ', (), [0, 7, 14, 225, 4294967293, 17]))
 
 ERREURS_128 = [
     ("Lugus : un point ne s'additionne pas", "fonction principal() { soit p = #FF8000 + #000001; }"),

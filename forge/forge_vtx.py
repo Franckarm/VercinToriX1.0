@@ -55,7 +55,7 @@ def programme_rust_vtx(src, dossier=None, nom="programme"):
         return None, "vtxc128 a refusé le programme : " + mots[-300:]
     if rs.startswith("// pas encore"):
         return None, rs.strip().splitlines()[0][3:]
-    s = [f"const NOM: &str = {nom!r};".replace("'", '"'), rs,
+    s = ['const NOM: &str = "' + nom.replace('\\', '\\\\').replace('"', '\\"') + '";', rs,
          f"static MOTS: [u128; {len(mots)}] = [" + ",".join(str(w) for w in mots) + "];\n", queue_fixe()]
     return "\n".join(s), mots
 

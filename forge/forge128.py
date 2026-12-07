@@ -2539,7 +2539,7 @@ def programme_rust(src, dossier=None, nom="programme"):
     fo = Forge(g, etiquettes)
     fo.nom_programme = nom
     fonctions = fo.forger()
-    s = [f"const NOM: &str = {nom!r};".replace("'", '"'),
+    s = ['const NOM: &str = "' + nom.replace('\\', '\\\\').replace('"', '\\"') + '";',
          f"const FIN_CODE: u128 = {etiquettes['FIN_CODE']};",
          f"static MOTS: [u128; {len(mots)}] = [" + ",".join(str(w) for w in mots) + "];\n"]
     s += [x.replace(MARQUE, "") for x in fonctions]

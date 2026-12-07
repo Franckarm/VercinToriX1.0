@@ -1,0 +1,19 @@
+// 0.859v : l'entier_32 : Lugus, le code machine et la forge doivent sortir les mêmes nombres
+structure P { a: entier_32, b }
+fonction f(x: entier_32): entier_32 { retour x * entier_32(3) + entier_32(1); }
+fonction principal() {
+    soit a: entier_32 = 4294967295;
+    sortie(a + 1);
+    soit b: entier_32 = entier_32(0 - 17);
+    sortie(b); sortie(b ./ 5); sortie(b .% 5); sortie(b .>> 2); sortie(b / 5); sortie(b >> 2);
+    sortie(b .< a); sortie(b .< entier_32(3)); sortie(b < entier_32(3)); sortie(b .>= b);
+    sortie(f(b)); sortie(~b); sortie(abs(b)); sortie(min(b, entier_32(5))); sortie(max(b, entier_32(5)));
+    sortie(entier_32(1.0e30)); sortie(entier_32(0.0 - 2.5)); sortie(entier(b) + 1);
+    soit p = P { a: entier_32(0 - 3), b: 4 };
+    sortie(p.a * p.a);
+    p.a = entier_32(7);
+    sortie(p.a << 30);
+    soit s: entier_32 = entier_32(1);
+    tantque s .> entier_32(0) { s = s * entier_32(3); }
+    sortie(s);
+}

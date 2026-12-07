@@ -110,7 +110,7 @@ for k, (nom, e) in enumerate(gardes):
         sans_fin += 1
         continue
     fo = subprocess.run([exe, str(k)] + [str(x) for x in e], capture_output=True, text=True, env=env, cwd=TMP,
-                        timeout=120).stdout.strip()
+                        timeout=120, stdin=subprocess.DEVNULL).stdout.strip()
     if em.startswith("ERREUR") or fo.startswith("ERREUR"):
         if not (em.startswith("ERREUR") and fo.startswith("ERREUR")):
             ecarts.append((nom, em[:200], fo[:200]))

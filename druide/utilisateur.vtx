@@ -11,6 +11,8 @@
 //   4102  ce que l'agent sait de cette machine, tous programmes confondus, par gène (ce que le Druide transmet à un
 //         programme nouveau) : 0 la clé (FNV de l'agent et du gène), 1 les lieux vrais, 2 les lieux faux, 3 les autres
 //   4103  (réservé) le parler de l'utilisateur et Bardos : ses phrases validées, son vocabulaire
+//   4104  les ombres et les reflets (0.859v, belenos/gergovie_apprenti.vtx) : par clé (le système et l'éditeur) : 0 la
+//         clé, 1 la tolérance de l'ombre (dix-millièmes), 2 celle du reflet (centièmes), 3 acceptées, 4 corrigées
 //
 //     lugus druide/utilisateur.vtx      (il lit une ligne : le nemeton, ~/.vercintorix/nemeton)
 //
@@ -20,6 +22,7 @@
 constante F_MACHINE = 4100;
 constante F_SAVOIRS = 4101;
 constante F_GENES = 4102;
+constante F_OMBRES = 4104;
 constante PLACES = 65536;
 
 fonction fnv(t: texte) {
@@ -152,7 +155,23 @@ fonction principal() {
         }
         afficher(dit);
     }
+    // les ombres et les reflets : le fichier que gergovie_apprenti tient au nemeton
+    pour l2 dans decouper(lire_fichier(nemeton + "druide.ombres"), "\n") {
+        soit m2 = mots(l2);
+        si longueur(m2) >= 6 && m2[0] == "cle" {
+            soit po = place(F_OMBRES, nombre(m2[1]));
+            pour q dans 1..5 {
+                @[cube_adresse(q, F_OMBRES, po)] = nombre(m2[q + 1]);
+            }
+            afficher("druide : les ombres et les reflets, clé " + m2[1] + " : tolérance de l'ombre " + m2[2]
+                     + " dix-millièmes, du reflet " + m2[3] + " centièmes ; " + m2[4] + " image(s) acceptée(s), " + m2[5]
+                     + " corrigée(s)");
+        }
+    }
     soit pages = 0;
+    pour etg dans 0..5 {
+        pages = pages + ranger_cube(etg, F_OMBRES);
+    }
     pour etg dans 0..4 {
         pages = pages + ranger_cube(etg, F_SAVOIRS) + ranger_cube(etg, F_GENES);
     }

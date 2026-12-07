@@ -1643,6 +1643,31 @@ fn presenter_forge(s: &Spu128) -> u128 {
     if sortie::montrer(l, h, &px) { 0 } else { 1 }
 }
 
+// un caractère de l'entrée (UTF-8), ou u128::MAX à la fin
+fn lire_car_entree() -> u128 {
+    use std::io::Read;
+    let mut entree = std::io::stdin().lock();
+    let mut o = [0u8; 4];
+    if entree.read(&mut o[..1]).unwrap_or(0) == 0 {
+        return u128::MAX;
+    }
+    let n = match o[0] {
+        0x00..=0x7F => 1,
+        0xC0..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        _ => 4,
+    };
+    for k in 1..n {
+        if entree.read(&mut o[k..k + 1]).unwrap_or(0) == 0 {
+            return u128::MAX;
+        }
+    }
+    match std::str::from_utf8(&o[..n]) {
+        Ok(t) => t.chars().next().map_or(u128::MAX, |c| c as u128),
+        Err(_) => o[0] as u128,
+    }
+}
+
 fn lancer_programme(principal: fn(&mut Ctx) -> u128, debuter: fn(&mut Ctx), vider: fn(&mut Ctx), mots: &[u128], fin_code: u128,
                     nom: &str, entrees: &[String], druide_fin: fn(u128)) {
     let mut m = Spu128::nouveau();
@@ -1672,6 +1697,10 @@ fn lancer_programme(principal: fn(&mut Ctx) -> u128, debuter: fn(&mut Ctx), vide
     m.charger(mots);
     m.entree.extend(entrees.iter().filter_map(|x| x.parse::<u128>().ok()));
     m.arguments = entrees.iter().map(|x| x.to_string()).collect();
+    // 0.859v : lire_ligne et lire_car(1) lisent l'entrée du programme (comme lugus) ; VTX_SANS_CLAVIER=1 : rien
+    if std::env::var("VTX_SANS_CLAVIER").is_err() {
+        m.console_lire = Some(Box::new(lire_car_entree));
+    }
     let mut c = Ctx { m, sp: spu128::PILE, cl: [u128::MAX; 64], pl: [std::ptr::null_mut(); 64], ce: [u128::MAX; 64], carte: Carte::neuve(),
                       pe: [std::ptr::null_mut(); 64], pb: [std::ptr::null_mut(); 64], rb: [std::ptr::null_mut(); 64],
                       wb: [std::ptr::null_mut(); 64],

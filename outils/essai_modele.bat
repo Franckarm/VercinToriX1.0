@@ -57,6 +57,15 @@ vtx-rs\target\release\lugus.exe gutuater\gutuater.vtx < "%TMPS%.in" > "%TMPS%" 2
 type "%TMPS%"
 type "%TMPS%" >> "%LOG%"
 
+call :titre "3c. les ombres et les reflets : Gutuater en definition reduite, le Druide corrige une image sur six"
+vtx-rs\target\release\lugus.exe forger belenos\gergovie_apprenti.vtx -o gergovie_apprenti.exe > "%TMPS%" 2>&1
+type "%TMPS%"
+type "%TMPS%" >> "%LOG%"
+echo %USERPROFILE%\.vercintorix\nemeton\druide.ombres> "%TMPS%.om"
+gergovie_apprenti.exe < "%TMPS%.om" > "%TMPS%" 2>&1
+type "%TMPS%"
+type "%TMPS%" >> "%LOG%"
+
 call :titre "4. Taranis (la carte), le noyau unique"
 set VTX_EPISSAGE=rapide
 vtx-rs\target\release\lugus.exe forger belenos\gergovie_carte.vtx -o gergovie_carte.exe > "%TMPS%" 2>&1

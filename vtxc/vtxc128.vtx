@@ -319,7 +319,7 @@ structure Ctx {
     tramp_libre,        // 0.6y : 1 si un appel passe par __appeler lui-même
     tramp0, tramp1, tramp2,   // 0.6y : les trampolines promis (touche rien, lecture, memoire ; 0 : pas employé)
     sigs: Liste,        // 0.6w bis : les types de fonction écrits (chacun : n, les types des paramètres, le résultat)
-    tpn: Liste, tpt: Liste, prof_lambda, pile_lambda: Liste,   // 0.859u : les types des variables de boucle ; les niveaux
+    tpn: Liste, tpt: Liste, prof_lambda, pile_lambda: Liste, lambda_sig, lambda_noeud: Noeud, pour_dessous: Liste,   // 0.859u : les types des variables de boucle ; les niveaux
     b_mode, b_fnom, b_nappels, b_ness, b_vars: Liste, b_fonctions: Liste, b_nsortis, b_avant: Noeud, b_dernier: Noeud,
                         // 0.859t : la voie B (echouer, essayer … sinon), comme vtx128.py
     erreur
@@ -3944,6 +3944,8 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
     c.tpn = liste();
     c.tpt = liste();
     c.prof_lambda = prof;
+    soit dessous_autour = c.pour_dessous;
+    c.pour_dessous = liste();          // 0.859v : les variables de boucle d'autour que ses fonctions sans nom prennent
     c.f_etat = 0;
     c.dans_lambda = 1;
     soit nom_autour = c.b_fnom;
@@ -3959,6 +3961,8 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
     soit siennes_caps = c.captures;
     soit siennes_ctypes = c.ctypes;
     soit siennes_masques = c.masques;
+    soit dessous = c.pour_dessous;
+    c.pour_dessous = dessous_autour;
     c.declarees = autour;
     c.dtypes = autour_t;
     c.f_etat = etat_autour;
@@ -3989,7 +3993,16 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
                 && type_dans(grand.declarees, grand.dtypes, xg) != 0 - 1 && !dans_noms(gvars, xg) {
             soit tg = type_dans(grand.declarees, grand.dtypes, xg);
             si tg == DT_POUR {
-                erreur_nom(c, l, "une variable de boucle de deux niveaux au-dessus : pas encore (copiez-la) :", xg);
+                // 0.859v : la variable de boucle de deux niveaux au-dessus : la fonction autour la prend par valeur et
+                // en fait une variable à elle (son prologue), que celle-ci prend comme les autres
+                si dans_noms(ecrits, xg) {
+                    erreur_nom(c, l, "une fonction sans nom ne change pas la variable de boucle :", xg);
+                }
+                si !dans_noms(c.pour_dessous, xg) {
+                    ajouter(c.pour_dessous, xg);
+                }
+                declarer_t(c, xg, type_de_lettre(type_pour_dans(grand.tpn, grand.tpt, xg)));
+                continuer;
             }
             si !dans_noms(grand.captures, xg) {
                 ajouter(grand.captures, xg);
@@ -4046,6 +4059,13 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
             }
         }
     }
+    pour jd dans 0..dessous.n {
+        soit xd2 = elem(dessous, jd);
+        si !dans_noms(pvars, xd2) {
+            ajouter(pvars, xd2);
+            ajouter(ptypes, type_pour(c, xd2));
+        }
+    }
     si c.captures.n > 64 {
         erreur(c, l, "plus de 64 variables prises par des fonctions sans nom dans une fonction");
     }
@@ -4076,6 +4096,14 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
             ajouter(pt, elem(ptypes, kp));
         }
         reboiter(corps, pc, pt, nul, "__f");
+        pour jq dans 0..pvars.n {
+            si dans_noms(dessous, elem(pvars, jq)) {
+                soit lu = appel1(nom_boite("__boite_lire_", elem(ptypes, jq)), bin("+", var_n("__f", l), nombre(9 + jq, l), l), l);
+                soit sx = Noeud { genre: N_SOIT, nom: elem(pvars, jq), a: lu, ligne: l };
+                pro_der.suivant = sx;
+                pro_der = sx;
+            }
+        }
     }
     si gvars.n > 0 {
         reboiter_k(corps, grand.captures, grand.ctypes, gvars, env, place_boite(c.captures, nul, env_autour));
@@ -4092,7 +4120,7 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
         si c.masques.n > 0 {
             effacables(c, corps);
         }
-        corps = boiter_env(c, f, corps, l, env);
+        corps = boiter_env(c, f, corps, l, env, dessous);
         c.captures = sc;
         c.ctypes = st;
         c.masques = sm;
@@ -4126,8 +4154,24 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
     // les places qu'elle efface à sa mort : posées à la fin de la fonction autour (voir effacables)
     av.suivant = Noeud { genre: N_EMASQUE, val: c.masques.n, ligne: l };
     ajouter(c.masques, masque);
+    // 0.859v : une fonction sans nom qui rend autre chose qu'un entier donne son type à la variable qui la reçoit
+    c.lambda_sig = 0;
+    si f.rtype != 0 {
+        soit ls = liste();
+        ajouter(ls, f.nb);
+        soit pq = f.params;
+        tantque pq != nul {
+            ajouter(ls, pq.type);
+            pq = pq.suivant;
+        }
+        ajouter(ls, f.rtype);
+        ajouter(ls, promesse_niveau(0));
+        c.lambda_sig = sig_numero(c, ls);
+    }
     si pvars.n == 0 {
-        retour Noeud { genre: N_APPEL, nom: "__fermer", premier: fr, ligne: l };
+        soit e0 = Noeud { genre: N_APPEL, nom: "__fermer", premier: fr, ligne: l };
+        c.lambda_noeud = e0;
+        retour e0;
     }
     av = av.suivant;
     av.suivant = nombre(pvars.n, l);
@@ -4138,6 +4182,7 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
         kk.suivant = var_n(elem(pvars, jp), l);
         e = Noeud { genre: N_APPEL, nom: nom_boite("__fermer_v_", elem(ptypes, jp)), premier: e, ligne: l };
     }
+    c.lambda_noeud = e;
     retour e;
 }
 
@@ -4152,6 +4197,34 @@ fonction type_dans(d: Liste, t: Liste, nom) {
         }
     }
     retour 0 - 1;
+}
+
+// le type d'une lettre (inverse de lettre_type)
+fonction type_de_lettre(x) {
+    si x == 'i' { retour T_I; }
+    si x == 'l' { retour T_L; }
+    si x == 'f' { retour T_F; }
+    si x == 's' { retour T_S; }
+    si x == 'x' { retour T_X; }
+    si x == 'w' { retour T_W; }
+    si x == 'p' { retour T_P; }
+    si x == 'q' { retour T_LOG; }
+    si x == 't' { retour T_T; }
+    retour 0;
+}
+
+fonction type_pour_dans(tn: Liste, tt: Liste, nom) {
+    si tn == nul {
+        retour 'e';
+    }
+    soit k = tn.n;
+    tantque k > 0 {
+        k = k - 1;
+        si egal(elem(tn, k), nom) {
+            retour elem(tt, k);
+        }
+    }
+    retour 'e';
 }
 
 // la lettre du type d'une variable de boucle (sa dernière déclaration)
@@ -4296,7 +4369,7 @@ fonction reboiter_k(n: Noeud, caps: Liste, types: Liste, pris: Liste, b, kenv) {
 
 // dans la fonction autour : la boîte d'ARN d'abord, les paramètres capturés rangés dedans (comme boiter de vtx128.py)
 fonction boiter(c: Ctx, f: Fonction, corps: Noeud, l): Noeud {
-    retour boiter_env(c, f, corps, l, 0);
+    retour boiter_env(c, f, corps, l, 0, nul);
 }
 
 fonction ecrire_en_boite(c: Ctx, nom, l): Noeud {
@@ -4311,7 +4384,7 @@ fonction ecrire_en_boite(c: Ctx, nom, l): Noeud {
 }
 
 // 0.859u : env (une fonction sans nom) : sa propre « __b » rangée aussi, et lue telle quelle
-fonction boiter_env(c: Ctx, f: Fonction, corps: Noeud, l, env): Noeud {
+fonction boiter_env(c: Ctx, f: Fonction, corps: Noeud, l, env, dessous: Liste): Noeud {
     soit tete = Noeud { genre: N_SOIT, nom: "__boite", a: appel1("__boite_neuve", nombre(c.captures.n, l), l), ligne: l };
     soit der = tete;
     soit p = f.params;
@@ -4330,12 +4403,21 @@ fonction boiter_env(c: Ctx, f: Fonction, corps: Noeud, l, env): Noeud {
             der = ee;
         }
     }
+    si dessous != nul {
+        pour kd dans 0..dessous.n {
+            soit ed = ecrire_en_boite(c, elem(dessous, kd), l);
+            si ed != nul {
+                der.suivant = ed;
+                der = ed;
+            }
+        }
+    }
     si env == 0 {
         reboiter(corps, c.captures, c.ctypes, nul, "__boite");
     } sinon {
         soit pris = liste();
         pour k dans 0..c.captures.n {
-            si !egal(elem(c.captures, k), env) {
+            si !egal(elem(c.captures, k), env) && (dessous == nul || !dans_noms(dessous, elem(c.captures, k))) {
                 ajouter(pris, elem(c.captures, k));
             }
         }
@@ -4487,6 +4569,10 @@ fonction instruction(c: Ctx): Noeud {
         attendre(c, "=");
         s.a = expr(c, 0);
         fin_instr(c);
+        si !annote && c.lambda_noeud != nul && c.lambda_noeud == s.a && c.lambda_sig != 0 {
+            s.val = c.lambda_sig;
+            annote = 1;
+        }
         si c.declarees != nul {
             si annote {
                 declarer_t(c, s.nom, s.val);
@@ -14405,7 +14491,43 @@ fonction rs_var(c: Ctx, nom) {
 // un type qui tient dans un mot et se traite comme un entier : l'entier, une référence de structure, la poignée d'un
 // texte ou d'un tableau
 fonction rs_mot(t) {
-    retour t == 0 || est_struct(t) || t == T_T || t == T_TL || t == T_TF || t == T_LOG || rs_flottant(t) || t == T_L;
+    retour t == 0 || est_struct(t) || t == T_T || t == T_TL || t == T_TF || t == T_LOG || rs_flottant(t) || t == T_L
+        || t == T_I;
+}
+
+// 0.859v : l'entier_32 (comme Lugus) : les signés étendus par le signe de 32 bits, calculés, ramenés à 32 ; + - * << /
+// ramenés à 32 bits ; les autres tels quels
+fonction rs_bin_i(c: Ctx, e: Noeud) {
+    soit o = e.op;
+    soit sx = ") as u32 as i32 as i128 as u128)";
+    si egal(o, "./") || egal(o, ".%") || egal(o, ".>>") {
+        si egal(o, "./") {
+            rs_t(c, "(divs128l(((");
+        } sinon si egal(o, ".%") {
+            rs_t(c, "(mods128l(((");
+        } sinon {
+            rs_t(c, "(sar128(((");
+        }
+        rs_expr(c, e.a);
+        rs_t(c, sx);
+        rs_t(c, ", ");
+        si egal(o, ".>>") {
+            rs_expr(c, e.b);
+        } sinon {
+            rs_t(c, "((");
+            rs_expr(c, e.b);
+            rs_t(c, sx);
+        }
+        rs_t(c, ") as u32 as u128)");
+        retour;
+    }
+    si egal(o, "+") || egal(o, "-") || egal(o, "*") || egal(o, "<<") || egal(o, "/") {
+        rs_t(c, "((");
+        rs_bin128(c, e);
+        rs_t(c, ") as u32 as u128)");
+        retour;
+    }
+    rs_bin128(c, e);
 }
 
 // 0.859s : l'entier_64 (comme Lugus) : les signés (./ .% .>>) étendus par le signe de 64 bits, calculés en 128, ramenés
@@ -14804,6 +14926,8 @@ fonction rs_conv_flottant(c: Ctx, e: Noeud) {
         rs_t(c, ", ");
         si t == T_L {
             rs_t(c, "64");                       // 0.859s : l'entier_64 lu signé sur 64 bits
+        } sinon si t == T_I {
+            rs_t(c, "32");                       // 0.859v : l'entier_32 lu signé sur 32 bits
         } sinon {
             rs_t(c, nb);
         }
@@ -15168,10 +15292,43 @@ fonction rs_recopier(c: Ctx) {
     }
 }
 
+// 0.859v : une fonction passée en valeur, dans la forge : l'adresse de sa molécule (comme ldi_etiquette de Lugus)
+fonction rs_etq_fonction(c: Ctx, f: Fonction) {
+    ajouter(c.rs_etq, f.etiq);
+    rs_t(c, "ETQ_");
+    rs_n(c, f.etiq);
+}
+
+fonction rs_params_mots(f: Fonction) {
+    soit p = f.params;
+    tantque p != nul {
+        si !rs_mot(p.type) {
+            retour 0;
+        }
+        p = p.suivant;
+    }
+    retour 1;
+}
+
+// une fonction passée en valeur qui peut lancer le ramasse-miettes (un appel par valeur peut l'appeler)
+fonction rs_valeur_peut(c: Ctx) {
+    soit fv = c.fonctions;
+    tantque fv != nul {
+        si fv.garde == 1 && fv.vref == 1 && fv.rsr == 1 {
+            retour 1;
+        }
+        fv = fv.suivant;
+    }
+    retour 0;
+}
+
 // l'expression e peut-elle lancer le ramasse-miettes (un appel d'une fonction qui le peut, une construction) ?
 fonction rs_peut(c: Ctx, e: Noeud) {
     tantque e != nul {
         soit g = e.genre;
+        si g == N_APPELV && rs_valeur_peut(c) {
+            retour 1;
+        }
         si g == N_APPEL {
             soit f = fonction_de(c, e.nom);
             si f != nul && !est_integre(e.nom) && f.rsr == 1 {
@@ -15204,6 +15361,9 @@ fonction rs_appelle(c: Ctx, e: Noeud, direct) {
             si !direct && f != nul && !est_integre(e.nom) && f.rsr == 1 {
                 retour 1;
             }
+        }
+        si !direct && g == N_APPELV && rs_valeur_peut(c) {
+            retour 1;
         }
         si !direct && (g == N_CONSTRUIRE || g == N_NOUVEAU) {
             soit fn = fonction_de(c, "nouveau");
@@ -15267,11 +15427,33 @@ fonction rs_integre(c: Ctx, e: Noeud) {
     si rs_conv_flottant(c, e) {
         // 0.858e : une conversion d'un flottant ou vers un flottant (écrite)
     } sinon si egal(n, "entier") && na == 1 && (typ(c, e.premier) == 0 || typ(c, e.premier) == T_LOG
-            || typ(c, e.premier) == T_L) {
+            || typ(c, e.premier) == T_L || typ(c, e.premier) == T_I) {
         rs_t(c, "{ let a0: u128 = ");
         rs_expr(c, e.premier);
         rs_t(c, "; a0 }");
-    } sinon si egal(n, "entier_64") && na == 1 && (typ(c, e.premier) == 0 || typ(c, e.premier) == T_L) {
+    } sinon si egal(n, "entier_32") && na == 1 && !c.dunon && (typ(c, e.premier) == 0 || typ(c, e.premier) == T_L
+            || typ(c, e.premier) == T_I) {
+        // 0.859v : un entier vers l'entier_32 : coupé à 32 bits
+        rs_t(c, "{ let a0: u128 = ");
+        rs_expr(c, e.premier);
+        rs_t(c, "; (a0 as u32) as u128 }");
+    } sinon si est_surcharge(n) && !c.dunon && type_surcharge(c, e) == T_I && ((egal(n, "abs") && na == 1) || na == 2) {
+        // 0.859v : abs, min, max d'un entier_32, comptés signés sur 32 bits
+        rs_t(c, "{ let a0: u32 = (");
+        rs_expr(c, e.premier);
+        si egal(n, "abs") {
+            rs_t(c, ") as u32; (if (a0 as i32) < 0 { a0.wrapping_neg() } else { a0 }) as u128 }");
+        } sinon {
+            rs_t(c, ") as u32; let a1: u32 = (");
+            rs_expr(c, e.premier.suivant);
+            si egal(n, "min") {
+                rs_t(c, ") as u32; (if (a1 as i32) < (a0 as i32) { a1 } else { a0 }) as u128 }");
+            } sinon {
+                rs_t(c, ") as u32; (if (a0 as i32) < (a1 as i32) { a1 } else { a0 }) as u128 }");
+            }
+        }
+    } sinon si egal(n, "entier_64") && na == 1 && (typ(c, e.premier) == 0 || typ(c, e.premier) == T_L
+            || typ(c, e.premier) == T_I) {
         // 0.859s : un entier vers l'entier_64 : coupé à 64 bits (avec « dunon; » : l'entier)
         rs_t(c, "{ let a0: u128 = ");
         rs_expr(c, e.premier);
@@ -15517,6 +15699,10 @@ fonction rs_expr(c: Ctx, e: Noeud) {
             rs_t(c, "((!((");
             rs_expr(c, e.a);
             rs_t(c, ") as u64)) as u128)");
+        } sinon si typ(c, e.a) == T_I && !c.dunon {
+            rs_t(c, "((!");
+            rs_expr(c, e.a);
+            rs_t(c, ") as u32 as u128)");      // 0.859v : l'entier_32 coupé à 32 bits
         } sinon si typ(c, e.a) == T_L {
             rs_t(c, "((!");
             rs_expr(c, e.a);
@@ -15541,6 +15727,8 @@ fonction rs_expr(c: Ctx, e: Noeud) {
             rs_bin64(c, e);
         } sinon si typ(c, e) == T_L {
             rs_bin_l(c, e);
+        } sinon si typ(c, e) == T_I {
+            rs_bin_i(c, e);
         } sinon {
             rs_bin128(c, e);
         }
@@ -15672,6 +15860,54 @@ fonction rs_expr(c: Ctx, e: Noeud) {
         }
         rs_rendre(c, np);
         rs_t(c, "r_ }");
+    } sinon si g == N_FREF {
+        // 0.859v : une fonction passée en valeur : l'adresse de sa molécule dans Lugus (ETQ_, posée par ecrire_rust) : la
+        // même valeur que Lugus, la même mémoire
+        soit ff = fonction_de(c, e.nom);
+        si ff == nul || ff.garde != 1 {
+            rs_pas_encore_de(c, "une fonction passée en valeur", e.nom, 1, e.ligne);
+            retour;
+        }
+        rs_etq_fonction(c, ff);
+    } sinon si g == N_APPELV {
+        // 0.859v : l'appel d'une valeur de fonction : la cible d'abord (__resoudre pour une fermeture, déjà dans e.a),
+        // les arguments, puis un aiguillage sur les fonctions passées en valeur qui ont ce nombre de paramètres
+        soit na2 = nb_args(e.premier);
+        rs_t(c, "{ let w_: u128 = ");
+        rs_expr(c, e.a);
+        rs_t(c, "; ");
+        soit np2 = rs_args_pousses(c, e, rs_ordre(na2, 0));
+        rs_t(c, "let r_: u128 = match w_ { ");
+        soit fv = c.fonctions;
+        tantque fv != nul {
+            si fv.garde == 1 && fv.vref == 1 && fv.nb <= na2 && rs_mot(fv.rtype) && rs_params_mots(fv) {
+                rs_etq_fonction(c, fv);
+                rs_t(c, " => { ");
+                si fv.rsr == 1 {
+                    rs_recopier(c);
+                }
+                soit et2 = rs_etroit(c, fv.nom);
+                rs_t(c, "f_");
+                rs_ident(c, fv.nom);
+                rs_t(c, "(c");
+                pour k2 dans 0..fv.nb {
+                    rs_t(c, ", a");
+                    rs_n(c, k2);
+                    si et2 {
+                        rs_t(c, " as u64");
+                    }
+                }
+                si et2 {
+                    rs_t(c, ") as u128 } ");
+                } sinon {
+                    rs_t(c, ") } ");
+                }
+            }
+            fv = fv.suivant;
+        }
+        rs_t(c, "_ => 0 }; ");
+        rs_rendre(c, np2);
+        rs_t(c, "r_ }");
     } sinon si g == N_NONLOG {
         // 0.859c : !x en valeur : 1 si la condition est fausse, 0 sinon (comme le générateur)
         rs_t(c, "((!");
@@ -15757,6 +15993,11 @@ fonction rs_cond(c: Ctx, e: Noeud) {
     si e.genre == N_BIN && (egal(e.op, ".<") || egal(e.op, ".>") || egal(e.op, ".<=") || egal(e.op, ".>=")) {
         soit signe = ") as i128) ";
         soit signe2 = ") as i128))";
+        si !c.dunon && typ(c, e.a) == T_I && typ(c, e.b) == T_I {
+            // 0.859v : l'entier_32 signé par son bit 31
+            signe = ") ^ (1u128 << 31)) ";
+            signe2 = ") ^ (1u128 << 31)))";
+        }
         si !c.dunon && (typ(c, e.a) == T_L || typ(c, e.b) == T_L) {
             // 0.859s : l'entier_64 signé par son bit 63 (comme Lugus : les deux mots ^ 2^63, puis sans signe)
             signe = ") ^ (1u128 << 63)) ";
@@ -15929,7 +16170,7 @@ fonction rs_instr(c: Ctx, s: Noeud) {
             rs_t(c, "{ let x: u128 = ");
             rs_expr(c, e.premier);
             rs_t(c, "; c.m.sortie.push(x); }\n");
-        } sinon si e.genre == N_APPEL {
+        } sinon si e.genre == N_APPEL || e.genre == N_APPELV {
             rs_t(c, "let _ = ");
             rs_expr(c, e);
             rs_t(c, ";\n");
@@ -19681,7 +19922,7 @@ fonction x_entier(c: Ctx, e: Noeud) {
 // d'un tableau
 fonction x_mot(t) {
     retour t == 0 || est_struct(t) || t == T_T || t == T_TF || t == T_TL || t == T_LOG || t == T_F || t == T_S
-        || t == T_X || t == T_W || est_sig(t) || t == T_L;
+        || t == T_X || t == T_W || est_sig(t) || t == T_L || t == T_I;
 }
 
 // 1 : un nombre de 31 bits ; 2 : une variable de la fonction ; 0 : autre chose
@@ -20106,6 +20347,10 @@ fonction x_expr(c: Ctx, e: Noeud) {
         retour;
     }
     si c.x_ok != 1 {
+        retour;
+    }
+    si e != nul && typ(c, e) == T_I {
+        x_pas_encore(c, "l'entier_32 avec « dunon; »", e.ligne);   // 0.859v : seulement en 128 bits
         retour;
     }
     si e == nul {
@@ -20915,7 +21160,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     // 0.859 : une fonction pure qui finit par « retour f(…) + x » (elle-même) : une boucle et un accumulateur (comme
     // LLVM) ; l'addition en 64 bits est associative, et rien d'autre ne se voit
     c.x_acc = 0;
-    si !x_est_fl(f.rtype) && f.rtype != T_L && x_retour_cumulable(c, f, f.corps) && x_pure(c, f) {
+    si !x_est_fl(f.rtype) && f.rtype != T_L && f.rtype != T_I && x_retour_cumulable(c, f, f.corps) && x_pure(c, f) {
         c.x_acc = 1;
         ajouter(c.x_vnoms, "__x_acc");
     }
@@ -21340,6 +21585,24 @@ fonction x2_bin(c: Ctx, e: Noeud) {
         x_hex(c, "31 D2");
         retour;
     }
+    si typ(c, e) == T_I && c.x_large == 1 {
+        // 0.859v : l'entier_32 (comme Lugus) : signé, étendu par le signe de 32 bits (movsxd), calculé, ramené à 32 ;
+        // + - * << / ramenés à 32 bits ; les autres tels quels
+        x2_operandes(c, e.a, e.b);
+        soit sg32 = egal(o, "./") || egal(o, ".%") || egal(o, ".>>");
+        si sg32 {
+            // movsxd rax, eax ; cqo ; movsxd rcx, ecx ; mov rsi, rcx ; sar rsi, 63
+            x_hex(c, "48 63 C0 48 99");
+            si !egal(o, ".>>") {
+                x_hex(c, "48 63 C9 48 89 CE 48 C1 FE 3F");
+            }
+        }
+        x2_bin_ab(c, e, o);
+        si sg32 || egal(o, "+") || egal(o, "-") || egal(o, "*") || egal(o, "<<") || egal(o, "/") {
+            x_hex(c, "89 C0 31 D2");
+        }
+        retour;
+    }
     si typ(c, e) == T_L {
         // 0.859s : l'entier_64 (comme Lugus) : signé, étendu par le signe de 64 bits, calculé, ramené à 64 ; + - * << /
         // ramenés à 64 bits ; les autres tels quels
@@ -21450,6 +21713,11 @@ fonction x2_cmp(c: Ctx, e: Noeud) {
         retour x_cc(o);
     }
     soit signe = egal(o, ".<") || egal(o, ".<=") || egal(o, ".>") || egal(o, ".>=");
+    si signe && typ(c, e.a) == T_I && typ(c, e.b) == T_I && c.x_d64 == 0 {
+        // 0.859v : l'entier_32 signé par son bit 31 (comme Lugus : ^ 2^31, puis sans signe) : btc rax, 31 ; btc rcx, 31
+        x_hex(c, "48 0F BA F8 1F 48 0F BA F9 1F");
+        signe = 0;
+    }
     si signe && (typ(c, e.a) == T_L || typ(c, e.b) == T_L) && c.x_d64 == 0 {
         // 0.859s : l'entier_64 se compare signé par son bit 63 (comme Lugus : les deux mots ^ 2^63, puis sans signe)
         // btc rax, 63 ; btc rcx, 63
@@ -21567,6 +21835,9 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         x_hex(c, "48 F7 D0 48 F7 D2");
         si (c.x_d64 == 1 && c.x_pleine == 0 && typ(c, e) != T_W) || typ(c, e.a) == T_L {
             x_hex(c, "31 D2");               // 0.859s : l'entier_64 coupé à 64 bits (comme Lugus)
+        }
+        si typ(c, e.a) == T_I {
+            x_hex(c, "89 C0 31 D2");         // 0.859v : l'entier_32 coupé à 32 bits
         }
     } sinon si g == N_BIN {
         x2_bin(c, e);
@@ -21705,6 +21976,10 @@ fonction x2_integre(c: Ctx, e: Noeud) {
         x_hex(c, "48 21 C8 48 21 CA");
     } sinon si egal(n, "entier") && na == 1 && x_entier(c, e.premier) {
         x2_expr(c, e.premier);
+    } sinon si egal(n, "entier_32") && na == 1 && x_entier(c, e.premier) && !x_est_fl(typ(c, e.premier)) {
+        // 0.859v : un entier vers l'entier_32 : coupé à 32 bits (ZEXT.32, comme Lugus)
+        x2_expr(c, e.premier);
+        x_hex(c, "89 C0 31 D2");
     } sinon si egal(n, "entier_64") && na == 1 && x_entier(c, e.premier) && !x_est_fl(typ(c, e.premier)) {
         // 0.859s : un entier vers l'entier_64 : coupé à 64 bits (ZEXT.64, comme Lugus)
         x2_expr(c, e.premier);
@@ -23167,6 +23442,9 @@ fonction x_flottants(c: Ctx, e: Noeud) {
             si t == T_L {
                 x_hex(c, "48 99");               // 0.859s : l'entier_64 lu signé (SEXT.64, comme Lugus)
             }
+            si t == T_I {
+                x_hex(c, "48 63 C0 48 99");      // 0.859v : l'entier_32 lu signé (SEXT.32)
+            }
             si c.x_large == 1 {
                 x_rf(c, XF_F_STOF128);
             } sinon {
@@ -23179,6 +23457,9 @@ fonction x_flottants(c: Ctx, e: Noeud) {
             x_expr(c, a);
             si t == T_L {
                 x_hex(c, "48 99");
+            }
+            si t == T_I {
+                x_hex(c, "48 63 C0 48 99");
             }
             x_rf(c, XF_X_STOF128);
             retour 1;
@@ -23360,6 +23641,43 @@ fonction x_flot_surcharge(c: Ctx, e: Noeud) {
         retour 0;
     }
     soit t = type_surcharge(c, e);
+    si t == T_I && c.x_large == 1 {
+        // 0.859v : l'entier_32 compté signé sur 32 bits (comme Lugus)
+        soit a1 = e.premier;
+        soit fin1 = x_lab(c);
+        si egal(e.nom, "abs") {
+            si nb_args(a1) != 1 {
+                x_pas_encore(c, "abs à plusieurs arguments", e.ligne);
+                retour 1;
+            }
+            // test eax, eax ; jns ; neg eax ; mov eax, eax ; xor edx, edx
+            x_expr_v(c, a1, T_I);
+            x_hex(c, "85 C0");
+            x_jcc(c, 9, fin1);
+            x_hex(c, "F7 D8");
+            x_ici(c, fin1);
+            x_hex(c, "89 C0 31 D2");
+            retour 1;
+        }
+        si nb_args(a1) != 2 {
+            x_pas_encore(c, "min ou max sans deux arguments", e.ligne);
+            retour 1;
+        }
+        x_expr_v(c, a1, T_I);
+        xo(c, 0x50);
+        x_expr_v(c, a1.suivant, T_I);
+        x_hex(c, "48 89 C1 58");
+        si egal(e.nom, "min") {
+            x_hex(c, "39 C1");
+        } sinon {
+            x_hex(c, "39 C8");
+        }
+        x_jcc(c, 13, fin1);
+        x_hex(c, "89 C8");
+        x_ici(c, fin1);
+        x_hex(c, "89 C0 31 D2");
+        retour 1;
+    }
     si t == T_I {
         x_pas_encore(c, "abs, min ou max d'un entier_32", e.ligne);
         retour 1;
@@ -28847,7 +29165,7 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
 fonction pilote() {
     soit cmd = pilote_arg(0);
     si egal(cmd, "version") {
-        ecrire_texte(1, "vtx 0.859o : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
+        ecrire_texte(1, "vtx 0.859v : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
         retour;
     }
     si egal(cmd, "forger") && pilote_nb() >= 2 {

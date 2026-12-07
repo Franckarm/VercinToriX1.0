@@ -1538,3 +1538,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   dans pile_lambda (Python : tuples ; vtxc128 : structure Niveau). La variable de boucle : par valeur, __fermer_n
   (neuf mots + n) puis __fermer_v_T(c, 9 + j, v), lue par le prologue __f = @3[ENV_COURANT] ; son type : types_pour /
   tpn, tpt. Un test de plus dans TESTS_128 et ERREURS_128 ; mêmes mots ; le code machine pareil à Lugus.
+- 0.859v : ce qui manquait. L'entier_32 dans le code machine (x2_bin : movsxd pour les signés, puis « 89 C0 31 D2 » ;
+  btc 31 pour les comparaisons signées quand les deux côtés sont entier_32 ; abs/min/max sur 32 bits ; entier_32(),
+  flottant_signe, entier_128_signe) et la forge (rs_bin_i, ^ 1 << 31, as u32) ; avec « dunon; » le code machine le
+  refuse (x_expr). La forge sait N_FREF (un numéro : 523986010112 + rang) et N_APPELV (la cible, les arguments, un match
+  sur les fonctions vref de ce nombre de paramètres) : les fonctions sans nom se forgent. soit f = fonction(): T { … }
+  donne à f le type de fonction (lambda_sig / lambda_noeud). La variable de boucle de deux niveaux au-dessus :
+  pour_dessous (la fonction du milieu la prend par valeur et la déclare ; son prologue « soit x = __f[9 + j] » ; sa
+  boîte la range). vtx version : 0.859v.
+- 0.859v : les ombres et les reflets corrigés une image sur six (belenos/gergovie_apprenti.vtx, essai section 3c ; voir
+  vtx-agents.md). La forge lit maintenant l'entrée (noyau_forge128.rs : console_lire, lire_car_entree ; VTX_SANS_CLAVIER
+  l'éteint ; les tests de la forge lancent avec stdin=DEVNULL) ; le nom d'un programme forgé est échappé (une apostrophe
+  cassait le Rust). Les fonctions passées en valeur dans la forge ont la valeur de Lugus (ETQ_ de leur étiquette) : la
+  même mémoire. Le Druide de l'utilisateur lit druide.ombres (4104).

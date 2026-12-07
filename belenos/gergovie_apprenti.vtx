@@ -1,0 +1,361 @@
+// machine : lugus
+// Belenos : l'apprentissage des ombres et des reflets (0.859v, demande du créateur : « toutes les 6 images, lors de
+// l'apprentissage, que le Druide rectifie Gutuater sur les ombres et les reflets, dans la position et la définition :
+// correction d'étage oblige » ; « un écart que le Druide apprend des données du fichier d'où vient l'image, avec une clé
+// d'aide à la correction selon le système et l'éditeur du programme »).
+//
+// Gutuater rend le vol de Gergovie par les étages (matériaux, ombre, lumière, reflet, cache), mais l'ombre et le reflet
+// en définition réduite : un point sur quatre (l'ancre de chaque carré de 2 × 2) est calculé, les trois autres prennent
+// l'ombre (la clepsydre, le ciel vu, le feu) ou le reflet de leur ancre ; la position (le point touché, la terre ou
+// l'eau) reste celle de chaque point. Toutes les 6 images, le Druide refait ces deux étages en entier, mesure l'écart
+// (la part des points dont l'état de l'ombre change ; l'écart moyen des couleurs du reflet), et le juge :
+//   - la tolérance vient des données de l'image exacte : la densité des bords d'ombre (la moitié), la variation du
+//     reflet d'un point à son voisin ; elle se mêle à celle que le Druide a déjà apprise pour cette clé ;
+//   - la clé : le système (systeme()) et l'éditeur (ce programme, sa taille d'image) ; une clé nouvelle part de celle de
+//     l'éditeur (le programme tel qu'il a été réglé), puis s'adapte au système du client ;
+//   - l'écart sous la tolérance : accepté, Gutuater garde la définition réduite ; au-dessus : corrigé, l'image montrée est
+//     l'exacte (les étages refaits), et les 6 images suivantes reviennent à la définition pleine.
+// Le savoir est rangé dans le fichier qu'on donne (une ligne lue à l'entrée), « druide.ombres », que le Druide de
+// l'utilisateur (druide/utilisateur.vtx) range ensuite dans son cube (la fréquence 4104).
+//     echo FICHIER | gergovie_apprenti        (forgé : lugus forger belenos/gergovie_apprenti.vtx)
+dunon;
+constante RN = 1;
+constante RD = 1;
+constante BLOCS = 0;
+importer "gergovie_scene.vtx";
+
+constante FAO = 233;               // l'ombre approchée (gardée pour la mesure)
+constante FAR = 234;               // le reflet approché
+constante IMAGES = 60;
+constante TOUTES = 6;              // le Druide corrige une image sur six
+
+fonction ancre(i) {
+    soit y = i / W;
+    soit x = i - y * W;
+    retour (y & (0 - 2)) * W + (x & (0 - 2));
+}
+
+fonction est_ancre(i) {
+    soit y = i / W;
+    soit x = i - y * W;
+    retour ((x | y) & 1) == 0;
+}
+
+// l'ombre d'un point qui n'est pas une ancre : celle de son ancre si l'ancre et lui sont de la terre (sa position à lui :
+// la terre ou l'eau, le ciel) ; sinon calculée
+fonction ombre_approchee(i, cx, cy, cz) {
+    soit t = @2[(FMAT << 24) + i];
+    si t == MANQUE {
+        retour 0;
+    }
+    soit w = @2[(FDIR << 24) + i];
+    soit px = cx + ((dir_x(w) * t) .>> 16);
+    soit py = cy + ((dir_y(w) * t) .>> 16);
+    soit pz = cz + ((dir_z(w) * t) .>> 16);
+    soit e = element(px >> 16, py >> 16, pz >> 16);
+    si ((e >> 2) & 63) == EAU {
+        retour 3;
+    }
+    soit oa = @2[(FOMB << 24) + ancre(i)];
+    si (oa & 1) == 1 && (oa & 2) == 0 {
+        retour oa;
+    }
+    retour ombrer(cx, cy, cz, dir_x(w), dir_y(w), dir_z(w), t, 0);
+}
+
+fonction reflet_approche(i, cx, cy, cz, temps) {
+    soit a = ancre(i);
+    si (@2[(FOMB << 24) + a] & 2) != 0 {
+        retour @2[(FREF << 24) + a];
+    }
+    soit w = @2[(FDIR << 24) + i];
+    retour divona_1(cx, cy, cz, dir_x(w), dir_y(w), dir_z(w), @2[(FMAT << 24) + i], temps);
+}
+
+// les étages d'une image ; reduite : l'ombre et le reflet en définition réduite
+fonction etages(cx, cy, cz, lacet, tangage, temps, reduite) {
+    pour i dans 0..(W * H) en segments {
+        etage_materiaux(i, cx, cy, cz, lacet, tangage);
+    }
+    si reduite == 0 {
+        pour i2 dans 0..(W * H) en segments {
+            etage_ombre(i2, cx, cy, cz);
+        }
+    } sinon {
+        pour b dans 0..(W * H / 4) en segments {
+            soit ia = (b / (W / 2)) * 2 * W + (b % (W / 2)) * 2;
+            etage_ombre(ia, cx, cy, cz);
+        }
+        pour i3 dans 0..(W * H) en segments {
+            si !est_ancre(i3) {
+                @2[(FOMB << 24) + i3] = ombre_approchee(i3, cx, cy, cz);
+            }
+        }
+    }
+    si reduite == 0 {
+        pour i4 dans 0..(W * H) en segments {
+            etage_reflet(i4, cx, cy, cz, temps);
+        }
+    } sinon {
+        pour b2 dans 0..(W * H / 4) en segments {
+            soit ib = (b2 / (W / 2)) * 2 * W + (b2 % (W / 2)) * 2;
+            etage_reflet(ib, cx, cy, cz, temps);
+        }
+        pour i5 dans 0..(W * H) en segments {
+            si !est_ancre(i5) && (@2[(FOMB << 24) + i5] & 2) != 0 {
+                @2[(FREF << 24) + i5] = reflet_approche(i5, cx, cy, cz, temps);
+            }
+        }
+    }
+}
+
+fonction lumiere_et_cache(cx, cy, cz) {
+    pour i6 dans 0..(W * H) en segments {
+        etage_lumiere(i6, cx, cy, cz);
+    }
+    pour i7 dans 0..(W * H) en segments {
+        etage_cache(i7, FECRAN);
+    }
+}
+
+fonction empreinte_cube() {
+    soit h = 14695981039346656037;
+    pour i dans 0..(W * H) {
+        h = ((h ^ @2[(FECRAN << 24) + i]) * 1099511628211) & MOT64;
+    }
+    retour h;
+}
+
+fonction ecart_canal(a, b, d) {
+    soit x = (a >> d) & 4095;
+    soit y = (b >> d) & 4095;
+    si x > y {
+        retour x - y;
+    }
+    retour y - x;
+}
+
+fonction fnv(t: texte) {
+    soit h = 2166136261;
+    pour i dans 0..longueur(t) {
+        h = ((h ^ car(t, i)) * 16777619) % 4294967296;
+    }
+    retour h;
+}
+
+// en dix-millièmes : « 2,35 % »
+fonction pour_cent(d): texte {
+    soit c = d % 100;
+    soit z = "";
+    si c < 10 {
+        z = "0";
+    }
+    retour texte(d / 100) + "," + z + texte(c) + " %";
+}
+
+fonction centiemes(d): texte {
+    soit c = d % 100;
+    soit z = "";
+    si c < 10 {
+        z = "0";
+    }
+    retour texte(d / 100) + "," + z + texte(c);
+}
+
+fonction principal() {
+    soit fichier = lire_ligne();
+    tantque longueur(fichier) > 0 && (car(fichier, longueur(fichier) - 1) == 13 || car(fichier, longueur(fichier) - 1) == 32) {
+        fichier = sous_texte(fichier, 0, longueur(fichier) - 1);
+    }
+    // la clé : le système et l'éditeur (ce programme et son image) ; la clé de l'éditeur seule : le réglage d'origine
+    soit editeur = "gergovie_apprenti " + texte(W) + "x" + texte(H);
+    soit cle_ed = fnv(editeur);
+    soit cle = fnv(texte(systeme()) + " " + editeur);
+    // ce que le Druide sait déjà (une ligne par clé : cle tol_ombre tol_reflet acceptées corrigées), en dix-millièmes
+    // et centièmes
+    soit tol_o = 0;
+    soit tol_r = 0;
+    soit acc0 = 0;
+    soit cor0 = 0;
+    soit tol_o_ed = 0;
+    soit tol_r_ed = 0;
+    soit autres = "";
+    si longueur(fichier) > 0 {
+        pour l dans decouper(lire_fichier(fichier), "\n") {
+            soit m = mots(l);
+            si longueur(m) >= 6 && m[0] == "cle" {
+                si nombre(m[1]) == cle {
+                    tol_o = nombre(m[2]);
+                    tol_r = nombre(m[3]);
+                    acc0 = nombre(m[4]);
+                    cor0 = nombre(m[5]);
+                } sinon {
+                    autres = autres + l + "\n";
+                }
+                si nombre(m[1]) == cle_ed {
+                    tol_o_ed = nombre(m[2]);
+                    tol_r_ed = nombre(m[3]);
+                }
+            }
+        }
+    }
+    soit d_ou = "appris sur ce système";
+    si tol_o == 0 && tol_o_ed > 0 {
+        tol_o = tol_o_ed;
+        tol_r = tol_r_ed;
+        d_ou = "celui de l'éditeur, à adapter à ce système";
+    } sinon si tol_o == 0 {
+        d_ou = "rien encore : il l'apprend de l'image";
+    }
+    afficher("druide (ombres et reflets) : clé " + texte(cle) + " (système " + texte(systeme()) + ", " + editeur
+             + ") : savoir de départ : " + d_ou);
+
+    soit t0 = horloge();
+    creer_monde();
+    afficher("le monde : " + texte(horloge() - t0) + " ms");
+    preparer_soleil(360, 70, 0);
+    ranger_lumiere(1, 0);
+    @2[OEIL + 5] = 0;
+    @2[CALQUE] = 0;
+
+    soit pleine = 0;              // les images qui restent en définition pleine (après une correction)
+    soit ms_red = 0;
+    soit n_red = 0;
+    soit ms_plein = 0;
+    soit n_plein = 0;
+    soit acc = 0;
+    soit cor = 0;
+    soit film = 14695981039346656037;
+    pour i dans 0..IMAGES {
+        soit cx = (176 * 65536 + (96 * 65536 / IMAGES) * i) * RN / RD;
+        soit cy = (84 * 65536 - (24 * 65536 / IMAGES) * i) * RN / RD;
+        soit cz = (470 * 65536 - (160 * 65536 / IMAGES) * i) * RN / RD;
+        soit lacet = (504 + (16 * i) / IMAGES) & 1023;
+        soit tangage = (978 + (32 * i) / IMAGES) & 1023;
+        soit temps = i * 3;
+        soit corrige = (i % TOUTES) == TOUTES - 1;
+        soit ti = horloge();
+        si pleine > 0 && !corrige {
+            etages(cx, cy, cz, lacet, tangage, temps, 0);
+            lumiere_et_cache(cx, cy, cz);
+            ms_plein = ms_plein + horloge() - ti;
+            n_plein = n_plein + 1;
+            pleine = pleine - 1;
+        } sinon si !corrige {
+            etages(cx, cy, cz, lacet, tangage, temps, 1);
+            lumiere_et_cache(cx, cy, cz);
+            ms_red = ms_red + horloge() - ti;
+            n_red = n_red + 1;
+        } sinon {
+            // l'image du Druide : la réduite d'abord (gardée), puis l'ombre et le reflet refaits en entier
+            etages(cx, cy, cz, lacet, tangage, temps, 1);
+            pour k dans 0..(W * H) {
+                @2[(FAO << 24) + k] = @2[(FOMB << 24) + k];
+                @2[(FAR << 24) + k] = @2[(FREF << 24) + k];
+            }
+            pour k2 dans 0..(W * H) en segments {
+                si !est_ancre(k2) {
+                    etage_ombre(k2, cx, cy, cz);
+                }
+            }
+            pour k3 dans 0..(W * H) en segments {
+                si !est_ancre(k3) {
+                    etage_reflet(k3, cx, cy, cz, temps);
+                }
+            }
+            // l'écart (sur les points qui ne sont pas des ancres) et ce que dit l'image exacte (ses bords)
+            soit terre = 0;
+            soit diff_o = 0;
+            soit bords = 0;
+            soit eau = 0;
+            soit diff_r = 0;
+            soit var_r = 0;
+            pour k4 dans 0..(W * H) {
+                soit oe = @2[(FOMB << 24) + k4];
+                si (oe & 1) == 1 && (oe & 2) == 0 {
+                    terre = terre + 1;
+                    si !est_ancre(k4) && ((oe >> 2) & 3) != ((@2[(FAO << 24) + k4] >> 2) & 3) {
+                        diff_o = diff_o + 1;
+                    }
+                    soit xk = k4 % W;
+                    si xk + 1 < W && ((oe >> 2) & 3) != ((@2[(FOMB << 24) + k4 + 1] >> 2) & 3) {
+                        bords = bords + 1;
+                    }
+                }
+                si (oe & 2) != 0 {
+                    eau = eau + 1;
+                    soit re = @2[(FREF << 24) + k4];
+                    si !est_ancre(k4) {
+                        soit ra = @2[(FAR << 24) + k4];
+                        diff_r = diff_r + ecart_canal(re, ra, 0) + ecart_canal(re, ra, 12) + ecart_canal(re, ra, 24);
+                    }
+                    soit xr = k4 % W;
+                    si xr + 1 < W && (@2[(FOMB << 24) + k4 + 1] & 2) != 0 {
+                        soit rv = @2[(FREF << 24) + k4 + 1];
+                        var_r = var_r + ecart_canal(re, rv, 0) + ecart_canal(re, rv, 12) + ecart_canal(re, rv, 24);
+                    }
+                }
+            }
+            lumiere_et_cache(cx, cy, cz);
+            si terre == 0 {
+                terre = 1;
+            }
+            si eau == 0 {
+                eau = 1;
+            }
+            // en dix-millièmes (l'ombre) et en centièmes de niveau de couleur (le reflet)
+            soit e_o = diff_o * 10000 / terre;
+            soit e_r = diff_r * 100 / (3 * eau);
+            soit appris_o = bords * 10000 / terre / 2;
+            soit appris_r = var_r * 100 / (3 * eau);
+            si appris_o < 50 {
+                appris_o = 50;
+            }
+            si appris_r < 100 {
+                appris_r = 100;
+            }
+            // la tolérance : ce que dit l'image, mêlé à ce que le Druide savait (moitié-moitié)
+            si tol_o == 0 {
+                tol_o = appris_o;
+                tol_r = appris_r;
+            } sinon {
+                tol_o = (tol_o + appris_o) / 2;
+                tol_r = (tol_r + appris_r) / 2;
+            }
+            soit dit = "druide (ombres et reflets) : image " + texte(i) + " : l'ombre change en " + pour_cent(e_o)
+                       + " des points (tolérance " + pour_cent(tol_o) + "), le reflet de " + centiemes(e_r)
+                       + " niveaux (tolérance " + centiemes(tol_r) + ")";
+            si e_o <= tol_o && e_r <= tol_r {
+                acc = acc + 1;
+                afficher(dit + " : accepté, Gutuater garde la définition réduite");
+            } sinon {
+                cor = cor + 1;
+                pleine = TOUTES - 1;
+                afficher(dit + " : corrigé (l'image exacte), les " + texte(TOUTES - 1)
+                         + " suivantes en définition pleine");
+            }
+        }
+        film = ((film ^ empreinte_cube()) * 1099511628211) & MOT64;
+    }
+    si n_red == 0 {
+        n_red = 1;
+    }
+    soit n_p = n_plein;
+    si n_p == 0 {
+        n_p = 1;
+    }
+    afficher("gutuater (ombres et reflets) : " + texte(IMAGES) + " images : la définition réduite " + texte(ms_red / n_red)
+             + " ms par image (" + texte(n_red) + "), la pleine " + texte(ms_plein / n_p)
+             + " ms (" + texte(n_plein) + ") ; " + texte(acc) + " acceptée(s), " + texte(cor) + " corrigée(s) par le Druide");
+    afficher("gutuater (ombres et reflets) : le film, empreinte " + texte(signe64(film)));
+    si longueur(fichier) > 0 {
+        soit lignes = autres + "cle " + texte(cle) + " " + texte(tol_o) + " " + texte(tol_r) + " " + texte(acc0 + acc) + " "
+                      + texte(cor0 + cor) + "\n";
+        si tol_o_ed == 0 && cle_ed != cle {
+            // la première fois : le réglage de l'éditeur, le point de départ d'un autre système
+            lignes = lignes + "cle " + texte(cle_ed) + " " + texte(tol_o) + " " + texte(tol_r) + " 0 0\n";
+        }
+        ecrire_fichier(fichier, lignes);
+        afficher("druide (ombres et reflets) : rangé dans " + fichier);
+    }
+}

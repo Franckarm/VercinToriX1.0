@@ -117,3 +117,21 @@ Le Druide a un cube à lui dans l'espace de l'utilisateur (`~/.vercintorix/cubes
 ses sous-cubes par fréquence : 4100 la machine, 4101 les savoirs de chaque programme, 4102 ce que les agents savent de
 cette machine par gène, 4103 réservé au parler et à Bardos). `lugus druide/utilisateur.vtx` (une ligne : le nemeton)
 y range les carnets de tous les programmes et dit ce qu'il transmettra. En vtx : `cube_mere("~NOM")`.
+
+## Les ombres et les reflets : le Druide corrige Gutuater une image sur six (0.859v)
+
+`belenos/gergovie_apprenti.vtx` (forgé ; une ligne à l'entrée : le fichier du savoir, `druide.ombres` au nemeton).
+Gutuater rend le vol de Gergovie par les étages, l'ombre et le reflet en définition réduite (un point sur quatre, l'ancre
+de chaque carré de 2 × 2 ; les autres prennent l'ombre ou le reflet de leur ancre ; la position, la terre ou l'eau, reste
+celle de chaque point). Toutes les 6 images le Druide refait ces deux étages en entier, mesure l'écart (la part des points
+dont l'état de l'ombre change ; l'écart moyen des couleurs du reflet) et juge avec une tolérance apprise des données de
+l'image exacte (la moitié de la densité de ses bords d'ombre, la variation de son reflet d'un point à l'autre ; au moins
+0,5 % et 1 niveau), mêlée à celle qu'il savait pour la clé (le système et l'éditeur : un système nouveau part du réglage
+de l'éditeur). Accepté : la définition réduite continue ; sinon l'image montrée est l'exacte et les 5 suivantes sont en
+définition pleine. Le Druide de l'utilisateur range ce savoir dans son cube (fréquence 4104).
+
+Ce que montre Gergovie (Linux, 0.859v) : l'ombre change en 0,3 à 1,1 % des points, le reflet de 0,5 à 1,9 niveaux ; mais
+la définition réduite n'y gagne pas de temps (469 ms contre 459 par image) : l'ombre y est déjà presque gratuite (les
+calques de la clepsydre et du ciel sont calculés une fois), et le reflet ne touche que le lac. Le mécanisme est en place
+pour une scène où l'ombre et le reflet coûtent (un soleil qui bouge sans calque, beaucoup d'eau).
+
