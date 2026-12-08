@@ -30,6 +30,15 @@ echo Ogmios : le raccourci est sur le Bureau
 :suite
 
 echo.
+echo ==== 1b. Ogmios ecrit en vtx (sans Rust) : raccourci "Ogmios vtx"
+%LUGUS% forger vtxc\vtxc128.vtx --x64 --seul -o vtx.exe 2>&1
+%LUGUS% forger ogmios\ogmios.vtx --x64 --seul -o ogmios_vtx.exe 2>&1
+if not exist travail mkdir travail
+if not exist travail\essai.vtx copy /y exemples128\chute.vtx travail\essai.vtx >nul
+set DOS=%CD%
+if exist ogmios_vtx.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))){ $s=$w.CreateShortcut((Join-Path $d 'Ogmios vtx.lnk')); $s.TargetPath=(Join-Path $env:DOS 'ogmios_vtx.exe'); $q=[char]34; $s.Arguments='essai.vtx '+$q+(Join-Path $env:DOS 'vtx.exe')+$q; $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.IconLocation=$env:EXE; $s.Save() }"
+
+echo.
 echo ==== 2. Gergovie : le temoin C++ (le processeur)
 if not exist gergovie_ref.exe call :cpp
 if exist gergovie_ref.exe gergovie_ref.exe <nul 2>&1
@@ -46,6 +55,17 @@ echo ==== 4. Gergovie : Taranis (la carte graphique)
 set VTX_EPISSAGE=rapide
 call :forger gergovie_carte
 set VTX_EPISSAGE=
+
+echo.
+echo ==== 5. le Druide : Gutuater apprend, le Druide le juge, puis ses conseils
+set NEM=%USERPROFILE%\.vercintorix\nemeton
+%LUGUS% forger belenos\gergovie_mesure.vtx -o gergovie_forge.exe 2>&1
+set VTX_REGLAGE=1
+if exist gergovie_forge.exe gergovie_forge.exe <nul 2>&1
+set VTX_REGLAGE=
+echo %NEM%\gergovie_mesure| %LUGUS% gutuater\gutuater.vtx 2>&1
+echo %NEM%| %LUGUS% druide\utilisateur.vtx 2>&1
+%LUGUS% druide belenos\gergovie_mesure.vtx 2>&1
 @EXTRA@
 del /q *.pdb *.obj >nul 2>&1
 echo.

@@ -15,6 +15,9 @@ imp = 'importer "../lugus/lugus.vtx";'
 if imp in og:
     lg = open(os.path.join(os.path.dirname(ici), "lugus", "lugus.vtx"), encoding="utf-8").read()
     og = og.replace(imp, "// lugus/lugus.vtx, recopié :\n" + lg)
+imp2 = 'importer "police.vtx";'
+if imp2 in og:
+    og = og.replace(imp2, open(os.path.join(os.path.dirname(ici), "ogmios", "police.vtx"), encoding="utf-8").read())
 lit = og.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
 nouveau = 'fonction texte_ogmios() {\n    retour "' + lit + '";\n}\n'
 if "fonction texte_ogmios() {" in src:

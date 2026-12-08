@@ -1172,3 +1172,11 @@ fausse). En code machine, une boucle « en bandes » qui appelle une fonction AD
 **Le partage** : dans le code machine écrit par vtx, une boucle « en bandes » n'est plus figée en douze parts ; un fil
 par cœur de la machine, et chaque fil qui a fini prend le lot suivant (256 lots au plus). La lecture et l'écriture de la
 mémoire ont un chemin court, sans verrou. **Un commentaire** est permis après un `importer "x.vtx";`.
+
+0.863 : **le tas d'un moment**. `soit m = marquer_tas(); … rendre_tas(m);` rend d'un coup tout ce qui a été pris dans le
+tas entre les deux (les textes d'une image, d'un tour de boucle). Rien de ce qui a été fait entre les deux ne doit plus
+servir ensuite. C'est indispensable à un programme en code machine qui tourne longtemps : `ramasser()` n'y libère rien.
+**Un programme à fenêtre** (il nomme `titre_fenetre`) n'ouvre plus de console noire sous Windows, et ce qu'il lance non
+plus ; une fenêtre réduite reste lisible. **Ogmios 0.4** (`ogmios/ogmios.vtx`) : la police quaternaire (un quit par point),
+les menus, annuler et refaire, la sélection, chercher, le terminal, le plan ; la paillasse réécrit le texte, et montre
+aussi les fonctions, instruction par instruction.

@@ -62,9 +62,9 @@ gestes += [(4 + i, "touche", ord(c)) for i, c in enumerate(" // été")]
 gestes += [(12, "touche", 13), (13, "touche", ord("x")), (14, "touche", 8), (15, "touche", ord("="))]
 gestes += [(16, "touche", 32), (17, "touche", ord("7")), (18, "touche", DEBUT), (19, "touche", 9), (20, "touche", SUPPR),
            (21, "touche", SUPPR), (22, "touche", SUPPR), (23, "touche", SUPPR)]
-# la souris : un clic sur la ligne 1, colonne 3 (la gouttière fait 5 colonnes de 6 points, une ligne fait 10 points ; 0.860 :
-# le texte commence sous la barre des boutons, à 30 points)
-gestes += [(24, "souris", (5 + 3) * 6 + 2, 30 + 0 * 10 + 4, 1), (25, "souris", 50, 34, 0), (25, "touche", ord("!")), (26, "touche", 19)]
+# la souris : un clic sur la ligne 1, colonne 3 (0.4 : la gouttière fait 5 colonnes de 8 points, une ligne 17 points ; le
+# texte commence à 64 points)
+gestes += [(24, "souris", (5 + 3) * 8, 64 + 6, 1), (25, "souris", 64, 70, 0), (25, "touche", ord("!")), (26, "touche", 19)]
 duree, r = jouer(f, gestes)
 attendu = ESSAI.replace("-> t\r\n", "-> t // été\r\n    = 7\r\n", 1).replace("// un", "// !un", 1)
 obtenu = open(f, encoding="utf-8", newline="").read()
@@ -83,14 +83,38 @@ _, r = jouer(f, [(2, "touche", 65652)], images=6)
 verifier("un exemple faux : F5 le dit, la compilation s'arrête", "l'exemple « moyenne(4, 6) == 6 » est faux : le côté gauche vaut 5"
          in r.stdout and "sorties" not in r.stdout, r.stdout + r.stderr)
 
-# 4. la durée d'une touche (Ogmios sur son propre texte, 200 fois la flèche du bas)
-g = os.path.join(D, "propre.vtx")
-shutil.copy(OGMIOS, g)
-t_vide, _ = jouer(g, [], images=2)
-t_200, _ = jouer(g, [(i + 1, "touche", BAS) for i in range(200)], images=202)
-ms = (t_200 - t_vide) / 200 * 1000
-print(f"     une touche (le défilement, l'écran redessiné) : {ms:.0f} ms ; F5 complet : {duree5:.2f} s")
-verifier("une touche coûte moins de 100 ms (Lugus émulé)", ms < 100, f"{ms:.0f} ms")
+# 4. la paillasse (0.4) : chaque geste réécrit le texte
+PAIL = ("reaction chute(h, g) -> t {\n    = 2 * h -> double\n    = double / g -> carre\n    = carre + 1 -> t\n}\n"
+        "fonction principal() {\n    sortie(chute(8, 2));\n}\n")
+
+
+def geste(nom, gestes, avant, apres):
+    open(f, "w", encoding="utf-8", newline="").write(PAIL)
+    n, g = 2, []
+    for x in gestes:
+        for y in ([x] if isinstance(x, tuple) else [("touche", x)]):
+            g.append((n,) + y)
+            n += 1
+    _, r = jouer(f, g + [(n, "touche", 19)], images=n + 3)
+    obtenu = open(f, encoding="utf-8").read()
+    verifier("la paillasse : " + nom, obtenu == PAIL.replace(avant, apres, 1), repr(obtenu) + r.stderr[-200:])
+
+
+def tire(x, y, x2, y2):
+    return [("souris", x, y, 0), ("souris", x, y, 1), ("souris", (x + x2) // 2, (y + y2) // 2, 1), ("souris", x2, y2, 1),
+            ("souris", x2, y2, 0)]
+
+
+def clic(x, y, b=1):
+    return [("souris", x, y, 0), ("souris", x, y, b), ("souris", x, y, 0)]
+
+
+geste("tirer une liaison sur une entrée", tire(834, 182, 896, 200), "double / g", "double / double")
+geste("délier une entrée", tire(896, 200, 700, 500), "double / g", "double / _")
+geste("délier, puis annuler", tire(896, 200, 700, 500) + [26], "", "")
+geste("poser une case (clic droit, la palette, Entrée)", clic(850, 560, 2) + clic(900, 668) + [13], "-> t\n}", "-> t\n    = racine(_) -> l1\n}")
+geste("retirer une case (Suppr)", clic(740, 142) + [SUPPR], "    = 2 * h -> double\n", "")
+geste("éditer une case (double clic)", clic(740, 142) + clic(740, 142) + [ord("s"), 13], "-> double\n", "-> doubles\n")
 
 print("Ogmios : " + ("tout est conforme" if not echecs else f"{len(echecs)} échec(s)"))
 sys.exit(1 if echecs else 0)

@@ -1662,3 +1662,14 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   5. Le gène « fils » de Gutuater s'affiche « moins de fils » (le message du Druide n'était pas faux, il se lisait mal).
   Reste pour les fils : une équipe gardée vivante entre les boucles (aujourd'hui, les fils sont recréés à chaque boucle).
   vtx version : 0.862.
+- 0.863 (8 décembre) : Ogmios 0.4, réécrit (le créateur : « pas qualitatif pour un exe » ; « la paillasse doit être
+  capable » ; le Druide vient après). Ce qui n'allait pas dans 0.3 : la police 5 × 7, la console noire derrière la fenêtre
+  (PE console), StretchDIBits sans SetStretchBltMode (une fenêtre réduite effaçait les lettres claires), le tas qui se
+  remplissait à chaque touche (en code machine rien n'est libéré : arrêt « mémoire pleine » au bout d'un moment), F5 qui
+  figeait, la paillasse en lecture seule. Fait : police.vtx (DejaVu Sans Mono, 231 caractères, 2 mots chacun), marquer_tas
+  et rendre_tas (le prélude), c.x_fenetre (sous-système 2 si le programme nomme titre_fenetre), CREATE_NO_WINDOW dans
+  io_lancer (PEB + 0x128), SetStretchBltMode (fonction 19 de l'état de la fenêtre). La paillasse lit réactions et fonctions
+  (lire_bloc, une case par ligne), rien n'est copié (un nom : sa place dans le texte). Essayé sous Linux (Xvfb) et sur la
+  toile (tests/test_ogmios.py rejoue les gestes) ; Windows : à essayer. Reste : les variables par leur nom dans le pas à
+  pas, les valeurs sur les liaisons (Ctrl+P d'ogmios.exe), la palette entière (26 cases dans ogmios.exe, 18 ici), les
+  pages, le Druide. vtx version : 0.863.

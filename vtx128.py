@@ -4411,6 +4411,40 @@ fonction liberer(h) {
 // ---- le brin de chaque mot : 0 libre, 1 ADN (fixé : le résultat, en lecture seule), 2 ARN (le travail)
 // fixer(h) : le bloc du tas désigné par h (texte, structure, poignée) devient de l'ADN ; une écriture dessus arrête la
 // machine ; il ne sera jamais libéré. Rend h.
+// 0.863 : le tas d'un moment. m = marquer_tas() ; … ; rendre_tas(m) : tout ce qui a été pris dans le tas depuis est rendu
+// d'un coup (les textes d'une image, d'un tour de boucle). Rien de ce qui a été fait entre les deux ne doit plus servir.
+fonction marquer_tas() {
+    soit p = @3[14680056];
+    si p == 0 {
+        p = 8388608;
+    }
+    retour p;
+}
+fonction rendre_tas(m) {
+    si m < 8388608 || m > @3[14680056] {
+        retour 0;
+    }
+    // les blocs libres au-dessus de la marque quittent les listes
+    pour t dans 0..65 {
+        soit prec = 0;
+        soit g = @3[14680064 + t];
+        tantque g != 0 {
+            soit suite = @3[g];
+            si g >= m {
+                si prec == 0 {
+                    @3[14680064 + t] = suite;
+                } sinon {
+                    @3[prec] = suite;
+                }
+            } sinon {
+                prec = g;
+            }
+            g = suite;
+        }
+    }
+    @3[14680056] = m;
+    retour 1;
+}
 fonction fixer(h) {
     soit p = h & 16777215;
     si (h >> 62) == 3 && p > 8388608 && p < @3[14680056] {

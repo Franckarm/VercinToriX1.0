@@ -1624,7 +1624,11 @@ io_lancer_\s:
         xor r9d, r9d
         mov qword ptr [rsp + 32], 0
         mov qword ptr [rsp + 40], 0
-        mov qword ptr [rsp + 48], 0
+        mov rax, gs:[0x60]              # 0.863 : un programme à fenêtre (PEB : sous-système 2) lance sans ouvrir de console
+        cmp dword ptr [rax + 0x128], 2
+        jne 6f
+        mov qword ptr [rsp + 40], 0x08000000    # CREATE_NO_WINDOW
+6:      mov qword ptr [rsp + 48], 0
         mov qword ptr [rsp + 56], 0
         lea rax, [r12 + 81000]
         mov [rsp + 64], rax
@@ -2416,6 +2420,11 @@ io_fenetre_\s:
         mov edi, 18
         mov ebx, 1
         call io_wcharger_\s
+        lea rcx, [rip + 62f]        # 0.863 : SetStretchBltMode (une fenêtre réduite reste lisible)
+        lea rsi, [rip + 74f]
+        mov edi, 19
+        mov ebx, 1
+        call io_wcharger_\s
         lea rsi, [rip + 68f]            # le nom de la classe et le titre par défaut, recopiés alignés
         lea rdi, [r13 + W_CLASSE]
         mov ecx, 32
@@ -2714,6 +2723,7 @@ io_fenetre_\s:
 66:     .asciz "winmm.dll"
 67:     .asciz "timeBeginPeriod"
 71:     .asciz "SetWindowTextW"
+74:     .asciz "SetStretchBltMode"
         .balign 2
 68:     .short 86, 116, 120, 70, 101, 110, 101, 116, 114, 101, 0
 69:     .short 86, 101, 114, 99, 105, 110, 116, 111, 114, 105, 120, 0
@@ -2798,7 +2808,16 @@ io_wblit_\s:
         test rax, rax
         jz 9f
         mov rbx, rax
+        mov rax, [r13 + 8 * 19]         # 0.863 : HALFTONE si la fenêtre n'a pas la taille de l'image
+        test rax, rax
+        jz 2f
+        mov rcx, [r13 + W_CW]
+        cmp rcx, [r13 + W_L]
+        je 2f
         mov rcx, rbx
+        mov edx, 4
+        call rax
+2:      mov rcx, rbx
         xor edx, edx
         xor r8d, r8d
         mov r9, [r13 + W_CW]
