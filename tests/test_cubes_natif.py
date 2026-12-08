@@ -85,6 +85,16 @@ fonction principal() {
 }
 """)
 dire("ligne 2" in jouer("lieu", T, True), "un arrêt du code machine dit sa ligne", jouer("lieu", T, True))
+# 0.868 : une fonction qui calcule en flottants garde les variables de celle qui l'appelle (r10 et r11)
+preparer("flottants", """dunon;
+fonction f() { soit s = sinus(1.0); @2[5] = entier(s * 100.0); retour 0; }
+fonction principal() {
+    soit a = 11; soit b = 12; soit c = 13; soit d = 14; soit e = 15; soit g = 16; soit h = 17; soit i = 18;
+    f();
+    sortie(a); sortie(b); sortie(c); sortie(d); sortie(e); sortie(g); sortie(h); sortie(i);
+}
+""")
+dire(jouer("flottants", T, True) == "11,12,13,14,15,16,17,18", "un calcul en flottants garde les variables de l'appelant", jouer("flottants", T, True))
 # 1. la mémoire
 MEM = """structure Noeud { v, nom: texte, suivant: Noeud }
 fonction principal() {

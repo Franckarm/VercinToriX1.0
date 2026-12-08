@@ -1729,3 +1729,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   4. Le repère de la vue est retourné (x à droite quand on regarde la face z).
   5. L'essai part du vtx de l'essai précédent (vtx_neuf.exe) : Rust ne sert plus qu'à la carte, à Gutuater et au Druide
      du compilateur. Vérifié ici : le vtx 0.866 a fait le vtx 0.867 en trois générations. vtx version : 0.867.
+- 0.868 (8 décembre) : le créateur veut plus de pinceaux, des matériaux, la tessellation, la profondeur, une vue des polygones
+  (« j'ai une idée, avec l'anti-cube » : il ne l'a pas encore dite).
+  1. gobatix/materiaux.vtx (dessin() : bois, pierre, marbre, brique, écailles…), polygones.vtx (mailler : un sommet par case que la
+     peau traverse ; rendre_polygones : 46 bandes, un tampon de profondeur), pinceaux.vtx (peau, tirer).
+  2. La vue « Anti-cube » : rayon_anti cherche la matière annulée (dens >= 128 et antimatière >= 128) devant la peau.
+  3. toutes_distances() : les distances refaites d'un coup (affiner : 11 s -> 4,6 s sur 2 cœurs).
+  4. DÉFAUT GRAVE corrigé dans x_fonction : une fonction qui déballe des flottants (c.x_reserve) prend r10 et r11 sans les
+     garder, alors qu'un appelant sans flottant y met des variables. Trouvé parce que Gobatix perdait le nom de son fichier.
+  Annuler rend la matière, mais la vue peut différer d'un point (les distances ne remontent pas : le rayon fait d'autres pas).

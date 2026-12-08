@@ -1,0 +1,193 @@
+// Les matériaux de Gobatix (0.3). Un point de matière porte un numéro de matériau (bits 48 à 55) ; son dessin n'est pas rangé :
+// il se calcule là où on le regarde (le veinage du bois, les écailles, les briques…), aussi fin qu'on s'approche. Le même
+// dessin sert de relief : il penche la lumière (profondeur à l'œil), et le pinceau « Relief » le sculpte pour de bon.
+constante NMAT = 16;
+constante MT = 31800000;            // par matériau : 0 sa couleur, 1 la seconde, 2 brillance, 3 métal, 4 dessin, 5 relief
+constante MPV = 31810000;           // son aperçu, 44 x 44 points
+
+fonction nom_materiau(k): texte {
+    soit t = ["Uni", "Bois", "Écorce", "Pierre", "Granit", "Marbre", "Brique", "Écailles", "Cuir", "Tissu", "Fer", "Rouille", "Or", "Mousse", "Terre sèche", "Glace"];
+    retour t[k];
+}
+fonction poser_materiau(k, a, b, bri, met, dessin, relief) {
+    soit p = MT + 8 * k;
+    @2[p] = a;
+    @2[p + 1] = b;
+    @2[p + 2] = bri;
+    @2[p + 3] = met;
+    @2[p + 4] = dessin;
+    @2[p + 5] = relief;
+}
+fonction preparer_materiaux() {
+    poser_materiau(1, 0x9A6530, 0, 30, 0, 1, 50);
+    poser_materiau(2, 0x5A4530, 0, 5, 0, 9, 200);
+    poser_materiau(3, 0xA09A90, 0, 15, 0, 2, 130);
+    poser_materiau(4, 0x8A888E, 0, 50, 0, 10, 30);
+    poser_materiau(5, 0xECE8E0, 0x8C8690, 150, 0, 3, 0);
+    poser_materiau(6, 0xA8543A, 0x9A9488, 10, 0, 4, 230);
+    poser_materiau(7, 0x4C8A62, 0, 100, 0, 5, 230);
+    poser_materiau(8, 0x7A4826, 0, 60, 0, 6, 110);
+    poser_materiau(9, 0xB03A48, 0, 5, 0, 7, 130);
+    poser_materiau(10, 0x8C9096, 0, 130, 190, 8, 110);
+    poser_materiau(11, 0x8A4A26, 0x7C8086, 50, 60, 11, 90);
+    poser_materiau(12, 0xE8B93C, 0, 210, 240, 8, 20);
+    poser_materiau(13, 0x6A9A3C, 0, 5, 0, 12, 230);
+    poser_materiau(14, 0xB89C70, 0x4A3826, 5, 0, 13, 230);
+    poser_materiau(15, 0xC8E6F2, 0x8ABFD8, 230, 20, 3, 25);
+    pour k dans 0..NMAT { apercu(k); }
+}
+
+// ---- les dessins : une valeur de 0 à 255 en chaque lieu (x, y, z : 0 à 65535 d'un bord à l'autre du cube)
+fonction hache(i, j, k) {
+    soit h = (i * 374761393 + j * 668265263 + k * 1440662683) & 0xFFFFFFFF;
+    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF;
+    retour (h ^ (h >> 16)) & 0xFFFFFF;
+}
+fonction entre_(a, b, f) { retour (a * (256 - f) + b * f) >> 8; }
+// un bruit lisse, dont le grain mesure 2^s
+fonction bruit_(x, y, z, s) {
+    soit i = x >> s;
+    soit j = y >> s;
+    soit k = z >> s;
+    soit u = (x >> (s - 8)) & 255;
+    soit v = (y >> (s - 8)) & 255;
+    soit w = (z >> (s - 8)) & 255;
+    soit a = entre_(entre_(hache(i, j, k) & 255, hache(i + 1, j, k) & 255, u), entre_(hache(i, j + 1, k) & 255, hache(i + 1, j + 1, k) & 255, u), v);
+    soit b = entre_(entre_(hache(i, j, k + 1) & 255, hache(i + 1, j, k + 1) & 255, u),
+                    entre_(hache(i, j + 1, k + 1) & 255, hache(i + 1, j + 1, k + 1) & 255, u), v);
+    retour entre_(a, b, w);
+}
+// des cellules de taille 2^s : quoi 0, la distance au noyau le plus proche ; 1, la distance à la paroi (0 à 255)
+fonction cellules(x0, y0, z0, s, quoi) {
+    soit t = 1 << s;
+    soit x = x0 + 4 * t;
+    soit y = y0 + 4 * t;
+    soit z = z0 + 4 * t;
+    soit i = (x - t / 2) >> s;
+    soit j = (y - t / 2) >> s;
+    soit k = (z - t / 2) >> s;
+    soit a = 1 << 40;
+    soit b = 1 << 40;
+    pour c dans 0..8 {
+        soit ci = i + (c & 1);
+        soit cj = j + ((c >> 1) & 1);
+        soit ck = k + (c >> 2);
+        soit h = hache(ci, cj, ck);
+        soit dx = (ci << s) + (((h & 255) * 3 / 4 + 32) << (s - 8)) - x;
+        soit dy = (cj << s) + ((((h >> 8) & 255) * 3 / 4 + 32) << (s - 8)) - y;
+        soit dz = (ck << s) + (((h >> 16) * 3 / 4 + 32) << (s - 8)) - z;
+        soit d = dx * dx + dy * dy + dz * dz;
+        si d < a {
+            b = a;
+            a = d;
+        } sinon si d < b {
+            b = d;
+        }
+    }
+    si quoi == 0 { retour min(255, (su_racine(a) * 255) >> s); }
+    retour min(255, ((su_racine(b) - su_racine(a)) * 255) >> s);
+}
+fonction absolu_(v) {
+    si v .< 0 { retour 0 - v; }
+    retour v;
+}
+fonction dessin(m, x, y, z) {
+    si m == 1 {
+        // le bois : des cernes autour d'un cœur, et le fil
+        soit dx = x - 30000;
+        soit dz = z - 26000;
+        soit d = su_racine(dx * dx + dz * dz) + bruit_(x, y >> 3, z, 12) * 7;
+        soit t = (d >> 2) & 511;
+        si t > 255 { t = 511 - t; }
+        retour (t * 2 + bruit_(x << 2, y >> 3, z << 2, 8) * 2) >> 2;
+    }
+    si m == 2 { retour (bruit_(x, y, z, 12) * 2 + bruit_(x, y, z, 10) + bruit_(x, y, z, 9)) >> 2; }
+    si m == 3 {
+        soit a = absolu_(sin_(((x + y * 2 + z) >> 6) + bruit_(x, y, z, 13) * 3 + bruit_(x, y, z, 11)));
+        retour min(255, a >> 7);
+    }
+    si m == 4 {
+        soit j = y / 2800;
+        soit u = x + z + (j & 1) * 3200;
+        si y % 2800 < 320 || u % 6400 < 320 { retour 0; }
+        retour 150 + (hache(j, u / 6400, 3) & 63) + (bruit_(x, y, z, 9) >> 3);
+    }
+    si m == 5 {
+        // les écailles : des rangées qui se recouvrent
+        soit j5 = y / 2200;
+        soit u5 = (x + z + (j5 & 1) * 1600) % 3200 - 1600;
+        soit v5 = y % 2200;
+        soit d5 = su_racine(u5 * u5 + v5 * v5);
+        si d5 > 2200 { retour 40; }
+        retour 255 - d5 * 170 / 2200;
+    }
+    si m == 6 { retour min(255, cellules(x, y, z, 10, 1) * 3); }
+    si m == 7 {
+        soit cu = (x + z) >> 9;
+        soit cv = y >> 9;
+        si ((cu + cv) & 1) == 0 { retour absolu_(sin_(x + z)) >> 8; }
+        retour absolu_(sin_(y)) >> 8;
+    }
+    si m == 8 { retour cellules(x, y, z, 11, 0); }
+    si m == 9 {
+        soit a9 = bruit_(x, y >> 2, z, 11);
+        retour (255 - absolu_(2 * a9 - 255)) * 3 / 4 + (bruit_(x, y >> 1, z, 9) >> 2);
+    }
+    si m == 10 {
+        soit g = bruit_(x, y, z, 8);
+        si g > 160 { retour 255; }
+        si g < 90 { retour 60; }
+        retour 180;
+    }
+    si m == 11 {
+        soit t11 = ((bruit_(x, y, z, 12) + bruit_(x, y, z, 10)) >> 1) - 105;
+        si t11 .< 0 { retour 0; }
+        retour min(255, t11 * 6);
+    }
+    si m == 12 { retour (bruit_(x, y, z, 9) + bruit_(x, y, z, 8) * 2) / 3; }
+    si m == 13 { retour min(255, cellules(x, y, z, 12, 1) * 4); }
+    retour 128;
+}
+// la couleur c du matériau id, le dessin valant v
+fonction teindre(id, c, v) {
+    soit b = @2[MT + 8 * id + 1];
+    si b == 0 { b = su_meler(c, 0, 105); }
+    retour su_meler(b, c, v);
+}
+
+// l'aperçu : une boule de la matière
+fonction apercu(id) {
+    pour j dans 0..44 {
+        pour i dans 0..44 {
+            soit u = (i - 22) * 48;
+            soit v = (22 - j) * 48;
+            soit d = u * u + v * v;
+            soit c = C_PANNEAU;
+            si d < 1024 * 1024 {
+                soit w = su_racine(1024 * 1024 - d);
+                soit a = 0xC9A27C;
+                soit k = 128;
+                si id > 0 {
+                    k = dessin(@2[MT + 8 * id + 4], 30000 + u * 8, 30000 + v * 8, 30000 + w * 8);
+                    a = teindre(id, @2[MT + 8 * id], k);
+                }
+                soit l = (v * 5 + w * 6 - u * 5) ./ 9;
+                si l .< 0 { l = 0; }
+                soit lum = min(1100, (l * 700 >> 10) + ((v + 1024) >> 2) + 160 + (k - 128) * @2[MT + 8 * id + 5] ./ 400);
+                soit s = (v * 4 + w * 14 - u * 4) ./ 15;
+                si s .< 0 { s = 0; }
+                s = min(s, 1024);
+                s = s * s >> 10;
+                s = s * s >> 10;
+                s = (s * s >> 10) * @2[MT + 8 * id + 2] >> 10;
+                c = (min(255, (a >> 16) * lum / 1024 + s) << 16) | (min(255, ((a >> 8) & 255) * lum / 1024 + s) << 8) | min(255, (a & 255) * lum / 1024 + s);
+            }
+            @2[MPV + id * 1936 + j * 44 + i] = c;
+        }
+    }
+}
+fonction montrer_apercu(id, x, y) {
+    pour j dans 0..44 {
+        pour i dans 0..44 { @2[SU_I + (y + j) * @2[SU_E] + x + i] = @2[MPV + id * 1936 + j * 44 + i]; }
+    }
+}

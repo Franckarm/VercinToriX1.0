@@ -1215,3 +1215,10 @@ finesse (256, 512 ou 1024 points de côté : 1, 8 ou 64 cubes, une fréquence ch
 des quatre valeurs (inconnu : vide, vrai : plein, faux : creusé, variable : le bord), et seul le bord garde ses points. **Le
 Druide de Gobatix** : `gobatix --potion RECETTE.potion SORTIE` joue une recette (le langage est décrit en tête de
 `gobatix/druide.vtx`), écrit SORTIE.gob et SORTIE.png, et juge l'objet en quatre valeurs.
+
+0.868 : **Gobatix 0.3** : dix pinceaux (poser, creuser, lisser, peindre, rendre, gonfler, aplatir, tirer, relief, graver) ; quinze
+matériaux, dont le dessin se calcule là où on regarde (le numéro du matériau est dans les bits 48 à 55 du point) et penche la
+lumière ; le pinceau « Relief » le sculpte pour de bon ; cinq vues (matière, argile, polygones, profondeur, anti-cube) ; la
+maille règle la tessellation, et « Maillage .obj » écrit les polygones montrés. Le Druide apprend (« apprends NOM »).
+**Corrigé** : en code machine et avec `dunon;`, une fonction qui calcule en flottants pouvait abîmer deux variables de la fonction
+qui l'appelle (depuis 0.859i).

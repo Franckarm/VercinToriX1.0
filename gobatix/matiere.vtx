@@ -2,6 +2,7 @@
 // une place est une fréquence (quel cube) et un hex #XXYYZZ (quel point). Un mot est un point de matière :
 //     bits 0 à 23   sa couleur #RRVVBB          bits 24 à 31  la matière (0 rien, 128 le bord, 255 plein)
 //     bits 32 à 39  sa brillance                bits 40 à 47  son métal
+//     bits 48 à 55  son matériau (materiaux.vtx)
 //     bits 56 à 63  l'antimatière posée pour creuser ; ce qu'on voit est la matière moins l'antimatière.
 // Chaque bloc de 8 x 8 x 8 points a une des quatre valeurs de Belnap :
 //     inconnu (0) : rien n'y a été posé          faux (1) : plein, et tout entier creusé
@@ -19,6 +20,13 @@ constante E_MODIF = 33;
 constante E_N = 46;                // la finesse : 256, 512, 1024
 constante E_NC = 47;               // les cases prises
 constante E_PLEIN = 48;            // 1 : plus de case libre
+constante E_MATID = 62;             // le matériau choisi (0 : uni)
+constante E_PROF = 63;              // la profondeur du relief à l'œil, 0 à 255
+constante E_LG = 70;                // le décalage d'un lieu (en 1/65536 de point) vers la mesure commune (256 par 1/256 du cube)
+constante E_MAILLE = 65;            // combien de cases sur un côté du cube : 32, 64, 128, 256
+constante E_MESH = 66;              // 1 : le maillage est à jour
+constante E_NS = 68;                // ses sommets, ses faces
+constante E_NF = 69;
 constante MAXC = 240000;
 
 constante TB = 80 << 24;           // la valeur de chaque bloc : (bx << 14) + (by << 7) + bz
@@ -31,8 +39,8 @@ constante GES = 31300000;          // par geste : où il commence
 constante REF = 31310000;
 constante TB2 = 82 << 24;
 
-constante MASQUE_MAT = 0x0000FFFF00FFFFFF;      // la couleur, la brillance, le métal
-constante SANS_MAT = 0xFFFF0000FF000000;
+constante MASQUE_MAT = 0x00FFFFFF00FFFFFF;      // la couleur, la brillance, le métal, le matériau
+constante SANS_MAT = 0xFF000000FF000000;
 constante SANS_DENS = 0xFFFFFFFF00FFFFFF;
 constante SANS_ANTI = 0x00FFFFFFFFFFFFFF;
 constante ANTI = 0xFF00000000000000;
@@ -218,6 +226,7 @@ fonction oublier_gestes() {
 fonction vider_modele(n) {
     jeter_cube(2, 80);
     @2[E + E_N] = n;
+    @2[E + E_LG] = 8 + (n > 256) + (n > 512);
     @2[E + E_NC] = 0;
     @2[E + E_PLEIN] = 0;
     pour x dans 0..(n >> 3) en bandes {
@@ -228,6 +237,56 @@ fonction vider_modele(n) {
     }
     oublier_gestes();
     @2[E + E_VUE] = 1;
+}
+
+// toutes les distances refaites d'un coup (un modèle relu, affiné) : six fois, la tache des blocs occupés s'élargit d'un bloc
+constante DL1 = 83 << 24;
+constante DL2 = 84 << 24;
+fonction toutes_distances() {
+    soit nb = @2[E + E_N] >> 3;
+    pour x dans 0..nb en bandes {
+        pour y dans 0..nb {
+            soit p = (x << 14) + (y << 7);
+            pour z dans 0..nb {
+                si @2[TB + p + z] != 0 { @2[DS + p + z] = 0; } sinon { @2[DS + p + z] = 7; }
+            }
+        }
+    }
+    pour k dans 1..7 {
+        pour x1 dans 0..nb en bandes {
+            pour y1 dans 0..nb {
+                soit p1 = (x1 << 14) + (y1 << 7);
+                pour z1 dans 0..nb {
+                    soit v = @2[DS + p1 + z1] < k;
+                    si z1 > 0 { v = v | (@2[DS + p1 + z1 - 1] < k); }
+                    si z1 + 1 < nb { v = v | (@2[DS + p1 + z1 + 1] < k); }
+                    @2[DL1 + p1 + z1] = v;
+                }
+            }
+        }
+        pour x2 dans 0..nb en bandes {
+            pour y2 dans 0..nb {
+                soit p2 = (x2 << 14) + (y2 << 7);
+                pour z2 dans 0..nb {
+                    soit v2 = @2[DL1 + p2 + z2];
+                    si y2 > 0 { v2 = v2 | @2[DL1 + p2 - 128 + z2]; }
+                    si y2 + 1 < nb { v2 = v2 | @2[DL1 + p2 + 128 + z2]; }
+                    @2[DL2 + p2 + z2] = v2;
+                }
+            }
+        }
+        pour x3 dans 0..nb en bandes {
+            pour y3 dans 0..nb {
+                soit p3 = (x3 << 14) + (y3 << 7);
+                pour z3 dans 0..nb {
+                    soit v3 = @2[DL2 + p3 + z3];
+                    si x3 > 0 { v3 = v3 | @2[DL2 + p3 - 16384 + z3]; }
+                    si x3 + 1 < nb { v3 = v3 | @2[DL2 + p3 + 16384 + z3]; }
+                    si v3 != 0 && @2[DS + p3 + z3] == 7 { @2[DS + p3 + z3] = k; }
+                }
+            }
+        }
+    }
 }
 
 // ---- les formes : la distance d'un point (en 1/256 de point) à leur peau, négative dedans. La forme en cours : FO
@@ -341,7 +400,9 @@ fonction touche_pt(outil, w, k, mat, force) {
     si outil == 4 {
         si dens == 0 { retour w; }
         soit f = k * force / 255;
-        retour (w & SANS_MAT) | su_meler(w & 0xFFFFFF, mat & 0xFFFFFF, f)
+        soit idm = w & 0x00FF000000000000;
+        si f >= 100 { idm = mat & 0x00FF000000000000; }
+        retour (w & SANS_MAT) | idm | su_meler(w & 0xFFFFFF, mat & 0xFFFFFF, f)
                | ((((w >> 32) & 255) * (255 - f) + ((mat >> 32) & 255) * f) / 255 << 32)
                | ((((w >> 40) & 255) * (255 - f) + ((mat >> 40) & 255) * f) / 255 << 40);
     }
@@ -426,6 +487,7 @@ fonction former(outil, mat, force) {
         }
     }
     @2[E + E_VUE] = 1;
+    @2[E + E_MESH] = 0;
     retour dep;
 }
 fonction former_bloc(outil, bx, by, bz, mat, force) {
@@ -483,14 +545,13 @@ fonction affiner() {
                 si (e & 3) == 3 {
                     @2[TB + b] = (@2[E + E_NC] << 2) | 3;
                     @2[E + E_NC] = @2[E + E_NC] + 1;
-                    proche(b);
                 } sinon si e != 0 {
                     @2[TB + b] = e;
-                    proche(b);
                 }
             }
         }
     }
+    toutes_distances();
     // les points : entre ceux d'avant (TB2 les trouve encore)
     pour x3 dans 0..(2 * nb) en bandes {
         pour y3 dans 0..(2 * nb) {
@@ -603,9 +664,9 @@ fonction charger(nom: texte) {
         } sinon {
             @2[TB + b] = (lire_octets(c, 8) << 2) | (q & 3);
         }
-        proche(b);
         b = lire_octets(c, 4);
     }
+    toutes_distances();
     fermer(c);
     @2[E + E_MODIF] = 0;
     retour 1;

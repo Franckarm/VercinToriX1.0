@@ -1,0 +1,114 @@
+// Les pinceaux de Gobatix (0.3) qui travaillent la peau point par point : lisser, gonfler, aplatir, relief, tirer.
+constante TMP = 102 << 24;
+
+// le point (x, y, z) de mot w prend la valeur nv ; s'il était vide, il prend la matière mat
+fonction poser_valeur(x, y, z, w, nv, mat) {
+    soit v = vu(w);
+    si nv == v { retour 0; }
+    soit n = (w & SANS_DENS & SANS_ANTI) | (nv << 24);
+    si v == 0 { n = (n & SANS_MAT) | (mat & MASQUE_MAT); }
+    retour ecrire_pt(x, y, z, n);
+}
+fonction voisin_(x, y, z, k) { retour lire(x + (k == 0) - (k == 1), y + (k == 2) - (k == 3), z + (k == 4) - (k == 5)); }
+// le voisin le plus plein
+fonction plus_plein(x, y, z) {
+    soit b = voisin_(x, y, z, 0);
+    pour k dans 1..6 {
+        soit o = voisin_(x, y, z, k);
+        si vu(o) > vu(b) { b = o; }
+    }
+    retour b;
+}
+fonction plus_vide(x, y, z) {
+    soit b = vu(voisin_(x, y, z, 0));
+    pour k dans 1..6 { b = min(b, vu(voisin_(x, y, z, k))); }
+    retour b;
+}
+// un coup : sorte 3 lisser, 6 gonfler, 7 aplatir, 9 relief. c : le centre (points) ; n : la pente (1024 pour 1)
+fonction peau(sorte, cx, cy, cz, r, nx, ny, nz) {
+    soit force = @2[E + E_FORCE];
+    soit mat0 = plus_plein(cx, cy, cz);
+    pour x dans borne_pt(cx - r)..borne_pt(cx + r + 1) {
+        pour y dans borne_pt(cy - r)..borne_pt(cy + r + 1) {
+            pour z dans borne_pt(cz - r)..borne_pt(cz + r + 1) {
+                soit b = bloc_de(x, y, z);
+                soit dx = x - cx;
+                soit dy = y - cy;
+                soit dz = z - cz;
+                soit d2 = dx * dx + dy * dy + dz * dz;
+                si ((@2[TB + b] & 3) == 3 || @2[DS + b] <= 1) && d2 .<= r * r {
+                    soit w = lire(x, y, z);
+                    soit v = vu(w);
+                    soit f = force * (r * r - d2) / (r * r);          // moins fort au bord du pinceau
+                    si sorte == 3 {
+                        soit moy = 2 * v;
+                        pour k dans 0..6 { moy = moy + vu(voisin_(x, y, z, k)); }
+                        soit nv = (v * (255 - force) + (moy >> 3) * force) / 255;
+                        si nv != v { poser_valeur(x, y, z, w, nv, plus_plein(x, y, z)); }
+                    } sinon si sorte == 7 {
+                        soit h = (dx * nx + dy * ny + dz * nz) .>> 2;       // en 1/256 de point au-dessus du plan
+                        soit but = 128 - (h .>> 2);
+                        si but .< 0 { but = 0; }
+                        si but .> 255 { but = 255; }
+                        soit nv7 = v;
+                        si h .> 0 { nv7 = min(v, but); } sinon si h .> (0 - 80 * r) { nv7 = max(v, but); }
+                        nv7 = (v * (255 - f) + nv7 * f) / 255;
+                        poser_valeur(x, y, z, w, nv7, mat0);
+                    } sinon {
+                        soit g = 255;
+                        si sorte == 9 {
+                            soit sft = @2[E + E_LG];
+                            soit m = @2[MT + 8 * @2[E + E_MATID] + 4];
+                            si @2[E + E_MATID] == 0 { m = 2; }
+                            g = (dessin(m, (x << 16) >> sft, (y << 16) >> sft, (z << 16) >> sft) - 128) * 2;
+                        }
+                        soit pl = plus_plein(x, y, z);
+                        soit nv9 = v;
+                        si g .> 0 { nv9 = v + (max(v, vu(pl)) - v) * f * g / 130050; } sinon { nv9 = v - (v - min(v, plus_vide(x, y, z))) * f * (0 - g) / 130050; }
+                        poser_valeur(x, y, z, w, nv9, pl);
+                    }
+                }
+            }
+        }
+    }
+    @2[E + E_VUE] = 1;
+}
+
+// tirer la matière autour de c (en 1/65536) de (tx, ty, tz) : chaque point prend ce qui était en amont
+fonction tirer(cx, cy, cz, r, tx, ty, tz) {
+    soit n = 0;
+    soit ix = cx .>> 16;
+    soit iy = cy .>> 16;
+    soit iz = cz .>> 16;
+    pour x dans borne_pt(ix - r)..borne_pt(ix + r + 1) {
+        pour y dans borne_pt(iy - r)..borne_pt(iy + r + 1) {
+            pour z dans borne_pt(iz - r)..borne_pt(iz + r + 1) {
+                soit dx = x - ix;
+                soit dy = y - iy;
+                soit dz = z - iz;
+                soit d2 = dx * dx + dy * dy + dz * dz;
+                si d2 .< r * r && @2[DS + bloc_de(x, y, z)] <= 2 {
+                    soit f = 1024 - d2 * 1024 / (r * r);
+                    f = f * f >> 10;
+                    soit sx = (x << 16) - ((tx * f) .>> 10);
+                    soit sy = (y << 16) - ((ty * f) .>> 10);
+                    soit sz = (z << 16) - ((tz * f) .>> 10);
+                    soit nv = champ(sx, sy, sz) >> 6;
+                    soit w = lire(x, y, z);
+                    soit src = lire((sx + 32768) >> 16, (sy + 32768) >> 16, (sz + 32768) >> 16);
+                    si nv != vu(w) || (nv > 0 && (src & MASQUE_MAT) != (w & MASQUE_MAT)) {
+                        si vu(src) == 0 { src = w; }
+                        @2[TMP + 2 * n] = (x << 20) | (y << 10) | z;
+                        @2[TMP + 2 * n + 1] = (src & MASQUE_MAT) | (nv << 24);
+                        n = n + 1;
+                    }
+                }
+            }
+        }
+    }
+    pour k dans 0..n {
+        soit q = @2[TMP + 2 * k];
+        ecrire_pt(q >> 20, (q >> 10) & 1023, q & 1023, @2[TMP + 2 * k + 1]);
+    }
+    @2[E + E_VUE] = 1;
+}

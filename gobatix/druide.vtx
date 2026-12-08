@@ -24,10 +24,12 @@ fonction matiere_de(m: texte) {
               0xD9A27E, 0x6E9A3C, 0x3F7A36, 0x6B4F35, 0x3D7FA8, 0xF07A24, 0xB03A48, 0xC0392B, 0x2F5FA8, 0x3F8F4F, 0xE8C84A, 0xF0EDE6, 0x26272A,
               0x8C8F94, 0x54402E, 0xB5694A];
     soit b = [30, 30, 15, 25, 110, 200, 210, 170, 170, 220, 40, 60, 50, 10, 20, 5, 230, 60, 10, 60, 60, 60, 60, 60, 60, 60, 5, 10];
+    // le matériau (materiaux.vtx) de chacune
+    soit g = [1, 1, 3, 4, 10, 10, 12, 10, 12, 12, 8, 0, 0, 13, 13, 14, 15, 0, 9, 0, 0, 0, 0, 0, 0, 0, 2, 0];
     soit t = [0, 0, 0, 0, 160, 220, 240, 210, 210, 230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     pour i dans 0..longueur(noms) {
         soit n: texte = noms[i];
-        si n == m { retour c[i] | (b[i] << 32) | (t[i] << 40); }
+        si n == m { retour c[i] | (b[i] << 32) | (t[i] << 40) | (g[i] << 48); }
     }
     retour 0 - 1;
 }
@@ -448,7 +450,7 @@ fonction recettes(d: texte) {
     soit r = tableau(0);
     pour f dans lister_dossier(d) {
         soit t: texte = f;
-        si finit_par(t, ".potion") == 1 { ajouter(r, sous_texte(t, 0, longueur(t) - 7)); }
+        si finit_par(t, ".potion") == 1 { ajouter(r, sous_texte(t, 0, longueur(t) - 7)); } sinon si finit_par(t, ".gob") == 1 { ajouter(r, sous_texte(t, 0, longueur(t) - 4)); }
     }
     retour r;
 }
@@ -476,6 +478,12 @@ fonction druide_phrase(p: texte, dossier: texte): texte {
         @2[DR + 5] = 0;
         si ok == 1 { retour "c'est fait"; }
         retour "je n'ai pas compris cette forme : boule x y z rayon, bloc x y z largeur hauteur profondeur…";
+    }
+    si prem == "apprends" && longueur(mots_) > 1 {
+        // 0.3 : l'objet sculpté devient un savoir du Druide
+        soit neuf: texte = mots_[longueur(mots_) - 1];
+        si enregistrer(dossier + "/" + neuf + ".gob") == 1 { retour "je sais maintenant faire : " + neuf; }
+        retour "je n'ai pas pu le retenir";
     }
     soit con = recettes(dossier);
     soit quoi = "";
@@ -510,6 +518,12 @@ fonction druide_phrase(p: texte, dossier: texte): texte {
     }
     si longueur(contre) > 0 { retour "variable : en " + nmat + " ou dans l'autre matière ? Dites-m'en une seule"; }
     soit rec = lire_fichier(dossier + "/" + quoi + ".potion");
+    si longueur(rec) == 0 {
+        // un objet que vous lui avez appris
+        si charger(dossier + "/" + quoi + ".gob") == 0 { retour "je ne retrouve plus : " + quoi; }
+        druide_preparer();
+        retour "voici : " + quoi + ", appris de vous";
+    }
     druide_preparer();
     si mat != 0 - 1 {
         // la matière demandée remplace la première de la recette

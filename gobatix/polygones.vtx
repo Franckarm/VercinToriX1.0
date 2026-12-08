@@ -1,0 +1,273 @@
+// La vue « Polygones » (0.3) : le modèle tel qu'un jeu le verrait : sa peau découpée en faces à quatre coins, aussi grandes que
+// la maille le dit (la tessellation). Les faces sont dessinées ici, une par une, les rangées partagées entre les cœurs.
+constante PG_I = 103 << 24;         // par case : son sommet, plus un
+constante PG_S = 104 << 24;         // par sommet, 8 mots : x y z (en 1/65536), couleur ; puis à l'écran : x y (1/16), la profondeur
+constante PG_F = 105 << 24;         // par face : ses quatre sommets
+constante PG_Z = 106 << 24;         // la profondeur de chaque point de la vue
+
+fonction pg_noeud(x, y, z, t) { retour vu_en(x * t, y * t, z * t) >= 128; }
+fonction pg_sommet(cx, cy, cz, t) {
+    soit m = 0;
+    pour k dans 0..8 {
+        si pg_noeud(cx + (k >> 2), cy + ((k >> 1) & 1), cz + (k & 1), t) == 1 { m = m | (1 << k); }
+    }
+    si m == 0 || m == 255 { retour 0; }
+    soit n = 0;
+    soit sx = 0;
+    soit sy = 0;
+    soit sz = 0;
+    soit cw = 0;
+    pour a dans 0..8 {
+        pour q dans 0..3 {
+            soit b = a | (1 << q);
+            si b != a && ((m >> a) & 1) != ((m >> b) & 1) {
+                // où la peau coupe l'arête : en quatre moitiés
+                soit ax = (cx + (a >> 2)) * t * UN;
+                soit ay = (cy + ((a >> 1) & 1)) * t * UN;
+                soit az = (cz + (a & 1)) * t * UN;
+                soit px = ((b >> 2) - (a >> 2)) * t * UN;
+                soit py = (((b >> 1) & 1) - ((a >> 1) & 1)) * t * UN;
+                soit pz = ((b & 1) - (a & 1)) * t * UN;
+                soit plein = (m >> a) & 1;
+                soit u = 0;
+                soit v = 256;
+                pour d dans 0..7 {
+                    soit h = (u + v) >> 1;
+                    si (champ(ax + (px * h >> 8), ay + (py * h >> 8), az + (pz * h >> 8)) >= 8192) == plein { u = h; } sinon { v = h; }
+                }
+                sx = sx + ax + (px * u >> 8);
+                sy = sy + ay + (py * u >> 8);
+                sz = sz + az + (pz * u >> 8);
+                n = n + 1;
+            }
+        }
+    }
+    soit s = @2[E + E_NS];
+    @2[E + E_NS] = s + 1;
+    soit p = PG_S + 8 * s;
+    @2[p] = sx / n;
+    @2[p + 1] = sy / n;
+    @2[p + 2] = sz / n;
+    // sa couleur : celle du coin le plus plein
+    soit fort = 0;
+    pour k2 dans 0..8 {
+        soit w = lire((cx + (k2 >> 2)) * t, (cy + ((k2 >> 1) & 1)) * t, (cz + (k2 & 1)) * t);
+        si vu(w) > fort {
+            fort = vu(w);
+            cw = w;
+        }
+    }
+    @2[p + 3] = cw & 0xFFFFFF;
+    @2[PG_I + (cx << 16) + (cy << 8) + cz] = s + 1;
+    retour 1;
+}
+fonction pg_face(x, y, z, t) {
+    soit a = pg_noeud(x, y, z, t);
+    pour q dans 0..3 {
+        soit b = pg_noeud(x + (q == 2), y + (q == 1), z + (q == 0), t);
+        si a != b {
+            soit ux = q == 1;
+            soit uy = q == 0;
+            soit uz = q == 2;
+            soit vx = q == 0;
+            soit vy = q == 2;
+            soit vz = q == 1;
+            soit s0 = @2[PG_I + (x << 16) + (y << 8) + z];
+            soit su = @2[PG_I + ((x - ux) << 16) + ((y - uy) << 8) + z - uz];
+            soit sv = @2[PG_I + ((x - vx) << 16) + ((y - vy) << 8) + z - vz];
+            soit w = @2[PG_I + ((x - ux - vx) << 16) + ((y - uy - vy) << 8) + z - uz - vz];
+            si s0 != 0 && su != 0 && sv != 0 && w != 0 {
+                si a == 0 {
+                    soit ech = su;
+                    su = sv;
+                    sv = ech;
+                }
+                soit f = PG_F + 4 * @2[E + E_NF];
+                @2[f] = s0 - 1;
+                @2[f + 1] = sv - 1;
+                @2[f + 2] = w - 1;
+                @2[f + 3] = su - 1;
+                @2[E + E_NF] = @2[E + E_NF] + 1;
+            }
+        }
+    }
+}
+// le maillage du modèle, à la maille choisie
+fonction mailler() {
+    si @2[E + E_MESH] == 1 { retour 0; }
+    @2[E + E_MESH] = 1;
+    jeter_cube(2, 103);
+    @2[E + E_NS] = 0;
+    @2[E + E_NF] = 0;
+    soit g = @2[E + E_MAILLE];
+    soit t = @2[E + E_N] / g;
+    pour passe dans 0..2 {
+        pour x dans 1..(g - 1) {
+            pour y dans 1..(g - 1) {
+                soit z = 1;
+                tantque z < g - 1 {
+                    // loin de la peau : le bloc entier est passé
+                    soit d = @2[DS + bloc_de(x * t, y * t, z * t)];
+                    si d >= 3 && d * 8 > 3 * t {
+                        z = z + max(1, (d - 1) * 8 / t - 1);
+                    } sinon {
+                        si passe == 0 { pg_sommet(x, y, z, t); } sinon { pg_face(x, y, z, t); }
+                        z = z + 1;
+                    }
+                }
+            }
+        }
+    }
+    retour 1;
+}
+
+// ---- le dessin
+fonction pg_triangle(a, b, c, bords, coul, y0, y1) {
+    soit ax = @2[a + 4];
+    soit ay = @2[a + 5];
+    soit bx = @2[b + 4];
+    soit by = @2[b + 5];
+    soit cx = @2[c + 4];
+    soit cy = @2[c + 5];
+    soit aire = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    si aire .>= 0 { retour 0; }
+    soit xa = plus_petit(ax, plus_petit(bx, cx)) .>> 4;
+    soit xb = plus_grand(ax, plus_grand(bx, cx)) .>> 4;
+    soit ya = plus_petit(ay, plus_petit(by, cy)) .>> 4;
+    soit yb = plus_grand(ay, plus_grand(by, cy)) .>> 4;
+    si xa .< 0 { xa = 0; }
+    si ya .< y0 { ya = y0; }
+    si xb .> VL - 1 { xb = VL - 1; }
+    si yb .> y1 - 1 { yb = y1 - 1; }
+    soit l0 = su_racine((cx - bx) * (cx - bx) + (cy - by) * (cy - by)) * 10;
+    soit l1 = su_racine((ax - cx) * (ax - cx) + (ay - cy) * (ay - cy)) * 10;
+    soit l2 = su_racine((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) * 10;
+    soit y = ya;
+    tantque y .<= yb {
+        soit x = xa;
+        soit py = (y << 4) + 8;
+        tantque x .<= xb {
+            soit px = (x << 4) + 8;
+            // les trois parts, positives dedans
+            soit w0 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+            soit w1 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+            soit w2 = aire - w0 - w1;
+            si w0 .<= 0 && w1 .<= 0 && w2 .<= 0 {
+                soit d = (@2[a + 6] * (0 - w0) + @2[b + 6] * (0 - w1) + @2[c + 6] * (0 - w2)) / (0 - aire);
+                soit p = y * VL + x;
+                si d < @2[PG_Z + p] {
+                    @2[PG_Z + p] = d;
+                    soit k = coul;
+                    si ((bords & 1) != 0 && 0 - w0 < l0) || ((bords & 2) != 0 && 0 - w1 < l1) || ((bords & 4) != 0 && 0 - w2 < l2) { k = su_meler(coul, 0x0C0F14, 170); }
+                    @2[VUE + p] = k;
+                }
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    retour 0;
+}
+fonction plus_petit(a, b) {
+    si a .< b { retour a; }
+    retour b;
+}
+fonction pg_lumiere(f) {
+    // la face d'un seul ton : sa pente, comme une feuille pliée
+    soit a = PG_S + 8 * @2[f];
+    soit b = PG_S + 8 * @2[f + 1];
+    soit c = PG_S + 8 * @2[f + 2];
+    soit d = PG_S + 8 * @2[f + 3];
+    soit ux = (@2[c] - @2[a]) .>> 10;
+    soit uy = (@2[c + 1] - @2[a + 1]) .>> 10;
+    soit uz = (@2[c + 2] - @2[a + 2]) .>> 10;
+    soit vx = (@2[d] - @2[b]) .>> 10;
+    soit vy = (@2[d + 1] - @2[b + 1]) .>> 10;
+    soit vz = (@2[d + 2] - @2[b + 2]) .>> 10;
+    soit nx = uy * vz - uz * vy;
+    soit ny = uz * vx - ux * vz;
+    soit nz = ux * vy - uy * vx;
+    soit n = su_racine(nx * nx + ny * ny + nz * nz);
+    si n == 0 { retour @2[a + 3]; }
+    nx = (nx * 1024) ./ n;
+    ny = (ny * 1024) ./ n;
+    nz = (nz * 1024) ./ n;
+    soit ad = (nx * @2[E + 26] + nz * @2[E + 28]) .>> 16;
+    soit ah = (nx * @2[E + 29] + ny * @2[E + 30] + nz * @2[E + 31]) .>> 16;
+    soit ac = 0 - ((nx * @2[E + 23] + ny * @2[E + 24] + nz * @2[E + 25]) .>> 16);
+    soit cle = (ah * 5 + ac * 6 - ad * 5) ./ 9;
+    si cle .< 0 { cle = 0; }
+    soit lum = min(1150, (cle * 660 >> 10) + ((ah + 1100) .>> 2) + 150);
+    soit w = @2[a + 3];
+    retour (min(255, (w >> 16) * lum >> 10) << 16) | (min(255, ((w >> 8) & 255) * lum >> 10) << 8) | min(255, (w & 255) * lum >> 10);
+}
+fonction rendre_polygones() {
+    mailler();
+    soit ns = @2[E + E_NS];
+    soit nf = @2[E + E_NF];
+    pour s dans 0..ns en bandes {
+        soit p = PG_S + 8 * s;
+        soit x = (@2[p] - @2[E + E_OX]) .>> 8;
+        soit y = (@2[p + 1] - @2[E + E_OX + 1]) .>> 8;
+        soit z = (@2[p + 2] - @2[E + E_OX + 2]) .>> 8;
+        soit d = (x * @2[E + 23] + y * @2[E + 24] + z * @2[E + 25]) .>> 16;
+        si d .< 64 { d = 64; }
+        soit a = (x * @2[E + 26] + z * @2[E + 28]) .>> 16;
+        soit b = (x * @2[E + 29] + y * @2[E + 30] + z * @2[E + 31]) .>> 16;
+        @2[p + 4] = VL * 8 + (a * FOY * 16) ./ d;
+        @2[p + 5] = VH * 8 - (b * FOY * 16) ./ d;
+        @2[p + 6] = d;
+    }
+    pour bd dans 0..46 en bandes {
+        soit y0 = bd * 16;
+        soit y1 = y0 + 16;
+        pour j dans y0..y1 {
+            soit cf = couleur_fond(j);
+            pour i dans (j * VL)..(j * VL + VL) {
+                @2[VUE + i] = cf;
+                @2[PG_Z + i] = 1 << 40;
+            }
+        }
+        pour k dans 0..nf {
+            soit f = PG_F + 4 * k;
+            soit a1 = PG_S + 8 * @2[f];
+            soit b1 = PG_S + 8 * @2[f + 1];
+            soit c1 = PG_S + 8 * @2[f + 2];
+            soit d1 = PG_S + 8 * @2[f + 3];
+            soit mi = plus_petit(plus_petit(@2[a1 + 5], @2[b1 + 5]), plus_petit(@2[c1 + 5], @2[d1 + 5])) .>> 4;
+            soit ma = plus_grand(plus_grand(@2[a1 + 5], @2[b1 + 5]), plus_grand(@2[c1 + 5], @2[d1 + 5])) .>> 4;
+            si mi .< y1 && ma .>= y0 {
+                soit cf2 = pg_lumiere(f);
+                // les bords de la face : pas la diagonale
+                pg_triangle(a1, b1, c1, 5, cf2, y0, y1);
+                pg_triangle(a1, c1, d1, 3, cf2, y0, y1);
+            }
+        }
+    }
+}
+
+// les polygones montrés, dans un fichier .obj (pour un jeu : aussi légers que la maille le dit)
+fonction exporter_polygones(nom: texte) {
+    mailler();
+    soit c = ouvrir_ecriture(nom);
+    si c == 0 - 1 { retour 0; }
+    soit ech = @2[E + E_N] / 256;
+    ecrire_texte(c, "# Gobatix (Vercintorix), maille " + texte(@2[E + E_MAILLE]) + "\n");
+    pour s dans 0..@2[E + E_NS] {
+        soit p = PG_S + 8 * s;
+        ecrire_texte(c, "v ");
+        pour k dans 0..3 { ecrire_mille(c, (@2[p + k] * 1000 >> 16) / ech); }
+        pour k2 dans 0..3 { ecrire_mille(c, ((@2[p + 3] >> (16 - 8 * k2)) & 255) * 1000 / 255); }
+        ecrire_car(c, 10);
+    }
+    pour f dans 0..@2[E + E_NF] {
+        ecrire_texte(c, "f");
+        pour k3 dans 0..4 {
+            ecrire_car(c, 32);
+            ecrire_nombre(c, @2[PG_F + 4 * f + k3] + 1);
+        }
+        ecrire_car(c, 10);
+    }
+    si fermer(c) != 0 { retour 0; }
+    retour @2[E + E_NF];
+}
