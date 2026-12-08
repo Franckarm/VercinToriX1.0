@@ -1691,6 +1691,8 @@ def poser(fichier, bloc):
         b = src.index(FIN, a) + len(FIN)
         src = src[:a] + src[b:]
     repere = "// la dernière fonction du prélude"
+    if fichier == "vtx128.py":
+        sys.exit("0.865 : le prélude de Lugus est vtxc/prelude.vtx : le vocabulaire s'y écrit directement")
     if repere not in src:
         # Dunon : le prélude se ferme comme celui de Lugus, par une fonction vide jamais appelée (vtxc lit chaque
         # fonction jusqu'à la suivante)

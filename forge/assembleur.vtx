@@ -1,0 +1,1190 @@
+// machine : lugus
+// 0.865 : l'assembleur x86-64 écrit en vtx : il traduit forge/x64/*.s (la syntaxe d'Intel, les macros, les étiquettes
+// numérotées) en octets, les mêmes que ceux de l'assembleur de GNU (tests/test_construire.py les compare). Il connaît ce
+// que ces fichiers emploient, et refuse le reste en disant la ligne.
+//
+//     importer "assembleur.vtx";
+//     soit a = assembler_s("forge/x64/qflot.s");        a.erreurs, a.image (les octets)
+//     adresse_de(a, "f_add")                          la place d'une étiquette
+
+structure Ax {
+    oct,                     // les octets des morceaux, à la suite
+    gen, deb, lon, cib, arg, // par morceau : 0 octets, 1 saut (cib, arg : la condition), 2 octets et un écart (arg : sa place), 3 alignement
+    pos,                     // par morceau : sa place dans l'image
+    regs, syms, labs, lpos,  // les registres, les .set, les étiquettes : leur numéro ; par numéro : le morceau
+    nums,                    // par étiquette numérotée : combien de fois vue
+    mac, mpar, mcorps,       // les macros : leur numéro, leurs paramètres, leurs lignes
+    ops,                     // les instructions simples
+    conds,
+    fx, fl,                  // l'écart en cours (sa place dans oct, plus un), son étiquette
+    d0,                      // le premier octet de l'instruction en cours
+    image,
+    erreurs,
+    lieu_: texte
+}
+structure Op { g, taille, n, haut, base, idx, ech, disp, seg, rip, lab: texte }
+structure Lx { t: texte, p }
+
+fonction a_erreur(a: Ax, quoi: texte) {
+    si a.erreurs < 20 {
+        afficher("assembleur : " + quoi + " : " + a.lieu_);
+    }
+    a.erreurs = a.erreurs + 1;
+}
+
+// ---- le texte
+fonction blanc(c) { retour c == 32 || c == 9 || c == 13; }
+fonction de_nom(c) {
+    retour (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 95 || c == 46;
+}
+fonction net(t: texte): texte {
+    soit i = 0;
+    soit n = longueur(t);
+    tantque i < n && blanc(car(t, i)) { i = i + 1; }
+    tantque n > i && blanc(car(t, n - 1)) { n = n - 1; }
+    retour sous_texte(t, i, n);
+}
+// la ligne sans son commentaire (« # » hors d'un texte)
+fonction sans_note(t: texte): texte {
+    soit dans_t = 0;
+    soit n = longueur(t);
+    pour i dans 0..n {
+        soit c = car(t, i);
+        si c == 34 && (i == 0 || car(t, i - 1) != 39) { dans_t = 1 - dans_t; }
+        si c == 35 && dans_t == 0 { retour net(sous_texte(t, 0, i)); }
+    }
+    retour net(t);
+}
+fonction premier_mot(t: texte): texte {
+    soit i = 0;
+    soit n = longueur(t);
+    tantque i < n && blanc(car(t, i)) == 0 { i = i + 1; }
+    retour sous_texte(t, 0, i);
+}
+fonction apres_mot(t: texte): texte {
+    soit m = premier_mot(t);
+    retour net(sous_texte(t, longueur(m), longueur(t)));
+}
+// les arguments séparés par des virgules (hors d'un texte)
+fonction a_arguments(t: texte) {
+    soit r = tableau(0);
+    soit n = longueur(t);
+    si n == 0 { retour r; }
+    soit d = 0;
+    soit g = 0;
+    pour i dans 0..n {
+        soit c = car(t, i);
+        si c == 34 { g = 1 - g; }
+        si c == 44 && g == 0 {
+            ajouter(r, net(sous_texte(t, d, i)));
+            d = i + 1;
+        }
+    }
+    ajouter(r, net(sous_texte(t, d, n)));
+    retour r;
+}
+fonction a_crochet(t: texte) {
+    pour i dans 0..longueur(t) {
+        si car(t, i) == 91 { retour 1; }
+    }
+    retour 0;
+}
+fonction a_dernier(t: texte) {
+    si longueur(t) == 0 { retour 0; }
+    retour car(t, longueur(t) - 1);
+}
+// « 12f », « 3b »
+fonction est_numerotee(t: texte) {
+    soit n = longueur(t);
+    si n < 2 || (a_dernier(t) != 102 && a_dernier(t) != 98) { retour 0; }
+    pour i dans 0..(n - 1) {
+        si car(t, i) < 48 || car(t, i) > 57 { retour 0; }
+    }
+    retour 1;
+}
+
+// ---- les expressions
+fonction x_blancs(x: Lx) {
+    tantque x.p < longueur(x.t) && blanc(car(x.t, x.p)) { x.p = x.p + 1; }
+}
+fonction x_car(x: Lx, k) {
+    si x.p + k >= longueur(x.t) { retour 0; }
+    retour car(x.t, x.p + k);
+}
+fonction x_atome(a: Ax, x: Lx) {
+    x_blancs(x);
+    soit c = x_car(x, 0);
+    si c == 40 {
+        x.p = x.p + 1;
+        soit v = x_somme(a, x);
+        x_blancs(x);
+        x.p = x.p + 1;
+        retour v;
+    }
+    si c == 45 {
+        x.p = x.p + 1;
+        retour 0 - x_atome(a, x);
+    }
+    si c == 126 {
+        x.p = x.p + 1;
+        retour (0 - 1) - x_atome(a, x);
+    }
+    si c == 39 && x_car(x, 2) == 39 {
+        soit lettre = x_car(x, 1);
+        x.p = x.p + 3;
+        retour lettre;
+    }
+    si c >= 48 && c <= 57 {
+        soit w = 0;
+        si c == 48 && (x_car(x, 1) == 120 || x_car(x, 1) == 88) {
+            x.p = x.p + 2;
+            soit h = x_car(x, 0);
+            tantque (h >= 48 && h <= 57) || (h >= 65 && h <= 70) || (h >= 97 && h <= 102) {
+                si h >= 97 { w = w * 16 + h - 87; } sinon si h >= 65 { w = w * 16 + h - 55; } sinon { w = w * 16 + h - 48; }
+                x.p = x.p + 1;
+                h = x_car(x, 0);
+            }
+            retour w;
+        }
+        soit e = c;
+        tantque e >= 48 && e <= 57 {
+            w = w * 10 + e - 48;
+            x.p = x.p + 1;
+            e = x_car(x, 0);
+        }
+        retour w;
+    }
+    soit d = x.p;
+    tantque de_nom(x_car(x, 0)) { x.p = x.p + 1; }
+    si x.p == d {
+        x.p = x.p + 1;
+        a_erreur(a, "expression");
+        retour 0;
+    }
+    soit nom = sous_texte(x.t, d, x.p);
+    si existe(a.syms, nom) == 0 {
+        a_erreur(a, "nom inconnu « " + nom + " »");
+        retour 0;
+    }
+    retour trouver(a.syms, nom);
+}
+fonction x_produit(a: Ax, x: Lx) {
+    soit v = x_atome(a, x);
+    soit encore = 1;
+    tantque encore == 1 {
+        x_blancs(x);
+        soit c = x_car(x, 0);
+        soit c2 = x_car(x, 1);
+        si c == 42 {
+            x.p = x.p + 1;
+            v = v * x_atome(a, x);
+        } sinon si c == 47 {
+            x.p = x.p + 1;
+            v = v / x_atome(a, x);
+        } sinon si c == 124 {
+            x.p = x.p + 1;
+            v = v | x_atome(a, x);
+        } sinon si c == 38 {
+            x.p = x.p + 1;
+            v = v & x_atome(a, x);
+        } sinon si c == 60 && c2 == 60 {
+            x.p = x.p + 2;
+            v = v << x_atome(a, x);
+        } sinon si c == 62 && c2 == 62 {
+            x.p = x.p + 2;
+            v = v >> x_atome(a, x);
+        } sinon {
+            encore = 0;
+        }
+    }
+    retour v;
+}
+fonction x_somme(a: Ax, x: Lx) {
+    soit v = x_produit(a, x);
+    soit encore = 1;
+    tantque encore == 1 {
+        x_blancs(x);
+        soit c = x_car(x, 0);
+        si c == 43 {
+            x.p = x.p + 1;
+            v = v + x_produit(a, x);
+        } sinon si c == 45 {
+            x.p = x.p + 1;
+            v = v - x_produit(a, x);
+        } sinon si c == 61 && x_car(x, 1) == 61 {
+            x.p = x.p + 2;
+            si v == x_produit(a, x) { v = 1; } sinon { v = 0; }
+        } sinon si c == 60 {
+            x.p = x.p + 1;
+            si v < x_produit(a, x) { v = 1; } sinon { v = 0; }
+        } sinon si c == 62 {
+            x.p = x.p + 1;
+            si v > x_produit(a, x) { v = 1; } sinon { v = 0; }
+        } sinon {
+            encore = 0;
+        }
+    }
+    retour v;
+}
+fonction x_valeur(a: Ax, t: texte) {
+    soit x = Lx { t: t, p: 0 };
+    soit v = x_somme(a, x);
+    x_blancs(x);
+    si x.p < longueur(t) { a_erreur(a, "expression « " + t + " »"); }
+    retour v;
+}
+
+// ---- les étiquettes
+fonction etiquette(a: Ax, nom: texte) {
+    si existe(a.labs, nom) == 1 { retour trouver(a.labs, nom); }
+    soit k = longueur(a.lpos);
+    ajouter(a.lpos, 0 - 1);
+    ranger(a.labs, nom, k);
+    retour k;
+}
+fonction vues(a: Ax, num: texte) {
+    si existe(a.nums, num) == 0 { retour 0; }
+    retour trouver(a.nums, num);
+}
+// l'étiquette que nomme un saut : un nom, « 3f » (la prochaine 3), « 3b » (la dernière)
+fonction cible(a: Ax, t: texte) {
+    si est_numerotee(t) == 0 { retour etiquette(a, t); }
+    soit num = sous_texte(t, 0, longueur(t) - 1);
+    soit k = vues(a, num);
+    si a_dernier(t) == 98 {
+        si k == 0 { a_erreur(a, "étiquette « " + t + " »"); }
+        k = k - 1;
+    }
+    retour etiquette(a, num + "#" + texte(k));
+}
+fonction poser_etiquette(a: Ax, t: texte) {
+    soit nom = t;
+    si longueur(t) > 0 && car(t, 0) >= 48 && car(t, 0) <= 57 {
+        soit k = vues(a, t);
+        ranger(a.nums, t, k + 1);
+        nom = t + "#" + texte(k);
+    }
+    soit e = etiquette(a, nom);
+    soit lp = a.lpos;
+    si lp[e] != 0 - 1 { a_erreur(a, "étiquette déjà posée « " + t + " »"); }
+    lp[e] = longueur(a.gen);
+}
+fonction adresse_de(a: Ax, nom: texte) {
+    si existe(a.labs, nom) == 0 {
+        a.lieu_ = "";
+        a_erreur(a, "étiquette absente « " + nom + " »");
+        retour 0;
+    }
+    soit lp = a.lpos;
+    soit ps = a.pos;
+    retour ps[lp[trouver(a.labs, nom)]];
+}
+
+// ---- les morceaux
+fonction o1(a: Ax, v) { ajouter(a.oct, v & 255); }
+fonction on(a: Ax, v, n) {
+    pour i dans 0..n { ajouter(a.oct, (v >> (8 * i)) & 255); }
+}
+fonction ouvrir_morceau(a: Ax) {
+    a.d0 = longueur(a.oct);
+    a.fx = 0;
+}
+fonction clore(a: Ax) {
+    soit l = longueur(a.oct) - a.d0;
+    ajouter(a.deb, a.d0);
+    ajouter(a.lon, l);
+    si a.fx != 0 {
+        ajouter(a.gen, 2);
+        ajouter(a.cib, a.fl);
+        ajouter(a.arg, a.fx - 1 - a.d0);
+    } sinon {
+        ajouter(a.gen, 0);
+        ajouter(a.cib, 0);
+        ajouter(a.arg, 0);
+    }
+}
+fonction ecart(a: Ax, e) {
+    a.fx = longueur(a.oct) + 1;
+    a.fl = e;
+    on(a, 0, 4);
+}
+fonction saut(a: Ax, cond, t: texte) {
+    ajouter(a.gen, 1);
+    ajouter(a.deb, 0);
+    ajouter(a.lon, 2);
+    ajouter(a.cib, cible(a, t));
+    ajouter(a.arg, cond);
+}
+
+// ---- les opérandes : g 1 un registre, 2 un nombre, 3 la mémoire
+fonction operande(a: Ax, t0: texte): Op {
+    soit o = Op { g: 2, taille: 0, n: 0, haut: 0, base: 99, idx: 99, ech: 0, disp: 0, seg: 0, rip: 0, lab: "" };
+    soit t = t0;
+    si commence_par(t, "byte ptr ") == 1 { o.taille = 1; t = net(sous_texte(t, 9, longueur(t))); }
+    sinon si commence_par(t, "word ptr ") == 1 { o.taille = 2; t = net(sous_texte(t, 9, longueur(t))); }
+    sinon si commence_par(t, "dword ptr ") == 1 { o.taille = 4; t = net(sous_texte(t, 10, longueur(t))); }
+    sinon si commence_par(t, "qword ptr ") == 1 { o.taille = 8; t = net(sous_texte(t, 10, longueur(t))); }
+    si commence_par(t, "gs:") == 1 {
+        o.seg = 0x65;
+        t = net(sous_texte(t, 3, longueur(t)));
+    }
+    si existe(a.regs, t) == 1 {
+        soit r = trouver(a.regs, t);
+        o.g = 1;
+        o.n = r & 15;
+        o.haut = (r >> 4) & 3;
+        o.taille = r >> 8;
+        retour o;
+    }
+    si longueur(t) > 0 && car(t, 0) == 91 {
+        o.g = 3;
+        memoire(a, o, net(sous_texte(t, 1, longueur(t) - 1)));
+        retour o;
+    }
+    o.disp = x_valeur(a, t);
+    retour o;
+}
+// l'intérieur des crochets : une somme de termes
+fonction memoire(a: Ax, o: Op, t: texte) {
+    soit d = 0;
+    soit moins = 0;
+    soit n = longueur(t);
+    pour i dans 0..(n + 1) {
+        soit c = 43;
+        si i < n { c = car(t, i); }
+        si c == 43 || c == 45 {
+            terme(a, o, net(sous_texte(t, d, i)), moins);
+            d = i + 1;
+            moins = c == 45;
+        }
+    }
+}
+fonction terme(a: Ax, o: Op, t: texte, moins) {
+    si longueur(t) == 0 { retour 0; }
+    si t == "rip" {
+        o.rip = 1;
+        retour 0;
+    }
+    si existe(a.regs, t) == 1 {
+        soit r = trouver(a.regs, t) & 15;
+        si o.base == 99 { o.base = r; } sinon { o.idx = r; o.ech = 1; }
+        retour 0;
+    }
+    soit f = decouper(t, "*");
+    si longueur(f) == 2 {
+        soit f0: texte = f[0];
+        soit f1: texte = f[1];
+        f0 = net(f0);
+        f1 = net(f1);
+        si existe(a.regs, f0) == 1 {
+            o.idx = trouver(a.regs, f0) & 15;
+            o.ech = x_valeur(a, f1);
+            retour 0;
+        }
+        si existe(a.regs, f1) == 1 {
+            o.idx = trouver(a.regs, f1) & 15;
+            o.ech = x_valeur(a, f0);
+            retour 0;
+        }
+    }
+    si o.rip == 1 {
+        o.lab = t;
+        retour 0;
+    }
+    si moins == 1 { o.disp = o.disp - x_valeur(a, t); } sinon { o.disp = o.disp + x_valeur(a, t); }
+    retour 0;
+}
+
+// ---- l'écriture d'une instruction
+fonction signe_de(v, t) {
+    soit m = v & ((1 << (8 * t)) - 1);
+    si ((m >> (8 * t - 1)) & 1) == 1 { retour m - (1 << (8 * t)); }
+    retour m;
+}
+fonction sur8(v) { retour v < 128 || v >= 0 - 128; }
+fonction sur32(v) { retour v < 2147483648 || v >= 0 - 2147483648; }
+// un octet de registre qui demande REX : spl, bpl, sil, dil
+fonction rex_force(o: Op) { retour o.g == 1 && o.taille == 1 && o.haut == 0 && o.n >= 4 && o.n < 8; }
+// pre : le préfixe (0x66, 0xF2, 0xF3, 0), w : REX.W, ech : 0 rien, 1 « 0F », reg : le champ reg, o : l'autre opérande
+fonction coder(a: Ax, p66, pre, w, forcer, ech, op, reg, o: Op) {
+    si o.seg != 0 { o1(a, o.seg); }
+    si p66 == 1 { o1(a, 0x66); }
+    si pre != 0 { o1(a, pre); }
+    soit rex = w * 8 + (reg >> 3) * 4;
+    si o.g == 1 {
+        rex = rex + (o.n >> 3);
+    } sinon {
+        si o.idx != 99 { rex = rex + (o.idx >> 3) * 2; }
+        si o.base != 99 { rex = rex + (o.base >> 3); }
+    }
+    si rex != 0 || forcer == 1 { o1(a, 0x40 + rex); }
+    si ech == 1 { o1(a, 0x0F); }
+    o1(a, op);
+    modrm(a, reg & 7, o);
+}
+fonction modrm(a: Ax, reg, o: Op) {
+    si o.g == 1 {
+        o1(a, 0xC0 + reg * 8 + (o.n & 7));
+        retour 0;
+    }
+    si o.rip == 1 {
+        o1(a, reg * 8 + 5);
+        ecart(a, cible(a, o.lab));
+        retour 0;
+    }
+    si o.base == 99 {
+        o1(a, reg * 8 + 4);
+        si o.idx == 99 { o1(a, 0x25); } sinon { o1(a, log2_(o.ech) * 64 + (o.idx & 7) * 8 + 5); }
+        on(a, o.disp, 4);
+        retour 0;
+    }
+    soit mod = 0;
+    si o.disp == 0 && (o.base & 7) != 5 { mod = 0; } sinon si sur8(o.disp) { mod = 1; } sinon { mod = 2; }
+    si o.idx == 99 && (o.base & 7) != 4 {
+        o1(a, mod * 64 + reg * 8 + (o.base & 7));
+    } sinon {
+        o1(a, mod * 64 + reg * 8 + 4);
+        si o.idx == 99 { o1(a, 0x20 + (o.base & 7)); } sinon { o1(a, log2_(o.ech) * 64 + (o.idx & 7) * 8 + (o.base & 7)); }
+    }
+    si mod == 1 { o1(a, o.disp); } sinon si mod == 2 { on(a, o.disp, 4); }
+    retour 0;
+}
+fonction log2_(e) {
+    si e == 8 { retour 3; }
+    si e == 4 { retour 2; }
+    si e == 2 { retour 1; }
+    retour 0;
+}
+// une instruction entière ordinaire : op pour un octet, op + 1 sinon
+fonction entier_(a: Ax, t, ech, op, reg, o: Op, autre: Op) {
+    soit f = rex_force(o) || rex_force(autre);
+    si t == 1 { coder(a, 0, 0, 0, f, ech, op, reg, o); } sinon { coder(a, t == 2, 0, t == 8, 0, ech, op + 1, reg, o); }
+}
+
+fonction condition(a: Ax, t: texte) {
+    si existe(a.conds, t) == 0 { retour 99; }
+    retour trouver(a.conds, t);
+}
+
+fonction instruction(a: Ax, ligne: texte) {
+    soit m = premier_mot(ligne);
+    soit reste = apres_mot(ligne);
+    // les sauts
+    soit c0 = car(m, 0);
+    si m == "jmp" || (c0 == 106 && condition(a, sous_texte(m, 1, longueur(m))) != 99) {
+        si existe(a.regs, reste) == 0 && a_crochet(reste) == 0 {
+            soit cond = 16;
+            si m != "jmp" { cond = condition(a, sous_texte(m, 1, longueur(m))); }
+            saut(a, cond, reste);
+            retour 0;
+        }
+    }
+    ouvrir_morceau(a);
+    si m == "rep" || m == "lock" {
+        si m == "rep" { o1(a, 0xF3); } sinon { o1(a, 0xF0); }
+        m = premier_mot(reste);
+        reste = apres_mot(reste);
+    }
+    si m == "call" && existe(a.regs, reste) == 0 && a_crochet(reste) == 0 {
+        o1(a, 0xE8);
+        ecart(a, cible(a, reste));
+        clore(a);
+        retour 0;
+    }
+    si longueur(reste) == 0 && existe(a.ops, m) == 1 {
+        soit v = trouver(a.ops, m);
+        pour i dans 0..(v >> 24) { o1(a, v >> (8 * ((v >> 24) - 1 - i))); }
+        clore(a);
+        retour 0;
+    }
+    soit args = a_arguments(reste);
+    soit na = longueur(args);
+    soit rien = Op { g: 0, taille: 0, n: 0, haut: 0, base: 99, idx: 99, ech: 0, disp: 0, seg: 0, rip: 0, lab: "" };
+    soit x = rien;
+    soit y = rien;
+    soit z = rien;
+    si na > 0 { x = operande(a, args[0]); }
+    si na > 1 { y = operande(a, args[1]); }
+    si na > 2 { z = operande(a, args[2]); }
+    soit t = x.taille;
+    si t == 0 { t = y.taille; }
+    coder_instruction(a, m, na, x, y, z, t);
+    clore(a);
+    retour 0;
+}
+
+fonction alu_de(m: texte) {
+    si m == "add" { retour 0; }
+    si m == "or" { retour 1; }
+    si m == "adc" { retour 2; }
+    si m == "sbb" { retour 3; }
+    si m == "and" { retour 4; }
+    si m == "sub" { retour 5; }
+    si m == "xor" { retour 6; }
+    si m == "cmp" { retour 7; }
+    retour 99;
+}
+fonction dec_de(m: texte) {
+    si m == "rol" { retour 0; }
+    si m == "ror" { retour 1; }
+    si m == "rcl" { retour 2; }
+    si m == "rcr" { retour 3; }
+    si m == "shl" { retour 4; }
+    si m == "shr" { retour 5; }
+    si m == "sar" { retour 7; }
+    retour 99;
+}
+// une opération à un seul opérande : F6 / F7 (2 not, 3 neg, 4 mul, 5 imul, 6 div, 7 idiv)
+fonction un_de(m: texte) {
+    si m == "not" { retour 2; }
+    si m == "neg" { retour 3; }
+    si m == "mul" { retour 4; }
+    si m == "imul" { retour 5; }
+    si m == "div" { retour 6; }
+    si m == "idiv" { retour 7; }
+    retour 99;
+}
+fonction bit_de(m: texte) {
+    si m == "bt" { retour 4; }
+    si m == "bts" { retour 5; }
+    si m == "btr" { retour 6; }
+    si m == "btc" { retour 7; }
+    retour 99;
+}
+fonction sse_de(m: texte) {
+    si m == "addsd" { retour 0x58; }
+    si m == "mulsd" { retour 0x59; }
+    si m == "subsd" { retour 0x5C; }
+    si m == "divsd" { retour 0x5E; }
+    si m == "sqrtsd" { retour 0x51; }
+    si m == "cmpunordsd" { retour 0xC2; }
+    retour 99;
+}
+
+fonction coder_instruction(a: Ax, m: texte, na, x: Op, y: Op, z: Op, t) {
+    soit k = alu_de(m);
+    si k != 99 && na == 2 {
+        si y.g == 2 {
+            soit v = signe_de(y.disp, t);
+            si t == 1 {
+                si x.g == 1 && x.n == 0 && x.haut == 0 { o1(a, k * 8 + 4); } sinon { coder(a, 0, 0, 0, rex_force(x), 0, 0x80, k, x); }
+                o1(a, v);
+            } sinon si sur8(v) {
+                coder(a, t == 2, 0, t == 8, 0, 0, 0x83, k, x);
+                o1(a, v);
+            } sinon {
+                si sur32(v) == 0 { a_erreur(a, "nombre trop grand"); }
+                si x.g == 1 && x.n == 0 {
+                    si t == 2 { o1(a, 0x66); }
+                    si t == 8 { o1(a, 0x48); }
+                    o1(a, k * 8 + 5);
+                } sinon {
+                    coder(a, t == 2, 0, t == 8, 0, 0, 0x81, k, x);
+                }
+                si t == 2 { on(a, v, 2); } sinon { on(a, v, 4); }
+            }
+        } sinon si y.g == 3 {
+            entier_(a, t, 0, k * 8 + 2, x.n, y, x);
+        } sinon {
+            entier_(a, t, 0, k * 8, y.n, x, y);
+        }
+        retour 0;
+    }
+    si (m == "mov" || m == "movabs") && na == 2 {
+        si y.g == 2 && x.g == 1 {
+            soit v2 = signe_de(y.disp, t);
+            si t == 8 && (m == "movabs" || sur32(v2) == 0) {
+                o1(a, 0x48 + (x.n >> 3));
+                o1(a, 0xB8 + (x.n & 7));
+                on(a, v2, 8);
+            } sinon si t == 8 {
+                coder(a, 0, 0, 1, 0, 0, 0xC7, 0, x);
+                on(a, v2, 4);
+            } sinon {
+                si t == 2 { o1(a, 0x66); }
+                si x.n >= 8 { o1(a, 0x41); } sinon si rex_force(x) { o1(a, 0x40); }
+                si t == 1 { o1(a, 0xB0 + (x.n & 7)); } sinon { o1(a, 0xB8 + (x.n & 7)); }
+                on(a, v2, t);
+            }
+        } sinon si y.g == 2 {
+            entier_(a, t, 0, 0xC6, 0, x, x);
+            si t == 8 { on(a, y.disp, 4); } sinon { on(a, y.disp, t); }
+        } sinon si y.g == 3 {
+            entier_(a, t, 0, 0x8A, x.n, y, x);
+        } sinon {
+            entier_(a, t, 0, 0x88, y.n, x, y);
+        }
+        retour 0;
+    }
+    si m == "lea" {
+        coder(a, t == 2, 0, t == 8, 0, 0, 0x8D, x.n, y);
+        retour 0;
+    }
+    si m == "test" {
+        si y.g == 2 {
+            si x.g == 1 && x.n == 0 && x.haut == 0 {
+                si t == 2 { o1(a, 0x66); }
+                si t == 8 { o1(a, 0x48); }
+                si t == 1 { o1(a, 0xA8); } sinon { o1(a, 0xA9); }
+            } sinon {
+                entier_(a, t, 0, 0xF6, 0, x, x);
+            }
+            si t == 8 { on(a, y.disp, 4); } sinon { on(a, y.disp, t); }
+        } sinon si y.g == 3 {
+            entier_(a, t, 0, 0x84, x.n, y, x);
+        } sinon {
+            entier_(a, t, 0, 0x84, y.n, x, y);
+        }
+        retour 0;
+    }
+    si m == "xchg" {
+        si y.g == 3 {
+            entier_(a, t, 0, 0x86, x.n, y, x);
+        } sinon si x.g == 1 && t > 1 && (x.n == 0 || y.n == 0) {
+            soit r = x.n + y.n;
+            si t == 2 { o1(a, 0x66); }
+            soit rex = (t == 8) * 8 + (r >> 3);
+            si rex != 0 { o1(a, 0x40 + rex); }
+            o1(a, 0x90 + (r & 7));
+        } sinon {
+            entier_(a, t, 0, 0x86, y.n, x, y);
+        }
+        retour 0;
+    }
+    si m == "xadd" || m == "cmpxchg" {
+        soit op = 0xC0;
+        si m == "cmpxchg" { op = 0xB0; }
+        entier_(a, t, 1, op, y.n, x, y);
+        retour 0;
+    }
+    si m == "inc" || m == "dec" {
+        entier_(a, t, 0, 0xFE, m == "dec", x, x);
+        retour 0;
+    }
+    k = un_de(m);
+    si k != 99 && na == 1 {
+        entier_(a, t, 0, 0xF6, k, x, x);
+        retour 0;
+    }
+    si m == "imul" {
+        si na == 2 && y.g != 2 {
+            coder(a, t == 2, 0, t == 8, 0, 1, 0xAF, x.n, y);
+            retour 0;
+        }
+        soit q = y;
+        soit im = z;
+        si na == 2 {
+            q = x;
+            im = y;
+        }
+        soit v3 = signe_de(im.disp, t);
+        si sur8(v3) {
+            coder(a, t == 2, 0, t == 8, 0, 0, 0x6B, x.n, q);
+            o1(a, v3);
+        } sinon {
+            coder(a, t == 2, 0, t == 8, 0, 0, 0x69, x.n, q);
+            si t == 2 { on(a, v3, 2); } sinon { on(a, v3, 4); }
+        }
+        retour 0;
+    }
+    k = dec_de(m);
+    si k != 99 {
+        si y.g == 1 {
+            entier_(a, x.taille, 0, 0xD2, k, x, x);
+        } sinon si na == 1 || y.disp == 1 {
+            entier_(a, x.taille, 0, 0xD0, k, x, x);
+        } sinon {
+            entier_(a, x.taille, 0, 0xC0, k, x, x);
+            o1(a, y.disp);
+        }
+        retour 0;
+    }
+    si m == "shld" || m == "shrd" {
+        soit os = 0xA4;
+        si m == "shrd" { os = 0xAC; }
+        si z.g == 1 {
+            coder(a, t == 2, 0, t == 8, 0, 1, os + 1, y.n, x);
+        } sinon {
+            coder(a, t == 2, 0, t == 8, 0, 1, os, y.n, x);
+            o1(a, z.disp);
+        }
+        retour 0;
+    }
+    k = bit_de(m);
+    si k != 99 {
+        si y.g == 2 {
+            coder(a, t == 2, 0, t == 8, 0, 1, 0xBA, k, x);
+            o1(a, y.disp);
+        } sinon {
+            coder(a, t == 2, 0, t == 8, 0, 1, 0x83 + k * 8, y.n, x);
+        }
+        retour 0;
+    }
+    si m == "bsr" || m == "bsf" {
+        coder(a, t == 2, 0, t == 8, 0, 1, 0xBC + (m == "bsr"), x.n, y);
+        retour 0;
+    }
+    si m == "movzx" || m == "movsx" {
+        soit oz = 0xB6;
+        si m == "movsx" { oz = 0xBE; }
+        coder(a, x.taille == 2, 0, x.taille == 8, rex_force(y), 1, oz + (y.taille == 2), x.n, y);
+        retour 0;
+    }
+    si m == "movsxd" {
+        coder(a, 0, 0, 1, 0, 0, 0x63, x.n, y);
+        retour 0;
+    }
+    si m == "push" || m == "pop" {
+        si x.g == 1 {
+            si x.n >= 8 { o1(a, 0x41); }
+            si m == "push" { o1(a, 0x50 + (x.n & 7)); } sinon { o1(a, 0x58 + (x.n & 7)); }
+        } sinon si x.g == 2 {
+            si sur8(x.disp) {
+                o1(a, 0x6A);
+                o1(a, x.disp);
+            } sinon {
+                o1(a, 0x68);
+                on(a, x.disp, 4);
+            }
+        } sinon si m == "push" {
+            coder(a, 0, 0, 0, 0, 0, 0xFF, 6, x);
+        } sinon {
+            coder(a, 0, 0, 0, 0, 0, 0x8F, 0, x);
+        }
+        retour 0;
+    }
+    si m == "call" || m == "jmp" {
+        soit oc = 2;
+        si m == "jmp" { oc = 4; }
+        coder(a, 0, 0, 0, 0, 0, 0xFF, oc, x);
+        retour 0;
+    }
+    si commence_par(m, "cmov") == 1 && condition(a, sous_texte(m, 4, longueur(m))) != 99 {
+        coder(a, t == 2, 0, t == 8, 0, 1, 0x40 + condition(a, sous_texte(m, 4, longueur(m))), x.n, y);
+        retour 0;
+    }
+    si commence_par(m, "set") == 1 && condition(a, sous_texte(m, 3, longueur(m))) != 99 {
+        coder(a, 0, 0, 0, rex_force(x), 1, 0x90 + condition(a, sous_texte(m, 3, longueur(m))), 0, x);
+        retour 0;
+    }
+    // les flottants de la machine
+    k = sse_de(m);
+    si k != 99 {
+        coder(a, 0, 0xF2, 0, 0, 1, k, x.n, y);
+        si k == 0xC2 { o1(a, 3); }
+        retour 0;
+    }
+    si m == "movq" {
+        si x.taille == 16 && y.taille == 16 {
+            coder(a, 0, 0xF3, 0, 0, 1, 0x7E, x.n, y);
+        } sinon si x.taille == 16 {
+            coder(a, 1, 0, 1, 0, 1, 0x6E, x.n, y);
+        } sinon {
+            coder(a, 1, 0, 1, 0, 1, 0x7E, y.n, x);
+        }
+        retour 0;
+    }
+    si m == "movapd" {
+        coder(a, 1, 0, 0, 0, 1, 0x28, x.n, y);
+        retour 0;
+    }
+    si m == "movdqu" {
+        si x.g == 1 { coder(a, 0, 0xF3, 0, 0, 1, 0x6F, x.n, y); } sinon { coder(a, 0, 0xF3, 0, 0, 1, 0x7F, y.n, x); }
+        retour 0;
+    }
+    si m == "movsd" {
+        si x.g == 1 { coder(a, 0, 0xF2, 0, 0, 1, 0x10, x.n, y); } sinon { coder(a, 0, 0xF2, 0, 0, 1, 0x11, y.n, x); }
+        retour 0;
+    }
+    si m == "cvtsi2sd" {
+        coder(a, 0, 0xF2, y.taille == 8, 0, 1, 0x2A, x.n, y);
+        retour 0;
+    }
+    si m == "vfmsub231sd" && z.g == 1 {
+        // VEX.66.0F38.W1 BB /r
+        o1(a, 0xC4);
+        o1(a, (1 - (x.n >> 3)) * 128 + 64 + (1 - (z.n >> 3)) * 32 + 2);
+        o1(a, 0x80 + (15 - y.n) * 8 + 1);
+        o1(a, 0xBB);
+        o1(a, 0xC0 + (x.n & 7) * 8 + (z.n & 7));
+        retour 0;
+    }
+    a_erreur(a, "instruction inconnue « " + m + " »");
+    retour 0;
+}
+
+// ---- les données
+fonction a_donnees(a: Ax, reste: texte, n) {
+    ouvrir_morceau(a);
+    pour w dans a_arguments(reste) {
+        soit tw: texte = w;
+        on(a, x_valeur(a, tw), n);
+    }
+    clore(a);
+}
+fonction chaine(a: Ax, reste: texte, zero) {
+    ouvrir_morceau(a);
+    soit i = 1;
+    soit n = longueur(reste) - 1;
+    tantque i < n {
+        soit c = car(reste, i);
+        si c == 92 {
+            i = i + 1;
+            c = car(reste, i);
+            si c == 110 { c = 10; } sinon si c == 48 { c = 0; } sinon si c == 116 { c = 9; } sinon si c == 114 { c = 13; }
+        }
+        // en UTF-8
+        si c < 128 {
+            o1(a, c);
+        } sinon si c < 2048 {
+            o1(a, 0xC0 + (c >> 6));
+            o1(a, 0x80 + (c & 63));
+        } sinon {
+            o1(a, 0xE0 + (c >> 12));
+            o1(a, 0x80 + ((c >> 6) & 63));
+            o1(a, 0x80 + (c & 63));
+        }
+        i = i + 1;
+    }
+    si zero == 1 { o1(a, 0); }
+    clore(a);
+}
+
+// ---- les macros : un paramètre « \nom » remplacé, « \() » ôté
+fonction remplace(t: texte, noms, vals): texte {
+    soit n = longueur(t);
+    soit d = 0;
+    soit r = "";
+    soit i = 0;
+    tantque i < n {
+        si car(t, i) == 92 && i + 1 < n {
+            si car(t, i + 1) == 40 && i + 2 < n && car(t, i + 2) == 41 {
+                r = r + sous_texte(t, d, i);
+                i = i + 3;
+                d = i;
+            } sinon {
+                soit j = i + 1;
+                tantque j < n && de_nom(car(t, j)) && car(t, j) != 46 { j = j + 1; }
+                soit nom = sous_texte(t, i + 1, j);
+                soit q = 0 - 1;
+                pour k dans 0..longueur(noms) {
+                    soit nk: texte = noms[k];
+                    si nk == nom { q = k; }
+                }
+                si q != 0 - 1 {
+                    soit vq: texte = vals[q];
+                    r = r + sous_texte(t, d, i) + vq;
+                    d = j;
+                }
+                i = j;
+            }
+        } sinon {
+            i = i + 1;
+        }
+    }
+    si d == 0 { retour t; }
+    retour r + sous_texte(t, d, n);
+}
+
+// des lignes (déjà sans commentaire) : macros, conditions, étiquettes, instructions
+fonction jouer(a: Ax, lignes) {
+    soit n = longueur(lignes);
+    soit i = 0;
+    soit saute = 0;                 // la profondeur des .if faux
+    soit prof = tableau(0);         // par .if ouvert : 1 pris, 0 pas encore pris, 2 dans un .if sauté
+    tantque i < n {
+        soit l: texte = lignes[i];
+        i = i + 1;
+        si longueur(l) > 0 {
+            a.lieu_ = l;
+            l = sans_etiquettes(a, l, saute == 0);
+        }
+        si longueur(l) > 0 {
+            soit m = premier_mot(l);
+            si m == ".macro" {
+                soit prof_m = 1;
+                soit corps = tableau(0);
+                tantque prof_m > 0 && i < n {
+                    soit lm: texte = lignes[i];
+                    i = i + 1;
+                    soit mm = premier_mot(lm);
+                    si mm == ".macro" { prof_m = prof_m + 1; }
+                    si mm == ".endm" { prof_m = prof_m - 1; }
+                    si prof_m > 0 { ajouter(corps, lm); }
+                }
+                si saute == 0 {
+                    soit reste_m = apres_mot(l);
+                    soit nom_m = premier_mot(reste_m);
+                    ranger(a.mac, nom_m, longueur(a.mcorps));
+                    ajouter(a.mpar, a_arguments(apres_mot(reste_m)));
+                    ajouter(a.mcorps, corps);
+                }
+            } sinon si m == ".if" || m == ".ifc" {
+                si saute > 0 {
+                    saute = saute + 1;
+                    ajouter(prof, 2);
+                } sinon {
+                    soit vrai_ = 0;
+                    si m == ".if" {
+                        vrai_ = x_valeur(a, apres_mot(l)) != 0;
+                    } sinon {
+                        soit deux = a_arguments(apres_mot(l));
+                        soit da: texte = deux[0];
+                        soit db: texte = deux[1];
+                        vrai_ = da == db;
+                    }
+                    ajouter(prof, vrai_);
+                    si vrai_ == 0 { saute = 1; }
+                }
+            } sinon si m == ".else" {
+                soit pe = prof[longueur(prof) - 1];
+                si pe == 0 { saute = 0; } sinon si pe == 1 { saute = 1; }
+            } sinon si m == ".endif" {
+                soit pf = retirer(prof);
+                si pf == 2 { saute = saute - 1; } sinon { saute = 0; }
+            } sinon si saute == 0 {
+                une_ligne(a, l);
+            }
+        }
+    }
+}
+
+// les étiquettes au début d'une ligne, posées (si oui) et ôtées
+fonction sans_etiquettes(a: Ax, l0: texte, oui): texte {
+    soit l = l0;
+    soit encore = 1;
+    tantque encore == 1 {
+        encore = 0;
+        soit k = 0;
+        tantque k < longueur(l) && de_nom(car(l, k)) { k = k + 1; }
+        si k > 0 && k < longueur(l) && car(l, k) == 58 {
+            si oui == 1 { poser_etiquette(a, sous_texte(l, 0, k)); }
+            l = net(sous_texte(l, k + 1, longueur(l)));
+            encore = 1;
+        }
+    }
+    retour l;
+}
+
+fonction une_ligne(a: Ax, l0: texte) {
+    soit l = l0;
+    si longueur(l) == 0 { retour 0; }
+    soit m = premier_mot(l);
+    si existe(a.mac, m) == 1 {
+        soit q = trouver(a.mac, m);
+        soit tp = a.mpar;
+        soit tc = a.mcorps;
+        soit noms = tp[q];
+        soit corps = tc[q];
+        soit vals = a_arguments(apres_mot(l));
+        tantque longueur(vals) < longueur(noms) { ajouter(vals, ""); }
+        soit neuves = tableau(0);
+        pour i dans 0..longueur(corps) {
+            soit li: texte = corps[i];
+            ajouter(neuves, net(remplace(li, noms, vals)));
+        }
+        jouer(a, neuves);
+        retour 0;
+    }
+    si car(m, 0) != 46 {
+        instruction(a, l);
+        retour 0;
+    }
+    soit reste = apres_mot(l);
+    si m == ".set" {
+        soit d = a_arguments(reste);
+        soit nom: texte = d[0];
+        soit ex: texte = d[1];
+        ranger(a.syms, nom, x_valeur(a, ex));
+    } sinon si m == ".byte" {
+        a_donnees(a, reste, 1);
+    } sinon si m == ".short" {
+        a_donnees(a, reste, 2);
+    } sinon si m == ".long" {
+        a_donnees(a, reste, 4);
+    } sinon si m == ".quad" {
+        a_donnees(a, reste, 8);
+    } sinon si m == ".ascii" {
+        chaine(a, reste, 0);
+    } sinon si m == ".asciz" {
+        chaine(a, reste, 1);
+    } sinon si m == ".balign" {
+        ajouter(a.gen, 3);
+        ajouter(a.deb, 0);
+        ajouter(a.lon, 0);
+        ajouter(a.cib, 0);
+        ajouter(a.arg, x_valeur(a, reste));
+    } sinon si m != ".globl" && m != ".text" && m != ".intel_syntax" {
+        a_erreur(a, "directive inconnue");
+    }
+    retour 0;
+}
+
+// ---- les places : les sauts d'abord courts, allongés tant qu'il le faut
+fonction placer(a: Ax) {
+    soit n = longueur(a.gen);
+    soit gen = a.gen;
+    soit lon = a.lon;
+    soit cib = a.cib;
+    soit arg = a.arg;
+    soit lp = a.lpos;
+    soit ps = tableau(n + 1);
+    a.pos = ps;
+    soit change = 1;
+    tantque change == 1 {
+        change = 0;
+        soit p = 0;
+        pour i dans 0..n {
+            ps[i] = p;
+            si gen[i] == 3 { lon[i] = (arg[i] - p % arg[i]) % arg[i]; }
+            p = p + lon[i];
+        }
+        ps[n] = p;
+        pour j dans 0..n {
+            si gen[j] == 1 && lon[j] == 2 {
+                soit e = lp[cib[j]];
+                si e == 0 - 1 {
+                    a.lieu_ = "un saut vers une étiquette absente";
+                    a_erreur(a, "étiquette n° " + texte(cib[j]));
+                    lp[cib[j]] = 0;
+                    e = 0;
+                }
+                soit v = ps[e] - ps[j] - 2;
+                si sur8(v) == 0 {
+                    lon[j] = 6;
+                    si arg[j] == 16 { lon[j] = 5; }
+                    change = 1;
+                }
+            }
+        }
+    }
+}
+fonction bourrage(img, n) {
+    si n == 1 { ajouter(img, 0x90); }
+    si n == 2 { ajouter(img, 0x66); ajouter(img, 0x90); }
+    si n >= 3 {
+        si n == 6 { ajouter(img, 0x66); }
+        ajouter(img, 0x0F);
+        ajouter(img, 0x1F);
+        si n == 3 { ajouter(img, 0); }
+        si n == 4 { ajouter(img, 0x40); ajouter(img, 0); }
+        si n == 5 || n == 6 { ajouter(img, 0x44); ajouter(img, 0); ajouter(img, 0); }
+        si n == 7 {
+            ajouter(img, 0x80);
+            pour i dans 0..4 { ajouter(img, 0); }
+        }
+    }
+}
+fonction lier(a: Ax) {
+    soit img = tableau(0);
+    soit n = longueur(a.gen);
+    soit gen = a.gen;
+    soit lon = a.lon;
+    soit deb = a.deb;
+    soit cib = a.cib;
+    soit arg = a.arg;
+    soit lp = a.lpos;
+    soit ps = a.pos;
+    soit oct = a.oct;
+    pour i dans 0..n {
+        si gen[i] == 3 {
+            bourrage(img, lon[i]);
+        } sinon si gen[i] == 1 {
+            soit v = ps[lp[cib[i]]] - ps[i] - lon[i];
+            si lon[i] == 2 {
+                si arg[i] == 16 { ajouter(img, 0xEB); } sinon { ajouter(img, 0x70 + arg[i]); }
+                ajouter(img, v & 255);
+            } sinon {
+                si arg[i] == 16 { ajouter(img, 0xE9); } sinon { ajouter(img, 0x0F); ajouter(img, 0x80 + arg[i]); }
+                pour k dans 0..4 { ajouter(img, (v >> (8 * k)) & 255); }
+            }
+        } sinon {
+            soit w = 0;
+            si gen[i] == 2 {
+                soit e = lp[cib[i]];
+                si e == 0 - 1 {
+                    a.lieu_ = "un appel ou une adresse";
+                    a_erreur(a, "étiquette absente");
+                } sinon {
+                    w = ps[e] - ps[i] - lon[i];
+                }
+            }
+            pour b dans 0..lon[i] {
+                soit o = oct[deb[i] + b];
+                si gen[i] == 2 && b >= arg[i] && b < arg[i] + 4 { o = (w >> (8 * (b - arg[i]))) & 255; }
+                ajouter(img, o);
+            }
+        }
+    }
+    a.image = img;
+}
+
+fonction a_registres(d) {
+    soit n8 = decouper("rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15", " ");
+    soit n4 = decouper("eax ecx edx ebx esp ebp esi edi r8d r9d r10d r11d r12d r13d r14d r15d", " ");
+    soit n2 = decouper("ax cx dx bx sp bp si di r8w r9w r10w r11w r12w r13w r14w r15w", " ");
+    soit n1 = decouper("al cl dl bl spl bpl sil dil r8b r9b r10b r11b r12b r13b r14b r15b", " ");
+    soit nh = decouper("ah ch dh bh", " ");
+    pour i dans 0..16 {
+        soit t8: texte = n8[i];
+        soit t4: texte = n4[i];
+        soit t2: texte = n2[i];
+        soit t1: texte = n1[i];
+        ranger(d, t8, 8 * 256 + i);
+        ranger(d, t4, 4 * 256 + i);
+        ranger(d, t2, 2 * 256 + i);
+        ranger(d, t1, 256 + i);
+        ranger(d, "xmm" + texte(i), 16 * 256 + i);
+    }
+    pour h dans 0..4 {
+        soit th: texte = nh[h];
+        ranger(d, th, 256 + 16 + 4 + h);
+    }
+}
+fonction a_conditions(d) {
+    soit t = decouper("o:0 no:1 b:2 c:2 nae:2 ae:3 nc:3 nb:3 e:4 z:4 ne:5 nz:5 be:6 na:6 a:7 nbe:7 s:8 ns:9 p:10 np:11 l:12 ge:13 le:14 g:15", " ");
+    pour i dans 0..longueur(t) {
+        soit p = decouper(t[i], ":");
+        soit nom: texte = p[0];
+        ranger(d, nom, nombre(p[1]));
+    }
+}
+// les instructions sans opérande : leur nombre d'octets << 24, puis leurs octets
+fonction a_simples(d) {
+    ranger(d, "ret", (1 << 24) + 0xC3);
+    ranger(d, "cqo", (2 << 24) + 0x4899);
+    ranger(d, "cdq", (1 << 24) + 0x99);
+    ranger(d, "cld", (1 << 24) + 0xFC);
+    ranger(d, "syscall", (2 << 24) + 0x0F05);
+    ranger(d, "pause", (2 << 24) + 0xF390);
+    ranger(d, "cpuid", (2 << 24) + 0x0FA2);
+    ranger(d, "xgetbv", (3 << 24) + 0x0F01D0);
+    ranger(d, "movsb", (1 << 24) + 0xA4);
+    ranger(d, "movsd", (1 << 24) + 0xA5);
+    ranger(d, "movsq", (2 << 24) + 0x48A5);
+    ranger(d, "stosb", (1 << 24) + 0xAA);
+    ranger(d, "stosd", (1 << 24) + 0xAB);
+    ranger(d, "stosq", (2 << 24) + 0x48AB);
+    ranger(d, "lodsb", (1 << 24) + 0xAC);
+    ranger(d, "nop", (1 << 24) + 0x90);
+}
+
+fonction assembler_s(fichier: texte): Ax {
+    soit a = Ax { oct: tableau(0), gen: tableau(0), deb: tableau(0), lon: tableau(0), cib: tableau(0), arg: tableau(0),
+                  pos: tableau(0), regs: dico(), syms: dico(), labs: dico(), lpos: tableau(0), nums: dico(), mac: dico(),
+                  mpar: tableau(0), mcorps: tableau(0), ops: dico(), conds: dico(), fx: 0, fl: 0, d0: 0, image: tableau(0),
+                  erreurs: 0, lieu_: "" };
+    a_registres(a.regs);
+    a_conditions(a.conds);
+    a_simples(a.ops);
+    soit brut = decouper(lire_fichier(fichier), "\n");
+    soit lignes = tableau(0);
+    pour i dans 0..longueur(brut) {
+        soit l: texte = brut[i];
+        ajouter(lignes, sans_note(l));
+    }
+    jouer(a, lignes);
+    placer(a);
+    lier(a);
+    retour a;
+}

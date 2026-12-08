@@ -45,6 +45,28 @@ def jouer(nom, d, natif, **env):
     return r.stdout.strip() + r.stderr.strip()
 
 
+# 0. Gergovie se forge (0.864 : le runtime des cubes l'avait cassée, sans qu'un test le voie)
+for nom in ("gergovie", "gergovie_mesure"):
+    r = subprocess.run([L, "forger", os.path.join(racine, "belenos", nom + ".vtx"), "--x64", "--seul", "-o",
+                        os.path.join(T, nom + EXT)], capture_output=True, text=True)
+    dire(r.returncode == 0 and os.path.exists(os.path.join(T, nom + EXT)), nom + " : forgé en code machine", r.stdout + r.stderr)
+# lancer après un affichage : les variables gardées dans des registres restent
+preparer("lancer", """fonction cite(t: texte): texte { retour car_texte(34) + t + car_texte(34); }
+fonction f(a: texte, b: texte) { afficher("a=" + a + " b=" + b); retour 0; }
+fonction principal() {
+    soit d = "x/";
+    soit noms = [d + "un", d + "deux"];
+    soit g = 0;
+    soit parent = "xy";
+    soit enfant: texte = noms[g % 2];
+    afficher(enfant);
+    soit r = lancer("echo " + cite(parent) + cite(enfant));
+    soit n = f(parent, enfant);
+    soit autre: texte = noms[1 - g % 2];
+    afficher(autre);
+}
+""")
+dire(jouer("lancer", T, True).split("\n")[-2:] == ["a=xy b=x/un", "x/deux"], "lancer ne change pas les variables", jouer("lancer", T, True))
 # 1. la mémoire
 MEM = """structure Noeud { v, nom: texte, suivant: Noeud }
 fonction principal() {

@@ -1191,3 +1191,11 @@ se relit au premier accès à l'une de ses pages : lui, son anti-cube et son omb
 `etat_disque()` rend le même état ; `cube_mere("~NOM")` ouvre l'espace de l'utilisateur. Pendant qu'une boucle « en
 bandes » se partage entre les fils, rien n'est ramassé ni relu du disque. **`ranger_cube` ne perd plus** les pages du
 fichier que le programme n'avait pas touchées (Lugus les effaçait).
+
+0.865 : **vtx se construit lui-même.** `vtx construire [DOSSIER]` refait vtx depuis ses sources, sans Python, sans Rust et
+sans l'assembleur de GNU : les routines en assembleur (`forge/x64/*.s`) sont traduites par `forge/assembleur.vtx`,
+recopiées dans `vtxc/vtxc128.vtx` avec le prélude (`vtxc/prelude.vtx`), le runtime et Ogmios ; puis vtx compile vtx,
+jusqu'à ce que l'enfant soit identique à son parent, octet pour octet. Le résultat : `vtx_neuf`. `--verifier` dit seulement
+si `vtxc128.vtx` est à jour. **Les exécutables** : le code n'est plus modifiable ni les données exécutables (Windows et
+Linux) ; sous Windows, les bibliothèques sont nommées dans la table d'import (plus de LoadLibrary), et chaque programme
+porte l'icône du cube, sa version et un manifeste qui ne demande aucun droit d'administrateur.

@@ -648,7 +648,7 @@ fonction __x_gravite(e) {
 
 // le mot j et le brin j d'une page de l'anti-cube (lue telle quelle en y) : complémentés, à la place opposée
 fonction __x_anti(y, j) {
-    retour @[y + 65535 - j] ^ 340282366920938463463374607431768211455;
+    retour @[y + 65535 - j] ^ (0 - 1);
 }
 fonction __x_anti_brin(y, j) {
     retour 3 - brin(y + 65535 - j);

@@ -30,42 +30,49 @@ echo Ogmios : le raccourci est sur le Bureau
 :suite
 
 echo.
-echo ==== 1b. Ogmios ecrit en vtx (sans Rust) : raccourci "Ogmios vtx"
+echo ==== 2. vtx se construit lui-meme (sans Python, Rust ni assembleur), puis forge Ogmios
+del /q vtx.exe vtx_neuf.exe ogmios_vtx.exe >nul 2>&1
 %LUGUS% forger vtxc\vtxc128.vtx --x64 --seul -o vtx.exe 2>&1
-%LUGUS% forger ogmios\ogmios.vtx --x64 --seul -o ogmios_vtx.exe 2>&1
+if exist vtx.exe vtx.exe construire . 2>&1
+if not exist vtx_neuf.exe echo vtx_neuf.exe n'est pas la : vtx ne s'est pas construit, ou l'antivirus l'a pris
+if exist vtx_neuf.exe vtx_neuf.exe forger ogmios\ogmios.vtx -o ogmios_vtx.exe 2>&1
 if not exist travail mkdir travail
 if not exist travail\essai.vtx copy /y exemples128\chute.vtx travail\essai.vtx >nul
+powershell -NoProfile -Command "Start-Sleep 5"
+if not exist ogmios_vtx.exe echo ogmios_vtx.exe n'est pas la : l'antivirus l'a pris, ou il n'a pas ete forge
+if exist ogmios_vtx.exe echo ogmios_vtx.exe est la : l'antivirus l'a laisse
 set DOS=%CD%
-if exist ogmios_vtx.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))){ $s=$w.CreateShortcut((Join-Path $d 'Ogmios vtx.lnk')); $s.TargetPath=(Join-Path $env:DOS 'ogmios_vtx.exe'); $q=[char]34; $s.Arguments='essai.vtx '+$q+(Join-Path $env:DOS 'vtx.exe')+$q; $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.IconLocation=$env:EXE; $s.Save() }"
+if exist ogmios_vtx.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Ogmios vtx.lnk')); $s.TargetPath=(Join-Path $env:DOS 'ogmios_vtx.exe'); $q=[char]34; $s.Arguments='essai.vtx '+$q+(Join-Path $env:DOS 'vtx_neuf.exe')+$q; $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.Save()"
+echo -- ce que l'antivirus de Windows dit avoir arrete (rien : bon signe)
+powershell -NoProfile -Command "try { Get-MpThreatDetection -ErrorAction Stop | Where-Object { ($_.Resources -join ' ') -match 'vtx|ogmios|Vercintorix' } | ForEach-Object { $i=$_.ThreatID; '' + $_.InitialDetectionTime + '  ' + (Get-MpThreat -ThreatID $i).ThreatName + '  ' + ($_.Resources -join ' ') } } catch { 'pas d acces au journal de Windows Defender' }"
 
 echo.
-echo ==== 2. Gergovie : le temoin C++ (le processeur)
+echo ==== 3. Gergovie au processeur : C++, vtx, Gutuater et le Druide
 if not exist gergovie_ref.exe call :cpp
 if exist gergovie_ref.exe gergovie_ref.exe <nul 2>&1
 if not exist gergovie_ref.exe echo pas de compilateur C++ trouve : le temoin est saute
-
-echo.
-echo ==== 3. Gergovie : vtx au processeur, en code machine ecrit par vtx (sans Rust)
+echo -- vtx en code machine (sans Rust)
 call :forger gergovie --x64 --seul
 echo -- etage par etage
 call :forger gergovie_mesure --x64 --seul
+echo -- Gutuater apprend, le Druide le juge, range dans son cube, puis conseille
+set NEM=%USERPROFILE%\.vercintorix\nemeton
+del /q gergovie_forge.exe >nul 2>&1
+%LUGUS% forger belenos\gergovie_mesure.vtx -o gergovie_forge.exe 2>&1
+set VTX_REGLAGE=1
+if exist gergovie_forge.exe gergovie_forge.exe <nul 2>&1
+set VTX_REGLAGE=
+echo %NEM%\gergovie_mesure| %LUGUS% gutuater\gutuater.vtx 2>&1
+del /q druide_cube.exe >nul 2>&1
+%LUGUS% forger druide\utilisateur.vtx --x64 --seul -o druide_cube.exe 2>&1
+if exist druide_cube.exe (echo %NEM%| druide_cube.exe 2>&1) else (echo %NEM%| %LUGUS% druide\utilisateur.vtx 2>&1)
+%LUGUS% druide belenos\gergovie_mesure.vtx 2>&1
 
 echo.
 echo ==== 4. Gergovie : Taranis (la carte graphique)
 set VTX_EPISSAGE=rapide
 call :forger gergovie_carte
 set VTX_EPISSAGE=
-
-echo.
-echo ==== 5. le Druide : Gutuater apprend, le Druide le juge, puis ses conseils
-set NEM=%USERPROFILE%\.vercintorix\nemeton
-%LUGUS% forger belenos\gergovie_mesure.vtx -o gergovie_forge.exe 2>&1
-set VTX_REGLAGE=1
-if exist gergovie_forge.exe gergovie_forge.exe <nul 2>&1
-set VTX_REGLAGE=
-echo %NEM%\gergovie_mesure| %LUGUS% gutuater\gutuater.vtx 2>&1
-echo %NEM%| %LUGUS% druide\utilisateur.vtx 2>&1
-%LUGUS% druide belenos\gergovie_mesure.vtx 2>&1
 @EXTRA@
 del /q *.pdb *.obj >nul 2>&1
 echo.
@@ -74,8 +81,10 @@ exit /b 0
 
 rem ---- forger belenos\NOM.vtx, puis le jouer
 :forger
+del /q %~1.exe >nul 2>&1
 %LUGUS% forger belenos\%~1.vtx %~2 %~3 -o %~1.exe 2>&1
 if exist %~1.exe %~1.exe <nul 2>&1
+if not exist %~1.exe echo %~1 n'a pas ete forge : pas de mesure
 exit /b 0
 
 rem ---- le temoin C++ : un compilateur dans la console, sinon Visual Studio

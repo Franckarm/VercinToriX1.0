@@ -1873,28 +1873,13 @@ io_ws_\s:
         push rbx
         push r14
         sub rsp, 40
-        lea rcx, [rip + 20f]
-        call [r15 + 8 * 20]             # LoadLibraryA
+        xor ecx, ecx
+1:      mov rax, [r15 + 8 * rcx + 8 * 45]   # 0.865 : ws2_32, dans la table d'import à partir de la place 45
         test rax, rax
         jz 7f
-        mov rbx, rax
-        lea r14, [rip + 21f]            # les noms, l'un après l'autre
-        xor eax, eax
-        mov [rsp + 32], rax
-1:      mov rcx, rbx
-        mov rdx, r14
-        call [r15 + 8 * 21]             # GetProcAddress
-        test rax, rax
-        jz 7f
-        mov rcx, [rsp + 32]
         mov [r12 + 81200 + 8 * rcx], rax
-        inc rcx
-        mov [rsp + 32], rcx
-2:      mov al, [r14]
-        inc r14
-        test al, al
-        jnz 2b
-        cmp rcx, 8
+        inc ecx
+        cmp ecx, 8
         jb 1b
         mov ecx, 0x0202
         lea rdx, [r12 + 81264]
@@ -1912,15 +1897,6 @@ io_ws_\s:
         pop rbx
         xor eax, eax
         ret
-20:     .asciz "ws2_32.dll"
-21:     .asciz "WSAStartup"
-        .asciz "getaddrinfo"
-        .asciz "freeaddrinfo"
-        .asciz "socket"
-        .asciz "connect"
-        .asciz "send"
-        .asciz "recv"
-        .asciz "closesocket"
         .else
 # 0.859o : une adresse IPv4 écrite (rsi : « a.b.c.d ») -> eax (les octets du réseau), rax -1 sinon ; rsi après elle
 io_ipv4_\s:
@@ -2431,32 +2407,28 @@ io_fenetre_\s:
         jz 19f
         mov r13, rax
         mov [r12 + 81864], rax
-        lea rcx, [rip + 60f]
-        lea rsi, [rip + 61f]
+        mov esi, 25
         mov qword ptr [r12 + 81880], 2
         xor edi, edi
         mov ebx, 13
         call io_wcharger_\s
         test eax, eax
         jz 19f
-        lea rcx, [rip + 62f]
-        lea rsi, [rip + 63f]
+        mov esi, 40
         mov qword ptr [r12 + 81880], 3
         mov edi, 13
         mov ebx, 1
         call io_wcharger_\s
         test eax, eax
         jz 19f
-        lea rcx, [rip + 64f]
-        lea rsi, [rip + 65f]
+        mov esi, 20
         mov qword ptr [r12 + 81880], 4
         mov edi, 14
         mov ebx, 3
         call io_wcharger_\s
         test eax, eax
         jz 19f
-        lea rcx, [rip + 66f]            # winmm : timeBeginPeriod(1), pour que Sleep tienne la cadence (sans : tant pis)
-        lea rsi, [rip + 67f]
+        mov esi, 43            # winmm : timeBeginPeriod(1), pour que Sleep tienne la cadence (sans : tant pis)
         mov edi, 17
         mov ebx, 1
         call io_wcharger_\s
@@ -2464,13 +2436,11 @@ io_fenetre_\s:
         jz 12f
         mov ecx, 1
         call [r13 + 8 * 17]
-12:     lea rcx, [rip + 60f]            # 0.859z : SetWindowTextW (le titre)
-        lea rsi, [rip + 71f]
+12:     mov esi, 38            # 0.859z : SetWindowTextW (le titre)
         mov edi, 18
         mov ebx, 1
         call io_wcharger_\s
-        lea rcx, [rip + 62f]        # 0.863 : SetStretchBltMode (une fenêtre réduite reste lisible)
-        lea rsi, [rip + 74f]
+        mov esi, 41        # 0.863 : SetStretchBltMode (une fenêtre réduite reste lisible)
         mov edi, 19
         mov ebx, 1
         call io_wcharger_\s
@@ -2749,61 +2719,24 @@ io_fenetre_\s:
 90:     xor eax, eax
 91:     RENDRE_TOUT
         ret
-60:     .asciz "user32.dll"
-61:     .asciz "RegisterClassW"
-        .asciz "CreateWindowExW"
-        .asciz "DefWindowProcW"
-        .asciz "PeekMessageW"
-        .asciz "TranslateMessage"
-        .asciz "DispatchMessageW"
-        .asciz "GetDC"
-        .asciz "ReleaseDC"
-        .asciz "AdjustWindowRect"
-        .asciz "LoadCursorW"
-        .asciz "SetCapture"
-        .asciz "ReleaseCapture"
-        .asciz "SetForegroundWindow"
-62:     .asciz "gdi32.dll"
-63:     .asciz "StretchDIBits"
-64:     .asciz "kernel32.dll"
-65:     .asciz "GetModuleHandleW"
-        .asciz "Sleep"
-        .asciz "GetLastError"
-66:     .asciz "winmm.dll"
-67:     .asciz "timeBeginPeriod"
-71:     .asciz "SetWindowTextW"
-74:     .asciz "SetStretchBltMode"
         .balign 2
 68:     .short 86, 116, 120, 70, 101, 110, 101, 116, 114, 101, 0
 69:     .short 86, 101, 114, 99, 105, 110, 116, 111, 114, 105, 120, 0
 
-# une bibliothèque (rcx : son nom) et ebx fonctions (rsi : leurs noms) rangées à partir de l'état + 8 * edi ->
-# eax 1, 0 si l'une manque ; r13 : l'état ; rsi, rdi, rbx perdus
+# 0.865 : ebx fonctions de la table d'import, à partir de la place esi, rangées à partir de l'état + 8 * edi -> eax 1, 0 si
+# l'une manque ; r13 : l'état ; rsi, rdi, rbx perdus
 io_wcharger_\s:
-        push r14
-        sub rsp, 32
-        call [r15 + 8 * 20]             # LoadLibraryA
-        test rax, rax
-        jz 8f
-        mov r14, rax
-1:      mov rcx, r14
-        mov rdx, rsi
-        call [r15 + 8 * 21]             # GetProcAddress
+1:      mov rax, [r15 + 8 * rsi]
         test rax, rax
         jz 8f
         mov [r13 + 8 * rdi], rax
+        inc esi
         inc edi
-2:      mov al, [rsi]
-        inc rsi
-        test al, al
-        jnz 2b
         dec ebx
         jnz 1b
         mov eax, 1
-        jmp 9f
+        ret
 8:      xor eax, eax
-9:      add rsp, 32
-        pop r14
         ret
 
 # les microsecondes (QueryPerformanceCounter) -> rax ; r13 : l'état
@@ -4219,8 +4152,7 @@ io_fil_ici_\s:
         mov r13, rax
         mov [r12 + 81896], rax
         .if \WIN
-        lea rcx, [rip + 60f]            # kernel32 : CreateThread (au contexte + 16)
-        lea rsi, [rip + 61f]
+        mov esi, 23            # kernel32 : CreateThread (au contexte + 16)
         mov edi, 2
         mov ebx, 1
         call io_wcharger_\s
@@ -4351,8 +4283,6 @@ io_fil_ici_\s:
         jmp io_fil_commun_\s
         .endif
         .if \WIN
-60:     .asciz "kernel32.dll"
-61:     .asciz "CreateThread"
 # Windows : le fil part ici (rcx : son contexte) ; la pile du système gardée pour en sortir
 io_fil_entree_\s:
         mov rax, rcx

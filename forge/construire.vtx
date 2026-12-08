@@ -1,0 +1,449 @@
+// machine : lugus
+// 0.865 : vtx se construit lui-même : ni Python, ni Rust, ni l'assembleur de GNU. Lancé par « vtx construire [DOSSIER] ».
+//   1. les routines en assembleur (forge/x64/*.s) traduites par forge/assembleur.vtx ;
+//   2. recopiées dans vtxc/vtxc128.vtx, avec le prélude, le runtime du code machine et Ogmios ;
+//   3. vtx compile vtxc128.vtx ; le vtx ainsi né le compile à son tour, jusqu'à ce que l'enfant soit identique à son
+//      parent, octet pour octet : le point fixe. Le nouveau vtx : DOSSIER/vtx_neuf (vtx_neuf.exe).
+//
+//     construire DOSSIER VTX [--verifier]       (--verifier : dit ce qui changerait dans vtxc128.vtx, n'écrit rien)
+importer "assembleur.vtx";
+
+constante SRC = 33554432;        // étage 2 : vtxc128.vtx, un caractère par mot
+constante NEUF = 67108864;       // ce qu'il devient
+constante AUX = 100663296;       // un fichier à recopier
+
+// le fichier dans l'étage 2 à partir de p, sans les retours chariot ; son nombre de caractères, -1 s'il manque
+fonction charger(nom: texte, p) {
+    soit c = ouvrir_lecture(nom);
+    si c == 0 - 1 { retour 0 - 1; }
+    soit n = 0;
+    soit x = lire_car(c);
+    tantque x != 0 - 1 {
+        si x != 13 {
+            @2[p + n] = x;
+            n = n + 1;
+        }
+        x = lire_car(c);
+    }
+    fermer(c);
+    retour n;
+}
+fonction ecrire_en(nom: texte, p, n) {
+    soit c = ouvrir_ecriture(nom);
+    si c == 0 - 1 { retour 0; }
+    pour i dans 0..n { ecrire_car(c, @2[p + i]); }
+    retour fermer(c) == 0;
+}
+// la place de t dans [p + d, p + n), comptée depuis p ; -1 : absent
+fonction chercher_en(p, n, d, t: texte) {
+    soit k = longueur(t);
+    soit c0 = car(t, 0);
+    soit i = d;
+    tantque i + k <= n {
+        si @2[p + i] == c0 {
+            soit j = 1;
+            tantque j < k && @2[p + i + j] == car(t, j) { j = j + 1; }
+            si j == k { retour i; }
+        }
+        i = i + 1;
+    }
+    retour 0 - 1;
+}
+
+structure Suite { n }
+fonction plus(s: Suite, t: texte) {
+    pour i dans 0..longueur(t) { @2[NEUF + s.n + i] = car(t, i); }
+    s.n = s.n + longueur(t);
+}
+fonction plus_zone(s: Suite, p, n) {
+    pour i dans 0..n { @2[NEUF + s.n + i] = @2[p + i]; }
+    s.n = s.n + n;
+}
+// le même, comme l'intérieur d'un texte écrit
+fonction plus_cite(s: Suite, p, n) {
+    soit k = s.n;
+    pour i dans 0..n {
+        soit c = @2[p + i];
+        si c == 92 || c == 34 {
+            @2[NEUF + k] = 92;
+            @2[NEUF + k + 1] = c;
+            k = k + 2;
+        } sinon si c == 10 {
+            @2[NEUF + k] = 92;
+            @2[NEUF + k + 1] = 110;
+            k = k + 2;
+        } sinon si c == 9 {
+            @2[NEUF + k] = 92;
+            @2[NEUF + k + 1] = 116;
+            k = k + 2;
+        } sinon {
+            @2[NEUF + k] = c;
+            k = k + 1;
+        }
+    }
+    s.n = k;
+}
+// les octets [de, a) de img en lignes x_hex de 32 octets
+fonction plus_hexa(s: Suite, img, de, a, marge: texte) {
+    soit ch = "0123456789ABCDEF";
+    soit i = de;
+    tantque i < a {
+        plus(s, marge + "x_hex(c, \"");
+        soit f = min(a, i + 32);
+        pour k dans i..f {
+            si k > i {
+                @2[NEUF + s.n] = 32;
+                s.n = s.n + 1;
+            }
+            @2[NEUF + s.n] = car(ch, img[k] >> 4);
+            @2[NEUF + s.n + 1] = car(ch, img[k] & 15);
+            s.n = s.n + 2;
+        }
+        plus(s, "\");\n");
+        i = f;
+    }
+}
+
+// ---- les entrées des routines (le nom de la constante dans vtxc128, l'étiquette dans qflot.s)
+fonction entrees(noms, syms) {
+    soit ops = decouper("add sub mul div cmp neg racine itof stof64 stof128 ftoi64 round64 ftoi128 round128", " ");
+    soit fs = decouper("q32 f x", " ");
+    pour i dans 0..3 {
+        soit f: texte = fs[i];
+        pour j dans 0..longueur(ops) {
+            soit o: texte = ops[j];
+            soit sym = f + "_" + o;
+            si i == 2 && o == "ftoi64" { sym = "x_ftoi128"; }
+            si i == 2 && o == "round64" { sym = "x_round128"; }
+            ajouter(noms, "XF_" + majuscules(f) + "_" + majuscules(o));
+            ajouter(syms, sym);
+        }
+    }
+    soit paires = decouper("q32_vers_f q32_vers_x f_vers_q32 f_vers_x x_vers_q32 x_vers_f", " ");
+    pour k dans 0..longueur(paires) {
+        soit p: texte = paires[k];
+        ajouter(noms, "XF_" + majuscules(p));
+        ajouter(syms, p);
+    }
+    ajouter(noms, "XF_UTF8");
+    ajouter(syms, "f_utf8");
+    soit deb = decouper("d pack add_d sub_d mul_d div_d", " ");
+    pour i2 dans 0..2 {
+        soit f2: texte = fs[i2];
+        pour j2 dans 0..6 {
+            soit o2: texte = deb[j2];
+            ajouter(noms, "XF_" + majuscules(f2) + "_" + majuscules(o2));
+            ajouter(syms, f2 + "_" + o2);
+        }
+    }
+}
+
+// les rangs de t du plus petit au plus grand (les égaux dans leur ordre)
+fonction rangs(t) {
+    soit r = tableau(0);
+    pour i dans 0..longueur(t) { ajouter(r, i); }
+    pour j dans 1..longueur(r) {
+        soit k = j;
+        tantque k > 0 && t[r[k - 1]] > t[r[k]] {
+            soit x = r[k];
+            r[k] = r[k - 1];
+            r[k - 1] = x;
+            k = k - 1;
+        }
+    }
+    retour r;
+}
+
+// ce que portent les .s, en vtx : les routines
+fonction plus_routines(s: Suite, q: Ax, l: Ax, f: Ax) {
+    soit noms = tableau(0);
+    soit syms = tableau(0);
+    entrees(noms, syms);
+    plus(s, "fonction x_flot_routines(c: Ctx) {\n    si c.x_flot == 0 {\n        retour;\n    }\n");
+    soit pl = tableau(0);
+    pour i dans 0..longueur(syms) {
+        soit sy: texte = syms[i];
+        ajouter(pl, adresse_de(q, sy));
+    }
+    soit ra = rangs(pl);
+    soit pos = 0;
+    pour j dans 0..longueur(ra) {
+        soit k = ra[j];
+        plus_hexa(s, q.image, pos, pl[k], "    ");
+        soit sk: texte = syms[k];
+        plus(s, "    x_ici(c, elem(c.x_rf, " + texte(k) + "));   // " + sk + "\n");
+        pos = pl[k];
+    }
+    plus_hexa(s, q.image, pos, longueur(q.image), "    ");
+    plus(s, "}\n\n// 0.859i : un morceau écrit en ligne (forge/x64/enligne.s)\nfonction x_en_ligne(c: Ctx, k) {\n");
+    soit mo = decouper("g a n f d p c", " ");
+    pour m dans 0..7 {
+        soit t: texte = mo[m];
+        plus(s, "    si k == " + texte(m) + " {\n");
+        plus_hexa(s, l.image, adresse_de(l, t + "_debut"), adresse_de(l, t + "_fin"), "        ");
+        plus(s, "    }\n");
+    }
+    plus(s, "}\n\n// 0.859k : les fichiers (forge/x64/fichiers.s) : w = 1 pour Windows ; les entrées dans c.x_rio\nfonction x_io_routines(c: Ctx, w) {\n");
+    soit io = entrees_io();
+    pour w dans 0..2 {
+        soit suf = "l";
+        soit de = adresse_de(f, "io_debut_l");
+        soit a = adresse_de(f, "io_debut_w");
+        si w == 1 {
+            suf = "w";
+            de = a;
+            a = longueur(f.image);
+        }
+        soit pi = tableau(0);
+        pour i3 dans 0..longueur(io) {
+            soit ni: texte = io[i3];
+            ajouter(pi, adresse_de(f, "io_" + ni + "_" + suf));
+        }
+        ajouter(pi, adresse_de(f, "io_bloc_" + suf));
+        si w == 1 { ajouter(pi, adresse_de(f, "io_iat_w")); }
+        soit ri = rangs(pi);
+        plus(s, "    si w == " + texte(w) + " {\n");
+        soit po = de;
+        pour j3 dans 0..longueur(ri) {
+            soit e = ri[j3];
+            plus_hexa(s, f.image, po, pi[e], "        ");
+            po = pi[e];
+            si e < longueur(io) {
+                soit ne: texte = io[e];
+                plus(s, "        x_ici(c, elem(c.x_rio, " + texte(e) + "));   // io_" + ne + "\n");
+            } sinon {
+                si e == longueur(io) { plus(s, "        x_abs(c, 5, XB_IO);\n"); } sinon { plus(s, "        x_abs(c, 3, 1000000);\n"); }
+                plus(s, "        x_hex(c, \"00 00 00 00\");\n");
+                po = po + 8;
+            }
+        }
+        plus_hexa(s, f.image, po, a, "        ");
+        plus(s, "    }\n");
+    }
+    plus(s, "}\n");
+}
+fonction entrees_io() {
+    retour decouper("ouvrir lire ecrire fermer fin nombre horloge cadence lister page lire_page argument lancer connecter fenetre fil attendre fil_fin equipe part", " ");
+}
+fonction plus_constantes(s: Suite, avant: texte, t) {
+    pour i dans 0..longueur(t) {
+        soit n: texte = t[i];
+        plus(s, "constante " + avant + majuscules(n) + " = " + texte(i) + ";\n");
+    }
+}
+fonction plus_entrees(s: Suite) {
+    soit noms = tableau(0);
+    entrees(noms, tableau(0));
+    plus_constantes(s, "", noms);
+    plus_constantes(s, "XO_", decouper("add sub mul div cmp neg racine itof stof64 stof128 ftoi64 round64 ftoi128 round128", " "));
+    plus_constantes(s, "XD_", decouper("d pack add_d sub_d mul_d div_d", " "));
+    plus(s, "constante XF_N = " + texte(longueur(noms)) + ";\n");
+    plus_constantes(s, "XL_", decouper("grille somme signe fma dekker pack cpuid", " "));
+    plus_constantes(s, "XIO_", entrees_io());
+    plus(s, "constante XIO_N = " + texte(longueur(entrees_io())) + ";\n");
+}
+
+// ---- les textes embarqués
+fonction plus_texte_fichier(s: Suite, nom: texte, apres: texte, sinon_tout) {
+    soit n = charger(nom, AUX);
+    si n == 0 - 1 {
+        manque(nom);
+    }
+    soit d = 0;
+    si longueur(apres) > 0 {
+        d = chercher_en(AUX, n, 0, apres);
+    }
+    plus_cite(s, AUX + d, n - d);
+}
+fonction manque(nom: texte) {
+    afficher("construire : il manque " + nom);
+    quitter(1);
+}
+// Ogmios d'un seul tenant : ses deux importer remplacés par leurs fichiers
+fonction plus_ogmios(s: Suite, d: texte) {
+    soit n = charger(d + "ogmios/ogmios.vtx", AUX);
+    si n == 0 - 1 { manque(d + "ogmios/ogmios.vtx"); }
+    soit imp = "importer \"../lugus/lugus.vtx\";";
+    soit imp2 = "importer \"police.vtx\";";
+    soit p = 0;
+    tantque p < n {
+        soit i1 = chercher_en(AUX, n, p, imp);
+        soit i2 = chercher_en(AUX, n, p, imp2);
+        soit q = min(i1, i2);            // (-1 : le plus grand des nombres)
+        si q == 0 - 1 {
+            plus_cite(s, AUX + p, n - p);
+            p = n;
+        } sinon {
+            plus_cite(s, AUX + p, q - p);
+            soit z = AUX + 4194304;
+            soit k = 0;
+            si q == i1 {
+                plus(s, "// lugus/lugus.vtx, recopié :\\n");
+                k = charger(d + "lugus/lugus.vtx", z);
+                p = q + longueur(imp);
+            } sinon {
+                k = charger(d + "ogmios/police.vtx", z);
+                p = q + longueur(imp2);
+            }
+            si k == 0 - 1 { manque("lugus/lugus.vtx ou ogmios/police.vtx"); }
+            plus_cite(s, z, k);
+        }
+    }
+}
+
+// ---- vtxc128.vtx refait : rend 1 s'il a changé
+fonction borne_de(n, d, t: texte) {
+    soit p = chercher_en(SRC, n, d, t);
+    si p == 0 - 1 {
+        afficher("construire : vtxc128.vtx n'a plus la marque « " + sous_texte(t, 0, min(60, longueur(t))) + " »");
+        quitter(1);
+    }
+    retour p;
+}
+fonction refaire(d: texte, verifier) {
+    soit q = assembler_s(d + "forge/x64/qflot.s");
+    soit l = assembler_s(d + "forge/x64/enligne.s");
+    soit f = assembler_s(d + "forge/x64/fichiers.s");
+    si q.erreurs + l.erreurs + f.erreurs > 0 { quitter(1); }
+    afficher("l'assembleur : " + texte(longueur(q.image) + longueur(l.image) + longueur(f.image)) + " octets de code machine");
+    soit nom = d + "vtxc/vtxc128.vtx";
+    soit n = charger(nom, SRC);
+    si n == 0 - 1 { manque(nom); }
+    soit c1 = "// ---- 0.859g : les entrées des routines du flottant (recopier.py)\n";
+    soit m1 = "// ---- 0.859g : les routines du flottant (forge/x64/recopier.py écrit ce qui suit, depuis qflot.s)\n";
+    soit s = Suite { n: 0 };
+    soit a = borne_de(n, 0, c1) + longueur(c1);
+    plus_zone(s, SRC, a);
+    plus_entrees(s);
+    soit b = borne_de(n, a, "// ---- fin des entrées\n");
+    soit a2 = borne_de(n, b, m1) + longueur(m1);
+    plus_zone(s, SRC + b, a2 - b);
+    plus_routines(s, q, l, f);
+    si q.erreurs + l.erreurs + f.erreurs > 0 { quitter(1); }
+    soit p = borne_de(n, a2, "// ---- fin des routines du flottant\n");
+    // les trois textes, dans l'ordre où ils se trouvent
+    soit noms = decouper("texte_ogmios texte_runtime_x64 texte_prelude", " ");
+    pour i dans 0..3 {
+        soit t: texte = noms[i];
+        soit tete = "fonction " + t + "() {\n    retour \"";
+        soit e = borne_de(n, p, tete) + longueur(tete);
+        plus_zone(s, SRC + p, e - p);
+        si i == 0 { plus_ogmios(s, d); }
+        si i == 1 { plus_texte_fichier(s, d + "vtxc/runtime_x64.vtx", "\nfonction ", 0); }
+        si i == 2 { plus_prelude(s, d); }
+        p = borne_de(n, e, "\";\n}\n");
+    }
+    plus_zone(s, SRC + p, n - p);
+    soit pareil_ = s.n == n;
+    soit z = 0;
+    tantque pareil_ && z < n {
+        si @2[SRC + z] != @2[NEUF + z] { pareil_ = 0; }
+        z = z + 1;
+    }
+    si pareil_ {
+        afficher("vtxc128.vtx : déjà à jour (" + texte(n) + " caractères)");
+        retour 0;
+    }
+    afficher("vtxc128.vtx : refait (" + texte(n) + " -> " + texte(s.n) + " caractères)");
+    si verifier == 1 { retour 1; }
+    si ecrire_en(nom, NEUF, s.n) == 0 {
+        afficher("construire : vtxc128.vtx n'a pas pu être écrit");
+        quitter(1);
+    }
+    retour 1;
+}
+// le prélude commence à la fin de la ligne de tirets
+fonction plus_prelude(s: Suite, d: texte) {
+    soit n = charger(d + "vtxc/prelude.vtx", AUX);
+    si n == 0 - 1 { manque(d + "vtxc/prelude.vtx"); }
+    soit a = chercher_en(AUX, n, 0, "// -----");
+    soit b = chercher_en(AUX, n, a, "\n");
+    plus_cite(s, AUX + b, n - b);
+}
+
+// ---- le point fixe
+fonction octets_pareils(a: texte, b: texte) {
+    soit ca = ouvrir_lecture("octets:" + a);
+    soit cb = ouvrir_lecture("octets:" + b);
+    si ca == 0 - 1 || cb == 0 - 1 { retour 0; }
+    soit x = 0;
+    soit y = 0;
+    soit n = 0;
+    tantque x == y && x != 0 - 1 {
+        x = lire_car(ca);
+        y = lire_car(cb);
+        n = n + 1;
+    }
+    fermer(ca);
+    fermer(cb);
+    si x == y { retour n - 1; }
+    retour 0;
+}
+fonction cite(t: texte): texte { retour car_texte(34) + t + car_texte(34); }
+
+fonction principal() {
+    soit d = argument(0);
+    soit vtx = argument(1);
+    soit verifier = 0;
+    si nombre_arguments() > 2 { verifier = argument(2) == "--verifier"; }
+    si longueur(d) == 0 { d = "."; }
+    si finit_par(d, "/") == 0 { d = d + "/"; }
+    soit t0 = horloge();
+    soit change = refaire(d, verifier);
+    si verifier == 1 {
+        quitter(change);
+    }
+    soit ext = "";
+    si systeme() == 2 { ext = ".exe"; }
+    soit source = d + "vtxc/vtxc128.vtx";
+    soit parent = vtx;
+    soit noms = [d + "vtx_neuf_a" + ext, d + "vtx_neuf" + ext];
+    soit g = 0;
+    soit fixe = 0;
+    tantque fixe == 0 && g < 4 {
+        soit enfant: texte = noms[g % 2];
+        soit prog = parent;
+        si systeme() == 1 && car(prog, 0) != 47 && position(prog, "/") == 0 - 1 { prog = "./" + prog; }
+        si systeme() == 2 { prog = remplacer(prog, "/", car_texte(92)); }
+        soit r = lancer(cite(prog) + " forger " + cite(source) + " -o " + cite(enfant));
+        si r != 0 {
+            afficher("construire : la génération " + texte(g + 1) + " n'est pas née");
+            quitter(1);
+        }
+        soit n = octets_pareils(parent, enfant);
+        si n > 0 {
+            fixe = 1;
+            afficher("le point fixe : la génération " + texte(g + 1) + " est identique à son parent (" + texte(n) + " octets)");
+            // l'enfant s'appelle vtx_neuf, l'autre disparaît
+            soit autre: texte = noms[1 - g % 2];
+            si g % 2 == 0 {
+                copier_octets(enfant, autre);
+                autre = enfant;
+            }
+            effacer(autre);
+        }
+        parent = enfant;
+        g = g + 1;
+    }
+    si fixe == 0 {
+        afficher("construire : pas de point fixe en quatre générations");
+        quitter(1);
+    }
+    soit fin: texte = noms[1];
+    afficher("vtx construit par vtx : " + fin + " (" + texte((horloge() - t0) / 1000) + " s)");
+}
+fonction copier_octets(a: texte, b: texte) {
+    soit ca = ouvrir_lecture("octets:" + a);
+    soit cb = ouvrir_ecriture("octets:" + b);
+    soit x = lire_car(ca);
+    tantque x != 0 - 1 {
+        ecrire_car(cb, x);
+        x = lire_car(ca);
+    }
+    fermer(ca);
+    fermer(cb);
+    si systeme() == 1 { lancer("chmod +x " + cite(b)); }
+}
+fonction effacer(a: texte) {
+    si systeme() == 2 { lancer("del /q " + cite(remplacer(a, "/", car_texte(92)))); } sinon { lancer("rm -f " + cite(a)); }
+}

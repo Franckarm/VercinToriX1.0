@@ -1688,3 +1688,19 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   4. spu128.rs, ranger_cube : perte de données corrigée (les pages jamais lues du fichier disparaissaient).
   5. ogmios.vtx : proteger_zone sur l'état, MOTS et CNOM. tests/test_cubes_natif.py (20 épreuves, dans verifier.py).
   Reste : le service 29 (un cube par son chemin) en code machine. vtx version : 0.864.
+- 0.865 (8 décembre) : l'antivirus du créateur a effacé ogmios_vtx.exe (« trojan32 ») ; puis vtx se construit seul.
+  1. Les exécutables avaient les traits d'un fichier douteux : une seule section lue, écrite et exécutée, LoadLibrary et
+     GetProcAddress en marche, ni icône ni version. Maintenant : .text (RX), .data (RW), .rsrc ; x_imports par bibliothèque
+     (places fixes de l'IAT : KERNEL32 0-23, USER32 25-38, GDI32 40-41, WINMM 43, WS2_32 45-52 ; les bibliothèques de
+     fenêtre ou de réseau seulement si le programme s'en sert : c.x_imp_fen, c.x_imp_net) ; x_ressources (icône dessinée
+     par vtx, version, manifeste). ELF : RX, RW, pile non exécutable. L'antivirus n'est pas essayable ici ; s'il insiste,
+     la voie est la signature du programme ou le signalement d'un faux positif, jamais de le contourner.
+  2. vtx construire (pilote, forge/construire.vtx, forge/assembleur.vtx). Les outils Python (recopier.py, runtime_x64.py,
+     ogmios_embarque.py, prelude128.py) restent comme témoins : le résultat est le même au caractère près. Le prélude a
+     quitté vtx128.py pour vtxc/prelude.vtx. tests/test_construire.py. La graine de Lugus (vtxc128.mots) reste à Rust.
+     L'assembleur ne connaît que ce que nos .s emploient ; une instruction neuve y est refusée en la nommant.
+  3. Corrigé : 0.864 ne forgeait plus Gergovie en code machine (un nombre de 128 bits dans le runtime, en dunon), et
+     l'essai jouait l'ancien .exe sans le dire (il efface maintenant l'ancien) ; lancer(...) après un affichage écrasait
+     des variables gardées dans des registres.
+  4. L'essai : la mesure au processeur, Gutuater et le Druide fusionnés en une section.
+  Mots qui ne peuvent pas nommer une variable ou une fonction (trouvés en chemin) : « ou », « donnees ».
