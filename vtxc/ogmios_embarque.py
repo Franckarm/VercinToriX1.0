@@ -9,6 +9,12 @@ ici = os.path.dirname(os.path.abspath(__file__))
 chemin = os.path.join(ici, "vtxc128.vtx")
 src = open(chemin, encoding="utf-8").read()
 og = open(os.path.join(os.path.dirname(ici), "ogmios", "ogmios.vtx"), encoding="utf-8").read()
+# 0.861 : Lugus écrit en vtx (le pas à pas) est recopié à la place de son importer : l'Ogmios de la graine est d'un seul
+# fichier
+imp = 'importer "../lugus/lugus.vtx";'
+if imp in og:
+    lg = open(os.path.join(os.path.dirname(ici), "lugus", "lugus.vtx"), encoding="utf-8").read()
+    og = og.replace(imp, "// lugus/lugus.vtx, recopié :\n" + lg)
 lit = og.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
 nouveau = 'fonction texte_ogmios() {\n    retour "' + lit + '";\n}\n'
 if "fonction texte_ogmios() {" in src:

@@ -1136,3 +1136,21 @@ entrées et ce qu'elle rend ; dans une fonction : la carte du programme, celles 
 le cube à droite (l'étage 0, l'ADN du programme après F5, à plat ou en perspective, les mots de la fonction du curseur
 en or) ; en bas les onglets Sortie, Terminal, Pas à pas, Arbre (les trois derniers : Ogmios 0.3) et les explications.
 `vtx mots PROG.vtx` écrit les mots de Lugus et la carte (code.mots, code.carte) sans Rust : ce qu'Ogmios montre.
+
+0.861 : **les boucles « en bandes » sur plusieurs fils** dans le code machine écrit par vtx (sans Rust) : chaque
+morceau d'une boucle promise « en bandes » part dans un fil (Linux : clone ; Windows : CreateThread), la mémoire du
+programme commune, une page créée sous un verrou ; la même empreinte qu'un seul fil (Gergovie : 877 ms par image sur
+un fil, 581 ms sur deux cœurs). **X11 sous Linux** : la fenêtre du code machine parle au serveur X sans bibliothèque
+(`presenter()`, la souris, le clavier, `titre_fenetre`). **La graine** : `vtx installer [DOSSIER] [--essai]` (le seul
+exécutable vtx s'installe : il se recopie, écrit Ogmios et le forge, pose les raccourcis « Ogmios vtx » et
+l'association des fichiers `.vtx` ; `--essai` : ni raccourcis ni association). **Lugus écrit en vtx**
+(`lugus/lugus.vtx`) : la machine de Lugus, une demi-instruction à la fois, sans Rust (le corpus de conformité de Lugus :
+600/600, en code machine comme sur Lugus) ; `vtx lugus/essai.vtx code.mots` joue des mots de Lugus. Pas encore dans
+Lugus écrit en vtx : les fichiers, les cubes sur disque, le réseau, les commandes, `argument()`.
+**Ogmios 0.3** : le pas à pas, sur Lugus écrit en vtx (dans Ogmios même) : F7 (la première fois : il compile avec la
+table des lignes, `vtx pas PROG.vtx` → code.pas, puis s'arrête à la première ligne du programme ; ensuite une ligne, en
+entrant dans les fonctions), F8 (une ligne par-dessus les appels), F9 (jusqu'au bout), F6 (arrêter) ; la ligne en
+cours surlignée ; l'onglet Pas à pas : les registres, la console, les sorties ; les entrées : les nombres de la case
+Entrées. Il lui faut le vtx en code machine (`vtx pas`). Pas encore : les variables par leur nom, le cube vivant.
+Limite trouvée : un commentaire sur la ligne d'un `importer` est refusé (« déclaration attendue ») : l'écrire à la ligne
+d'avant.

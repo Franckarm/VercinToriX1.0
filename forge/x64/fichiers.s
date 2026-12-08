@@ -4178,6 +4178,7 @@ io_fil_\s:
         and rax, -4 * 1024 * 1024
         mov [r13 + 64 + 8 * rbx], rax
 3:      mov r9, rax                     # r9 : le haut de sa pile
+        mov qword ptr [r9 - 32], 0      # 0.861 : sa dernière page vue : aucune (une page jetée depuis ne sera pas reprise)
         # son contexte
         mov rdi, rbx
         shl rdi, 9

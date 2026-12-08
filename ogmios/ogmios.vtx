@@ -1,12 +1,14 @@
 // machine : lugus
-// Ogmios 0.2 (vtx 0.860) : la disposition d'Ogmios (ogmios.exe, vtx-rs/src/fenetre.rs) : en haut les boutons (Ouvrir,
+// Ogmios 0.3 (vtx 0.861 ; 0.2 : vtx 0.860) : la disposition d'Ogmios (ogmios.exe, vtx-rs/src/fenetre.rs) : en haut les boutons (Ouvrir,
 // Enregistrer, Lancer, Pas à pas, les entrées, l'étage, la vue) ; à gauche le texte ; au centre la paillasse (la
 // réaction du curseur, ses atomes en cases rangées par vagues et ses liaisons en courbes ; hors d'une réaction, la carte
 // du programme : la fonction du curseur, celles qui l'appellent, celles qu'elle appelle) ; à droite le cube (l'étage 0,
 // l'ADN du programme après F5 : un mot, un point de sa couleur, à plat ou en perspective ; la fonction du curseur en
 // or) ; en bas les onglets (Sortie, Terminal, Pas à pas, Arbre) et les explications ; la barre d'état.
-// Ogmios 0.1 (0.859z) : l'éditeur, F5. À venir : 0.3 le pas à pas et le cube vivant (les étages 1 à 3), le terminal,
-// l'arbre ; 0.4 la paillasse qui réécrit le texte (tirer une liaison, poser un atome) ; 0.5 le Druide qui parle.
+// Ogmios 0.1 (0.859z) : l'éditeur, F5. Ogmios 0.3 (vtx 0.861) : le pas à pas, sur Lugus écrit en vtx
+// (lugus/lugus.vtx) : F7 une ligne (en entrant dans les fonctions), F8 une ligne par-dessus les appels, F9 jusqu'au bout,
+// F6 arrêter ; la ligne en cours surlignée, les registres, la console. À venir : le cube vivant (les étages 1 à 3), le
+// terminal, l'arbre ; 0.4 la paillasse qui réécrit le texte (tirer une liaison, poser un atome) ; 0.5 le Druide qui parle.
 // Ogmios écrit en vtx (premier temps) : Ogmios dans le langage lui-même, comme vtxc128. Ogmios, le dieu gaulois de
 // l'éloquence, tire les hommes par des chaînes d'or attachées à sa langue : ici, l'éditeur tient le texte du programme.
 //
@@ -23,6 +25,9 @@
 // (lugus ogmios/ogmios.vtx FICHIER.vtx) : la machine fille, comme sur la toile.
 //
 // La mémoire (étage 2) : l'état, le texte (un caractère par mot), le début de chaque ligne, le compte rendu, la police.
+
+// 0.861 : Lugus écrit en vtx, la machine du pas à pas
+importer "../lugus/lugus.vtx";
 
 constante L = 1280;             // l'image (0.860 : la disposition d'ogmios.exe)
 constante H = 720;
@@ -66,6 +71,11 @@ constante E_MODIF_VU = 22;      // le texte à la dernière image (sa générati
 constante E_ADN_FIN = 23;       // la fin de la fonction trouvée par adn_de
 constante E_GEN = 24;           // la génération du texte (chaque changement)
 constante E_TOUT = 25;          // 1 : tout redessiner à la prochaine image
+constante E_PAS = 26;           // 0.861 : le pas à pas : 0 aucun, 1 en cours, 2 fini (ou arrêté sur une erreur)
+constante E_PLIGNE = 27;        // la ligne où il est arrêté (plus un ; 0 : aucune)
+constante E_PNLIG = 28;         // les adresses de la table des lignes
+constante E_PGEN = 29;          // la génération du texte qu'il joue (un changement l'arrête)
+constante E_PNPAS = 30;         // les pas du dernier appui
 constante TXT = 1024;           // @2[TXT…] : le texte
 constante MAXTXT = 1000000;
 constante LIG = 2000000;        // @2[LIG…] : le début de chaque ligne
@@ -84,6 +94,9 @@ constante FNOM = 7200000;       // les fonctions du texte : le nom, la première
 constante FDEB = 7210000;
 constante FFIN = 7220000;
 constante SCR = 7300000;        // un brouillon
+constante PLIG = 8000000;       // 0.861 : @2[PLIG + adresse] : la ligne qui commence à cette demi-instruction (plus un)
+constante MAXPLIG = 4000000;
+constante PLST = 12100000;      // les adresses notées (pour les effacer)
 
 // les couleurs
 constante FOND = #1B1E24;       // la nuit
@@ -239,7 +252,7 @@ fonction lignes_visibles() {
 }
 
 fonction version(): texte {
-    retour "0.2";
+    retour "0.3";
 }
 
 // un texte rangé dans un mot (son adresse)
@@ -348,9 +361,16 @@ fonction traiter(k) {
         poser(E_TOUT, 1);
         retour 1;
     }
-    si k == 65654 {                                // F7 : le pas à pas (Ogmios 0.3)
+    si k == 65654 || k == 65655 || k == 65656 || k == 65653 {
+        // 0.861 : F7 une ligne, F8 par-dessus les appels, F9 jusqu'au bout, F6 arrêter
         poser(E_ONGLET, 2);
-        poser(E_MSG, "le pas à pas : Ogmios 0.3");
+        si k == 65653 {
+            poser(E_PAS, 0);
+            poser(E_PLIGNE, 0);
+            poser(E_MSG, "pas à pas arrêté");
+        } sinon {
+            pas_commande(k - 65654);
+        }
         poser(E_TOUT, 1);
         retour 1;
     }
@@ -463,7 +483,7 @@ fonction souris_et_molette() {
         soit sx = souris_x(s);
         soit sy = souris_y(s);
         soit cmd = 0;
-        pour kb dans 0..15 {
+        pour kb dans 0..19 {
             soit bx = @2[BOUT + 5 * kb];
             soit by = @2[BOUT + 5 * kb + 1];
             si @2[BOUT + 5 * kb + 2] > 0 && sx >= bx && sx < bx + @2[BOUT + 5 * kb + 2] && sy >= by
@@ -1521,7 +1541,7 @@ fonction dessiner_cube(k) {
     soit n = etat(E_NADN);
     si e != 0 {
         ecrire_px(x0 + 8, Y_PAN + 24, "l'étage " + texte(e) + " vit pendant que le programme", NOTE, lc - 10);
-        ecrire_px(x0 + 8, Y_PAN + 36, "tourne : avec le pas à pas (Ogmios 0.3)", NOTE, lc - 10);
+        ecrire_px(x0 + 8, Y_PAN + 36, "tourne : avec le pas à pas (F7)", NOTE, lc - 10);
         retour;
     }
     si n == 0 {
@@ -1640,12 +1660,15 @@ fonction dessiner_bas(k) {
     }
     soit lt = X_CUBE - 8;
     fond(4, Y_CONT - 2, lt, H - BAS - Y_CONT, #12141A);
+    pour kp dans 15..19 {
+        @2[BOUT + 5 * kp + 2] = 0;              // les boutons du pas à pas : seulement dans son onglet
+    }
     si etat(E_ONGLET) == 0 {
         dessiner_rapport(lt);
     } sinon si etat(E_ONGLET) == 1 {
         ecrire_px(10, Y_CONT + 4, "Le terminal : à venir (Ogmios 0.3). La sortie de F5 est dans l'onglet Sortie.", NOTE, lt - 10);
     } sinon si etat(E_ONGLET) == 2 {
-        ecrire_px(10, Y_CONT + 4, "Le pas à pas (F7, F8, F9) : à venir (Ogmios 0.3) : la ligne, les variables, le cube vivant.", NOTE, lt - 10);
+        dessiner_pas(lt);
     } sinon {
         ecrire_px(10, Y_CONT + 4, "L'arbre des liaisons du tas : à venir (Ogmios 0.3).", NOTE, lt - 10);
     }
@@ -1675,6 +1698,311 @@ fonction dessiner_bas(k) {
         ecrire_px(640, H - BAS + 6, "ouvrir : " + tx(etat(E_SAISIE)) + "_   (Entrée, Échap)", OR, 620);
     } sinon si etat(E_MSG) != 0 {
         ecrire_px(640, H - BAS + 6, etat(E_MSG), NOTE, 620);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------- le pas à pas (0.861)
+// un bouton à la hauteur y
+fonction bouton_y(k, x, y, t, cmd) {
+    soit l = longueur(t) * CL + 14;
+    fond(x, y, l, 16, #353C4C);
+    cadre(x, y, l, 16, #505A6C);
+    ecrire_px(x + 7, y + 4, t, ENCRE, l);
+    @2[BOUT + 5 * k] = x;
+    @2[BOUT + 5 * k + 1] = y;
+    @2[BOUT + 5 * k + 2] = l;
+    @2[BOUT + 5 * k + 3] = 16;
+    @2[BOUT + 5 * k + 4] = cmd;
+    retour x + l + 4;
+}
+
+// un mot de 128 bits en décimal, sans signe (un petit négatif : avec son signe)
+fonction texte_mot(v): texte {
+    si (v >> 127) == 0 {
+        retour texte(v);
+    }
+    soit n = (v ^ 340282366920938463463374607431768211455) + 1;
+    si n < 1099511627776 {
+        retour "-" + texte(n);
+    }
+    retour texte(v / 10) + texte(v % 10);
+}
+
+// F7 : la première fois, enregistrer, compiler avec la table des lignes (vtx pas), charger Lugus en vtx et aller jusqu'à
+// la première ligne du programme ; ensuite une ligne. F8 : une ligne sans entrer dans les appels. F9 : jusqu'au bout.
+fonction pas_commande(mode) {
+    si etat(E_PAS) == 1 && etat(E_PGEN) != etat(E_GEN) {
+        poser(E_PAS, 0);
+        poser(E_MSG, "le texte a changé : F7 recommence le pas à pas");
+        retour;
+    }
+    si etat(E_PAS) != 1 {
+        si pas_charger() == 0 {
+            retour;
+        }
+        pas_avancer(0);
+        retour;
+    }
+    pas_avancer(mode);
+}
+
+fonction pas_charger() {
+    enregistrer();
+    soit q = car_texte(34);
+    soit pilote = "vtx";
+    si nombre_arguments() > 1 {
+        pilote = argument(1);
+    }
+    // un code.pas vide d'abord : une compilation qui échoue ne laisse pas jouer l'ancien
+    soit cv = ouvrir_ecriture("code.pas");
+    si cv != (0 - 1) {
+        fermer(cv);
+    }
+    lancer(q + pilote + q + " pas " + q + tx(etat(E_NOM)) + q + " > ogmios_pas.txt 2>&1");
+    soit canal = ouvrir_lecture("code.pas");
+    soit mots = tableau(0);
+    soit v = 0;
+    soit vu = 0;
+    soit ch = 0 - 1;
+    si canal != (0 - 1) {
+        ch = lire_car(canal);
+    }
+    tantque ch != (0 - 1) && ch != ';' {
+        si ch >= '0' && ch <= '9' {
+            v = v * 10 + ch - '0';
+            vu = 1;
+        } sinon si ch == ',' {
+            ajouter(mots, v);
+            v = 0;
+            vu = 0;
+        }
+        ch = lire_car(canal);
+    }
+    si vu == 1 {
+        ajouter(mots, v);
+    }
+    si longueur(mots) == 0 {
+        si canal != (0 - 1) {
+            fermer(canal);
+        }
+        // le compte rendu de la compilation, dans l'onglet Sortie
+        soit cr = ouvrir_lecture("ogmios_pas.txt");
+        soit n = 0;
+        si cr != (0 - 1) {
+            soit c2 = lire_car(cr);
+            tantque c2 != (0 - 1) && n < 800000 {
+                @2[RAP + n] = c2;
+                n = n + 1;
+                c2 = lire_car(cr);
+            }
+            fermer(cr);
+        }
+        poser(E_NRAP, n);
+        poser(E_MSG, "le pas à pas : pas de code (la compilation, dans l'onglet Sortie ; il faut le vtx en code machine)");
+        retour 0;
+    }
+    // la table des lignes : adresse, ligne, adresse, ligne…
+    pour k dans 0..etat(E_PNLIG) {
+        @2[PLIG + @2[PLST + k]] = 0;
+    }
+    soit nl = 0;
+    soit paire = 0;
+    soit adr = 0;
+    v = 0;
+    vu = 0;
+    si ch == ';' {
+        ch = lire_car(canal);
+    }
+    tantque ch != (0 - 1) {
+        si ch >= '0' && ch <= '9' {
+            v = v * 10 + ch - '0';
+            vu = 1;
+        } sinon si vu == 1 {
+            si paire == 0 {
+                adr = v;
+                paire = 1;
+            } sinon {
+                si adr < MAXPLIG && v >= 1 && @2[PLIG + adr] == 0 && nl < 1000000 {
+                    @2[PLIG + adr] = v;
+                    @2[PLST + nl] = adr;
+                    nl = nl + 1;
+                }
+                paire = 0;
+            }
+            v = 0;
+            vu = 0;
+        }
+        ch = lire_car(canal);
+    }
+    si vu == 1 && paire == 1 && adr < MAXPLIG && v >= 1 && @2[PLIG + adr] == 0 && nl < 1000000 {
+        @2[PLIG + adr] = v;
+        @2[PLST + nl] = adr;
+        nl = nl + 1;
+    }
+    fermer(canal);
+    poser(E_PNLIG, nl);
+    // les entrées : les nombres de la case Entrées (lus par entrée())
+    soit ent = tableau(0);
+    soit te = etat(E_ENTREES);
+    si te != 0 {
+        soit t = tx(te);
+        soit x = 0;
+        soit xv = 0;
+        pour i dans 0..longueur(t) {
+            soit c = car(t, i);
+            si c >= '0' && c <= '9' {
+                x = x * 10 + c - '0';
+                xv = 1;
+            } sinon si xv == 1 {
+                ajouter(ent, x);
+                x = 0;
+                xv = 0;
+            }
+        }
+        si xv == 1 {
+            ajouter(ent, x);
+        }
+    }
+    lg_charger(mots, ent);
+    poser(E_PAS, 1);
+    poser(E_PLIGNE, 0);
+    poser(E_PGEN, etat(E_GEN));
+    retour 1;
+}
+
+// jouer jusqu'au début d'une autre ligne du programme (mode 0), d'une ligne qui n'est pas plus profonde (1), ou au bout
+// (2)
+fonction pas_avancer(mode) {
+    soit sp0 = lg_reg(14);
+    soit pc0 = @2[LG_R + LG_PC];
+    soit l0 = etat(E_PLIGNE);
+    soit n = 0;
+    soit fin = 0;
+    tantque fin == 0 && n < 20000000 {
+        si lg_pas() == 0 {
+            fin = 2;
+        } sinon {
+            n = n + 1;
+            soit pc = @2[LG_R + LG_PC];
+            si mode != 2 && pc < MAXPLIG && @2[PLIG + pc] != 0 {
+                // une autre ligne, ou la même reprise (une boucle, un appel) ; F8 : pas plus profond que d'où l'on part
+                soit autre = @2[PLIG + pc] != l0 || pc == pc0 || lg_reg(14) != sp0;
+                si autre && (mode == 0 || lg_reg(14) >= sp0) {
+                    poser(E_PLIGNE, @2[PLIG + pc]);
+                    fin = 1;
+                }
+            }
+        }
+    }
+    poser(E_PNPAS, n);
+    si fin == 2 {
+        poser(E_PAS, 2);
+        poser(E_PLIGNE, 0);
+        si @2[LG_R + LG_ARRET] == 2 {
+            poser(E_MSG, "le programme s'est arrêté sur une erreur (onglet Pas à pas)");
+        } sinon {
+            poser(E_MSG, "fini (" + texte(@2[LG_R + LG_PAS]) + " pas)");
+        }
+    } sinon si fin == 0 {
+        poser(E_MSG, "toujours en marche après " + texte(n) + " pas : F7, F8 ou F9 pour continuer");
+    } sinon {
+        // la ligne à l'écran
+        soit k = etat(E_PLIGNE) - 1;
+        soit nv = lignes_visibles();
+        si k < etat(E_HAUT) || k >= etat(E_HAUT) + nv {
+            si k > nv / 2 {
+                poser(E_HAUT, k - nv / 2);
+            } sinon {
+                poser(E_HAUT, 0);
+            }
+        }
+        poser(E_MSG, "pas à pas : ligne " + texte(k + 1) + " (" + texte(@2[LG_R + LG_PAS]) + " pas)");
+    }
+}
+
+fonction dessiner_pas(lt) {
+    soit x = 10;
+    x = bouton_y(15, x, Y_CONT, "Une ligne (F7)", 65654);
+    x = bouton_y(16, x, Y_CONT, "Par-dessus (F8)", 65655);
+    x = bouton_y(17, x, Y_CONT, "Jusqu'au bout (F9)", 65656);
+    x = bouton_y(18, x, Y_CONT, "Arrêter (F6)", 65653);
+    soit y = Y_CONT + 22;
+    si etat(E_PAS) == 0 {
+        ecrire_px(10, y, "F7 enregistre le programme, le compile avec la table de ses lignes (vtx pas), puis le joue sur Lugus", NOTE, lt - 10);
+        ecrire_px(10, y + HL, "écrit en vtx (lugus/lugus.vtx), dans Ogmios même : il s'arrête à la première ligne du programme.", NOTE, lt - 10);
+        ecrire_px(10, y + 2 * HL, "Ensuite : F7 une ligne (en entrant dans les fonctions), F8 une ligne par-dessus les appels,", NOTE, lt - 10);
+        ecrire_px(10, y + 3 * HL, "F9 jusqu'au bout, F6 arrêter. La ligne en cours est surlignée ; ici, les registres et la console.", NOTE, lt - 10);
+        ecrire_px(10, y + 4 * HL, "Les entrées : les nombres de la case Entrées (lus par entrée()).", NOTE, lt - 10);
+        retour;
+    }
+    soit etat_t = "en cours : ligne " + texte(etat(E_PLIGNE));
+    si etat(E_PAS) == 2 {
+        etat_t = "fini";
+        si @2[LG_R + LG_ARRET] == 2 {
+            etat_t = "arrêté : " + tx(@2[LG_R + LG_ERR]);
+        }
+    }
+    ecrire_px(10, y, etat_t + "   (" + texte(@2[LG_R + LG_PAS]) + " pas, " + texte(etat(E_PNPAS)) + " au dernier appui ; pc "
+              + texte(@2[LG_R + LG_PC]) + " ; z " + texte(@2[LG_R + LG_Z]) + " c " + texte(@2[LG_R + LG_C]) + " n "
+              + texte(@2[LG_R + LG_N]) + ")", OR, lt - 10);
+    y = y + HL + 4;
+    // les registres : deux colonnes de huit
+    pour r dans 0..16 {
+        soit cx = 10 + (r / 8) * 300;
+        soit cy = y + (r % 8) * HL;
+        soit nom = "r" + texte(r);
+        si r == 13 { nom = "r13 cadre"; }
+        si r == 14 { nom = "r14 pile"; }
+        si r == 15 { nom = "r15"; }
+        ecrire_px(cx, cy, nom, NOTE, 60);
+        ecrire_px(cx + 60, cy, texte_mot(@2[LG_R + r]), ENCRE, 236);
+    }
+    // la console (ses dernières lignes) et les sorties
+    soit cx2 = 640;
+    ecrire_px(cx2, y, "la console :", NOTE, lt - cx2);
+    soit nt = @2[LG_R + LG_NTXT];
+    soit d = nt;
+    soit vues = 0;
+    si d > 0 && @2[LG_TXT + d - 1] == 10 {
+        d = d - 1;
+    }
+    soit fin = d;
+    tantque d > 0 && vues < 9 {
+        d = d - 1;
+        si @2[LG_TXT + d] == 10 {
+            vues = vues + 1;
+        }
+    }
+    si vues == 9 {
+        d = d + 1;
+    }
+    soit ly = 1;
+    soit col = 0;
+    tantque d < fin && ly < 11 {
+        soit c = @2[LG_TXT + d];
+        si c == 10 {
+            ly = ly + 1;
+            col = 0;
+        } sinon {
+            si (col + 1) * CL <= lt - cx2 - 4 {
+                lettre(cx2 + col * CL, y + ly * HL, c, CHAINE);
+            }
+            col = col + 1;
+        }
+        d = d + 1;
+    }
+    soit ns = @2[LG_R + LG_NSOR];
+    si ns > 0 {
+        soit t = "sorties : ";
+        soit d0 = 0;
+        si ns > 12 {
+            d0 = ns - 12;
+            t = t + "… ";
+        }
+        pour i dans d0..ns {
+            t = t + texte_mot(@2[LG_SOR + i]) + " ";
+        }
+        ecrire_px(10, y + 8 * HL + 4, t, CHAINE, lt - 10);
     }
 }
 
@@ -1779,7 +2107,13 @@ fonction dessiner_tout(tout) {
     soit h = etat(E_HAUT);
     pour ly dans 0..nv {
         si h + ly < etat(E_NL) {
+            si etat(E_PAS) == 1 && h + ly + 1 == etat(E_PLIGNE) {
+                fond(MARGE * CL - 4, Y_PAN + ly * HL, X_PAIL - 4 - (MARGE * CL - 4), HL, #3A3420);
+            }
             dessiner_ligne(h + ly, ly);
+            si etat(E_PAS) == 1 && h + ly + 1 == etat(E_PLIGNE) {
+                lettre((MARGE - 1) * CL - 4, Y_PAN + ly * HL, '>', OR);
+            }
         }
     }
     soit col = cur - debut_ligne(k);
@@ -1824,6 +2158,10 @@ fonction principal() {
     @2[PR + 21] = 0;
     @2[E_GEN] = 0;
     @2[E_TOUT] = 0;
+    @2[E_PAS] = 0;
+    @2[E_PLIGNE] = 0;
+    @2[E_PNLIG] = 0;
+    @2[E_PNPAS] = 0;
     poser(E_ENTREES, "");
     poser(E_SAISIE, "");
     soit nom = lire_nom();

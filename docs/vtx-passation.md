@@ -1595,3 +1595,49 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   bloc (bloc_de) et que le texte ne change pas (E_GEN). F5 en code machine : vtx PROG ENTRÉES, puis vtx mots PROG. Le
   pilote vtx sait « vtx mots PROG.vtx » (les mots de Lugus sans Rust). tests/test_ogmios.py : le clic du texte 30 points
   plus bas. vtx version : 0.860.
+- 0.861 (nuit du 7 au 8 décembre, les points 1 à 6 de « ce qui reste pour l'autonomie ») :
+  1. Les boucles « en bandes » sur plusieurs fils dans le code machine écrit par vtx (sans Rust) : N_ACCORD d'une boucle
+     promise « en bandes » (c.lignes_bandes ; x_accord_fils : pas de retour à la profondeur 0, pas d'appel en valeur
+     ni d'accord dedans, les fonctions appelées vues) : chaque morceau part dans un fil (io_fil : la trame et les
+     registres recopiés, xmm6-15 compris ; Linux clone 0x50F00, Windows CreateThread par GetProcAddress ; piles de
+     8 Mo dont le haut est aligné sur 4 Mo, le contexte à [haut - 16]) ; io_fil_fin, io_attendre. Une fonction sans
+     cadre (rbp nul) : P = -1, rien n'est recopié. R_PAGE en mode fils : la dernière page vue est celle du fil ([haut -
+     32] la clé, [haut - 24] la page), une page se crée sous le verrou (XB_VERROU). gergovie_mesure en code machine :
+     877 ms par image sur un fil, 581 ms sur les 2 cœurs d'ici, la même empreinte (1189742050004202671) ; la forge (Rust)
+     fait 381 ms ici. Le test des cylindres (la forge Rust) peut échouer quand la machine est très chargée : la
+     promesse « lit » n'est pas prise en faute si un fil finit avant que l'autre parte (non lié à ces changements ;
+     relancé seul : conforme).
+  2. GPU sans Rust : PAS FAIT. Il faudrait appeler Vulkan depuis le code machine (sous Windows : LoadLibraryA
+     vulkan-1.dll et les fonctions par GetProcAddress, comme la fenêtre ; sous Linux : l'ELF est statique, il faudrait
+     un chargeur dynamique). Le SPIR-V, vtx l'écrit déjà (Taranis).
+  3. Lugus écrit en vtx (lugus/lugus.vtx) : la machine de Lugus, une demi-instruction à la fois, d'après spu128.py :
+     tous les codes d'opération (entiers 128/64/32, quaternaire, mémoire, pile, sauts, tableaux vérifiés, brins,
+     flottants des trois largeurs par la valeur exacte : lg_arrondi_q, lg_vers_entier, l'échange IEEE lg_vers_ieee /
+     lg_de_ieee, FCONV ; voies, matière, GDOT, GEMV), la console, les sorties, les services du tas, des bornes, du
+     temps, du bruit, jeter un cube (13, des tombes dans la table). Pas encore : fichiers, dossiers, cubes sur disque,
+     réseau, commandes, service 27, argument(). Mémoire : table hachée de 2^24 cases (étage 2, cubes 3000-3001), les
+     cases prises notées (cube 3016…) pour la remettre à neuf vite. lugus/corpus.vtx : le corpus de conformité
+     (spu128/corpus128.txt) : 600/600, en code machine (0,1 s) comme sur Lugus Rust (3,4 s). lugus/essai.vtx : jouer un
+     code.mots. tests/test_lugus_vtx.py (dans verifier.py). Ogmios 0.3 s'en sert : le pas à pas.
+     Le pilote sait « vtx pas PROG.vtx » : code.pas = « mots;adresse,ligne,… » (c.lignes_dbg = 1, les adresses en
+     demi-instructions par lugus_place). Ogmios 0.3 (ogmios/ogmios.vtx, importe ../lugus/lugus.vtx ;
+     ogmios_embarque.py le recopie dans l'Ogmios de la graine) : F7 (la première fois : enregistrer, vtx pas, charger,
+     jusqu'à la première ligne ; puis une autre ligne, ou la même reprise), F8 (pas plus profond : r14 >= celui du
+     départ), F9 (jusqu'au bout), F6 (arrêter) ; au plus 20 millions de pas par appui ; la ligne surlignée (et « > »),
+     l'onglet Pas à pas : les boutons, l'état, les registres, la console, les sorties ; les entrées : les nombres de la
+     case Entrées. Le pas à pas demande le vtx en code machine (le pilote) : sur Lugus (la toile), « vtx pas » n'existe
+     pas (le vtx Rust ne le sait pas). Pas encore : les variables (code.sym), le cube vivant.
+     Trouvé en chemin : un commentaire sur la ligne d'un importer (« importer "x.vtx";  // … ») est refusé par les deux
+     compilateurs (« déclaration attendue ») ; contourné, pas corrigé.
+  4. Refus natifs levés : __rompre (jmp R_FIN) ; comme_flottant_petuar en mode large ; les jetons « point »/« matiere »
+     forcent le mode large ; forger_pilote dit ses refus. Reste (test_x64) : gemv, la sorte 17, mul_haut et
+     comme_flottant_petuar dans un cas de « dunon; ».
+  5. X11 brut sous Linux (io_fenetre sans bibliothèque : la prise /tmp/.X11-unix/X<n>, le cookie MIT, PutImage par
+     bandes, les événements sans attente, la table des keysyms) : essayé sous Xvfb (fenetre.vtx état 100, touches ;
+     Ogmios natif rend, F5, F7). Les cubes sur disque en code machine (rechargés à la demande) : pas faits.
+  6. La graine : « vtx installer [DOSSIER] [--essai] » : le dossier (%LOCALAPPDATA%\Vercintorix ou
+     ~/.local/share/vercintorix), vtx s'y recopie (pilote_arg(4294967295) : son propre chemin), écrit ogmios.vtx
+     (texte_ogmios) et le forge en ogmios_vtx, travail/essai.vtx ; sans --essai : les raccourcis « Ogmios vtx » (Bureau,
+     menu Démarrer), l'association .vtx (HKCU, Vercintorix.Programme) ; Linux : ~/.local/bin/vtx. Essayé sous Linux ;
+     sous Windows : la section 13 de l'essai (--essai seulement).
+  vtx version : 0.861.
