@@ -1199,3 +1199,11 @@ jusqu'à ce que l'enfant soit identique à son parent, octet pour octet. Le rés
 si `vtxc128.vtx` est à jour. **Les exécutables** : le code n'est plus modifiable ni les données exécutables (Windows et
 Linux) ; sous Windows, les bibliothèques sont nommées dans la table d'import (plus de LoadLibrary), et chaque programme
 porte l'icône du cube, sa version et un manifeste qui ne demande aucun droit d'administrateur.
+
+0.866 : **Gobatix 0.1** (`gobatix/gobatix.vtx`), le modeleur : sculpter et peindre dans un cube de 256 × 256 × 256 points,
+où l'adresse #XXYYZZ d'un point est sa place ; creuser pose de l'antimatière (l'octet haut du mot), que « Rendre » retire.
+**Sucellos** (`sucellos/sucellos.vtx`), la boîte à outils d'interface : `su_ouvrir(l, h)`, `su_carton`, `su_texte`,
+`su_bouton`, `su_curseur`, `su_commande_en`, `su_montrer()` (code machine ; l'image est le cube de fréquence 240 à l'étage 2).
+**Un arrêt dit sa ligne** : dans le code machine, un indice hors du tableau, une adresse impossible ou une écriture dans
+l'ADN donnent la ligne, et le fichier s'il est importé. **Un nom déjà pris** par le langage (« ou », « donnees ») est nommé dans
+l'erreur. Corrigé : `horloge()` faussée, en code machine, dès qu'un fichier était ouvert ; les couleurs de `presenter()` avec `dunon;`.

@@ -1,0 +1,1244 @@
+// machine : lugus
+// Gobatix 0.1 (vtx 0.866) : sculpter et peindre la matière. Un modèle est un cube : une fréquence du cube chromatique tient
+// 256 x 256 x 256 points, et l'adresse #XXYYZZ d'un point est sa place (x, y, z). Un mot est un point de matière :
+//     bits 0 à 23   sa couleur #RRVVBB          bits 24 à 31  la matière (0 rien, 128 le bord, 255 plein)
+//     bits 32 à 39  sa brillance                bits 40 à 47  son métal
+//     bits 56 à 63  l'anti-cube : l'antimatière posée pour creuser ; ce qu'on voit est la matière moins l'antimatière.
+// Creuser n'ôte donc rien : « Rendre » retire l'antimatière, et la forme revient.
+//
+//     vtx gobatix/gobatix.vtx [MODELE.gob]
+//   la souris : gauche sculpte, droite tourne, milieu déplace, molette approche ; Maj ne sert pas.
+dunon;
+importer "../sucellos/sucellos.vtx";
+
+constante L = 1360;
+constante H = 820;
+constante VX = 76;                 // la vue
+constante VY = 52;
+constante VL = 1000;
+constante VH = 736;
+constante PX = 1092;               // le panneau de droite
+constante PL = 252;
+
+constante FM = 64;                 // la fréquence du modèle
+constante M = FM << 24;
+constante FV = 241;                // l'image de la vue, sans l'anneau du pinceau
+constante VUE = FV << 24;
+constante FT = 242;                 // par point de la vue : où le rayon touche (0 : rien) ; 243 : la même, au début du geste
+constante OCC = 31000000;          // 32³ cases de 8³ points : la distance (en cases) à la plus proche occupée
+constante OC2 = 31040000;
+constante SIN = 31100000;
+constante E = 31200000;            // l'état
+constante FOY = 1150;
+constante UN = 65536;
+constante ANN = 33554432 * 3;      // l'annulation : (adresse, mot) par paires, un geste après l'autre
+constante ANNMAX = 24000000;
+constante GES = 31300000;          // par geste : où il commence
+constante REF = ANN + 50331648;    // pour refaire
+
+constante E_LAC = 0;
+constante E_TAN = 1;
+constante E_DIS = 2;
+constante E_CX = 3;                // 3 à 5 : ce que l'œil regarde (en 1/65536 de point)
+constante E_OUTIL = 6;
+constante E_RAY = 7;
+constante E_FORCE = 8;
+constante E_TEI = 9;
+constante E_SAT = 10;
+constante E_CLA = 11;
+constante E_BRI = 12;
+constante E_MET = 13;
+constante E_SYM = 14;
+constante E_NGES = 15;
+constante E_NANN = 16;
+constante E_NREF = 17;
+constante E_VUE = 18;              // 1 : la vue est à refaire
+constante E_UI = 19;
+constante E_PASG = 45;
+constante E_OX = 20;               // 20 à 28 : l'œil et son repère
+constante E_PAS = 32;              // la finesse de la vue montrée (1 : pleine)
+constante E_MODIF = 33;
+constante E_LISTE = 34;            // 1 : la liste des modèles est ouverte
+constante E_BX = 35;               // 35 à 40 : la boîte touchée par le geste
+constante E_DERNX = 41;            // 41 à 43 : le dernier coup de pinceau
+
+// ---- les sinus (1024 par tour, 65536 pour 1)
+fonction preparer_sinus() {
+    pour i dans 0..1024 {
+        soit s = sinus(6.283185307179586 * flottant(i) / 1024.0);
+        @2[SIN + i] = entier((s + 2.0) * 65536.0 + 0.5) - 131072;
+    }
+}
+fonction sin_(a) { retour @2[SIN + (a & 1023)]; }
+fonction cos_(a) { retour @2[SIN + ((a + 256) & 1023)]; }
+
+// l'œil : sa place (20 à 22), devant (23 à 25), à droite (26 à 28), en haut (29 à 31)
+fonction preparer_oeil() {
+    soit sl = sin_(@2[E + E_LAC]);
+    soit cl = cos_(@2[E + E_LAC]);
+    soit st = sin_(@2[E + E_TAN]);
+    soit ct = cos_(@2[E + E_TAN]);
+    soit fx = (ct * sl) .>> 16;
+    soit fz = (ct * cl) .>> 16;
+    @2[E + 23] = fx;
+    @2[E + 24] = st;
+    @2[E + 25] = fz;
+    @2[E + 26] = cl;
+    @2[E + 27] = 0;
+    @2[E + 28] = 0 - sl;
+    @2[E + 29] = 0 - ((st * sl) .>> 16);
+    @2[E + 30] = ct;
+    @2[E + 31] = 0 - ((st * cl) .>> 16);
+    soit d = @2[E + E_DIS];
+    @2[E + E_OX] = @2[E + E_CX] - fx * d;
+    @2[E + E_OX + 1] = @2[E + E_CX + 1] - st * d;
+    @2[E + E_OX + 2] = @2[E + E_CX + 2] - fz * d;
+}
+
+// ---- la matière
+// ce qu'on voit d'un mot : la matière moins l'antimatière
+fonction vu(w) {
+    soit a = w >> 56;
+    soit d = (w >> 24) & 255;
+    si d > a { retour d - a; }
+    retour 0;
+}
+fonction adr(x, y, z) { retour M + (x << 16) + (y << 8) + z; }
+// la matière en un lieu quelconque (px, py, pz en 1/65536 de point), mêlée entre les huit points voisins : 0 à 16320 (64 pour 1)
+fonction champ(px, py, pz) {
+    soit p = M + ((px >> 16) << 16) + ((py >> 16) << 8) + (pz >> 16);
+    soit fx = (px >> 8) & 255;
+    soit fy = (py >> 8) & 255;
+    soit fz = (pz >> 8) & 255;
+    soit gx = 256 - fx;
+    soit gy = 256 - fy;
+    soit gz = 256 - fz;
+    soit a = (vu(@2[p]) * gz + vu(@2[p + 1]) * fz) * gy + (vu(@2[p + 256]) * gz + vu(@2[p + 257]) * fz) * fy;
+    soit b = (vu(@2[p + 65536]) * gz + vu(@2[p + 65537]) * fz) * gy + (vu(@2[p + 65792]) * gz + vu(@2[p + 65793]) * fz) * fy;
+    retour (a * gx + b * fx) >> 18;
+}
+
+// le rayon (o + d · t / 256) : t du premier point où la matière passe 128, 0 s'il ne touche rien
+fonction rayon(ox, oy, oz, dx, dy, dz) {
+    soit ta = 1;
+    soit tb = 1048576;
+    soit bas = 2 * UN;
+    soit haut = 253 * UN;
+    soit u = 0;
+    soit v = 0;
+    si dx == 0 {
+        si ox .< bas || ox .> haut { retour 0; }
+    } sinon {
+        u = ((bas - ox) * 256) ./ dx;
+        v = ((haut - ox) * 256) ./ dx;
+        si dx .< 0 { soit ex = u; u = v; v = ex; }
+        si u .> ta { ta = u; }
+        si v .< tb { tb = v; }
+    }
+    si dy == 0 {
+        si oy .< bas || oy .> haut { retour 0; }
+    } sinon {
+        u = ((bas - oy) * 256) ./ dy;
+        v = ((haut - oy) * 256) ./ dy;
+        si dy .< 0 { soit ey = u; u = v; v = ey; }
+        si u .> ta { ta = u; }
+        si v .< tb { tb = v; }
+    }
+    si dz == 0 {
+        si oz .< bas || oz .> haut { retour 0; }
+    } sinon {
+        u = ((bas - oz) * 256) ./ dz;
+        v = ((haut - oz) * 256) ./ dz;
+        si dz .< 0 { soit ez = u; u = v; v = ez; }
+        si u .> ta { ta = u; }
+        si v .< tb { tb = v; }
+    }
+    soit t = ta + 2;
+    tantque t .< tb {
+        soit x = ox + ((dx * t) .>> 8);
+        soit y = oy + ((dy * t) .>> 8);
+        soit z = oz + ((dz * t) .>> 8);
+        soit k = @2[OCC + ((x >> 19) << 10) + ((y >> 19) << 5) + (z >> 19)];
+        si k > 0 {
+            t = t + 170 + (k - 1) * 1600;
+        } sinon {
+            soit w = @2[M + ((x >> 16) << 16) + ((y >> 16) << 8) + (z >> 16)];
+            si ((w >> 24) & 255) != 0 && champ(x, y, z) >= 8192 {
+                // entre le pas d'avant et celui-ci : quatre demi-pas
+                soit b = t;
+                soit a = t - 170;
+                pour q dans 0..5 {
+                    soit m = (a + b) >> 1;
+                    si champ(ox + ((dx * m) .>> 8), oy + ((dy * m) .>> 8), oz + ((dz * m) .>> 8)) >= 8192 { b = m; } sinon { a = m; }
+                }
+                si b .<= 0 { b = 1; }
+                retour b;
+            }
+            t = t + 170;
+        }
+    }
+    retour 0;
+}
+
+// la direction du point (sx, sy) de la vue : la composante k (0 x, 1 y, 2 z)
+fonction vise(sx, sy, k) {
+    soit a = sx - VL / 2;
+    soit b = VH / 2 - sy;
+    retour @2[E + 23 + k] + (@2[E + 26 + k] * a + @2[E + 29 + k] * b) ./ FOY;
+}
+
+fonction couleur_fond(sy) {
+    soit k = sy * 255 / VH;
+    retour su_meler(0x2C333D, 0x14171C, k);
+}
+
+// la couleur du point (sx, sy) de la vue
+fonction peindre_point(sx, sy) {
+    soit dx = vise(sx, sy, 0);
+    soit dy = vise(sx, sy, 1);
+    soit dz = vise(sx, sy, 2);
+    soit ox = @2[E + E_OX];
+    soit oy = @2[E + E_OX + 1];
+    soit oz = @2[E + E_OX + 2];
+    soit t = rayon(ox, oy, oz, dx, dy, dz);
+    @2[(FT << 24) + sy * VL + sx] = t;
+    si t == 0 { retour couleur_fond(sy); }
+    soit x = ox + ((dx * t) .>> 8);
+    soit y = oy + ((dy * t) .>> 8);
+    soit z = oz + ((dz * t) .>> 8);
+    // la normale : la pente de la matière
+    soit e = 90000;
+    soit nx = champ(x - e, y, z) - champ(x + e, y, z);
+    soit ny = champ(x, y - e, z) - champ(x, y + e, z);
+    soit nz = champ(x, y, z - e) - champ(x, y, z + e);
+    soit n = su_racine(nx * nx + ny * ny + nz * nz);
+    si n == 0 { n = 1; }
+    nx = (nx * 1024) ./ n;         // 1024 pour 1
+    ny = (ny * 1024) ./ n;
+    nz = (nz * 1024) ./ n;
+    // dans le repère de l'œil : a à droite, b en haut, c vers l'œil (1024 pour 1)
+    soit a = (nx * @2[E + 26] + nz * @2[E + 28]) .>> 16;
+    soit b = (nx * @2[E + 29] + ny * @2[E + 30] + nz * @2[E + 31]) .>> 16;
+    soit c = 0 - ((nx * @2[E + 23] + ny * @2[E + 24] + nz * @2[E + 25]) .>> 16);
+    si c .< 0 { c = 0; }
+    // le point de matière : sa couleur (le voisin plein, un peu sous la peau)
+    soit w = @2[adr((x - nx * 40 + 32768) >> 16, (y - ny * 40 + 32768) >> 16, (z - nz * 40 + 32768) >> 16)];
+    // trois lampes : la clé (en haut à gauche), le ciel, le contre-jour
+    soit cle = (b * 5 + c * 6 - a * 5) ./ 9;
+    si cle .< 0 { cle = 0; }
+    soit ciel = (b + 1100) .>> 1;
+    si ciel .< 0 { ciel = 0; }
+    soit contre = (a * 7 - c * 6 + b * 2) ./ 9;
+    si contre .< 0 { contre = 0; }
+    // l'ombre de contact : la matière au-dessus de la peau
+    soit o1 = champ(x + nx * 190, y + ny * 190, z + nz * 190);
+    soit o2 = champ(x + nx * 420, y + ny * 420, z + nz * 420);
+    soit libre = 1060 - (o1 >> 4) - (o2 >> 5);
+    si libre .> 1024 { libre = 1024; }
+    si libre .< 360 { libre = 360; }
+    soit lum = (cle * 640 + ciel * 330 + contre * 200) >> 10;
+    lum = (lum + 130) * libre >> 10;
+    soit r = ((w >> 16) & 255) * lum >> 10;
+    soit v = ((w >> 8) & 255) * lum >> 10;
+    soit bl = (w & 255) * lum >> 10;
+    // le reflet : la moitié entre la lampe et l'œil
+    soit bri = (w >> 32) & 255;
+    si bri > 0 {
+        soit h = (b * 4 + c * 14 - a * 4) ./ 15;
+        si h .> 0 {
+            si h > 1024 { h = 1024; }
+            h = h * h >> 10;
+            h = h * h >> 10;
+            h = h * h >> 10;
+            h = h * h >> 10;
+            soit s = h * bri * libre >> 20;
+            soit met = (w >> 40) & 255;
+            r = r + s * (255 - met + (met * ((w >> 16) & 255) >> 8)) / 255;
+            v = v + s * (255 - met + (met * ((w >> 8) & 255) >> 8)) / 255;
+            bl = bl + s * (255 - met + (met * (w & 255) >> 8)) / 255;
+        }
+    }
+    retour (min(r, 255) << 16) | (min(v, 255) << 8) | min(bl, 255);
+}
+
+// la vue refaite, un point sur « pas » dans chaque sens
+fonction rendre(pas) {
+    preparer_oeil();
+    soit nl = VL / pas;
+    soit nh = VH / pas;
+    pour j dans 0..nh en bandes {
+        pour i dans 0..nl {
+            soit c = peindre_point(i * pas + pas / 2, j * pas + pas / 2);
+            pour q dans 0..pas {
+                soit p = VUE + (j * pas + q) * VL + i * pas;
+                pour r dans 0..pas { @2[p + r] = c; }
+            }
+        }
+    }
+    @2[E + E_PAS] = pas;
+}
+fonction poser_vue() {
+    su_salir(VX, VY, VL, VH);
+    pour j dans 0..VH en bandes {
+        soit s = VUE + j * VL;
+        soit d = SU_I + (VY + j) * L + VX;
+        pour i dans 0..VL { @2[d + i] = @2[s + i]; }
+    }
+}
+
+// ---- les cases occupées et leurs distances
+fonction occupe(cx, cy, cz) {
+    // un point plus large que la case : le rayon lit aussi les voisins
+    pour x dans (cx * 8)..(cx * 8 + 8) {
+        pour y dans (cy * 8)..(cy * 8 + 8) {
+            soit p = adr(x, y, cz * 8);
+            pour z dans 0..8 {
+                si vu(@2[p + z]) != 0 { retour 1; }
+            }
+        }
+    }
+    retour 0;
+}
+// les cases de la boîte (en points) relues, puis les distances refaites
+fonction revoir_boite(x0, y0, z0, x1, y1, z1) {
+    pour cx dans (x0 >> 3)..((x1 >> 3) + 1) {
+        pour cy dans (y0 >> 3)..((y1 >> 3) + 1) {
+            pour cz dans (z0 >> 3)..((z1 >> 3) + 1) {
+                @2[OC2 + (cx << 10) + (cy << 5) + cz] = occupe(cx, cy, cz);
+            }
+        }
+    }
+    distances();
+}
+fonction distances() {
+    pour i dans 0..32768 {
+        @2[OCC + i] = 7 * (1 - @2[OC2 + i]);
+    }
+    // une passe dans chaque sens de chaque axe : la distance des cases (la plus grande des trois)
+    pour axe dans 0..3 {
+        soit pas = 1 << (5 * axe);
+        pour i2 dans 0..32768 {
+            si (i2 >> (5 * axe)) & 31 != 0 { rapprocher(i2, i2 - pas); }
+        }
+        pour i3 dans 0..32768 {
+            soit k = 32767 - i3;
+            si (k >> (5 * axe)) & 31 != 31 { rapprocher(k, k + pas); }
+        }
+    }
+}
+fonction rapprocher(a, b) {
+    // prudent : une case vue par un axe ne compte qu'un pas de plus
+    soit v = @2[OCC + b];
+    si v + 1 < @2[OCC + a] { @2[OCC + a] = v + 1; }
+}
+
+// ---- l'annulation : chaque mot changé est gardé une fois par écriture
+fonction ecrire_point(p, w) {
+    soit n = @2[E + E_NANN];
+    si n < ANNMAX {
+        @2[ANN + 2 * n] = p;
+        @2[ANN + 2 * n + 1] = @2[p];
+        @2[E + E_NANN] = n + 1;
+    }
+    @2[p] = w;
+}
+fonction ouvrir_geste() {
+    si @2[E + E_NANN] > ANNMAX - 4000000 || @2[E + E_NGES] > 900 {
+        @2[E + E_NANN] = 0;
+        @2[E + E_NGES] = 0;
+    }
+    @2[GES + @2[E + E_NGES]] = @2[E + E_NANN];
+    @2[E + E_NGES] = @2[E + E_NGES] + 1;
+    @2[E + E_MODIF] = 1;
+    @2[E + E_NREF] = 0;
+}
+// défaire : les mots d'avant, du dernier au premier ; ceux d'après sont gardés pour refaire (un seul geste)
+fonction defaire() {
+    si @2[E + E_NGES] == 0 { retour 0; }
+    soit g = @2[E + E_NGES] - 1;
+    soit d = @2[GES + g];
+    soit n = @2[E + E_NANN];
+    soit k = n;
+    tantque k > d {
+        k = k - 1;
+        soit p = @2[ANN + 2 * k];
+        soit w = @2[p];
+        @2[p] = @2[ANN + 2 * k + 1];
+        @2[ANN + 2 * k + 1] = w;
+    }
+    // pour refaire : le geste reste dans la bande, au-dessus du sommet
+    @2[E + E_NANN] = d;
+    @2[E + E_NGES] = g;
+    @2[REF + @2[E + E_NREF]] = n;
+    @2[E + E_NREF] = @2[E + E_NREF] + 1;
+    tout_revoir();
+    retour 1;
+}
+fonction refaire() {
+    si @2[E + E_NREF] == 0 { retour 0; }
+    @2[E + E_NREF] = @2[E + E_NREF] - 1;
+    soit n = @2[REF + @2[E + E_NREF]];
+    soit d = @2[E + E_NANN];
+    pour k dans d..n {
+        soit p = @2[ANN + 2 * k];
+        soit w = @2[p];
+        @2[p] = @2[ANN + 2 * k + 1];
+        @2[ANN + 2 * k + 1] = w;
+    }
+    @2[GES + @2[E + E_NGES]] = d;
+    @2[E + E_NGES] = @2[E + E_NGES] + 1;
+    @2[E + E_NANN] = n;
+    tout_revoir();
+    retour 1;
+}
+fonction tout_revoir() {
+    pour c dans 0..32768 en bandes { @2[OC2 + c] = occupe(c >> 10, (c >> 5) & 31, c & 31); }
+    distances();
+    @2[E + E_VUE] = 1;
+    @2[E + E_UI] = 1;
+}
+
+// ---- les pinceaux
+fonction couleur() { retour su_couleur(@2[E + E_TEI], @2[E + E_SAT], @2[E + E_CLA]); }
+fonction la_matiere() { retour couleur() | (@2[E + E_BRI] << 32) | (@2[E + E_MET] << 40); }
+fonction borne_(v) {
+    si v .< 4 { retour 4; }
+    si v .> 250 { retour 250; }
+    retour v;
+}
+constante MASQUE_MAT = 0x0000FFFF00FFFFFF;      // la couleur, la brillance, le métal
+constante SANS_MAT = 0xFFFF0000FF000000;
+constante SANS_DENS = 0xFFFFFFFF00FFFFFF;
+constante SANS_ANTI = 0x00FFFFFFFFFFFFFF;
+
+// un coup de pinceau au point (cx, cy, cz) (en 1/65536) : outil 1 poser, 2 creuser, 3 lisser, 4 peindre, 5 rendre
+fonction coup(outil, cx, cy, cz, r) {
+    soit x0 = borne_((cx .>> 16) - r - 2);
+    soit y0 = borne_((cy .>> 16) - r - 2);
+    soit z0 = borne_((cz .>> 16) - r - 2);
+    soit x1 = borne_((cx .>> 16) + r + 3);
+    soit y1 = borne_((cy .>> 16) + r + 3);
+    soit z1 = borne_((cz .>> 16) + r + 3);
+    soit mat = la_matiere();
+    soit force = @2[E + E_FORCE];
+    pour x dans x0..x1 {
+        soit dx = (x << 16) - cx .>> 8;
+        pour y dans y0..y1 {
+            soit dy = (y << 16) - cy .>> 8;
+            pour z dans z0..z1 {
+                soit dz = (z << 16) - cz .>> 8;
+                soit d2 = dx * dx + dy * dy + dz * dz;
+                si d2 .< ((r + 2) * (r + 2)) << 16 {
+                    soit d = su_racine(d2);                    // en 1/256 de point
+                    soit s = r * 256 - d + 512;                // 0 au bord, 1024 plein : quatre points de bord
+                    si s .> 1020 { s = 1020; }
+                    si s .> 0 {
+                        soit p = adr(x, y, z);
+                        soit w = @2[p];
+                        soit n = w;
+                        soit dens = (w >> 24) & 255;
+                        soit k = s >> 2;
+                        si outil == 1 {
+                            soit voir = vu(w);
+                            si k > voir {
+                                n = (w & SANS_DENS & SANS_ANTI) | (k << 24);
+                                si voir < 128 { n = (n & SANS_MAT) | mat; }
+                            }
+                        } sinon si outil == 2 {
+                            si k > (w >> 56) && dens > 0 { n = (w & SANS_ANTI) | (k << 56); }
+                        } sinon si outil == 3 {
+                            si x > 4 && y > 4 && z > 4 {
+                                soit moy = (vu(@2[p - 1]) + vu(@2[p + 1]) + vu(@2[p - 256]) + vu(@2[p + 256]) + vu(@2[p - 65536])
+                                            + vu(@2[p + 65536]) + 2 * vu(w)) >> 3;
+                                soit nv = (vu(w) * (255 - force) + moy * force) / 255;
+                                si nv != vu(w) {
+                                    n = (w & SANS_DENS & SANS_ANTI) | (nv << 24);
+                                    si vu(w) == 0 {
+                                        // la peau qui gagne un point prend la matière d'un voisin
+                                        soit b = p - 1;
+                                        pour q dans 0..6 {
+                                            soit o = voisin(p, q);
+                                            si vu(@2[o]) > vu(@2[b]) { b = o; }
+                                        }
+                                        n = (n & SANS_MAT) | (@2[b] & MASQUE_MAT);
+                                    }
+                                }
+                            }
+                        } sinon si outil == 4 {
+                            si dens > 0 {
+                                soit f = k * force / 255;
+                                n = (w & SANS_MAT) | su_meler(w & 0xFFFFFF, mat & 0xFFFFFF, f)
+                                    | ((((w >> 32) & 255) * (255 - f) + @2[E + E_BRI] * f) / 255 << 32)
+                                    | ((((w >> 40) & 255) * (255 - f) + @2[E + E_MET] * f) / 255 << 40);
+                            }
+                        } sinon {
+                            si (w >> 56) > 255 - k { n = (w & SANS_ANTI) | ((255 - k) << 56); }
+                        }
+                        si n != w { ecrire_point(p, n); }
+                    }
+                }
+            }
+        }
+    }
+    si outil != 4 { revoir_boite(x0, y0, z0, x1, y1, z1); }
+    @2[E + E_VUE] = 1;
+}
+fonction voisin(p, q) {
+    si q == 0 { retour p - 1; }
+    si q == 1 { retour p + 1; }
+    si q == 2 { retour p - 256; }
+    si q == 3 { retour p + 256; }
+    si q == 4 { retour p - 65536; }
+    retour p + 65536;
+}
+
+// où le rayon du point (sx, sy) touchait au début du geste : un trait ne grimpe pas sur ce qu'il vient de poser
+fonction debut_geste() {
+    pour j dans 0..VH en bandes {
+        pour i dans (j * VL)..((j + 1) * VL) { @2[((FT + 1) << 24) + i] = @2[(FT << 24) + i]; }
+    }
+    @2[E + E_PASG] = @2[E + E_PAS];
+}
+fonction profond(sx, sy) {
+    si sx >= VL || sy >= VH { retour 0; }
+    soit p = @2[E + E_PASG];
+    retour @2[((FT + 1) << 24) + (sy / p * p + p / 2) * VL + sx / p * p + p / 2];
+}
+fonction place(sx, sy, t, k) { retour @2[E + E_OX + k] + ((vise(sx, sy, k) * t) .>> 8); }
+
+// un coup là où la souris touche ; commence : le premier du geste. Rend 1 s'il touche
+fonction toucher(sx, sy, commence) {
+    preparer_oeil();
+    soit dx = vise(sx, sy, 0);
+    soit dy = vise(sx, sy, 1);
+    soit dz = vise(sx, sy, 2);
+    soit o = @2[E + E_OUTIL];
+    soit t = 0;
+    si o == 1 || o == 2 {
+        si commence == 1 { debut_geste(); }
+        t = profond(sx, sy);
+    } sinon {
+        t = rayon(@2[E + E_OX], @2[E + E_OX + 1], @2[E + E_OX + 2], dx, dy, dz);
+    }
+    si t == 0 { retour 0; }
+    soit x = @2[E + E_OX] + ((dx * t) .>> 8);
+    soit y = @2[E + E_OX + 1] + ((dy * t) .>> 8);
+    soit z = @2[E + E_OX + 2] + ((dz * t) .>> 8);
+    soit r = @2[E + E_RAY];
+    si commence == 0 {
+        // un coup tous les huitièmes de rayon
+        soit ex = (x - @2[E + E_DERNX]) .>> 8;
+        soit ey = (y - @2[E + E_DERNX + 1]) .>> 8;
+        soit ez = (z - @2[E + E_DERNX + 2]) .>> 8;
+        si ex * ex + ey * ey + ez * ez .< (r * r * 65536) / 64 && o != 3 { retour 1; }
+    }
+    @2[E + E_DERNX] = x;
+    @2[E + E_DERNX + 1] = y;
+    @2[E + E_DERNX + 2] = z;
+    si o == 1 || o == 2 {
+        // la boule entre dans la peau : la force dit de combien elle en sort
+        soit e = r * (255 - @2[E + E_FORCE]) * 257;
+        // la pente de la peau d'alors : le produit de deux de ses côtés
+        soit ta = profond(sx + 6, sy);
+        soit tb = profond(sx, sy + 6);
+        si ta == 0 || tb == 0 || sx + 6 >= VL || sy + 6 >= VH {
+            ta = t;
+            tb = t;
+        }
+        soit ax = (place(sx + 6, sy, ta, 0) - x) .>> 8;
+        soit ay = (place(sx + 6, sy, ta, 1) - y) .>> 8;
+        soit az = (place(sx + 6, sy, ta, 2) - z) .>> 8;
+        soit bx = (place(sx, sy + 6, tb, 0) - x) .>> 8;
+        soit by = (place(sx, sy + 6, tb, 1) - y) .>> 8;
+        soit bz = (place(sx, sy + 6, tb, 2) - z) .>> 8;
+        soit nx = (by * az - bz * ay) .>> 8;
+        soit ny = (bz * ax - bx * az) .>> 8;
+        soit nz = (bx * ay - by * ax) .>> 8;
+        si nx * @2[E + 23] + ny * @2[E + 24] + nz * @2[E + 25] .> 0 {
+            nx = 0 - nx;
+            ny = 0 - ny;
+            nz = 0 - nz;
+        }
+        soit n = su_racine(nx * nx + ny * ny + nz * nz);
+        si n > 0 {
+            soit sens = 0 - 1;
+            si o == 2 { sens = 1; }
+            x = x + (sens * nx * e) ./ n;
+            y = y + (sens * ny * e) ./ n;
+            z = z + (sens * nz * e) ./ n;
+        }
+    }
+    coup(o, x, y, z, r);
+    si @2[E + E_SYM] == 1 { coup(o, 256 * UN - x, y, z, r); }
+    retour 1;
+}
+
+// ---- les modèles
+fonction vider_modele() {
+    jeter_cube(2, FM);
+    pour i dans 0..32768 { @2[OC2 + i] = 0; }
+    distances();
+    @2[E + E_NGES] = 0;
+    @2[E + E_NANN] = 0;
+    @2[E + E_NREF] = 0;
+}
+fonction boule(cx, cy, cz, r, mat) {
+    pour x dans (cx - r - 3)..(cx + r + 4) en bandes {
+        soit dx = (x - cx) * 256;
+        pour y dans (cy - r - 3)..(cy + r + 4) {
+            soit dy = (y - cy) * 256;
+            pour z dans (cz - r - 3)..(cz + r + 4) {
+                soit dz = (z - cz) * 256;
+                soit s = r * 256 - su_racine(dx * dx + dy * dy + dz * dz) + 512;
+                si s .> 1020 { s = 1020; }
+                si s .> 0 {
+                    soit p = adr(x, y, z);
+                    si (s >> 2) > ((@2[p] >> 24) & 255) { @2[p] = mat | ((s >> 2) << 24); }
+                }
+            }
+        }
+    }
+}
+fonction bloc(x0, x1, mat) {
+    pour x dans x0..x1 en bandes {
+        pour y dans x0..x1 {
+            pour z dans x0..x1 {
+                soit d = min(min(min(x - x0, x1 - 1 - x), min(y - x0, x1 - 1 - y)), min(z - x0, x1 - 1 - z));
+                @2[adr(x, y, z)] = mat | (min(d * 64 + 32, 255) << 24);
+            }
+        }
+    }
+}
+fonction modele_neuf(sorte) {
+    vider_modele();
+    soit mat = 0xC9A27C | (70 << 32);
+    si sorte == 1 { bloc(64, 192, mat); } sinon { boule(128, 128, 128, 72, mat); }
+    tout_revoir();
+    @2[E + E_MODIF] = 0;
+}
+
+// un fichier .gob : « GOBATIX1 », puis des suites de mots égaux : leur nombre (4 octets), le mot (8 octets)
+fonction octets(c, v, n) {
+    pour i dans 0..n { ecrire_car(c, (v >> (8 * i)) & 255); }
+}
+fonction enregistrer(nom: texte) {
+    soit c = ouvrir_ecriture("octets:" + nom);
+    si c == 0 - 1 { retour 0; }
+    octets(c, 0x3158495441424F47, 8);
+    soit n = 0;
+    soit w = @2[M];
+    pour p dans 0..16777216 {
+        soit v = @2[M + p];
+        si v == w {
+            n = n + 1;
+        } sinon {
+            octets(c, n, 4);
+            octets(c, w, 8);
+            w = v;
+            n = 1;
+        }
+    }
+    octets(c, n, 4);
+    octets(c, w, 8);
+    @2[E + E_MODIF] = 0;
+    retour fermer(c) == 0;
+}
+fonction lire_octets(c, n) {
+    soit v = 0;
+    pour i dans 0..n { v = v | (lire_car(c) << (8 * i)); }
+    retour v;
+}
+fonction charger(nom: texte) {
+    soit c = ouvrir_lecture("octets:" + nom);
+    si c == 0 - 1 { retour 0; }
+    si lire_octets(c, 8) != 0x3158495441424F47 {
+        fermer(c);
+        retour 0;
+    }
+    vider_modele();
+    soit p = 0;
+    tantque p < 16777216 {
+        soit n = lire_octets(c, 4);
+        soit w = lire_octets(c, 8);
+        si n == 0 || n > 16777216 - p {
+            p = 16777216;
+        } sinon {
+            si w != 0 {
+                pour k dans p..(p + n) { @2[M + k] = w; }
+            }
+            p = p + n;
+        }
+    }
+    fermer(c);
+    tout_revoir();
+    @2[E + E_MODIF] = 0;
+    retour 1;
+}
+
+// ---- vers les jeux : un maillage .obj, ses couleurs aux sommets (la peau passe dans chaque case de huit points)
+constante SOM = REF + 1048576;
+fonction exporter(nom: texte) {
+    soit c = ouvrir_ecriture(nom);
+    si c == 0 - 1 { retour 0; }
+    ecrire_texte(c, "# Gobatix (Vercintorix)\n");
+    soit ns = 0;
+    pour x dans 4..251 {
+        pour y dans 4..251 {
+            si ligne_vide(x, y) == 0 {
+                pour z dans 4..251 {
+                    ns = ns + sommet(c, x, y, z, ns);
+                }
+            }
+        }
+    }
+    // une face par arête que la peau traverse
+    soit nf = 0;
+    pour x2 dans 5..250 {
+        pour y2 dans 5..250 {
+            si ligne_vide(x2, y2) == 0 {
+                pour z2 dans 5..250 {
+                    soit p = adr(x2, y2, z2);
+                    soit a = vu(@2[p]) >= 128;
+                    pour q dans 0..3 {
+                        soit dp = 1 << (8 * q);
+                        soit b = vu(@2[p + dp]) >= 128;
+                        si a != b {
+                            soit u = 1 << (8 * ((q + 1) % 3));
+                            soit v = 1 << (8 * ((q + 2) % 3));
+                            soit s = SOM - M + p;
+                            ecrire_texte(c, "f ");
+                            ecrire_nombre(c, @2[s]);
+                            ecrire_car(c, 32);
+                            si a == 1 { ecrire_nombre(c, @2[s - v]); } sinon { ecrire_nombre(c, @2[s - u]); }
+                            ecrire_car(c, 32);
+                            ecrire_nombre(c, @2[s - u - v]);
+                            ecrire_car(c, 32);
+                            si a == 1 { ecrire_nombre(c, @2[s - u]); } sinon { ecrire_nombre(c, @2[s - v]); }
+                            ecrire_car(c, 10);
+                            nf = nf + 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    si fermer(c) != 0 { retour 0; }
+    retour nf;
+}
+fonction ligne_vide(x, y) {
+    soit a = OCC + ((x >> 3) << 10) + ((y >> 3) << 5);
+    pour k dans 0..32 {
+        si @2[a + k] < 2 { retour 0; }
+    }
+    retour 1;
+}
+fonction ecrire_mille(c, v) {
+    ecrire_nombre(c, v / 1000);
+    ecrire_car(c, 46);
+    soit r = v % 1000;
+    ecrire_car(c, 48 + r / 100);
+    ecrire_car(c, 48 + (r / 10) % 10);
+    ecrire_car(c, 48 + r % 10);
+    ecrire_car(c, 32);
+}
+// le sommet de la case (x, y, z) : le milieu des arêtes que la peau traverse ; 1 s'il y en a un (numéroté ns + 1)
+fonction sommet(c, x, y, z, ns) {
+    soit p = adr(x, y, z);
+    soit m = 0;
+    pour k dans 0..8 {
+        si vu(@2[p + (k & 1) + ((k >> 1) & 1) * 256 + (k >> 2) * 65536]) >= 128 { m = m | (1 << k); }
+    }
+    si m == 0 || m == 255 { retour 0; }
+    soit n = 0;
+    soit sx = 0;
+    soit sy = 0;
+    soit sz = 0;
+    pour a dans 0..8 {
+        pour q dans 0..3 {
+            soit b = a | (1 << q);
+            si b != a && ((m >> a) & 1) != ((m >> b) & 1) {
+                soit va = vu(@2[p + (a & 1) + ((a >> 1) & 1) * 256 + (a >> 2) * 65536]);
+                soit vb = vu(@2[p + (b & 1) + ((b >> 1) & 1) * 256 + (b >> 2) * 65536]);
+                soit t = ((128 - va) * 1000) ./ (vb - va);
+                sz = sz + (a & 1) * 1000;
+                sy = sy + ((a >> 1) & 1) * 1000;
+                sx = sx + (a >> 2) * 1000;
+                si q == 0 { sz = sz + t; }
+                si q == 1 { sy = sy + t; }
+                si q == 2 { sx = sx + t; }
+                n = n + 1;
+            }
+        }
+    }
+    soit w = 0;
+    soit fort = 0;
+    pour k2 dans 0..8 {
+        soit w2 = @2[p + (k2 & 1) + ((k2 >> 1) & 1) * 256 + (k2 >> 2) * 65536];
+        si vu(w2) > fort {
+            fort = vu(w2);
+            w = w2;
+        }
+    }
+    ecrire_texte(c, "v ");
+    ecrire_mille(c, x * 1000 + sx / n);
+    ecrire_mille(c, y * 1000 + sy / n);
+    ecrire_mille(c, z * 1000 + sz / n);
+    ecrire_mille(c, ((w >> 16) & 255) * 1000 / 255);
+    ecrire_mille(c, ((w >> 8) & 255) * 1000 / 255);
+    ecrire_mille(c, (w & 255) * 1000 / 255);
+    ecrire_car(c, 10);
+    @2[SOM - M + p] = ns + 1;
+    retour 1;
+}
+
+// ---- l'habillage
+fonction nom_outil(k): texte {
+    si k == 1 { retour "Poser"; }
+    si k == 2 { retour "Creuser"; }
+    si k == 3 { retour "Lisser"; }
+    si k == 4 { retour "Peindre"; }
+    retour "Rendre";
+}
+fonction aide_outil(k): texte {
+    si k == 1 { retour "Poser : ajoute de la matière sous la souris."; }
+    si k == 2 { retour "Creuser : pose de l'antimatière. Rien n'est perdu : « Rendre » fait revenir la forme."; }
+    si k == 3 { retour "Lisser : adoucit la peau."; }
+    si k == 4 { retour "Peindre : change la couleur et la matière, pas la forme."; }
+    retour "Rendre : retire l'antimatière ; ce qui a été creusé revient.";
+}
+fonction dessin_outil(k, x, y, c) {
+    // un petit dessin, 26 points de large
+    si k == 1 {
+        su_disque(x + 13, y + 15, 9, c);
+        su_fond(x + 19, y, 2, 8, c);
+        su_fond(x + 16, y + 3, 8, 2, c);
+    } sinon si k == 2 {
+        su_disque(x + 12, y + 14, 10, c);
+        su_disque(x + 19, y + 8, 7, C_PANNEAU);
+        su_anneau(x + 19, y + 8, 7, c, 120);
+    } sinon si k == 3 {
+        pour i dans 0..26 {
+            soit h = (sin_(i * 40) .>> 13);
+            su_fond(x + i, y + 8 + h, 1, 2, c);
+            su_fond(x + i, y + 18, 1, 2, c);
+        }
+    } sinon si k == 4 {
+        pour i2 dans 0..14 { su_disque(x + 22 - i2, y + 3 + i2, 1, c); }
+        su_disque(x + 6, y + 20, 4, couleur());
+    } sinon {
+        su_anneau(x + 13, y + 13, 10, c, 255);
+        su_disque(x + 13, y + 13, 4, c);
+    }
+}
+fonction dessiner_ui(nom: texte, dit: texte) {
+    su_salir(0, 0, L, H);
+    su_neuf();
+    su_fond(0, 0, L, VY, C_PANNEAU);
+    su_fond(0, VY, VX, H - VY, C_PANNEAU);
+    su_fond(VX + VL, VY, L - VX - VL, H - VY, C_PANNEAU);
+    su_fond(VX, VY + VH, VL, H - VY - VH, C_NUIT);
+    // la barre du haut
+    su_texte(16, 16, "Gobatix", C_BRONZE, 1);
+    su_bouton(VX + 10, 10, 78, 32, "Boule", 101, 0);
+    su_bouton(VX + 94, 10, 78, 32, "Bloc", 102, 0);
+    su_bouton(VX + 190, 10, 78, 32, "Ouvrir", 103, @2[E + E_LISTE]);
+    su_bouton(VX + 274, 10, 104, 32, "Enregistrer", 104, 0);
+    su_bouton(VX + 384, 10, 104, 32, "Maillage .obj", 105, 0);
+    su_bouton(VX + 506, 10, 78, 32, "Annuler", 106, 0);
+    su_bouton(VX + 590, 10, 78, 32, "Refaire", 107, 0);
+    su_bouton(VX + 686, 10, 92, 32, "Symétrie", 108, @2[E + E_SYM]);
+    soit n2 = nom;
+    si @2[E + E_MODIF] == 1 { n2 = nom + "  (modifié)"; }
+    su_texte(PX, 16, n2, C_BRUME, 0);
+    // les outils
+    pour k dans 1..6 {
+        soit y = VY + 14 + (k - 1) * 78;
+        soit act = @2[E + E_OUTIL] == k;
+        soit c = C_LIN;
+        si act {
+            su_cadre(8, y, 60, 70, 8, C_BRONZE, C_CASE);
+            c = C_BRONZE;
+        } sinon si su_survol(k) {
+            su_carton(8, y, 60, 70, 8, C_CASE);
+        }
+        dessin_outil(k, 25, y + 10, c);
+        soit t = nom_outil(k);
+        su_texte(38 - su_largeur(t, 0) / 2, y + 44, t, c, 0);
+        su_zone(8, y, 60, 70, k);
+    }
+    // le pinceau
+    su_texte(PX, 66, "Le pinceau", C_LIN, 1);
+    su_curseur(PX, 94, PL, "Taille", texte(@2[E + E_RAY]), @2[E + E_RAY] - 2, 46, 201);
+    su_curseur(PX, 144, PL, "Force", texte(@2[E + E_FORCE] * 100 / 255) + " %", @2[E + E_FORCE], 255, 202);
+    // la couleur
+    su_texte(PX, 204, "La matière", C_LIN, 1);
+    soit tc = @2[E + E_TEI];
+    pour j dans 0..150 {
+        pour i dans 0..PL {
+            @2[SU_I + (232 + j) * L + PX + i] = su_couleur(tc, i * 255 / PL, 255 - j * 255 / 150);
+        }
+    }
+    soit mx = PX + @2[E + E_SAT] * PL / 256;
+    soit my = 232 + (255 - @2[E + E_CLA]) * 150 / 256;
+    su_anneau(mx, my, 7, 0xFFFFFF, 255);
+    su_anneau(mx, my, 8, 0x000000, 160);
+    su_zone(PX, 232, PL, 150, 203);
+    pour i3 dans 0..PL {
+        soit ct = su_couleur(i3 * 1535 / PL, 255, 255);
+        pour j3 dans 0..16 { @2[SU_I + (392 + j3) * L + PX + i3] = ct; }
+    }
+    su_fond(PX + tc * (PL - 3) / 1536, 389, 3, 22, C_LIN);
+    su_zone(PX, 388, PL, 24, 204);
+    su_carton(PX, 422, 60, 30, 6, couleur());
+    su_texte(PX + 72, 427, "#" + su_hexa(couleur(), 6), C_LIN, 0);
+    su_curseur(PX, 468, PL, "Brillance", texte(@2[E + E_BRI] * 100 / 255) + " %", @2[E + E_BRI], 255, 205);
+    su_curseur(PX, 518, PL, "Métal", texte(@2[E + E_MET] * 100 / 255) + " %", @2[E + E_MET], 255, 206);
+    pour k2 dans 0..14 {
+        soit xq = PX + (k2 % 7) * 36;
+        soit yq = 576 + (k2 / 7) * 36;
+        su_carton(xq, yq, 30, 30, 6, nuance(k2));
+        su_zone(xq, yq, 30, 30, 220 + k2);
+    }
+    su_texte(PX, 664, "Gauche : sculpter", C_BRUME, 0);
+    su_texte(PX, 684, "Droite : tourner", C_BRUME, 0);
+    su_texte(PX, 704, "Milieu : déplacer", C_BRUME, 0);
+    su_texte(PX, 724, "Molette : approcher", C_BRUME, 0);
+    su_texte(PX, 744, "1 à 5 : les outils ; + et - : la taille", C_BRUME, 0);
+    soit bas = dit;
+    si longueur(bas) == 0 { bas = aide_outil(@2[E + E_OUTIL]); }
+    su_texte(VX + 12, VY + VH + 6, bas, C_BRUME, 0);
+}
+fonction nuance(k) {
+    si k == 0 { retour 0xC9A27C; }
+    si k == 1 { retour 0xF2EDE4; }
+    si k == 2 { retour 0x8C8F94; }
+    si k == 3 { retour 0x2B2D31; }
+    si k == 4 { retour 0x6B4A32; }
+    si k == 5 { retour 0xC8452F; }
+    si k == 6 { retour 0xE0A040; }
+    si k == 7 { retour 0xF3D264; }
+    si k == 8 { retour 0x7BA348; }
+    si k == 9 { retour 0x2F6B4F; }
+    si k == 10 { retour 0x5FA8A0; }
+    si k == 11 { retour 0x3D6FB5; }
+    si k == 12 { retour 0x6A4C9C; }
+    retour 0xD98AA8;
+}
+// la teinte, la saturation et la clarté d'une couleur
+fonction choisir_couleur(c) {
+    soit r = (c >> 16) & 255;
+    soit v = (c >> 8) & 255;
+    soit b = c & 255;
+    soit h = max(r, max(v, b));
+    soit m = min(r, min(v, b));
+    soit d = h - m;
+    @2[E + E_CLA] = h;
+    si h == 0 { @2[E + E_SAT] = 0; } sinon { @2[E + E_SAT] = d * 255 / h; }
+    si d > 0 {
+        soit t = 0;
+        si r == h {
+            si v >= b { t = (v - b) * 255 / d; } sinon { t = 1535 - (b - v) * 255 / d; }
+        } sinon si v == h {
+            t = (512 + ((b - r) * 255) ./ d);
+        } sinon {
+            t = (1024 + ((r - v) * 255) ./ d);
+        }
+        @2[E + E_TEI] = t;
+    }
+}
+
+fonction modeles() {
+    soit r = tableau(0);
+    pour f dans lister_dossier(".") {
+        soit t: texte = f;
+        si finit_par(t, ".gob") == 1 { ajouter(r, t); }
+    }
+    retour r;
+}
+fonction dessiner_liste() {
+    soit t = modeles();
+    soit n = min(longueur(t), 18);
+    soit x = VX + 190;
+    soit y = VY + 4;
+    su_cadre(x, y, 300, 50 + 30 * max(n, 1), 8, C_BORD, C_PANNEAU);
+    su_texte(x + 14, y + 10, "Les modèles du dossier", C_LIN, 1);
+    si n == 0 { su_texte(x + 14, y + 42, "aucun fichier .gob ici", C_BRUME, 0); }
+    pour i dans 0..n {
+        soit f: texte = t[i];
+        su_bouton(x + 10, y + 40 + 30 * i, 280, 26, f, 300 + i, 0);
+    }
+}
+
+// ---- le départ
+fonction preparer() {
+    preparer_sinus();
+    @2[E + E_LAC] = 970;
+    @2[E + E_TAN] = 966;
+    @2[E + E_DIS] = 330;
+    pour k dans 0..3 { @2[E + E_CX + k] = 128 * UN; }
+    @2[E + E_OUTIL] = 1;
+    @2[E + E_RAY] = 14;
+    @2[E + E_FORCE] = 150;
+    @2[E + E_BRI] = 70;
+    choisir_couleur(0xC9A27C);
+    modele_neuf(0);
+}
+
+// une image de l'essai, sans fenêtre : l'état du dessin dans un fichier .ppm
+fonction photo(nom: texte) {
+    soit c = ouvrir_ecriture("octets:" + nom);
+    ecrire_texte(c, "P6\n" + texte(L) + " " + texte(H) + "\n255\n");
+    pour i dans 0..(L * H) {
+        soit v = @2[SU_I + i];
+        ecrire_car(c, (v >> 16) & 255);
+        ecrire_car(c, (v >> 8) & 255);
+        ecrire_car(c, v & 255);
+    }
+    fermer(c);
+}
+fonction essai(dossier: texte) {
+    soit t0 = horloge_us();
+    rendre(1);
+    soit t1 = horloge_us();
+    afficher("gobatix : une vue en " + texte((t1 - t0) / 1000) + " ms");
+    ouvrir_geste();
+    @2[E + E_OUTIL] = 1;
+    toucher(500, 250, 1);
+    @2[E + E_OUTIL] = 2;
+    toucher(440, 360, 1);
+    toucher(570, 360, 1);
+    @2[E + E_OUTIL] = 4;
+    choisir_couleur(0xC8452F);
+    @2[E + E_FORCE] = 255;
+    toucher(500, 470, 1);
+    toucher(470, 466, 1);
+    toucher(530, 466, 1);
+    soit t2 = horloge_us();
+    afficher("gobatix : six coups de pinceau en " + texte((t2 - t1) / 1000) + " ms");
+    rendre(1);
+    soit e1 = empreinte_vue();
+    poser_vue();
+    dessiner_ui("essai.gob", "");
+    photo(dossier + "gobatix.ppm");
+    defaire();
+    rendre(1);
+    soit e0 = empreinte_vue();
+    refaire();
+    rendre(1);
+    afficher("gobatix : annuler change la vue : " + texte(e0 != e1) + " ; refaire la rend : " + texte(empreinte_vue() == e1));
+    @2[E + E_OUTIL] = 5;
+    toucher(440, 360, 1);
+    afficher("gobatix : enregistrer : " + texte(enregistrer(dossier + "essai.gob")));
+    rendre(1);
+    soit e2 = empreinte_vue();
+    afficher("gobatix : rendre l'antimatière change la vue : " + texte(e2 != e1));
+    modele_neuf(1);
+    soit ok = charger(dossier + "essai.gob");
+    rendre(1);
+    afficher("gobatix : relu : " + texte(ok) + " ; la même vue : " + texte(empreinte_vue() == e2));
+    afficher("gobatix : le maillage : " + texte(exporter(dossier + "essai.obj")) + " faces");
+}
+fonction empreinte_vue() {
+    soit h = 14695981039346656037;
+    pour i dans 0..(VL * VH) { h = (h ^ @2[VUE + i]) * 1099511628211; }
+    retour h;
+}
+
+fonction commander(cmd, sx, sy) {
+    si cmd >= 1 && cmd <= 5 { @2[E + E_OUTIL] = cmd; }
+    si cmd == 101 || cmd == 102 { modele_neuf(cmd - 101); }
+    si cmd == 103 { @2[E + E_LISTE] = 1 - @2[E + E_LISTE]; si @2[E + E_LISTE] == 0 { @2[E + E_VUE] = 1; } }
+    si cmd == 106 { defaire(); }
+    si cmd == 107 { refaire(); }
+    si cmd == 108 { @2[E + E_SYM] = 1 - @2[E + E_SYM]; }
+    si cmd >= 220 && cmd < 234 { choisir_couleur(nuance(cmd - 220)); }
+    @2[E + E_UI] = 1;
+}
+// un curseur tenu par la souris
+fonction glisser(cmd, sx, sy) {
+    si cmd == 201 { @2[E + E_RAY] = 2 + su_valeur(PX, PL, sx, 46); }
+    si cmd == 202 { @2[E + E_FORCE] = su_valeur(PX, PL, sx, 255); }
+    si cmd == 203 {
+        @2[E + E_SAT] = su_valeur(PX - 8, PL + 16, sx, 255);
+        soit j = 0;
+        si sy > 232 { j = min(sy - 232, 150); }
+        @2[E + E_CLA] = 255 - j * 255 / 150;
+    }
+    si cmd == 204 { @2[E + E_TEI] = su_valeur(PX - 8, PL + 16, sx, 1535); }
+    si cmd == 205 { @2[E + E_BRI] = su_valeur(PX, PL, sx, 255); }
+    si cmd == 206 { @2[E + E_MET] = su_valeur(PX, PL, sx, 255); }
+    @2[E + E_UI] = 1;
+}
+
+fonction principal() {
+    su_ouvrir(L, H);
+    soit nom = "modele.gob";
+    soit a0 = argument(0);
+    preparer();
+    si a0 == "--essai" {
+        essai(argument(1));
+        retour;
+    }
+    si longueur(a0) > 0 {
+        nom = a0;
+        charger(nom);
+    }
+    titre_fenetre("Gobatix : " + nom);
+    soit dit = "";
+    soit tenu = 0;                // ce que la souris tient : 1 le pinceau, 2 tourner, 3 déplacer, 100 + : un curseur
+    soit bx = 0;
+    soit by = 0;
+    soit avant = 0;               // les boutons de l'image d'avant
+    soit calme = 0;
+    soit fini = 0;
+    @2[E + E_VUE] = 1;
+    @2[E + E_UI] = 1;
+    tantque fini == 0 {
+        soit tas = marquer_tas();
+        soit s = souris();
+        soit sx = souris_x(s);
+        soit sy = souris_y(s);
+        soit b = souris_boutons(s);
+        soit dans_vue = sx >= VX && sx < VX + VL && sy >= VY && sy < VY + VH;
+        soit presse = b & (7 - avant);
+        si su_survoler(su_commande_en(sx, sy)) == 1 { @2[E + E_UI] = 1; }
+        si presse & 1 != 0 {
+            soit cmd = su_commande_en(sx, sy);
+            si cmd >= 300 {
+                soit li = modeles();
+                si cmd - 300 < longueur(li) {
+                    soit choisi: texte = li[cmd - 300];
+                    charger(choisi);
+                    @2[E + E_LISTE] = 0;
+                    @2[E + 60] = cmd - 299;
+                }
+            } sinon si cmd == 104 {
+                @2[E + 61] = 1;
+            } sinon si cmd == 105 {
+                @2[E + 61] = 2;
+            } sinon si cmd >= 201 && cmd <= 206 {
+                tenu = cmd;
+                glisser(cmd, sx, sy);
+            } sinon si cmd != 0 {
+                commander(cmd, sx, sy);
+            } sinon si dans_vue {
+                si @2[E + E_LISTE] == 1 {
+                    commander(103, 0, 0);
+                } sinon {
+                    tenu = 1;
+                    ouvrir_geste();
+                    si toucher(sx - VX, sy - VY, 1) == 0 { @2[E + E_NGES] = @2[E + E_NGES] - 1; }
+                    @2[E + E_UI] = 1;
+                }
+            }
+        } sinon si presse & 2 != 0 && dans_vue {
+            tenu = 2;
+        } sinon si presse & 4 != 0 && dans_vue {
+            tenu = 3;
+        }
+        si b == 0 { tenu = 0; }
+        si sx != bx || sy != by {
+            si tenu == 1 && dans_vue {
+                // une souris rapide : des coups réguliers entre ses deux places
+                soit mx = sx - bx;
+                soit my = sy - by;
+                soit pas = max(2, @2[E + E_RAY] * FOY / @2[E + E_DIS] / 8);
+                soit nb = min(40, su_racine(mx * mx + my * my) / pas + 1);
+                si @2[E + E_OUTIL] == 3 { nb = min(nb, 4); }
+                pour kp dans 1..(nb + 1) { toucher(bx - VX + (mx * kp) ./ nb, by - VY + (my * kp) ./ nb, 0); }
+            }
+            si tenu == 2 {
+                @2[E + E_LAC] = (@2[E + E_LAC] + ((sx - bx) * 3 ./ 4)) & 1023;
+                soit tg = @2[E + E_TAN] - ((sy - by) * 3 ./ 4);
+                soit q = (tg + 512) & 1023;
+                si q > 264 && q < 760 { @2[E + E_TAN] = tg & 1023; }
+                @2[E + E_VUE] = 1;
+            }
+            si tenu == 3 {
+                soit e = @2[E + E_DIS] * 65536 / FOY;
+                pour k dans 0..3 {
+                    @2[E + E_CX + k] = @2[E + E_CX + k] - ((@2[E + 26 + k] * (sx - bx) - @2[E + 29 + k] * (sy - by)) ./ 65536) * e;
+                }
+                @2[E + E_VUE] = 1;
+            }
+            si tenu >= 100 { glisser(tenu, sx, sy); }
+        }
+        soit mo = molette();
+        si mo != 0 && dans_vue {
+            soit di = @2[E + E_DIS];
+            si mo .> 0 { di = di * 9 / 10; } sinon { di = di * 10 / 9 + 1; }
+            si di < 60 { di = 60; }
+            si di > 900 { di = 900; }
+            @2[E + E_DIS] = di;
+            @2[E + E_VUE] = 1;
+        }
+        soit kt = touche();
+        tantque kt != 0 {
+            si kt >= 49 && kt <= 53 { commander(kt - 48, 0, 0); }
+            si kt == 43 || kt == 61 { @2[E + E_RAY] = min(48, @2[E + E_RAY] + 2); @2[E + E_UI] = 1; }
+            si kt == 45 { @2[E + E_RAY] = max(4, @2[E + E_RAY]) - 2; @2[E + E_UI] = 1; }
+            si kt == 26 { commander(106, 0, 0); }
+            si kt == 25 { commander(107, 0, 0); }
+            si kt == 19 { @2[E + 61] = 1; }
+            si kt == 15 { commander(103, 0, 0); }
+            kt = touche();
+        }
+        // la vue : grossière pendant le geste, fine dès que la souris se calme
+        soit bouge = @2[E + E_VUE] == 1;
+        si bouge {
+            calme = 0;
+            @2[E + E_VUE] = 0;
+            rendre(2);
+            poser_vue();
+        } sinon si @2[E + E_PAS] != 1 {
+            calme = calme + 1;
+            si calme > 4 {
+                rendre(1);
+                poser_vue();
+                bouge = 1;
+            }
+        }
+        rendre_tas(tas);
+        si @2[E + 60] != 0 {
+            soit li2 = modeles();
+            nom = li2[@2[E + 60] - 1];
+            @2[E + 60] = 0;
+            dit = "";
+            titre_fenetre("Gobatix : " + nom);
+        }
+        si @2[E + 61] == 1 {
+            si enregistrer(nom) == 1 { dit = "enregistré : " + nom; } sinon { dit = "impossible d'écrire " + nom; }
+            @2[E + E_UI] = 1;
+        }
+        si @2[E + 61] == 2 {
+            soit nf = exporter(nom + ".obj");
+            si nf > 0 { dit = "maillage écrit : " + nom + ".obj (" + texte(nf) + " faces)"; } sinon { dit = "impossible d'écrire le maillage"; }
+            @2[E + E_UI] = 1;
+        }
+        @2[E + 61] = 0;
+        soit tas2 = marquer_tas();
+        si @2[E + E_UI] == 1 {
+            @2[E + E_UI] = 0;
+            dessiner_ui(nom, dit);
+            si @2[E + E_LISTE] == 1 {
+                poser_vue();
+                dessiner_liste();
+            }
+            bouge = 1;
+        }
+        // l'anneau du pinceau
+        si (sx != bx || sy != by || bouge) && @2[E + E_LISTE] == 0 {
+            poser_vue();
+            si dans_vue {
+                su_couper(VX, VY, VX + VL, VY + VH);
+                su_anneau(sx, sy, max(3, @2[E + E_RAY] * FOY / @2[E + E_DIS]), 0xFFFFFF, 150);
+                su_couper(0, 0, L, H);
+            }
+        }
+        rendre_tas(tas2);
+        bx = sx;
+        by = sy;
+        avant = b;
+        si su_montrer() != 0 { fini = 1; }
+    }
+}

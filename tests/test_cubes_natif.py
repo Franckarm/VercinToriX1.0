@@ -67,6 +67,24 @@ fonction principal() {
 }
 """)
 dire(jouer("lancer", T, True).split("\n")[-2:] == ["a=xy b=x/un", "x/deux"], "lancer ne change pas les variables", jouer("lancer", T, True))
+# 0.866 : ouvrir un fichier ne change pas l'horloge ; un arrêt dit sa ligne
+preparer("horloge", """fonction principal() {
+    soit a = horloge();
+    soit c = ouvrir_lecture("absent.txt");
+    sortie(horloge() - a < 5000);
+}
+""")
+dire(jouer("horloge", T, True) == "1", "l'horloge, un fichier ouvert entre deux", jouer("horloge", T, True))
+preparer("lieu", """fonction g(t, i) {
+    soit y = t[i + 3];
+    retour y;
+}
+fonction principal() {
+    soit t = [1, 2, 3];
+    g(t, 5);
+}
+""")
+dire("ligne 2" in jouer("lieu", T, True), "un arrêt du code machine dit sa ligne", jouer("lieu", T, True))
 # 1. la mémoire
 MEM = """structure Noeud { v, nom: texte, suivant: Noeud }
 fonction principal() {

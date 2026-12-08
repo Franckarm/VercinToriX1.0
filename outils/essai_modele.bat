@@ -41,7 +41,12 @@ if not exist travail\essai.vtx copy /y exemples128\chute.vtx travail\essai.vtx >
 powershell -NoProfile -Command "Start-Sleep 5"
 if not exist ogmios_vtx.exe echo ogmios_vtx.exe n'est pas la : l'antivirus l'a pris, ou il n'a pas ete forge
 if exist ogmios_vtx.exe echo ogmios_vtx.exe est la : l'antivirus l'a laisse
+echo -- Gobatix (le modeleur), raccourci sur le Bureau
+del /q gobatix.exe >nul 2>&1
+if exist vtx_neuf.exe vtx_neuf.exe forger gobatix\gobatix.vtx -o gobatix.exe 2>&1
+if exist gobatix.exe gobatix.exe --essai travail\ <nul 2>&1
 set DOS=%CD%
+if exist gobatix.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Gobatix.lnk')); $s.TargetPath=(Join-Path $env:DOS 'gobatix.exe'); $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.Save()"
 if exist ogmios_vtx.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Ogmios vtx.lnk')); $s.TargetPath=(Join-Path $env:DOS 'ogmios_vtx.exe'); $q=[char]34; $s.Arguments='essai.vtx '+$q+(Join-Path $env:DOS 'vtx_neuf.exe')+$q; $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.Save()"
 echo -- ce que l'antivirus de Windows dit avoir arrete (rien : bon signe)
 powershell -NoProfile -Command "try { Get-MpThreatDetection -ErrorAction Stop | Where-Object { ($_.Resources -join ' ') -match 'vtx|ogmios|Vercintorix' } | ForEach-Object { $i=$_.ThreatID; '' + $_.InitialDetectionTime + '  ' + (Get-MpThreat -ThreatID $i).ThreatName + '  ' + ($_.Resources -join ' ') } } catch { 'pas d acces au journal de Windows Defender' }"

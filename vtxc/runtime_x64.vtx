@@ -949,7 +949,7 @@ fonction presenter() {
     }
     pour i dans 0..(l * h) {
         soit c = @1[i];
-        si (c >> 64) != 0 {
+        si ((c >> 63) >> 1) != 0 {           // (0.866 : en deux fois ; en dunon, >> 64 ne décale rien)
             // 0.859y : un point de matière (128 bits : #RRRRRRRR_VVVVVVVV_BBBBBBBB_…), comme point128 de Lugus
             __service(45, (i << 32) | (((c >> 120) & 255) << 16) | (((c >> 88) & 255) << 8) | ((c >> 56) & 255));
         } sinon {

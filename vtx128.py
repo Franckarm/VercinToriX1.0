@@ -2477,7 +2477,8 @@ class Analyseur:
     def identifiant(self):
         k, v, l = self.suivant()
         if k != "id":
-            raise VtxError(f"ligne {l} : identifiant attendu")
+            raise VtxError(f"ligne {l} : un nom est attendu ; ce mot est déjà pris par le langage : « {v} »"
+                           if isinstance(v, str) and v[:1].isalpha() else f"ligne {l} : un nom est attendu, pas « {v} »")
         if v in LOGIQUES or v in OPS_LOGIQUES or v in ("logique", "comme_logique"):
             raise VtxError(f"ligne {l} : « {v} » est un nom réservé de la logique à quatre valeurs")
         return v

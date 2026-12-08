@@ -1704,3 +1704,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
      des variables gardées dans des registres.
   4. L'essai : la mesure au processeur, Gutuater et le Druide fusionnés en une section.
   Mots qui ne peuvent pas nommer une variable ou une fonction (trouvés en chemin) : « ou », « donnees ».
+- 0.866 (8 décembre) : Gobatix commence. Le créateur : un modeleur comme 3DCoat (2D et 3D), pour les programmes et les jeux ;
+  le quaternaire reste entier, même plus lent (vtx est pensé pour des processeurs optiques) : pas de flottant binaire ; les
+  cubes se repèrent en hex et on en ajoute par les fréquences ; une version 1.0 sera figée.
+  1. gobatix/gobatix.vtx (dunon, entiers seulement) : la vue par rayons (rayon, champ : la matière mêlée entre huit points,
+     64 pour 1) ; OCC : 32³ cases, la distance à la plus proche occupée (le rayon saute le vide) ; FT et FT + 1 : où chaque
+     rayon touche, maintenant et au début du geste (un trait ne grimpe pas sur ce qu'il pose) ; --essai DOSSIER joue des
+     gestes sans fenêtre (tests/test_gobatix.py, maillage fermé vérifié). Enregistre en .gob (suites de mots égaux).
+  2. sucellos/ : la boîte à outils ; lettres.vtx tracées d'après DejaVu Sans, deux quits par point.
+  3. x_routine_lieu, x_noter_lieu : la ligne d'un arrêt, par les adresses de retour de la pile.
+  4. R_CHEMIN rangeait la longueur d'un chemin dans la place de l'horloge (bloc + 48) : c'est ce qui faisait dire « 34508 s »
+     à vtx construire. Ogmios : « Ouvrir » montre le dossier et y entre.
+  Reste pour Gobatix : plusieurs cubes par les fréquences, la peinture 2D, une couleur lissée entre les points, le choix du
+  nom à l'enregistrement. vtx version : 0.866.

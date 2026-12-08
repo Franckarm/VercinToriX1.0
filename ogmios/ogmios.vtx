@@ -110,6 +110,8 @@ constante E_CLICH = 77;
 constante E_CLICX = 78;
 constante E_CLICY = 79;
 constante E_MXS = 80;
+constante E_DOS = 90;           // 0.866 : le dossier montré par « Ouvrir », et la première ligne visible
+constante E_DOSH = 91;
 constante BOUT = 100;           // les zones sensibles (x, y, l, h, la commande)
 constante TXT = 1024;           // le programme, un caractère par mot
 constante MAXTXT = 900000;
@@ -2684,6 +2686,89 @@ fonction dessiner_menu() {
     }
 }
 
+// 0.866 : « Ouvrir » montre le dossier : un clic entre dans un sous-dossier, ou ouvre le programme ; la case du haut prend
+// aussi un chemin (« D:/jeux/ » pour y aller)
+fonction dossier(): texte { retour tx(etat(E_DOS)); }
+fonction noms_du_dossier() {
+    soit d = dossier();
+    si longueur(d) == 0 { d = "."; }
+    soit r = [".."];
+    soit tous = lister_dossier(d);
+    pour i dans 0..longueur(tous) {
+        soit a: texte = tous[i];
+        si finit_par(a, "/") == 1 && car(a, 0) != 46 { ajouter(r, a); }
+    }
+    pour j dans 0..longueur(tous) {
+        soit b: texte = tous[j];
+        si finit_par(b, ".vtx") == 1 || finit_par(b, ".txt") == 1 || finit_par(b, ".md") == 1 { ajouter(r, b); }
+    }
+    retour r;
+}
+constante NDOS = 24;
+fonction dessiner_dossier() {
+    soit t = noms_du_dossier();
+    soit n = longueur(t);
+    soit h = etat(E_DOSH);
+    si h + 4 > n { h = 0; poser(E_DOSH, 0); }
+    soit x = 60;
+    soit y = 84;
+    fond(x + 6, y + 6, 560, 64 + 22 * NDOS, 0x0C0E12);
+    carton(x, y, 560, 64 + 22 * NDOS, 0x232936, OR);
+    zone(x, y, 560, 64 + 22 * NDOS, 3999);
+    soit d = dossier();
+    si longueur(d) == 0 { d = "le dossier d'Ogmios"; }
+    ecrire_px(x + 16, y + 10, "Ouvrir : " + d, MOT, 530);
+    ecrire_px(x + 16, y + 32, "un clic ouvre ; molette : la suite ; Échap : fermer", NOTE, 530);
+    pour i dans 0..NDOS {
+        si h + i < n {
+            soit a: texte = t[h + i];
+            soit yi = y + 56 + 22 * i;
+            si dedans(etat(E_SX), etat(E_SY), x + 4, yi, 552, 22) { fond(x + 4, yi, 552, 22, 0x4C4128); }
+            si h + i == 0 {
+                ecrire_px(x + 20, yi + 3, "..  (le dossier au-dessus)", GENRE, 520);
+            } sinon si finit_par(a, "/") == 1 {
+                ecrire_px(x + 20, yi + 3, a, GENRE, 520);
+            } sinon {
+                ecrire_px(x + 20, yi + 3, a, ENCRE, 520);
+            }
+            zone(x + 4, yi, 552, 22, 3000 + h + i);
+        }
+    }
+}
+// le dossier au-dessus de d
+fonction au_dessus(d: texte): texte {
+    soit n = longueur(d);
+    si n == 0 { retour "../"; }
+    soit k = n - 1;
+    tantque k > 0 && car(d, k - 1) != 47 && car(d, k - 1) != 92 { k = k - 1; }
+    soit fin = sous_texte(d, k, n);
+    si fin == "../" || (n > 1 && car(d, n - 2) == 58) {
+        si fin == "../" { retour d + "../"; }
+        retour d;
+    }
+    si k == 0 && car(d, 0) == 47 { retour d; }
+    retour sous_texte(d, 0, k);
+}
+fonction choisir_nom(i) {
+    soit t = noms_du_dossier();
+    si i >= longueur(t) { retour 0; }
+    soit a: texte = t[i];
+    poser(E_DOSH, 0);
+    si i == 0 {
+        poser(E_DOS, au_dessus(dossier()));
+        retour 1;
+    }
+    si finit_par(a, "/") == 1 {
+        poser(E_DOS, dossier() + a);
+        retour 1;
+    }
+    poser(E_NOM, dossier() + a);
+    poser(E_FOCUS, 0);
+    titre_fenetre("Ogmios " + version() + " : " + tx(etat(E_NOM)));
+    ouvrir_fichier();
+    retour 1;
+}
+
 fonction ouvrir_menu(m, x, y) {
     poser(E_MENU, m);
     poser(E_MX, x);
@@ -3271,6 +3356,7 @@ fonction dessiner() {
         dessiner_explications(k);
         dessiner_menu();
     }
+    si etat(E_FOCUS) == 2 && etat(E_SOUS) == 0 { dessiner_dossier(); }
     rendre_tas(tas);
 }
 
@@ -3342,6 +3428,8 @@ fonction commander(cmd) {
         apres_lancer();
         charger_adn();
         poser(E_ONGLET, 0);
+    } sinon si cmd >= 3000 && cmd < 4000 {
+        si cmd != 3999 { choisir_nom(cmd - 3000); }
     } sinon si cmd >= 2000 && cmd < 2100 {
         aller_ligne(@2[BLOCS + 4 * (cmd - 2000) + 1]);
         poser(E_PVUE, 0);
@@ -3365,6 +3453,12 @@ fonction touche_saisie(k) {
         poser(E_SOUS, 0);
     } sinon si k == 13 {
         si f == 2 {
+            si etat(E_SOUS) == 0 && (finit_par(t, "/") == 1 || finit_par(t, car_texte(92)) == 1) {
+                poser(E_DOS, t);
+                poser(E_DOSH, 0);
+                poser(E_SAISIE, "");
+                retour 1;
+            }
             poser(E_FOCUS, 0);
             si longueur(t) > 0 {
                 poser(E_NOM, t);
@@ -3637,7 +3731,7 @@ fonction souris_et_molette() {
     poser(E_SX, x);
     poser(E_SY, y);
     // un bouton ou une ligne de menu s'éclaire
-    si bouge && (etat(E_MENU) != 0 || cav != commande_en(x, y)) { change = 1; }
+    si bouge && (etat(E_MENU) != 0 || etat(E_FOCUS) == 2 || cav != commande_en(x, y)) { change = 1; }
     // d'un menu de la barre à l'autre
     si bouge && etat(E_MENU) != 0 && etat(E_MY) == 24 {
         soit cm = commande_en(x, y);
@@ -3649,7 +3743,9 @@ fonction souris_et_molette() {
     si m != 0 {
         soit bas = m .< 0 || (m >= 9223372036854775808 && m < 18446744073709551616);
         change = 1;
-        si dans_pail(x, y) {
+        si etat(E_FOCUS) == 2 && etat(E_SOUS) == 0 {
+            si bas { poser(E_DOSH, etat(E_DOSH) + 3); } sinon si etat(E_DOSH) > 3 { poser(E_DOSH, etat(E_DOSH) - 3); } sinon { poser(E_DOSH, 0); }
+        } sinon si dans_pail(x, y) {
             si bas { poser(E_PY, etat(E_PY) + 60); } sinon si etat(E_PY) >= 60 { poser(E_PY, etat(E_PY) - 60); } sinon { poser(E_PY, 0); }
         } sinon si y >= Y_CONT && x < X_CUBE {
             si bas { si etat(E_RHAUT) > 2 { poser(E_RHAUT, etat(E_RHAUT) - 3); } sinon { poser(E_RHAUT, 0); } } sinon { poser(E_RHAUT, etat(E_RHAUT) + 3); }
@@ -3842,6 +3938,7 @@ fonction principal() {
     poser(E_CHERCHE, "");
     poser(E_TCMD, "");
     poser(E_BOITE, "");
+    poser(E_DOS, "");
     soit nom = lire_nom();
     si longueur(nom) == 0 {
         nom = "nouveau.vtx";
