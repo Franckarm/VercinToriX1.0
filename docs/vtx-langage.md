@@ -1207,3 +1207,11 @@ où l'adresse #XXYYZZ d'un point est sa place ; creuser pose de l'antimatière (
 **Un arrêt dit sa ligne** : dans le code machine, un indice hors du tableau, une adresse impossible ou une écriture dans
 l'ADN donnent la ligne, et le fichier s'il est importé. **Un nom déjà pris** par le langage (« ou », « donnees ») est nommé dans
 l'erreur. Corrigé : `horloge()` faussée, en code machine, dès qu'un fichier était ouvert ; les couleurs de `presenter()` avec `dunon;`.
+
+0.867 : **les erreurs parlent**. Une erreur de compilation montre la ligne du programme, et propose le nom connu le plus proche
+(« vouliez-vous dire « longueur » ? ») ; un indice hors du tableau dit l'indice et la taille, aussi en code machine ; l'erreur
+dite après le chargement du prélude donne la bonne ligne quand le programme importe des fichiers. **Gobatix 0.2** : la
+finesse (256, 512 ou 1024 points de côté : 1, 8 ou 64 cubes, une fréquence chacun) ; chaque bloc de 8 x 8 x 8 points a une
+des quatre valeurs (inconnu : vide, vrai : plein, faux : creusé, variable : le bord), et seul le bord garde ses points. **Le
+Druide de Gobatix** : `gobatix --potion RECETTE.potion SORTIE` joue une recette (le langage est décrit en tête de
+`gobatix/druide.vtx`), écrit SORTIE.gob et SORTIE.png, et juge l'objet en quatre valeurs.

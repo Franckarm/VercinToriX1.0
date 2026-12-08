@@ -257,6 +257,7 @@ structure Ctx {
     tablog: Liste,      // typer_textes : les variables qui contiennent un tableau de logiques
     dbg: Liste,
     segs_prog: Liste,
+    src_prog: Liste,                              // 0.867 : le texte du programme (c.src devient celui du prélude)
     kconst,             // 1 : les constantes du prélude (table à part)
     retour_final,       // 1 : le « retour » en cours est la dernière instruction de la fonction (pas de saut)
     sans_ligne,         // 1 : l'instruction suivante est recopiée en ligne (pas de ligne notée)
@@ -290,7 +291,7 @@ structure Ctx {
     rs_manq: Liste,     // 0.852 : ce que vtxc128 ne sait pas encore écrire en Rust (des caractères, une raison par ligne)
     x64,                // 0.859 : 1 : écrire aussi « code.x64 », l'exécutable ELF (Linux) ; 2 : PE (Windows)
     x_disque,           // 0.864 : 1 : des cubes sur le disque (le programme nomme ranger_cube, cube_mere, etat_disque)
-    x_lieu: Liste, x_lieu_l, x_prel, x_rlieu, x_froid_l: Liste,   // 0.866 : la table des lignes (x_noter_lieu), R_LIEU
+    x_msg_borne, x_lieu: Liste, x_lieu_l, x_prel, x_rlieu, x_froid_l: Liste,   // 0.866 : la table des lignes (x_noter_lieu), R_LIEU
     x_imp_fen, x_imp_net,   // 0.865 : 1 : le programme ouvre une fenêtre, une liaison (les bibliothèques de sa table d'import)
     x_fenetre,          // 0.863 : 1 : un programme à fenêtre (il nomme titre_fenetre) : Windows ne lui ouvre pas de console
     x_sortie,           // 0.859o : le nom de l'exécutable écrit (« octets:… ») ; 0 : code.x64
@@ -411,9 +412,13 @@ fonction est_struct(t) {
 // « ligne N », ou « fichier, ligne N » pour une ligne venue d'un fichier importé
 fonction ecrire_ligne(c: Ctx, ligne) {
     soit k = 0 - 1;
-    si c.segs != nul {
-        pour i dans 0..c.segs.n / 3 {
-            si elem(c.segs, 3 * i) <= ligne {
+    soit sg = c.segs;
+    si sg == nul && !c.en_prelude {
+        sg = c.segs_prog;                // 0.867 : le prélude est chargé : les fichiers du programme
+    }
+    si sg != nul {
+        pour i dans 0..sg.n / 3 {
+            si elem(sg, 3 * i) <= ligne {
                 k = i;
             }
         }
@@ -423,13 +428,144 @@ fonction ecrire_ligne(c: Ctx, ligne) {
         ecrire_nombre(1, ligne);
         retour;
     }
-    soit fichier = elem(c.segs, 3 * k + 1);
+    soit fichier = elem(sg, 3 * k + 1);
     si fichier != 0 {
         ecrire_texte(1, fichier);
         ecrire_texte(1, ", ");
     }
     ecrire_texte(1, "ligne ");
-    ecrire_nombre(1, elem(c.segs, 3 * k + 2) + ligne - elem(c.segs, 3 * k));
+    ecrire_nombre(1, elem(sg, 3 * k + 2) + ligne - elem(sg, 3 * k));
+}
+
+// 0.867 : la ligne elle-même, sous l'erreur (celle du programme : c.src, ou c.src_prog une fois le prélude chargé)
+fonction montrer_ligne(c: Ctx, ligne) {
+    soit t = c.src;
+    si c.src_prog != nul {
+        t = c.src_prog;
+    }
+    si ligne == 0 || t == nul || c.en_prelude {
+        retour;
+    }
+    soit n = t.n;
+    soit i = 0;
+    soit l = 1;
+    tantque i < n && l < ligne {
+        si elem(t, i) == 10 {
+            l = l + 1;
+        }
+        i = i + 1;
+    }
+    tantque i < n && (elem(t, i) == 32 || elem(t, i) == 9) {
+        i = i + 1;
+    }
+    si l != ligne || i >= n || elem(t, i) == 10 || elem(t, i) == 13 {
+        retour;
+    }
+    ecrire_texte(1, "    | ");
+    soit k = 0;
+    tantque i < n && elem(t, i) != 10 && elem(t, i) != 13 && k < 140 {
+        ecrire_car(1, elem(t, i));
+        i = i + 1;
+        k = k + 1;
+    }
+    ecrire_car(1, 10);
+}
+
+// 0.867 : « vouliez-vous dire … ? » : le nom connu le plus proche (une ou deux lettres de différence) parmi les fonctions du
+// programme, ses variables, et les fonctions du prélude
+structure Proche { nom, ecart }
+fonction ecart_noms(a, b, max_) {
+    soit na = longueur(a);
+    soit nb = longueur(b);
+    si na > nb + max_ || nb > na + max_ || na > 40 || nb > 40 {
+        retour 99;
+    }
+    // une rangée du tableau de Levenshtein
+    soit r = liste();
+    pour j dans 0..nb + 1 {
+        ajouter(r, j);
+    }
+    pour i dans 0..na {
+        soit diag = elem(r, 0);
+        poser(r, 0, i + 1);
+        pour j2 dans 0..nb {
+            soit v = diag;
+            si car(a, i) != car(b, j2) {
+                v = v + 1;
+            }
+            diag = elem(r, j2 + 1);
+            si diag + 1 < v {
+                v = diag + 1;
+            }
+            si elem(r, j2) + 1 < v {
+                v = elem(r, j2) + 1;
+            }
+            poser(r, j2 + 1, v);
+        }
+    }
+    retour elem(r, nb);
+}
+fonction voir_proche(p: Proche, nom, cherche) {
+    soit e = ecart_noms(cherche, nom, 2);
+    si e < p.ecart && e > 0 {
+        p.ecart = e;
+        p.nom = nom;
+    }
+}
+fonction suggerer(c: Ctx, cherche, fonctions) {
+    soit p = Proche { nom: 0, ecart: 3 };
+    si longueur(cherche) < 5 {
+        p.ecart = 2;
+    }
+    si longueur(cherche) < 3 {
+        retour;
+    }
+    si fonctions == 0 {
+        soit v = c.vars;
+        tantque v != nul {
+            si v.nom != 0 && car(v.nom, 0) != '_' {
+                voir_proche(p, v.nom, cherche);
+            }
+            v = v.suivant;
+        }
+        soit k = c.consts;
+        tantque k != nul {
+            voir_proche(p, k.nom, cherche);
+            k = k.suivant;
+        }
+    } sinon {
+        soit f = c.fonctions;
+        tantque f != nul {
+            si f.nom != 0 && car(f.nom, 0) != '_' {
+                voir_proche(p, f.nom, cherche);
+            }
+            f = f.suivant;
+        }
+        soit t = texte_prelude();
+        soit n = longueur(t);
+        soit i = 0;
+        tantque i + 12 < n {
+            si car(t, i) == 10 && car(t, i + 1) == 'f' && car(t, i + 2) == 'o' && car(t, i + 3) == 'n' && car(t, i + 9) == ' '
+                    && car(t, i + 10) != '_' {
+                soit d = i + 10;
+                soit e = d;
+                tantque car(t, e) != '(' && e < d + 40 {
+                    e = e + 1;
+                }
+                si e - d + 2 >= longueur(cherche) && e - d <= longueur(cherche) + 2 {
+                    voir_proche(p, sous_texte_de(t, d, e - d), cherche);
+                }
+                i = e;
+            } sinon {
+                i = i + 1;
+            }
+        }
+    }
+    si p.nom != 0 {
+        ecrire_texte(1, "    vouliez-vous dire « ");
+        ecrire_texte(1, p.nom);
+        ecrire_texte(1, " » ?\n");
+    }
 }
 
 fonction erreur(c: Ctx, ligne, message) {
@@ -439,6 +575,7 @@ fonction erreur(c: Ctx, ligne, message) {
         ecrire_texte(1, " : ");
         ecrire_texte(1, message);
         ecrire_car(1, 10);
+        montrer_ligne(c, ligne);
     }
     c.erreur = 1;
 }
@@ -453,6 +590,7 @@ fonction erreur_nom(c: Ctx, ligne, message, nom) {
         ecrire_texte(1, " « ");
         ecrire_texte(1, nom);
         ecrire_texte(1, " »\n");
+        montrer_ligne(c, ligne);
     }
     c.erreur = 1;
 }
@@ -2398,7 +2536,11 @@ fonction fin_instr(c: Ctx) {
 
 fonction identifiant(c: Ctx) {
     si c.tok.genre != 1 {
-        si c.tok.texte != 0 && longueur(c.tok.texte) > 0 && car(c.tok.texte, 0) >= 65 {
+        si c.tok.texte != 0 && egal(c.tok.texte, "||") {
+            erreur(c, c.tok.ligne, "un nom est attendu ; « ou » veut dire || dans le langage");
+        } sinon si c.tok.texte != 0 && egal(c.tok.texte, "&&") {
+            erreur(c, c.tok.ligne, "un nom est attendu ; « et » veut dire && dans le langage");
+        } sinon si c.tok.texte != 0 && longueur(c.tok.texte) > 0 && car(c.tok.texte, 0) >= 65 {
             erreur_nom(c, c.tok.ligne, "un nom est attendu ; ce mot est déjà pris par le langage :", c.tok.texte);
         } sinon si c.tok.texte != 0 {
             erreur_nom(c, c.tok.ligne, "un nom est attendu, pas", c.tok.texte);
@@ -9954,7 +10096,11 @@ fonction var_de(c: Ctx, nom, ligne): Var {
     si v != nul {
         retour v;
     }
+    soit deja = c.erreur;
     erreur_nom(c, ligne, "variable inconnue :", nom);
+    si deja == 0 {
+        suggerer(c, nom, 0);
+    }
     retour Var { nom: nom };
 }
 
@@ -10598,7 +10744,11 @@ fonction typ(c: Ctx, e: Noeud) {
         si f != nul {
             retour f.rtype;
         }
+        soit deja = c.erreur;
         erreur_nom(c, e.ligne, "fonction inconnue :", nom);
+        si deja == 0 {
+            suggerer(c, nom, 1);
+        }
         retour 0;
     }
     retour 0;
@@ -12317,7 +12467,11 @@ fonction appel(c: Ctx, e: Noeud) {
         retour;
     }
     si f == nul {
+        soit deja = c.erreur;
         erreur_nom(c, l, "fonction inconnue :", nom);
+        si deja == 0 {
+            suggerer(c, nom, 1);
+        }
         retour;
     }
     soit etiq_appel = demander(c, f);   // comme vtx64.py : la fonction est demandée avant la génération des arguments
@@ -19749,7 +19903,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 866;         // 0.866 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 867;         // 0.867 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -22825,6 +22979,18 @@ fonction x_message_erreur(c: Ctx, msg) {
     xo(c, 0xBA);
     xo32(c, c.x_data.n - pm);
     x_call(c, c.x_recrire);
+    si c.x_msg_borne == 1 {
+        // 0.867 : l'indice (XB_BORNE) et le nombre d'éléments (r13 >> 24)
+        c.x_msg_borne = 0;
+        x_hex(c, "48 81 EC 30 01 00 00 48 89 E7 FC 48 B8 20 20 69 6E 64 69 63 65 48 AB B0 20 AA 48 8B 04 25");
+        x_abs(c, 1, XB_BORNE);
+        x_hex(c, "48 85 C0 79 09 48 F7 D8 C6 07 2D 48 FF C7 E8 40 00 00 00 48 B8 2C 20 74 61 62 6C 65 61 48 AB B8");
+        x_hex(c, "75 20 64 65 AB B0 20 AA 4C 89 E8 48 C1 E8 18 E8 1F 00 00 00 B0 0A AA 48 89 E6 48 89 FA 48 29 E2");
+        x_hex(c, "BF 02 00 00 00");
+        x_call(c, c.x_recrire);
+        x_hex(c, "48 81 C4 30 01 00 00 EB 20 B9 0A 00 00 00 45 31 C9 31 D2 48 F7 F1 52 41 FF C1 48 85 C0 75 F2 58");
+        x_hex(c, "04 30 AA 41 FF C9 75 F7 C3");
+    }
     x_call(c, c.x_rlieu);
     xo(c, 0xBF);
     xo32(c, 1);
@@ -27068,6 +27234,8 @@ fonction x_routines(c: Ctx) {
     x_ici(c, c.x_rplein);
     x_message_erreur(c, "vtx : mémoire pleine (le tas est plein)\n");
     x_ici(c, c.x_rborne);
+    x_hex(c, "49 89 C5");
+    c.x_msg_borne = 1;
     x_message_erreur(c, "vtx : un indice hors du tableau ; la machine s'arrête plutôt que de lire ou d'écrire à côté\n");
     x_routine_zero(c);
     x_ici(c, c.x_rmemoire);
@@ -27611,9 +27779,9 @@ fonction x_version_pe(c: Ctx): Liste {
     } sinon {
         x_version_chaine(t, "FileDescription", "Programme Vercintorix");
     }
-    x_version_chaine(t, "FileVersion", "0.866");
+    x_version_chaine(t, "FileVersion", "0.867");
     x_version_chaine(t, "ProductName", "Vercintorix");
-    x_version_chaine(t, "ProductVersion", "0.866");
+    x_version_chaine(t, "ProductVersion", "0.867");
     x_version_chaine(t, "Comments", "Écrit par vtx, le compilateur de Vercintorix");
     x_fin_bloc(t, p2);
     x_fin_bloc(t, p1);
@@ -30781,6 +30949,7 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
         c.kconst = 1;
         constantes_predefinies(c);
         c.tableaux = nul;
+        c.src_prog = c.src;
         c.src = liste();
         si runtime_x64_utile(c) == 1 {
             // 0.859m : le code machine fait ranger_cube et cube_mere en vtx : son runtime passe devant le prélude (le
@@ -30823,7 +30992,7 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
 fonction pilote() {
     soit cmd = pilote_arg(0);
     si egal(cmd, "version") {
-        ecrire_texte(1, "vtx 0.866 : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
+        ecrire_texte(1, "vtx 0.867 : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
         retour;
     }
     si egal(cmd, "forger") && pilote_nb() >= 2 {

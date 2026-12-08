@@ -1,0 +1,14 @@
+# un tonneau cerclé de fer
+finesse 512
+matiere bois
+oeuf 128 120 128 66 150 66
+creuser bloc 128 236 128 200 80 200
+creuser bloc 128 4 128 200 80 200
+couronne 20 creuser bloc 198 120 128 8 220 1.4
+creuser cylindre 128 196 128 y 50 8
+creuser cylindre 128 44 128 y 50 8
+matiere fer
+tore 128 70 128 y 62 3
+tore 128 170 128 y 62 3
+tore 128 100 128 y 65.5 3
+tore 128 140 128 y 65.5 3

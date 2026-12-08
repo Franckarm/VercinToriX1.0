@@ -1,0 +1,16 @@
+# un chêne, et son gui
+finesse 512
+matiere ecorce
+fut 128 8 128 128 110 128 20 12
+couronne 6 fut 128 18 128 168 6 128 12 3
+couronne 5 fut 128 100 128 180 160 140 10 4
+fut 128 100 128 126 190 130 11 4
+matiere feuille
+oeuf 128 190 128 62 44 60
+couronne 6 boule 182 168 140 34
+couronne 5 boule 160 200 150 30
+matiere herbe
+couronne 7 boule 196 176 120 14
+matiere jaune
+boule 176 150 178 9
+boule 168 146 184 7

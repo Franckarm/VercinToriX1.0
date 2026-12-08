@@ -1717,3 +1717,15 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
      à vtx construire. Ogmios : « Ouvrir » montre le dossier et y entre.
   Reste pour Gobatix : plusieurs cubes par les fréquences, la peinture 2D, une couleur lissée entre les points, le choix du
   nom à l'enregistrement. vtx version : 0.866.
+- 0.867 (8 décembre) : le créateur veut le cube à fréquences (affiner les repères hex), un Druide dans Gobatix « utile pour
+  l'IA lors de la création d'objet », les erreurs qui parlent, l'autonomie.
+  1. vtxc128 : montrer_ligne, suggerer (Levenshtein), c.src_prog ; x_msg_borne (l'indice XB_BORNE et la taille, r13 >> 24).
+  2. gobatix/matiere.vtx : TB (la valeur de Belnap de chaque bloc, (bx << 14) + (by << 7) + bz), PO (les cases du bord, 512 points),
+     DS (la distance en blocs, baissée par proche(), jamais remontée : prudent). former() pose une forme par sa distance
+     signée : un bloc entier dedans change d'un coup. affiner() double la finesse. .gob version 2 (la 1 se relit).
+  3. gobatix/druide.vtx : recettes, jugement (d'un seul tenant, tient debout, symétrique, tient dans le cube). Une IA écrit la
+     recette, joue --potion, lit le jugement et regarde l'image, corrige. Ce n'est pas un réseau de neurones : il connaît
+     ses recettes (gobatix/recettes), des matières, et répond « inconnu » sinon.
+  4. Le repère de la vue est retourné (x à droite quand on regarde la face z).
+  5. L'essai part du vtx de l'essai précédent (vtx_neuf.exe) : Rust ne sert plus qu'à la carte, à Gutuater et au Druide
+     du compilateur. Vérifié ici : le vtx 0.866 a fait le vtx 0.867 en trois générations. vtx version : 0.867.

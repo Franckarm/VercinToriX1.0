@@ -1,0 +1,530 @@
+// Le Druide de Gobatix (0.2) : il lit une recette (une « potion » : un fichier .potion, ou une ligne écrite dans Gobatix), pose
+// les formes, puis juge l'objet en quatre valeurs. Une IA (ou vous) écrit la recette ; le Druide la joue, et dit ce qui
+// cloche : c'est ce jugement qui lui permet de corriger.
+//
+//   # une note
+//   finesse 512                                  256, 512 ou 1024 ; les places vont toujours de 0 à 256
+//   matiere bois                                 ou #8A5A2B, puis « brillance 40 », « metal 100 » (en pour cent)
+//   boule x y z rayon
+//   oeuf x y z rx ry rz
+//   bloc x y z largeur hauteur profondeur [arrondi]        (x y z : le centre)
+//   cylindre x y z axe rayon hauteur             (axe : x, y ou z)
+//   tore x y z axe grand petit
+//   fut x y z x2 y2 z2 rayon rayon2              (d'un point à un autre : une branche, un pied, une corne)
+// devant une forme : creuser, peindre, miroir (aussi de l'autre côté), tourne N (degrés, autour de la verticale),
+//   repeter N dx dy dz, couronne N (N fois autour de l'axe du milieu)
+
+constante DR = 31500000;            // 0 la matière en cours, 1 les erreurs, 2 les formes posées, 3 celles qui dépassent
+constante DR_VU = 100 << 24;        // les blocs déjà vus (le parcours)
+constante DR_FI = 101 << 24;        // la file
+
+fonction matiere_de(m: texte) {
+    soit noms = decouper("bois chene pierre granit fer acier or bronze cuivre argent cuir os peau herbe feuille terre eau feu tissu rouge bleu vert jaune blanc noir gris ecorce argile", " ");
+    soit c = [0x8A5A2B, 0x6E4522, 0x9A958C, 0x6F6E72, 0x7C8086, 0xB8BEC6, 0xE8B93C, 0xB9802F, 0xC06A3A, 0xD8DCE0, 0x6B3F22, 0xE6DCC2,
+              0xD9A27E, 0x6E9A3C, 0x3F7A36, 0x6B4F35, 0x3D7FA8, 0xF07A24, 0xB03A48, 0xC0392B, 0x2F5FA8, 0x3F8F4F, 0xE8C84A, 0xF0EDE6, 0x26272A,
+              0x8C8F94, 0x54402E, 0xB5694A];
+    soit b = [30, 30, 15, 25, 110, 200, 210, 170, 170, 220, 40, 60, 50, 10, 20, 5, 230, 60, 10, 60, 60, 60, 60, 60, 60, 60, 5, 10];
+    soit t = [0, 0, 0, 0, 160, 220, 240, 210, 210, 230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    pour i dans 0..longueur(noms) {
+        soit n: texte = noms[i];
+        si n == m { retour c[i] | (b[i] << 32) | (t[i] << 40); }
+    }
+    retour 0 - 1;
+}
+fonction sans_accent(t: texte): texte {
+    soit r = minuscules(t);
+    r = remplacer(r, "é", "e");
+    r = remplacer(r, "è", "e");
+    r = remplacer(r, "ê", "e");
+    r = remplacer(r, "û", "u");
+    r = remplacer(r, "ô", "o");
+    r = remplacer(r, "î", "i");
+    r = remplacer(r, "â", "a");
+    r = remplacer(r, "à", "a");
+    r = remplacer(r, "œ", "oe");
+    retour r;
+}
+fonction est_nombre(t: texte) {
+    soit n = longueur(t);
+    si n == 0 { retour 0; }
+    pour i dans 0..n {
+        soit c = car(t, i);
+        si (c < 48 || c > 57) && c != 45 && c != 46 { retour 0; }
+    }
+    retour car(t, n - 1) >= 48;
+}
+// un nombre de la recette (« 12 », « -3.5 »), en 1/1000
+fonction milli(t: texte) {
+    soit v = 0;
+    soit neg = 0;
+    soit ap = 0;
+    soit k = 100;
+    pour i dans 0..longueur(t) {
+        soit c = car(t, i);
+        si c == 45 {
+            neg = 1;
+        } sinon si c == 46 {
+            ap = 1;
+        } sinon si ap == 0 {
+            v = v * 10 + (c - 48) * 1000;
+        } sinon {
+            v = v + (c - 48) * k;
+            k = k / 10;
+        }
+    }
+    si neg == 1 { retour 0 - v; }
+    retour v;
+}
+fonction hexa_de(t: texte) {
+    soit v = 0;
+    pour i dans 1..longueur(t) {
+        soit c = car(t, i);
+        si c >= 97 { v = v * 16 + c - 87; } sinon si c >= 65 { v = v * 16 + c - 55; } sinon { v = v * 16 + c - 48; }
+    }
+    retour v & 0xFFFFFF;
+}
+// en 1/256 de point du cube en cours (la recette compte sur 256)
+fonction mesure(v) { retour (v * (@2[E + E_N] / 256) * 256) ./ 1000; }
+
+fonction druide_dire(ligne, t: texte) {
+    @2[DR + 1] = @2[DR + 1] + 1;
+    soit r = t;
+    si ligne > 0 { r = "ligne " + texte(ligne) + " : " + t; }
+    si @2[DR + 5] == 0 { afficher("druide : " + r); }
+    retour 0;
+}
+
+// une ligne de la recette ; rend 1 si elle est comprise
+fonction druide_ligne(l: texte, num) {
+    soit brut = decouper(sans_accent(nettoyer(l)), " ");
+    soit m = tableau(0);
+    pour i dans 0..longueur(brut) {
+        soit bi: texte = brut[i];
+        si longueur(bi) > 0 { ajouter(m, bi); }
+    }
+    soit n = longueur(m);
+    si n == 0 { retour 1; }
+    soit m0: texte = m[0];
+    si car(m0, 0) == 35 && longueur(m0) != 7 { retour 1; }
+    si m0 == "finesse" && n > 1 {
+        soit f = milli(m[1]) / 1000;
+        si f != 256 && f != 512 && f != 1024 { retour druide_dire(num, "la finesse vaut 256, 512 ou 1024"); }
+        si @2[DR + 2] > 0 { retour druide_dire(num, "la finesse se choisit avant la première forme"); }
+        vider_modele(f);
+        retour 1;
+    }
+    si m0 == "matiere" && n > 1 {
+        soit nm: texte = m[1];
+        soit w = 0;
+        si car(nm, 0) == 35 { w = hexa_de(nm) | (40 << 32); } sinon { w = matiere_de(nm); }
+        si w == 0 - 1 { retour druide_dire(num, "la matière « " + nm + " » m'est inconnue"); }
+        soit j = 2;
+        tantque j + 1 < n {
+            soit mj: texte = m[j];
+            soit v = min(255, milli(m[j + 1]) * 255 / 100000);
+            si mj == "brillance" { w = (w & 0xFFFFFF00FFFFFFFF) | (v << 32); } sinon si mj == "metal" { w = (w & 0xFFFF00FFFFFFFFFF) | (v << 40); } sinon {
+                retour druide_dire(num, "« " + mj + " » m'est inconnu (brillance, metal)");
+            }
+            j = j + 2;
+        }
+        si @2[DR + 4] == 0 { @2[DR] = w; }
+        retour 1;
+    }
+    // les mots devant la forme
+    soit outil = 1;
+    soit mir = 0;
+    soit tour = 0;
+    soit rep = 1;
+    soit rx = 0;
+    soit ry = 0;
+    soit rz = 0;
+    soit cour = 1;
+    soit k = 0;
+    soit lit = 1;
+    tantque lit == 1 && k < n {
+        soit mk: texte = m[k];
+        si mk == "creuser" { outil = 2; k = k + 1; } sinon si mk == "peindre" { outil = 4; k = k + 1; } sinon si mk == "miroir" { mir = 1; k = k + 1; } sinon si mk == "tourne" && k + 1 < n {
+            tour = milli(m[k + 1]) ./ 1000;
+            k = k + 2;
+        } sinon si mk == "couronne" && k + 1 < n {
+            cour = milli(m[k + 1]) / 1000;
+            k = k + 2;
+        } sinon si mk == "repeter" && k + 4 < n {
+            rep = milli(m[k + 1]) / 1000;
+            rx = milli(m[k + 2]);
+            ry = milli(m[k + 3]);
+            rz = milli(m[k + 4]);
+            k = k + 5;
+        } sinon {
+            lit = 0;
+        }
+    }
+    si k >= n { retour druide_dire(num, "il manque la forme"); }
+    soit f2: texte = m[k];
+    soit sorte = 0;
+    soit nv = 0;
+    soit ax = 0;                   // la place de l'axe parmi les mesures, plus un
+    si f2 == "boule" { sorte = 1; nv = 4; } sinon si f2 == "oeuf" { sorte = 2; nv = 6; } sinon si f2 == "bloc" { sorte = 3; nv = 6; } sinon si f2 == "cylindre" { sorte = 4; nv = 6; ax = 4; } sinon si f2 == "tore" { sorte = 5; nv = 6; ax = 4; } sinon si f2 == "fut" { sorte = 6; nv = 8; } sinon {
+        retour druide_dire(num, "« " + f2 + " » m'est inconnu (boule, oeuf, bloc, cylindre, tore, fut)");
+    }
+    si n - k - 1 < nv { retour druide_dire(num, f2 + " attend " + texte(nv) + " mesures, il y en a " + texte(n - k - 1)); }
+    soit a = tableau(0);
+    pour i2 dans 1..(n - k) {
+        soit mi: texte = m[k + i2];
+        si i2 == ax {
+            si mi == "x" { ajouter(a, 0); } sinon si mi == "y" { ajouter(a, 1); } sinon si mi == "z" { ajouter(a, 2); } sinon {
+                retour druide_dire(num, "l'axe est x, y ou z, pas « " + mi + " »");
+            }
+        } sinon {
+            si est_nombre(mi) == 0 { retour druide_dire(num, "« " + mi + " » n'est pas un nombre"); }
+            ajouter(a, milli(mi));
+        }
+    }
+    si longueur(a) <= nv { ajouter(a, 0); }
+    pour r dans 0..max(1, min(rep, 400)) {
+        pour q dans 0..max(1, min(cour, 400)) {
+            soit ang = tour * 1024 ./ 360 + q * 1024 / max(1, cour);
+            druide_forme(outil, sorte, a, r * rx, r * ry, r * rz, ang, cour > 1, 0);
+            si mir == 1 { druide_forme(outil, sorte, a, r * rx, r * ry, r * rz, ang, cour > 1, 1); }
+        }
+    }
+    @2[DR + 2] = @2[DR + 2] + 1;
+    retour 1;
+}
+fonction tourner_x(x, z, ang) { retour 128000 + (((x - 128000) * cos_(ang) + (z - 128000) * sin_(ang)) .>> 16); }
+fonction tourner_z(x, z, ang) { retour 128000 + (((z - 128000) * cos_(ang) - (x - 128000) * sin_(ang)) .>> 16); }
+
+fonction druide_forme(outil, sorte, a, dx, dy, dz, ang, autour, mir) {
+    soit x = a[0] + dx;
+    soit y = a[1] + dy;
+    soit z = a[2] + dz;
+    soit x2 = 0;
+    soit z2 = 0;
+    si sorte == 6 {
+        x2 = a[3] + dx;
+        z2 = a[5] + dz;
+    }
+    soit g = ang;
+    si autour == 1 {
+        soit t = tourner_x(x, z, ang);
+        z = tourner_z(x, z, ang);
+        x = t;
+        si sorte == 6 {
+            soit t2 = tourner_x(x2, z2, ang);
+            z2 = tourner_z(x2, z2, ang);
+            x2 = t2;
+        }
+    }
+    si mir == 1 {
+        x = 256000 - x;
+        x2 = 256000 - x2;
+        g = 0 - ang;
+    }
+    @2[FO] = sorte;
+    @2[FO + 1] = mesure(x);
+    @2[FO + 2] = mesure(y);
+    @2[FO + 3] = mesure(z);
+    @2[FO + 11] = 0;
+    @2[FO + 12] = 65536;
+    si sorte == 1 {
+        @2[FO + 4] = mesure(a[3]);
+    } sinon si sorte == 2 {
+        pour k dans 0..3 { @2[FO + 4 + k] = max(64, mesure(a[3 + k])); }
+    } sinon si sorte == 3 {
+        pour k2 dans 0..3 { @2[FO + 4 + k2] = mesure(a[3 + k2]) / 2; }
+        @2[FO + 7] = min(mesure(a[6]), min(@2[FO + 4], min(@2[FO + 5], @2[FO + 6])));
+    } sinon si sorte == 4 {
+        @2[FO + 7] = a[3];
+        @2[FO + 4] = mesure(a[4]);
+        @2[FO + 5] = mesure(a[5]) / 2;
+    } sinon si sorte == 5 {
+        @2[FO + 7] = a[3];
+        @2[FO + 4] = mesure(a[4]);
+        @2[FO + 5] = mesure(a[5]);
+    } sinon {
+        @2[FO + 4] = mesure(x2) - mesure(x);
+        @2[FO + 5] = mesure(a[4] + dy) - mesure(y);
+        @2[FO + 6] = mesure(z2) - mesure(z);
+        @2[FO + 7] = mesure(a[6]);
+        @2[FO + 8] = mesure(a[7]);
+    }
+    si sorte > 1 && sorte < 6 {
+        @2[FO + 11] = sin_(g);
+        @2[FO + 12] = cos_(g);
+    }
+    si former(outil, @2[DR], 255) == 1 && outil == 1 { @2[DR + 3] = @2[DR + 3] + 1; }
+}
+
+// une recette entière ; rend le nombre d'erreurs
+fonction druide_preparer() {
+    @2[DR] = matiere_de("argile");
+    @2[DR + 1] = 0;
+    @2[DR + 2] = 0;
+    @2[DR + 3] = 0;
+    @2[DR + 4] = 0;
+}
+fonction druide_recette(t: texte, neuf) {
+    druide_preparer();
+    si neuf == 1 { vider_modele(256); }
+    ouvrir_geste();
+    soit l = decouper(t, "\n");
+    pour i dans 0..longueur(l) {
+        soit li: texte = l[i];
+        druide_ligne(remplacer(li, car_texte(13), ""), i + 1);
+    }
+    @2[E + E_VUE] = 1;
+    @2[E + E_UI] = 1;
+    retour @2[DR + 1];
+}
+
+// ---- le jugement
+fonction occupe(e) { retour (e & 3) >= 2; }
+fonction place_hexa(b): texte {
+    // un bloc : sa place sur 256, en hex
+    soit s = 8 / (@2[E + E_N] / 256);
+    si s == 0 { s = 1; }
+    soit u = @2[E + E_N] >> 8;
+    soit x = (b >> 14) * 8 / u;
+    soit y = ((b >> 7) & 127) * 8 / u;
+    soit z = (b & 127) * 8 / u;
+    retour "#" + su_hexa(min(x, 255), 2) + su_hexa(min(y, 255), 2) + su_hexa(min(z, 255), 2);
+}
+fonction bord_visible(b) {
+    // un bloc du bord qui montre au moins un point
+    soit e = @2[TB + b];
+    si (e & 3) == 2 { retour 1; }
+    si (e & 3) != 3 { retour 0; }
+    soit p = PO + (e >> 2) * 512;
+    pour i dans p..(p + 512) {
+        si vu(@2[i]) >= 128 { retour 1; }
+    }
+    retour 0;
+}
+fonction dit4(v): texte {
+    si v == 2 { retour "vrai"; }
+    si v == 1 { retour "faux"; }
+    si v == 3 { retour "variable"; }
+    retour "inconnu";
+}
+fonction druide_juger() {
+    soit r = tableau(0);
+    soit nb = @2[E + E_N] >> 3;
+    soit n = 0;
+    soit bas = 999;
+    soit haut = 0;
+    soit gx = 999;
+    soit dx = 0;
+    soit az = 999;
+    soit fz = 0;
+    soit sx = 0;
+    soit sz = 0;
+    jeter_cube(2, 100);
+    // les blocs qui se voient : 1 dans DR_VU
+    pour x dans 0..nb {
+        pour y dans 0..nb {
+            pour z dans 0..nb {
+                soit b = (x << 14) + (y << 7) + z;
+                si @2[TB + b] != 0 {
+                    si bord_visible(b) == 1 {
+                        @2[DR_VU + b] = 1;
+                        n = n + 1;
+                        bas = min(bas, y);
+                        haut = max(haut, y);
+                        gx = min(gx, x);
+                        dx = max(dx, x);
+                        az = min(az, z);
+                        fz = max(fz, z);
+                        sx = sx + x;
+                        sz = sz + z;
+                    }
+                }
+            }
+        }
+    }
+    @2[DR + 10] = gx;
+    @2[DR + 11] = bas;
+    @2[DR + 12] = az;
+    @2[DR + 13] = dx;
+    @2[DR + 14] = haut;
+    @2[DR + 15] = fz;
+    si n == 0 {
+        ajouter(r, "rien à voir : le cube est vide (inconnu)");
+        retour r;
+    }
+    // la symétrie gauche-droite
+    soit meme = 0;
+    soit px = 999;
+    soit qx = 0;
+    soit pz = 999;
+    soit qz = 0;
+    pour x2 dans 0..nb {
+        pour y2 dans 0..nb {
+            pour z2 dans 0..nb {
+                soit b2 = (x2 << 14) + (y2 << 7) + z2;
+                si @2[DR_VU + b2] == 1 {
+                    si @2[DR_VU + ((nb - 1 - x2) << 14) + (y2 << 7) + z2] != 0 { meme = meme + 1; }
+                    si y2 <= bas + 1 {
+                        px = min(px, x2);
+                        qx = max(qx, x2);
+                        pz = min(pz, z2);
+                        qz = max(qz, z2);
+                    }
+                }
+            }
+        }
+    }
+    // les morceaux : de bloc en bloc voisin
+    soit morceaux = 0;
+    soit petit = 0;
+    soit tpetit = 0;
+    pour x3 dans 0..nb {
+        pour y3 dans 0..nb {
+            pour z3 dans 0..nb {
+                soit b3 = (x3 << 14) + (y3 << 7) + z3;
+                si @2[DR_VU + b3] == 1 {
+                    soit taille = 0;
+                    soit file = 1;
+                    @2[DR_FI] = b3;
+                    @2[DR_VU + b3] = 2;
+                    tantque taille < file {
+                        soit c = @2[DR_FI + taille];
+                        taille = taille + 1;
+                        pour k dans 0..27 {
+                            soit vx = (c >> 14) + k / 9 - 1;
+                            soit vy = ((c >> 7) & 127) + (k / 3) % 3 - 1;
+                            soit vz = (c & 127) + k % 3 - 1;
+                            si vx < nb && vy < nb && vz < nb {
+                                soit v = (vx << 14) + (vy << 7) + vz;
+                                si @2[DR_VU + v] == 1 {
+                                    @2[DR_VU + v] = 2;
+                                    @2[DR_FI + file] = v;
+                                    file = file + 1;
+                                }
+                            }
+                        }
+                    }
+                    morceaux = morceaux + 1;
+                    si tpetit == 0 || taille < tpetit {
+                        tpetit = taille;
+                        petit = b3;
+                    }
+                }
+            }
+        }
+    }
+    si morceaux == 1 {
+        ajouter(r, "d'un seul tenant : vrai");
+    } sinon {
+        ajouter(r, "d'un seul tenant : faux, " + texte(morceaux) + " morceaux ; le plus petit vers " + place_hexa(petit));
+    }
+    // debout : le milieu au-dessus de ce qui touche le sol
+    soit mx = sx / n;
+    soit mz = sz / n;
+    soit deb = 1;
+    si mx > px && mx < qx && mz > pz && mz < qz { deb = 2; } sinon si mx >= px && mx <= qx && mz >= pz && mz <= qz { deb = 3; }
+    soit td = "tient debout : " + dit4(deb);
+    si deb == 1 { td = td + " (son poids tombe à côté de ses pieds)"; }
+    si deb == 3 { td = td + " (tout juste)"; }
+    ajouter(r, td);
+    soit sy = 1;
+    si meme * 100 >= n * 98 { sy = 2; } sinon si meme * 100 >= n * 90 { sy = 3; }
+    soit ts = "symétrique : " + dit4(sy);
+    si sy == 3 { ts = ts + " (à " + texte(meme * 100 / n) + " %)"; }
+    ajouter(r, ts);
+    soit u = @2[E + E_N] >> 8;
+    si @2[DR + 3] > 0 {
+        ajouter(r, "tient dans le cube : faux, " + texte(@2[DR + 3]) + " forme(s) dépassent");
+    } sinon {
+        ajouter(r, "tient dans le cube : vrai");
+    }
+    ajouter(r, "il occupe, sur 256 : largeur " + texte((dx - gx + 1) * 8 / u) + ", hauteur " + texte((haut - bas + 1) * 8 / u) + ", profondeur "
+            + texte((fz - az + 1) * 8 / u) + " ; de " + place_hexa((gx << 14) + (bas << 7) + az) + " à " + place_hexa((dx << 14) + (haut << 7) + fz));
+    si @2[E + E_PLEIN] == 1 { ajouter(r, "la place manque : baissez la finesse"); }
+    retour r;
+}
+
+// ---- une phrase : le Druide y cherche une recette qu'il connaît (recettes/NOM.potion), une matière, une taille
+fonction recettes(d: texte) {
+    soit r = tableau(0);
+    pour f dans lister_dossier(d) {
+        soit t: texte = f;
+        si finit_par(t, ".potion") == 1 { ajouter(r, sous_texte(t, 0, longueur(t) - 7)); }
+    }
+    retour r;
+}
+fonction est_forme(m: texte) {
+    soit l = decouper("boule oeuf bloc cylindre tore fut creuser peindre miroir repeter couronne tourne matiere", " ");
+    pour i dans 0..longueur(l) {
+        soit t: texte = l[i];
+        si t == m { retour 1; }
+    }
+    retour 0;
+}
+// rend ce que le Druide répond
+fonction druide_phrase(p: texte, dossier: texte): texte {
+    soit t = sans_accent(nettoyer(p));
+    soit mots_ = decouper(remplacer(remplacer(t, ",", " "), "'", " "), " ");
+    si longueur(mots_) == 0 { retour "dites-moi quoi créer"; }
+    soit prem: texte = mots_[0];
+    si est_forme(prem) == 1 {
+        soit mem = @2[DR];
+        si mem == 0 { druide_preparer(); }
+        ouvrir_geste();
+        @2[DR + 1] = 0;
+        @2[DR + 5] = 1;
+        soit ok = druide_ligne(t, 0);
+        @2[DR + 5] = 0;
+        si ok == 1 { retour "c'est fait"; }
+        retour "je n'ai pas compris cette forme : boule x y z rayon, bloc x y z largeur hauteur profondeur…";
+    }
+    soit con = recettes(dossier);
+    soit quoi = "";
+    soit deux = "";
+    soit mat = 0 - 1;
+    soit nmat = "";
+    soit contre = "";
+    pour i dans 0..longueur(mots_) {
+        soit m: texte = mots_[i];
+        si finit_par(m, "s") == 1 && longueur(m) > 4 { m = sous_texte(m, 0, longueur(m) - 1); }
+        pour j dans 0..longueur(con) {
+            soit c: texte = con[j];
+            si c == m {
+                si longueur(quoi) > 0 { deux = c; } sinon { quoi = c; }
+            }
+        }
+        soit w = matiere_de(m);
+        si w != 0 - 1 {
+            si mat != 0 - 1 && mat != w { contre = m; }
+            mat = w;
+            nmat = m;
+        }
+    }
+    si longueur(quoi) == 0 {
+        soit l = "";
+        pour j2 dans 0..longueur(con) {
+            soit c2: texte = con[j2];
+            si j2 > 0 { l = l + ", "; }
+            l = l + c2;
+        }
+        retour "inconnu : je n'ai pas cette recette. Je sais faire : " + l;
+    }
+    si longueur(contre) > 0 { retour "variable : en " + nmat + " ou dans l'autre matière ? Dites-m'en une seule"; }
+    soit rec = lire_fichier(dossier + "/" + quoi + ".potion");
+    druide_preparer();
+    si mat != 0 - 1 {
+        // la matière demandée remplace la première de la recette
+        soit k = position(rec, "matiere ");
+        si k != 0 - 1 {
+            soit fin = k;
+            tantque fin < longueur(rec) && car(rec, fin) != 10 { fin = fin + 1; }
+            rec = sous_texte(rec, 0, k) + "matiere " + nmat + sous_texte(rec, fin, longueur(rec));
+        }
+    }
+    @2[DR + 5] = 1;
+    druide_recette(rec, 1);
+    @2[DR + 5] = 0;
+    soit d = "voici : " + quoi;
+    si mat != 0 - 1 { d = d + " (" + nmat + ")"; }
+    si longueur(deux) > 0 { d = d + " ; une chose à la fois, " + deux + " ensuite"; }
+    retour d;
+}

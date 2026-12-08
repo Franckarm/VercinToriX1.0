@@ -1,0 +1,11 @@
+# une table de banquet
+finesse 512
+matiere bois
+bloc 128 108 128 220 12 110 3
+repeter 5 0 0 20 creuser bloc 128 114 88 218 2 1.4
+couronne 1 bloc 128 100 128 190 8 84 2
+matiere chene
+miroir bloc 40 54 92 16 92 16 4
+miroir bloc 40 54 164 16 92 16 4
+miroir bloc 40 30 128 10 10 60 3
+bloc 128 30 128 170 8 10 3

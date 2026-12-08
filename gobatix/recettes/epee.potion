@@ -1,0 +1,15 @@
+# une épée gauloise
+finesse 512
+matiere acier
+bloc 128 152 128 16 150 5 2
+fut 128 224 128 128 244 128 7 1
+creuser repeter 2 0 0 10 bloc 128 150 123 5 130 6 2
+matiere bronze
+bloc 128 76 128 60 9 12 4
+miroir boule 96 76 128 7
+matiere cuir
+cylindre 128 50 128 y 6 46
+repeter 8 0 5.5 0 tore 128 31 128 y 6 1.4
+matiere bronze
+boule 128 22 128 10
+tore 128 22 128 x 10 2

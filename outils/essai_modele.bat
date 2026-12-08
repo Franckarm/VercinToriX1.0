@@ -20,20 +20,16 @@ cd /d "%~dp0vtx"
 set LUGUS=vtx-rs\target\release\lugus.exe
 
 echo.
-echo ==== 1. la machine (lugus) et Ogmios
-cargo build --release --manifest-path vtx-rs\Cargo.toml --bin lugus --bin ogmios 2>&1 | findstr /i /c:"error" /c:"Finished"
-if not exist "%LUGUS%" goto :sanslugus
-set EXE=%CD%\vtx-rs\target\release\ogmios.exe
-if not exist "%EXE%" goto :suite
-powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))){ $s=$w.CreateShortcut((Join-Path $d 'Ogmios.lnk')); $s.TargetPath=$env:EXE; $s.WorkingDirectory=(Split-Path $env:EXE); $s.Description='Ogmios, Vercintorix'; $s.Save() }"
-echo Ogmios : le raccourci est sur le Bureau
-:suite
-
-echo.
-echo ==== 2. vtx se construit lui-meme (sans Python, Rust ni assembleur), puis forge Ogmios
-del /q vtx.exe vtx_neuf.exe ogmios_vtx.exe >nul 2>&1
-%LUGUS% forger vtxc\vtxc128.vtx --x64 --seul -o vtx.exe 2>&1
-if exist vtx.exe vtx.exe construire . 2>&1
+echo ==== 1. vtx nait de vtx (sans Rust ni Python), puis forge Ogmios et Gobatix
+del /q vtx_pere.exe ogmios_vtx.exe >nul 2>&1
+if exist vtx_neuf.exe move /y vtx_neuf.exe vtx_pere.exe >nul
+if exist vtx_pere.exe echo le pere : le vtx de l'essai precedent (Rust n'a pas servi)
+if exist vtx_pere.exe goto :pere
+echo pas de vtx d'un essai precedent : Rust fait le premier
+cargo build --release --manifest-path vtx-rs\Cargo.toml --bin lugus 2>&1 | findstr /i /c:"error" /c:"Finished"
+%LUGUS% forger vtxc\vtxc128.vtx --x64 --seul -o vtx_pere.exe 2>&1
+:pere
+if exist vtx_pere.exe vtx_pere.exe construire . 2>&1
 if not exist vtx_neuf.exe echo vtx_neuf.exe n'est pas la : vtx ne s'est pas construit, ou l'antivirus l'a pris
 if exist vtx_neuf.exe vtx_neuf.exe forger ogmios\ogmios.vtx -o ogmios_vtx.exe 2>&1
 if not exist travail mkdir travail
@@ -50,6 +46,16 @@ if exist gobatix.exe powershell -NoProfile -Command "$w=New-Object -ComObject WS
 if exist ogmios_vtx.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Ogmios vtx.lnk')); $s.TargetPath=(Join-Path $env:DOS 'ogmios_vtx.exe'); $q=[char]34; $s.Arguments='essai.vtx '+$q+(Join-Path $env:DOS 'vtx_neuf.exe')+$q; $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.Save()"
 echo -- ce que l'antivirus de Windows dit avoir arrete (rien : bon signe)
 powershell -NoProfile -Command "try { Get-MpThreatDetection -ErrorAction Stop | Where-Object { ($_.Resources -join ' ') -match 'vtx|ogmios|Vercintorix' } | ForEach-Object { $i=$_.ThreatID; '' + $_.InitialDetectionTime + '  ' + (Get-MpThreat -ThreatID $i).ThreatName + '  ' + ($_.Resources -join ' ') } } catch { 'pas d acces au journal de Windows Defender' }"
+
+echo.
+echo ==== 2. la machine de Rust (lugus : la carte graphique, Gutuater et le Druide du compilateur)
+cargo build --release --manifest-path vtx-rs\Cargo.toml --bin lugus --bin ogmios 2>&1 | findstr /i /c:"error" /c:"Finished"
+if not exist "%LUGUS%" goto :sanslugus
+set EXE=%CD%\vtx-rs\target\release\ogmios.exe
+if not exist "%EXE%" goto :suite
+powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))){ $s=$w.CreateShortcut((Join-Path $d 'Ogmios.lnk')); $s.TargetPath=$env:EXE; $s.WorkingDirectory=(Split-Path $env:EXE); $s.Description='Ogmios, Vercintorix'; $s.Save() }"
+echo Ogmios : le raccourci est sur le Bureau
+:suite
 
 echo.
 echo ==== 3. Gergovie au processeur : C++, vtx, Gutuater et le Druide

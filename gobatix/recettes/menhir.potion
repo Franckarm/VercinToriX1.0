@@ -1,0 +1,12 @@
+# un menhir, moussu du pied
+finesse 512
+matiere pierre
+oeuf 128 120 128 46 120 34
+oeuf 124 70 126 48 84 38
+fut 128 60 128 140 225 130 36 10
+creuser oeuf 190 150 120 26 60 30
+creuser oeuf 78 196 150 20 36 22
+creuser boule 120 110 172 14
+matiere herbe
+peindre bloc 128 10 128 200 26 200
+repeter 1 0 0 0 oeuf 128 8 128 70 8 60

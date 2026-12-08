@@ -1,0 +1,15 @@
+# un casque gaulois à ailes
+finesse 512
+matiere bronze
+oeuf 128 130 128 56 62 62
+creuser oeuf 128 124 128 50 56 56
+creuser bloc 128 70 128 160 80 160
+tore 128 110 128 y 58 4
+fut 128 188 128 128 206 128 7 3
+boule 128 208 128 6
+matiere argent
+miroir fut 74 130 128 40 190 120 10 3
+miroir fut 74 130 126 48 172 112 10 4
+miroir fut 74 128 124 58 154 106 9 4
+matiere cuir
+miroir oeuf 76 84 138 5 28 16

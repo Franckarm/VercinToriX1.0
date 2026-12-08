@@ -1,0 +1,11 @@
+# un dolmen
+finesse 512
+matiere granit
+miroir bloc 70 60 128 30 110 70 12
+bloc 128 60 70 70 104 26 10
+oeuf 128 130 122 96 20 76
+creuser oeuf 190 160 180 60 24 40
+bloc 128 124 118 150 18 110 9
+matiere herbe
+peindre bloc 128 4 128 240 16 240
+oeuf 128 4 128 110 8 100

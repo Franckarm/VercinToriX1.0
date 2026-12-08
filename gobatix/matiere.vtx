@@ -1,0 +1,776 @@
+// La matière de Gobatix (0.2) : un cube de 256, 512 ou 1024 points de côté, fait de 1, 8 ou 64 cubes chromatiques côte à côte :
+// une place est une fréquence (quel cube) et un hex #XXYYZZ (quel point). Un mot est un point de matière :
+//     bits 0 à 23   sa couleur #RRVVBB          bits 24 à 31  la matière (0 rien, 128 le bord, 255 plein)
+//     bits 32 à 39  sa brillance                bits 40 à 47  son métal
+//     bits 56 à 63  l'antimatière posée pour creuser ; ce qu'on voit est la matière moins l'antimatière.
+// Chaque bloc de 8 x 8 x 8 points a une des quatre valeurs de Belnap :
+//     inconnu (0) : rien n'y a été posé          faux (1) : plein, et tout entier creusé
+//     vrai (2) : plein, d'une seule matière      variable (3) : le bord ; lui seul garde ses 512 points
+// Les points du bord sont rangés dans des cases (un cube plein ne coûte presque rien : on ne garde que sa peau).
+
+constante UN = 65536;
+constante E = 31200000;            // l'état (voir gobatix.vtx)
+constante E_NANN = 16;
+constante E_NGES = 15;
+constante E_NREF = 17;
+constante E_VUE = 18;
+constante E_UI = 19;
+constante E_MODIF = 33;
+constante E_N = 46;                // la finesse : 256, 512, 1024
+constante E_NC = 47;               // les cases prises
+constante E_PLEIN = 48;            // 1 : plus de case libre
+constante MAXC = 240000;
+
+constante TB = 80 << 24;           // la valeur de chaque bloc : (bx << 14) + (by << 7) + bz
+constante DS = 81 << 24;           // la distance (en blocs) au plus proche bloc qui n'est pas vide
+constante PO = 64 << 24;           // les cases : 512 points chacune
+constante SOM = 90 << 24;          // (l'export : le sommet de chaque point)
+constante ANN = 6 << 24;           // l'annulation : (adresse, mot) par paires
+constante ANNMAX = 8000000;
+constante GES = 31300000;          // par geste : où il commence
+constante REF = 31310000;
+constante TB2 = 82 << 24;
+
+constante MASQUE_MAT = 0x0000FFFF00FFFFFF;      // la couleur, la brillance, le métal
+constante SANS_MAT = 0xFFFF0000FF000000;
+constante SANS_DENS = 0xFFFFFFFF00FFFFFF;
+constante SANS_ANTI = 0x00FFFFFFFFFFFFFF;
+constante ANTI = 0xFF00000000000000;
+constante PLEIN = 0xFF000000;
+
+fonction vu(w) {
+    soit a = w >> 56;
+    soit d = (w >> 24) & 255;
+    si d > a { retour d - a; }
+    retour 0;
+}
+fonction bloc_de(x, y, z) { retour ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3); }
+// le mot que tous les points d'un bloc d'un seul tenant ont
+fonction uniforme(e) {
+    soit q = e & 3;
+    si q == 2 { retour e >> 2; }
+    si q == 1 { retour (e >> 2) | ANTI; }
+    retour 0;
+}
+fonction lire(x, y, z) {
+    soit e = @2[TB + ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)];
+    soit q = e & 3;
+    si q == 3 { retour @2[PO + (e >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7)]; }
+    si q == 0 { retour 0; }
+    retour uniforme(e);
+}
+fonction vu_en(x, y, z) { retour vu(lire(x, y, z)); }
+
+// la matière en un lieu quelconque (en 1/65536 de point), mêlée entre les huit points voisins : 0 à 16320 (64 pour 1)
+fonction champ(px, py, pz) {
+    soit x = px >> 16;
+    soit y = py >> 16;
+    soit z = pz >> 16;
+    soit fx = (px >> 8) & 255;
+    soit fy = (py >> 8) & 255;
+    soit fz = (pz >> 8) & 255;
+    soit gx = 256 - fx;
+    soit gy = 256 - fy;
+    soit gz = 256 - fz;
+    si (x & 7) != 7 && (y & 7) != 7 && (z & 7) != 7 {
+        // les huit dans le même bloc
+        soit e = @2[TB + ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)];
+        soit q = e & 3;
+        si q == 2 { retour 16320; }
+        si q != 3 { retour 0; }
+        soit p = PO + (e >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7);
+        soit a = (vu(@2[p]) * gz + vu(@2[p + 1]) * fz) * gy + (vu(@2[p + 8]) * gz + vu(@2[p + 9]) * fz) * fy;
+        soit b = (vu(@2[p + 64]) * gz + vu(@2[p + 65]) * fz) * gy + (vu(@2[p + 72]) * gz + vu(@2[p + 73]) * fz) * fy;
+        retour (a * gx + b * fx) >> 18;
+    }
+    soit a2 = (vu_en(x, y, z) * gz + vu_en(x, y, z + 1) * fz) * gy + (vu_en(x, y + 1, z) * gz + vu_en(x, y + 1, z + 1) * fz) * fy;
+    soit b2 = (vu_en(x + 1, y, z) * gz + vu_en(x + 1, y, z + 1) * fz) * gy
+              + (vu_en(x + 1, y + 1, z) * gz + vu_en(x + 1, y + 1, z + 1) * fz) * fy;
+    retour (a2 * gx + b2 * fx) >> 18;
+}
+
+// ---- écrire : chaque mot changé est gardé pour l'annulation
+fonction changer(p, w) {
+    soit n = @2[E + E_NANN];
+    si n < ANNMAX {
+        @2[ANN + 2 * n] = p;
+        @2[ANN + 2 * n + 1] = @2[p];
+        @2[E + E_NANN] = n + 1;
+    }
+    @2[p] = w;
+}
+// un bloc qui n'est plus vide : ses voisins le savent
+fonction proche(b) {
+    si @2[DS + b] == 0 { retour 0; }
+    soit bx = b >> 14;
+    soit by = (b >> 7) & 127;
+    soit bz = b & 127;
+    soit nb = @2[E + E_N] >> 3;
+    pour i dans 0..13 {
+        soit x = bx + i - 6;
+        si x < nb {
+            pour j dans 0..13 {
+                soit y = by + j - 6;
+                si y < nb {
+                    pour k dans 0..13 {
+                        soit z = bz + k - 6;
+                        si z < nb {
+                            soit d = max(max(ecart_(i), ecart_(j)), ecart_(k));
+                            soit p = DS + (x << 14) + (y << 7) + z;
+                            si @2[p] > d { @2[p] = d; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    retour 0;
+}
+fonction ecart_(i) {
+    si i < 6 { retour 6 - i; }
+    retour i - 6;
+}
+// le bloc b devient « variable » (le bord) : une case, remplie de ce qu'il était ; rend 0 s'il n'y a plus de place
+fonction detailler(b) {
+    soit e = @2[TB + b];
+    si (e & 3) == 3 { retour 1; }
+    soit c = @2[E + E_NC];
+    si c >= MAXC {
+        @2[E + E_PLEIN] = 1;
+        retour 0;
+    }
+    @2[E + E_NC] = c + 1;
+    soit w = uniforme(e);
+    soit p = PO + c * 512;
+    pour i dans p..(p + 512) { @2[i] = w; }
+    changer(TB + b, (c << 2) | 3);
+    proche(b);
+    retour 1;
+}
+fonction donner_bloc(b, e) {
+    si @2[TB + b] != e {
+        changer(TB + b, e);
+        proche(b);
+    }
+}
+fonction ecrire_pt(x, y, z, w) {
+    soit b = bloc_de(x, y, z);
+    si (@2[TB + b] & 3) != 3 {
+        si w == uniforme(@2[TB + b]) { retour 0; }
+        si detailler(b) == 0 { retour 0; }
+    }
+    changer(PO + (@2[TB + b] >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7), w);
+    retour 1;
+}
+
+fonction ouvrir_geste() {
+    si @2[E + E_NANN] > ANNMAX - 3000000 || @2[E + E_NGES] > 900 {
+        @2[E + E_NANN] = 0;
+        @2[E + E_NGES] = 0;
+    }
+    @2[GES + @2[E + E_NGES]] = @2[E + E_NANN];
+    @2[E + E_NGES] = @2[E + E_NGES] + 1;
+    @2[E + E_MODIF] = 1;
+    @2[E + E_NREF] = 0;
+}
+fonction echanger(k) {
+    soit p = @2[ANN + 2 * k];
+    soit w = @2[p];
+    @2[p] = @2[ANN + 2 * k + 1];
+    @2[ANN + 2 * k + 1] = w;
+}
+fonction defaire() {
+    si @2[E + E_NGES] == 0 { retour 0; }
+    soit g = @2[E + E_NGES] - 1;
+    soit d = @2[GES + g];
+    soit n = @2[E + E_NANN];
+    soit k = n;
+    tantque k > d {
+        k = k - 1;
+        echanger(k);
+    }
+    // pour refaire : le geste reste dans la bande, au-dessus du sommet
+    @2[E + E_NANN] = d;
+    @2[E + E_NGES] = g;
+    @2[REF + @2[E + E_NREF]] = n;
+    @2[E + E_NREF] = @2[E + E_NREF] + 1;
+    @2[E + E_VUE] = 1;
+    retour 1;
+}
+fonction refaire() {
+    si @2[E + E_NREF] == 0 { retour 0; }
+    @2[E + E_NREF] = @2[E + E_NREF] - 1;
+    soit n = @2[REF + @2[E + E_NREF]];
+    soit d = @2[E + E_NANN];
+    pour k dans d..n { echanger(k); }
+    @2[GES + @2[E + E_NGES]] = d;
+    @2[E + E_NGES] = @2[E + E_NGES] + 1;
+    @2[E + E_NANN] = n;
+    @2[E + E_VUE] = 1;
+    retour 1;
+}
+
+fonction oublier_gestes() {
+    @2[E + E_NGES] = 0;
+    @2[E + E_NANN] = 0;
+    @2[E + E_NREF] = 0;
+}
+fonction vider_modele(n) {
+    jeter_cube(2, 80);
+    @2[E + E_N] = n;
+    @2[E + E_NC] = 0;
+    @2[E + E_PLEIN] = 0;
+    pour x dans 0..(n >> 3) en bandes {
+        pour y dans 0..(n >> 3) {
+            soit p = DS + (x << 14) + (y << 7);
+            pour z dans 0..(n >> 3) { @2[p + z] = 7; }
+        }
+    }
+    oublier_gestes();
+    @2[E + E_VUE] = 1;
+}
+
+// ---- les formes : la distance d'un point (en 1/256 de point) à leur peau, négative dedans. La forme en cours : FO
+constante FO = 31400000;           // 0 la sorte, 1 à 3 le centre, 4 à 10 ses mesures (en 1/256 de point), 11 12 sinus et cosinus du tour
+fonction absolu(v) {
+    si v .< 0 { retour 0 - v; }
+    retour v;
+}
+fonction longueur2(a, b) { retour su_racine(a * a + b * b); }
+fonction longueur3(a, b, c) { retour su_racine(a * a + b * b + c * c); }
+fonction plus0(v) {
+    si v .< 0 { retour 0; }
+    retour v;
+}
+fonction plus_grand(a, b) {
+    si a .> b { retour a; }
+    retour b;
+}
+fonction distance_boite(qx, qy, qz, arr) {
+    // qx, qy, qz : la distance à chaque paire de faces, l'arrondi ôté
+    soit m = plus_grand(qx, plus_grand(qy, qz));
+    soit d = longueur3(plus0(qx), plus0(qy), plus0(qz));
+    si m .< 0 { d = d + m; }
+    retour d - arr;
+}
+fonction distance(x0, y0, z0) {
+    soit s = @2[FO];
+    soit x = x0 - @2[FO + 1];
+    soit y = y0 - @2[FO + 2];
+    soit z = z0 - @2[FO + 3];
+    si @2[FO + 11] != 0 || @2[FO + 12] != 65536 {
+        // tournée autour de la verticale
+        soit xt = (x * @2[FO + 12] - z * @2[FO + 11]) .>> 16;
+        z = (x * @2[FO + 11] + z * @2[FO + 12]) .>> 16;
+        x = xt;
+    }
+    si s == 1 { retour longueur3(x, y, z) - @2[FO + 4]; }
+    si s == 2 {
+        // l'oeuf : la distance vaut au moins celle-ci
+        soit rx = @2[FO + 4];
+        soit ry = @2[FO + 5];
+        soit rz = @2[FO + 6];
+        soit k = longueur3((x * 4096) ./ rx, (y * 4096) ./ ry, (z * 4096) ./ rz);
+        soit k2 = longueur3((x * 4096) ./ rx * 256 ./ rx, (y * 4096) ./ ry * 256 ./ ry, (z * 4096) ./ rz * 256 ./ rz);
+        si k2 == 0 { retour 0 - min(rx, min(ry, rz)); }
+        retour (k * (k - 4096) ./ k2) * 256 ./ 4096;
+    }
+    si s == 3 {
+        soit a = @2[FO + 7];
+        retour distance_boite(absolu(x) - @2[FO + 4] + a, absolu(y) - @2[FO + 5] + a, absolu(z) - @2[FO + 6] + a, a);
+    }
+    si s == 4 || s == 5 {
+        // l'axe dans h, le rayon dans r
+        soit h = y;
+        soit r = 0;
+        si @2[FO + 7] == 0 {
+            h = x;
+            r = longueur2(y, z);
+        } sinon si @2[FO + 7] == 1 {
+            r = longueur2(x, z);
+        } sinon {
+            h = z;
+            r = longueur2(x, y);
+        }
+        si s == 5 { retour longueur2(r - @2[FO + 4], h) - @2[FO + 5]; }
+        retour distance_boite(r - @2[FO + 4] + 256, absolu(h) - @2[FO + 5] + 256, 0 - 1000000, 256);
+    }
+    // le fût : d'un point à un autre, deux rayons
+    soit bx = @2[FO + 4];
+    soit by = @2[FO + 5];
+    soit bz = @2[FO + 6];
+    soit l2 = bx * bx + by * by + bz * bz;
+    soit t = 0;
+    si l2 != 0 { t = ((x * bx + y * by + z * bz) * 4096) ./ l2; }
+    si t .< 0 { t = 0; }
+    si t .> 4096 { t = 4096; }
+    soit ray = @2[FO + 7] + ((@2[FO + 8] - @2[FO + 7]) * t) ./ 4096;
+    retour longueur3(x - (bx * t) ./ 4096, y - (by * t) ./ 4096, z - (bz * t) ./ 4096) - ray;
+}
+// la demi-taille de la boîte qui tient la forme (en points), sur l'axe k
+fonction demi_boite(k) {
+    soit s = @2[FO];
+    si s == 1 { retour @2[FO + 4] >> 8; }
+    si s == 2 || s == 3 {
+        si @2[FO + 11] != 0 && k != 1 { retour longueur2(@2[FO + 4], @2[FO + 6]) >> 8; }
+        retour @2[FO + 4 + k] >> 8;
+    }
+    si s == 4 {
+        si @2[FO + 7] == k { retour @2[FO + 5] >> 8; }
+        si @2[FO + 11] != 0 { retour longueur2(@2[FO + 4], @2[FO + 5]) >> 8; }
+        retour @2[FO + 4] >> 8;
+    }
+    si s == 5 { retour (@2[FO + 4] + @2[FO + 5]) >> 8; }
+    retour (absolu(@2[FO + 4 + k]) + max(@2[FO + 7], @2[FO + 8])) >> 8;
+}
+
+// un point (son mot w) touché par la forme ou le pinceau : k la part (0 à 255) ; rend le nouveau mot
+fonction touche_pt(outil, w, k, mat, force) {
+    soit dens = (w >> 24) & 255;
+    si outil == 1 {
+        soit voir = vu(w);
+        si k <= voir { retour w; }
+        soit n = (w & SANS_DENS & SANS_ANTI) | (k << 24);
+        si voir < 128 { n = (n & SANS_MAT) | mat; }
+        retour n;
+    }
+    si outil == 2 {
+        si k > (w >> 56) && dens > 0 { retour (w & SANS_ANTI) | (k << 56); }
+        retour w;
+    }
+    si outil == 4 {
+        si dens == 0 { retour w; }
+        soit f = k * force / 255;
+        retour (w & SANS_MAT) | su_meler(w & 0xFFFFFF, mat & 0xFFFFFF, f)
+               | ((((w >> 32) & 255) * (255 - f) + ((mat >> 32) & 255) * f) / 255 << 32)
+               | ((((w >> 40) & 255) * (255 - f) + ((mat >> 40) & 255) * f) / 255 << 40);
+    }
+    // rendre
+    si (w >> 56) > 255 - k { retour (w & SANS_ANTI) | ((255 - k) << 56); }
+    retour w;
+}
+
+fonction borne_pt(v) {
+    soit n = @2[E + E_N];
+    si v .< 4 { retour 4; }
+    si v .> n - 5 { retour n - 5; }
+    retour v;
+}
+// un bloc entier dans la forme : ce qu'il devient ; 0 : il faut regarder ses points
+fonction bloc_entier(outil, e, mat) {
+    soit q = e & 3;
+    si outil == 1 {
+        si q == 2 { retour e; }
+        retour ((mat | PLEIN) << 2) | 2;
+    }
+    si outil == 2 {
+        si q == 2 { retour (e & (0 - 4)) | 1; }
+        si q == 0 || q == 1 { retour e; }
+    }
+    si outil == 4 {
+        si q == 2 { retour ((mat | PLEIN) << 2) | 2; }
+        si q == 0 { retour e; }
+    }
+    si outil == 5 {
+        si q == 1 { retour (e & (0 - 4)) | 2; }
+        si q == 0 || q == 2 { retour e; }
+    }
+    retour 0 - 1;
+}
+// un bloc que la forme touche sans pouvoir le changer : on le passe
+fonction sans_effet(outil, q) {
+    si outil == 1 { retour q == 2; }
+    si outil == 2 { retour q == 0 || q == 1; }
+    si outil == 4 { retour q != 3; }
+    si outil == 5 { retour q == 0 || q == 2; }
+    retour 0;
+}
+
+// la forme FO posée (outil 1), creusée (2), peinte (4) ; rend 1 si elle dépasse du cube
+fonction former(outil, mat, force) {
+    soit n = @2[E + E_N];
+    soit dep = 0;
+    soit c0 = @2[FO + 1] .>> 8;
+    soit c1 = @2[FO + 2] .>> 8;
+    soit c2 = @2[FO + 3] .>> 8;
+    soit d0 = demi_boite(0) + 3;
+    soit d1 = demi_boite(1) + 3;
+    soit d2 = demi_boite(2) + 3;
+    soit m = n / 32;                     // (un pied qui s'enfonce un peu dans le sol ne compte pas)
+    si c0 - d0 + m .< 0 || c1 - d1 + m .< 0 || c2 - d2 + m .< 0 || c0 + d0 .> n + m || c1 + d1 .> n + m || c2 + d2 .> n + m { dep = 1; }
+    soit x0 = borne_pt(c0 - d0);
+    soit y0 = borne_pt(c1 - d1);
+    soit z0 = borne_pt(c2 - d2);
+    soit x1 = borne_pt(c0 + d0);
+    soit y1 = borne_pt(c1 + d1);
+    soit z1 = borne_pt(c2 + d2);
+    pour bx dans (x0 >> 3)..((x1 >> 3) + 1) {
+        pour by dans (y0 >> 3)..((y1 >> 3) + 1) {
+            pour bz dans (z0 >> 3)..((z1 >> 3) + 1) {
+                soit b = (bx << 14) + (by << 7) + bz;
+                soit q = @2[TB + b] & 3;
+                si sans_effet(outil, q) == 0 || (outil == 4 && q == 2) {
+                    soit dc = distance(bx * 2048 + 896, by * 2048 + 896, bz * 2048 + 896);
+                    si dc .< 2300 {
+                        soit ent = 0 - 1;
+                        si dc .< (0 - 2300) && force == 255 && bx > 0 && by > 0 && bz > 0 && bx < (n >> 3) - 1 && by < (n >> 3) - 1
+                                && bz < (n >> 3) - 1 { ent = bloc_entier(outil, @2[TB + b], mat); }
+                        si ent != 0 - 1 {
+                            donner_bloc(b, ent);
+                        } sinon si sans_effet(outil, q) == 0 {
+                            former_bloc(outil, bx, by, bz, mat, force);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    @2[E + E_VUE] = 1;
+    retour dep;
+}
+fonction former_bloc(outil, bx, by, bz, mat, force) {
+    soit n = @2[E + E_N];
+    pour i dans 0..512 {
+        soit x = bx * 8 + (i >> 6);
+        soit y = by * 8 + ((i >> 3) & 7);
+        soit z = bz * 8 + (i & 7);
+        si x >= 4 && y >= 4 && z >= 4 && x < n - 4 && y < n - 4 && z < n - 4 {
+            soit s = 512 - distance(x << 8, y << 8, z << 8);
+            si s .> 0 {
+                si s .> 1020 { s = 1020; }
+                soit w = lire(x, y, z);
+                soit v = touche_pt(outil, w, s >> 2, mat, force);
+                si v != w { ecrire_pt(x, y, z, v); }
+            }
+        }
+    }
+}
+
+// ---- affiner : deux fois plus de points dans chaque sens (huit fois plus de cubes)
+fonction accentuer(v) {
+    // la pente du bord reste de quatre points
+    soit r = v * 2 - 128;
+    si r .< 0 { retour 0; }
+    si r .> 255 { retour 255; }
+    retour r;
+}
+fonction affiner() {
+    soit n = @2[E + E_N];
+    si n >= 1024 { retour 0; }
+    soit nb = n >> 3;
+    soit vieux = @2[E + E_NC];
+    // la table d'avant de côté
+    pour x dans 0..nb en bandes {
+        pour y dans 0..nb {
+            soit p = (x << 14) + (y << 7);
+            pour z dans 0..nb { @2[TB2 + p + z] = @2[TB + p + z]; }
+        }
+    }
+    soit total = 0;
+    pour x1 dans 0..nb {
+        pour y1 dans 0..nb {
+            pour z1 dans 0..nb { total = total + ((@2[TB2 + (x1 << 14) + (y1 << 7) + z1] & 3) == 3); }
+        }
+    }
+    si vieux + 8 * total > MAXC { retour 0; }
+    vider_modele(2 * n);
+    @2[E + E_NC] = vieux;
+    pour x2 dans 0..(2 * nb) {
+        pour y2 dans 0..(2 * nb) {
+            pour z2 dans 0..(2 * nb) {
+                soit e = @2[TB2 + ((x2 >> 1) << 14) + ((y2 >> 1) << 7) + (z2 >> 1)];
+                soit b = (x2 << 14) + (y2 << 7) + z2;
+                si (e & 3) == 3 {
+                    @2[TB + b] = (@2[E + E_NC] << 2) | 3;
+                    @2[E + E_NC] = @2[E + E_NC] + 1;
+                    proche(b);
+                } sinon si e != 0 {
+                    @2[TB + b] = e;
+                    proche(b);
+                }
+            }
+        }
+    }
+    // les points : entre ceux d'avant (TB2 les trouve encore)
+    pour x3 dans 0..(2 * nb) en bandes {
+        pour y3 dans 0..(2 * nb) {
+            pour z3 dans 0..(2 * nb) {
+                soit e3 = @2[TB + (x3 << 14) + (y3 << 7) + z3];
+                si (e3 & 3) == 3 {
+                    pour i dans 0..512 {
+                        @2[PO + (e3 >> 2) * 512 + i] = point_entre(x3 * 8 + (i >> 6), y3 * 8 + ((i >> 3) & 7), z3 * 8 + (i & 7));
+                    }
+                }
+            }
+        }
+    }
+    @2[E + E_VUE] = 1;
+    retour 1;
+}
+fonction lire_avant(x, y, z) {
+    soit e = @2[TB2 + ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)];
+    si (e & 3) == 3 { retour @2[PO + (e >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7)]; }
+    retour uniforme(e);
+}
+fonction point_entre(x, y, z) {
+    soit a = lire_avant(x >> 1, y >> 1, z >> 1);
+    soit d = 0;
+    soit t = 0;
+    pour k dans 0..8 {
+        soit w = lire_avant((x >> 1) + ((x & 1) & (k >> 2)), (y >> 1) + ((y & 1) & ((k >> 1) & 1)), (z >> 1) + ((z & 1) & (k & 1)));
+        d = d + ((w >> 24) & 255);
+        t = t + (w >> 56);
+        si ((w >> 24) & 255) > ((a >> 24) & 255) { a = (a & SANS_MAT) | (w & MASQUE_MAT); }
+    }
+    retour (a & MASQUE_MAT) | (accentuer(d >> 3) << 24) | (accentuer(t >> 3) << 56);
+}
+
+// ---- les fichiers .gob : « GOBATIX2 », la finesse (4 octets), puis chaque bloc qui n'est pas vide : son numéro (4), sa
+// valeur (1) ; d'un seul tenant : son mot (8) ; le bord : des suites de points égaux, leur nombre (2) et leur mot (8)
+fonction octets(c, v, n) {
+    pour i dans 0..n { ecrire_car(c, (v >> (8 * i)) & 255); }
+}
+fonction lire_octets(c, n) {
+    soit v = 0;
+    pour i dans 0..n { v = v | ((lire_car(c) & 255) << (8 * i)); }
+    retour v;
+}
+fonction enregistrer(nom: texte) {
+    soit c = ouvrir_ecriture("octets:" + nom);
+    si c == 0 - 1 { retour 0; }
+    octets(c, 0x3258495441424F47, 8);
+    octets(c, @2[E + E_N], 4);
+    soit nb = @2[E + E_N] >> 3;
+    pour x dans 0..nb {
+        pour y dans 0..nb {
+            pour z dans 0..nb {
+                soit b = (x << 14) + (y << 7) + z;
+                soit e = @2[TB + b];
+                si e != 0 {
+                    octets(c, b, 4);
+                    octets(c, e & 3, 1);
+                    si (e & 3) != 3 {
+                        octets(c, e >> 2, 8);
+                    } sinon {
+                        soit p = PO + (e >> 2) * 512;
+                        soit i = 0;
+                        tantque i < 512 {
+                            soit k = i + 1;
+                            tantque k < 512 && @2[p + k] == @2[p + i] { k = k + 1; }
+                            octets(c, k - i, 2);
+                            octets(c, @2[p + i], 8);
+                            i = k;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    octets(c, 0xFFFFFFFF, 4);
+    @2[E + E_MODIF] = 0;
+    retour fermer(c) == 0;
+}
+fonction charger(nom: texte) {
+    soit c = ouvrir_lecture("octets:" + nom);
+    si c == 0 - 1 { retour 0; }
+    soit tete = lire_octets(c, 8);
+    si tete == 0x3158495441424F47 {
+        charger_ancien(c);
+        fermer(c);
+        retour 1;
+    }
+    soit n = lire_octets(c, 4);
+    si tete != 0x3258495441424F47 || (n != 256 && n != 512 && n != 1024) {
+        fermer(c);
+        retour 0;
+    }
+    vider_modele(n);
+    soit b = lire_octets(c, 4);
+    tantque b < 2097152 {
+        soit q = lire_octets(c, 1);
+        si q == 3 && @2[E + E_NC] < MAXC {
+            soit s = @2[E + E_NC];
+            @2[E + E_NC] = s + 1;
+            @2[TB + b] = (s << 2) | 3;
+            soit i = 0;
+            tantque i < 512 {
+                soit k = lire_octets(c, 2);
+                soit w = lire_octets(c, 8);
+                si k == 0 || k > 512 - i { k = 512 - i; }
+                pour j dans i..(i + k) { @2[PO + s * 512 + j] = w; }
+                i = i + k;
+            }
+        } sinon {
+            @2[TB + b] = (lire_octets(c, 8) << 2) | (q & 3);
+        }
+        proche(b);
+        b = lire_octets(c, 4);
+    }
+    fermer(c);
+    @2[E + E_MODIF] = 0;
+    retour 1;
+}
+// un modèle de Gobatix 0.1 : les 256 x 256 x 256 points à la suite
+fonction charger_ancien(c) {
+    vider_modele(256);
+    soit p = 0;
+    tantque p < 16777216 {
+        soit n = lire_octets(c, 4);
+        soit w = lire_octets(c, 8);
+        si n == 0 || n > 16777216 - p { n = 16777216 - p; w = 0; }
+        si w != 0 {
+            pour k dans p..(p + n) { ecrire_pt(k >> 16, (k >> 8) & 255, k & 255, w); }
+        }
+        p = p + n;
+        oublier_gestes();
+    }
+    @2[E + E_MODIF] = 0;
+}
+
+// ---- vers les jeux : un maillage .obj, ses couleurs aux sommets (un sommet par case de huit points que la peau traverse)
+fonction exporter(nom: texte) {
+    soit c = ouvrir_ecriture(nom);
+    si c == 0 - 1 { retour 0; }
+    ecrire_texte(c, "# Gobatix (Vercintorix)\n");
+    soit nb = @2[E + E_N] >> 3;
+    // les blocs juste avant un bord gardent aussi leurs points
+    soit fin = @2[E + E_NC];
+    pour x dans 1..(nb - 1) {
+        pour y dans 1..(nb - 1) {
+            pour z dans 1..(nb - 1) {
+                soit e = @2[TB + (x << 14) + (y << 7) + z];
+                si (e & 3) == 3 && (e >> 2) < fin {
+                    pour k dans 1..8 { detailler(((x - (k >> 2)) << 14) + ((y - ((k >> 1) & 1)) << 7) + z - (k & 1)); }
+                }
+            }
+        }
+    }
+    soit ns = 0;
+    pour x2 dans 0..nb {
+        pour y2 dans 0..nb {
+            pour z2 dans 0..nb {
+                soit e2 = @2[TB + (x2 << 14) + (y2 << 7) + z2];
+                si (e2 & 3) == 3 {
+                    pour i dans 0..512 {
+                        ns = ns + sommet(c, SOM + (e2 >> 2) * 512 + i, x2 * 8 + (i >> 6), y2 * 8 + ((i >> 3) & 7), z2 * 8 + (i & 7), ns);
+                    }
+                }
+            }
+        }
+    }
+    soit nf = 0;
+    pour x3 dans 0..nb {
+        pour y3 dans 0..nb {
+            pour z3 dans 0..nb {
+                soit e3 = @2[TB + (x3 << 14) + (y3 << 7) + z3];
+                si (e3 & 3) == 3 {
+                    pour i3 dans 0..512 { nf = nf + faces(c, x3 * 8 + (i3 >> 6), y3 * 8 + ((i3 >> 3) & 7), z3 * 8 + (i3 & 7)); }
+                }
+            }
+        }
+    }
+    si fermer(c) != 0 { retour 0; }
+    retour nf;
+}
+fonction place_sommet(x, y, z) {
+    soit e = @2[TB + bloc_de(x, y, z)];
+    retour @2[SOM + (e >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7)];
+}
+// une face par arête que la peau traverse
+fonction faces(c, x, y, z) {
+    soit a = vu_en(x, y, z) >= 128;
+    soit n = 0;
+    pour q dans 0..3 {
+        soit dx = q == 2;
+        soit dy = q == 1;
+        soit dz = q == 0;
+        soit b = vu_en(x + dx, y + dy, z + dz) >= 128;
+        si a != b {
+            // u et v : les deux autres axes (z, y, x dans l'ordre)
+            soit ux = q == 1;
+            soit uy = q == 0;
+            soit uz = q == 2;
+            soit s0 = place_sommet(x, y, z);
+            soit su = place_sommet(x - ux, y - uy, z - uz);
+            soit vx = q == 0;
+            soit vy = q == 2;
+            soit vz = q == 1;
+            soit sv = place_sommet(x - vx, y - vy, z - vz);
+            soit suv = place_sommet(x - ux - vx, y - uy - vy, z - uz - vz);
+            si a == 0 {
+                soit t = su;
+                su = sv;
+                sv = t;
+            }
+            ecrire_texte(c, "f ");
+            ecrire_nombre(c, s0);
+            ecrire_car(c, 32);
+            ecrire_nombre(c, sv);
+            ecrire_car(c, 32);
+            ecrire_nombre(c, suv);
+            ecrire_car(c, 32);
+            ecrire_nombre(c, su);
+            ecrire_car(c, 10);
+            n = n + 1;
+        }
+    }
+    retour n;
+}
+fonction ecrire_mille(c, v) {
+    ecrire_nombre(c, v / 1000);
+    ecrire_car(c, 46);
+    soit r = v % 1000;
+    ecrire_car(c, 48 + r / 100);
+    ecrire_car(c, 48 + (r / 10) % 10);
+    ecrire_car(c, 48 + r % 10);
+    ecrire_car(c, 32);
+}
+fonction coin(x, y, z, k) { retour lire(x + (k >> 2), y + ((k >> 1) & 1), z + (k & 1)); }
+fonction sommet(c, p, x, y, z, ns) {
+    soit m = 0;
+    pour k dans 0..8 {
+        si vu(coin(x, y, z, k)) >= 128 { m = m | (1 << k); }
+    }
+    si m == 0 || m == 255 { retour 0; }
+    soit n = 0;
+    soit sx = 0;
+    soit sy = 0;
+    soit sz = 0;
+    pour a dans 0..8 {
+        pour q dans 0..3 {
+            soit b = a | (1 << q);
+            si b != a && ((m >> a) & 1) != ((m >> b) & 1) {
+                soit va = vu(coin(x, y, z, a));
+                soit vb = vu(coin(x, y, z, b));
+                soit t = ((128 - va) * 1000) ./ (vb - va);
+                sz = sz + (a & 1) * 1000;
+                sy = sy + ((a >> 1) & 1) * 1000;
+                sx = sx + (a >> 2) * 1000;
+                si q == 0 { sz = sz + t; }
+                si q == 1 { sy = sy + t; }
+                si q == 2 { sx = sx + t; }
+                n = n + 1;
+            }
+        }
+    }
+    soit w = 0;
+    soit fort = 0;
+    pour k2 dans 0..8 {
+        soit w2 = coin(x, y, z, k2);
+        si vu(w2) > fort {
+            fort = vu(w2);
+            w = w2;
+        }
+    }
+    soit ech = @2[E + E_N] / 256;
+    ecrire_texte(c, "v ");
+    ecrire_mille(c, (x * 1000 + sx / n) / ech);
+    ecrire_mille(c, (y * 1000 + sy / n) / ech);
+    ecrire_mille(c, (z * 1000 + sz / n) / ech);
+    ecrire_mille(c, ((w >> 16) & 255) * 1000 / 255);
+    ecrire_mille(c, ((w >> 8) & 255) * 1000 / 255);
+    ecrire_mille(c, (w & 255) * 1000 / 255);
+    ecrire_car(c, 10);
+    @2[p] = ns + 1;
+    retour 1;
+}

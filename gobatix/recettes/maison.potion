@@ -1,0 +1,19 @@
+# une hutte gauloise : soubassement de pierre, torchis, toit de chaume
+finesse 512
+matiere #B89A4A brillance 4
+fut 128 96 128 128 232 128 100 4
+creuser bloc 128 36 128 256 108 256
+couronne 24 creuser fut 238 84 128 132 236 128 3 1
+matiere #C8A878 brillance 5
+cylindre 128 60 128 y 74 72
+matiere pierre
+cylindre 128 14 128 y 80 22
+couronne 16 boule 206 18 128 10
+matiere chene
+couronne 12 tourne 0 bloc 202 60 128 6 76 6 1
+bloc 128 48 200 44 76 12 2
+matiere bois
+bloc 128 46 204 34 68 8 1
+repeter 3 10 0 0 creuser bloc 118 46 209 1.4 66 3
+matiere fer
+boule 140 46 209 3

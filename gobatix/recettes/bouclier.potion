@@ -1,0 +1,13 @@
+# un grand bouclier gaulois, son umbo et ses spirales
+finesse 512
+matiere vert
+oeuf 128 128 110 62 116 22
+creuser bloc 128 128 80 256 256 60
+matiere bronze
+fut 128 24 114 128 232 114 4 4
+fut 128 60 130 128 196 130 3 3
+oeuf 128 128 128 20 34 20
+miroir tore 100 176 126 z 13 3
+miroir tore 100 80 126 z 13 3
+miroir boule 100 176 128 5
+miroir boule 100 80 128 5
