@@ -86,7 +86,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s, io_equipe_\s, io_part_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -4137,6 +4137,7 @@ io_xevenement_\s:
 # l'adresse du morceau, sa pile, rbp, la pile du système).
         .set FILS_DEPUIS_IO, 16842832 - 16      # du bloc des entrées et sorties au drapeau des fils (XB_FILS)
 io_fil_\s:
+io_fil_ici_\s:
         GARDER_TOUT
         mov r14, rax                    # le morceau
         call io_debut_\s
@@ -4338,6 +4339,75 @@ io_fil_fin_\s:
         syscall
         .endif
 
+# 0.862 : l'équipe : un fil par cœur de la machine, tous au même morceau (rax) ; tous les registres gardés sauf rax. Le
+# compteur des lots : la zone des fils + 768 (loin de + 0, que le fil principal regarde).
+io_equipe_\s:
+        push rax
+        push rax                        # la place du compte
+        push rcx
+        .if \WIN
+        mov rcx, gs:[0x60]              # le PEB : le nombre de processeurs
+        mov ecx, [rcx + 0xB8]
+        cmp ecx, 2
+        jbe 1f
+        dec ecx                         # le fil principal attend en tournant : son cœur
+1:
+        .else
+        push rdx
+        push rsi
+        push rdi
+        push r11
+        sub rsp, 1024
+        mov eax, 204                    # sched_getaffinity
+        xor edi, edi
+        mov esi, 1024
+        mov rdx, rsp
+        syscall
+        xor ecx, ecx
+        test rax, rax
+        jle 2f
+        xor edi, edi
+3:      movzx esi, byte ptr [rsp + rdi]
+4:      mov edx, esi
+        and edx, 1
+        add ecx, edx
+        shr esi, 1
+        jnz 4b
+        inc rdi
+        cmp rdi, rax
+        jb 3b
+2:      add rsp, 1024
+        pop r11
+        pop rdi
+        pop rsi
+        pop rdx
+        .endif
+        cmp ecx, 1
+        jge 5f
+        mov ecx, 1
+5:      cmp ecx, 60
+        jle 6f
+        mov ecx, 60
+6:      mov [rsp + 8], rcx
+        pop rcx
+7:      mov rax, [rsp + 8]
+        call io_fil_ici_\s
+        dec qword ptr [rsp]
+        jnz 7b
+        pop rax
+        pop rax
+        ret
+
+# le lot suivant : son numéro dans rax, tous les autres registres gardés
+io_part_\s:
+        push rcx
+        mov rax, [rip + io_bloc_\s]
+        mov rcx, [rax + 81896]
+        mov eax, 1
+        lock xadd [rcx + 768], rax
+        pop rcx
+        ret
+
 # attendre que tous les fils de l'accord aient fini ; tous les registres gardés sauf rax
 io_attendre_\s:
         push rcx
@@ -4347,9 +4417,21 @@ io_attendre_\s:
         jz 2f
 1:      cmp qword ptr [rcx], 0
         je 3f
+        .if \WIN
         pause
+        .else
+        push rax                        # 0.862 : le cœur prêté à l'équipe (sched_yield) au lieu de tourner à vide
+        push rcx
+        push r11
+        mov eax, 24
+        syscall
+        pop r11
+        pop rcx
+        pop rax
+        .endif
         jmp 1b
 3:      mov qword ptr [rcx + 8], 0
+        mov qword ptr [rcx + 768], 0    # 0.862 : le prochain accord reprend au lot 0
 2:      sub rax, FILS_DEPUIS_IO
         mov qword ptr [rax], 0
         pop rcx

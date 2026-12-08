@@ -1,0 +1,29 @@
+// machine : lugus
+// Les fonctions ADN (0.862). « adn fonction » : chaque réponse n'est calculée qu'une fois.
+//   1. les paramètres donnent une adresse dans un cube (le hex) ;
+//   2. la réponse y est rangée et fixée (l'ADN : plus aucun programme ne peut l'écrire) ;
+//   3. les appels suivants n'en reçoivent que la copie (l'ARN).
+// À écrire quand la réponse ne dépend que des paramètres (pas de l'horloge, du clavier ni de la mémoire).
+importer "syracuse.vtx"; // un commentaire est permis ici depuis la 0.862
+
+// les chemins d'une grille : sans ADN, chemins(16, 16) demande plus d'un milliard d'appels
+adn fonction chemins(x, y) {
+    si x == 0 || y == 0 {
+        retour 1;
+    }
+    retour chemins(x - 1, y) + chemins(x, y - 1);
+}
+
+adn fonction fib(n) {
+    si n < 2 {
+        retour n;
+    }
+    retour fib(n - 1) + fib(n - 2);
+}
+
+fonction principal() {
+    afficher("fib(90) = ", texte(fib(90)));
+    afficher("fib(150) = ", texte(fib(150)));
+    afficher("les chemins d'une grille de 16 sur 16 : ", texte(chemins(16, 16)));
+    afficher("le plus long vol sous 20000 : ", texte(plus_long_vol(20000)));
+}

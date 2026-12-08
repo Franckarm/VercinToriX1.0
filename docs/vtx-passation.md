@@ -1641,3 +1641,24 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
      menu Démarrer), l'association .vtx (HKCU, Vercintorix.Programme) ; Linux : ~/.local/bin/vtx. Essayé sous Linux ;
      sous Windows : la section 13 de l'essai (--essai seulement).
   vtx version : 0.861.
+- 0.862 (8 décembre) :
+  1. Le code machine et les fils. Cause de la lenteur sur 24 fils (0.861 : 301 ms contre 86,7 pour la forge) : « en
+     bandes » était figé en 12 parts égales (nseg = 12), donc douze fils au plus, et l'image attendait la part la plus
+     lourde. x_accord_partage / x_partager (vtxc128) : un seul exemplaire du corps, io_equipe (un fil par cœur :
+     sched_getaffinity ; Windows : le PEB + 0xB8, moins un), io_part (lock xadd sur la zone des fils + 768) : 256 lots au
+     plus, chacun prend le suivant. io_attendre : sched_yield sous Linux. Un « cumulant » garde l'ancienne façon.
+     Dans fichiers.s, un symbole .globl ne s'appelle pas directement (relocation non résolue) : io_fil_ici.
+  2. R_LIRE et R_ECRIT : le chemin court (la première case de la table des pages) ; en dunon, la lecture d'un étage
+     écrit est posée sur place (x_froid sorte 4) ; x_legere (rdx au lieu de la pile) ; fois 2^k : un décalage.
+     gergovie_mesure, sur les 2 cœurs d'ici : 833 ms -> environ 600 ms (forge 467), la même empreinte
+     1189742050004202671. À mesurer sur les 24 fils du créateur.
+  3. Les fonctions ADN (docs/vtx-langage.md) : fonctions_adn, la même réécriture de jetons dans les deux compilateurs ;
+     __adn_chercher, __adn_fixer dans le prélude. tests/test_fonctions_adn.py.
+  4. Le ménage (demande du créateur) : la forge efface le Rust qu'elle laissait dans %TEMP% et le .pdb ; le pilote vtx
+     n'écrit plus code.xd et code.xm ; l'essai n'a plus de fichier temporaire et ne garde que le C++, vtx au processeur
+     et Taranis ; le paquet (outils/paquet.py) s'ouvre dans un dossier « vtx » ; verifier.py est court par défaut
+     (--tout, --deux pour le reste) avec un seul dossier temporaire. La définition réduite des ombres
+     (gergovie_apprenti) ne paie pas : sortie de l'essai et du paquet.
+  5. Le gène « fils » de Gutuater s'affiche « moins de fils » (le message du Druide n'était pas faux, il se lisait mal).
+  Reste pour les fils : une équipe gardée vivante entre les boucles (aujourd'hui, les fils sont recréés à chaque boucle).
+  vtx version : 0.862.

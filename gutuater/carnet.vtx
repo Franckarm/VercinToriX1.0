@@ -272,7 +272,12 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
         soit lieu_t = texte(lieux[k]);
         ecrire_texte(carnet, "gene " + noms[k] + " " + lieu_t + " " + texte(np) + " " + texte(nc) + " " + e + "\n");
         ecrire_texte(arn, noms[k] + " " + lieu_t + " " + e + "\n");
-        soit dit = agent + " : " + noms[k] + " lieu " + lieu_t + " : pour " + texte(np) + ", contre " + texte(nc) + " : " + e;
+        // 0.862 : le gène « fils » dit « moins de fils y gagne » : son nom entier, pour que son état se lise sans erreur
+        soit nom_dit = noms[k];
+        si nom_dit == "fils" {
+            nom_dit = "moins de fils";
+        }
+        soit dit = agent + " : " + nom_dit + " lieu " + lieu_t + " : pour " + texte(np) + ", contre " + texte(nc) + " : " + e;
         si gains[k] >= 1000 {
             dit = dit + " (dernière mesure : exprimé, il gagne " + texte((gains[k] - 1000) / 10) + " %)";
         } sinon si gains[k] > 0 {
@@ -287,9 +292,9 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
         si noms[k] == "fils" {
             soit avis = "une hypothèse : à confirmer par les essais suivants";
             si e == "vrai" {
-                avis = "confirmé : moins de fils y gagne, c'est un savoir";
+                avis = "confirmé : moins de fils y gagne, c'est un savoir (le gène « moins de fils » est vrai)";
             } sinon si e == "faux" {
-                avis = "confirmé : tous les fils y valent mieux, c'est un savoir";
+                avis = "confirmé : le gène « moins de fils » est faux, tous les fils y valent mieux, c'est un savoir";
             } sinon si e == "variable" {
                 avis = "les preuves se contredisent : à remesurer";
             }

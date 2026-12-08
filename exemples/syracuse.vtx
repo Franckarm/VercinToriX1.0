@@ -1,0 +1,22 @@
+// machine : lugus
+// la suite de Syracuse : le nombre de pas jusqu'à 1 (son ADN : chaque vol ne se refait jamais)
+adn fonction vol(n) {
+    si n == 1 {
+        retour 0;
+    }
+    si n % 2 == 0 {
+        retour vol(n / 2) + 1;
+    }
+    retour vol(3 * n + 1) + 1;
+}
+
+fonction plus_long_vol(max) {
+    soit best = 0;
+    pour i dans 1..max {
+        soit v = vol(i);
+        si v > best {
+            best = v;
+        }
+    }
+    retour best;
+}

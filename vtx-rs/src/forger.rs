@@ -92,10 +92,13 @@ pub fn forger(fichier: &str, sortie: Option<String>, rs: Option<String>, natif: 
         }
     }
     let code = source_rust(&source, &crate::machine128::dossier_de128(fichier), &nom)?;
+    let garde_rs = rs.is_some();
     let chemin_rs = match rs {
         Some(r) => r,
         None => std::env::temp_dir().join(format!("forge-lugus-{}.rs", std::process::id())).to_string_lossy().into_owned(),
     };
+    // 0.862 : le Rust de passage s'efface après rustc (il restait un fichier dans %TEMP% à chaque programme forgé)
+    let passage = !garde_rs;
     std::fs::write(&chemin_rs, &code).map_err(|e| e.to_string())?;
     let mut o = vec!["--edition", "2021", "-C", "opt-level=3", "-C", "panic=abort", "-C", "codegen-units=1"];
     if natif {
@@ -104,8 +107,13 @@ pub fn forger(fichier: &str, sortie: Option<String>, rs: Option<String>, natif: 
     let r = std::process::Command::new("rustc").args(&o).arg("-o").arg(&sortie).arg(&chemin_rs).output()
         .map_err(|e| format!("rustc introuvable ({}) : la forge passe par le compilateur Rust (rustup.rs)", e))?;
     if !r.status.success() {
-        let e = String::from_utf8_lossy(&r.stderr);
+        let e = String::from_utf8_lossy(&r.stderr);   // refusé : le Rust reste, pour être lu
         return Err(format!("rustc a refusé le programme forgé ({}) :\n{}", chemin_rs, &e[e.len().saturating_sub(3000)..]));
     }
+    if passage {
+        let _ = std::fs::remove_file(&chemin_rs);
+    }
+    // Windows : le fichier du débogueur que le lieur pose à côté de l'exécutable ne sert à rien ici
+    let _ = std::fs::remove_file(std::path::Path::new(&sortie).with_extension("pdb"));
     Ok(format!("{} : forgé par vtxc128 (sans Python)", sortie))
 }

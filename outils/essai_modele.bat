@@ -1,164 +1,87 @@
 @echo off
 rem Vercintorix @V@ : @TITRE@
-rem Les trois a chaque essai : le C++ (le processeur), vtx au processeur, Taranis (la carte) ; puis le Druide.
-rem Le journal : essai-@V@.log (le meme texte qu'a l'ecran).
+rem Un seul fichier a lire ensuite : essai-@V@.log. Aucun fichier temporaire ; tout se passe dans le dossier "vtx".
+if "%~1"=="jouer" goto :debut
 setlocal
 set PYTHONUTF8=1
 cd /d "%~dp0"
-set ICI=%~dp0
+set MOI=%~f0
 set LOG=%~dp0essai-@V@.log
-set TMPS=%~dp0essai-@V@.tmp
-echo Vercintorix @V@ > "%LOG%"
-echo Vercintorix @V@
-if exist essai-@V@ rmdir /s /q essai-@V@
-powershell -NoProfile -Command "Expand-Archive -Force 'vtx-@V@.zip' 'essai-@V@'"
-if errorlevel 1 goto :sanszip
-cd /d "%~dp0essai-@V@\vtx-0.6"
-set NEMC=%USERPROFILE%\.vercintorix\nemeton\gergovie_etages
-set NEMP=%USERPROFILE%\.vercintorix\nemeton\gergovie
-
-call :titre "1. la machine (lugus, vtx64) et Ogmios"
-pushd vtx-rs
-cargo build --release --bin lugus --bin vtx64 --bin ogmios > "%TMPS%" 2>&1
-findstr /i /c:"error" /c:"Finished" "%TMPS%" > "%TMPS%.2"
-type "%TMPS%.2"
-type "%TMPS%.2" >> "%LOG%"
-set EXE=%CD%\target\release\ogmios.exe
-if not exist "%EXE%" goto :sansogmios
-powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))){ $s=$w.CreateShortcut((Join-Path $d 'Ogmios.lnk')); $s.TargetPath=$env:EXE; $s.WorkingDirectory=(Split-Path $env:EXE); $s.Description='Ogmios, Vercintorix'; $s.Save() }"
-echo Ogmios : %EXE% (raccourci "Ogmios" sur le Bureau et dans le menu Demarrer)
-echo Ogmios : %EXE% >> "%LOG%"
-goto :suite1
-:sansogmios
-echo ogmios.exe n'est pas construit (voir les erreurs ci-dessus)
-echo ogmios.exe n'est pas construit >> "%LOG%"
-:suite1
-popd
-
-call :titre "2. le temoin C++ (le processeur)"
-call :cpp
-
-call :titre "3. Gutuater apprend au processeur : Gergovie mesuree boucle par boucle, puis son carnet, le Druide en professeur"
-vtx-rs\target\release\lugus.exe forger belenos\gergovie.vtx -o gergovie.exe > "%TMPS%" 2>&1
-type "%TMPS%"
-type "%TMPS%" >> "%LOG%"
-set VTX_REGLAGE=1
-call :jouer gergovie.exe
-set VTX_REGLAGE=
-echo %NEMP%> "%TMPS%.in"
-vtx-rs\target\release\lugus.exe gutuater\gutuater.vtx < "%TMPS%.in" > "%TMPS%" 2>&1
-type "%TMPS%"
-type "%TMPS%" >> "%LOG%"
-call :titre "3b. Gergovie une seconde fois : Gutuater suit les conseils du Druide, qui juge encore"
-set VTX_REGLAGE=1
-call :jouer gergovie.exe
-set VTX_REGLAGE=
-vtx-rs\target\release\lugus.exe gutuater\gutuater.vtx < "%TMPS%.in" > "%TMPS%" 2>&1
-type "%TMPS%"
-type "%TMPS%" >> "%LOG%"
-
-call :titre "3c. les ombres et les reflets : Gutuater en definition reduite, le Druide corrige une image sur six"
-vtx-rs\target\release\lugus.exe forger belenos\gergovie_apprenti.vtx -o gergovie_apprenti.exe > "%TMPS%" 2>&1
-type "%TMPS%"
-type "%TMPS%" >> "%LOG%"
-echo %USERPROFILE%\.vercintorix\nemeton\druide.ombres> "%TMPS%.om"
-gergovie_apprenti.exe < "%TMPS%.om" > "%TMPS%" 2>&1
-type "%TMPS%"
-type "%TMPS%" >> "%LOG%"
-
-call :titre "4. Taranis (la carte), le noyau unique"
-set VTX_EPISSAGE=rapide
-vtx-rs\target\release\lugus.exe forger belenos\gergovie_carte.vtx -o gergovie_carte.exe > "%TMPS%" 2>&1
-vtx-rs\target\release\lugus.exe forger belenos\gergovie_etages.vtx -o gergovie_etages.exe > "%TMPS%.3" 2>&1
-set VTX_EPISSAGE=
-type "%TMPS%"
-type "%TMPS%" >> "%LOG%"
-call :jouer gergovie_carte.exe
-
-call :titre "5. Taranis, les etages : le Vergobret mesure ses lots, puis apprend"
-type "%TMPS%.3"
-type "%TMPS%.3" >> "%LOG%"
-set VTX_REGLAGE=1
-call :jouer gergovie_etages.exe
-set VTX_REGLAGE=
-echo %NEMC%> "%TMPS%.in"
-vtx-rs\target\release\lugus.exe vergobret\vergobret.vtx < "%TMPS%.in" > "%TMPS%" 2>&1
-type "%TMPS%"
-type "%TMPS%" >> "%LOG%"
-
-call :titre "5b. le cube du Druide dans l'espace de l'utilisateur (ce qu'il sait de cette machine)"
-echo %USERPROFILE%\.vercintorix\nemeton> "%TMPS%.in"
-vtx-rs\target\release\lugus.exe druide\utilisateur.vtx < "%TMPS%.in" > "%TMPS%" 2>&1
-type "%TMPS%"
-type "%TMPS%" >> "%LOG%"
-
-call :titre "6. le Druide sur Gergovie (il lit aussi ce qu'elle importe)"
-call :jouer "vtx-rs\target\release\lugus.exe druide belenos\gergovie.vtx"
-@EXTRA@
-call :titre "fini : envoyer essai-@V@.log"
-del "%TMPS%" "%TMPS%.2" "%TMPS%.3" "%TMPS%.in" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $j=New-Object IO.StreamWriter($env:LOG); & $env:MOI jouer | ForEach-Object { Write-Host $_; $j.WriteLine($_); $j.Flush() }; $j.Close()"
 pause
 exit /b 0
 
-:sanszip
-echo le zip vtx-@V@.zip manque a cote de ce fichier >> "%LOG%"
-echo le zip vtx-@V@.zip manque a cote de ce fichier
-pause
-exit /b 1
+:debut
+cd /d "%~dp0"
+echo Vercintorix @V@
+if not exist "vtx-@V@.zip" goto :sanszip
+powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue'; Expand-Archive -Force 'vtx-@V@.zip' '.'"
+cd /d "%~dp0vtx"
+set LUGUS=vtx-rs\target\release\lugus.exe
 
-rem ---- le temoin C++ : un compilateur dans la console, sinon Visual Studio (vswhere), sinon un gergovie_ref.exe deja la
+echo.
+echo ==== 1. la machine (lugus) et Ogmios
+cargo build --release --manifest-path vtx-rs\Cargo.toml --bin lugus --bin ogmios 2>&1 | findstr /i /c:"error" /c:"Finished"
+if not exist "%LUGUS%" goto :sanslugus
+set EXE=%CD%\vtx-rs\target\release\ogmios.exe
+if not exist "%EXE%" goto :suite
+powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))){ $s=$w.CreateShortcut((Join-Path $d 'Ogmios.lnk')); $s.TargetPath=$env:EXE; $s.WorkingDirectory=(Split-Path $env:EXE); $s.Description='Ogmios, Vercintorix'; $s.Save() }"
+echo Ogmios : le raccourci est sur le Bureau
+:suite
+
+echo.
+echo ==== 2. Gergovie : le temoin C++ (le processeur)
+if not exist gergovie_ref.exe call :cpp
+if exist gergovie_ref.exe gergovie_ref.exe <nul 2>&1
+if not exist gergovie_ref.exe echo pas de compilateur C++ trouve : le temoin est saute
+
+echo.
+echo ==== 3. Gergovie : vtx au processeur, en code machine ecrit par vtx (sans Rust)
+call :forger gergovie --x64 --seul
+echo -- etage par etage
+call :forger gergovie_mesure --x64 --seul
+
+echo.
+echo ==== 4. Gergovie : Taranis (la carte graphique)
+set VTX_EPISSAGE=rapide
+call :forger gergovie_carte
+set VTX_EPISSAGE=
+@EXTRA@
+del /q *.pdb *.obj >nul 2>&1
+echo.
+echo ==== fini : envoyer essai-@V@.log
+exit /b 0
+
+rem ---- forger belenos\NOM.vtx, puis le jouer
+:forger
+%LUGUS% forger belenos\%~1.vtx %~2 %~3 -o %~1.exe 2>&1
+if exist %~1.exe %~1.exe <nul 2>&1
+exit /b 0
+
+rem ---- le temoin C++ : un compilateur dans la console, sinon Visual Studio
 :cpp
-set REF=
 where g++ >nul 2>&1
 if not errorlevel 1 goto :gpp
-where clang++ >nul 2>&1
-if not errorlevel 1 goto :clang
 where cl >nul 2>&1
 if not errorlevel 1 goto :msvc
 set VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe
-if not exist "%VSWHERE%" goto :cppdeja
+if not exist "%VSWHERE%" exit /b 0
 set VSDIR=
 for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VSDIR=%%i
-if "%VSDIR%"=="" goto :cppdeja
-if not exist "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" goto :cppdeja
-echo Visual Studio : %VSDIR%
-echo Visual Studio : %VSDIR% >> "%LOG%"
+if "%VSDIR%"=="" exit /b 0
+if not exist "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" exit /b 0
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1
 goto :msvc
 :gpp
-g++ -O2 -fopenmp -o gergovie_ref.exe belenos\gergovie_ref.cpp > "%TMPS%" 2>&1
-goto :cppjouer
-:clang
-clang++ -O2 -fopenmp -o gergovie_ref.exe belenos\gergovie_ref.cpp > "%TMPS%" 2>&1
-goto :cppjouer
+g++ -O2 -fopenmp -o gergovie_ref.exe belenos\gergovie_ref.cpp >nul 2>&1
+exit /b 0
 :msvc
-cl /nologo /O2 /openmp /EHsc /TP belenos\gergovie_ref.cpp /Fegergovie_ref.exe > "%TMPS%" 2>&1
-goto :cppjouer
-:cppdeja
-if exist "%ICI%gergovie_ref.exe" copy /y "%ICI%gergovie_ref.exe" gergovie_ref.exe >nul
-if exist gergovie_ref.exe echo pas de compilateur trouve : le gergovie_ref.exe deja construit, a cote de ce fichier
-if exist gergovie_ref.exe echo pas de compilateur trouve : le gergovie_ref.exe deja construit >> "%LOG%"
-:cppjouer
-type "%TMPS%" >> "%LOG%" 2>nul
-if exist gergovie_ref.exe goto :cppok
-echo le temoin C++ n'a pas pu etre construit : ni g++, ni clang++, ni Visual Studio, ni gergovie_ref.exe a cote de ce fichier
-echo le temoin C++ n'a pas pu etre construit >> "%LOG%"
-exit /b 0
-:cppok
-call :jouer gergovie_ref.exe
+cl /nologo /O2 /openmp /EHsc /TP belenos\gergovie_ref.cpp /Fegergovie_ref.exe >nul 2>&1
 exit /b 0
 
-:titre
-echo.>> "%LOG%"
-echo ==== %~1 >> "%LOG%"
-echo.
-echo ==== %~1
-exit /b 0
-
-:jouer
-echo -- %~1 >> "%LOG%"
-echo -- %~1
-%~1 > "%TMPS%" 2>&1
-type "%TMPS%"
-type "%TMPS%" >> "%LOG%"
-exit /b 0
+:sanszip
+echo le zip vtx-@V@.zip manque a cote de ce fichier
+exit /b 1
+:sanslugus
+echo lugus.exe n'est pas construit : voir les erreurs ci-dessus
+exit /b 1

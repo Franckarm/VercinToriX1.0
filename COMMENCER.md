@@ -9,7 +9,7 @@ Windows (PowerShell) ; sous Linux, enlevez `.exe` et remplacez `\` par `/`. La r
 Il faut Rust (https://rustup.rs). Dans le dossier `vtx-rs` du paquet :
 
 ```
-cd "C:\chemin\vers\vtx-0.6\vtx-rs"
+cd "C:\chemin\vers\vtx\vtx-rs"
 cargo build --release
 ```
 

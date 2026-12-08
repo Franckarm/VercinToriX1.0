@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Vérifie l'installation de vtx : tests du langage, puis les tests complémentaires, puis la conformité des machines
-Rust et JavaScript si cargo et node sont installés.
-Utilisation : python3 verifier.py            (rapide : moins de tirages aléatoires, sans les grands volumes)
-              python3 verifier.py --complet  (tout, plusieurs dizaines de minutes)
-              python3 verifier.py --deux     (0.851 : ajoute les anciens contrôles mot pour mot contre vtx128.py)
-              python3 verifier.py --temoin   (0.851 : ajoute le témoin, la machine Python de vtx128.py)
+"""Vérifie l'installation de vtx.
+
+    python3 verifier.py            (0.862 : la vérification courte, l'essentiel : le compilateur, Lugus, le code machine,
+                                    l'ADN, les modules, les rôles)
+    python3 verifier.py --tout     (chaque test du dépôt : avant de livrer un changement du langage)
+    python3 verifier.py --deux     (--tout, et les contrôles mot pour mot contre vtx128.py)
+    python3 verifier.py --temoin   (ajoute le témoin, la machine Python de vtx128.py)
+    python3 verifier.py --complet  (tout, avec les grands volumes)
+
+Les fichiers temporaires de tous les tests vont dans un seul dossier, vidé après chaque test et effacé à la fin.
 
 0.851 (décidé avec le créateur, 27 novembre) : un seul compilateur à terme, vtxc128 (écrit en vtx). Dunon est
 « dunon; » (ses règles de 64 bits, ses services, sur la machine de Lugus) ; la machine SPU-64 séparée est gelée, comme
@@ -14,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ici = os.path.dirname(os.path.abspath(__file__))
 # Windows : sans cela, les sorties capturées sont encodées en cp1252, qui ne connaît pas « → », « ³ » ou « ≥ ».
@@ -22,9 +27,15 @@ COMPLET = "--complet" in sys.argv
 DEUX = "--deux" in sys.argv or COMPLET
 # 0.851 : « --temoin » : la machine Python de vtx128.py comme témoin (la décision du créateur : petit, à la main)
 TEMOIN = "--temoin" in sys.argv
+# 0.862 : un seul dossier temporaire (avant, chaque test en laissait un derrière lui)
+TRAVAIL = tempfile.mkdtemp(prefix="vtx-verifier-")
+ENV = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", VTX_RAPIDE="0" if COMPLET else "1",
+           TMPDIR=TRAVAIL, TEMP=TRAVAIL, TMP=TRAVAIL)
 if TEMOIN:
     ENV["VTX_TEMOIN"] = "1"
-ENV = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", VTX_RAPIDE="0" if COMPLET else "1")
+TOUT = DEUX or TEMOIN or "--tout" in sys.argv or "--depuis" in sys.argv
+COURTE = ("verifier_corpus128", "test_vtxc128_seul", "test_x64", "test_lugus_vtx", "test_fonctions_adn", "test_adn.py",
+          "test_quatre_verites", "test_modules", "test_cubes_nommes", "test_roles", "test_reactions.py")
 TEXTE = dict(capture_output=True, text=True, encoding="utf-8", errors="replace", env=ENV)
 try:
     sys.stdout.reconfigure(errors="replace")
@@ -151,6 +162,8 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("forge", "test_forge_vtx.py"), "40" if COMPLET else "12"]))
     etapes.append(("le code machine x86-64 écrit par vtxc128 lui-même (sans Rust) : les mêmes sorties que Lugus",
                    [sys.executable, os.path.join("forge", "test_x64.py")]))
+    etapes.append(("les fonctions ADN, et le partage des boucles en bandes entre les fils du code machine",
+                   [sys.executable, os.path.join("tests", "test_fonctions_adn.py")]))
     etapes.append(("Lugus écrit en vtx (le pas à pas d'Ogmios 0.3) : le corpus de Lugus, en code machine et sur Lugus",
                    [sys.executable, os.path.join("tests", "test_lugus_vtx.py")]))
     etapes.append(("Taranis écrit par vtxc128, joué sur la carte de papier (les entiers de 64 bits, le quaternaire)",
@@ -185,6 +198,8 @@ if "--depuis" in sys.argv and sys.argv.index("--depuis") + 1 < len(sys.argv):
     _m = sys.argv[sys.argv.index("--depuis") + 1]
     _k = next((k for k, (n, _) in enumerate(etapes) if _m in n), 0)
     etapes = etapes[_k:]
+if not TOUT:
+    etapes = [e for e in etapes if any(x in e[1][1] for x in COURTE)]
 echecs = 0
 noms_echecs = []
 import time
@@ -197,6 +212,12 @@ for nom, cmd in etapes:
     sortie = (r.stdout + r.stderr).strip().split("\n")
     print("\n".join(sortie[-6:]))
     _durees.append((time.time() - _t0, nom))
+    for _f in os.listdir(TRAVAIL):
+        _f = os.path.join(TRAVAIL, _f)
+        try:
+            shutil.rmtree(_f, ignore_errors=True) if os.path.isdir(_f) else os.remove(_f)
+        except OSError:
+            pass                       # Windows : un fichier encore ouvert (effacé à la fin)
     print(f"({time.time() - _t0:.0f} s)")
     if r.returncode != 0:
         echecs += 1
@@ -204,6 +225,9 @@ for nom, cmd in etapes:
 print(f"\n{(time.time() - _debut) / 60:.0f} minutes ; les plus longues : "
       + " ; ".join(f"{n} ({d / 60:.0f} min)" for d, n in sorted(_durees, reverse=True)[:5]))
 print("\n" + ("Tout est conforme." if not echecs else f"{echecs} étape(s) en échec : " + " ; ".join(noms_echecs)))
-if not COMPLET:
+shutil.rmtree(TRAVAIL, ignore_errors=True)
+if not TOUT:
+    print("(vérification courte ; « verifier.py --tout » joue tous les tests)")
+elif not COMPLET:
     print("(vérification rapide ; « verifier.py --complet » refait tout, grands volumes compris)")
 sys.exit(1 if echecs else 0)

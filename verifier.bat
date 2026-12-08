@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-rem Vercintorix : la verification complete (environ trois quarts d heure). Le compte rendu va dans verifier.log.
+rem Vercintorix : la verification complete (courte ; verifier.bat --tout : tous les tests). Le compte rendu va dans verifier.log.
 rem Il faut Python et cargo (Rust) ; numpy, Node.js et gcc sont facultatifs (les etapes qui en ont besoin sont sautees).
 set PYTHONIOENCODING=utf-8
 chcp 65001 >nul

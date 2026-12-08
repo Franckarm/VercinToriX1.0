@@ -1152,5 +1152,23 @@ table des lignes, `vtx pas PROG.vtx` → code.pas, puis s'arrête à la premièr
 entrant dans les fonctions), F8 (une ligne par-dessus les appels), F9 (jusqu'au bout), F6 (arrêter) ; la ligne en
 cours surlignée ; l'onglet Pas à pas : les registres, la console, les sorties ; les entrées : les nombres de la case
 Entrées. Il lui faut le vtx en code machine (`vtx pas`). Pas encore : les variables par leur nom, le cube vivant.
-Limite trouvée : un commentaire sur la ligne d'un `importer` est refusé (« déclaration attendue ») : l'écrire à la ligne
-d'avant.
+
+0.862 : **les fonctions ADN**. `adn fonction f(a, b) { … }` : chaque réponse n'est calculée qu'une fois. Les paramètres
+donnent une adresse (le hex) dans un cube (l'étage 2, la fréquence 5210) ; la réponse y est rangée et fixée (l'ADN :
+aucun programme ne peut plus l'écrire) ; les appels suivants en reçoivent la copie (l'ARN).
+
+```
+adn fonction fib(n) {
+    si n < 2 { retour n; }
+    retour fib(n - 1) + fib(n - 2);
+}
+```
+
+De un à quatre paramètres entiers, une réponse entière. À écrire quand la réponse ne dépend que des paramètres : le
+compilateur ne le vérifie pas encore. Le cube garde 65 536 réponses ; au-delà, une réponse est recalculée (jamais
+fausse). En code machine, une boucle « en bandes » qui appelle une fonction ADN tourne sur un seul fil ; dans la forge
+(Rust), elle rompt la promesse « en bandes ». `exemples/fonction_adn.vtx`.
+
+**Le partage** : dans le code machine écrit par vtx, une boucle « en bandes » n'est plus figée en douze parts ; un fil
+par cœur de la machine, et chaque fil qui a fini prend le lot suivant (256 lots au plus). La lecture et l'écriture de la
+mémoire ont un chemin court, sans verrou. **Un commentaire** est permis après un `importer "x.vtx";`.

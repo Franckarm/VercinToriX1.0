@@ -16,3 +16,8 @@ exemples128/ombre128-labyrinthe.cub
 exemples128/*.wav
 .grenier/
 cellules.bibliotheque
+# 0.862 : ce que les essais laissent
+gutuater.savoir
+vergobret.savoir
+code.x[dm]
+*.pdb

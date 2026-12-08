@@ -389,6 +389,7 @@ def lexer(src, compat=None, prelude=False):
     jetons.bruts.append("")
     if not prelude and src is not PRELUDE:
         jetons = modules(jetons)
+        jetons = fonctions_adn(jetons)
         jetons = regions(jetons)
     return cubes_nommes(jetons)
 
@@ -460,6 +461,65 @@ def modules(jetons):
             nouveau.append((k, v, l))
         t[debut:fin + 2] = nouveau
         bruts[debut:fin + 2] = bruts[debut + 3:fin]
+    r = Jetons()
+    r.extend(t)
+    r.bruts = bruts
+    return r
+
+
+def fonctions_adn(jetons):
+    """0.862 : les fonctions ADN. « adn fonction f(a, b) { … } » : chaque réponse n'est calculée qu'une fois. Le chemin du
+    créateur : les paramètres donnent une adresse (le hex) dans un cube, la réponse y est rangée et fixée (l'ADN : aucun
+    programme ne peut plus l'écrire), les appels suivants n'en reçoivent que la copie (l'ARN). La fonction écrite devient
+    f__adn ; f cherche, calcule s'il le faut, fixe. De un à quatre paramètres entiers, une réponse entière. Les deux
+    compilateurs font la même réécriture des jetons."""
+    t = list(jetons)
+    if not any(t[i][:2] == ("id", "adn") and t[i + 1][:2] == ("kw", "fonction") for i in range(len(t) - 1)):
+        return jetons
+    bruts = list(getattr(jetons, "bruts", [str(x[1]) for x in t]))
+    i = numero = prof = 0
+    while i + 3 < len(t):
+        k, v, l = t[i]
+        if k == "op" and v in ("{", "("):
+            prof += 1
+        elif k == "op" and v in ("}", ")"):
+            prof -= 1
+        if not (prof == 0 and t[i][:2] == ("id", "adn") and t[i + 1][:2] == ("kw", "fonction") and t[i + 2][0] == "id"):
+            i += 1
+            continue
+        nom, j, params = t[i + 2][1], i + 3, []
+        bon = t[j][:2] == ("op", "(")
+        j += 1
+        while bon and t[j][0] == "id":
+            params.append(t[j][1])
+            j += 1
+            if t[j][:2] != ("op", ","):
+                break
+            j += 1
+        if not bon or not 1 <= len(params) <= 4 or t[j][:2] != ("op", ")") or t[j + 1][:2] != ("op", "{"):
+            raise VtxError(f"ligne {l} : une fonction ADN a de un à quatre paramètres entiers et rend un entier « {nom} »")
+        q, ouvertes = j + 1, 0
+        while t[q][0] != "eof":
+            if t[q][:2] == ("op", "{"):
+                ouvertes += 1
+            elif t[q][:2] == ("op", "}"):
+                ouvertes -= 1
+                if ouvertes == 0:
+                    break
+            q += 1
+        numero += 1
+        p, p4 = " , ".join(params), " , ".join(params + ["0"] * (4 - len(params)))
+        gabarit = (f"fonction {nom} ( {p} ) {{ soit __c = __adn_chercher ( {numero} , {p4} ) ; si @ 2 [ __c ] == {numero} "
+                   f"{{ retour @ 2 [ __c + 5 ] ; }} soit __r = {nom}__adn ( {p} ) ; "
+                   f"retour __adn_fixer ( {numero} , {p4} , __r ) ; }}").split()
+        neufs = [("kw", m, l) if m in MOTS_CLES else ("num", int(m), l) if m.isdigit()
+                 else ("id", m, l) if (m[0].isalpha() or m[0] == "_") else ("op", m, l) for m in gabarit]
+        t[q + 1:q + 1] = neufs
+        bruts[q + 1:q + 1] = gabarit
+        t[i + 2] = ("id", nom + "__adn", t[i + 2][2])
+        bruts[i + 2] = nom + "__adn"
+        del t[i], bruts[i]
+        i = q + len(neufs)
     r = Jetons()
     r.extend(t)
     r.bruts = bruts
@@ -4374,6 +4434,42 @@ fonction copier_arn(h) {
     retour r;
 }
 // les mêmes pour un tableau dynamique : la poignée et ses données
+// 0.862 : les fonctions ADN : le cube des réponses (l'étage 2, la fréquence 5210 : 65536 places de 8 mots : la fonction,
+// ses quatre paramètres, sa réponse). chercher : la place de la réponse, ou celle où l'écrire (ou une place toujours vide
+// quand les seize essais sont pris : la réponse sera recalculée, jamais fausse)
+fonction __adn_chercher(k, a, b, c, d) {
+    soit h = ((k ^ a) * 11400714819323198485) & 18446744073709551615;
+    h = (((h ^ (h >> 29)) ^ b) * 11400714819323198485) & 18446744073709551615;
+    h = (((h ^ (h >> 29)) ^ c) * 11400714819323198485) & 18446744073709551615;
+    h = (((h ^ (h >> 29)) ^ d) * 11400714819323198485) & 18446744073709551615;
+    h = h >> 40;
+    soit n = 0;
+    tantque n < 16 {
+        soit p = 87409295360 + ((h + n) & 65535) * 8;
+        soit q = @2[p];
+        si q == 0 {
+            retour p;
+        }
+        si q == k && @2[p + 1] == a && @2[p + 2] == b && @2[p + 3] == c && @2[p + 4] == d {
+            retour p;
+        }
+        n = n + 1;
+    }
+    retour 87409819648;
+}
+fonction __adn_fixer(k, a, b, c, d, r) {
+    soit p = __adn_chercher(k, a, b, c, d);
+    si @2[p] == 0 && p != 87409819648 {
+        @2[p + 1] = a;
+        @2[p + 2] = b;
+        @2[p + 3] = c;
+        @2[p + 4] = d;
+        @2[p + 5] = r;
+        @2[p] = k;
+        marquer_adn(9223372036854775808 + p, 6);
+    }
+    retour r;
+}
 fonction fixer_tableau(t) {
     fixer(t);
     fixer(0xC000000000000000 + @3[(t & 16777215) + 2]);
@@ -13344,7 +13440,7 @@ def injecter_donnees(fs, donnees):
 
 
 IMPORT = re.compile(r'^[ \t]*importer[ \t]+(?:"([^"]+)"(?:[ \t]+empreinte[ \t]+"([0-9a-fA-F]{16})")?'
-                    r'|empreinte[ \t]+"([0-9a-fA-F]{16})")(?:[ \t]+comme[ \t]+([^\W\d]\w*))?[ \t]*;[ \t]*$', re.M)
+                    r'|empreinte[ \t]+"([0-9a-fA-F]{16})")(?:[ \t]+comme[ \t]+([^\W\d]\w*))?[ \t]*;[ \t]*(?://[^\n]*)?$', re.M)
 CUBE_CATALOGUE = "cube128-1-392.cub"     # 0.62c : le cube du catalogue (lugus cataloguer)
 
 
