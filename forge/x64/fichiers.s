@@ -2164,7 +2164,56 @@ io_argument_\s:
         cmp r8, -1
         jne 1f
         mov r9d, 0x7FFFFFFF             # le nombre : chercher un argument qui n'existe pas
-1:
+1:      cmp r9d, 0x40000000             # 0.864 : i = 0x40000000 + n : la variable n de l'environnement (« NOM=valeur »)
+        jb 60f
+        cmp r9d, 0x50000000
+        jae 60f
+        sub r9d, 0x40000000
+        .if \WIN
+        mov rsi, gs:[0x60]              # le PEB, les paramètres du processus, l'environnement (UTF-16, fini par un vide)
+        mov rsi, [rsi + 0x20]
+        mov rsi, [rsi + 0x80]
+61:     cmp word ptr [rsi], 0
+        je 65f
+        test r9d, r9d
+        jz 63f
+62:     movzx eax, word ptr [rsi]
+        add rsi, 2
+        test eax, eax
+        jnz 62b
+        dec r9d
+        jmp 61b
+63:     movzx eax, word ptr [rsi]
+        test eax, eax
+        jz 65f
+        test r10d, r10d
+        jz 99f
+        dec r10d
+        add rsi, 2
+        jmp 63b
+        .else
+        mov rax, [r12 + 8]
+        test rax, rax
+        jz 65f
+        mov rcx, [rax]
+        lea rax, [rax + 8 * rcx + 16]
+61:     mov rbx, [rax]
+        test rbx, rbx
+        jz 65f
+        test r9d, r9d
+        jz 62f
+        dec r9d
+        add rax, 8
+        jmp 61b
+62:     mov rdi, rbx
+63:     cmp byte ptr [rdi], 0
+        je 40f
+        inc rdi
+        jmp 63b
+        .endif
+65:     mov rax, -1
+        jmp 99f
+60:
         .if \WIN
         cmp r9d, -1                     # 0.860 : i = 0xFFFFFFFF : le programme lui-même (son premier mot)
         jne 5f

@@ -1274,6 +1274,23 @@ impl Spu128 {
             (Some(m), _) => m.clone(),
             (None, Some(d)) => d.clone(),
         };
+        // 0.864 : les pages du cube encore sur le disque, jamais lues, sont relues d'abord : ranger un cube ne les perd plus
+        if let Ok(l) = std::fs::metadata(d.join(self.nom_fichier_cube(e, f as u64))) {
+            let au_plus = (l.len().saturating_sub(8) as usize) / (4 + PAGE * 16 + PAGE / 4);
+            let mut reste = au_plus;
+            for p in 0..256u128 {
+                if reste == 0 {
+                    break;
+                }
+                let avant = self.pages[e].contains_key(&((f << 8) | p));
+                if !avant && !self.pages_vues.contains(&(e, (f << 8) | p)) {
+                    self.page_disque(e, (f << 24) | (p << 16));
+                }
+                if self.pages[e].contains_key(&((f << 8) | p)) && !avant {
+                    reste -= 1;
+                }
+            }
+        }
         let mut cles: Vec<u128> = self.pages[e]
             .iter()
             .filter(|(k, p)| (*k >> 8) == f && (p.mots.iter().any(|&v| v != 0) || p.brins.as_ref().map_or(false, |b| b.iter().any(|&x| x != 0))))

@@ -4418,9 +4418,14 @@ fonction marquer_tas() {
     si p == 0 {
         p = 8388608;
     }
-    retour p;
+    retour (@3[14680254] << 32) | p;
 }
-fonction rendre_tas(m) {
+fonction rendre_tas(m0) {
+    // 0.864 : un ramassage est passé entre les deux : la marque ne borne plus rien, le prochain ramassage rendra le reste
+    si (m0 >> 32) != @3[14680254] {
+        retour 0;
+    }
+    soit m = m0 & 4294967295;
     si m < 8388608 || m > @3[14680056] {
         retour 0;
     }
@@ -4822,6 +4827,13 @@ fonction ramasser() {
     pour r dans 0..@3[14680200] {
         np = __marquer(@3[14680201 + r], deb, mar, pil, np, cap, haut);
     }
+    // 0.864 : les zones protégées (proteger_zone) ; ce qu'elles tiennent est suivi tout de suite, la pile reste courte
+    pour z dans 0..@3[14680130] {
+        soit za = @3[14680131 + 2 * z];
+        pour zj dans 0..@3[14680132 + 2 * z] {
+            np = __marquer(@[za + zj], deb, mar, pil, np, cap, haut);
+        }
+    }
     tantque np > 0 {
         np = np - 1;
         soit p = @3[pil + np];
@@ -4874,6 +4886,18 @@ fonction proteger(h) {
         @3[14680201 + n] = h;
         @3[14680200] = n + 1;
     }
+}
+// 0.864 : proteger_zone(adresse, n) : les n mots à partir de cette adresse longue (cube_adresse(étage, fréquence, place))
+// tiennent des textes, des tableaux, des structures : le ramasse-miettes les garde. Huit zones au plus ; rend 1, ou 0
+fonction proteger_zone(a, n) {
+    soit k = @3[14680130];
+    si k >= 8 {
+        retour 0;
+    }
+    @3[14680131 + 2 * k] = a;
+    @3[14680132 + 2 * k] = n;
+    @3[14680130] = k + 1;
+    retour 1;
 }
 fonction sauver_bloc(nom, adr, n) {
     @3[14680060] = nom;

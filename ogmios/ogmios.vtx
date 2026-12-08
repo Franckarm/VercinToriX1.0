@@ -3833,6 +3833,10 @@ fonction principal() {
     pour z dans 0..100 {
         @2[z] = 0;
     }
+    // 0.864 : le ramasse-miettes garde les textes rangés à l'étage 2 (l'état, les mots du langage, la carte de l'ADN)
+    proteger_zone(cube_adresse(2, 0, 0), 100);
+    proteger_zone(cube_adresse(2, 0, MOTS), 100);
+    proteger_zone(cube_adresse(2, 0, CNOM), CMOT - CNOM);
     poser(E_ENTREES, "");
     poser(E_SAISIE, "");
     poser(E_CHERCHE, "");

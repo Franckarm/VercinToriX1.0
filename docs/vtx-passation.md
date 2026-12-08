@@ -1673,3 +1673,18 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   toile (tests/test_ogmios.py rejoue les gestes) ; Windows : à essayer. Reste : les variables par leur nom dans le pas à
   pas, les valeurs sur les liaisons (Ctrl+P d'ogmios.exe), la palette entière (26 cases dans ogmios.exe, 18 ici), les
   pages, le Druide. vtx version : 0.863.
+- 0.864 (8 décembre) : le ramasse-miettes et les cubes sur disque dans le code machine écrit par vtx.
+  1. ramasser : le corps du prélude, compilé, derrière une enveloppe (x_fonction) qui pousse les 14 registres et note
+     XB_PILEB ; pile() y rend 2147483647 - (mots de 8 octets de la pile), @0[a] y lit [XB_PILEH + 8 (a - 2147483647)].
+     Rend 0 si des fils travaillent. XB_DANS vaut 1 pendant le ramassage (pas de relecture du disque).
+  2. R_PAGE, page absente : x_vues (1024 clés de cubes, XB_VUES), une fois par cube, puis __x_page_disque
+     (runtime_x64.vtx : __x_charger_cube, __x_reparer, __x_juger, le portage de miroir::lire_double). Brouillons à
+     l'étage 3, fréquences 16777100 à 16777102. Posé seulement si le programme nomme ranger_cube, cube_mere ou
+     etat_disque (c.x_disque). Service 49 : oublier XB_VUES (un autre cube mère). L'environnement : io_argument,
+     i = 0x40000000 + n (fichiers.s ; Linux envp, Windows PEB : le second n'est pas essayé).
+     Piège : x_vues ne doit pas toucher r8 (la case libre de R_PAGE).
+  3. marquer_tas porte le compte des ramassages : rendre_tas ne fait rien si l'un d'eux est passé entre les deux (le tas
+     pouvait être coupé au milieu d'un bloc refondu).
+  4. spu128.rs, ranger_cube : perte de données corrigée (les pages jamais lues du fichier disparaissaient).
+  5. ogmios.vtx : proteger_zone sur l'état, MOTS et CNOM. tests/test_cubes_natif.py (20 épreuves, dans verifier.py).
+  Reste : le service 29 (un cube par son chemin) en code machine. vtx version : 0.864.

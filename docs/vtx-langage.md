@@ -1175,8 +1175,19 @@ mémoire ont un chemin court, sans verrou. **Un commentaire** est permis après 
 
 0.863 : **le tas d'un moment**. `soit m = marquer_tas(); … rendre_tas(m);` rend d'un coup tout ce qui a été pris dans le
 tas entre les deux (les textes d'une image, d'un tour de boucle). Rien de ce qui a été fait entre les deux ne doit plus
-servir ensuite. C'est indispensable à un programme en code machine qui tourne longtemps : `ramasser()` n'y libère rien.
+servir ensuite. (Depuis 0.864, le code machine a aussi son ramasse-miettes.)
 **Un programme à fenêtre** (il nomme `titre_fenetre`) n'ouvre plus de console noire sous Windows, et ce qu'il lance non
 plus ; une fenêtre réduite reste lisible. **Ogmios 0.4** (`ogmios/ogmios.vtx`) : la police quaternaire (un quit par point),
 les menus, annuler et refaire, la sélection, chercher, le terminal, le plan ; la paillasse réécrit le texte, et montre
 aussi les fonctions, instruction par instruction.
+
+0.864 : **la mémoire et les cubes du code machine** (`vtx forger prog.vtx --x64 --seul`, sans Rust). Le **ramasse-miettes**
+y travaille comme sur Lugus : seul, quand le tas se remplit, ou par `ramasser()`. Il regarde la pile et les registres du
+processeur sans savoir ce qu'ils sont : un nombre qui ressemble à une poignée garde son bloc en vie, jamais l'inverse
+(le nombre de mots libérés peut donc différer de celui de Lugus). **`proteger_zone(adresse, n)`** : les n mots à partir de
+cette adresse longue tiennent des poignées (des textes, des tableaux rangés hors du tas) ; ce qu'ils tiennent reste. Sans
+elle, un texte dont la seule poignée est à l'étage 1 ou 2 est libéré, comme sur Lugus. Un **cube sur le disque**
+se relit au premier accès à l'une de ses pages : lui, son anti-cube et son ombre, accordés et réparés comme par Lugus, et
+`etat_disque()` rend le même état ; `cube_mere("~NOM")` ouvre l'espace de l'utilisateur. Pendant qu'une boucle « en
+bandes » se partage entre les fils, rien n'est ramassé ni relu du disque. **`ranger_cube` ne perd plus** les pages du
+fichier que le programme n'avait pas touchées (Lugus les effaçait).

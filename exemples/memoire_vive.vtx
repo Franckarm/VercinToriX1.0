@@ -1,0 +1,35 @@
+// La mémoire qui se nettoie et le cube qui se souvient : le même programme sur Lugus et en code machine (0.864).
+//     vtx forger exemples/memoire_vive.vtx --x64 --seul -o memoire_vive.exe
+// Le cube est dans l'espace de l'utilisateur (~/.vercintorix/cubes) : effacer son fichier, l'anti-cube le répare.
+fonction principal() {
+    si cube_mere("~memoire") == 0 {
+        afficher("le cube de l'utilisateur est introuvable");
+        retour;
+    }
+    soit d = cube_adresse(2, 440, 0);
+    soit n = @[d] + 1;
+    soit etat = "jamais vu";
+    selon etat_disque() {
+        vrai { etat = "intact"; }
+        faux { etat = "abîmé, réparé par son anti-cube"; }
+        inconnu { }
+        variable { etat = "deux copies qui se contredisent"; }
+    }
+    @[d] = n;
+    ranger_cube(2, 440);
+    afficher("le cube : " + etat + " ; lancement " + texte(n));
+    // un million de textes, quarante gardés
+    soit garde = tableau(0);
+    pour i dans 0..1000000 {
+        soit t = texte(i) + "-" + texte(i * 7);
+        si i % 25000 == 0 {
+            ajouter(garde, t);
+        }
+    }
+    soit s = 0;
+    pour k dans 0..longueur(garde) {
+        s = s + longueur(garde[k]);
+    }
+    afficher("la mémoire : un million de textes, " + texte(longueur(garde)) + " gardés (" + texte(s) + " caractères), "
+             + texte(purges()) + " ramassages");
+}
