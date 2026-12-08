@@ -485,6 +485,17 @@ fonction druide_phrase(p: texte, dossier: texte): texte {
         si enregistrer(dossier + "/" + neuf + ".gob") == 1 { retour "je sais maintenant faire : " + neuf; }
         retour "je n'ai pas pu le retenir";
     }
+    si (prem == "oublie" || prem == "oublier" || prem == "efface") && longueur(mots_) > 1 {
+        soit vieux: texte = mots_[longueur(mots_) - 1];
+        si prem == "efface" && vieux == "tout" {
+            effacer_tout();
+            retour "tout est effacé ; « Annuler » le fait revenir";
+        }
+        si effacer_fichier(dossier + "/" + vieux + ".gob") == 1 { retour "j'ai oublié : " + vieux; }
+        soit orig = lire_fichier(dossier + "/" + vieux + ".potion");
+        si longueur(orig) > 0 { retour "« " + vieux + " » est une recette d'origine, je la garde"; }
+        retour "je ne connais pas : " + vieux;
+    }
     soit con = recettes(dossier);
     soit quoi = "";
     soit deux = "";
@@ -517,13 +528,13 @@ fonction druide_phrase(p: texte, dossier: texte): texte {
         retour "inconnu : je n'ai pas cette recette. Je sais faire : " + l;
     }
     si longueur(contre) > 0 { retour "variable : en " + nmat + " ou dans l'autre matière ? Dites-m'en une seule"; }
+    // un objet que vous lui avez appris passe avant la recette du même nom
     soit rec = lire_fichier(dossier + "/" + quoi + ".potion");
-    si longueur(rec) == 0 {
-        // un objet que vous lui avez appris
-        si charger(dossier + "/" + quoi + ".gob") == 0 { retour "je ne retrouve plus : " + quoi; }
+    si charger(dossier + "/" + quoi + ".gob") == 1 {
         druide_preparer();
         retour "voici : " + quoi + ", appris de vous";
     }
+    si longueur(rec) == 0 { retour "je ne retrouve plus : " + quoi; }
     druide_preparer();
     si mat != 0 - 1 {
         // la matière demandée remplace la première de la recette

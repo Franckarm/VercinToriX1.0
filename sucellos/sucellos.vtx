@@ -53,6 +53,9 @@ fonction su_salir(x, y, l, h) {
     @2[SU_E + 10] = min(@2[SU_E + 10], x);
     @2[SU_E + 11] = max(@2[SU_E + 11], x + l);
 }
+fonction su_rangee(a, b) {
+    pour i dans a..b { __service(45, (i << 32) | @2[SU_I + i]); }
+}
 fonction su_montrer() {
     soit l = @2[SU_E];
     soit h = @2[SU_E + 1];
@@ -61,9 +64,12 @@ fonction su_montrer() {
     soit y1 = min(@2[SU_E + 9], h);
     soit x0 = @2[SU_E + 10];
     soit x1 = min(@2[SU_E + 11], l);
-    pour j dans y0..max(y0, y1) en bandes {
-        soit d = j * l;
-        pour i dans (d + x0)..(d + x1) { __service(45, (i << 32) | @2[SU_I + i]); }
+    si x1 > x0 && y1 > y0 {
+        si (x1 - x0) * (y1 - y0) > 60000 {
+            pour j dans y0..y1 en bandes { su_rangee(j * l + x0, j * l + x1); }
+        } sinon {
+            pour j2 dans y0..y1 { su_rangee(j2 * l + x0, j2 * l + x1); }
+        }
     }
     @2[SU_E + 8] = h;
     @2[SU_E + 9] = 0;

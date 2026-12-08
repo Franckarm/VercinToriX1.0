@@ -1738,3 +1738,15 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   4. DÉFAUT GRAVE corrigé dans x_fonction : une fonction qui déballe des flottants (c.x_reserve) prend r10 et r11 sans les
      garder, alors qu'un appelant sans flottant y met des variables. Trouvé parce que Gobatix perdait le nom de son fichier.
   Annuler rend la matière, mais la vue peut différer d'un point (les distances ne remontent pas : le rayon fait d'autres pas).
+
+## 0.869 : Gobatix 0.4
+- `gobatix/matiere.vtx` : un coup de pinceau liste ses blocs (LB), tous les cœurs calculent leurs points (NEUF, `point_neuf`),
+  puis ils sont posés ; `changer_finesse` monte et descend (TB2 garde l'autre finesse, rendue telle quelle si rien n'a changé) ;
+  `effacer_tout` (s'annule) ; `tasser` reprend les cases perdues.
+- `gobatix/gobatix.vtx` : seul le morceau changé de la vue est refait (`rendre_sali`), la vue grossière devient fine par
+  tranches de 14 ms (`rendre_fin`), seul ce morceau passe dans la fenêtre (`a_poser`, `poser_vue`) ; le rayon saute les blocs vides.
+- `gobatix/polygones.vtx` : l'auto-retopologie (adaptée : cases fondues huit par huit selon la pente ; régulière : sommets
+  détendus), au nombre de polygones voulu ; « Creux sans polygones » : la coque ignore l'antimatière, `pg_trou` rend au cube
+  les points qui y tombent.
+- `forge/x64/fichiers.s` : « efface: » à l'ouverture en lecture (Windows : FILE_FLAG_DELETE_ON_CLOSE).
+- À savoir : sous Windows chaque boucle « en bandes » crée encore ses fils (CreateThread) ; une équipe vivante reste à faire.

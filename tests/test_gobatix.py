@@ -30,14 +30,16 @@ dire(r.returncode == 0, "Gobatix, forgé en code machine", r.stdout + r.stderr)
 r = subprocess.run([exe, "--essai", T + os.sep], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
 s = r.stdout + r.stderr
 for t in ("annuler change la vue : 1 ; refaire la rend : 1", "enregistrer : 1", "rendre l'antimatière change la vue : 1",
-          "relu : 1 ; la même vue : 1", "affiné : 1, 1024 points de côté"):
+          "relu : 1 ; la même vue : 1", "affiné : 1, 1024 points de côté", "loin de la vue entière : 0 points", "tout effacé : 1 ; annulé, loin de la vue d'avant : 0 points",
+          "la finesse revient : 1 (512) ; la même vue en haut : 1 ; en bas après un coup : 1", "effacer un fichier : 0110"):
     dire(t in s, t, s)
 m = re.search(r"les pinceaux :((?: \d)+)", s)
 dire(bool(m) and all(x in "23" for x in m.group(1).split()) and len(m.group(1).split()) == 10, "les dix pinceaux changent la matière", s)
 
 
 # les maillages : fermés (chaque arête entre deux faces, dans les deux sens)
-for fichier, quoi, peu in (("essai.obj", "le maillage fin", 10000), ("maille.obj", "les polygones de la maille 64", 2000)):
+for fichier, quoi, peu in (("essai.obj", "le maillage fin", 10000), ("adapte.obj", "la retopologie adaptée", 800),
+                           ("regulier.obj", "la retopologie régulière", 800), ("creux.obj", "la coque sans les creux", 800)):
     som, aretes, mauvais = 0, collections.Counter(), 0
     for l in open(os.path.join(T, fichier), encoding="utf-8"):
         m = l.split()
@@ -45,7 +47,7 @@ for fichier, quoi, peu in (("essai.obj", "le maillage fin", 10000), ("maille.obj
             som += 1
         elif m[0] == "f":
             f = [int(x) for x in m[1:]]
-            mauvais += min(f) < 1 or max(f) > som or len(set(f)) < 4
+            mauvais += min(f) < 1 or max(f) > som or len(set(f)) < len(f)
             for a, b in zip(f, f[1:] + f[:1]):
                 aretes[(a, b)] += 1
     ouvertes = sum(1 for (a, b), n in aretes.items() if aretes[(b, a)] != n)

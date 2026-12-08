@@ -1,4 +1,4 @@
-// La matière de Gobatix (0.2) : un cube de 256, 512 ou 1024 points de côté, fait de 1, 8 ou 64 cubes chromatiques côte à côte :
+// La matière de Gobatix (0.2, 0.4) : un cube de 256, 512 ou 1024 points de côté, fait de 1, 8 ou 64 cubes chromatiques côte à côte :
 // une place est une fréquence (quel cube) et un hex #XXYYZZ (quel point). Un mot est un point de matière :
 //     bits 0 à 23   sa couleur #RRVVBB          bits 24 à 31  la matière (0 rien, 128 le bord, 255 plein)
 //     bits 32 à 39  sa brillance                bits 40 à 47  son métal
@@ -27,7 +27,13 @@ constante E_MAILLE = 65;            // combien de cases sur un côté du cube : 
 constante E_MESH = 66;              // 1 : le maillage est à jour
 constante E_NS = 68;                // ses sommets, ses faces
 constante E_NF = 69;
+constante E_AUTN = 100;             // l'autre finesse gardée (TB2) : ses points de côté ; 0 : aucune
+constante E_SALE = 101;             // 1 : 102 à 107, la boîte (en points) que les coups de pinceau ont changée : x0 y0 z0 x1 y1 z1
+constante E_LOIN = 108;             // 1 : les distances (DS) ne sont plus justes après un grand effacement
+constante E_PS = 110;               // 110 à 119 : le pinceau au travail (point_neuf)
 constante MAXC = 240000;
+constante LB = 107 << 24;           // les blocs qu'un coup de pinceau touche
+constante NEUF = 102 << 24;         // leurs points d'après, 512 par bloc
 
 constante TB = 80 << 24;           // la valeur de chaque bloc : (bx << 14) + (by << 7) + bz
 constante DS = 81 << 24;           // la distance (en blocs) au plus proche bloc qui n'est pas vide
@@ -95,6 +101,32 @@ fonction champ(px, py, pz) {
     soit b2 = (vu_en(x + 1, y, z) * gz + vu_en(x + 1, y, z + 1) * fz) * gy
               + (vu_en(x + 1, y + 1, z) * gz + vu_en(x + 1, y + 1, z + 1) * fz) * fy;
     retour (a2 * gx + b2 * fx) >> 18;
+}
+
+// la même, mais la matière d'avant le creux quand sans == 1 (l'antimatière ne compte pas)
+fonction vu_ou(w, sans) {
+    si sans == 1 { retour (w >> 24) & 255; }
+    retour vu(w);
+}
+fonction champ_ou(px, py, pz, sans) {
+    si sans == 0 { retour champ(px, py, pz); }
+    soit x = px >> 16;
+    soit y = py >> 16;
+    soit z = pz >> 16;
+    soit fx = (px >> 8) & 255;
+    soit fy = (py >> 8) & 255;
+    soit fz = (pz >> 8) & 255;
+    soit v = 0;
+    pour k dans 0..8 {
+        soit d = (lire(x + (k >> 2), y + ((k >> 1) & 1), z + (k & 1)) >> 24) & 255;
+        si d != 0 {
+            si (k & 4) != 0 { d = d * fx; } sinon { d = d * (256 - fx); }
+            si (k & 2) != 0 { d = d * fy; } sinon { d = d * (256 - fy); }
+            si (k & 1) != 0 { d = d * fz; } sinon { d = d * (256 - fz); }
+            v = v + d;
+        }
+    }
+    retour v >> 18;
 }
 
 // ---- écrire : chaque mot changé est gardé pour l'annulation
@@ -202,6 +234,7 @@ fonction defaire() {
     @2[E + E_NGES] = g;
     @2[REF + @2[E + E_NREF]] = n;
     @2[E + E_NREF] = @2[E + E_NREF] + 1;
+    si @2[E + E_LOIN] == 1 { toutes_distances(); }
     @2[E + E_VUE] = 1;
     retour 1;
 }
@@ -214,6 +247,7 @@ fonction refaire() {
     @2[GES + @2[E + E_NGES]] = d;
     @2[E + E_NGES] = @2[E + E_NGES] + 1;
     @2[E + E_NANN] = n;
+    si @2[E + E_LOIN] == 1 { toutes_distances(); }
     @2[E + E_VUE] = 1;
     retour 1;
 }
@@ -225,6 +259,8 @@ fonction oublier_gestes() {
 }
 fonction vider_modele(n) {
     jeter_cube(2, 80);
+    @2[E + E_AUTN] = 0;
+    @2[E + E_LOIN] = 0;
     @2[E + E_N] = n;
     @2[E + E_LG] = 8 + (n > 256) + (n > 512);
     @2[E + E_NC] = 0;
@@ -465,6 +501,12 @@ fonction former(outil, mat, force) {
     soit x1 = borne_pt(c0 + d0);
     soit y1 = borne_pt(c1 + d1);
     soit z1 = borne_pt(c2 + d2);
+    soit nl = 0;
+    sali(x0, y0, z0, x1, y1, z1);
+    @2[E + E_PS] = 0;
+    @2[E + E_PS + 1] = outil;
+    @2[E + E_PS + 2] = mat;
+    @2[E + E_PS + 3] = force;
     pour bx dans (x0 >> 3)..((x1 >> 3) + 1) {
         pour by dans (y0 >> 3)..((y1 >> 3) + 1) {
             pour bz dans (z0 >> 3)..((z1 >> 3) + 1) {
@@ -479,33 +521,123 @@ fonction former(outil, mat, force) {
                         si ent != 0 - 1 {
                             donner_bloc(b, ent);
                         } sinon si sans_effet(outil, q) == 0 {
-                            former_bloc(outil, bx, by, bz, mat, force);
+                            nl = lister(nl, b);
                         }
                     }
                 }
             }
         }
     }
-    @2[E + E_VUE] = 1;
+    travailler(nl);
     @2[E + E_MESH] = 0;
     retour dep;
 }
-fonction former_bloc(outil, bx, by, bz, mat, force) {
+
+// ---- un coup de pinceau : la liste de ses blocs (LB) ; leurs points d'après calculés par tous les cœurs (NEUF), sans rien
+// changer ; puis posés. Un petit coup reste dans un seul fil : en lancer d'autres coûterait plus cher que lui
+fonction sali(x0, y0, z0, x1, y1, z1) {
+    soit p = E + E_SALE;
+    si @2[p] == 0 {
+        @2[p] = 1;
+        pour k dans 1..4 {
+            @2[p + k] = 1 << 20;
+            @2[p + k + 3] = 0;
+        }
+    }
+    @2[p + 1] = min(@2[p + 1], x0);
+    @2[p + 2] = min(@2[p + 2], y0);
+    @2[p + 3] = min(@2[p + 3], z0);
+    @2[p + 4] = max(@2[p + 4], x1);
+    @2[p + 5] = max(@2[p + 5], y1);
+    @2[p + 6] = max(@2[p + 6], z1);
+}
+fonction lister(n, b) {
+    soit m = n;
+    si n >= 32000 {
+        travailler(n);
+        m = 0;
+    }
+    @2[LB + 2 * m] = b;
+    retour m + 1;
+}
+fonction travailler_bloc(k) {
+    soit b = @2[LB + 2 * k];
+    soit bx = (b >> 14) << 3;
+    soit by = ((b >> 7) & 127) << 3;
+    soit bz = (b & 127) << 3;
     soit n = @2[E + E_N];
+    soit e = @2[TB + b];
+    soit detaille = (e & 3) == 3;
+    soit p = PO + (e >> 2) * 512;
+    soit u = uniforme(e);
+    soit change = 0;
     pour i dans 0..512 {
-        soit x = bx * 8 + (i >> 6);
-        soit y = by * 8 + ((i >> 3) & 7);
-        soit z = bz * 8 + (i & 7);
-        si x >= 4 && y >= 4 && z >= 4 && x < n - 4 && y < n - 4 && z < n - 4 {
-            soit s = 512 - distance(x << 8, y << 8, z << 8);
-            si s .> 0 {
-                si s .> 1020 { s = 1020; }
-                soit w = lire(x, y, z);
-                soit v = touche_pt(outil, w, s >> 2, mat, force);
-                si v != w { ecrire_pt(x, y, z, v); }
+        soit w = u;
+        si detaille { w = @2[p + i]; }
+        soit x = bx + (i >> 6);
+        soit y = by + ((i >> 3) & 7);
+        soit z = bz + (i & 7);
+        soit v = w;
+        si x >= 4 && y >= 4 && z >= 4 && x < n - 4 && y < n - 4 && z < n - 4 { v = point_neuf(x, y, z, w); }
+        @2[NEUF + k * 512 + i] = v;
+        change = change | (v != w);
+    }
+    @2[LB + 2 * k + 1] = change;
+}
+fonction travailler(n) {
+    si n >= 48 {
+        pour k dans 0..n en bandes { travailler_bloc(k); }
+    } sinon {
+        pour k1 dans 0..n { travailler_bloc(k1); }
+    }
+    pour k2 dans 0..n {
+        si @2[LB + 2 * k2 + 1] == 1 {
+            soit b = @2[LB + 2 * k2];
+            si detailler(b) == 1 {
+                soit p = PO + (@2[TB + b] >> 2) * 512;
+                soit q = NEUF + k2 * 512;
+                pour i dans 0..512 {
+                    si @2[q + i] != @2[p + i] { changer(p + i, @2[q + i]); }
+                }
             }
         }
     }
+    retour 0;
+}
+fonction point_forme(x, y, z, w) {
+    soit s = 512 - distance(x << 8, y << 8, z << 8);
+    si s .<= 0 { retour w; }
+    si s .> 1020 { s = 1020; }
+    retour touche_pt(@2[E + E_PS + 1], w, s >> 2, @2[E + E_PS + 2], @2[E + E_PS + 3]);
+}
+
+// tout le modèle effacé (s'annule)
+fonction effacer_tout() {
+    ouvrir_geste();
+    soit nb = @2[E + E_N] >> 3;
+    pour x dans 0..nb {
+        pour y dans 0..nb {
+            pour z dans 0..nb {
+                soit b = (x << 14) + (y << 7) + z;
+                si @2[TB + b] != 0 { changer(TB + b, 0); }
+            }
+        }
+    }
+    @2[E + E_LOIN] = 1;
+    toutes_distances();
+    @2[E + E_MESH] = 0;
+    @2[E + E_VUE] = 1;
+}
+fonction rien() {
+    soit nb = @2[E + E_N] >> 3;
+    pour x dans 0..nb {
+        pour y dans 0..nb {
+            pour z dans 0..nb {
+                si @2[TB + (x << 14) + (y << 7) + z] != 0 { retour 0; }
+            }
+        }
+    }
+    retour 1;
 }
 
 // ---- affiner : deux fois plus de points dans chaque sens (huit fois plus de cubes)
@@ -516,57 +648,189 @@ fonction accentuer(v) {
     si r .> 255 { retour 255; }
     retour r;
 }
-fonction affiner() {
-    soit n = @2[E + E_N];
-    si n >= 1024 { retour 0; }
-    soit nb = n >> 3;
-    soit vieux = @2[E + E_NC];
-    // la table d'avant de côté
-    pour x dans 0..nb en bandes {
+// les cases dont plus aucun bloc ne se sert sont reprises (l'annulation est oubliée)
+fonction tasser() {
+    soit nb = @2[E + E_N] >> 3;
+    jeter_cube(2, 83);
+    pour x dans 0..nb {
         pour y dans 0..nb {
+            pour z dans 0..nb {
+                soit b = (x << 14) + (y << 7) + z;
+                soit e = @2[TB + b];
+                si (e & 3) == 3 { @2[DL1 + (e >> 2)] = b + 1; }
+            }
+        }
+    }
+    soit j = 0;
+    pour c dans 0..@2[E + E_NC] {
+        soit b2 = @2[DL1 + c];
+        si b2 != 0 {
+            si c != j {
+                pour i dans 0..512 { @2[PO + j * 512 + i] = @2[PO + c * 512 + i]; }
+                @2[TB + b2 - 1] = (j << 2) | 3;
+            }
+            j = j + 1;
+        }
+    }
+    @2[E + E_NC] = j;
+    @2[E + E_PLEIN] = 0;
+    @2[E + E_AUTN] = 0;
+    oublier_gestes();
+}
+// l'autre finesse, si elle est restée gardée et que rien n'a changé depuis : telle quelle
+fonction echanger_finesse(n) {
+    si @2[E + E_AUTN] != n || @2[E + E_NANN] != 0 { retour 0; }
+    @2[E + E_AUTN] = @2[E + E_N];
+    pour x dans 0..128 en bandes {
+        pour y dans 0..128 {
             soit p = (x << 14) + (y << 7);
-            pour z dans 0..nb { @2[TB2 + p + z] = @2[TB + p + z]; }
+            pour z dans 0..128 {
+                soit e = @2[TB + p + z];
+                @2[TB + p + z] = @2[TB2 + p + z];
+                @2[TB2 + p + z] = e;
+            }
         }
     }
-    soit total = 0;
-    pour x1 dans 0..nb {
-        pour y1 dans 0..nb {
-            pour z1 dans 0..nb { total = total + ((@2[TB2 + (x1 << 14) + (y1 << 7) + z1] & 3) == 3); }
-        }
-    }
-    si vieux + 8 * total > MAXC { retour 0; }
-    vider_modele(2 * n);
-    @2[E + E_NC] = vieux;
-    pour x2 dans 0..(2 * nb) {
-        pour y2 dans 0..(2 * nb) {
-            pour z2 dans 0..(2 * nb) {
-                soit e = @2[TB2 + ((x2 >> 1) << 14) + ((y2 >> 1) << 7) + (z2 >> 1)];
-                soit b = (x2 << 14) + (y2 << 7) + z2;
-                si (e & 3) == 3 {
-                    @2[TB + b] = (@2[E + E_NC] << 2) | 3;
-                    @2[E + E_NC] = @2[E + E_NC] + 1;
-                } sinon si e != 0 {
-                    @2[TB + b] = e;
+    finesse_posee(n);
+    retour 1;
+}
+fonction finesse_posee(n) {
+    @2[E + E_N] = n;
+    @2[E + E_LG] = 8 + (n > 256) + (n > 512);
+    @2[E + E_LOIN] = 0;
+    @2[E + E_MESH] = 0;
+    oublier_gestes();
+    toutes_distances();
+    @2[E + E_VUE] = 1;
+}
+// ce que devient le bloc (x, y, z), deux fois plus fin : d'un seul tenant, ou 3 (ses points sont à calculer)
+fonction bloc_affine(x, y, z) {
+    soit e = @2[TB2 + ((x >> 1) << 14) + ((y >> 1) << 7) + (z >> 1)];
+    si (e & 3) != 3 { retour e; }
+    soit w = lire_avant(x * 4, y * 4, z * 4);
+    soit d = (w >> 24) & 255;
+    soit a = w >> 56;
+    si (d != 0 && d != 255) || (a != 0 && a != 255) || (d == 0 && a != 0) { retour 3; }
+    pour i dans 0..5 {
+        pour j dans 0..5 {
+            pour k dans 0..5 {
+                soit v = lire_avant(x * 4 + i, y * 4 + j, z * 4 + k);
+                si d == 0 {
+                    si (v & PLEIN) != 0 { retour 3; }
+                } sinon si v != w {
+                    retour 3;
                 }
             }
         }
     }
-    toutes_distances();
-    // les points : entre ceux d'avant (TB2 les trouve encore)
-    pour x3 dans 0..(2 * nb) en bandes {
-        pour y3 dans 0..(2 * nb) {
-            pour z3 dans 0..(2 * nb) {
-                soit e3 = @2[TB + (x3 << 14) + (y3 << 7) + z3];
+    si d == 0 { retour 0; }
+    si a == 0 { retour (w << 2) | 2; }
+    retour ((w & SANS_ANTI) << 2) | 1;
+}
+// ce que devient le bloc (x, y, z), deux fois moins fin
+fonction bloc_allege(x, y, z) {
+    soit e = @2[TB2 + (x << 15) + (y << 8) + 2 * z];
+    si (e & 3) == 3 { retour 3; }
+    pour k dans 0..27 {
+        soit a = 2 * x + k / 9 - 1;
+        soit b = 2 * y + (k / 3) % 3 - 1;
+        soit c = 2 * z + k % 3 - 1;
+        soit v = 0;
+        si a < 128 && b < 128 && c < 128 { v = @2[TB2 + (a << 14) + (b << 7) + c]; }
+        si v != e { retour 3; }
+    }
+    retour e;
+}
+// la finesse passe à n (le double ou la moitié) ; 1 : fait
+fonction changer_finesse(n) {
+    si n < 256 || n > 1024 { retour 0; }
+    si echanger_finesse(n) == 1 { retour 1; }
+    soit plus = n > @2[E + E_N];
+    soit nb = n >> 3;
+    tasser();
+    soit vieux = @2[E + E_NC];
+    pour x dans 0..128 en bandes {
+        pour y dans 0..128 {
+            soit p = (x << 14) + (y << 7);
+            pour z dans 0..128 { @2[TB2 + p + z] = @2[TB + p + z]; }
+        }
+    }
+    soit avant = @2[E + E_N];
+    @2[E + E_N] = n;
+    pour x1 dans 0..nb en bandes {
+        pour y1 dans 0..nb {
+            pour z1 dans 0..nb {
+                soit q = 0;
+                si plus { q = bloc_affine(x1, y1, z1); } sinon { q = bloc_allege(x1, y1, z1); }
+                @2[DL1 + (x1 << 14) + (y1 << 7) + z1] = q;
+            }
+        }
+    }
+    soit total = vieux;
+    pour x2 dans 0..nb {
+        pour y2 dans 0..nb {
+            pour z2 dans 0..nb {
+                soit e = @2[DL1 + (x2 << 14) + (y2 << 7) + z2];
+                si e == 3 {
+                    @2[DL1 + (x2 << 14) + (y2 << 7) + z2] = (total << 2) | 3;
+                    total = total + 1;
+                }
+            }
+        }
+    }
+    si total > MAXC {
+        @2[E + E_N] = avant;
+        finesse_posee(avant);
+        retour 0;
+    }
+    pour x3 dans 0..nb en bandes {
+        pour y3 dans 0..nb {
+            pour z3 dans 0..nb {
+                soit e3 = @2[DL1 + (x3 << 14) + (y3 << 7) + z3];
                 si (e3 & 3) == 3 {
                     pour i dans 0..512 {
-                        @2[PO + (e3 >> 2) * 512 + i] = point_entre(x3 * 8 + (i >> 6), y3 * 8 + ((i >> 3) & 7), z3 * 8 + (i & 7));
+                        soit px = x3 * 8 + (i >> 6);
+                        soit py = y3 * 8 + ((i >> 3) & 7);
+                        soit pz = z3 * 8 + (i & 7);
+                        soit w = 0;
+                        si plus { w = point_entre(px, py, pz); } sinon { w = point_moyen(px, py, pz); }
+                        @2[PO + (e3 >> 2) * 512 + i] = w;
                     }
                 }
             }
         }
     }
-    @2[E + E_VUE] = 1;
+    jeter_cube(2, 80);
+    pour x4 dans 0..nb en bandes {
+        pour y4 dans 0..nb {
+            soit p4 = (x4 << 14) + (y4 << 7);
+            pour z4 dans 0..nb { @2[TB + p4 + z4] = @2[DL1 + p4 + z4]; }
+        }
+    }
+    @2[E + E_NC] = total;
+    @2[E + E_AUTN] = avant;
+    finesse_posee(n);
     retour 1;
+}
+fonction affiner() { retour changer_finesse(@2[E + E_N] * 2); }
+fonction alleger() { retour changer_finesse(@2[E + E_N] / 2); }
+// un point de la finesse d'en dessous : la moyenne (1 2 1 dans chaque sens) autour de lui
+fonction point_moyen(x, y, z) {
+    soit a = 0;
+    soit d = 0;
+    soit t = 0;
+    si x == 0 || y == 0 || z == 0 { retour 0; }
+    pour k dans 0..27 {
+        soit i = k / 9;
+        soit j = (k / 3) % 3;
+        soit l = k % 3;
+        soit w = lire_avant(2 * x + i - 1, 2 * y + j - 1, 2 * z + l - 1);
+        soit f = (1 + (i == 1)) * (1 + (j == 1)) * (1 + (l == 1));
+        d = d + f * ((w >> 24) & 255);
+        t = t + f * (w >> 56);
+        si ((w >> 24) & 255) > ((a >> 24) & 255) || k == 0 { a = w; }
+    }
+    retour (a & MASQUE_MAT) | ((d >> 6) << 24) | ((t >> 6) << 56);
 }
 fonction lire_avant(x, y, z) {
     soit e = @2[TB2 + ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)];

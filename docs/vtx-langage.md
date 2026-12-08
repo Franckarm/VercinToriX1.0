@@ -1222,3 +1222,5 @@ lumière ; le pinceau « Relief » le sculpte pour de bon ; cinq vues (matière,
 maille règle la tessellation, et « Maillage .obj » écrit les polygones montrés. Le Druide apprend (« apprends NOM »).
 **Corrigé** : en code machine et avec `dunon;`, une fonction qui calcule en flottants pouvait abîmer deux variables de la fonction
 qui l'appelle (depuis 0.859i).
+
+0.869 : **effacer un fichier** (code machine) : `ouvrir_lecture("efface:" + nom)` l'efface et rend 0, ou -1 s'il n'y est pas.

@@ -1,122 +1,490 @@
-// La vue « Polygones » (0.3) : le modèle tel qu'un jeu le verrait : sa peau découpée en faces à quatre coins, aussi grandes que
-// la maille le dit (la tessellation). Les faces sont dessinées ici, une par une, les rangées partagées entre les cœurs.
+// Les polygones de Gobatix (0.4) : le modèle tel qu'un jeu le verrait, refait tout seul (l'auto-retopologie) :
+//   1. la peau découpée finement : un sommet par case qu'elle traverse, posé sur ses arêtes vives (chaque sommet cède aux plans
+//      de la peau autour de lui) ;
+//   2. « adapté » : huit cases n'en font plus qu'une là où la peau est plate, jamais là où elle tourne, autant de fois qu'il
+//      faut pour arriver au nombre de polygones voulu ; un détail mince garde donc ses sommets ;
+//      « régulier » : des faces égales, détendues puis reposées sur la peau.
+// « Creux sans polygones » : l'antimatière n'entre pas dans le maillage. La coque reste celle d'avant le creux ; à l'écran,
+// chaque point de la coque qui tombe dans l'antimatière est rendu au cube, dont le rayon continue jusqu'au fond du creux.
 constante PG_I = 103 << 24;         // par case : son sommet, plus un
-constante PG_S = 104 << 24;         // par sommet, 8 mots : x y z (en 1/65536), couleur ; puis à l'écran : x y (1/16), la profondeur
-constante PG_F = 105 << 24;         // par face : ses quatre sommets
+constante PG_S = 104 << 24;         // par sommet, 16 mots : 0 x y z (en 1/65536), 3 couleur, 4 à l'écran : x y (1/16), 6 la profondeur,
+                                    //   7 la case, 8 sa pente (1024), 11 le sommet qui le remplace, 12 à 15 de l'ouvrage
+constante PG_F = 105 << 24;         // par face, 8 mots : ses quatre sommets (le dernier deux fois : un triangle), couleur, rangées
 constante PG_Z = 106 << 24;         // la profondeur de chaque point de la vue
+constante PG_L = 108 << 24;         // les cases de chaque tranche x (65536 places ; la dernière : leur nombre)
+constante PG_N = 109 << 24;         // 109 à 111 : les cases de deux, quatre, huit : 8 mots (pente x y z, nombre, feuilles, faute, sommet, numéro)
+constante PG_T = 112 << 24;         // leurs listes
+constante PG_V = 113 << 24;         // les sommets d'après, 16 mots : x y z, pente x y z, nombre, couleur, force x y z, la taille
+constante PG_W = 114 << 24;         // 114 à 121 : l'ouvrage de chaque sommet
+constante E_QUOTA = 120;            // les polygones voulus
+constante E_REGLE = 121;            // 0 adapté à la forme, 1 régulier
+constante E_CREUX = 122;            // 1 : les creux sans polygones
+constante E_G = 123;                // les cases d'un côté, le pas (en 1/65536 de point)
+constante E_GP = 124;
 
-fonction pg_noeud(x, y, z, t) { retour vu_en(x * t, y * t, z * t) >= 128; }
-fonction pg_sommet(cx, cy, cz, t) {
+fonction pg_lieu(i) { retour (@2[E + E_N] << 15) + (i - (@2[E + E_G] >> 1)) * @2[E + E_GP]; }
+fonction pg_grille(g) {
+    @2[E + E_G] = g;
+    @2[E + E_GP] = ((@2[E + E_N] - 8) << 16) / g;
+}
+fonction pg_champ(x, y, z) { retour champ_ou(x, y, z, @2[E + E_CREUX]); }
+fonction pg_masque(cx, cy, cz) {
+    soit h = @2[E + E_GP];
+    soit x = pg_lieu(cx);
+    soit y = pg_lieu(cy);
+    soit z = pg_lieu(cz);
     soit m = 0;
     pour k dans 0..8 {
-        si pg_noeud(cx + (k >> 2), cy + ((k >> 1) & 1), cz + (k & 1), t) == 1 { m = m | (1 << k); }
+        si pg_champ(x + (k >> 2) * h, y + ((k >> 1) & 1) * h, z + (k & 1) * h) >= 8192 { m = m | (1 << k); }
     }
-    si m == 0 || m == 255 { retour 0; }
+    retour m;
+}
+// la pente de la peau en un lieu : sa composante k (1024 pour 1)
+fonction pg_pente(x, y, z, k, e) {
+    retour pg_champ(x - e * (k == 0), y - e * (k == 1), z - e * (k == 2)) - pg_champ(x + e * (k == 0), y + e * (k == 1), z + e * (k == 2));
+}
+fonction pg_unite(p) {
+    // les trois mots à p ramenés à 1024
+    soit n = su_racine(@2[p] * @2[p] + @2[p + 1] * @2[p + 1] + @2[p + 2] * @2[p + 2]);
+    si n == 0 { retour 0; }
+    pour k dans 0..3 { @2[p + k] = (@2[p + k] * 1024) ./ n; }
+    retour n;
+}
+fonction entre(v, a, b) {
+    si v .< a { retour a; }
+    si v .> b { retour b; }
+    retour v;
+}
+// le sommet s de sa case : là où se croisent les plans de la peau
+fonction pg_sommet(s) {
+    soit p = PG_S + 16 * s;
+    soit c = @2[p + 7];
+    soit cx = c >> 16;
+    soit cy = (c >> 8) & 255;
+    soit cz = c & 255;
+    soit h = @2[E + E_GP];
+    soit x = pg_lieu(cx);
+    soit y = pg_lieu(cy);
+    soit z = pg_lieu(cz);
+    soit m = pg_masque(cx, cy, cz);
+    soit o = PG_W + 128 * s;
     soit n = 0;
+    soit e = 70000;
+    soit mx = 0;
+    soit my = 0;
+    soit mz = 0;
     soit sx = 0;
     soit sy = 0;
     soit sz = 0;
-    soit cw = 0;
     pour a dans 0..8 {
         pour q dans 0..3 {
             soit b = a | (1 << q);
             si b != a && ((m >> a) & 1) != ((m >> b) & 1) {
-                // où la peau coupe l'arête : en quatre moitiés
-                soit ax = (cx + (a >> 2)) * t * UN;
-                soit ay = (cy + ((a >> 1) & 1)) * t * UN;
-                soit az = (cz + (a & 1)) * t * UN;
-                soit px = ((b >> 2) - (a >> 2)) * t * UN;
-                soit py = (((b >> 1) & 1) - ((a >> 1) & 1)) * t * UN;
-                soit pz = ((b & 1) - (a & 1)) * t * UN;
+                soit ax = x + (a >> 2) * h;
+                soit ay = y + ((a >> 1) & 1) * h;
+                soit az = z + (a & 1) * h;
                 soit plein = (m >> a) & 1;
                 soit u = 0;
                 soit v = 256;
                 pour d dans 0..7 {
-                    soit h = (u + v) >> 1;
-                    si (champ(ax + (px * h >> 8), ay + (py * h >> 8), az + (pz * h >> 8)) >= 8192) == plein { u = h; } sinon { v = h; }
+                    soit k = ((u + v) >> 1) * h >> 8;
+                    si (pg_champ(ax + k * (q == 2), ay + k * (q == 1), az + k * (q == 0)) >= 8192) == plein { u = (u + v) >> 1; } sinon { v = (u + v) >> 1; }
                 }
-                sx = sx + ax + (px * u >> 8);
-                sy = sy + ay + (py * u >> 8);
-                sz = sz + az + (pz * u >> 8);
+                soit kk = u * h >> 8;
+                soit t = o + 6 * n;
+                @2[t] = ax + kk * (q == 2);
+                @2[t + 1] = ay + kk * (q == 1);
+                @2[t + 2] = az + kk * (q == 0);
+                pour g dans 0..3 { @2[t + 3 + g] = pg_pente(@2[t], @2[t + 1], @2[t + 2], g, e); }
+                pg_unite(t + 3);
+                mx = mx + @2[t];
+                my = my + @2[t + 1];
+                mz = mz + @2[t + 2];
+                sx = sx + @2[t + 3];
+                sy = sy + @2[t + 4];
+                sz = sz + @2[t + 5];
                 n = n + 1;
             }
         }
     }
-    soit s = @2[E + E_NS];
-    @2[E + E_NS] = s + 1;
-    soit p = PG_S + 8 * s;
-    @2[p] = sx / n;
-    @2[p + 1] = sy / n;
-    @2[p + 2] = sz / n;
-    // sa couleur : celle du coin le plus plein
+    si n == 0 { retour 0; }
+    mx = mx / n;
+    my = my / n;
+    mz = mz / n;
+    soit px = mx;
+    soit py = my;
+    soit pz = mz;
+    pour tour dans 0..10 {
+        soit fx = 0;
+        soit fy = 0;
+        soit fz = 0;
+        pour i dans 0..n {
+            soit w = o + 6 * i;
+            soit dd = ((@2[w] - px) * @2[w + 3] + (@2[w + 1] - py) * @2[w + 4] + (@2[w + 2] - pz) * @2[w + 5]) .>> 10;
+            fx = fx + ((dd * @2[w + 3]) .>> 10);
+            fy = fy + ((dd * @2[w + 4]) .>> 10);
+            fz = fz + ((dd * @2[w + 5]) .>> 10);
+        }
+        px = px + fx ./ n;
+        py = py + fy ./ n;
+        pz = pz + fz ./ n;
+    }
+    @2[p] = entre(px, x, x + h);
+    @2[p + 1] = entre(py, y, y + h);
+    @2[p + 2] = entre(pz, z, z + h);
+    @2[p + 8] = sx;
+    @2[p + 9] = sy;
+    @2[p + 10] = sz;
+    pg_unite(p + 8);
+    // sa couleur : le point le plus plein autour, juste sous la peau
+    soit bx = (@2[p] - @2[p + 8] * 60) >> 16;
+    soit by = (@2[p + 1] - @2[p + 9] * 60) >> 16;
+    soit bz = (@2[p + 2] - @2[p + 10] * 60) >> 16;
     soit fort = 0;
+    soit cw = 0x808080;
     pour k2 dans 0..8 {
-        soit w = lire((cx + (k2 >> 2)) * t, (cy + ((k2 >> 1) & 1)) * t, (cz + (k2 & 1)) * t);
-        si vu(w) > fort {
-            fort = vu(w);
-            cw = w;
+        soit w2 = lire(bx + (k2 >> 2), by + ((k2 >> 1) & 1), bz + (k2 & 1));
+        soit d2 = (w2 >> 24) & 255;
+        si d2 > fort {
+            fort = d2;
+            cw = w2;
         }
     }
     @2[p + 3] = cw & 0xFFFFFF;
-    @2[PG_I + (cx << 16) + (cy << 8) + cz] = s + 1;
     retour 1;
 }
-fonction pg_face(x, y, z, t) {
-    soit a = pg_noeud(x, y, z, t);
-    pour q dans 0..3 {
-        soit b = pg_noeud(x + (q == 2), y + (q == 1), z + (q == 0), t);
-        si a != b {
-            soit ux = q == 1;
-            soit uy = q == 0;
-            soit uz = q == 2;
-            soit vx = q == 0;
-            soit vy = q == 2;
-            soit vz = q == 1;
-            soit s0 = @2[PG_I + (x << 16) + (y << 8) + z];
-            soit su = @2[PG_I + ((x - ux) << 16) + ((y - uy) << 8) + z - uz];
-            soit sv = @2[PG_I + ((x - vx) << 16) + ((y - vy) << 8) + z - vz];
-            soit w = @2[PG_I + ((x - ux - vx) << 16) + ((y - uy - vy) << 8) + z - uz - vz];
-            si s0 != 0 && su != 0 && sv != 0 && w != 0 {
-                si a == 0 {
-                    soit ech = su;
-                    su = sv;
-                    sv = ech;
+// les cases que la peau traverse, par tranches, puis leurs sommets ; rend leur nombre
+fonction pg_cases(g) {
+    pg_grille(g);
+    jeter_cube(2, 103);
+    soit h = @2[E + E_GP] >> 16;
+    pour x dans 1..(g - 1) en bandes {
+        soit n = 0;
+        pour y dans 1..(g - 1) {
+            soit z = 1;
+            tantque z < g - 1 {
+                soit d = @2[DS + bloc_de((pg_lieu(x) >> 16) + h / 2, (pg_lieu(y) >> 16) + h / 2, (pg_lieu(z) >> 16) + h / 2)];
+                si d >= 2 && (d - 1) * 8 > h {
+                    z = z + max(1, ((d - 1) * 8 - h / 2) / (h + 1));
+                } sinon {
+                    soit m = pg_masque(x, y, z);
+                    si m != 0 && m != 255 {
+                        @2[PG_L + (x << 16) + n] = (x << 16) | (y << 8) | z;
+                        n = n + 1;
+                    }
+                    z = z + 1;
                 }
-                soit f = PG_F + 4 * @2[E + E_NF];
-                @2[f] = s0 - 1;
-                @2[f + 1] = sv - 1;
-                @2[f + 2] = w - 1;
-                @2[f + 3] = su - 1;
-                @2[E + E_NF] = @2[E + E_NF] + 1;
+            }
+        }
+        @2[PG_L + (x << 16) + 65535] = n;
+    }
+    soit t = 0;
+    pour x2 dans 1..(g - 1) { t = t + @2[PG_L + (x2 << 16) + 65535]; }
+    retour t;
+}
+fonction pg_fin(g) {
+    soit s = 0;
+    pour x dans 1..(g - 1) {
+        pour k dans 0..@2[PG_L + (x << 16) + 65535] {
+            soit c = @2[PG_L + (x << 16) + k];
+            @2[PG_S + 16 * s + 7] = c;
+            @2[PG_S + 16 * s + 11] = s;
+            s = s + 1;
+            @2[PG_I + c] = s;
+        }
+    }
+    @2[E + E_NS] = s;
+    pour lot dans 0..((s + 255) >> 8) en bandes {
+        pour i dans (lot << 8)..min(s, (lot + 1) << 8) { pg_sommet(i); }
+    }
+}
+// les faces : une par arête du bas de chaque case que la peau traverse ; les sommets fondus ensemble en font un triangle, ou rien
+fonction pg_faces() {
+    soit nf = 0;
+    soit h = @2[E + E_GP];
+    pour s dans 0..@2[E + E_NS] {
+        soit c = @2[PG_S + 16 * s + 7];
+        soit x = pg_lieu(c >> 16);
+        soit y = pg_lieu((c >> 8) & 255);
+        soit z = pg_lieu(c & 255);
+        soit a = pg_champ(x, y, z) >= 8192;
+        pour q dans 0..3 {
+            si (pg_champ(x + h * (q == 2), y + h * (q == 1), z + h * (q == 0)) >= 8192) != a {
+                soit du = (q == 1) * 65536 + (q == 0) * 256 + (q == 2);
+                soit dv = (q == 0) * 65536 + (q == 2) * 256 + (q == 1);
+                soit u = @2[PG_I + c - du];
+                soit v = @2[PG_I + c - dv];
+                soit w = @2[PG_I + c - du - dv];
+                si u != 0 && v != 0 && w != 0 {
+                    si a == 0 {
+                        soit ech = u;
+                        u = v;
+                        v = ech;
+                    }
+                    nf = nf + pg_face(nf, @2[PG_S + 16 * s + 11], @2[PG_S + 16 * v - 5], @2[PG_S + 16 * w - 5], @2[PG_S + 16 * u - 5]);
+                }
             }
         }
     }
+    @2[E + E_NF] = nf;
 }
-// le maillage du modèle, à la maille choisie
+fonction pg_face(nf, a, b, c, d) {
+    si a == c || b == d { retour 0; }
+    soit f = PG_F + 8 * nf;
+    @2[f] = a;
+    @2[f + 1] = b;
+    @2[f + 2] = c;
+    @2[f + 3] = d;
+    si a == b || b == c || c == d || d == a {
+        // un triangle (le dernier sommet deux fois), s'il en reste un
+        si a == b {
+            @2[f + 1] = c;
+            @2[f + 2] = d;
+        } sinon si b == c {
+            @2[f + 2] = d;
+        } sinon si d == a {
+            @2[f + 3] = c;
+        }
+        si @2[f] == @2[f + 1] || @2[f + 1] == @2[f + 2] || @2[f] == @2[f + 2] { retour 0; }
+    }
+    retour 1;
+}
+
+// ---- adapté : les cases fondues huit par huit
+fonction pg_noeud(l, c) {
+    soit x = (c >> 16) >> l;
+    soit y = ((c >> 8) & 255) >> l;
+    soit z = (c & 255) >> l;
+    retour PG_N + ((l - 1) << 24) + 8 * ((x << 14) | (y << 7) | z);
+}
+fonction pg_arbre() {
+    pour f dans 109..112 { jeter_cube(2, f); }
+    pour l dans 1..4 {
+        soit n = 0;
+        pour s dans 0..@2[E + E_NS] {
+            soit p = PG_S + 16 * s;
+            soit o = pg_noeud(l, @2[p + 7]);
+            si @2[o + 3] == 0 {
+                @2[PG_T + (l << 20) + n] = @2[p + 7];
+                n = n + 1;
+            }
+            pour k dans 0..3 { @2[o + k] = @2[o + k] + @2[p + 8 + k]; }
+            @2[o + 3] = @2[o + 3] + 1;
+        }
+        @2[PG_T + l] = n;
+        pour i dans 0..n {
+            soit w = pg_noeud(l, @2[PG_T + (l << 20) + i]);
+            soit lon = su_racine(@2[w] * @2[w] + @2[w + 1] * @2[w + 1] + @2[w + 2] * @2[w + 2]);
+            soit tout = 1024 * @2[w + 3];
+            // la faute : de combien la peau tourne dans cette case ; au-delà (deux peaux dos à dos, un détail mince), on n'y touche pas
+            soit faute = tout - min(lon, tout);
+            si faute * 20 > tout * 9 { faute = 1 << 40; }
+            @2[w + 5] = faute;
+        }
+    }
+}
+// le nombre de sommets qui restent si l'on fond les cases dont la faute ne passe pas seuil
+fonction pg_fondre(seuil) {
+    soit total = @2[E + E_NS];
+    pour l dans 1..4 {
+        pour i dans 0..@2[PG_T + l] {
+            soit w = pg_noeud(l, @2[PG_T + (l << 20) + i]);
+            @2[w + 4] = 0;                                   // ce qui n'est pas fondu en dessous
+            @2[w + 6] = 0;
+        }
+        si l > 1 {
+            pour j dans 0..@2[PG_T + l - 1] {
+                soit c = @2[PG_T + ((l - 1) << 20) + j];
+                soit bas = pg_noeud(l - 1, c);
+                soit haut = pg_noeud(l, c);
+                si @2[bas + 7] == 1 { @2[haut + 6] = @2[haut + 6] + 1; } sinon { @2[haut + 4] = 1; }
+            }
+        }
+        pour i2 dans 0..@2[PG_T + l] {
+            soit o = pg_noeud(l, @2[PG_T + (l << 20) + i2]);
+            @2[o + 7] = 0;
+            si @2[o + 4] == 0 && @2[o + 5] .<= seuil {
+                @2[o + 7] = 1;
+                soit enfants = @2[o + 3];
+                si l > 1 { enfants = @2[o + 6]; }
+                total = total - enfants + 1;
+            }
+        }
+    }
+    retour total;
+}
+fonction pg_adapter(quota) {
+    pg_arbre();
+    soit a = 0 - 1;
+    soit b = 1 << 24;
+    pour k dans 0..20 {
+        soit m = (a + b) .>> 1;
+        si pg_fondre(m) > quota { a = m; } sinon { b = m; }
+    }
+    pg_fondre(b);
+    // chaque sommet : la plus grande case fondue qui le tient
+    jeter_cube(2, 113);
+    pour l dans 1..4 {
+        pour i dans 0..@2[PG_T + l] { @2[pg_noeud(l, @2[PG_T + (l << 20) + i]) + 6] = 0; }
+    }
+    soit n = 0;
+    pour s dans 0..@2[E + E_NS] {
+        soit p = PG_S + 16 * s;
+        soit o = 0;
+        soit h = 0;
+        pour l2 dans 1..4 {
+            soit w = pg_noeud(l2, @2[p + 7]);
+            si @2[w + 7] == 1 {
+                o = w;
+                h = l2;
+            }
+        }
+        soit r = n;
+        si o != 0 && @2[o + 6] != 0 {
+            r = @2[o + 6] - 1;
+        } sinon {
+            si o != 0 { @2[o + 6] = n + 1; }
+            n = n + 1;
+        }
+        @2[p + 11] = r;
+        soit v = PG_V + 16 * r;
+        pour k2 dans 0..3 {
+            @2[v + k2] = @2[v + k2] + @2[p + k2];
+            @2[v + 3 + k2] = @2[v + 3 + k2] + @2[p + 8 + k2];
+        }
+        @2[v + 6] = @2[v + 6] + 1;
+        @2[v + 7] = @2[p + 3];
+        @2[v + 11] = @2[E + E_GP] << h;
+    }
+    pour r2 dans 0..n {
+        soit v2 = PG_V + 16 * r2;
+        pour k3 dans 0..3 {
+            @2[v2 + k3] = @2[v2 + k3] / @2[v2 + 6];
+            @2[v2 + 12 + k3] = @2[v2 + k3];
+        }
+    }
+    // le sommet commun cède aux plans de ceux qu'il remplace : une arête vive reste vive
+    pour tour dans 0..8 {
+        pour s3 dans 0..@2[E + E_NS] {
+            soit p3 = PG_S + 16 * s3;
+            soit v3 = PG_V + 16 * @2[p3 + 11];
+            soit d = ((@2[p3] - @2[v3]) * @2[p3 + 8] + (@2[p3 + 1] - @2[v3 + 1]) * @2[p3 + 9] + (@2[p3 + 2] - @2[v3 + 2]) * @2[p3 + 10]) .>> 10;
+            pour k4 dans 0..3 { @2[v3 + 8 + k4] = @2[v3 + 8 + k4] + ((d * @2[p3 + 8 + k4]) .>> 10); }
+        }
+        pour r4 dans 0..n {
+            soit v4 = PG_V + 16 * r4;
+            pour k5 dans 0..3 {
+                soit lim = @2[v4 + 11] >> 1;
+                @2[v4 + k5] = entre(@2[v4 + k5] + @2[v4 + 8 + k5] ./ @2[v4 + 6], @2[v4 + 12 + k5] - lim, @2[v4 + 12 + k5] + lim);
+                @2[v4 + 8 + k5] = 0;
+            }
+        }
+    }
+    pg_faces();
+    pour r6 dans 0..n {
+        pour k6 dans 0..3 { @2[PG_S + 16 * r6 + k6] = @2[PG_V + 16 * r6 + k6]; }
+        pour k7 dans 0..3 { @2[PG_S + 16 * r6 + 8 + k7] = @2[PG_V + 16 * r6 + 3 + k7]; }
+        pg_unite(PG_S + 16 * r6 + 8);
+        @2[PG_S + 16 * r6 + 3] = @2[PG_V + 16 * r6 + 7];
+    }
+    @2[E + E_NS] = n;
+}
+
+// ---- régulier : les sommets détendus (chacun vers le milieu de ses voisins, sans quitter la peau)
+fonction pg_detendre() {
+    soit ns = @2[E + E_NS];
+    jeter_cube(2, 113);
+    pour tour dans 0..5 {
+        pour s0 dans 0..ns {
+            pour k0 dans 0..8 { @2[PG_V + 8 * s0 + k0] = 0; }
+        }
+        pour f dans 0..@2[E + E_NF] {
+            pour k dans 0..4 {
+                soit a = @2[PG_F + 8 * f + k];
+                soit b = @2[PG_F + 8 * f + ((k + 1) & 3)];
+                pour q dans 0..3 { @2[PG_V + 8 * a + q] = @2[PG_V + 8 * a + q] + @2[PG_S + 16 * b + q]; }
+                @2[PG_V + 8 * a + 3] = @2[PG_V + 8 * a + 3] + 1;
+                // combien ses voisins penchent comme lui : sur une arête vive, il ne bouge pas
+                soit pa = PG_S + 16 * a + 8;
+                soit pb = PG_S + 16 * b + 8;
+                si @2[pa] * @2[pb] + @2[pa + 1] * @2[pb + 1] + @2[pa + 2] * @2[pb + 2] .< 800000 { @2[PG_V + 8 * a + 4] = 1; }
+            }
+        }
+        pour lot dans 0..((ns + 255) >> 8) en bandes {
+            pour s dans (lot << 8)..min(ns, (lot + 1) << 8) { pg_glisser(s); }
+        }
+    }
+}
+fonction pg_glisser(s) {
+    soit p = PG_S + 16 * s;
+    soit v = PG_V + 8 * s;
+    soit n = @2[v + 3];
+    si n == 0 || @2[v + 4] == 1 { retour 0; }
+    soit dx = (@2[v] / n - @2[p]) .>> 1;
+    soit dy = (@2[v + 1] / n - @2[p + 1]) .>> 1;
+    soit dz = (@2[v + 2] / n - @2[p + 2]) .>> 1;
+    soit d = (dx * @2[p + 8] + dy * @2[p + 9] + dz * @2[p + 10]) .>> 10;
+    soit x = @2[p] + dx - ((d * @2[p + 8]) .>> 10);
+    soit y = @2[p + 1] + dy - ((d * @2[p + 9]) .>> 10);
+    soit z = @2[p + 2] + dz - ((d * @2[p + 10]) .>> 10);
+    // reposé sur la peau : en deçà et au-delà, le long de la pente
+    soit h = @2[E + E_GP] >> 1;
+    soit u = 0 - h;
+    soit w = h;
+    soit nx = @2[p + 8];
+    soit ny = @2[p + 9];
+    soit nz = @2[p + 10];
+    si pg_champ(x - ((nx * h) .>> 10), y - ((ny * h) .>> 10), z - ((nz * h) .>> 10)) < 8192 { retour 0; }
+    si pg_champ(x + ((nx * h) .>> 10), y + ((ny * h) .>> 10), z + ((nz * h) .>> 10)) >= 8192 { retour 0; }
+    pour k dans 0..10 {
+        soit m = (u + w) .>> 1;
+        si pg_champ(x + ((nx * m) .>> 10), y + ((ny * m) .>> 10), z + ((nz * m) .>> 10)) >= 8192 { u = m; } sinon { w = m; }
+    }
+    @2[p] = x + ((nx * u) .>> 10);
+    @2[p + 1] = y + ((ny * u) .>> 10);
+    @2[p + 2] = z + ((nz * u) .>> 10);
+    pour g dans 0..3 { @2[p + 8 + g] = pg_pente(@2[p], @2[p + 1], @2[p + 2], g, 70000); }
+    pg_unite(p + 8);
+    retour 1;
+}
+
+// le maillage du modèle, au nombre de polygones voulu
 fonction mailler() {
     si @2[E + E_MESH] == 1 { retour 0; }
     @2[E + E_MESH] = 1;
-    jeter_cube(2, 103);
     @2[E + E_NS] = 0;
     @2[E + E_NF] = 0;
-    soit g = @2[E + E_MAILLE];
-    soit t = @2[E + E_N] / g;
-    pour passe dans 0..2 {
-        pour x dans 1..(g - 1) {
-            pour y dans 1..(g - 1) {
-                soit z = 1;
-                tantque z < g - 1 {
-                    // loin de la peau : le bloc entier est passé
-                    soit d = @2[DS + bloc_de(x * t, y * t, z * t)];
-                    si d >= 3 && d * 8 > 3 * t {
-                        z = z + max(1, (d - 1) * 8 / t - 1);
-                    } sinon {
-                        si passe == 0 { pg_sommet(x, y, z, t); } sinon { pg_face(x, y, z, t); }
-                        z = z + 1;
-                    }
-                }
-            }
+    soit quota = @2[E + E_QUOTA];
+    si @2[E + E_REGLE] == 1 {
+        soit g = 32;
+        pour essai_ dans 0..3 {
+            soit n = pg_cases(g);
+            si n == 0 { retour 0; }
+            g = entre(g * su_racine(quota * 65536 / n) / 256, 8, 248) & (0 - 2);
         }
+        pg_cases(g);
+        pg_fin(g);
+        pg_faces();
+        pg_detendre();
+        retour 1;
+    }
+    soit gf = 128;
+    si quota > 12000 { gf = 248; }
+    soit essai2 = 0;
+    tantque essai2 < 4 {
+        soit nc = pg_cases(gf);
+        si nc == 0 { retour 0; }
+        si nc < quota && gf == 128 {
+            // un petit objet : d'une grille plus fine
+            gf = 248;
+            pg_cases(gf);
+        }
+        pg_fin(gf);
+        pg_adapter(quota);
+        // trop de détails pour si peu de polygones : d'une grille plus large
+        si @2[E + E_NF] * 4 <= quota * 5 || gf <= 40 { retour 1; }
+        gf = (gf * 3 / 4) & (0 - 2);
+        essai2 = essai2 + 1;
     }
     retour 1;
 }
@@ -174,10 +542,10 @@ fonction plus_petit(a, b) {
 }
 fonction pg_lumiere(f) {
     // la face d'un seul ton : sa pente, comme une feuille pliée
-    soit a = PG_S + 8 * @2[f];
-    soit b = PG_S + 8 * @2[f + 1];
-    soit c = PG_S + 8 * @2[f + 2];
-    soit d = PG_S + 8 * @2[f + 3];
+    soit a = PG_S + 16 * @2[f];
+    soit b = PG_S + 16 * @2[f + 1];
+    soit c = PG_S + 16 * @2[f + 2];
+    soit d = PG_S + 16 * @2[f + 3];
     soit ux = (@2[c] - @2[a]) .>> 10;
     soit uy = (@2[c + 1] - @2[a + 1]) .>> 10;
     soit uz = (@2[c + 2] - @2[a + 2]) .>> 10;
@@ -201,12 +569,32 @@ fonction pg_lumiere(f) {
     soit w = @2[a + 3];
     retour (min(255, (w >> 16) * lum >> 10) << 16) | (min(255, ((w >> 8) & 255) * lum >> 10) << 8) | min(255, (w & 255) * lum >> 10);
 }
+// le point de la coque à la profondeur t est-il dans un creux ? la première matière derrière lui le dit
+fonction pg_trou(sx, sy, t, loin) {
+    soit dx = vise(sx, sy, 0);
+    soit dy = vise(sx, sy, 1);
+    soit dz = vise(sx, sy, 2);
+    soit n = @2[E + E_N] - 2;
+    soit u = t - 384;
+    tantque u .< t + loin {
+        soit x = @2[E + E_OX] + ((dx * u) .>> 8);
+        soit y = @2[E + E_OX + 1] + ((dy * u) .>> 8);
+        soit z = @2[E + E_OX + 2] + ((dz * u) .>> 8);
+        si x < (n << 16) && y < (n << 16) && z < (n << 16) {
+            si ((lire(x >> 16, y >> 16, z >> 16) >> 24) & 255) >= 64 {
+                si champ_ou(x, y, z, 1) >= 8192 { retour champ(x, y, z) < 8192; }
+            }
+        }
+        u = u + 200;
+    }
+    retour 0;
+}
 fonction rendre_polygones() {
     mailler();
     soit ns = @2[E + E_NS];
     soit nf = @2[E + E_NF];
     pour s dans 0..ns en bandes {
-        soit p = PG_S + 8 * s;
+        soit p = PG_S + 16 * s;
         soit x = (@2[p] - @2[E + E_OX]) .>> 8;
         soit y = (@2[p + 1] - @2[E + E_OX + 1]) .>> 8;
         soit z = (@2[p + 2] - @2[E + E_OX + 2]) .>> 8;
@@ -218,6 +606,18 @@ fonction rendre_polygones() {
         @2[p + 5] = VH * 8 - (b * FOY * 16) ./ d;
         @2[p + 6] = d;
     }
+    // chaque face une fois : sa couleur, ses rangées
+    pour kf dans 0..nf en bandes {
+        soit f0 = PG_F + 8 * kf;
+        soit y4 = @2[PG_S + 16 * @2[f0] + 5];
+        soit y5 = @2[PG_S + 16 * @2[f0 + 1] + 5];
+        soit y6 = @2[PG_S + 16 * @2[f0 + 2] + 5];
+        soit y7 = @2[PG_S + 16 * @2[f0 + 3] + 5];
+        @2[f0 + 5] = plus_petit(plus_petit(y4, y5), plus_petit(y6, y7)) .>> 4;
+        @2[f0 + 6] = plus_grand(plus_grand(y4, y5), plus_grand(y6, y7)) .>> 4;
+        @2[f0 + 4] = pg_lumiere(f0);
+    }
+    soit loin = @2[E + E_GP] >> 7;
     pour bd dans 0..46 en bandes {
         soit y0 = bd * 16;
         soit y1 = y0 + 16;
@@ -229,32 +629,42 @@ fonction rendre_polygones() {
             }
         }
         pour k dans 0..nf {
-            soit f = PG_F + 4 * k;
-            soit a1 = PG_S + 8 * @2[f];
-            soit b1 = PG_S + 8 * @2[f + 1];
-            soit c1 = PG_S + 8 * @2[f + 2];
-            soit d1 = PG_S + 8 * @2[f + 3];
-            soit mi = plus_petit(plus_petit(@2[a1 + 5], @2[b1 + 5]), plus_petit(@2[c1 + 5], @2[d1 + 5])) .>> 4;
-            soit ma = plus_grand(plus_grand(@2[a1 + 5], @2[b1 + 5]), plus_grand(@2[c1 + 5], @2[d1 + 5])) .>> 4;
-            si mi .< y1 && ma .>= y0 {
-                soit cf2 = pg_lumiere(f);
-                // les bords de la face : pas la diagonale
-                pg_triangle(a1, b1, c1, 5, cf2, y0, y1);
-                pg_triangle(a1, c1, d1, 3, cf2, y0, y1);
+            soit f = PG_F + 8 * k;
+            si @2[f + 5] .< y1 && @2[f + 6] .>= y0 {
+                soit a1 = PG_S + 16 * @2[f];
+                soit b1 = PG_S + 16 * @2[f + 1];
+                soit c1 = PG_S + 16 * @2[f + 2];
+                soit cf2 = @2[f + 4];
+                si @2[f + 2] == @2[f + 3] {
+                    pg_triangle(a1, b1, c1, 7, cf2, y0, y1);
+                } sinon {
+                    // les bords de la face : pas la diagonale
+                    pg_triangle(a1, b1, c1, 5, cf2, y0, y1);
+                    pg_triangle(a1, c1, PG_S + 16 * @2[f + 3], 3, cf2, y0, y1);
+                }
+            }
+        }
+        si @2[E + E_CREUX] == 1 {
+            // les points de la coque qui tombent dans l'antimatière : le cube répond à leur place
+            pour q dans (y0 * VL)..(y1 * VL) {
+                soit pf = @2[PG_Z + q];
+                si pf < (1 << 40) {
+                    si pg_trou(q % VL, q / VL, pf, loin) == 1 { @2[VUE + q] = peindre_matiere(q % VL, q / VL); }
+                }
             }
         }
     }
 }
 
-// les polygones montrés, dans un fichier .obj (pour un jeu : aussi légers que la maille le dit)
+// les polygones montrés, dans un fichier .obj (pour un jeu)
 fonction exporter_polygones(nom: texte) {
     mailler();
     soit c = ouvrir_ecriture(nom);
     si c == 0 - 1 { retour 0; }
     soit ech = @2[E + E_N] / 256;
-    ecrire_texte(c, "# Gobatix (Vercintorix), maille " + texte(@2[E + E_MAILLE]) + "\n");
+    ecrire_texte(c, "# Gobatix (Vercintorix), " + texte(@2[E + E_NF]) + " polygones\n");
     pour s dans 0..@2[E + E_NS] {
-        soit p = PG_S + 8 * s;
+        soit p = PG_S + 16 * s;
         ecrire_texte(c, "v ");
         pour k dans 0..3 { ecrire_mille(c, (@2[p + k] * 1000 >> 16) / ech); }
         pour k2 dans 0..3 { ecrire_mille(c, ((@2[p + 3] >> (16 - 8 * k2)) & 255) * 1000 / 255); }
@@ -262,9 +672,10 @@ fonction exporter_polygones(nom: texte) {
     }
     pour f dans 0..@2[E + E_NF] {
         ecrire_texte(c, "f");
-        pour k3 dans 0..4 {
+        soit nc = 4 - (@2[PG_F + 8 * f + 2] == @2[PG_F + 8 * f + 3]);
+        pour k3 dans 0..nc {
             ecrire_car(c, 32);
-            ecrire_nombre(c, @2[PG_F + 4 * f + k3] + 1);
+            ecrire_nombre(c, @2[PG_F + 8 * f + k3] + 1);
         }
         ecrire_car(c, 10);
     }

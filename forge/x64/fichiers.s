@@ -235,16 +235,47 @@ io_ouvrir_\s:
         and rcx, rdx
         movabs rdx, 0x003A73746574636F
         cmp rcx, rdx
+        je 67f
+        # 0.869 : « efface: » : le fichier est effacé (0 rendu), -1 s'il ne peut pas l'être
+        movabs rdx, 0x003A656361666665
+        cmp rcx, rdx
         jne 65f
-        mov qword ptr [r13 + 40], 3
-        lea rdi, [r12 + TPATH]
+        mov qword ptr [r13 + 40], 9
+        jmp 68f
+67:     mov qword ptr [r13 + 40], 3
+68:     lea rdi, [r12 + TPATH]
 64:     mov al, [rsi + 7]
         mov [rdi], al
         inc rsi
         inc rdi
         test al, al
         jnz 64b
-65:
+65:     cmp qword ptr [r13 + 40], 9
+        jne 69f
+        .if \WIN
+        call io_large_\s
+        lea rcx, [r12 + WPATH]
+        mov edx, 0x10000                # DELETE ; FILE_FLAG_DELETE_ON_CLOSE : effacé à sa fermeture
+        mov r8d, 7
+        xor r9d, r9d
+        mov qword ptr [rsp + 32], 3
+        mov qword ptr [rsp + 40], 0x4000080
+        mov qword ptr [rsp + 48], 0
+        call [r15 + 8 * 4]
+        cmp rax, -1
+        je 90f
+        mov rcx, rax
+        call [r15 + 8 * 6]
+        .else
+        lea rdi, [r12 + TPATH]
+        mov eax, 87
+        syscall
+        test rax, rax
+        js 90f
+        .endif
+        xor eax, eax
+        jmp 99f
+69:
         # lire : le fichier entier
         .if \WIN
         call io_large_\s
