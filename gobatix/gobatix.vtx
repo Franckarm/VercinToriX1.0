@@ -1,5 +1,5 @@
 // machine : lugus
-// Gobatix 0.6 (vtx 0.871) : sculpter et peindre la matière (gobatix/matiere.vtx), et le Druide qui lit des recettes
+// Gobatix 0.7 (vtx 0.872) : sculpter et peindre la matière (gobatix/matiere.vtx), et le Druide qui lit des recettes
 // (gobatix/druide.vtx, gobatix/recettes).
 //
 //     vtx gobatix/gobatix.vtx [MODELE.gob]
@@ -25,8 +25,6 @@ constante HC = 100;
 constante RX = VX + VL - 302;       // le carton de l'auto-retopologie
 constante RY = VY + 46;
 
-constante MX = VX + VL - 210;       // le menu de l'anti-cube
-constante MY = VY + 42;
 constante FV = 241;                // l'image de la vue, sans l'anneau du pinceau
 constante VUE = FV << 24;
 constante FT = 242;                 // par point de la vue : où le rayon touche (0 : rien) ; 243 : la même, au début du geste
@@ -52,13 +50,7 @@ constante SAI = 31600000;
 constante E_MODEV = 64;            // la vue : 0 matière, 1 argile, 2 polygones, 3 profondeur, 4 anti-cube
 constante E_PASF = 67;             // la finesse des profondeurs (FT)
 constante E_FORME = 135;           // la forme du pinceau : 0 boule, 1 cube, 2 cylindre, 3 disque, 4 anneau, 5 pointe
-constante E_DEDANS = 136;          // 1 : l'œil est dans une pièce de l'anti-cube, il s'y promène
-constante E_MENU = 137;            // 1 : le menu de l'anti-cube est ouvert
-constante E_PIECE = 138;           // la pièce où l'œil se promène (de 1)
-constante E_NPI = 139;             // les pièces trouvées
-constante PI_B = 125 << 24;        // par bloc : sa pièce (0 : aucune)
-constante PI_P = 126 << 24;        // la pile du remplissage
-constante PI_T = 127 << 24;        // par pièce, 8 mots : ses points, la somme de leurs x y z, l'œil x y z (points), un bloc
+constante E_SENS = 146;            // 146 à 148 : le sens du trait (le dernier pas du pinceau, en points 1/65536)
 constante E_FIN = 127;             // la vue est fine jusqu'à cette rangée
 constante E_DEBIT = 128;           // combien de points de la vue se font en une milliseconde, ici
 constante E_POSE = 130;            // 130 à 133 : le morceau de la vue à reposer dans la fenêtre : x0 y0 x1 y1
@@ -73,6 +65,7 @@ constante E_DERNX = 41;            // 41 à 43 : le dernier coup de pinceau
 
 importer "pinceaux.vtx";
 importer "polygones.vtx";
+importer "toile.vtx";
 
 // ---- les sinus (1024 par tour, 65536 pour 1)
 fonction preparer_sinus() {
@@ -103,7 +96,6 @@ fonction preparer_oeil() {
     @2[E + 30] = ct;
     @2[E + 31] = 0 - ((st * cl) .>> 16);
     soit d = @2[E + E_DIS];
-    si @2[E + E_DEDANS] == 1 { d = 0; }
     soit ech = @2[E + E_N] >> 8;
     @2[E + E_OX] = (@2[E + E_CX] - fx * d) * ech;
     @2[E + E_OX + 1] = (@2[E + E_CX + 1] - st * d) * ech;
@@ -164,7 +156,7 @@ fonction rayon(ox, oy, oz, dx, dy, dz) {
                 si dy .> 0 { s = min(s, ((524288 - (y & 524287)) << 8) / dy); } sinon si dy .< 0 { s = min(s, ((y & 524287) << 8) / (0 - dy)); }
                 si dz .> 0 { s = min(s, ((524288 - (z & 524287)) << 8) / dz); } sinon si dz .< 0 { s = min(s, ((z & 524287) << 8) / (0 - dz)); }
                 t = t + s + 20;
-            } sinon si vu_en(x >> 16, y >> 16, z >> 16) == 0 && @2[E + E_DEDANS] == 0 {
+            } sinon si vu_en(x >> 16, y >> 16, z >> 16) == 0 {
                 t = t + 240;
             } sinon {
                 si champ(x, y, z) >= 8192 {
@@ -297,7 +289,6 @@ fonction peindre_matiere(sx, sy) {
     soit z = oz + ((dz * t) .>> 8);
     // la normale : la pente de la matière
     soit e = 90000;
-    si @2[E + E_DEDANS] == 1 { e = 150000; }      // de près, la pente prise plus large : pas de facettes
     soit nx = champ(x - e, y, z) - champ(x + e, y, z);
     soit ny = champ(x, y - e, z) - champ(x, y + e, z);
     soit nz = champ(x, y, z - e) - champ(x, y, z + e);
@@ -572,20 +563,20 @@ fonction coup(outil, cx, cy, cz, r) {
     soit force = 255;
     si outil == 4 { force = min(254, @2[E + E_FORCE]); }
     former(out, la_matiere(), force);
+    @2[FO + 13] = 0;
     retour 0;
 }
 // la forme du pinceau (E_FORME) posée dans FO ; r : son rayon (1/256 de point). L'axe d'un disque, d'un anneau, d'une
 // pointe : celui des trois qui va le plus vers l'œil
 fonction forme_pinceau(outil, r) {
     soit f = @2[E + E_FORME];
-    soit ax = 0;
-    pour k dans 1..3 { si absolu(@2[E + 23 + k]) > absolu(@2[E + 23 + ax]) { ax = k; } }
+    @2[FO + 13] = 0;
+    si f == 0 { retour 0; }
+    repere_peau();
     si f == 1 {
         @2[FO] = 3;
         pour k2 dans 4..7 { @2[FO + k2] = r * 3 / 4; }
         @2[FO + 7] = r / 6;
-        @2[FO + 11] = sin_(@2[E + E_LAC]);
-        @2[FO + 12] = cos_(@2[E + E_LAC]);
     } sinon si f == 2 {
         @2[FO] = 4;
         @2[FO + 4] = r * 3 / 4;
@@ -595,21 +586,70 @@ fonction forme_pinceau(outil, r) {
         @2[FO] = 4;
         @2[FO + 4] = r;
         @2[FO + 5] = max(256, r / 5);
-        @2[FO + 7] = ax;
+        @2[FO + 7] = 1;
     } sinon si f == 4 {
         @2[FO] = 5;
         @2[FO + 4] = r * 2 / 3;
         @2[FO + 5] = max(256, r / 3);
-        @2[FO + 7] = ax;
+        @2[FO + 7] = 1;
     } sinon si f == 5 {
         // la pointe : de la peau vers l'œil (poser), ou vers le fond (creuser, graver)
         @2[FO] = 6;
-        soit s = 0 - 1;
-        si outil == 2 || outil == 10 { s = 1; }
-        pour k3 dans 0..3 { @2[FO + 4 + k3] = s * ((@2[E + 23 + k3] * (r * 2 / 256)) .>> 8); }
+        soit s = 1;
+        si outil == 2 || outil == 10 { s = 0 - 1; }
+        @2[FO + 4] = 0;
+        @2[FO + 5] = s * r * 2;
+        @2[FO + 6] = 0;
         @2[FO + 7] = r * 3 / 4;
         @2[FO + 8] = 0;
     }
+    retour 1;
+}
+// le repère du pinceau là où il touche (FO + 13 à 22) : y la normale de la peau (vers dehors), x le sens du trait
+// couché sur la peau, z le troisième. Comme dans 3DCoat : le pinceau épouse la surface et tourne avec la souris
+fonction repere_peau() {
+    soit cx = @2[FO + 1] << 8;
+    soit cy = @2[FO + 2] << 8;
+    soit cz = @2[FO + 3] << 8;
+    soit e = 131072;
+    soit n = FO + 17;
+    @2[n] = champ(cx - e, cy, cz) - champ(cx + e, cy, cz);
+    @2[n + 1] = champ(cx, cy - e, cz) - champ(cx, cy + e, cz);
+    @2[n + 2] = champ(cx, cy, cz - e) - champ(cx, cy, cz + e);
+    si unite16(n) == 0 {
+        // loin de toute peau : face à l'œil
+        pour k dans 0..3 { @2[n + k] = 0 - @2[E + 23 + k]; }
+    }
+    // le trait : son sens, ôté de ce qui va selon la normale
+    soit t = FO + 14;
+    pour k2 dans 0..3 { @2[t + k2] = @2[E + E_SENS + k2]; }
+    soit d = (@2[t] * @2[n] + @2[t + 1] * @2[n + 1] + @2[t + 2] * @2[n + 2]) .>> 16;
+    pour k3 dans 0..3 { @2[t + k3] = @2[t + k3] - ((d * @2[n + k3]) .>> 16); }
+    si unite16(t) == 0 {
+        // pas encore de trait : la droite de l'écran
+        pour k4 dans 0..3 { @2[t + k4] = @2[E + 26 + k4]; }
+        soit d2 = (@2[t] * @2[n] + @2[t + 1] * @2[n + 1] + @2[t + 2] * @2[n + 2]) .>> 16;
+        pour k5 dans 0..3 { @2[t + k5] = @2[t + k5] - ((d2 * @2[n + k5]) .>> 16); }
+        si unite16(t) == 0 {
+            @2[t] = @2[n + 1];
+            @2[t + 1] = 0 - @2[n + 2];
+            @2[t + 2] = @2[n];
+            unite16(t);
+        }
+    }
+    // z = x ^ y
+    soit w = FO + 20;
+    @2[w] = (@2[t + 1] * @2[n + 2] - @2[t + 2] * @2[n + 1]) .>> 16;
+    @2[w + 1] = (@2[t + 2] * @2[n] - @2[t] * @2[n + 2]) .>> 16;
+    @2[w + 2] = (@2[t] * @2[n + 1] - @2[t + 1] * @2[n]) .>> 16;
+    @2[FO + 13] = 1;
+}
+// les trois mots à p ramenés à 65536 ; 0 s'ils sont nuls
+fonction unite16(p) {
+    soit l = su_racine(@2[p] * @2[p] + @2[p + 1] * @2[p + 1] + @2[p + 2] * @2[p + 2]);
+    si l == 0 { retour 0; }
+    pour k dans 0..3 { @2[p + k] = (@2[p + k] * 65536) ./ l; }
+    retour 1;
 }
 fonction nom_forme(k): texte {
     soit t = ["Boule", "Cube", "Cylindre", "Disque", "Anneau", "Pointe"];
@@ -668,6 +708,14 @@ fonction toucher(sx, sy, commence) {
         soit ez = (z - @2[E + E_DERNX + 2]) .>> 8;
         si ex * ex + ey * ey + ez * ez .< (r * r * 65536) / 64 && o != 3 && o != 9 { retour 1; }
     }
+    si commence == 0 {
+        pour ks dans 0..3 { @2[E + E_SENS + ks] = 0; }
+        @2[E + E_SENS] = x - @2[E + E_DERNX];
+        @2[E + E_SENS + 1] = y - @2[E + E_DERNX + 1];
+        @2[E + E_SENS + 2] = z - @2[E + E_DERNX + 2];
+    } sinon {
+        pour ks2 dans 0..3 { @2[E + E_SENS + ks2] = 0; }
+    }
     @2[E + E_DERNX] = x;
     @2[E + E_DERNX + 1] = y;
     @2[E + E_DERNX + 2] = z;
@@ -705,7 +753,12 @@ fonction toucher(sx, sy, commence) {
         }
     }
     coup(o, x, y, z, r);
-    si @2[E + E_SYM] == 1 { coup(o, @2[E + E_N] * UN - x, y, z, r); }
+    si @2[E + E_SYM] == 1 {
+        // le reflet : le trait aussi
+        @2[E + E_SENS] = 0 - @2[E + E_SENS];
+        coup(o, @2[E + E_N] * UN - x, y, z, r);
+        @2[E + E_SENS] = 0 - @2[E + E_SENS];
+    }
     retour 1;
 }
 
@@ -855,33 +908,7 @@ fonction dessin_outil(k, x, y, c) {
         }
     }
 }
-fonction dessiner_ui(nom: texte, dit: texte) {
-    su_salir(0, 0, L, H);
-    su_neuf();
-    su_fond(0, 0, L, VY, C_PANNEAU);
-    su_fond(0, VY, VX, H - VY, C_PANNEAU);
-    su_fond(VX + VL, VY, L - VX - VL, H - VY, C_PANNEAU);
-    su_fond(VX, VY + VH, VL, H - VY - VH, C_NUIT);
-    // la barre du haut
-    su_texte(16, 16, "Gobatix", C_BRONZE, 1);
-    su_bouton(VX + 6, 10, 60, 32, "Boule", 101, 0);
-    su_bouton(VX + 70, 10, 54, 32, "Bloc", 102, 0);
-    su_bouton(VX + 128, 10, 70, 32, "Effacer", 111, 0);
-    su_bouton(VX + 210, 10, 66, 32, "Ouvrir", 103, @2[E + E_LISTE]);
-    su_bouton(VX + 280, 10, 98, 32, "Enregistrer", 104, 0);
-    su_bouton(VX + 382, 10, 100, 32, "Maillage .obj", 105, 0);
-    su_bouton(VX + 494, 10, 70, 32, "Annuler", 106, 0);
-    su_bouton(VX + 568, 10, 70, 32, "Refaire", 107, 0);
-    su_bouton(VX + 642, 10, 82, 32, "Symétrie", 108, @2[E + E_SYM]);
-    su_bouton(VX + 736, 10, 28, 32, "-", 112, 0);
-    soit tf = "Finesse " + texte(@2[E + E_N]);
-    su_texte(VX + 816 - su_largeur(tf, 0) / 2, 16, tf, C_LIN, 0);
-    su_bouton(VX + 868, 10, 28, 32, "+", 109, 0);
-    su_bouton(VX + 908, 10, 60, 32, "Photo", 110, 0);
-    soit n2 = nom;
-    si @2[E + E_MODIF] == 1 { n2 = nom + "  (modifié)"; }
-    su_texte(PX, 16, n2, C_BRUME, 0);
-    // les outils
+fonction dessiner_outils() {
     pour k dans 1..11 {
         soit y = VY + 6 + (k - 1) * 62;
         soit act = @2[E + E_OUTIL] == k;
@@ -896,6 +923,68 @@ fonction dessiner_ui(nom: texte, dit: texte) {
         soit t = nom_outil(k);
         su_texte(38 - su_largeur(t, 0) / 2, y + 34, t, c, 0);
         su_zone(6, y, 64, 58, k);
+    }
+}
+// la peinture : sur le modèle, le pinceau et la pipette ; sur la toile, les cinq
+fonction dessiner_outils2() {
+    soit n = 0;
+    pour k dans 1..6 {
+        si toile2d() == 1 || k == 1 || k == 3 {
+            soit y = VY + 6 + n * 62;
+            n = n + 1;
+            soit c = C_LIN;
+            si @2[E + E_OUTIL2] == k {
+                su_cadre(6, y, 64, 58, 8, C_BRONZE, C_CASE);
+                c = C_BRONZE;
+            } sinon si su_survol(30 + k) {
+                su_carton(6, y, 64, 58, 8, C_CASE);
+            }
+            dessin_outil2(k, 25, y + 6, c);
+            soit t = nom_outil2(k);
+            su_texte(38 - su_largeur(t, 0) / 2, y + 34, t, c, 0);
+            su_zone(6, y, 64, 58, 30 + k);
+        }
+    }
+}
+fonction dessiner_ui(nom: texte, dit: texte) {
+    su_salir(0, 0, L, H);
+    su_neuf();
+    su_fond(0, 0, L, VY, C_PANNEAU);
+    su_fond(0, VY, VX, H - VY, C_PANNEAU);
+    su_fond(VX + VL, VY, L - VX - VL, H - VY, C_PANNEAU);
+    su_fond(VX, VY + VH, VL, H - VY - VH, C_NUIT);
+    // la barre du haut
+    su_texte(16, 16, "Gobatix", C_BRONZE, 1);
+    si @2[E + E_SALLE] == 1 {
+        su_bouton(VX + 6, 10, 110, 32, "Sur le modèle", 172, @2[E + E_P2D] == 0);
+        su_bouton(VX + 120, 10, 78, 32, "Toile 2D", 173, @2[E + E_P2D] == 1);
+    } sinon {
+        su_bouton(VX + 6, 10, 60, 32, "Boule", 101, 0);
+        su_bouton(VX + 70, 10, 54, 32, "Bloc", 102, 0);
+        su_bouton(VX + 128, 10, 70, 32, "Effacer", 111, 0);
+    }
+    su_bouton(VX + 210, 10, 66, 32, "Ouvrir", 103, @2[E + E_LISTE]);
+    su_bouton(VX + 280, 10, 98, 32, "Enregistrer", 104, 0);
+    si toile2d() == 0 { su_bouton(VX + 382, 10, 100, 32, "Maillage .obj", 105, 0); }
+    su_bouton(VX + 494, 10, 70, 32, "Annuler", 106, 0);
+    su_bouton(VX + 568, 10, 70, 32, "Refaire", 107, 0);
+    si toile2d() == 1 {
+        su_bouton(VX + 642, 10, 82, 32, "Effacer", 111, 0);
+    } sinon {
+        su_bouton(VX + 642, 10, 82, 32, "Symétrie", 108, @2[E + E_SYM]);
+        su_bouton(VX + 736, 10, 28, 32, "-", 112, 0);
+        soit tf = "Finesse " + texte(@2[E + E_N]);
+        su_texte(VX + 816 - su_largeur(tf, 0) / 2, 16, tf, C_LIN, 0);
+        su_bouton(VX + 868, 10, 28, 32, "+", 109, 0);
+    }
+    su_bouton(VX + 908, 10, 60, 32, "Photo", 110, 0);
+    // les salles (comme celles de 3DCoat) : la sculpture, la peinture
+    su_bouton(PX, 10, 122, 32, "Sculpture", 170, @2[E + E_SALLE] == 0);
+    su_bouton(PX + 130, 10, 122, 32, "Peinture", 171, @2[E + E_SALLE] == 1);
+    si @2[E + E_SALLE] == 1 {
+        dessiner_outils2();
+    } sinon {
+        dessiner_outils();
     }
     // le pinceau
     su_texte(PX, 58, "Le pinceau", C_LIN, 1);
@@ -969,19 +1058,12 @@ fonction dessiner_ui(nom: texte, dit: texte) {
     su_zone(6, yd, 64, 58, 20);
     // les vues (dessinées sur la vue : dessus_vue)
     pour kv dans 0..5 { su_zone(VX + VL - 520 + 102 * kv, VY + 10, 98, 28, 120 + kv); }
-    si @2[E + E_MENU] == 1 {
-        su_zone(MX, MY, 206, menu_haut(), 159);
-        pour km dans 0..(2 + min(@2[E + E_NPI], 8)) { su_zone(MX + 4, MY + 30 + 28 * km, 198, 26, menu_cmd(km)); }
-    }
-    si @2[E + E_MODEV] == 2 {
-        su_zone(RX, RY, 290, 134, 129);
-        su_zone(RX + 12, RY + 50, 266, 24, 126);
-        su_zone(RX + 12, RY + 94, 86, 28, 127);
-        su_zone(RX + 104, RY + 94, 174, 28, 128);
-    }
     soit bas = dit;
     si longueur(bas) == 0 { bas = aide_outil(@2[E + E_OUTIL]) + "  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
-    si @2[E + E_DEDANS] == 1 && longueur(dit) == 0 { bas = "Dans la pièce " + texte(@2[E + E_PIECE]) + " de l'anti-cube : Z Q S D (ou les flèches) pour marcher, R F pour monter, descendre ; bouton droit pour regarder ; Échap pour sortir."; }
+    si longueur(dit) == 0 && @2[E + E_SALLE] == 1 {
+        bas = aide_outil2(@2[E + E_OUTIL2]) + "  (pinceau : " + nom_forme2(@2[E + E_FORME]) + ")";
+        si @2[E + E_P2D] == 0 && @2[E + E_OUTIL2] == 1 { bas = "Pinceau sur le modèle : la couleur et le matériau choisis, posés sur la peau.  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
+    }
     si @2[E + E_MODE] != 0 {
         su_cadre(VX + 8, VY + VH + 2, VL - 16, 26, 6, C_VERT, C_CASE);
         soit t0 = "Druide, crée : ";
@@ -1009,49 +1091,23 @@ fonction nom_vue(k): texte {
     retour t[k];
 }
 // ce qui se pose sur la vue : le choix de la vue, la maille
-fonction menu_haut() { retour 34 + 28 * (2 + min(@2[E + E_NPI], 8)) + 24 * (@2[E + E_NPI] == 0); }
-fonction menu_cmd(k) {
-    si k < 2 { retour 150 + k; }
-    retour 160 + k - 2;
-}
-fonction dessiner_menu() {
-    su_cadre(MX, MY, 206, menu_haut(), 8, C_BORD, C_PANNEAU);
-    su_texte(MX + 10, MY + 6, "L'anti-cube", C_BRONZE, 1);
-    soit noms = ["Fantôme rouge", "Moulage (le creux en plein)"];
-    pour k dans 0..2 {
-        soit act = @2[E + E_MODEV] == 4 + k && @2[E + E_DEDANS] == 0;
-        su_bouton(MX + 4, MY + 30 + 28 * k, 198, 26, noms[k], 150 + k, act);
-    }
-    si @2[E + E_NPI] == 0 { su_texte(MX + 10, MY + 92, "aucune pièce creusée", C_BRUME, 0); }
-    pour i dans 0..min(@2[E + E_NPI], 8) {
-        soit t = "Entrer : pièce " + texte(i + 1) + "  (" + texte(@2[PI_T + 8 * i]) + " pts)";
-        su_bouton(MX + 4, MY + 86 + 28 * i, 198, 26, t, 160 + i, @2[E + E_DEDANS] == 1 && @2[E + E_PIECE] == i + 1);
-    }
-}
-// le bas de ce qui se pose sur la vue (le menu ouvert, plus bas)
-fonction dessus_bas() {
-    si @2[E + E_MENU] == 1 { retour MY - VY + menu_haut() + 4; }
-    retour 190;
-}
+fonction dessus_bas() { retour 190; }
 fonction dessus_vue() {
+    si toile2d() == 1 { retour 0; }
     pour k dans 0..5 {
         soit x = VX + VL - 520 + 102 * k;
         soit c = C_PANNEAU;
         soit e = C_LIN;
-        si @2[E + E_MODEV] == k || (k == 4 && @2[E + E_MODEV] == 5) || (k == 4 && @2[E + E_DEDANS] == 1) {
+        si @2[E + E_MODEV] == k || (k == 4 && @2[E + E_MODEV] == 5) {
             c = C_BRONZE;
             e = C_NUIT;
         } sinon si su_survol(120 + k) {
             c = C_BORD;
         }
         su_carton(x, VY + 10, 98, 28, 6, c);
-        soit dx = 0;
-        si k == 4 {
-            // le menu : un petit triangle
-            dx = 0 - 7;
-            pour j dans 0..5 { su_fond(x + 84 - 4 + j, VY + 21 + j, 9 - 2 * j, 1, e); }
-        }
-        su_texte(x + dx + (98 - su_largeur(nom_vue(k), 0)) / 2, VY + 14, nom_vue(k), e, 0);
+        soit nv = k;
+        si k == 4 && @2[E + E_MODEV] == 5 { nv = 5; }
+        su_texte(x + (98 - su_largeur(nom_vue(nv), 0)) / 2, VY + 14, nom_vue(nv), e, 0);
     }
     si @2[E + E_MODEV] == 2 {
         soit nz = @2[SU_E + 2];              // (dessiné ici, ses zones sont posées par dessiner_ui)
@@ -1066,224 +1122,7 @@ fonction dessus_vue() {
         su_bouton(RX + 104, RY + 94, 174, 28, "Creux sans polygones", 128, @2[E + E_CREUX]);
         @2[SU_E + 2] = nz;
     }
-    si @2[E + E_MENU] == 1 { dessiner_menu(); }
 }
-// ---- les pièces de l'anti-cube : les creux d'un seul tenant (de bloc en bloc), les plus grands d'abord
-fonction bloc_creuse(b) {
-    soit e = @2[TB + b];
-    soit q = e & 3;
-    si q == 1 { retour 1; }
-    si q != 3 { retour 0; }
-    soit p = PO + (e >> 2) * 512;
-    pour i dans 0..512 {
-        soit w = @2[p + i];
-        si (w >> 56) >= 128 && ((w >> 24) & 255) >= 128 { retour 1; }
-    }
-    retour 0;
-}
-fonction trouver_pieces() {
-    soit nb = @2[E + E_N] >> 3;
-    jeter_cube(2, 125);
-    pour x dans 0..nb en bandes {
-        pour y dans 0..nb {
-            soit p = (x << 14) + (y << 7);
-            pour z dans 0..nb {
-                si @2[TB + p + z] != 0 && @2[DS + p + z] == 0 {
-                    si bloc_creuse(p + z) == 1 { @2[PI_B + p + z] = 1 << 20; }
-                }
-            }
-        }
-    }
-    soit n = 0;
-    pour x1 dans 0..nb {
-        pour y1 dans 0..nb {
-            pour z1 dans 0..nb {
-                soit b = (x1 << 14) + (y1 << 7) + z1;
-                si @2[PI_B + b] == 1 << 20 && n < 4000 {
-                    n = n + 1;
-                    remplir_piece(b, n, nb);
-                }
-            }
-        }
-    }
-    // chaque pièce : ses points creusés, leur milieu, puis l'œil : le point vide de la pièce le plus près du milieu
-    pour i dans 0..(8 * n) { @2[PI_T + i] = 0; }
-    pour x2 dans 0..nb {
-        pour y2 dans 0..nb {
-            pour z2 dans 0..nb {
-                soit b2 = (x2 << 14) + (y2 << 7) + z2;
-                soit k = @2[PI_B + b2];
-                si k != 0 {
-                    soit t = PI_T + 8 * (k - 1);
-                    @2[t + 7] = b2;
-                    pour i2 dans 0..512 {
-                        soit px = x2 * 8 + (i2 >> 6);
-                        soit py = y2 * 8 + ((i2 >> 3) & 7);
-                        soit pz = z2 * 8 + (i2 & 7);
-                        soit w = lire(px, py, pz);
-                        si (w >> 56) >= 128 && ((w >> 24) & 255) >= 128 {
-                            @2[t] = @2[t] + 1;
-                            @2[t + 1] = @2[t + 1] + px;
-                            @2[t + 2] = @2[t + 2] + py;
-                            @2[t + 3] = @2[t + 3] + pz;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    pour k2 dans 0..n {
-        soit t2 = PI_T + 8 * k2;
-        soit c = max(1, @2[t2]);
-        pour q dans 1..4 { @2[t2 + q] = @2[t2 + q] / c; }
-    }
-    // les pièces de moins de 64 points (un trait, un joint) ne sont pas des pièces où entrer
-    soit m = 0;
-    pour k3 dans 0..n {
-        si @2[PI_T + 8 * k3] >= 64 {
-            pour q2 dans 0..8 { @2[PI_T + 8 * m + q2] = @2[PI_T + 8 * k3 + q2]; }
-            m = m + 1;
-        }
-    }
-    // les plus grandes d'abord
-    pour a dans 0..m {
-        pour b3 dans (a + 1)..m {
-            si @2[PI_T + 8 * b3] > @2[PI_T + 8 * a] {
-                pour q3 dans 0..8 {
-                    soit ech_ = @2[PI_T + 8 * a + q3];
-                    @2[PI_T + 8 * a + q3] = @2[PI_T + 8 * b3 + q3];
-                    @2[PI_T + 8 * b3 + q3] = ech_;
-                }
-            }
-        }
-    }
-    @2[E + E_NPI] = m;
-    pour k4 dans 0..min(m, 8) { oeil_piece(k4); }
-    retour m;
-}
-fonction remplir_piece(b0, n, nb) {
-    soit h = 1;
-    @2[PI_P] = b0;
-    @2[PI_B + b0] = n;
-    tantque h > 0 {
-        h = h - 1;
-        soit b = @2[PI_P + h];
-        pour k dans 0..6 {
-            soit x = (b >> 14) + (k == 0) - (k == 1);
-            soit y = ((b >> 7) & 127) + (k == 2) - (k == 3);
-            soit z = (b & 127) + (k == 4) - (k == 5);
-            si x < nb && y < nb && z < nb {
-                soit v = (x << 14) + (y << 7) + z;
-                si @2[PI_B + v] == 1 << 20 {
-                    @2[PI_B + v] = n;
-                    @2[PI_P + h] = v;
-                    h = h + 1;
-                }
-            }
-        }
-    }
-}
-// l'œil de la pièce k : le point creusé et vide le plus près de son milieu, loin des parois si possible
-fonction oeil_piece(k) {
-    soit t = PI_T + 8 * k;
-    soit cx = @2[t + 1];
-    soit cy = @2[t + 2];
-    soit cz = @2[t + 3];
-    soit meilleur = 1 << 40;
-    soit nb = @2[E + E_N] >> 3;
-    soit no = @2[PI_B + @2[t + 7]];
-    pour x dans 0..nb {
-        pour y dans 0..nb {
-            pour z dans 0..nb {
-                si @2[PI_B + (x << 14) + (y << 7) + z] == no {
-                    pour i dans 0..64 {
-                        soit px = x * 8 + 1 + ((i >> 4) & 3) * 2;
-                        soit py = y * 8 + 1 + ((i >> 2) & 3) * 2;
-                        soit pz = z * 8 + 1 + (i & 3) * 2;
-                        soit w = lire(px, py, pz);
-                        si (w >> 56) >= 128 && vu(w) == 0 {
-                            // les parois à deux points : un œil collé au mur ne voit rien
-                            soit libre = vu_en(px + 2, py, pz) + vu_en(px - 2, py, pz) + vu_en(px, py + 2, pz) + vu_en(px, py - 2, pz) + vu_en(px, py, pz + 2) + vu_en(px, py, pz - 2);
-                            soit d = (px - cx) * (px - cx) + (py - cy) * (py - cy) + (pz - cz) * (pz - cz) + libre * 64;
-                            si d < meilleur {
-                                meilleur = d;
-                                @2[t + 4] = px;
-                                @2[t + 5] = py;
-                                @2[t + 6] = pz;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    retour meilleur < (1 << 40);
-}
-// l'œil entre dans la pièce k (de 0) ; 0 : elle n'a pas de vide où se tenir
-fonction entrer_piece(k) {
-    si k >= @2[E + E_NPI] || k >= 8 { retour 0; }
-    soit t = PI_T + 8 * k;
-    si @2[t + 4] == 0 { retour 0; }
-    soit ech = @2[E + E_N] >> 8;
-    // l'œil d'avant, pour en ressortir
-    si @2[E + E_DEDANS] == 0 { pour q0 dans 0..6 { @2[E + 140 + q0] = @2[E + q0]; } }
-    pour q dans 0..3 { @2[E + E_CX + q] = ((@2[t + 4 + q] << 16) + 32768) / ech; }
-    @2[E + E_DEDANS] = 1;
-    // le regard vers le milieu de la pièce
-    regarder(@2[t + 1] - @2[t + 4], @2[t + 2] - @2[t + 5], @2[t + 3] - @2[t + 6]);
-    @2[E + E_PIECE] = k + 1;
-    @2[E + E_MODEV] = 0;
-    @2[E + E_MENU] = 0;
-    @2[E + E_VUE] = 1;
-    retour 1;
-}
-// l'œil tourné vers (vx, vy, vz) : le tour et la pente qui s'en approchent le plus
-fonction regarder(vx, vy, vz) {
-    si vx == 0 && vy == 0 && vz == 0 { retour 0; }
-    soit meilleur = 0 - (1 << 50);
-    pour il dans 0..256 {
-        soit l = il * 4;
-        soit sl = sin_(l);
-        soit cl = cos_(l);
-        pour it dans 0..121 {
-            soit tg = (it * 4 - 240) & 1023;
-            soit st = sin_(tg);
-            soit ct = cos_(tg);
-            soit d = vx * ((ct * sl) .>> 16) + vy * st + vz * ((ct * cl) .>> 16);
-            si d .> meilleur {
-                meilleur = d;
-                @2[E + E_LAC] = l;
-                @2[E + E_TAN] = tg;
-            }
-        }
-    }
-    retour 1;
-}
-fonction sortir_piece() {
-    si @2[E + E_DEDANS] == 1 { pour q dans 0..6 { @2[E + q] = @2[E + 140 + q]; } }
-    @2[E + E_DEDANS] = 0;
-    @2[E + E_PIECE] = 0;
-    @2[E + E_VUE] = 1;
-}
-// un pas de l'œil dans la pièce (en points) : devant (0), à droite (1), en haut (2) ; pas dans un mur
-fonction marcher(sens, pas) {
-    preparer_oeil();
-    soit ech = @2[E + E_N] >> 8;
-    soit b = 23 + 3 * sens;
-    si sens == 2 { b = 29; }
-    soit nx = @2[E + E_OX] + @2[E + b] * pas;
-    soit ny = @2[E + E_OX + 1] + @2[E + b + 1] * pas;
-    soit nz = @2[E + E_OX + 2] + @2[E + b + 2] * pas;
-    soit n = @2[E + E_N] << 16;
-    si nx .< (4 << 16) || ny .< (4 << 16) || nz .< (4 << 16) || nx .> n - (5 << 16) || ny .> n - (5 << 16) || nz .> n - (5 << 16) { retour 0; }
-    si champ(nx, ny, nz) >= 6000 { retour 0; }
-    @2[E + E_CX] = nx / ech;
-    @2[E + E_CX + 1] = ny / ech;
-    @2[E + E_CX + 2] = nz / ech;
-    @2[E + E_VUE] = 1;
-    retour 1;
-}
-
 fonction quota_de(v) {
     soit m = 100;
     si (v & 3) == 1 { m = 119; }
@@ -1355,12 +1194,12 @@ fonction modeles() {
     soit r = tableau(0);
     pour f dans lister_dossier(".") {
         soit t: texte = f;
-        si finit_par(t, ".gob") == 1 { ajouter(r, t); }
+        si (finit_par(t, ".gob") == 1 && toile2d() == 0) || (finit_par(t, ".toile") == 1 && toile2d() == 1) { ajouter(r, t); }
     }
     soit d = dossier_recettes();
     pour f2 dans lister_dossier(d) {
         soit t2: texte = f2;
-        si finit_par(t2, ".gob") == 1 { ajouter(r, d + "/" + t2); }
+        si finit_par(t2, ".gob") == 1 && toile2d() == 0 { ajouter(r, d + "/" + t2); }
     }
     retour r;
 }
@@ -1400,6 +1239,8 @@ fonction preparer() {
     preparer_materiaux();
     choisir_couleur(0xC9A27C);
     modele_neuf(0);
+    @2[E + E_OUTIL2] = 1;
+    toile_neuve();
 }
 
 // l'œil devant l'objet jugé (DR + 10 à 15 : sa boîte, en blocs)
@@ -1441,14 +1282,6 @@ fonction jouer_potion(f: texte, sortie_: texte) {
             si mv == 4 { nv = "-anti.png"; }
             si mv == 5 { nv = "-moulage.png"; }
             png(sortie_ + nv, VUE, VL, VH);
-        }
-        // dans la plus grande pièce de l'anti-cube : SORTIE-piece.png
-        @2[E + E_MODEV] = 0;
-        si trouver_pieces() > 0 && entrer_piece(0) == 1 {
-            rendre(1);
-            png(sortie_ + "-piece.png", VUE, VL, VH);
-            afficher("gobatix : " + texte(@2[E + E_NPI]) + " pièce(s) dans l'anti-cube, la plus grande : " + texte(@2[PI_T]) + " points");
-            sortir_piece();
         }
         soit creux = @2[E + E_NF];
         @2[E + E_CREUX] = 0;
@@ -1513,15 +1346,6 @@ fonction essai(dossier: texte) {
     png(dossier + "moulage.png", VUE, VL, VH);
     @2[E + E_MODEV] = 0;
     afficher("gobatix : le moulage : avant le creux " + texte(pm) + " points pleins, après " + texte(pm2) + ", il grandit : " + texte(pm2 > pm) + " ; la vue d'ici revenue : " + texte(@2[E + E_MIR] == 0));
-    // une pièce de l'anti-cube : trouvée, puis l'œil y entre, voit ses parois, et y marche
-    soit np = trouver_pieces();
-    soit dedans = entrer_piece(0);
-    soit pas_ = marcher(0, 1) + marcher(0, 0 - 1);
-    soit mur = 0;
-    pour km dans 0..400 { mur = mur + (marcher(0, 1) == 0); }
-    sortir_piece();
-    defaire();
-    afficher("gobatix : les pièces : " + texte(np) + " ; dedans : " + texte(dedans) + " ; marcher : " + texte(pas_) + ", le mur arrête : " + texte(mur > 0));
     // les six formes du pinceau changent chacune la matière, autrement
     soit ef0 = empreinte_vue();
     soit diff = 0;
@@ -1630,33 +1454,74 @@ fonction essai(dossier: texte) {
     afficher("gobatix : effacer un fichier : " + texte(effacer_fichier(dossier + "maille.gob")) + texte(enregistrer(dossier + "maille.gob")) + texte(effacer_fichier(dossier + "maille.gob")) + texte(effacer_fichier(dossier + "maille.gob")));
     afficher("gobatix : affiné : " + texte(af) + ", " + texte(naf) + " points de côté, " + texte(ncf) + " cases, en " + texte((t5 - t4) / 1000)
              + " ms ; une vue en " + texte(tv / 1000) + " ms");
-    // une salle creusée dans un bloc, une boule posée dedans : on entre, on la voit
-    modele_neuf(1);
-    @2[FO] = 1;
-    pour k dans 1..4 { @2[FO + k] = 256 * 256; }
-    @2[FO + 4] = 70 * 256;
-    @2[FO + 11] = 0;
-    @2[FO + 12] = 65536;
-    former(2, la_matiere(), 255);
-    @2[FO + 3] = 300 * 256;
-    @2[FO + 4] = 14 * 256;
-    former(1, 0x3070C0 | PLEIN, 255);
-    soit ns = trouver_pieces();
-    soit en = entrer_piece(0);
-    regarder(0, 0, 1);
-    @2[E + E_MODEV] = 0;
-    rendre(1);
-    png(dossier + "salle.png", VUE, VL, VH);
-    soit bleu = 0;
-    pour i dans 0..(VL * VH) {
-        soit c = @2[VUE + i];
-        si (c & 255) > ((c >> 16) & 255) + 30 { bleu = bleu + 1; }
+    // la salle de peinture, la toile 2D : un trait, la gomme, annuler, remplir, la pipette, enregistrer et relire
+    @2[E + E_SALLE] = 1;
+    @2[E + E_P2D] = 1;
+    toile_neuve();
+    choisir_couleur(0x2050C0);
+    @2[E + E_RAY] = 10;
+    @2[E + E_FORCE] = 255;
+    @2[E + E_OUTIL2] = 1;
+    @2[E + E_FORME] = 2;
+    toile_souris(TOX + 100, TOY + 100, 1);
+    pour k dans 1..41 { toile_souris(TOX + 100 + 8 * k, TOY + 100 + 4 * k, 0); }
+    soit peint = 0;
+    pour i dans 0..(TW * TW) { peint = peint + (@2[TO + i] != 0xFFFFFF); }
+    soit h1 = empreinte_toile();
+    @2[E + E_OUTIL2] = 2;
+    toile_souris(TOX + 260, TOY + 180, 1);
+    soit gomme = @2[TO + 180 * TW + 260] == 0xFFFFFF;
+    toile_annuler();
+    soit retour_ = empreinte_toile() == h1;
+    // un cadre fermé, rempli dedans
+    @2[E + E_OUTIL2] = 5;
+    @2[E + E_RAY] = 2;
+    toile_souris(TOX + 50, TOY + 300, 1); toile_souris(TOX + 200, TOY + 300, 0); toile_lacher();
+    toile_souris(TOX + 200, TOY + 300, 1); toile_souris(TOX + 200, TOY + 450, 0); toile_lacher();
+    toile_souris(TOX + 200, TOY + 450, 1); toile_souris(TOX + 50, TOY + 450, 0); toile_lacher();
+    toile_souris(TOX + 50, TOY + 450, 1); toile_souris(TOX + 50, TOY + 300, 0); toile_lacher();
+    choisir_couleur(0xE0A030);
+    @2[E + E_OUTIL2] = 4;
+    toile_souris(TOX + 120, TOY + 380, 1);
+    soit dedans = 0;
+    soit dehors = 0;
+    pour j dans 0..TW {
+        pour i2 dans 0..TW {
+            si @2[TO + j * TW + i2] == couleur() {
+                si i2 > 50 && i2 < 200 && j > 300 && j < 450 { dedans = dedans + 1; } sinon { dehors = dehors + 1; }
+            }
+        }
     }
-    soit fond = VL * VH - plein_vue();
-    soit pas_s = 0;
-    tantque marcher(0, 2) == 1 && pas_s < 100 { pas_s = pas_s + 1; }
-    sortir_piece();
-    afficher("gobatix : la salle : " + texte(ns) + " pièce, dedans : " + texte(en) + " ; la boule vue : " + texte(bleu > 2000) + " ; tout est paroi : " + texte(fond == 0) + " ; vers elle, " + texte(pas_s) + " pas avant de la toucher");
+    choisir_couleur(0x000000);
+    @2[E + E_OUTIL2] = 3;
+    toile_souris(TOX + 120, TOY + 380, 1);
+    soit pipette = proches(couleur(), @2[TO + 380 * TW + 120]);
+    // les six formes
+    soit formes = 0;
+    @2[E + E_OUTIL2] = 1;
+    @2[E + E_RAY] = 12;
+    pour kf dans 0..6 {
+        @2[E + E_FORME] = kf;
+        soit avant = empreinte_toile();
+        toile_souris(TOX + 300 + 30 * kf, TOY + 60, 1);
+        formes = formes + (empreinte_toile() != avant);
+    }
+    soit h2 = empreinte_toile();
+    soit ecrit = toile_enregistrer(dossier + "essai.toile");
+    toile_neuve();
+    soit relu = toile_charger(dossier + "essai.toile") && empreinte_toile() == h2;
+    dessiner_toile();
+    png(dossier + "toile-vue.png", VUE, VL, VH);
+    @2[E + E_SALLE] = 0;
+    @2[E + E_P2D] = 0;
+    afficher("gobatix : la toile : un trait de " + texte(peint) + " points ; la gomme : " + texte(gomme) + " ; annuler : " + texte(retour_)
+             + " ; remplir dedans : " + texte(dedans > 18000) + ", dehors : " + texte(dehors == 0) + " ; la pipette : " + texte(pipette)
+             + " ; les formes : " + texte(formes) + " sur 6 ; enregistrée et relue : " + texte(ecrit & relu));
+}
+fonction empreinte_toile() {
+    soit h = 14695981039346656037;
+    pour i dans 0..(TW * TW) { h = (h ^ @2[TO + i]) * 1099511628211; }
+    retour h;
 }
 // la vue gardée, puis combien de ses points ont nettement changé
 fonction garder_vue() {
@@ -1693,32 +1558,48 @@ fonction commander(cmd, sx, sy) {
     si cmd == 101 || cmd == 102 { modele_neuf(cmd - 101); }
     @2[E + E_SUR] = 0;
     si cmd == 103 { @2[E + E_LISTE] = 1 - @2[E + E_LISTE]; si @2[E + E_LISTE] == 0 { @2[E + E_VUE] = 1; } }
+    si (cmd == 106 || cmd == 107 || cmd == 111) && toile2d() == 1 {
+        si cmd == 106 { toile_annuler(); }
+        si cmd == 107 { toile_refaire(); }
+        si cmd == 111 {
+            toile_garder();
+            pour i dans 0..(TW * TW) { @2[TO + i] = 0xFFFFFF; }
+            @2[E + E_VUE] = 1;
+        }
+        retour 0;
+    }
     si cmd == 106 || cmd == 107 {
         si cmd == 106 { defaire(); } sinon { refaire(); }
         @2[E + E_MESH] = 0;
     }
     si cmd == 108 { @2[E + E_SYM] = 1 - @2[E + E_SYM]; }
-    si cmd != 124 && cmd != 159 && @2[E + E_MENU] == 1 {
-        @2[E + E_MENU] = 0;
-        @2[E + E_VUE] = 1;
-    }
     si cmd >= 120 && cmd < 124 {
         @2[E + E_MODEV] = cmd - 120;
-        si @2[E + E_DEDANS] == 1 && cmd == 123 { sortir_piece(); }
         @2[E + E_VUE] = 1;
     }
     si cmd == 124 {
-        // le menu de l'anti-cube : ses vues, et les pièces où entrer
-        @2[E + E_MENU] = 1 - @2[E + E_MENU];
-        si @2[E + E_MENU] == 1 { trouver_pieces(); }
+        // un seul bouton : l'anti-cube (ce qui est creusé, en rouge), puis le moulage (le creux en plein), et ainsi de suite
+        si @2[E + E_MODEV] == 4 { @2[E + E_MODEV] = 5; } sinon { @2[E + E_MODEV] = 4; }
         @2[E + E_VUE] = 1;
     }
-    si cmd == 150 || cmd == 151 {
-        si @2[E + E_DEDANS] == 1 { sortir_piece(); }
-        @2[E + E_MODEV] = cmd - 146;
+    si cmd >= 170 && cmd <= 173 {
+        si cmd == 170 { @2[E + E_SALLE] = 0; }
+        si cmd == 171 { @2[E + E_SALLE] = 1; }
+        si cmd == 172 { @2[E + E_P2D] = 0; }
+        si cmd == 173 { @2[E + E_P2D] = 1; }
+        si @2[E + E_SALLE] == 1 && @2[E + E_P2D] == 0 {
+            si @2[E + E_OUTIL2] != 3 { @2[E + E_OUTIL2] = 1; }
+            @2[E + E_OUTIL] = 4;
+        }
+        @2[E + E_LISTE] = 0;
         @2[E + E_VUE] = 1;
+        @2[E + E_UI] = 1;
     }
-    si cmd >= 160 && cmd < 168 { entrer_piece(cmd - 160); }
+    si cmd >= 31 && cmd <= 35 {
+        @2[E + E_OUTIL2] = cmd - 30;
+        si cmd == 31 && toile2d() == 0 { @2[E + E_OUTIL] = 4; }
+        @2[E + E_UI] = 1;
+    }
     si cmd >= 140 && cmd < 146 {
         @2[E + E_FORME] = cmd - 140;
         @2[E + E_UI] = 1;
@@ -1841,7 +1722,7 @@ fonction principal() {
                 soit li = modeles();
                 si cmd - 300 < longueur(li) {
                     soit choisi: texte = li[cmd - 300];
-                    charger(choisi);
+                    si toile2d() == 1 { toile_charger(choisi); } sinon { charger(choisi); }
                     @2[E + E_MESH] = 0;
                     @2[E + E_UI] = 1;
                     @2[E + E_LISTE] = 0;
@@ -1865,6 +1746,22 @@ fonction principal() {
             } sinon si dans_vue {
                 si @2[E + E_LISTE] == 1 {
                     commander(103, 0, 0);
+                } sinon si toile2d() == 1 {
+                    tenu = 5;
+                    toile_souris(sx - VX, sy - VY, 1);
+                    @2[E + E_MODIF] = 1;
+                    @2[E + E_UI] = 1;
+                } sinon si @2[E + E_SALLE] == 1 && @2[E + E_OUTIL2] == 3 {
+                    // la pipette sur le modèle : la couleur, la brillance, le métal et le matériau du point touché
+                    preparer_oeil();
+                    soit tp = rayon(@2[E + E_OX], @2[E + E_OX + 1], @2[E + E_OX + 2], vise(sx - VX, sy - VY, 0), vise(sx - VX, sy - VY, 1), vise(sx - VX, sy - VY, 2));
+                    si tp != 0 {
+                        soit wp = teinte(place(sx - VX, sy - VY, tp, 0), place(sx - VX, sy - VY, tp, 1), place(sx - VX, sy - VY, tp, 2));
+                        prendre_couleur(wp & 0xFFFFFF);
+                        @2[E + E_BRI] = (wp >> 32) & 255;
+                        @2[E + E_MET] = (wp >> 40) & 255;
+                        @2[E + E_MATID] = (wp >> 48) & 255;
+                    }
                 } sinon {
                     tenu = 1;
                     ouvrir_geste();
@@ -1889,8 +1786,10 @@ fonction principal() {
         } sinon si presse & 4 != 0 && dans_vue {
             tenu = 3;
         }
+        si b == 0 && tenu == 5 { toile_lacher(); }
         si b == 0 { tenu = 0; }
         si sx != bx || sy != by {
+            si tenu == 5 { toile_souris(sx - VX, sy - VY, 0); }
             si tenu == 1 && dans_vue {
                 // une souris rapide : des coups réguliers entre ses deux places
                 soit mx = sx - bx;
@@ -1936,10 +1835,6 @@ fonction principal() {
             si tenu >= 100 { glisser(tenu, sx, sy); }
         }
         soit mo = molette();
-        si mo != 0 && dans_vue && @2[E + E_DEDANS] == 1 {
-            si mo .> 0 { marcher(0, max(1, @2[E + E_RAY] / 2)); } sinon { marcher(0, 0 - max(1, @2[E + E_RAY] / 2)); }
-            mo = 0;
-        }
         si mo != 0 && dans_vue {
             soit di = @2[E + E_DIS];
             si mo .> 0 { di = di * 9 / 10; } sinon { di = di * 10 / 9 + 1; }
@@ -1975,16 +1870,6 @@ fonction principal() {
             si kt == 25 { commander(107, 0, 0); }
             si kt == 19 { @2[E + 61] = 1; }
             si kt == 15 { commander(103, 0, 0); }
-            si @2[E + E_DEDANS] == 1 {
-                soit pm = max(1, @2[E + E_RAY] / 3);
-                si kt == 122 || kt == 119 || kt == 90 || kt == 87 || kt == 65574 { marcher(0, pm); }
-                si kt == 115 || kt == 83 || kt == 65576 { marcher(0, 0 - pm); }
-                si kt == 100 || kt == 68 || kt == 65575 { marcher(1, pm); }
-                si kt == 113 || kt == 97 || kt == 81 || kt == 65 || kt == 65573 { marcher(1, 0 - pm); }
-                si kt == 114 || kt == 82 { marcher(2, pm); }
-                si kt == 102 || kt == 70 { marcher(2, 0 - pm); }
-                si kt == 27 { sortir_piece(); }
-            }
             kt = touche();
         }
         // la vue : le seul morceau changé pendant un coup de pinceau ; toute la vue, grossière, quand l'œil bouge ; puis fine, peu à peu
@@ -2005,7 +1890,7 @@ fonction principal() {
             }
             soit pv = 2;
             si VL * VH / 4 > @2[E + E_DEBIT] * 40 { pv = 4; }
-            rendre(pv);
+            si toile2d() == 1 { dessiner_toile(); } sinon { rendre(pv); }
             a_poser(0, 0, VL, VH);
         } sinon si @2[E + E_SALE] == 1 {
             bouge = 1;
@@ -2034,14 +1919,22 @@ fonction principal() {
         si @2[E + 61] == 1 {
             // le nom se demande, celui d'avant proposé
             @2[E + E_MODE] = 2;
-            @2[E + E_NSAI] = longueur(nom);
-            pour kn dans 0..longueur(nom) { @2[SAI + kn] = car(nom, kn); }
+            soit pr = nom;
+            si toile2d() == 1 && finit_par(nom, ".toile") == 0 { pr = "image.toile"; }
+            @2[E + E_NSAI] = longueur(pr);
+            pour kn dans 0..longueur(pr) { @2[SAI + kn] = car(pr, kn); }
             @2[E + E_UI] = 1;
         }
         si @2[E + 61] == 3 {
-            rendre(1);
             soit np = nom + ".png";
-            si png(np, VUE, VL, VH) == 1 { dit = "photo : " + np; } sinon { dit = "impossible d'écrire " + np; }
+            soit ok = 0;
+            si toile2d() == 1 {
+                ok = png(np, TO, TW, TW);
+            } sinon {
+                rendre(1);
+                ok = png(np, VUE, VL, VH);
+            }
+            si ok == 1 { dit = "photo : " + np; } sinon { dit = "impossible d'écrire " + np; }
             @2[E + E_UI] = 1;
         }
         si @2[E + 61] == 4 || @2[E + 61] == 6 {
@@ -2064,8 +1957,13 @@ fonction principal() {
                 @2[E + E_MODE] = 0;
                 si longueur(ecrit) > 0 {
                     nom = ecrit;
-                    si finit_par(nom, ".gob") == 0 { nom = nom + ".gob"; }
-                    si enregistrer(nom) == 1 { dit = "enregistré : " + nom; } sinon { dit = "impossible d'écrire " + nom; }
+                    si toile2d() == 1 {
+                        si finit_par(nom, ".toile") == 0 { nom = nom + ".toile"; }
+                        si toile_enregistrer(nom) == 1 { dit = "enregistré : " + nom + " (et son .png)"; } sinon { dit = "impossible d'écrire " + nom; }
+                    } sinon {
+                        si finit_par(nom, ".gob") == 0 { nom = nom + ".gob"; }
+                        si enregistrer(nom) == 1 { dit = "enregistré : " + nom; } sinon { dit = "impossible d'écrire " + nom; }
+                    }
                     titre_fenetre("Gobatix : " + nom);
                 }
             } sinon {
@@ -2109,6 +2007,7 @@ fonction principal() {
             soit bul = @2[E + E_MODE] == 1 && longueur(dit) > 0;
             si bul { a_poser(0, 0, VL, VH); }
             soit rr = max(3, @2[E + E_RAY] * FOY / @2[E + E_DIS]);
+            si toile2d() == 1 { rr = max(2, @2[E + E_RAY]); }
             soit hb = dessus_bas();
             soit haut = @2[E + E_POSE + 2] > 470 && @2[E + E_POSE + 1] < hb;
             si dans_vue && sx - VX + rr + 4 > 470 && sy - VY .< hb + 4 + rr { haut = 1; }

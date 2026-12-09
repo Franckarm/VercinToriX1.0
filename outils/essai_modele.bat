@@ -58,12 +58,13 @@ echo Ogmios : le raccourci est sur le Bureau
 :suite
 
 echo.
-echo ==== 3. Taranis (la carte graphique) : le Vergobret choisit, le Druide le juge
+echo ==== 3. Taranis (la carte graphique) : le Vergobret choisit, le Druide le conseille
 rem 0.871 : plus de Gergovie au processeur (C++, vtx, Gutuater) ; sur la carte, le Vergobret plutot que le noyau seul
 set NEM=%USERPROFILE%\.vercintorix\nemeton
 set VTX_EPISSAGE=rapide
 call :forger gergovie_vergobret
 set VTX_EPISSAGE=
+echo %NEM%\gergovie_vergobret| %LUGUS% vergobret\vergobret.vtx 2>&1
 del /q druide_cube.exe >nul 2>&1
 %LUGUS% forger druide\utilisateur.vtx --x64 --seul -o druide_cube.exe 2>&1
 if exist druide_cube.exe (echo %NEM%| druide_cube.exe 2>&1) else (echo %NEM%| %LUGUS% druide\utilisateur.vtx 2>&1)

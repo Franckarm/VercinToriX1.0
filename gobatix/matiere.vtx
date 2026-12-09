@@ -358,6 +358,14 @@ fonction distance(x0, y0, z0) {
     soit x = x0 - @2[FO + 1];
     soit y = y0 - @2[FO + 2];
     soit z = z0 - @2[FO + 3];
+    si @2[FO + 13] == 1 {
+        // 0.872 : le repère du pinceau posé sur la peau : x le long du trait, y la normale, z le troisième
+        soit lx = (x * @2[FO + 14] + y * @2[FO + 15] + z * @2[FO + 16]) .>> 16;
+        soit ly = (x * @2[FO + 17] + y * @2[FO + 18] + z * @2[FO + 19]) .>> 16;
+        z = (x * @2[FO + 20] + y * @2[FO + 21] + z * @2[FO + 22]) .>> 16;
+        x = lx;
+        y = ly;
+    }
     si @2[FO + 11] != 0 || @2[FO + 12] != 65536 {
         // tournée autour de la verticale
         soit xt = (x * @2[FO + 12] - z * @2[FO + 11]) .>> 16;
@@ -410,6 +418,15 @@ fonction distance(x0, y0, z0) {
 // la demi-taille de la boîte qui tient la forme (en points), sur l'axe k
 fonction demi_boite(k) {
     soit s = @2[FO];
+    si @2[FO + 13] == 1 {
+        // tournée n'importe comment : sa plus grande mesure dans tous les sens
+        soit b = @2[FO + 4];
+        si s == 2 || s == 3 { b = longueur3(@2[FO + 4], @2[FO + 5], @2[FO + 6]); }
+        si s == 4 { b = longueur2(@2[FO + 4], @2[FO + 5]); }
+        si s == 5 { b = @2[FO + 4] + @2[FO + 5]; }
+        si s == 6 { b = longueur3(@2[FO + 4], @2[FO + 5], @2[FO + 6]) + max(@2[FO + 7], @2[FO + 8]); }
+        retour (b >> 8) + 1;
+    }
     si s == 1 { retour @2[FO + 4] >> 8; }
     si s == 2 || s == 3 {
         si @2[FO + 11] != 0 && k != 1 { retour longueur2(@2[FO + 4], @2[FO + 6]) >> 8; }

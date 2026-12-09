@@ -1769,3 +1769,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - L'essai de Windows : plus de Gergovie au processeur ; section 3 : Taranis, `gergovie_vergobret` (le Vergobret choisit
   d'après ce qu'il a appris) puis le cube du Druide qui juge ses gènes.
 - Le moteur de jeu s'appellera **Orilac** ; « lugus-vtx » est le nom du langage (128 bits).
+
+## 0.872 : Gobatix 0.7 (les salles, le pinceau qui épouse la peau), le Druide professeur du Vergobret
+- Les pièces de l'anti-cube et l'œil « dedans » retirés (ce sera Orilac) ; un seul bouton « Anti-cube » passe de la
+  vue de ce qui est creusé (en rouge) au Moulage, et retour.
+- Le pinceau épouse la peau et tourne avec le trait (`repere_peau` : FO + 13 à 22, x le sens du trait, y la normale) ;
+  `distance()` lit ce repère ; `demi_boite` prend alors la plus grande mesure. Le sens du trait : E_SENS (146 à 148).
+- Les salles, comme dans 3DCoat (en haut à droite) : Sculpture, Peinture. Peinture : « Sur le modèle » (pinceau,
+  pipette qui prend couleur, brillance, métal et matériau) ou « Toile 2D » (`gobatix/toile.vtx` : 512 × 512, pinceau,
+  gomme, pipette, remplir, trait ; formes doux, carré, dur, plume, cercle, bombe ; huit annulations ; .toile et .png).
+  La toile sert à dessiner pour Ogmios et les autres programmes.
+- `gutuater/carnet.vtx` : le Druide, professeur du Vergobret (`avis_carte`) : dix preuves pour un savoir de la carte
+  (ses mesures sont courtes et bougent), des conseils propres à fondre, lot et choix ; l'échauffement de la carte.
+  L'essai lit les mesures du Vergobret (`vergobret.vtx`) après `gergovie_vergobret`.

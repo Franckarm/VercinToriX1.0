@@ -52,6 +52,33 @@ fonction borne_preuves(v, p) {
     retour v + p;
 }
 
+fonction du_nom(nom_agent: texte): texte {
+    si nom_agent == "Vergobret" { retour "du Vergobret"; }
+    retour "de " + nom_agent;
+}
+// 0.872 : ce que le Druide conseille au Vergobret, gène par gène : d'autres conseils que pour Gutuater, la carte n'ayant
+// pas la puissance du processeur aux mêmes endroits
+fonction avis_carte(gene: texte, e: texte, np, nc): texte {
+    si e == "inconnu" { retour "rien de mesuré encore : le Vergobret essaiera l'un et l'autre"; }
+    si e == "variable" { retour "les preuves se contredisent : la carte varie avec sa chaleur, à remesurer quand elle est chaude"; }
+    soit fort = (np >= 10 && np >= 3 * nc) || (nc >= 10 && nc >= 3 * np);
+    si fort == 0 { retour "une hypothèse : sur la carte, une mesure dure quelques ms et bouge ; il lui faut dix preuves (quatre mesures) pour un savoir"; }
+    si gene == "fondre" {
+        si e == "vrai" { retour "confirmé : un seul noyau ; chaque lancement coûte, et la carte reste pleine sans attendre entre deux"; }
+        retour "confirmé : des noyaux séparés ; fondu, le noyau prend trop de registres et la carte garde moins de groupes au travail";
+    }
+    si gene == "lot" {
+        si e == "vrai" { retour "confirmé : les boucles d'une image partent ensemble ; la carte ne revient pas au processeur entre deux"; }
+        retour "confirmé : une à une ; une boucle y attend la précédente, le lot n'y gagne rien";
+    }
+    si gene == "choix" {
+        si e == "vrai" { retour "confirmé : les étages ; la carte a assez de cœurs pour les tenir tous à la fois"; }
+        retour "confirmé : le noyau unique ; ici, passer d'un étage à l'autre coûte plus que ce qu'il partage";
+    }
+    si e == "vrai" { retour "confirmé : exprimé, c'est un savoir de cette carte"; }
+    retour "confirmé : tu, c'est un savoir de cette carte";
+}
+
 // agent : le préfixe des fichiers (« gutuater », « vergobret ») ; nom_agent : comme il se dit
 fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
     // le carnet, en mémoire : un gène par place (son nom, son lieu, ses preuves, le dernier gain en pour mille + 1000)
@@ -256,9 +283,15 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
         si vp[jd] < 3 {
             vp[jd] = 3;
         }
-        afficher("druide (professeur de " + nom_agent + ") : la boucle de la ligne " + texte(dlieux[kd]) + " : " + nom_agent
+        soit conseil = "la patience, ne pas renoncer et juger sur le meilleur passage";
+        si agent == "vergobret" {
+            // 0.872 : la carte n'est pas le processeur : ses premières images la chauffent (ses fréquences montent, ses
+            // noyaux se préparent) ; le Druide lui conseille d'attendre qu'elle soit chaude, puis de juger sur le meilleur
+            conseil = "la carte s'échauffe d'abord (ses fréquences montent, ses noyaux se préparent) : ne pas juger les premières images, puis la patience, sur le meilleur passage";
+        }
+        afficher("druide (professeur " + du_nom(nom_agent) + ") : la boucle de la ligne " + texte(dlieux[kd]) + " : " + nom_agent
                  + " a renoncé (" + texte(dmin[kd] / 1000) + " à " + texte(dmax[kd] / 1000)
-                 + " ms d'un passage à l'autre) ; conseil : la patience, ne pas renoncer et juger sur le meilleur passage");
+                 + " ms d'un passage à l'autre) ; conseil : " + conseil);
     }
     // 3. l'usure, puis le carnet et l'ARN
     soit carnet = ouvrir_ecriture(dossier + agent + ".carnet");
@@ -298,7 +331,13 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
             } sinon si e == "variable" {
                 avis = "les preuves se contredisent : à remesurer";
             }
-            afficher("druide (professeur de " + nom_agent + ") : la boucle de la ligne " + lieu_t + " : " + avis);
+            afficher("druide (professeur " + du_nom(nom_agent) + ") : la boucle de la ligne " + lieu_t + " : " + avis);
+        }
+        // 0.872 : le professeur du Vergobret. La carte a des milliers de cœurs, mais chaque lancement d'un noyau, chaque
+        // aller-retour avec le processeur et chaque registre de trop s'y paient ; ses mesures sont courtes (quelques ms)
+        // et bougent avec sa chaleur : il lui faut dix preuves (Gutuater : trois), et trois fois plus que de l'autre côté
+        si agent == "vergobret" {
+            afficher("druide (professeur du Vergobret) : " + noms[k] + " lieu " + lieu_t + " : " + avis_carte(noms[k], e, np, nc));
         }
     }
     fermer(carnet);

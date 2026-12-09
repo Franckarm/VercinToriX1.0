@@ -1,0 +1,276 @@
+// La salle de peinture de Gobatix (0.872), comme celle de 3DCoat : on y change de fenêtre pour peindre.
+//   « Sur le modèle » : le pinceau et la pipette sur l'objet en 3D ;
+//   « Toile 2D »      : une image de 512 points de côté, pour dessiner ce dont Ogmios et les autres programmes ont besoin
+//                       (icônes, fonds, boutons) : pinceau, gomme, pipette, remplir, trait ; enregistrée en .toile et en .png.
+// Les formes du pinceau (E_FORME) y deviennent : doux, carré, dur, plat (une plume penchée), cercle, bombe.
+constante TW = 512;
+constante TO = 130 << 24;           // la toile : un point par mot (0xRRGGBB)
+constante TU = 131 << 24;           // huit toiles d'avant (annuler)
+constante TR = 132 << 24;           // huit toiles défaites (refaire)
+constante TP = 133 << 24;           // la pile du remplissage
+constante TOX = (VL - TW) / 2;      // sa place sur la vue
+constante TOY = (VH - TW) / 2;
+constante E_SALLE = 153;            // 0 la sculpture, 1 la peinture
+constante E_P2D = 154;              // dans la peinture : 0 sur le modèle, 1 la toile 2D
+constante E_OUTIL2 = 155;           // l'outil de la peinture : 1 pinceau, 2 gomme, 3 pipette, 4 remplir, 5 trait
+constante E_TU = 156;               // 156 : les toiles d'avant gardées ; 157 : la prochaine place ; 158 : les défaites
+constante E_TX = 159;               // 159, 160 : où le trait commence ; 161, 162 : le dernier coup
+
+fonction toile2d() { retour @2[E + E_SALLE] == 1 && @2[E + E_P2D] == 1; }
+fonction toile_neuve() {
+    pour i dans 0..(TW * TW) { @2[TO + i] = 0xFFFFFF; }
+    @2[E + E_TU] = 0;
+    @2[E + E_TU + 2] = 0;
+    @2[E + E_VUE] = 1;
+}
+fonction toile_copier(de, vers) {
+    pour j dans 0..TW en bandes {
+        soit a = de + j * TW;
+        soit b = vers + j * TW;
+        pour i dans 0..TW { @2[b + i] = @2[a + i]; }
+    }
+}
+// avant un coup : la toile gardée (huit au plus) ; ce qui était défait est oublié
+fonction toile_garder() {
+    toile_copier(TO, TU + (@2[E + E_TU + 1] & 7) * TW * TW);
+    @2[E + E_TU + 1] = @2[E + E_TU + 1] + 1;
+    @2[E + E_TU] = min(8, @2[E + E_TU] + 1);
+    @2[E + E_TU + 2] = 0;
+}
+fonction toile_annuler() {
+    si @2[E + E_TU] == 0 { retour 0; }
+    toile_copier(TO, TR + (@2[E + E_TU + 2] & 7) * TW * TW);
+    @2[E + E_TU + 2] = min(8, @2[E + E_TU + 2] + 1);
+    @2[E + E_TU + 1] = @2[E + E_TU + 1] - 1;
+    @2[E + E_TU] = @2[E + E_TU] - 1;
+    toile_copier(TU + (@2[E + E_TU + 1] & 7) * TW * TW, TO);
+    @2[E + E_VUE] = 1;
+    retour 1;
+}
+fonction toile_refaire() {
+    si @2[E + E_TU + 2] == 0 { retour 0; }
+    toile_copier(TO, TU + (@2[E + E_TU + 1] & 7) * TW * TW);
+    @2[E + E_TU + 1] = @2[E + E_TU + 1] + 1;
+    @2[E + E_TU] = min(8, @2[E + E_TU] + 1);
+    @2[E + E_TU + 2] = @2[E + E_TU + 2] - 1;
+    toile_copier(TR + (@2[E + E_TU + 2] & 7) * TW * TW, TO);
+    @2[E + E_VUE] = 1;
+    retour 1;
+}
+// la toile sur la vue, un damier autour
+fonction dessiner_toile() {
+    pour j dans 0..VH en bandes {
+        pour i dans 0..VL {
+            soit c = 0x1E2228;
+            si ((i >> 4) + (j >> 4)) & 1 == 1 { c = 0x23282F; }
+            si i >= TOX && i < TOX + TW && j >= TOY && j < TOY + TW { c = @2[TO + (j - TOY) * TW + i - TOX]; }
+            @2[VUE + j * VL + i] = c;
+        }
+    }
+    @2[E + E_PAS] = 1;
+    @2[E + E_FIN] = VH;
+}
+fonction toile_point(x, y, c) {
+    @2[TO + y * TW + x] = c;
+    @2[VUE + (TOY + y) * VL + TOX + x] = c;
+}
+// la part (0 à 256) que la forme f, de rayon r, donne au point (dx, dy) de son centre
+fonction part_forme(f, dx, dy, r) {
+    soit d2 = dx * dx + dy * dy;
+    si f == 1 {
+        si absolu(dx) <= r && absolu(dy) <= r { retour 256; }
+        retour 0;
+    }
+    si f == 3 {
+        // la plume, penchée de 45 degrés, quatre fois plus longue que large
+        soit u = dx + dy;
+        soit v = dx - dy;
+        soit q = u * u * 16 + v * v * 256;
+        si q > 512 * r * r { retour 0; }
+        retour 256;
+    }
+    si d2 > r * r + r { retour 0; }
+    si f == 0 {
+        soit t = 256 - d2 * 256 / max(1, r * r);
+        retour plus0(t) * plus0(t) >> 8;
+    }
+    si f == 4 {
+        soit d = su_racine(d2 * 64);
+        si absolu(d - r * 6) <= max(8, r * 8 / 5) { retour 256; }
+        retour 0;
+    }
+    si f == 5 {
+        si hasard(100) < 6 { retour 256; }
+        retour 0;
+    }
+    // dur : un point de bord adouci
+    soit dd = su_racine(d2 * 256);
+    si dd <= (r - 1) * 16 { retour 256; }
+    retour plus0(256 - (dd - (r - 1) * 16) * 16);
+}
+// un coup du pinceau (ou de la gomme) au point (x, y) de la toile
+fonction toile_coup(x, y) {
+    soit r = max(1, @2[E + E_RAY]);
+    soit f = @2[E + E_FORME];
+    soit c = couleur();
+    si @2[E + E_OUTIL2] == 2 { c = 0xFFFFFF; }
+    soit force = @2[E + E_FORCE] + 1;
+    soit x0 = max(0, x - r);
+    soit x1 = min(TW - 1, x + r);
+    soit y0 = max(0, y - r);
+    soit y1 = min(TW - 1, y + r);
+    si x0 > x1 || y0 > y1 { retour 0; }
+    pour j dans y0..(y1 + 1) {
+        pour i dans x0..(x1 + 1) {
+            soit a = part_forme(f, i - x, j - y, r) * force >> 8;
+            si a >= 256 {
+                toile_point(i, j, c);
+            } sinon si a > 0 {
+                toile_point(i, j, su_meler(@2[TO + j * TW + i], c, a * 255 >> 8));
+            }
+        }
+    }
+    a_poser(TOX + x0, TOY + y0, TOX + x1 + 1, TOY + y1 + 1);
+    retour 1;
+}
+// des coups réguliers de (x0, y0) à (x1, y1)
+fonction toile_trait(x0, y0, x1, y1) {
+    soit dx = x1 - x0;
+    soit dy = y1 - y0;
+    soit pas = max(1, @2[E + E_RAY] / 4);
+    si @2[E + E_FORME] == 5 { pas = 1; }
+    soit n = su_racine(dx * dx + dy * dy) / pas + 1;
+    pour k dans 1..(n + 1) { toile_coup(x0 + (dx * k) ./ n, y0 + (dy * k) ./ n); }
+}
+fonction prendre_couleur(c) {
+    choisir_couleur(c);
+    @2[E + E_UI] = 1;
+}
+// remplir : la tache de la couleur du point (x, y), à peu près (une marge de 24), prend la couleur du pinceau
+fonction toile_remplir(x, y) {
+    soit c0 = @2[TO + y * TW + x];
+    soit c = couleur();
+    si c0 == c { retour 0; }
+    soit h = 1;
+    @2[TP] = y * TW + x;
+    toile_point(x, y, c);
+    tantque h > 0 {
+        h = h - 1;
+        soit p = @2[TP + h];
+        soit px = p % TW;
+        soit py = p / TW;
+        pour k dans 0..4 {
+            soit qx = px + (k == 0) - (k == 1);
+            soit qy = py + (k == 2) - (k == 3);
+            si qx < TW && qy < TW {
+                soit w = @2[TO + qy * TW + qx];
+                si w != c && proches(w, c0) == 1 {
+                    toile_point(qx, qy, c);
+                    @2[TP + h] = qy * TW + qx;
+                    h = h + 1;
+                }
+            }
+        }
+    }
+    a_poser(TOX, TOY, TOX + TW, TOY + TW);
+    retour 1;
+}
+fonction proches(a, b) {
+    pour k dans 0..3 {
+        si absolu(((a >> (8 * k)) & 255) - ((b >> (8 * k)) & 255)) > 24 { retour 0; }
+    }
+    retour 1;
+}
+// la souris : appuyée (commence 1) puis tirée, en points de la vue
+fonction toile_souris(vx, vy, commence) {
+    soit x = vx - TOX;
+    soit y = vy - TOY;
+    soit o = @2[E + E_OUTIL2];
+    si commence == 1 {
+        si x .< 0 || y .< 0 || x >= TW || y >= TW { retour 0; }
+        si o == 3 {
+            prendre_couleur(@2[TO + y * TW + x]);
+            retour 1;
+        }
+        toile_garder();
+        si o == 4 { retour toile_remplir(x, y); }
+        @2[E + E_TX] = x;
+        @2[E + E_TX + 1] = y;
+        @2[E + E_TX + 2] = x;
+        @2[E + E_TX + 3] = y;
+        si o != 5 { toile_coup(x, y); }
+        retour 1;
+    }
+    si o == 1 || o == 2 {
+        toile_trait(@2[E + E_TX + 2], @2[E + E_TX + 3], x, y);
+        @2[E + E_TX + 2] = x;
+        @2[E + E_TX + 3] = y;
+    }
+    si o == 5 {
+        @2[E + E_TX + 2] = x;
+        @2[E + E_TX + 3] = y;
+    }
+    retour 1;
+}
+// la souris lâchée : le trait droit se pose
+fonction toile_lacher() {
+    si @2[E + E_OUTIL2] == 5 { toile_trait(@2[E + E_TX], @2[E + E_TX + 1], @2[E + E_TX + 2], @2[E + E_TX + 3]); }
+}
+fonction nom_outil2(k): texte {
+    soit t = ["", "Pinceau", "Gomme", "Pipette", "Remplir", "Trait"];
+    retour t[k];
+}
+fonction nom_forme2(k): texte {
+    soit t = ["Doux", "Carré", "Dur", "Plume", "Cercle", "Bombe"];
+    retour t[k];
+}
+fonction aide_outil2(k): texte {
+    soit t = ["", "Pinceau : la couleur choisie ; la forme se choisit à côté de « Le pinceau ».", "Gomme : rend le blanc.",
+              "Pipette : prend la couleur du point touché.", "Remplir : la tache touchée prend la couleur.",
+              "Trait : une ligne droite, de l'appui au lâcher."];
+    retour t[k];
+}
+fonction dessin_outil2(k, x, y, c) {
+    si k == 1 {
+        su_fond(x + 6, y + 14, 14, 3, c);
+        su_disque(x + 20, y + 15, 3, c);
+        pour j dans 0..8 { su_fond(x + 18 - j, y + 2 + j, 3, 1, c); }
+    } sinon si k == 2 {
+        su_carton(x + 4, y + 6, 18, 12, 3, c);
+        su_fond(x + 4, y + 13, 18, 1, C_PANNEAU);
+    } sinon si k == 3 {
+        su_disque(x + 18, y + 7, 5, c);
+        pour j dans 0..12 { su_fond(x + 14 - j, y + 9 + j, 2, 2, c); }
+    } sinon si k == 4 {
+        su_carton(x + 4, y + 8, 14, 12, 2, c);
+        su_disque(x + 21, y + 18, 3, c);
+    } sinon {
+        pour j dans 0..18 { su_fond(x + 4 + j, y + 20 - j, 2, 2, c); }
+    }
+}
+// .toile : « TOILEVTX », le côté, puis chaque point en trois octets ; et la même image en .png
+fonction toile_enregistrer(nom: texte) {
+    soit c = ouvrir_ecriture("octets:" + nom);
+    si c == 0 - 1 { retour 0; }
+    octets(c, 0x585456454C494F54, 8);
+    octets(c, TW, 4);
+    pour i dans 0..(TW * TW) { octets(c, @2[TO + i], 3); }
+    si fermer(c) != 0 { retour 0; }
+    soit p = nom;
+    si finit_par(p, ".toile") == 1 { p = sous_texte(p, 0, longueur(p) - 6); }
+    retour png(p + ".png", TO, TW, TW);
+}
+fonction toile_charger(nom: texte) {
+    soit c = ouvrir_lecture("octets:" + nom);
+    si c == 0 - 1 { retour 0; }
+    si lire_octets(c, 8) != 0x585456454C494F54 || lire_octets(c, 4) != TW {
+        fermer(c);
+        retour 0;
+    }
+    pour i dans 0..(TW * TW) { @2[TO + i] = lire_octets(c, 3); }
+    fermer(c);
+    @2[E + E_TU] = 0;
+    @2[E + E_TU + 2] = 0;
+    @2[E + E_VUE] = 1;
+    retour 1;
+}

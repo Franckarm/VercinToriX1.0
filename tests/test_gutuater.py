@@ -112,6 +112,14 @@ arn_v = open(os.path.join(D, "vergobret.arn"), encoding="utf-8").read()
 verifier("le Vergobret : son ARN à son nom (le lot 77 : vrai), celui de Gutuater intact",
          "lot 77 vrai" in arn_v and "carte_directe 0 vrai" in open(os.path.join(D, "gutuater.arn"), encoding="utf-8").read(),
          arn_v + r.stdout + r.stderr)
+# 0.872 : le Druide est aussi le professeur du Vergobret, avec d'autres conseils : deux preuves restent une hypothèse sur la carte
+verifier("le Druide conseille le Vergobret : deux preuves sur la carte, une hypothèse",
+         "druide (professeur du Vergobret) : lot lieu 77 : une hypothèse : sur la carte" in r.stdout, r.stdout + r.stderr)
+with open(os.path.join(D, "vergobret.mesures"), "w", encoding="utf-8") as f:
+    f.write("mesure fondre 78 8000 9500\n" * 6)
+r = subprocess.run([LUGUS, VER], input=D + "\n", capture_output=True, text=True, encoding="utf-8")
+verifier("le Druide conseille le Vergobret : six preuves de fondre, un savoir de la carte",
+         "druide (professeur du Vergobret) : fondre lieu 78 : confirmé : un seul noyau" in r.stdout, r.stdout + r.stderr)
 
 print("Tout est conforme" if not echecs else f"{len(echecs)} échec(s)")
 sys.exit(1 if echecs else 0)
