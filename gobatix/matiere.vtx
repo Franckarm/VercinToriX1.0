@@ -52,13 +52,14 @@ constante SANS_ANTI = 0x00FFFFFFFFFFFFFF;
 constante ANTI = 0xFF00000000000000;
 constante PLEIN = 0xFF000000;
 
-// l'autre côté du miroir (0.870) : 1 pendant que la vue « Miroir » se dessine. L'antimatière y est la matière : ce
-// que vous avez creusé devient plein, et la matière qui n'a pas été creusée, du vide
+// le moulage de l'anti-cube (0.870, 0.871) : 1 pendant que la vue « Moulage » se dessine. Ce qui a été creusé y est plein :
+// là où matière et antimatière sont toutes deux (la valeur « variable » de Belnap : les deux à la fois), autant que la
+// moindre des deux. Le bord n'est donc pas tout ou rien : il suit la matière et l'antimatière, point par point
 constante E_MIR = 134;
 fonction vu(w) {
     soit a = w >> 56;
-    si @2[E + E_MIR] == 1 { retour a; }
     soit d = (w >> 24) & 255;
+    si @2[E + E_MIR] == 1 { retour min(a, d); }
     si d > a { retour d - a; }
     retour 0;
 }

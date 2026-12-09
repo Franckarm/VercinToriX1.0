@@ -1757,3 +1757,15 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   pleins sans creux. Rien n'est recopié : passer de l'autre côté ne change que la lecture. Le pinceau vise ce que montre
   la vue (FT + 1), et travaille comme d'habitude : creuser y fait grandir le monde de l'autre côté.
 - Coût mesuré : une lecture de plus par point, environ 5 % sur une vue.
+
+## 0.871 : Gobatix 0.6 (les pièces de l'anti-cube, les formes du pinceau)
+- « Miroir » retiré : le bouton « Anti-cube » ouvre un menu (E_MENU) : Fantôme rouge (vue 4), Moulage (vue 5 :
+  `vu()` = min(antimatière, matière), le bord suit les deux, la valeur « variable »), et « Entrer : pièce N ».
+- Les pièces (`trouver_pieces`) : les blocs creusés d'un seul tenant (PI_B, fréquence 125), les plus grandes d'abord,
+  plus de 64 points ; `oeil_piece` : le point creusé et vide le plus près du milieu. `entrer_piece` garde l'œil d'avant
+  (E + 140 à 145) et le pose dedans (E_DEDANS : `preparer_oeil` sans recul) ; `marcher` (Z Q S D, flèches, R F,
+  molette) refuse un mur ; Échap sort. Dedans, le rayon ne saute plus les points vides, et la pente se prend plus large.
+- Six formes de pinceau (E_FORME, `forme_pinceau`) : boule, cube, cylindre, disque, anneau, pointe (le fût de FO).
+- L'essai de Windows : plus de Gergovie au processeur ; section 3 : Taranis, `gergovie_vergobret` (le Vergobret choisit
+  d'après ce qu'il a appris) puis le cube du Druide qui juge ses gènes.
+- Le moteur de jeu s'appellera **Orilac** ; « lugus-vtx » est le nom du langage (128 bits).

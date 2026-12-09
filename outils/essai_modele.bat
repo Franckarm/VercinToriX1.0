@@ -58,32 +58,15 @@ echo Ogmios : le raccourci est sur le Bureau
 :suite
 
 echo.
-echo ==== 3. Gergovie au processeur : C++, vtx, Gutuater et le Druide
-if not exist gergovie_ref.exe call :cpp
-if exist gergovie_ref.exe gergovie_ref.exe <nul 2>&1
-if not exist gergovie_ref.exe echo pas de compilateur C++ trouve : le temoin est saute
-echo -- vtx en code machine (sans Rust)
-call :forger gergovie --x64 --seul
-echo -- etage par etage
-call :forger gergovie_mesure --x64 --seul
-echo -- Gutuater apprend, le Druide le juge, range dans son cube, puis conseille
+echo ==== 3. Taranis (la carte graphique) : le Vergobret choisit, le Druide le juge
+rem 0.871 : plus de Gergovie au processeur (C++, vtx, Gutuater) ; sur la carte, le Vergobret plutot que le noyau seul
 set NEM=%USERPROFILE%\.vercintorix\nemeton
-del /q gergovie_forge.exe >nul 2>&1
-%LUGUS% forger belenos\gergovie_mesure.vtx -o gergovie_forge.exe 2>&1
-set VTX_REGLAGE=1
-if exist gergovie_forge.exe gergovie_forge.exe <nul 2>&1
-set VTX_REGLAGE=
-echo %NEM%\gergovie_mesure| %LUGUS% gutuater\gutuater.vtx 2>&1
+set VTX_EPISSAGE=rapide
+call :forger gergovie_vergobret
+set VTX_EPISSAGE=
 del /q druide_cube.exe >nul 2>&1
 %LUGUS% forger druide\utilisateur.vtx --x64 --seul -o druide_cube.exe 2>&1
 if exist druide_cube.exe (echo %NEM%| druide_cube.exe 2>&1) else (echo %NEM%| %LUGUS% druide\utilisateur.vtx 2>&1)
-%LUGUS% druide belenos\gergovie_mesure.vtx 2>&1
-
-echo.
-echo ==== 4. Gergovie : Taranis (la carte graphique)
-set VTX_EPISSAGE=rapide
-call :forger gergovie_carte
-set VTX_EPISSAGE=
 @EXTRA@
 del /q *.pdb *.obj >nul 2>&1
 echo.
