@@ -1,5 +1,5 @@
 // machine : lugus
-// Gobatix 0.4 (vtx 0.869) : sculpter et peindre la matière (gobatix/matiere.vtx), et le Druide qui lit des recettes
+// Gobatix 0.5 (vtx 0.870) : sculpter et peindre la matière (gobatix/matiere.vtx), et le Druide qui lit des recettes
 // (gobatix/druide.vtx, gobatix/recettes).
 //
 //     vtx gobatix/gobatix.vtx [MODELE.gob]
@@ -146,8 +146,8 @@ fonction rayon(ox, oy, oz, dx, dy, dz) {
         } sinon {
             soit e = 0;
             si k == 0 { e = @2[TB + bloc]; }
-            si e & 2 == 0 {
-                // un bloc vide, ou tout entier creusé : droit à sa sortie
+            si (e & (2 - @2[E + E_MIR])) == 0 {
+                // un bloc vide, ou tout entier creusé (de l'autre côté du miroir : vide, ou plein sans creux) : droit à sa sortie
                 soit s = 4096;
                 si dx .> 0 { s = ((524288 - (x & 524287)) << 8) / dx; } sinon si dx .< 0 { s = ((x & 524287) << 8) / (0 - dx); }
                 si dy .> 0 { s = min(s, ((524288 - (y & 524287)) << 8) / dy); } sinon si dy .< 0 { s = min(s, ((y & 524287) << 8) / (0 - dy)); }
@@ -407,6 +407,7 @@ fonction rendre_rangee(pas, j, x0, x1) {
 }
 // un morceau de la vue, un point sur « pas » ; un petit morceau reste dans un seul fil
 fonction rendre_zone(pas, x0, y0, x1, y1) {
+    @2[E + E_MIR] = @2[E + E_MODEV] == 5;
     soit t0 = horloge_us();
     soit xa = x0 / pas * pas;
     soit xb = min(VL, (x1 + pas - 1) / pas * pas);
@@ -420,6 +421,7 @@ fonction rendre_zone(pas, x0, y0, x1, y1) {
     } sinon {
         pour j2 dans j0..j1 { rendre_rangee(pas, j2 * pas, xa, xb); }
     }
+    @2[E + E_MIR] = 0;
     a_poser(xa, y0, xb, y1);
 }
 // ce que les coups de pinceau ont changé, à l'écran : seul ce morceau de la vue est refait
@@ -890,7 +892,7 @@ fonction dessiner_ui(nom: texte, dit: texte) {
     su_texte(38 - su_largeur("Druide", 0) / 2, yd + 34, "Druide", C_VERT, 0);
     su_zone(6, yd, 64, 58, 20);
     // les vues (dessinées sur la vue : dessus_vue)
-    pour kv dans 0..5 { su_zone(VX + VL - 520 + 102 * kv, VY + 10, 98, 28, 120 + kv); }
+    pour kv dans 0..6 { su_zone(VX + VL - 622 + 102 * kv, VY + 10, 98, 28, 120 + kv); }
     si @2[E + E_MODEV] == 2 {
         su_zone(RX, RY, 290, 134, 129);
         su_zone(RX + 12, RY + 50, 266, 24, 126);
@@ -922,13 +924,13 @@ fonction montrer_rond(id, x, y) {
     }
 }
 fonction nom_vue(k): texte {
-    soit t = ["Matière", "Argile", "Polygones", "Profondeur", "Anti-cube"];
+    soit t = ["Matière", "Argile", "Polygones", "Profondeur", "Anti-cube", "Miroir"];
     retour t[k];
 }
 // ce qui se pose sur la vue : le choix de la vue, la maille
 fonction dessus_vue() {
-    pour k dans 0..5 {
-        soit x = VX + VL - 520 + 102 * k;
+    pour k dans 0..6 {
+        soit x = VX + VL - 622 + 102 * k;
         soit c = C_PANNEAU;
         soit e = C_LIN;
         si @2[E + E_MODEV] == k {
@@ -1102,13 +1104,14 @@ fonction jouer_potion(f: texte, sortie_: texte) {
     rendre(1);
     png(sortie_ + ".png", VUE, VL, VH);
     si nombre_arguments() > 3 {
-        // les autres vues : SORTIE-polygones.png, SORTIE-profondeur.png, SORTIE-anti.png
-        pour mv dans 2..5 {
+        // les autres vues : SORTIE-polygones.png, SORTIE-profondeur.png, SORTIE-anti.png, SORTIE-miroir.png
+        pour mv dans 2..6 {
             @2[E + E_MODEV] = mv;
             rendre(1);
             soit nv = "-polygones.png";
             si mv == 3 { nv = "-profondeur.png"; }
             si mv == 4 { nv = "-anti.png"; }
+            si mv == 5 { nv = "-miroir.png"; }
             png(sortie_ + nv, VUE, VL, VH);
         }
         soit creux = @2[E + E_NF];
@@ -1160,6 +1163,18 @@ fonction essai(dossier: texte) {
     rendre(1);
     soit e2 = empreinte_vue();
     afficher("gobatix : rendre l'antimatière change la vue : " + texte(e2 != e1));
+    // de l'autre côté du miroir : rien tant que rien n'est creusé ; un creux y devient plein
+    @2[E + E_MODEV] = 5;
+    rendre(1);
+    soit pm = plein_vue();
+    @2[E + E_OUTIL] = 2;
+    toucher(470, 330, 1);
+    rendre(1);
+    soit pm2 = plein_vue();
+    png(dossier + "miroir.png", VUE, VL, VH);
+    defaire();
+    @2[E + E_MODEV] = 0;
+    afficher("gobatix : le miroir : avant le creux " + texte(pm) + " points pleins, après " + texte(pm2 > 2000) + " ; la vue d'ici revenue : " + texte(@2[E + E_MIR] == 0));
     modele_neuf(1);
     soit ok = charger(dossier + "essai.gob");
     rendre(1);
@@ -1271,6 +1286,15 @@ fonction ecart_vue() {
     }
     retour n;
 }
+// les points de la vue qui ne sont pas le fond
+fonction plein_vue() {
+    soit n = 0;
+    pour j dans 0..VH {
+        soit f = couleur_fond(j);
+        pour i dans 0..VL { n = n + (@2[VUE + j * VL + i] != f); }
+    }
+    retour n;
+}
 fonction empreinte_vue() {
     soit h = 14695981039346656037;
     pour i dans 0..(VL * VH) { h = (h ^ @2[VUE + i]) * 1099511628211; }
@@ -1287,7 +1311,7 @@ fonction commander(cmd, sx, sy) {
         @2[E + E_MESH] = 0;
     }
     si cmd == 108 { @2[E + E_SYM] = 1 - @2[E + E_SYM]; }
-    si cmd >= 120 && cmd < 125 {
+    si cmd >= 120 && cmd < 126 {
         @2[E + E_MODEV] = cmd - 120;
         @2[E + E_VUE] = 1;
     }

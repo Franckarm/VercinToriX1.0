@@ -1750,3 +1750,10 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   les points qui y tombent.
 - `forge/x64/fichiers.s` : « efface: » à l'ouverture en lecture (Windows : FILE_FLAG_DELETE_ON_CLOSE).
 - À savoir : sous Windows chaque boucle « en bandes » crée encore ses fils (CreateThread) ; une équipe vivante reste à faire.
+
+## 0.870 : le miroir (Gobatix 0.5)
+- La vue « Miroir » (E_MODEV 5) : `E_MIR` (E + 134) vaut 1 pendant que `rendre_zone` dessine ; `vu()` rend alors
+  l'antimatière seule, `champ()` prend les blocs tout creusés (q == 1) pour pleins, le rayon saute les blocs vides ou
+  pleins sans creux. Rien n'est recopié : passer de l'autre côté ne change que la lecture. Le pinceau vise ce que montre
+  la vue (FT + 1), et travaille comme d'habitude : creuser y fait grandir le monde de l'autre côté.
+- Coût mesuré : une lecture de plus par point, environ 5 % sur une vue.
