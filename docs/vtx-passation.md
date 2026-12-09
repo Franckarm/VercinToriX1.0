@@ -1782,3 +1782,14 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - `gutuater/carnet.vtx` : le Druide, professeur du Vergobret (`avis_carte`) : dix preuves pour un savoir de la carte
   (ses mesures sont courtes et bougent), des conseils propres à fondre, lot et choix ; l'échauffement de la carte.
   L'essai lit les mesures du Vergobret (`vergobret.vtx`) après `gergovie_vergobret`.
+
+## 0.873 : Gobatix 0.8, la peinture colle à la pièce
+- Peindre (outil 4, dans les deux salles) ne passe plus par une forme en 3D : `peindre_ecran` prend chaque point de
+  l'écran sous le pinceau (forme 2D de `part_forme`), le point de la peau qu'il voit (FT + 1 au début du geste), et ne
+  change que les points de matière autour (`colorer_point`, une fois par coup : MK, fréquences 148 à 155). Rien ne
+  traverse une paroi mince.
+- La peau : PU (fréquences 140 à 147, en face de PO) : les coordonnées de texture de chaque point peint d'un matériau,
+  u le long du trait (le chemin parcouru, E_ARC) et v en travers, dans le repère du trait (`repere_peau`). Le dessin du
+  matériau les suit (`peau_proche` dans `peindre_matiere`) : les rangées de briques et le fil du bois suivent le trait
+  et collent à la pièce. La peau suit `tasser` et `changer_finesse` (à l'échelle), s'enregistre après la matière dans
+  le .gob (un ancien Gobatix s'arrête avant). Le premier coup d'un trait attend le second (le sens du trait).

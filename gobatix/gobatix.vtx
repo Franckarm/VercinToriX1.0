@@ -1,5 +1,5 @@
 // machine : lugus
-// Gobatix 0.7 (vtx 0.872) : sculpter et peindre la matière (gobatix/matiere.vtx), et le Druide qui lit des recettes
+// Gobatix 0.8 (vtx 0.873) : sculpter et peindre la matière (gobatix/matiere.vtx), et le Druide qui lit des recettes
 // (gobatix/druide.vtx, gobatix/recettes).
 //
 //     vtx gobatix/gobatix.vtx [MODELE.gob]
@@ -190,6 +190,28 @@ fonction couleur_fond(sy) {
 }
 
 // la matière d'un lieu de la peau : celle des huit points voisins, mêlée (un trait de pinceau n'a pas d'escalier)
+// la peau d'un des huit points autour du lieu (en 1/65536), le plus plein qui en a une ; 0 : aucun
+fonction peau_proche(px, py, pz) {
+    soit x = px >> 16;
+    soit y = py >> 16;
+    soit z = pz >> 16;
+    soit fort = 0;
+    soit r = 0;
+    pour k dans 0..8 {
+        soit a = x + (k >> 2);
+        soit b = y + ((k >> 1) & 1);
+        soit c = z + (k & 1);
+        soit uv = peau_de(a, b, c);
+        si uv != 0 {
+            soit d = (lire(a, b, c) >> 24) & 255;
+            si d >= fort {
+                fort = d;
+                r = uv;
+            }
+        }
+    }
+    retour r;
+}
 fonction teinte(px, py, pz) {
     soit x = px >> 16;
     soit y = py >> 16;
@@ -314,6 +336,23 @@ fonction peindre_matiere(sx, sy) {
         soit mx = x >> sft;
         soit my = y >> sft;
         soit mz = z >> sft;
+        // 0.873 : la peau posée par le pinceau : le dessin collé à la pièce, couché le long du trait
+        soit uv = peau_proche(x, y, z);
+        si uv != 0 {
+            // u le long du trait, v en travers : le fil du bois et de l'écorce suit le trait, les rangées des briques et
+            // des écailles aussi
+            soit pu = ((uv & 0xFFFFFF) << 8) >> sft;
+            soit pv = (((uv >> 24) & 0xFFFFFF) << 8) >> sft;
+            si des == 1 || des == 9 {
+                mx = pv;
+                my = pu;
+                mz = 26000;
+            } sinon {
+                mx = pu;
+                my = pv;
+                mz = 0;
+            }
+        }
         soit m0 = dessin(des, mx, my, mz);
         w = (w & 0xFFFFFFFFFF000000) | teindre(id, w & 0xFFFFFF, m0);
         // le relief : le dessin penche la lumière
@@ -566,6 +605,115 @@ fonction coup(outil, cx, cy, cz, r) {
     @2[FO + 13] = 0;
     retour 0;
 }
+// ---- peindre la peau, comme 3DCoat : le pinceau est une forme sur l'écran (doux, carré, dur, plume, cercle, bombe),
+// chaque point de l'écran sous lui donne le point de la peau qu'il voit, et seuls ces points-là changent : la couleur,
+// la brillance, le métal, le matériau et sa peau (les coordonnées de texture, le long du trait : le dessin colle à la
+// pièce et suit le trait). Un point n'est peint qu'une fois par coup.
+constante E_ARC = 163;              // le chemin du trait (1/65536 de point) ; 165 à 167 : le centre du coup d'avant
+constante E_DAB = 164;
+// le premier coup d'un trait, s'il attend encore (au second coup, ou quand la souris est lâchée)
+fonction peindre_attente() {
+    si @2[E + 168] == 0 { retour 0; }
+    @2[E + 168] = 0;
+    peindre_ecran(@2[E + 169], @2[E + 170], 1, @2[E + 171], @2[E + 172], @2[E + 173]);
+    retour 1;
+}
+fonction peindre_ecran(sx, sy, commence, cx, cy, cz) {
+    soit r = max(2, @2[E + E_RAY] * FOY / @2[E + E_DIS]);
+    @2[E + E_DAB] = @2[E + E_DAB] + 1;
+    si commence == 1 {
+        @2[E + E_ARC] = 0;
+    } sinon {
+        soit dx = (cx - @2[E + 165]) .>> 8;
+        soit dy = (cy - @2[E + 166]) .>> 8;
+        soit dz = (cz - @2[E + 167]) .>> 8;
+        @2[E + E_ARC] = @2[E + E_ARC] + (su_racine(dx * dx + dy * dy + dz * dz) << 8);
+    }
+    @2[E + 165] = cx;
+    @2[E + 166] = cy;
+    @2[E + 167] = cz;
+    // le repère du trait, posé sur la peau
+    @2[FO + 1] = cx .>> 8;
+    @2[FO + 2] = cy .>> 8;
+    @2[FO + 3] = cz .>> 8;
+    repere_peau();
+    @2[FO + 13] = 0;
+    soit mat = la_matiere();
+    soit force = @2[E + E_FORCE] + 1;
+    soit n = @2[E + E_N];
+    soit x0 = 1 << 20;
+    soit y0 = 1 << 20;
+    soit z0 = 1 << 20;
+    soit x1 = 0;
+    soit y1 = 0;
+    soit z1 = 0;
+    pour j dans max(0, sy - r)..min(VH, sy + r + 1) {
+        pour i dans max(0, sx - r)..min(VL, sx + r + 1) {
+            soit a = part_forme(@2[E + E_FORME], i - sx, j - sy, r) * force >> 8;
+            soit t = 0;
+            si a > 0 { t = profond(i, j); }
+            si t != 0 {
+                soit px = place(i, j, t, 0);
+                soit py = place(i, j, t, 1);
+                soit pz = place(i, j, t, 2);
+                pour k dans 0..8 {
+                    soit qx = (px >> 16) + (k >> 2);
+                    soit qy = (py >> 16) + ((k >> 1) & 1);
+                    soit qz = (pz >> 16) + (k & 1);
+                    si qx < n && qy < n && qz < n {
+                        si colorer_point(qx, qy, qz, a, mat, cx, cy, cz) == 1 {
+                            x0 = min(x0, qx); y0 = min(y0, qy); z0 = min(z0, qz);
+                            x1 = max(x1, qx); y1 = max(y1, qy); z1 = max(z1, qz);
+                            si @2[E + E_SYM] == 1 && n - 1 - qx != qx { colorer_point(n - 1 - qx, qy, qz, a, mat, cx, cy, cz); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    si x1 >= x0 {
+        si @2[E + E_SYM] == 1 {
+            x0 = min(x0, n - 1 - x1);
+            x1 = max(x1, n - 1 - x0);
+        }
+        sali(x0, y0, z0, x1, y1, z1);
+    }
+    retour 1;
+}
+// un point de la peau peint (s'il est de la matière, et pas déjà peint par ce coup) ; 1 : peint
+fonction colorer_point(x, y, z, a, mat, cx, cy, cz) {
+    soit w = lire(x, y, z);
+    si ((w >> 24) & 255) == 0 { retour 0; }
+    soit b = bloc_de(x, y, z);
+    si (@2[TB + b] & 3) != 3 { si detailler(b) == 0 { retour 0; } }
+    soit o = (@2[TB + b] >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7);
+    si @2[MK + o] == @2[E + E_DAB] { retour 0; }
+    @2[MK + o] = @2[E + E_DAB];
+    soit k = a * 255 >> 8;
+    // le matériau, là où le pinceau est assez fort
+    soit id = (w >> 48) & 255;
+    si k >= 128 { id = (mat >> 48) & 255; }
+    soit nw = (w & 0xFF000000FF000000) | su_meler(w & 0xFFFFFF, mat & 0xFFFFFF, k)
+              | (((((w >> 32) & 255) * (255 - k) + ((mat >> 32) & 255) * k) / 255) << 32)
+              | (((((w >> 40) & 255) * (255 - k) + ((mat >> 40) & 255) * k) / 255) << 40) | (id << 48);
+    si nw != w { changer(PO + o, nw); }
+    // la peau : le matériau peint garde son dessin le long du trait
+    soit uv = @2[PU + o];
+    si k >= 128 {
+        uv = 0;
+        si id != 0 {
+            soit ox = (x << 16) - cx;
+            soit oy = (y << 16) - cy;
+            soit oz = (z << 16) - cz;
+            soit u = @2[E + E_ARC] + ((ox * @2[FO + 14] + oy * @2[FO + 15] + oz * @2[FO + 16]) .>> 16);
+            soit v = (ox * @2[FO + 20] + oy * @2[FO + 21] + oz * @2[FO + 22]) .>> 16;
+            uv = (1 << 48) | ((((v .>> 8) + (1 << 22)) & 0xFFFFFF) << 24) | (((u .>> 8) + (1 << 22)) & 0xFFFFFF);
+        }
+    }
+    si uv != @2[PU + o] { changer(PU + o, uv); }
+    retour 1;
+}
+
 // la forme du pinceau (E_FORME) posée dans FO ; r : son rayon (1/256 de point). L'axe d'un disque, d'un anneau, d'une
 // pointe : celui des trois qui va le plus vers l'œil
 fonction forme_pinceau(outil, r) {
@@ -693,6 +841,7 @@ fonction toucher(sx, sy, commence) {
         // rien encore : la première boule au milieu
         si t == 0 && o == 1 && commence == 1 { si rien() == 1 { t = @2[E + E_DIS] * (@2[E + E_N] >> 8) * 256; } }
     } sinon {
+        si o == 4 && commence == 1 { debut_geste(); }
         t = rayon(@2[E + E_OX], @2[E + E_OX + 1], @2[E + E_OX + 2], dx, dy, dz);
     }
     si t == 0 { retour 0; }
@@ -751,6 +900,20 @@ fonction toucher(sx, sy, commence) {
             y = y + (sens * ny * e) ./ n;
             z = z + (sens * nz * e) ./ n;
         }
+    }
+    si o == 4 {
+        // 0.873 : peindre, c'est colorer la peau vue sous le pinceau, rien d'autre : la peinture colle à la pièce.
+        // Le premier coup attend le second : le sens du trait n'est connu qu'alors (sinon le dessin du matériau tournerait)
+        si commence == 1 {
+            @2[E + 168] = 1;
+            @2[E + 169] = sx;
+            @2[E + 170] = sy;
+            pour kc dans 0..3 { @2[E + 171 + kc] = @2[E + E_DERNX + kc]; }
+            retour 1;
+        }
+        peindre_attente();
+        peindre_ecran(sx, sy, 0, x, y, z);
+        retour 1;
     }
     coup(o, x, y, z, r);
     si @2[E + E_SYM] == 1 {
@@ -1454,6 +1617,41 @@ fonction essai(dossier: texte) {
     afficher("gobatix : effacer un fichier : " + texte(effacer_fichier(dossier + "maille.gob")) + texte(enregistrer(dossier + "maille.gob")) + texte(effacer_fichier(dossier + "maille.gob")) + texte(effacer_fichier(dossier + "maille.gob")));
     afficher("gobatix : affiné : " + texte(af) + ", " + texte(naf) + " points de côté, " + texte(ncf) + " cases, en " + texte((t5 - t4) / 1000)
              + " ms ; une vue en " + texte(tv / 1000) + " ms");
+    // peindre la peau : un trait de bois ; seuls les points de la peau changent, et ils gardent le trait (leur peau)
+    modele_neuf(0);
+    rendre(1);
+    @2[E + E_OUTIL] = 4;
+    @2[E + E_MATID] = 1;
+    @2[E + E_RAY] = 16;
+    @2[E + E_FORME] = 2;
+    @2[E + E_FORCE] = 255;
+    ouvrir_geste();
+    toucher(420, 360, 1);
+    pour kp dans 1..12 { toucher(420 + 14 * kp, 360 + 3 * kp, 0); }
+    peindre_attente();
+    soit npeau = 0;
+    soit nbois = 0;
+    soit profond_ = 0;
+    pour c dans 0..@2[E + E_NC] {
+        pour i dans 0..512 {
+            si @2[PU + c * 512 + i] != 0 { npeau = npeau + 1; }
+            soit w = @2[PO + c * 512 + i];
+            si ((w >> 48) & 255) == 1 {
+                nbois = nbois + 1;
+                si ((w >> 24) & 255) == 255 { profond_ = profond_ + 1; }
+            }
+        }
+    }
+    rendre(1);
+    png(dossier + "peau.png", VUE, VL, VH);
+    soit ep = empreinte_vue();
+    enregistrer(dossier + "peau.gob");
+    modele_neuf(0);
+    charger(dossier + "peau.gob");
+    rendre(1);
+    afficher("gobatix : peindre la peau : " + texte(nbois) + " points de bois, " + texte(npeau) + " avec leur peau ; au fond du plein : " + texte(profond_)
+             + " ; relue, la même vue : " + texte(ep == empreinte_vue()));
+    modele_neuf(0);
     // la salle de peinture, la toile 2D : un trait, la gomme, annuler, remplir, la pipette, enregistrer et relire
     @2[E + E_SALLE] = 1;
     @2[E + E_P2D] = 1;
@@ -1787,6 +1985,7 @@ fonction principal() {
             tenu = 3;
         }
         si b == 0 && tenu == 5 { toile_lacher(); }
+        si b == 0 && tenu == 1 { si peindre_attente() == 1 { @2[E + E_UI] = 1; } }
         si b == 0 { tenu = 0; }
         si sx != bx || sy != by {
             si tenu == 5 { toile_souris(sx - VX, sy - VY, 0); }

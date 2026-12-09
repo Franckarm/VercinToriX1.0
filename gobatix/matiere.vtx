@@ -44,6 +44,11 @@ constante ANNMAX = 8000000;
 constante GES = 31300000;          // par geste : où il commence
 constante REF = 31310000;
 constante TB2 = 82 << 24;
+// 0.873 : la peau de chaque point (en face de ses mots dans PO, case par case) : ses coordonnées de texture, posées par
+// le pinceau qui peint un matériau. bits 0 à 23 : u, 24 à 47 : v (en 1/256 de point, le long du trait et en travers),
+// bit 48 : posée. 0 : rien, le matériau se dessine selon les axes du cube
+constante PU = 140 << 24;
+constante MK = 148 << 24;          // le dernier coup qui a peint chaque point (un point n'est peint qu'une fois par coup)
 
 constante MASQUE_MAT = 0x00FFFFFF00FFFFFF;      // la couleur, la brillance, le métal, le matériau
 constante SANS_MAT = 0xFF000000FF000000;
@@ -188,6 +193,7 @@ fonction detailler(b) {
     soit w = uniforme(e);
     soit p = PO + c * 512;
     pour i dans p..(p + 512) { @2[i] = w; }
+    pour i2 dans 0..512 { @2[PU + c * 512 + i2] = 0; }
     changer(TB + b, (c << 2) | 3);
     proche(b);
     retour 1;
@@ -270,6 +276,7 @@ fonction vider_modele(n) {
     @2[E + E_LG] = 8 + (n > 256) + (n > 512);
     @2[E + E_NC] = 0;
     @2[E + E_PLEIN] = 0;
+    pour f dans 140..148 { jeter_cube(2, f); }
     pour x dans 0..(n >> 3) en bandes {
         pour y dans 0..(n >> 3) {
             soit p = DS + (x << 14) + (y << 7);
@@ -688,7 +695,10 @@ fonction tasser() {
         soit b2 = @2[DL1 + c];
         si b2 != 0 {
             si c != j {
-                pour i dans 0..512 { @2[PO + j * 512 + i] = @2[PO + c * 512 + i]; }
+                pour i dans 0..512 {
+                    @2[PO + j * 512 + i] = @2[PO + c * 512 + i];
+                    @2[PU + j * 512 + i] = @2[PU + c * 512 + i];
+                }
                 @2[TB + b2 - 1] = (j << 2) | 3;
             }
             j = j + 1;
@@ -817,6 +827,16 @@ fonction changer_finesse(n) {
                         soit w = 0;
                         si plus { w = point_entre(px, py, pz); } sinon { w = point_moyen(px, py, pz); }
                         @2[PO + (e3 >> 2) * 512 + i] = w;
+                        // la peau suit : celle du point d'avant, à la nouvelle échelle
+                        soit uv = 0;
+                        si plus { uv = peau_avant(px >> 1, py >> 1, pz >> 1); } sinon { uv = peau_avant(px * 2, py * 2, pz * 2); }
+                        si uv != 0 {
+                            soit u = uv & 0xFFFFFF;
+                            soit v = (uv >> 24) & 0xFFFFFF;
+                            si plus { u = (u * 2) & 0xFFFFFF; v = (v * 2) & 0xFFFFFF; } sinon { u = u >> 1; v = v >> 1; }
+                            uv = (1 << 48) | (v << 24) | u;
+                        }
+                        @2[PU + (e3 >> 2) * 512 + i] = uv;
                     }
                 }
             }
@@ -858,6 +878,17 @@ fonction lire_avant(x, y, z) {
     soit e = @2[TB2 + ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)];
     si (e & 3) == 3 { retour @2[PO + (e >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7)]; }
     retour uniforme(e);
+}
+fonction peau_avant(x, y, z) {
+    soit e = @2[TB2 + ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)];
+    si (e & 3) == 3 { retour @2[PU + (e >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7)]; }
+    retour 0;
+}
+// la peau du point (x, y, z) ; 0 : il n'en a pas
+fonction peau_de(x, y, z) {
+    soit e = @2[TB + ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)];
+    si (e & 3) == 3 { retour @2[PU + (e >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7)]; }
+    retour 0;
 }
 fonction point_entre(x, y, z) {
     soit a = lire_avant(x >> 1, y >> 1, z >> 1);
@@ -914,6 +945,33 @@ fonction enregistrer(nom: texte) {
         }
     }
     octets(c, 0xFFFFFFFF, 4);
+    // 0.873 : la peau des points qui en ont une, après la matière (un ancien Gobatix s'arrête avant) : le bloc, puis
+    // ses 512 peaux par séries
+    pour x2 dans 0..nb {
+        pour y2 dans 0..nb {
+            pour z2 dans 0..nb {
+                soit b2 = (x2 << 14) + (y2 << 7) + z2;
+                soit e2 = @2[TB + b2];
+                si (e2 & 3) == 3 {
+                    soit q = PU + (e2 >> 2) * 512;
+                    soit vu_ = 0;
+                    pour i2 dans 0..512 { vu_ = vu_ | @2[q + i2]; }
+                    si vu_ != 0 {
+                        octets(c, b2, 4);
+                        soit j = 0;
+                        tantque j < 512 {
+                            soit k2 = j + 1;
+                            tantque k2 < 512 && @2[q + k2] == @2[q + j] { k2 = k2 + 1; }
+                            octets(c, k2 - j, 2);
+                            octets(c, @2[q + j], 7);
+                            j = k2;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    octets(c, 0xFFFFFFFF, 4);
     @2[E + E_MODIF] = 0;
     retour fermer(c) == 0;
 }
@@ -951,6 +1009,20 @@ fonction charger(nom: texte) {
             @2[TB + b] = (lire_octets(c, 8) << 2) | (q & 3);
         }
         b = lire_octets(c, 4);
+    }
+    // la peau, si le fichier en a une (à la fin d'un fichier, lire_car rend -1 : le bloc lu vaut 0xFFFFFFFF)
+    soit b2 = lire_octets(c, 4);
+    tantque b2 < 2097152 {
+        soit e2 = @2[TB + b2];
+        soit j2 = 0;
+        tantque j2 < 512 {
+            soit k2 = lire_octets(c, 2);
+            soit uv = lire_octets(c, 7);
+            si k2 == 0 || k2 > 512 - j2 { k2 = 512 - j2; }
+            si (e2 & 3) == 3 { pour i2 dans j2..(j2 + k2) { @2[PU + (e2 >> 2) * 512 + i2] = uv; } }
+            j2 = j2 + k2;
+        }
+        b2 = lire_octets(c, 4);
     }
     toutes_distances();
     fermer(c);
