@@ -1038,6 +1038,15 @@ référence nulle venue d'autre chose qu'une variable (`a.b.c`), les tableaux fi
 refusé à la compilation), et ce qui reste hors de la voie B (une hypothèse, un `supposons`, une boucle en segments). La
 division par zéro reste définie (ce n'est pas une erreur). `exemples/premiers/erreurs_machine.vtx`.
 
+**Le pont natif : Vulkan écrit en vtx (0.881).** `importer "taranis/vulkan.vtx";` donne au code machine sous Windows
+la carte graphique sans Rust : `vk_ouvrir()` prend une ardoise (de la mémoire hors du cube, remise à zéro), où l'on
+écrit les structures de Vulkan avec `poser1`, `poser2`, `poser4`, `poser8` et qu'on relit avec `lire1` … `lire8` ;
+`vk_appel(v, VK_…, a0, …, a9)` appelle une des 38 fonctions de Vulkan (vulkan-1.dll, importée en clair dans la table
+d'import, seulement par les programmes qui s'en servent). On ne lit et n'écrit que dans une ardoise ou dans une mémoire
+rendue par `vkMapMemory` ; ailleurs, rien ne se fait et `natif_refus()` le compte. Les pointeurs donnés à Vulkan, lui,
+les suit : le pont ne les garde pas. Sur Lugus, la forge et le code machine Linux, `vk_ouvrir()` rend une machine sans
+carte (`v.la == 0`). `taranis/sonde.vtx` : la sonde de Taranis en vtx.
+
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
 

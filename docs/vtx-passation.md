@@ -1880,3 +1880,17 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - `dormir(ms)` : le service 50 (le code machine : `io_dormir`, Sleep ou nanosleep, 60 s au plus ; Lugus en Rust :
   `thread::sleep`). Section 10 de l'essai : quatre questions, la dernière abîmée.
 
+## 0.881 : le pont natif (étape 6a : Vulkan écrit en vtx)
+- `forge/x64/fichiers.s` `io_natif` (l'entrée `natif` des IO : ajoutée aussi à `forge/construire.vtx`) : les services
+  51 (A), 52 (B) rangés au bloc (+90128, +90136), 53 l'opération (0 ardoise, 1/2/4/8 lire, 16+n poser, 15 refus,
+  32 appeler, 33 Vulkan là). Les zones permises (32 au plus, +90152) : les ardoises, et ce que rend vkMapMemory (sa
+  taille donnée, 1 Go au plus). `X_IO_TAILLE` 90688.
+- La table d'import de Windows : le groupe 6, vulkan-1.dll, places 57 à 94 (`x_nom_vk`, le même ordre que les
+  constantes de `taranis/vulkan.vtx`) ; `X_NIAT` 96, `X_NBIB` 7 ; importé seulement si le service 53 est écrit
+  (`c.x_imp_vk`). L'appel : douze arguments (rcx, rdx, r8, r9, puis la pile), rax rendu tel quel.
+- Prélude : `__natif(op, a, b)`. Lugus et la forge : les services 51 à 53 rendent -1 (le pont n'y est pas).
+- `taranis/vulkan.vtx` (la bibliothèque : Vk, vk_ouvrir, vk_prendre, vk_appel, vk_carte, vk_tampon, fois_f32),
+  `taranis/sonde.vtx` (la sonde, n en entrée, 1 048 576 par défaut), `taranis/pont_essai.vtx` (l'essai sans carte,
+  dans `forge/test_x64.py`, avec la table d'import de la sonde lue par objdump).
+- Ce que le pont ne garde pas : les pointeurs donnés à Vulkan. Pas de libération (vkFreeMemory, vkUnmapMemory ne sont
+  pas importées : une zone ne peut pas devenir pendante).

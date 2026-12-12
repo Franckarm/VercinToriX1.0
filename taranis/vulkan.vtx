@@ -1,0 +1,324 @@
+// 0.881 : Vulkan écrit en vtx (étape 6 de la feuille de route : la carte graphique sans Rust). Le côté hôte de Taranis,
+// celui que vtx-rs/src/taranis.rs et taranis_vk.rs font en Rust, passe ici par le pont natif du prélude (__natif) :
+//   une ardoise   de la mémoire hors du cube (remise à zéro) où l'on écrit les structures de Vulkan, octet par octet,
+//                 comme la spécification les décrit (1.0, x86-64 : les pointeurs et les poignées sur 8 octets) ;
+//   lire, poser   1, 2, 4 ou 8 octets, seulement dans une ardoise ou dans une mémoire que vkMapMemory a rendue ;
+//   appeler       une des 38 fonctions de Vulkan que le code machine importe en clair (vulkan-1.dll, dans sa table
+//                 d'import : ni LoadLibrary ni GetProcAddress), ses douze arguments rangés dans l'ardoise.
+// Seul le code machine sous Windows a ce pont ; ailleurs (Lugus, la forge, Linux pour l'instant) vk_ouvrir rend une
+// machine sans carte, et le programme le dit.
+//
+// Les places des fonctions (les mêmes que x_nom_vk de vtxc128 : leur ordre dans l'import)
+constante VK_ALLOUER_COMMANDES = 0;          // vkAllocateCommandBuffers
+constante VK_ALLOUER_DESCRIPTEURS = 1;       // vkAllocateDescriptorSets
+constante VK_ALLOUER_MEMOIRE = 2;            // vkAllocateMemory
+constante VK_COMMENCER = 3;                  // vkBeginCommandBuffer
+constante VK_LIER_MEMOIRE = 4;               // vkBindBufferMemory
+constante VK_CMD_LIER_DESCRIPTEURS = 5;      // vkCmdBindDescriptorSets
+constante VK_CMD_LIER_NOYAU = 6;             // vkCmdBindPipeline
+constante VK_CMD_COPIER = 7;                 // vkCmdCopyBuffer
+constante VK_CMD_LANCER = 8;                 // vkCmdDispatch
+constante VK_CMD_BARRIERE = 9;               // vkCmdPipelineBarrier
+constante VK_CMD_VIDER_REQUETES = 10;        // vkCmdResetQueryPool
+constante VK_CMD_HORODATER = 11;             // vkCmdWriteTimestamp
+constante VK_CREER_TAMPON = 12;              // vkCreateBuffer
+constante VK_CREER_RESERVE_COMMANDES = 13;   // vkCreateCommandPool
+constante VK_CREER_NOYAUX = 14;              // vkCreateComputePipelines
+constante VK_CREER_RESERVE_DESCRIPTEURS = 15; // vkCreateDescriptorPool
+constante VK_CREER_DISPOSITION = 16;         // vkCreateDescriptorSetLayout
+constante VK_CREER_APPAREIL = 17;            // vkCreateDevice
+constante VK_CREER_BARRIERE = 18;            // vkCreateFence
+constante VK_CREER_INSTANCE = 19;            // vkCreateInstance
+constante VK_CREER_DISPOSITION_NOYAU = 20;   // vkCreatePipelineLayout
+constante VK_CREER_REQUETES = 21;            // vkCreateQueryPool
+constante VK_CREER_MODULE = 22;              // vkCreateShaderModule
+constante VK_FINIR = 23;                     // vkEndCommandBuffer
+constante VK_CARTES = 24;                    // vkEnumeratePhysicalDevices
+constante VK_BESOINS_TAMPON = 25;            // vkGetBufferMemoryRequirements
+constante VK_FILE = 26;                      // vkGetDeviceQueue
+constante VK_FONCTION = 27;                  // vkGetInstanceProcAddr
+constante VK_MEMOIRES = 28;                  // vkGetPhysicalDeviceMemoryProperties
+constante VK_PROPRIETES = 29;                // vkGetPhysicalDeviceProperties
+constante VK_FAMILLES = 30;                  // vkGetPhysicalDeviceQueueFamilyProperties
+constante VK_RESULTATS_REQUETES = 31;        // vkGetQueryPoolResults
+constante VK_MAPPER = 32;                    // vkMapMemory
+constante VK_SOUMETTRE = 33;                 // vkQueueSubmit
+constante VK_REARMER = 34;                   // vkResetFences
+constante VK_ECRIRE_DESCRIPTEURS = 35;       // vkUpdateDescriptorSets
+constante VK_ATTENDRE = 36;                  // vkWaitForFences
+constante VK_ATTENDRE_FILE = 37;             // vkQueueWaitIdle
+
+constante VK_ARDOISE = 4194304;              // 4 Mo : les structures, les noms, le noyau
+
+// une machine Vulkan : son ardoise (prise de bas en haut, jamais rendue : le programme finit, tout s'en va), la place des
+// douze arguments, et ce que l'on a ouvert
+structure Vk { la, base, haut, fin, args, instance, carte, appareil, file, famille, horloge, periode, erreur }
+
+// le pont : chaque opération, un mot
+fonction natif_la() { retour __natif(33, 0, 0) == 1; }
+fonction ardoise(n) { retour __natif(0, n, 0); }
+fonction lire1(a) { retour __natif(1, a, 0); }
+fonction lire2(a) { retour __natif(2, a, 0); }
+fonction lire4(a) { retour __natif(4, a, 0); }
+fonction lire8(a) { retour __natif(8, a, 0); }
+fonction poser1(a, v) { retour __natif(17, a, v); }
+fonction poser2(a, v) { retour __natif(18, a, v); }
+fonction poser4(a, v) { retour __natif(20, a, v); }
+fonction poser8(a, v) { retour __natif(24, a, v); }
+fonction natif_refus() { retour __natif(15, 0, 0); }
+
+fonction vk_ouvrir(): Vk {
+    soit v = Vk { la: 0 };
+    si !natif_la() {
+        retour v;
+    }
+    soit a = ardoise(VK_ARDOISE);
+    si a == 0 {
+        retour v;
+    }
+    v.la = 1;
+    v.base = a;
+    v.args = a;
+    v.haut = a + 128;
+    v.fin = a + VK_ARDOISE;
+    retour v;
+}
+
+// n octets de l'ardoise (alignés sur 16, à zéro) ; 0 si elle est pleine
+fonction vk_prendre(v: Vk, n) {
+    soit p = (v.haut + 15) / 16 * 16;
+    si p + n > v.fin {
+        v.erreur = 1;
+        retour 0;
+    }
+    v.haut = p + n;
+    retour p;
+}
+
+// un nom pour Vulkan : les caractères (ASCII), puis 0
+fonction vk_texte(v: Vk, t: texte) {
+    soit p = vk_prendre(v, longueur(t) + 1);
+    pour i dans 0..longueur(t) {
+        poser1(p + i, car(t, i));
+    }
+    retour p;
+}
+
+// un nom rendu par Vulkan (fini par 0, au plus max octets)
+fonction vk_lire_texte(a, max): texte {
+    soit n = 0;
+    tantque n < max && lire1(a + n) != 0 {
+        n = n + 1;
+    }
+    soit t = texte_neuf(n);
+    pour i dans 0..n {
+        changer_car(t, i, lire1(a + i));
+    }
+    retour t;
+}
+
+// une fonction de Vulkan, ses arguments (les autres à 0) ; rend son VkResult (sur 32 bits ; 0 : réussi)
+fonction vk_appel(v: Vk, k, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9) {
+    poser8(v.args, a0);
+    poser8(v.args + 8, a1);
+    poser8(v.args + 16, a2);
+    poser8(v.args + 24, a3);
+    poser8(v.args + 32, a4);
+    poser8(v.args + 40, a5);
+    poser8(v.args + 48, a6);
+    poser8(v.args + 56, a7);
+    poser8(v.args + 64, a8);
+    poser8(v.args + 72, a9);
+    retour __natif(32, k, v.args) & 4294967295;
+}
+
+// un VkResult en clair (les erreurs de Vulkan sont négatives)
+fonction vk_resultat(r): texte {
+    si r >= 2147483648 {
+        retour "-" + texte(4294967296 - r);
+    }
+    retour texte(r);
+}
+
+// vérifie un VkResult : 0, sinon l'erreur dite (et v.erreur)
+fonction vk_ok(v: Vk, r, quoi: texte) {
+    si r != 0 {
+        afficher("Vulkan : " + quoi + " : VkResult " + vk_resultat(r));
+        v.erreur = 1;
+        retour 0;
+    }
+    retour 1;
+}
+
+fonction vk_type_carte(t): texte {
+    si t == 1 { retour "intégrée"; }
+    si t == 2 { retour "dédiée"; }
+    si t == 3 { retour "virtuelle"; }
+    si t == 4 { retour "processeur (logicielle)"; }
+    retour "autre";
+}
+
+// l'instance, puis la carte (la première dédiée, sinon la première), sa file de calcul et l'appareil ; rend 1 ou 0
+fonction vk_carte(v: Vk, bavard) {
+    soit nom = vk_texte(v, "Vercintorix Taranis");
+    soit app = vk_prendre(v, 48);
+    poser4(app, 0);                              // VK_STRUCTURE_TYPE_APPLICATION_INFO
+    poser8(app + 16, nom);
+    poser4(app + 24, 1);
+    poser8(app + 32, nom);
+    poser4(app + 40, 1);
+    poser4(app + 44, 4194304);                   // Vulkan 1.0
+    soit ici = vk_prendre(v, 64);
+    poser4(ici, 1);                              // VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO
+    poser8(ici + 24, app);
+    soit pi = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_INSTANCE, ici, 0, pi, 0, 0, 0, 0, 0, 0, 0), "vkCreateInstance") == 0 {
+        retour 0;
+    }
+    v.instance = lire8(pi);
+
+    soit pn = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CARTES, v.instance, pn, 0, 0, 0, 0, 0, 0, 0, 0), "vkEnumeratePhysicalDevices") == 0 {
+        retour 0;
+    }
+    soit nb = lire4(pn);
+    si nb == 0 {
+        afficher("Vulkan est là, mais aucune carte");
+        v.erreur = 1;
+        retour 0;
+    }
+    si nb > 16 {
+        nb = 16;
+        poser4(pn, nb);
+    }
+    soit cartes = vk_prendre(v, 8 * nb);
+    soit r0 = vk_appel(v, VK_CARTES, v.instance, pn, cartes, 0, 0, 0, 0, 0, 0, 0);
+    si r0 != 0 && r0 != 5 {                      // 5 : VK_INCOMPLETE (plus de seize cartes)
+        vk_ok(v, r0, "vkEnumeratePhysicalDevices");
+        retour 0;
+    }
+    soit p = vk_prendre(v, 1024);                // VkPhysicalDeviceProperties : 824 octets
+    soit choix = 0;
+    soit dediee = 0;
+    pour k dans 0..nb {
+        vk_appel(v, VK_PROPRIETES, lire8(cartes + 8 * k), p, 0, 0, 0, 0, 0, 0, 0, 0);
+        soit api = lire4(p);
+        soit ty = lire4(p + 16);
+        si bavard == 1 {
+            afficher("carte " + texte(k) + " : " + vk_lire_texte(p + 20, 256) + " (" + vk_type_carte(ty) + ", Vulkan "
+                     + texte(api >> 22) + "." + texte((api >> 12) & 1023) + "." + texte(api & 4095) + ")");
+        }
+        si ty == 2 && dediee == 0 {
+            choix = k;
+            dediee = 1;
+        }
+    }
+    v.carte = lire8(cartes + 8 * choix);
+    vk_appel(v, VK_PROPRIETES, v.carte, p, 0, 0, 0, 0, 0, 0, 0, 0);
+    v.periode = lire4(p + 296 + 424);            // timestampPeriod : un flottant de 32 bits (ses bits), en ns par tic
+    si bavard == 1 {
+        afficher("choisie : la carte " + texte(choix) + " (" + texte(lire4(p + 296 + 220)) + " groupes au plus, "
+                 + texte(lire4(p + 296 + 232)) + " fils par groupe au plus)");
+    }
+
+    // une file qui calcule
+    soit pq = vk_prendre(v, 8);
+    vk_appel(v, VK_FAMILLES, v.carte, pq, 0, 0, 0, 0, 0, 0, 0, 0);
+    soit nq = lire4(pq);
+    si nq > 32 {
+        nq = 32;
+        poser4(pq, nq);
+    }
+    soit fam = vk_prendre(v, 24 * nq);
+    vk_appel(v, VK_FAMILLES, v.carte, pq, fam, 0, 0, 0, 0, 0, 0, 0);
+    soit famille = nq;
+    pour q dans 0..nq {
+        si famille == nq && (lire4(fam + 24 * q) & 2) != 0 {
+            famille = q;
+        }
+    }
+    si famille == nq {
+        afficher("Vulkan : aucune file de calcul");
+        v.erreur = 1;
+        retour 0;
+    }
+    v.famille = famille;
+    v.horloge = lire4(fam + 24 * famille + 8);   // timestampValidBits
+
+    // l'appareil
+    soit prio = vk_prendre(v, 4);
+    poser4(prio, 1065353216);                    // 1.0 (les bits du flottant de 32 bits)
+    soit dq = vk_prendre(v, 40);
+    poser4(dq, 2);                               // VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO
+    poser4(dq + 20, famille);
+    poser4(dq + 24, 1);
+    poser8(dq + 32, prio);
+    soit dci = vk_prendre(v, 72);
+    poser4(dci, 3);                              // VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO
+    poser4(dci + 20, 1);
+    poser8(dci + 24, dq);
+    soit pd = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_APPAREIL, v.carte, dci, 0, pd, 0, 0, 0, 0, 0, 0), "vkCreateDevice") == 0 {
+        retour 0;
+    }
+    v.appareil = lire8(pd);
+    soit pf = vk_prendre(v, 8);
+    vk_appel(v, VK_FILE, v.appareil, famille, 0, pf, 0, 0, 0, 0, 0, 0);
+    v.file = lire8(pf);
+    retour 1;
+}
+
+// un tampon de taille octets et sa mémoire, d'un type qui a les drapeaux voulus (1 : dans la carte ; 2 | 4 : visible
+// du processeur, cohérente) ; rend le tampon, sa mémoire dans *pm (0 : refusé)
+fonction vk_tampon(v: Vk, taille, usage, voulu, pm) {
+    soit bci = vk_prendre(v, 56);
+    poser4(bci, 12);                             // VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO
+    poser8(bci + 24, taille);
+    poser4(bci + 32, usage);
+    soit pb = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_TAMPON, v.appareil, bci, 0, pb, 0, 0, 0, 0, 0, 0), "vkCreateBuffer") == 0 {
+        retour 0;
+    }
+    soit b = lire8(pb);
+    soit mr = vk_prendre(v, 24);
+    vk_appel(v, VK_BESOINS_TAMPON, v.appareil, b, mr, 0, 0, 0, 0, 0, 0, 0);
+    soit mp = vk_prendre(v, 520);
+    vk_appel(v, VK_MEMOIRES, v.carte, mp, 0, 0, 0, 0, 0, 0, 0, 0);
+    soit bits_types = lire4(mr + 16);
+    soit nt = lire4(mp);
+    soit ty = 32;
+    pour k dans 0..nt {
+        si ty == 32 && ((bits_types >> k) & 1) == 1 && (lire4(mp + 4 + 8 * k) & voulu) == voulu {
+            ty = k;
+        }
+    }
+    si ty == 32 {
+        afficher("Vulkan : aucune mémoire du type " + texte(voulu));
+        v.erreur = 1;
+        retour 0;
+    }
+    soit mai = vk_prendre(v, 32);
+    poser4(mai, 5);                              // VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO
+    poser8(mai + 16, lire8(mr));
+    poser4(mai + 24, ty);
+    si vk_ok(v, vk_appel(v, VK_ALLOUER_MEMOIRE, v.appareil, mai, 0, pm, 0, 0, 0, 0, 0, 0), "vkAllocateMemory") == 0 {
+        retour 0;
+    }
+    si vk_ok(v, vk_appel(v, VK_LIER_MEMOIRE, v.appareil, b, lire8(pm), 0, 0, 0, 0, 0, 0, 0), "vkBindBufferMemory") == 0 {
+        retour 0;
+    }
+    retour b;
+}
+
+// x fois un flottant de 32 bits donné par ses bits (positif, normal), en entiers : floor(x * f)
+fonction fois_f32(x, bits) {
+    soit e = (bits >> 23) & 255;
+    soit m = (bits & 8388607) | 8388608;
+    si e >= 150 {
+        retour (x * m) << (e - 150);
+    }
+    si 150 - e >= 120 {
+        retour 0;
+    }
+    retour (x * m) >> (150 - e);
+}

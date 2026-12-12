@@ -1,0 +1,32 @@
+// 0.881 : l'essai du pont natif, sans carte (forge/test_x64.py le lance en code machine Linux) : l'ardoise, lire et
+// poser, les refus hors de l'ardoise, les noms pour Vulkan, le flottant de 32 bits en entiers ; appeler rend -1 (Linux :
+// pas de Vulkan). Sur Lugus et la forge, le pont n'existe pas : le programme le dit et s'arrête.
+
+importer "vulkan.vtx";
+
+fonction principal() {
+    soit a = ardoise(256);
+    si a == 0 || a == (0 - 1) {
+        afficher("pas de pont natif ici");
+        retour;
+    }
+    afficher("vulkan là :", natif_la());
+    poser8(a, 1234605616436508552);              // 0x1122334455667788
+    poser4(a + 8, 3735928559);                    // 0xDEADBEEF
+    poser2(a + 12, 65535);
+    poser1(a + 14, 300);                          // l'octet bas seul : 44
+    afficher(lire8(a), lire4(a + 8), lire2(a + 12), lire1(a + 14), lire4(a + 1));
+    afficher("hors de l'ardoise :", lire8(a + 252), poser4(a + 254, 1), poser1(a - 1, 1), natif_refus());
+    soit v = Vk { la: 1, base: a, haut: a + 32, fin: a + 256, args: a + 160 };
+    soit t = vk_texte(v, "main");
+    afficher(vk_lire_texte(t, 16), longueur(vk_lire_texte(t, 2)), t % 16);
+    si natif_la() {
+        afficher("appel : sauté (Vulkan est là : la sonde l'essaie pour de bon)");
+    } sinon {
+        afficher("appel :", vk_appel(v, VK_CREER_INSTANCE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+    }
+    afficher("fonction hors de la liste :", __natif(32, 38, v.args) == (0 - 1));
+    afficher("ardoise trop grande :", ardoise(268435457) == (0 - 1), "ardoise vide :", ardoise(0) == (0 - 1));
+    afficher("une période de 1.0 ns :", fois_f32(1000, 1065353216), "de 0.52 ns :", fois_f32(1000000, 1057300152));
+    afficher("refus :", natif_refus());
+}

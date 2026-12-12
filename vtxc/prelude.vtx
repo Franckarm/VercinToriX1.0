@@ -5921,6 +5921,16 @@ fonction attendre(ms) { soit t0 = horloge(); tantque horloge() - t0 < ms { } }
 // aussitôt)
 fonction dormir(ms) { __service(50, ms); }
 
+// 0.881 : le pont natif (taranis/vulkan.vtx : la carte graphique sans Rust). op 0 : une ardoise de a octets ; 1, 2, 4, 8 :
+// lire à l'adresse a ; 16 + n : poser les n octets bas de b à l'adresse a ; 15 : les accès refusés ; 32 : appeler la
+// fonction a de Vulkan, ses douze arguments dans l'ardoise b ; 33 : 1 si Vulkan est là. Seul le code machine sous Windows
+// le connaît : ailleurs, -1 (Lugus et la forge ne parlent pas à Vulkan par ce pont)
+fonction __natif(op, a, b) {
+    __service(51, a);
+    __service(52, b);
+    retour __service(53, op);
+}
+
 // -- famille « vecteurs, quaternions, matrices » (UE FVector, FQuat, FMatrix ; Blender mathutils ; glam)
 // vecteur : FVector(x, y, z), mathutils.Vector ; un tableau de flottants (v[0], v[1], v[2] ; les autres mots prennent aussi
 // 2 ou 4 cases ; un quaternion : w, x, y, z, comme Blender ; une matrice : 16 cases, ligne par ligne)

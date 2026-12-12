@@ -180,4 +180,38 @@ for n in PROPRES:
     if n[0] not in conformes:
         print("ÉCART : un programme propre au code machine n'y passe pas :", n[0])
         ecarts.append(n)
+# 0.881 : le pont natif (taranis/vulkan.vtx) : propre au code machine ; Lugus le dit absent. Puis le .exe de Windows de
+# la sonde importe vulkan-1.dll en clair (38 fonctions), et un programme sans carte ne l'importe pas.
+PONT = "vulkan là : 0\n1234605616436508552 3735928559 65535 44 1146447479\nhors de l'ardoise : 0 -1 -1 3\nmain 2 0\nappel : 4294967295\nfonction hors de la liste : 1\nardoise trop grande : 1 ardoise vide : 1\nune période de 1.0 ns : 1000 de 0.52 ns : 519999\nrefus : 3\n"
+def pont():
+    f = os.path.join(racine, "taranis", "pont_essai.vtx")
+    exe = os.path.join(TMP, "pont.x")
+    subprocess.run([LUGUS, "forger", f, "--x64-linux", "--seul", "-o", exe], capture_output=True, timeout=600)
+    nat = subprocess.run([exe], capture_output=True, text=True, timeout=60) if os.path.exists(exe) else None
+    if nat is None or nat.stdout != PONT:
+        return "le pont natif : %r" % (nat.stdout[:200] if nat else "pas forgé")
+    ref = subprocess.run([LUGUS, f], capture_output=True, text=True, timeout=60)
+    if ref.stdout != "pas de pont natif ici\n":
+        return "le pont sur Lugus : %r" % ref.stdout[:200]
+    imports = {}
+    for nom, src in [("sonde", os.path.join(racine, "taranis", "sonde.vtx")),
+                     ("sans", os.path.join(racine, "exemples", "fils_vivants.vtx"))]:
+        e = os.path.join(TMP, nom + ".exe")
+        subprocess.run([LUGUS, "forger", src, "--x64-windows", "--seul", "-o", e], capture_output=True, timeout=600)
+        if not os.path.exists(e):
+            return "pas forgé pour Windows : " + nom
+        try:
+            o = subprocess.run(["objdump", "-p", e], capture_output=True, text=True, timeout=60).stdout
+        except FileNotFoundError:
+            return None
+        imports[nom] = (o.count("DLL Name: vulkan-1.dll"), len(re.findall(r"\s0\s+vk[A-Z]\w+", o)))
+    if imports["sonde"] != (1, 38) or imports["sans"] != (0, 0):
+        return "la table d'import de Vulkan : %r" % imports
+    return None
+r_pont = pont()
+if r_pont:
+    print("ÉCART :", r_pont)
+    ecarts.append(("pont", r_pont))
+else:
+    print("le pont natif : conforme (l'ardoise, les refus, vulkan-1.dll importée par la sonde seule)")
 sys.exit(1 if ecarts else 0)

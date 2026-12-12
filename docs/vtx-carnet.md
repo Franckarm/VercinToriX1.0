@@ -661,6 +661,20 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    du nemeton, où Claude n'écrit pas ; un message signé (FNV-1a de 32 bits), un message abîmé reçoit « variable » ; une
    proposition de Claude est gardée comme hypothèse (inconnu), jamais comme savoir. `dormir(ms)` : le code machine dort
    sans prendre le processeur.*
+   *Commencé le 12 décembre, 15 h 05. 6a fait le 12 décembre, 15 h 40 (0.881) : le pont natif. Le code machine sous
+   Windows importe vulkan-1.dll en clair dans sa table d'import (38 fonctions ; ni LoadLibrary ni GetProcAddress),
+   seulement s'il se sert de la carte. vtx parle à Vulkan par trois services (51, 52, 53 ; `__natif` au prélude) : une
+   ardoise (de la mémoire hors du cube), lire et poser 1, 2, 4 ou 8 octets, appeler une fonction de Vulkan. Le
+   garde-fou : on ne lit et n'écrit que dans une ardoise, ou dans une mémoire rendue par vkMapMemory (notée aussitôt) ;
+   un accès hors zone ne fait rien et se compte ; on n'appelle que les 38 fonctions de Vulkan. Ce que le garde-fou ne
+   couvre pas : les pointeurs qu'on donne à Vulkan, lui, les suit (comme en C). `taranis/vulkan.vtx` (les structures de
+   Vulkan écrites octet par octet) et `taranis/sonde.vtx` : la sonde de Taranis réécrite en vtx (la carte, le noyau de
+   brassage lancé sur n fils, la relecture, la comparaison avec les cœurs). Essayé ici : l'ardoise et ses refus en code
+   machine Linux, l'appel à la façon de Windows par un banc en C, la table d'import du .exe. La carte : seulement chez
+   le créateur. Le noyau est encore celui de `taranis_sonde.spv` (écrit par taranis/spirv.py) ; 6b : les noyaux que
+   vtxc128 écrit lui-même et les boucles `en segments` du code machine envoyées à la carte. Linux plus tard (son
+   exécutable statique n'a pas de chargeur). Un programme qui importe vulkan-1.dll ne démarre pas sur un Windows sans
+   pilote Vulkan.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

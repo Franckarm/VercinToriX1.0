@@ -223,7 +223,7 @@ fonction plus_routines(s: Suite, q: Ax, l: Ax, f: Ax) {
     plus(s, "}\n");
 }
 fonction entrees_io() {
-    retour decouper("ouvrir lire ecrire fermer fin nombre horloge cadence lister page lire_page argument lancer connecter fenetre fil attendre fil_fin equipe part dormir", " ");
+    retour decouper("ouvrir lire ecrire fermer fin nombre horloge cadence lister page lire_page argument lancer connecter fenetre fil attendre fil_fin equipe part dormir natif", " ");
 }
 fonction plus_constantes(s: Suite, avant: texte, t) {
     pour i dans 0..longueur(t) {

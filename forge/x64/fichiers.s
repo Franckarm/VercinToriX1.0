@@ -86,7 +86,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s, io_equipe_\s, io_part_\s, io_dormir_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s, io_equipe_\s, io_part_\s, io_dormir_\s, io_natif_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -4512,6 +4512,218 @@ io_dormir_\s:
         .endif
         xor eax, eax
         RENDRE_TOUT
+        ret
+
+# 0.881 : le pont natif (la carte graphique sans Rust : Vulkan écrit en vtx). Les services 51 et 52 ont rangé A et B dans
+# le bloc (N_A, N_B) ; rax : l'opération. 0 : une ardoise de A octets (de la mémoire hors du cube, remise à zéro, pour les
+# structures de Vulkan) -> son adresse, ou 0 ; 1, 2, 4, 8 : lire autant d'octets à l'adresse A ; 16 + n : poser les n
+# octets bas de B à l'adresse A -> 0, ou -1 ; 15 : le nombre d'accès refusés ; 32 : appeler la fonction A de Vulkan (sa
+# place dans le groupe de vulkan-1.dll de l'IAT), ses douze arguments dans l'ardoise à l'adresse B -> rax tel quel ;
+# 33 : 1 si Vulkan est là (Windows : vulkan-1.dll importée), sinon 0.
+# Garde-fou : on ne lit et n'écrit que dans une zone connue (une ardoise, ou une mémoire que vkMapMemory a rendue :
+# notée aussitôt) ; un accès hors zone ne fait rien (lu : 0) et se compte ; on n'appelle que les fonctions de Vulkan.
+# Tous les registres gardés sauf rax.
+        .set N_A, 90128
+        .set N_B, 90136
+        .set N_REFUS, 90144
+        .set N_NZ, 90152
+        .set N_ZONES, 90160
+        .set N_ZMAX, 32
+        .set VK_BASE, 57
+        .set VK_N, 38
+        .set VK_MAP, 32
+io_natif_\s:
+        GARDER_TOUT
+        mov rdi, rax
+        call io_debut_\s
+        mov rbx, [r12 + N_A]
+        mov rsi, [r12 + N_B]
+        test rdi, rdi
+        jz 10f
+        cmp rdi, 15
+        je 20f
+        cmp rdi, 32
+        je 30f
+        cmp rdi, 33
+        je 40f
+        mov r8, rdi
+        and r8, 15
+        cmp r8, 1
+        je 2f
+        cmp r8, 2
+        je 2f
+        cmp r8, 4
+        je 2f
+        cmp r8, 8
+        jne 90f
+2:      mov r10, rbx
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        cmp rdi, 16
+        jae 5f
+        cmp r8, 1
+        jne 3f
+        movzx eax, byte ptr [rbx]
+        jmp 99f
+3:      cmp r8, 2
+        jne 4f
+        movzx eax, word ptr [rbx]
+        jmp 99f
+4:      cmp r8, 4
+        jne 6f
+        mov eax, [rbx]
+        jmp 99f
+6:      mov rax, [rbx]
+        jmp 99f
+5:      cmp rdi, 32
+        jae 90f
+        cmp r8, 1
+        jne 7f
+        mov [rbx], sil
+        jmp 8f
+7:      cmp r8, 2
+        jne 9f
+        mov [rbx], si
+        jmp 8f
+9:      cmp r8, 4
+        jne 11f
+        mov [rbx], esi
+        jmp 8f
+11:     mov [rbx], rsi
+8:      xor eax, eax
+        jmp 99f
+# une ardoise : au plus 256 Mo, 32 zones
+10:     test rbx, rbx
+        jz 90f
+        cmp rbx, 0x10000000
+        ja 90f
+        cmp qword ptr [r12 + N_NZ], N_ZMAX
+        jae 90f
+        mov rcx, rbx
+        add rcx, 4095
+        and rcx, -4096
+        call io_allouer_\s
+        test rax, rax
+        jz 99f
+        mov r9, rax
+        mov r10, rbx
+        call natif_zone_\s
+        mov rax, r9
+        jmp 99f
+20:     mov rax, [r12 + N_REFUS]
+        jmp 99f
+# un appel : la fonction A de Vulkan, ses arguments les douze mots de 64 bits de l'ardoise B
+30:     cmp rbx, VK_N
+        jae 90f
+        mov r10, rsi
+        mov r8d, 96
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        .if \WIN
+        mov r11, [r15 + 8 * VK_BASE + 8 * rbx]
+        test r11, r11
+        jz 90f
+        mov rax, [rsi + 32]
+        mov [rsp + 32], rax
+        mov rax, [rsi + 40]
+        mov [rsp + 40], rax
+        mov rax, [rsi + 48]
+        mov [rsp + 48], rax
+        mov rax, [rsi + 56]
+        mov [rsp + 56], rax
+        mov rax, [rsi + 64]
+        mov [rsp + 64], rax
+        mov rax, [rsi + 72]
+        mov [rsp + 72], rax
+        mov rax, [rsi + 80]
+        mov [rsp + 80], rax
+        mov rax, [rsi + 88]
+        mov [rsp + 88], rax
+        mov rcx, [rsi]
+        mov rdx, [rsi + 8]
+        mov r8, [rsi + 16]
+        mov r9, [rsi + 24]
+        call r11
+        mov rdi, rax
+        # vkMapMemory(appareil, mémoire, début, taille, drapeaux, ppData) réussi : la mémoire rendue devient une zone
+        cmp rbx, VK_MAP
+        jne 31f
+        test eax, eax
+        jnz 31f
+        mov r10, [rsi + 40]
+        mov r8d, 8
+        call natif_dans_\s
+        test eax, eax
+        jz 31f
+        mov r9, [rsi + 40]
+        mov r9, [r9]
+        mov r10, [rsi + 24]
+        test r9, r9
+        jz 31f
+        cmp r10, 0x40000000             # une taille connue (pas VK_WHOLE_SIZE), 1 Go au plus
+        ja 31f
+        call natif_zone_\s
+31:     mov rax, rdi
+        jmp 99f
+        .else
+        jmp 90f
+        .endif
+40:     xor eax, eax
+        .if \WIN
+        cmp qword ptr [r15 + 8 * VK_BASE], 0
+        setne al
+        .endif
+        jmp 99f
+91:     inc qword ptr [r12 + N_REFUS]
+        xor eax, eax
+        cmp rdi, 16
+        jb 99f
+90:     mov rax, -1
+99:     RENDRE_TOUT
+        ret
+
+# r10 l'adresse, r8 les octets : rax 1 s'ils sont tous dans une zone ; rcx, rdx gardés
+natif_dans_\s:
+        push rcx
+        push rdx
+        mov rcx, [r12 + N_NZ]
+        lea rdx, [r12 + N_ZONES]
+1:      test rcx, rcx
+        jz 3f
+        mov rax, r10
+        sub rax, [rdx]
+        jb 2f
+        add rax, r8
+        jc 2f
+        cmp rax, [rdx + 8]
+        ja 2f
+        mov eax, 1
+        jmp 4f
+2:      add rdx, 16
+        dec rcx
+        jmp 1b
+3:      xor eax, eax
+4:      pop rdx
+        pop rcx
+        ret
+
+# une zone de plus : r9 son début, r10 sa taille (rien si la table est pleine) ; rcx, rdx gardés
+natif_zone_\s:
+        push rcx
+        push rdx
+        mov rcx, [r12 + N_NZ]
+        cmp rcx, N_ZMAX
+        jae 1f
+        mov rdx, rcx
+        shl rdx, 4
+        mov [r12 + N_ZONES + rdx], r9
+        mov [r12 + N_ZONES + 8 + rdx], r10
+        inc rcx
+        mov [r12 + N_NZ], rcx
+1:      pop rdx
+        pop rcx
         ret
 
 # le lot suivant : son numéro dans rax, tous les autres registres gardés

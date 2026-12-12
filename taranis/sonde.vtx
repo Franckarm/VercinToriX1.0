@@ -1,0 +1,305 @@
+// 0.881 : la sonde de Taranis écrite en vtx (vtx-rs/src/taranis.rs la fait en Rust) : la carte trouvée par Vulkan, puis
+// le noyau de brassage (taranis_sonde.spv) lancé sur n fils ; chaque fil brasse son numéro en 64 tours ; les cœurs
+// refont le même brassage : les mêmes mots, et les temps. Rien d'autre que vtx entre le programme et vulkan-1.dll.
+//     lugus forger taranis/sonde.vtx --x64 --seul -o sonde.exe ;  sonde.exe   (lancé depuis le dossier de vtx)
+// L'entrée : n (1 048 576 par défaut ; un multiple de 64). Le code machine sous Windows seulement : ailleurs, la sonde
+// dit qu'elle n'a pas de carte (le pont natif n'y est pas).
+
+importer "vulkan.vtx";
+
+constante M = 4294967295;
+
+fonction brasser(i) {
+    soit x = i;
+    pour r dans 0..64 {
+        x = x ^ ((x << 13) & M);
+        x = x ^ (x >> 17);
+        x = x ^ ((x << 5) & M);
+        x = (x * 2654435761 + i) & M;
+    }
+    retour x;
+}
+
+// le noyau (le SPIR-V, octet par octet) dans l'ardoise ; rend sa taille en octets (0 : pas de fichier)
+fonction charger_noyau(v: Vk, chemin: texte, dest) {
+    soit canal = ouvrir_lecture("octets:" + chemin);
+    si canal == (0 - 1) {
+        retour 0;
+    }
+    soit n = 0;
+    soit o = lire_car(canal);
+    tantque o != (0 - 1) && n < 1048576 {
+        poser1(dest + n, o);
+        n = n + 1;
+        o = lire_car(canal);
+    }
+    fermer(canal);
+    retour n;
+}
+
+// une barrière de mémoire (de src à dst) dans le tampon de commandes
+fonction barriere(v: Vk, cb, etage_src, etage_dst, acces_src, acces_dst) {
+    soit mb = vk_prendre(v, 24);
+    poser4(mb, 46);                              // VK_STRUCTURE_TYPE_MEMORY_BARRIER
+    poser4(mb + 16, acces_src);
+    poser4(mb + 20, acces_dst);
+    vk_appel(v, VK_CMD_BARRIERE, cb, etage_src, etage_dst, 0, 1, mb, 0, 0, 0, 0);
+}
+
+fonction sonde(n) {
+    soit v = vk_ouvrir();
+    si v.la == 0 {
+        afficher("pas de carte : le pont natif n'est que dans le code machine sous Windows (ici, rien à essayer)");
+        retour 2;
+    }
+    si vk_carte(v, 1) == 0 {
+        retour 1;
+    }
+    soit taille = n * 4;
+
+    // les tampons : n mots de 32 bits dans la carte (le calcul), et autant visibles du processeur (la copie)
+    soit pm1 = vk_prendre(v, 8);
+    soit pm2 = vk_prendre(v, 8);
+    soit calcul = vk_tampon(v, taille, 32 | 1, 1, pm1);         // STORAGE | TRANSFER_SRC ; DEVICE_LOCAL
+    soit retour_b = vk_tampon(v, taille, 2, 2 | 4, pm2);       // TRANSFER_DST ; HOST_VISIBLE | HOST_COHERENT
+    si calcul == 0 || retour_b == 0 {
+        retour 1;
+    }
+    soit ppd = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_MAPPER, v.appareil, lire8(pm2), 0, taille, 0, ppd, 0, 0, 0, 0), "vkMapMemory") == 0 {
+        retour 1;
+    }
+    soit vue = lire8(ppd);
+
+    // le noyau
+    soit code = vk_prendre(v, 1048576);
+    soit octets = charger_noyau(v, "vtx-rs/taranis_sonde.spv", code);
+    si octets == 0 {
+        octets = charger_noyau(v, "taranis_sonde.spv", code);
+    }
+    si octets == 0 || octets % 4 != 0 {
+        afficher("taranis_sonde.spv introuvable (ou pas un nombre entier de mots) : lancer la sonde depuis le dossier de vtx");
+        retour 1;
+    }
+    soit smci = vk_prendre(v, 40);
+    poser4(smci, 16);                            // VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO
+    poser8(smci + 24, octets);
+    poser8(smci + 32, code);
+    soit pmod = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_MODULE, v.appareil, smci, 0, pmod, 0, 0, 0, 0, 0, 0), "vkCreateShaderModule") == 0 {
+        retour 1;
+    }
+
+    // ce que le noyau voit : un tampon de stockage, en liaison 0
+    soit liaison = vk_prendre(v, 24);
+    poser4(liaison + 4, 7);                      // VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
+    poser4(liaison + 8, 1);
+    poser4(liaison + 12, 32);                    // VK_SHADER_STAGE_COMPUTE_BIT
+    soit dslci = vk_prendre(v, 32);
+    poser4(dslci, 32);                           // VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO
+    poser4(dslci + 20, 1);
+    poser8(dslci + 24, liaison);
+    soit pdsl = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_DISPOSITION, v.appareil, dslci, 0, pdsl, 0, 0, 0, 0, 0, 0), "vkCreateDescriptorSetLayout") == 0 {
+        retour 1;
+    }
+    soit plci = vk_prendre(v, 48);
+    poser4(plci, 30);                            // VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO
+    poser4(plci + 20, 1);
+    poser8(plci + 24, pdsl);
+    soit ppl = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_DISPOSITION_NOYAU, v.appareil, plci, 0, ppl, 0, 0, 0, 0, 0, 0), "vkCreatePipelineLayout") == 0 {
+        retour 1;
+    }
+    soit main = vk_texte(v, "main");
+    soit cpci = vk_prendre(v, 96);
+    poser4(cpci, 29);                            // VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO
+    poser4(cpci + 24, 18);                       // stage : VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO
+    poser4(cpci + 24 + 20, 32);
+    poser8(cpci + 24 + 24, lire8(pmod));
+    poser8(cpci + 24 + 32, main);
+    poser8(cpci + 72, lire8(ppl));
+    poser4(cpci + 88, 4294967295);               // basePipelineIndex : -1
+    soit ppipe = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_NOYAUX, v.appareil, 0, 1, cpci, 0, ppipe, 0, 0, 0, 0), "vkCreateComputePipelines (le SPIR-V refusé ?)") == 0 {
+        retour 1;
+    }
+
+    soit dps = vk_prendre(v, 8);
+    poser4(dps, 7);
+    poser4(dps + 4, 1);
+    soit dpci = vk_prendre(v, 40);
+    poser4(dpci, 33);                            // VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO
+    poser4(dpci + 20, 1);
+    poser4(dpci + 24, 1);
+    poser8(dpci + 32, dps);
+    soit pdp = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_RESERVE_DESCRIPTEURS, v.appareil, dpci, 0, pdp, 0, 0, 0, 0, 0, 0), "vkCreateDescriptorPool") == 0 {
+        retour 1;
+    }
+    soit dsai = vk_prendre(v, 40);
+    poser4(dsai, 34);                            // VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO
+    poser8(dsai + 16, lire8(pdp));
+    poser4(dsai + 24, 1);
+    poser8(dsai + 32, pdsl);
+    soit pds = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_ALLOUER_DESCRIPTEURS, v.appareil, dsai, pds, 0, 0, 0, 0, 0, 0, 0), "vkAllocateDescriptorSets") == 0 {
+        retour 1;
+    }
+    soit dbi = vk_prendre(v, 24);
+    poser8(dbi, calcul);
+    poser8(dbi + 16, taille);
+    soit wds = vk_prendre(v, 64);
+    poser4(wds, 35);                             // VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET
+    poser8(wds + 16, lire8(pds));
+    poser4(wds + 32, 1);
+    poser4(wds + 36, 7);
+    poser8(wds + 48, dbi);
+    vk_appel(v, VK_ECRIRE_DESCRIPTEURS, v.appareil, 1, wds, 0, 0, 0, 0, 0, 0, 0);
+
+    // les commandes : lier, horodater, lancer n / 64 groupes, copier vers le processeur
+    soit cpi = vk_prendre(v, 24);
+    poser4(cpi, 39);                             // VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO
+    poser4(cpi + 20, v.famille);
+    soit pcp = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_RESERVE_COMMANDES, v.appareil, cpi, 0, pcp, 0, 0, 0, 0, 0, 0), "vkCreateCommandPool") == 0 {
+        retour 1;
+    }
+    soit cbai = vk_prendre(v, 32);
+    poser4(cbai, 40);                            // VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO
+    poser8(cbai + 16, lire8(pcp));
+    poser4(cbai + 28, 1);
+    soit pcb = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_ALLOUER_COMMANDES, v.appareil, cbai, pcb, 0, 0, 0, 0, 0, 0, 0), "vkAllocateCommandBuffers") == 0 {
+        retour 1;
+    }
+    soit cb = lire8(pcb);
+    soit qpci = vk_prendre(v, 32);
+    poser4(qpci, 11);                            // VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO
+    poser4(qpci + 20, 2);                        // VK_QUERY_TYPE_TIMESTAMP
+    poser4(qpci + 24, 3);
+    soit pqp = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_REQUETES, v.appareil, qpci, 0, pqp, 0, 0, 0, 0, 0, 0), "vkCreateQueryPool") == 0 {
+        retour 1;
+    }
+    soit qp = lire8(pqp);
+    soit cbbi = vk_prendre(v, 32);
+    poser4(cbbi, 42);                            // VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO
+    si vk_ok(v, vk_appel(v, VK_COMMENCER, cb, cbbi, 0, 0, 0, 0, 0, 0, 0, 0), "vkBeginCommandBuffer") == 0 {
+        retour 1;
+    }
+    vk_appel(v, VK_CMD_VIDER_REQUETES, cb, qp, 0, 3, 0, 0, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_LIER_NOYAU, cb, 1, lire8(ppipe), 0, 0, 0, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_LIER_DESCRIPTEURS, cb, 1, lire8(ppl), 0, 1, pds, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_HORODATER, cb, 1, qp, 0, 0, 0, 0, 0, 0, 0);          // TOP_OF_PIPE
+    vk_appel(v, VK_CMD_LANCER, cb, n / 64, 1, 1, 0, 0, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_HORODATER, cb, 8192, qp, 1, 0, 0, 0, 0, 0, 0);       // BOTTOM_OF_PIPE
+    barriere(v, cb, 2048, 4096, 64, 2048);       // COMPUTE_SHADER -> TRANSFER ; SHADER_WRITE -> TRANSFER_READ
+    soit region = vk_prendre(v, 24);
+    poser8(region + 16, taille);
+    vk_appel(v, VK_CMD_COPIER, cb, calcul, retour_b, 1, region, 0, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_HORODATER, cb, 8192, qp, 2, 0, 0, 0, 0, 0, 0);
+    barriere(v, cb, 4096, 16384, 4096, 8192);    // TRANSFER -> HOST ; TRANSFER_WRITE -> HOST_READ
+    si vk_ok(v, vk_appel(v, VK_FINIR, cb, 0, 0, 0, 0, 0, 0, 0, 0, 0), "vkEndCommandBuffer") == 0 {
+        retour 1;
+    }
+
+    soit fci = vk_prendre(v, 24);
+    poser4(fci, 8);                              // VK_STRUCTURE_TYPE_FENCE_CREATE_INFO
+    soit pfe = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_CREER_BARRIERE, v.appareil, fci, 0, pfe, 0, 0, 0, 0, 0, 0), "vkCreateFence") == 0 {
+        retour 1;
+    }
+    soit si_ = vk_prendre(v, 72);
+    poser4(si_, 4);                              // VK_STRUCTURE_TYPE_SUBMIT_INFO
+    poser4(si_ + 40, 1);
+    poser8(si_ + 48, pcb);
+    soit tics = vk_prendre(v, 24);
+
+    // une première fois (la carte se réveille, le noyau est traduit), puis cinq mesurées : la meilleure
+    soit meilleur = 0;
+    soit t_calcul = 0;
+    soit t_copie = 0;
+    pour k dans 0..6 {
+        soit t0 = horloge_us();
+        si vk_ok(v, vk_appel(v, VK_SOUMETTRE, v.file, 1, si_, lire8(pfe), 0, 0, 0, 0, 0, 0), "vkQueueSubmit") == 0 {
+            retour 1;
+        }
+        si vk_ok(v, vk_appel(v, VK_ATTENDRE, v.appareil, 1, pfe, 1, 10000000000, 0, 0, 0, 0, 0), "vkWaitForFences") == 0 {
+            retour 1;
+        }
+        soit s = horloge_us() - t0;
+        vk_appel(v, VK_REARMER, v.appareil, 1, pfe, 0, 0, 0, 0, 0, 0, 0);
+        si v.horloge > 0 {
+            vk_appel(v, VK_RESULTATS_REQUETES, v.appareil, qp, 0, 3, 24, tics, 8, 3, 0, 0);   // 64 BITS | WAIT
+            soit c = fois_f32(lire8(tics + 8) - lire8(tics), v.periode);       // en ns
+            soit c2 = fois_f32(lire8(tics + 16) - lire8(tics + 8), v.periode);
+            si k > 0 && (t_calcul == 0 || c < t_calcul) {
+                t_calcul = c;
+            }
+            si k > 0 && (t_copie == 0 || c2 < t_copie) {
+                t_copie = c2;
+            }
+        }
+        si k == 0 {
+            afficher("carte : premier lancement " + texte(s) + " µs (lancement, calcul, copie, attente)");
+        } sinon si meilleur == 0 || s < meilleur {
+            meilleur = s;
+        }
+    }
+
+    // le processeur (un cœur), et la comparaison mot à mot
+    soit t1 = horloge_us();
+    soit ecarts = 0;
+    soit premier = 0;
+    soit somme = 0;
+    pour i dans 0..n {
+        soit w = lire4(vue + 4 * i);
+        somme = somme + w;
+        si w != brasser(i) {
+            si ecarts == 0 {
+                premier = i;
+            }
+            ecarts = ecarts + 1;
+        }
+    }
+    soit un_coeur = horloge_us() - t1;
+    afficher(texte(n) + " fils, 64 tours de brassage chacun");
+    afficher("carte, tout compris  : " + texte(meilleur) + " µs (lancement, calcul, copie vers le processeur, attente)");
+    si v.horloge > 0 {
+        afficher("carte, le calcul     : " + texte(t_calcul / 1000) + " µs");
+        afficher("carte, la copie      : " + texte(t_copie / 1000) + " µs");
+    }
+    afficher("processeur, 1 cœur   : " + texte(un_coeur) + " µs (le brassage de vtx et la relecture, en vérifiant)");
+    afficher("SOMME " + texte(somme));
+    si natif_refus() != 0 {
+        afficher("le pont a refusé " + texte(natif_refus()) + " accès hors de l'ardoise");
+        retour 1;
+    }
+    si ecarts != 0 {
+        afficher(texte(ecarts) + " mots différents (le premier : t[" + texte(premier) + "] = "
+                 + texte(lire4(vue + 4 * premier)) + " au lieu de " + texte(brasser(premier)) + ")");
+        retour 1;
+    }
+    afficher("la carte et le processeur : les mêmes " + texte(n) + " mots");
+    retour 0;
+}
+
+fonction principal() {
+    soit n = entrée();
+    si n == 0 {
+        n = 1048576;
+    }
+    n = n / 64 * 64;
+    si n == 0 {
+        n = 64;
+    }
+    afficher("Taranis, la sonde en vtx : le SPIR-V sur la carte graphique, par Vulkan, sans Rust ni bibliothèque");
+    soit r = sonde(n);
+    si r == 0 {
+        afficher("sonde : tout est conforme");
+    } sinon si r == 1 {
+        afficher("sonde : ÉCHEC");
+        quitter(1);
+    }
+}
