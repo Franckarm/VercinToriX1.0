@@ -86,7 +86,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s, io_equipe_\s, io_part_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s, io_equipe_\s, io_part_\s, io_dormir_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -4482,6 +4482,36 @@ io_equipe_\s:
         jnz 7b
         pop rax
         pop rax
+        ret
+
+# 0.880 : dormir(ms) : le fil s'endort rax millisecondes (60 000 au plus) sans prendre le processeur (Sleep ; sous Linux
+# nanosleep) ; tous les registres gardés sauf rax
+io_dormir_\s:
+        GARDER_TOUT
+        mov rbx, rax
+        call io_debut_\s
+        cmp rbx, 60000
+        jbe 1f
+        mov ebx, 60000
+1:
+        .if \WIN
+        mov rcx, rbx
+        call [r15 + 8 * 21]             # Sleep
+        .else
+        mov rax, rbx
+        xor edx, edx
+        mov ecx, 1000
+        div rcx                         # rax : les secondes, rdx : les millisecondes qui restent
+        imul rdx, rdx, 1000000
+        mov [rsp + 32], rax
+        mov [rsp + 40], rdx
+        lea rdi, [rsp + 32]
+        xor esi, esi
+        mov eax, 35                     # nanosleep
+        syscall
+        .endif
+        xor eax, eax
+        RENDRE_TOUT
         ret
 
 # le lot suivant : son numéro dans rax, tous les autres registres gardés

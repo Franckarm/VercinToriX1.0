@@ -1870,3 +1870,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   échange au journal ; rien n'entre chez le Druide sans mesure). MCP pourra s'y brancher plus tard, derrière le même
   garde-fou. Puis l'étape 6.
 
+## 0.880 : le parloir du Druide
+- `druide/parloir.vtx` (trois lignes : le nemeton, la boîte, les minutes d'accord ou `--essai`) : il répond aux
+  `q-NNNN.txt` par des `r-NNNN.txt` (demandes : bonjour, savoirs, ombres, reseau, propose) ; chaque message finit par
+  `somme N` (FNV-1a 32 bits de ce qui précède, une ligne et son retour) ; une somme fausse : « etat variable ».
+  `propose` : une ligne « inconnu … » dans `nemeton/parloir.hypotheses`. Journal : `nemeton/parloir.journal`.
+- `parloir.bat` (à la racine, ASCII) : demande la durée d'accord au clavier (0 : fermé), la boîte
+  `Claude outputs\parloir`. `outils/parloir.py` : le côté de Claude (écrire une question signée, vérifier une réponse).
+- `dormir(ms)` : le service 50 (le code machine : `io_dormir`, Sleep ou nanosleep, 60 s au plus ; Lugus en Rust :
+  `thread::sleep`). Section 10 de l'essai : quatre questions, la dernière abîmée.
+

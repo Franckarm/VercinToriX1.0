@@ -851,6 +851,11 @@ impl Spu128 {
             43 => Ok(if cfg!(windows) { 2 } else { 1 }),
             // 0.859z : le titre de la fenêtre (le code machine sous Windows) : rien ici
             48 => Ok(0),
+            // 0.880 : dormir(ms) : le fil s'endort (60 000 ms au plus)
+            50 => {
+                std::thread::sleep(std::time::Duration::from_millis(arg.min(60000) as u64));
+                Ok(0)
+            }
             // 0.859w : quitter(code) : la machine s'arrête ; lugus sort avec ce code
             44 => {
                 self.code_sortie = Some((arg & 255) as i32);

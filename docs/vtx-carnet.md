@@ -655,6 +655,12 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    trois entrées qui comptent (e3 vrai, e7 faux, e20 vrai), voit l'entrée contradictoire (e11 : variable) et le hasard
    (variable) ; sur 400 exemples neufs, 348 justes, 0 faux, 52 sans décision (les entrées s'y contredisent) ; les
    mêmes nombres en code machine. Un mot de 64 quits : 128 bits (pas avec « dunon; »).*
+   *Le parloir (0.880, demande du créateur : une connexion indépendante, pas de MCP, avec un garde-fou) :
+   `druide/parloir.vtx`, une boîte aux lettres (Claude outputs\parloir) ; il ne s'ouvre que si le créateur donne au
+   clavier une durée d'accord (`parloir.bat`) ; `fermer.txt` ou la fin de l'accord le ferme ; chaque échange au journal
+   du nemeton, où Claude n'écrit pas ; un message signé (FNV-1a de 32 bits), un message abîmé reçoit « variable » ; une
+   proposition de Claude est gardée comme hypothèse (inconnu), jamais comme savoir. `dormir(ms)` : le code machine dort
+   sans prendre le processeur.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

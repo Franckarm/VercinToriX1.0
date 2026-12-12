@@ -5917,6 +5917,9 @@ fonction tirage_pondere(poids) {
 // -- famille « temps » (Arduino millis, delay) : horloge() est millis
 // attendre : Arduino delay, std::thread::sleep (la machine compte ses millisecondes)
 fonction attendre(ms) { soit t0 = horloge(); tantque horloge() - t0 < ms { } }
+// 0.880 : dormir(ms) : attendre sans prendre le processeur (60 000 ms au plus ; une machine qui ne sait pas dormir rend
+// aussitôt)
+fonction dormir(ms) { __service(50, ms); }
 
 // -- famille « vecteurs, quaternions, matrices » (UE FVector, FQuat, FMatrix ; Blender mathutils ; glam)
 // vecteur : FVector(x, y, z), mathutils.Vector ; un tableau de flottants (v[0], v[1], v[2] ; les autres mots prennent aussi

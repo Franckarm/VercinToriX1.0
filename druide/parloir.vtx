@@ -1,0 +1,220 @@
+// machine : lugus
+// 0.880 : le parloir du Druide (demande du créateur, 12 décembre) : une connexion indépendante entre Claude et le
+// Druide, par une boîte aux lettres (un dossier). Le garde-fou : le parloir ne s'ouvre que si le créateur, devant son
+// clavier, donne une durée d'accord (en minutes ; 0 : fermé) ; passé ce temps, ou si « fermer.txt » est posé dans la
+// boîte, il se ferme. Chaque échange va au journal du nemeton (là où Claude n'écrit pas). Rien de ce qui arrive par le
+// parloir n'entre dans les savoirs : une proposition est gardée comme hypothèse (inconnu), à mesurer.
+//
+// Le codage (pour être fiable) : chaque message est un texte, une ligne par champ, et finit par « somme N », l'empreinte
+// FNV-1a de 32 bits de tout ce qui précède (chaque ligne suivie de son retour, les \r ôtés). Un message dont la somme ne
+// correspond pas est abîmé : la réponse est « variable » (il dit une chose et son contraire).
+//
+//   question q-NNNN.txt :  parloir 1 / de claude / numero N / demande QUOI [ARGUMENTS] / somme S
+//   réponse  r-NNNN.txt :  parloir 1 / de druide / numero N / etat vrai|faux|inconnu|variable / …lignes… / somme S
+//
+//   demandes : bonjour ; savoirs (les gènes de chaque programme, leurs preuves) ; genes (par agent et gène, sur toute la
+//   machine) ; ombres ; reseau (l'essai du cerveau natif) ; propose TEXTE (gardé comme hypothèse)
+//
+// Il lit trois lignes : le nemeton, la boîte, les minutes d'accord (« --essai » à la place des minutes : répondre à ce
+// qui attend, une fois, sans attendre : pour l'essai).
+
+importer "reseau.vtx";
+
+fonction empreinte(t: texte) {
+    soit h = 2166136261;
+    pour i dans 0..longueur(t) {
+        h = ((h ^ car(t, i)) * 16777619) % 4294967296;
+    }
+    retour h;
+}
+
+fonction sans_retour(l: texte): texte {
+    soit t = l;
+    tantque longueur(t) > 0 && (car(t, longueur(t) - 1) == 13 || car(t, longueur(t) - 1) == 32) {
+        t = sous_texte(t, 0, longueur(t) - 1);
+    }
+    retour t;
+}
+
+fonction avec_barre(d: texte): texte {
+    si longueur(d) > 0 && finit_par(d, "/") == 0 && finit_par(d, "\\") == 0 {
+        retour d + "/";
+    }
+    retour d;
+}
+
+fonction ajouter_au_fichier(nom: texte, ligne: texte) {
+    ecrire_fichier(nom, lire_fichier(nom) + ligne + "\n");
+}
+
+// un message signé : les lignes, puis la somme de ce qui précède
+fonction signe(corps: texte): texte {
+    retour corps + "somme " + texte(empreinte(corps)) + "\n";
+}
+
+// les gènes de chaque programme du nemeton (les carnets de Gutuater et du Vergobret)
+fonction lignes_savoirs(nemeton: texte): texte {
+    soit r = "";
+    soit n = 0;
+    pour prog dans lister_dossier(nemeton) {
+        si finit_par(prog, "/") == 1 {
+            pour agent dans ["gutuater", "vergobret"] {
+                pour l dans decouper(lire_fichier(nemeton + prog + agent + ".carnet"), "\n") {
+                    soit m = mots(sans_retour(l));
+                    si longueur(m) >= 6 && m[0] == "gene" {
+                        r = r + "savoir " + sous_texte(prog, 0, longueur(prog) - 1) + " " + agent + " " + m[1] + " lieu "
+                            + m[2] + " pour " + m[3] + " contre " + m[4] + " etat " + m[5] + "\n";
+                        n = n + 1;
+                    }
+                }
+            }
+        }
+    }
+    retour "nombre " + texte(n) + "\n" + r;
+}
+
+// l'essai du cerveau natif (le même que druide/reseau_essai.vtx, en bref)
+fonction lignes_reseau(): texte {
+    graine(879);
+    soit r = reseau_neuf(1, 1);
+    soit e = tableau(1);
+    pour n dans 0..300 {
+        soit w = 0;
+        pour k dans 0..64 {
+            w = w | ((1 + hasard(2)) << (2 * k));
+        }
+        soit rep = quit_de(w, 3);
+        e[0] = w;
+        reseau_apprendre(r, e, 0, rep);
+    }
+    reseau_figer(r);
+    soit st = reseau_etats(r);
+    retour "poids inconnus " + texte(st & 65535) + " faux " + texte((st >> 16) & 65535) + " vrais "
+           + texte((st >> 32) & 65535) + " variables " + texte((st >> 48) & 65535) + "\n" + "le poids de e3 (la réponse) : "
+           + texte(quit_de(r.poids[0], 3)) + " (2 : vrai)\n";
+}
+
+// la réponse à une question : son état (2 vrai, 1 faux, 0 inconnu, 3 variable) dans le premier caractère, puis les
+// lignes
+fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
+    soit lignes = decouper(q, "\n");
+    soit corps = "";
+    soit somme_lue = "";
+    soit demande = "";
+    soit numero = "?";
+    soit premiere = "";
+    soit de = "";
+    pour l0 dans lignes {
+        soit l = sans_retour(l0);
+        si commence_par(l, "somme ") == 1 {
+            somme_lue = sous_texte(l, 6, longueur(l));
+        } sinon si longueur(l) > 0 && somme_lue == "" {
+            corps = corps + l + "\n";
+            si premiere == "" {
+                premiere = l;
+            }
+            si commence_par(l, "numero ") == 1 {
+                numero = sous_texte(l, 7, longueur(l));
+            }
+            si commence_par(l, "de ") == 1 {
+                de = sous_texte(l, 3, longueur(l));
+            }
+            si commence_par(l, "demande ") == 1 {
+                demande = sous_texte(l, 8, longueur(l));
+            }
+        }
+    }
+    soit tete = "parloir 1\nde druide\nnumero " + numero + "\n";
+    si premiere != "parloir 1" || somme_lue != texte(empreinte(corps)) {
+        retour signe(tete + "etat variable\nmessage abîmé : la somme ne correspond pas, ou ce n'est pas le parloir 1\n");
+    }
+    soit m = mots(demande);
+    si longueur(m) == 0 {
+        retour signe(tete + "etat inconnu\nrien n'est demandé\n");
+    }
+    si m[0] == "bonjour" {
+        retour signe(tete + "etat vrai\ndruide : je suis là, " + de + "\naccord encore " + texte(fin - maintenant())
+                     + " secondes\n");
+    }
+    si m[0] == "savoirs" {
+        retour signe(tete + "etat vrai\n" + lignes_savoirs(nemeton));
+    }
+    si m[0] == "ombres" {
+        soit o = lire_fichier(nemeton + "druide.ombres");
+        si longueur(o) == 0 {
+            retour signe(tete + "etat inconnu\npas encore d'ombres mesurées\n");
+        }
+        retour signe(tete + "etat vrai\n" + o);
+    }
+    si m[0] == "reseau" {
+        retour signe(tete + "etat vrai\n" + lignes_reseau());
+    }
+    si m[0] == "propose" {
+        // une proposition n'est pas un savoir : une hypothèse, inconnue tant qu'elle n'est pas mesurée
+        ajouter_au_fichier(nemeton + "parloir.hypotheses", "inconnu " + sous_texte(demande, 8, longueur(demande)));
+        retour signe(tete + "etat inconnu\nnotée comme hypothèse, à mesurer (rien n'entre dans les savoirs sans mesure)\n");
+    }
+    retour signe(tete + "etat inconnu\nje ne connais pas la demande « " + m[0] + " »\n");
+}
+
+fonction principal() {
+    soit nemeton = avec_barre(sans_retour(lire_ligne()));
+    soit boite = avec_barre(sans_retour(lire_ligne()));
+    soit qui = sans_retour(lire_ligne());
+    soit essai = qui == "--essai";
+    soit minutes = 0;
+    si !essai {
+        minutes = nombre(qui);
+    }
+    si !essai && minutes == 0 {
+        afficher("druide : pas d'accord, le parloir reste fermé");
+        retour;
+    }
+    soit fin = maintenant() + minutes * 60;
+    si essai {
+        fin = maintenant() + 60;
+    }
+    soit journal = nemeton + "parloir.journal";
+    si essai {
+        journal = boite + "parloir.journal";
+    }
+    ajouter_au_fichier(journal, "ouvert " + texte(maintenant()) + " jusqu'à " + texte(fin) + " (" + qui + ")");
+    afficher("druide : le parloir est ouvert (" + boite + "), jusqu'à " + texte(minutes) + " minute(s) ; fermer.txt le ferme");
+    soit encore = 1;
+    tantque encore == 1 && maintenant() < fin {
+        soit noms = lister_dossier(boite);
+        pour nf dans noms {
+            si commence_par(nf, "q-") == 1 && finit_par(nf, ".txt") == 1 {
+                soit rnom = "r-" + sous_texte(nf, 2, longueur(nf));
+                soit deja = 0;
+                pour nr dans noms {
+                    si nr == rnom {
+                        deja = 1;
+                    }
+                }
+                si deja == 0 {
+                    soit rep = repondre(lire_fichier(boite + nf), nemeton, fin, 0);
+                    ecrire_fichier(boite + rnom, rep);
+                    soit etat_r = "?";
+                    pour lr dans decouper(rep, "\n") {
+                        si commence_par(lr, "etat ") == 1 {
+                            etat_r = lr;
+                        }
+                    }
+                    ajouter_au_fichier(journal, texte(maintenant()) + " " + nf + " -> " + rnom + " : " + etat_r);
+                    afficher("druide : " + nf + " -> " + rnom);
+                }
+            }
+            si nf == "fermer.txt" {
+                encore = 0;
+            }
+        }
+        si essai {
+            encore = 0;
+        } sinon {
+            dormir(1000);
+        }
+    }
+    ajouter_au_fichier(journal, "fermé " + texte(maintenant()));
+    afficher("druide : le parloir est fermé");
+}
