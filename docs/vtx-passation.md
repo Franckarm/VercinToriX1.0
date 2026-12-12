@@ -1820,3 +1820,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - La forge par Rust avait déjà son équipe (`equipe_jouer`) ; restent par `thread::scope` la fusion des cylindres et la
   copie du miroir (rares).
 
+## 0.876 : tracer; (étape 3 du chemin vers la 1.0)
+- `tracer;` (au début du programme) : `c.b_mode = 1` et `c.b_tracer = 1` (vus par le premier parcours des jetons de
+  `programme`). Rien ne change sans lui.
+- Un indice de tableau dynamique passe par `__borne_b(i, h, « t[ », « ] est hors du tableau (sa longueur : », « ) »)`
+  au lieu de `__borne` : hors du tableau, `__vb_echouer` (message construit dans le prélude, trace vide) et l'indice 0
+  rendu ; `b_sortir` le sort de l'expression comme un appel du programme (une variable, vérifiée aussitôt) : l'accès ne
+  se fait pas. Dans une condition de `tantque` ou la droite de `&&` : vérifié juste après, comme les autres appels.
+- Un champ lu ou écrit par une variable (pas les voies d'un point) : `b_garder_nul` pose avant l'instruction
+  `si x == nul { __vb_echouer(« x » est nul…); action }`. `b_sortir_un` sort aussi les écritures (`N_ECRIRE`,
+  `N_ECRIRE_CHAMP`) sous `tracer;`.
+- `__vb_ligne` : une trace vide prend la ligne sans retour devant (l'erreur de la machine part sans trace).
+- Tests : `forge/test_x64.py` (deux cas « tracer »), `exemples/premiers/erreurs_machine.vtx` (section 7 de l'essai).
+

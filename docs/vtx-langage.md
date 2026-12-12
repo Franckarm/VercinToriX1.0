@@ -1017,6 +1017,27 @@ juste après. `essayer` est une boucle d'un tour : on n'en sort pas par `arrête
 `retour` oui). Pas dans une hypothèse, un `supposons` ou une boucle en segments. Les deux compilateurs donnent les
 mêmes mots ; Lugus, le code machine et la forge les jouent (la forge ne sait pas encore les fonctions sans nom).
 
+**`tracer;` : les erreurs de la machine dans la voie B (0.876).** Écrit au début du programme, `tracer;` met tout le
+programme dans la voie B, et les erreurs de la machine y passent : un indice hors d'un tableau dynamique (`t[7] est hors
+du tableau (sa longueur : 3)`) et une référence nulle dont on lit ou écrit un champ (`« p » est nul : son champ « x »
+ne se lit pas`). Elles remontent comme un `echouer`, se rattrapent par `essayer … sinon (e)`, et `trace_erreur()` dit
+les fonctions traversées ; personne ne les rattrape : `principal` écrit l'erreur et sa trace, le code de sortie est 1.
+Rien n'est lu ni écrit à côté : l'indice est regardé avant l'accès, la référence avant le champ.
+
+```
+tracer;
+fonction lire(t, k) { retour t[k]; }
+fonction principal() {
+    essayer { afficher(lire([1, 2, 3], 7)); } sinon (e) { afficher(e); afficher(trace_erreur()); }
+}
+```
+
+Sans `tracer;`, rien ne change (les mêmes mots qu'avant) : la machine s'arrête sur un indice fautif et dit la ligne. Le
+prix : chaque accès regardé deux fois, et chaque instruction vérifiée ; c'est un outil de débogage. Pas encore : une
+référence nulle venue d'autre chose qu'une variable (`a.b.c`), les tableaux fixes (leur indice constant est déjà
+refusé à la compilation), et ce qui reste hors de la voie B (une hypothèse, un `supposons`, une boucle en segments). La
+division par zéro reste définie (ce n'est pas une erreur). `exemples/premiers/erreurs_machine.vtx`.
+
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
 

@@ -622,6 +622,10 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    fils créés au lieu de 4 000 (mesuré sous Linux, 2 cœurs). La forge par Rust avait déjà son équipe. L'équipe est la
    préparation du langage aux processeurs ; le Druide la réglera ensuite (étape 7). À essayer chez le créateur.*
 3. **La voie B des erreurs** : les erreurs qui remontent jusqu'à qui les traite (le débogage).
+   *Commencé le 12 décembre, 8 h 30. Fait le 12 décembre (0.876) : `tracer;` met tout le programme dans la voie B, et
+   les erreurs de la machine y passent (un indice hors du tableau, une référence nulle lue ou écrite) : elles
+   remontent, se rattrapent par `essayer`, disent leur trace ; rien n'est lu ni écrit à côté. Les mêmes sorties sur
+   Lugus, la forge et le code machine. Sans `tracer;`, les mêmes mots qu'avant. À essayer chez le créateur.*
 4. **Les derniers refus du code machine**, et l'entier 32 bits dans la forge.
 5. **La graine sans Rust** : `vtxc128.mots` produit par vtx lui-même.
 6. **La carte graphique sans Rust** (Vulkan écrit en vtx), dans la 1.0 : la base des avancées techniques (décision du

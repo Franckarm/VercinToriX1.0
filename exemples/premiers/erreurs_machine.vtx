@@ -1,0 +1,45 @@
+// 0.876 : « tracer; » : les erreurs de la machine passent par la voie B : elles remontent, se rattrapent par essayer,
+// et disent leur trace (les fonctions traversées). Sans « tracer; », la machine s'arrête et dit la ligne.
+tracer;
+structure P { x, suite: P }
+fonction lire(t, k) {
+    retour t[k];
+}
+fonction calcul(n) {
+    soit t = [1, 2, 3];
+    retour lire(t, n) + 1;
+}
+fonction poser_dans(t, k) {
+    t[k] = 9;
+    retour t[0];
+}
+fonction champ(p: P) {
+    retour p.x;
+}
+fonction principal() {
+    essayer {
+        afficher(calcul(7));
+    } sinon (e) {
+        afficher("rattrapé : " + e);
+        afficher(trace_erreur());
+    }
+    soit u = [5, 6];
+    essayer {
+        poser_dans(u, 4);
+    } sinon (e2) {
+        afficher("rattrapé : " + e2);
+        afficher(trace_erreur());
+    }
+    afficher("u intact :", u[0], u[1], longueur(u));
+    soit q = P { x: 4 };
+    afficher(champ(q));
+    essayer {
+        afficher(champ(q.suite));
+    } sinon (e3) {
+        afficher("rattrapé : " + e3);
+        afficher(trace_erreur());
+    }
+    afficher(calcul(2));
+    afficher(calcul(5));
+    afficher("pas ici");
+}

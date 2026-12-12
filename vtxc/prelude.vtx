@@ -500,9 +500,27 @@ fonction __vb_echouer(m, t) {
     }
 }
 fonction __vb_ligne(t) {
+    soit av = __vb_lire(16777208);
+    si longueur(av) == 0 {
+        @3[16777208] = __texte_tas(t);           // 0.876 : une erreur de la machine part sans trace : la première ligne
+        retour;
+    }
     soit nl = texte_neuf(1);
     changer_car(nl, 0, 10);
-    @3[16777208] = __texte_plus(__texte_plus(__vb_lire(16777208), nl), t);
+    @3[16777208] = __texte_plus(__texte_plus(av, nl), t);
+}
+// 0.876 : sous « tracer; », l'indice d'un tableau dynamique : hors du tableau, une erreur de la voie B (nom « t[ »,
+// milieu « ] est hors du tableau (sa longueur : », fin « ) » : des textes du programme) ; l'indice 0 rendu en attendant
+// qu'elle remonte (l'appel est vérifié aussitôt : rien n'est lu ni écrit à côté)
+fonction __borne_b(i, h, nom, mil, fin) {
+    si i >= @3[h] {
+        si @3[16777209] == 0 {
+            soit m = __texte_plus(__texte_plus(__texte_plus(__texte_plus(nom, texte(i)), mil), texte(@3[h])), fin);
+            __vb_echouer(m, texte_neuf(0));
+        }
+        retour 0;
+    }
+    retour i;
 }
 fonction __vb_lire(a) {
     si @3[a] == 0 {
