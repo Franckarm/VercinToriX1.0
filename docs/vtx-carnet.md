@@ -675,6 +675,11 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    vtxc128 écrit lui-même et les boucles `en segments` du code machine envoyées à la carte. Linux plus tard (son
    exécutable statique n'a pas de chargeur). Un programme qui importe vulkan-1.dll ne démarre pas sur un Windows sans
    pilote Vulkan.*
+   *Essayé chez le créateur le 12 décembre, 17 h 30 (0.881b) : sur la RTX 3070 (Vulkan 1.4), la sonde en vtx trouve la
+   carte, lance le brassage sur 1 048 576 fils et relit les mêmes mots que le processeur : 57 µs de calcul, 1,5 ms de
+   copie vers le processeur, 1,7 ms en tout. Le pont : aucun refus. Le même jour, le parloir a servi pour de bon :
+   le Druide a répondu à Claude (bonjour, ses 32 savoirs), signatures justes. Le chantier de la partie graphique reste
+   à reprendre en profondeur (le créateur).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
