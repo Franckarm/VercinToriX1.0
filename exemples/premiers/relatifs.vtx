@@ -1,0 +1,20 @@
+// 0.874 : le relatif, l'entier signé naturel : <, /, %, >> comptent le signe, sans les opérateurs pointés
+fonction ecart(a: relatif, b: relatif): relatif {
+    retour a - b;
+}
+
+fonction principal() {
+    soit x: relatif = -5;
+    si x < 0 {
+        afficher("x =", x, " est négatif ; x / 2 =", x / 2, " x % 3 =", x % 3, " x >> 1 =", x >> 1);
+    }
+    soit d = ecart(3, 10);
+    afficher("ecart(3, 10) =", d, " plus petit que 0 :", d < 0, " min(d, 4) =", min(d, 4));
+    soit tours = 0;
+    pour i dans d..2 {
+        tours = tours + 1;
+    }
+    afficher("de", d, "à 1 :", tours, "tours");
+    soit n = -1;
+    afficher("un entier -1 reste sans signe : -1 < 5 =", n < 5);
+}

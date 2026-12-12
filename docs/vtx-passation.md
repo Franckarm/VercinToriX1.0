@@ -1793,3 +1793,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   matériau les suit (`peau_proche` dans `peindre_matiere`) : les rangées de briques et le fil du bois suivent le trait
   et collent à la pièce. La peau suit `tasser` et `changer_finesse` (à l'échelle), s'enregistre après la matière dans
   le .gob (un ancien Gobatix s'arrête avant). Le premier coup d'un trait attend le second (le sens du trait).
+
+## 0.874 : le relatif, l'entier signé naturel (étape 1 du chemin vers la 1.0)
+- Le type `relatif` (ou `entier_relatif`, T_R) : une variable, un paramètre ou une fonction ; un `soit` posé d'un
+  calcul où entre un relatif, ou d'une fonction relative ; la variable d'une boucle `pour` à borne relative.
+- La passe `typer_relatifs` (avant `resoudre_valeurs`) change `< <= > >= / % >>` en `.< .<= .> .>= ./ .% .>>` quand un
+  côté est relatif, `min`/`max` en `__min_relatif`/`__max_relatif` (prélude, amenés par le mot « relatif »), et une
+  boucle `pour i dans a..b` en `soit début = a; pour k dans 0..__max_relatif(b - début, 0) { soit i = début + k; … }`
+  (le code machine compte ses boucles sur 64 bits : un biais du bit de signe n'y marchait pas). Puis le type redevient
+  l'entier : les trois générations n'en voient rien.
+- Le moins seul ne rend pas relatif : `soit n = -1;` garde `n < 5` faux, comme avant (des programmes s'en servent).
+- Refusé avec un message : un champ de structure relatif. Pas encore : les tableaux de relatifs.
+- Test : `forge/test_x64.py`, « relatif : l'entier signé naturel (0.874) », avec et sans dunon.
+

@@ -49,6 +49,8 @@ fonction asr(a, n) { retour a .>> n; }
 fonction signe(x) { si x == 0 { retour 0; } si x .< 0 { retour 0 - 1; } retour 1; }
 fonction min(a, b) { si a < b { retour a; } retour b; }
 fonction max(a, b) { si a > b { retour a; } retour b; }
+fonction __min_relatif(a, b) { si a .< b { retour a; } retour b; }
+fonction __max_relatif(a, b) { si a .> b { retour a; } retour b; }
 fonction poids(ecart, temperature) {
     soit d = ecart >> temperature;
     si d < 16 { retour 65536 >> d; }

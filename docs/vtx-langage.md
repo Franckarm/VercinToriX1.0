@@ -58,6 +58,7 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 | `entier` | 128 bits | modulo 2^128 ; `/ % < >` sans signe, `./ .% .< .> .>>` signés | le défaut ; `x / 0` = −1, `x % 0` = x |
 | `entier_32` | 32 bits | modulo 2^32 | suffixe `S` |
 | `entier_128`, `petuar` | 128 bits | comme `entier` | écrit `5LL` |
+| `relatif` (`entier_relatif`) | comme `entier` | signé : `< <= > >= / % >>` comptent le signe | 0.874 |
 | `flottant` (`flottant_petuar`) | 128 bits | quaternaire : état de Belnap, exposant en base 4, 56 quits de mantisse (111 à 112 bits) | le défaut |
 | `flottant_64` | 64 bits | quaternaire, 26 quits (51 à 52 bits) | suffixe `D` |
 | `flottant_32` | 32 bits | quaternaire, 11 quits | suffixe `S` |
@@ -68,6 +69,27 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 
 **`entier_64`** (ou `long`) : sur Lugus (0.859n), un vrai entier de 64 bits, rangé sans signe et coupé à 64 bits à
 chaque calcul, comme `entier_32` l'est à 32 (section 14). Avec `dunon;`, c'est l'entier.
+
+**`relatif`** (0.874) : l'entier signé naturel. Les mêmes bits que l'entier, mais ses comparaisons, sa division, son
+reste et son décalage à droite comptent le signe, sans les opérateurs pointés (`.< ./ .% .>>`) :
+
+```
+fonction ecart(a: relatif, b: relatif): relatif { retour a - b; }
+fonction principal() {
+    soit x: relatif = -5;
+    si x < 0 { afficher(x / 2, x % 3, x >> 1); }      // -2 -2 -3
+    soit d = ecart(3, 10);                            // d est relatif : il vient d'une fonction relative
+    pour i dans d..2 { … }                            // de -7 à 1
+}
+```
+
+Est relatif : une variable, un paramètre ou une fonction écrits `relatif` ; un `soit` posé d'un calcul (`+ - * / % <<
+>>`) où entre un relatif, ou de l'appel d'une fonction relative ; la variable d'une boucle `pour` dont une borne est
+relative. `min` et `max` d'un relatif sont signés, `abs` l'était déjà ; `afficher` et `texte` écrivent le signe (comme
+pour tout entier). Le moins seul ne rend pas relatif : `soit n = -1;` reste un entier sans signe (`n < 5` est faux),
+pour ne rien changer aux programmes d'avant. Le relatif est un nom posé sur l'entier : une passe du compilateur
+(`typer_relatifs`) change les opérateurs avant la génération, et Lugus, la forge et le code machine donnent les mêmes
+sorties. Pas encore : un champ de structure `relatif` (refusé, avec un message) et les tableaux de relatifs.
 
 **Les flottants quaternaires.** *Inconnu* : le nombre n'a pas été calculé (une mémoire jamais écrite est inconnue).
 *Variable* : contradiction (`0/0`, ∞ − ∞, 0 × ∞, racine d'un négatif) ; l'IEEE confond ces deux cas dans un seul NaN.

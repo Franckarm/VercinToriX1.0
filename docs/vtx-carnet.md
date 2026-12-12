@@ -605,6 +605,38 @@ passe souvent : on mesure le flux (le profil d'exécution) et on élargit le lit
 
 ## 11. Feuille de route
 
+### Le chemin vers la 1.0 (9 décembre 2026, 12 h 20)
+
+*Décidé avec le créateur : un chantier à la fois, chacun fini (essai chez le créateur, livraison) avant d'ouvrir le
+suivant ; le créateur donne le pourquoi, Claude dit ce qui ne va pas. Gobatix est en pause (corrections seulement)
+jusqu'à la 1.0. Chaque étape faite est datée ici.*
+
+1. **Les entiers signés naturels** : `-5`, les comparaisons, les divisions et les décalages signés sans `.<`, `./`, `.>>`.
+   *Commencé le 9 décembre, 12 h 20. Fait le 12 décembre, 5 h 50 (0.874) : le type `relatif` ; ses `< <= > >= / % >>`,
+   `min`, `max` et ses boucles `pour` sont signés, sur Lugus, la forge et le code machine. Le moins seul ne rend pas
+   relatif (les anciens programmes ne changent pas). Restent : les champs et les tableaux de relatifs. À essayer chez
+   le créateur.*
+2. **Les fils vivants** : une équipe de cœurs gardée entre les boucles `en bandes` (Windows les recrée à chaque boucle).
+3. **La voie B des erreurs** : les erreurs qui remontent jusqu'à qui les traite (le débogage).
+4. **Les derniers refus du code machine**, et l'entier 32 bits dans la forge.
+5. **La graine sans Rust** : `vtxc128.mots` produit par vtx lui-même.
+6. **La carte graphique sans Rust** (Vulkan écrit en vtx), dans la 1.0 : la base des avancées techniques (décision du
+   9 décembre, 12 h 17). Vérifiée seulement chez le créateur.
+7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
+   les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
+   leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
+   hypothèse mesurée, gardée si elle gagne, défaite sinon (plus de preuves pour la carte que pour le processeur) ; il ne
+   sort pas des bornes ; un journal dit pourquoi ; il règle ce que vtx contrôle (cœurs, groupes, mémoire de la carte,
+   présentation), pas les pilotes de Windows ou de la carte eux-mêmes.
+8. **Ogmios en vtx**, aussi bon que l'Ogmios d'origine (la paillasse d'abord).
+9. **Les formats figés** : .gob, .toile, cubes sur disque, avec un numéro de version et un contrôle.
+10. **La 1.0** : la documentation relue, l'essai complet, la version figée.
+
+Plus tard : Orilac (le moteur de jeu et d'animation, nommé le 9 décembre), l'animation de Gobatix (d'après Blender), le
+rendu par Belnap et l'arbre quaternaire (l'adresse d'un point en ADN), le but lointain du SPU spectral (section 2).
+
+### L'ancienne feuille de route (26 novembre 2026, gardée telle quelle)
+
 *Refaite le 26 novembre 2026, avec le créateur (la liste exhaustive de ce qui manquait, et l'ordre).*
 
 1. **0.845 (fait)** : les cubes nommés (Lugus et Dunon, les deux compilateurs) ; le lieu des gènes de Gutuater par
