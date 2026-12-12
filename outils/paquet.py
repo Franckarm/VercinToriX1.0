@@ -20,7 +20,8 @@ f = os.path.join(d, "vtx-%s.zip" % v)
 n = 0
 with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for x in subprocess.check_output(["git", "-c", "core.quotepath=off", "ls-files"], cwd=racine, text=True).splitlines():
-        if not x.startswith(SANS):
+        # 0.881b : les programmes de Taranis écrits en vtx (vulkan.vtx, sonde.vtx…) partent ; ses outils Python restent
+        if not x.startswith(SANS) or (x.startswith("taranis/") and x.endswith(".vtx")):
             z.write(os.path.join(racine, x), "vtx/" + x)
             n += 1
 print("%s : %d fichiers, %.1f Mo" % (f, n, os.path.getsize(f) / 1e6))

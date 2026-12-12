@@ -41,4 +41,14 @@ if erreurs:
     sys.exit(1)
 f = os.path.join(sortie, f"essai-{v}.bat")
 open(f, "w", encoding="ascii", newline="\r\n").write(t)
+# 0.881b : chaque programme .vtx que l'essai nomme doit être dans le paquet (la 0.881 avait oublié taranis/)
+import re, zipfile
+z = os.path.join(sortie, f"vtx-{v}.zip")
+if os.path.exists(z):
+    dans = set(zipfile.ZipFile(z).namelist())
+    manque = sorted(n for n in set(re.findall(r"([\w\\]+\.vtx)", extra)) if os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), n.replace("\\", "/"))) and "vtx/" + n.replace("\\", "/") not in dans)
+    if manque:
+        sys.exit("ces programmes manquent au paquet : " + ", ".join(manque))
+else:
+    print("(le paquet n'est pas encore fait : les programmes nommés ne sont pas contrôlés)")
 print(f"{f} : écrit et vérifié ({t.count(chr(10))} lignes)")
