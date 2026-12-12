@@ -4189,6 +4189,18 @@ io_fil_ici_\s:
         call io_wcharger_\s
         test eax, eax
         jz 91f
+        mov esi, 54            # 0.875 : CreateEventW, SetEvent (+ 24, + 32)
+        mov edi, 3
+        mov ebx, 2
+        call io_wcharger_\s
+        test eax, eax
+        jz 91f
+        mov esi, 18            # WaitForSingleObject (+ 40)
+        mov edi, 5
+        mov ebx, 1
+        call io_wcharger_\s
+        test eax, eax
+        jz 91f
         .endif
 2:      mov rbx, [r13 + 8]              # le fil k
         cmp rbx, 62
@@ -4267,7 +4279,36 @@ io_fil_ici_\s:
 7:
         mov [rdi + 120], r11            # sa pile
         lock inc qword ptr [r13]
+        # 0.875 : les fils vivants. Un fil déjà né (contexte + 400) dort entre deux accords : son signal (+ 408) posé,
+        # il est réveillé (SetEvent sur son événement + 416 ; futex sous Linux) ; sinon il naît, et restera.
+        cmp qword ptr [rdi + 400], 0
+        je 8f
+        mov eax, 1
+        xchg [rdi + 408], eax           # le signal (une barrière : le contexte est écrit avant)
         .if \WIN
+        mov rcx, [rdi + 416]
+        call [r13 + 32]                 # SetEvent
+        test eax, eax
+        jz 94f
+        .else
+        lea rdi, [rdi + 408]            # futex_wake(signal, 1)
+        mov esi, 129
+        mov edx, 1
+        mov eax, 202
+        syscall
+        .endif
+        jmp 90f
+8:      mov qword ptr [rdi + 400], 1
+        mov dword ptr [rdi + 408], 0    # il naît en marche : rien à attendre la première fois
+        .if \WIN
+        xor ecx, ecx                    # CreateEventW(nul, remise seule, pas encore, nul) ; rdi gardé (non volatil)
+        xor edx, edx
+        xor r8d, r8d
+        xor r9d, r9d
+        call [r13 + 24]
+        test rax, rax
+        jz 94f
+        mov [rdi + 416], rax
         mov qword ptr [rsp + 32], 0
         mov qword ptr [rsp + 40], 0
         xor ecx, ecx
@@ -4280,8 +4321,8 @@ io_fil_ici_\s:
         mov rcx, rax
         call [r15 + 8 * 6]              # CloseHandle
         .else
-        lea rsi, [r11 - 128]            # la pile de départ de l'enfant : le contexte posé dessus
-        mov [rsi], rdi
+        lea rsi, [r9 - 128]             # la pile du veilleur : en haut de la pile du fil, au-dessus du cadre recopié
+        mov [rsi + 48], rdi
         mov edi, 0x50F00                # CLONE_VM | FS | FILES | SIGHAND | THREAD | SYSVSEM
         xor edx, edx
         xor r10d, r10d
@@ -4310,15 +4351,39 @@ io_fil_ici_\s:
         .endif
         .if \WIN
         .else
-5:      mov rax, [rsp]                  # l'enfant (Linux) : son contexte
-        jmp io_fil_commun_\s
+5:      jmp 2f                          # l'enfant (Linux) : [rsp + 48] son contexte ; il part tout de suite
         .endif
         .if \WIN
-# Windows : le fil part ici (rcx : son contexte) ; la pile du système gardée pour en sortir
+# Windows : le fil part ici (rcx : son contexte)
 io_fil_entree_\s:
-        mov rax, rcx
-        mov [rax + 144], rsp
+        sub rsp, 56
+        mov [rsp + 48], rcx
+        jmp 2f
         .endif
+# 0.875 : le veilleur : le fil dort jusqu'à son signal, puis joue son morceau ; io_fil_fin le ramène ici ([rsp + 48] : son
+# contexte ; [contexte + 144] : cette pile, gardée pour revenir)
+io_fil_attente_\s:
+1:      mov rcx, [rsp + 48]
+        cmp dword ptr [rcx + 408], 0
+        jne 3f
+        .if \WIN
+        mov rcx, [rcx + 416]
+        mov edx, -1                     # WaitForSingleObject(son événement, sans fin)
+        mov rax, [rip + io_bloc_\s]
+        mov rax, [rax + 81896]
+        call [rax + 40]
+        .else
+        lea rdi, [rcx + 408]            # futex_wait(signal, 0)
+        mov esi, 128
+        xor edx, edx
+        xor r10d, r10d
+        mov eax, 202
+        syscall
+        .endif
+        jmp 1b
+3:      mov dword ptr [rcx + 408], 0
+2:      mov rax, [rsp + 48]
+        mov [rax + 144], rsp
 # le départ commun : la pile du fil, ses registres, puis son morceau
 io_fil_commun_\s:
         mov rsp, [rax + 120]
@@ -4349,24 +4414,16 @@ io_fil_commun_\s:
         mov rbx, [rax + 104]
         ret
 
-# la fin d'un morceau lancé : le fil se compte fini, puis s'en va (jamais de retour)
+# la fin d'un morceau lancé : le fil se compte fini, puis retourne dormir (0.875 : il ne meurt plus)
 io_fil_fin_\s:
         mov rax, [rip + io_bloc_\s]
         mov rax, [rax + 81896]
-        .if \WIN
         mov rcx, rsp                    # le contexte : sous le haut de la pile du fil
         or rcx, 4 * 1024 * 1024 - 1
         mov rcx, [rcx + 1 - 16]
-        mov rsp, [rcx + 144]
+        mov rsp, [rcx + 144]            # la pile du veilleur, lue avant de se compter fini
         lock dec qword ptr [rax]
-        xor eax, eax
-        ret
-        .else
-        lock dec qword ptr [rax]
-        mov eax, 60
-        xor edi, edi
-        syscall
-        .endif
+        jmp io_fil_attente_\s
 
 # 0.862 : l'équipe : un fil par cœur de la machine, tous au même morceau (rax) ; tous les registres gardés sauf rax. Le
 # compteur des lots : la zone des fils + 768 (loin de + 0, que le fil principal regarde).

@@ -1806,3 +1806,17 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Refusé avec un message : un champ de structure relatif. Pas encore : les tableaux de relatifs.
 - Test : `forge/test_x64.py`, « relatif : l'entier signé naturel (0.874) », avec et sans dunon.
 
+## 0.875 : les fils vivants (étape 2 du chemin vers la 1.0)
+- `forge/x64/fichiers.s` : un fil lancé par `io_fil` (les boucles `en bandes`, l'équipe d'`io_equipe`) ne meurt plus.
+  Son contexte (+ 400 : né ; + 408 : son signal ; + 416 : son événement sous Windows) ; né à la première boucle, il
+  joue son morceau puis `io_fil_fin` le ramène au veilleur (`io_fil_attente`), qui dort jusqu'au signal suivant :
+  `WaitForSingleObject` sur un événement à remise seule (`CreateEventW`, `SetEvent`), `futex` sous Linux. Le contexte
+  est écrit avant le signal (`xchg`, une barrière). Sous Linux, le veilleur a sa pile en haut de celle du fil
+  (au-dessus du cadre recopié).
+- La table d'import de Windows : KERNEL32 une seconde fois (places 54 à 56 : `CreateEventW`, `SetEvent`), pour que les
+  places d'avant ne bougent pas (`X_NIAT` 57, `X_NBIB` 6).
+- Mesuré sous Linux (2 cœurs) : 2 000 boucles en bandes, 2 `clone` au lieu de 4 000, environ 20 % plus vite sur une
+  boucle courte. Windows : vérifié seulement chez le créateur (`exemples/fils_vivants.vtx`, section 6 de l'essai).
+- La forge par Rust avait déjà son équipe (`equipe_jouer`) ; restent par `thread::scope` la fusion des cylindres et la
+  copie du miroir (rares).
+

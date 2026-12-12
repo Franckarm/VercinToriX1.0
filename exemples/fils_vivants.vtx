@@ -1,0 +1,17 @@
+// 0.875 : les fils vivants. Deux mille boucles « en bandes » de suite : l'équipe de cœurs naît à la première et dort
+// entre les autres (avant la 0.875, chaque boucle recréait un fil par cœur). La somme doit être 7996000.
+tableau t[4096] @2[0];
+
+fonction principal() {
+    soit s = 0;
+    soit ta = horloge_us();
+    pour r dans 0..2000 {
+        pour i dans 0..4096 en bandes {
+            t[i] = i * 3 + r;
+        }
+        s = s + t[r % 4096];
+    }
+    soit tb = horloge_us();
+    afficher("somme", s, "(7996000 attendu)");
+    afficher("2000 boucles en bandes :", (tb - ta) / 1000, "ms, soit", (tb - ta) / 2000, "us par boucle");
+}

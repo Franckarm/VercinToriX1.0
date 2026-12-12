@@ -617,6 +617,10 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    relatif (les anciens programmes ne changent pas). Restent : les champs et les tableaux de relatifs. À essayer chez
    le créateur.*
 2. **Les fils vivants** : une équipe de cœurs gardée entre les boucles `en bandes` (Windows les recrée à chaque boucle).
+   *Commencé le 12 décembre, 7 h 10. Fait le 12 décembre (0.875) : dans le code machine écrit par vtx, chaque fil naît
+   à la première boucle et dort entre les autres (un événement de Windows, un futex sous Linux) ; 2 000 boucles : 2
+   fils créés au lieu de 4 000 (mesuré sous Linux, 2 cœurs). La forge par Rust avait déjà son équipe. L'équipe est la
+   préparation du langage aux processeurs ; le Druide la réglera ensuite (étape 7). À essayer chez le créateur.*
 3. **La voie B des erreurs** : les erreurs qui remontent jusqu'à qui les traite (le débogage).
 4. **Les derniers refus du code machine**, et l'entier 32 bits dans la forge.
 5. **La graine sans Rust** : `vtxc128.mots` produit par vtx lui-même.

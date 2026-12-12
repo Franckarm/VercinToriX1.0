@@ -1162,7 +1162,9 @@ en or) ; en bas les onglets Sortie, Terminal, Pas à pas, Arbre (les trois derni
 0.861 : **les boucles « en bandes » sur plusieurs fils** dans le code machine écrit par vtx (sans Rust) : chaque
 morceau d'une boucle promise « en bandes » part dans un fil (Linux : clone ; Windows : CreateThread), la mémoire du
 programme commune, une page créée sous un verrou ; la même empreinte qu'un seul fil (Gergovie : 877 ms par image sur
-un fil, 581 ms sur deux cœurs). **X11 sous Linux** : la fenêtre du code machine parle au serveur X sans bibliothèque
+un fil, 581 ms sur deux cœurs). 0.875 : **les fils vivants** : l'équipe naît à la première boucle « en bandes » et dort
+entre les suivantes (un événement de Windows, un futex sous Linux) au lieu d'être recréée à chaque boucle
+(`exemples/fils_vivants.vtx`). **X11 sous Linux** : la fenêtre du code machine parle au serveur X sans bibliothèque
 (`presenter()`, la souris, le clavier, `titre_fenetre`). **La graine** : `vtx installer [DOSSIER] [--essai]` (le seul
 exécutable vtx s'installe : il se recopie, écrit Ogmios et le forge, pose les raccourcis « Ogmios vtx » et
 l'association des fichiers `.vtx` ; `--essai` : ni raccourcis ni association). **Lugus écrit en vtx**
