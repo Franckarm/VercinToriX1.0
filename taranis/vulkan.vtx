@@ -3,7 +3,7 @@
 //   une ardoise   de la mémoire hors du cube (remise à zéro) où l'on écrit les structures de Vulkan, octet par octet,
 //                 comme la spécification les décrit (1.0, x86-64 : les pointeurs et les poignées sur 8 octets) ;
 //   lire, poser   1, 2, 4 ou 8 octets, seulement dans une ardoise ou dans une mémoire que vkMapMemory a rendue ;
-//   appeler       une des 38 fonctions de Vulkan que le code machine importe en clair (vulkan-1.dll, dans sa table
+//   appeler       une des 39 fonctions de Vulkan que le code machine importe en clair (vulkan-1.dll, dans sa table
 //                 d'import : ni LoadLibrary ni GetProcAddress), ses douze arguments rangés dans l'ardoise.
 // Seul le code machine sous Windows a ce pont ; ailleurs (Lugus, la forge, Linux pour l'instant) vk_ouvrir rend une
 // machine sans carte, et le programme le dit.
@@ -47,6 +47,7 @@ constante VK_REARMER = 34;                   // vkResetFences
 constante VK_ECRIRE_DESCRIPTEURS = 35;       // vkUpdateDescriptorSets
 constante VK_ATTENDRE = 36;                  // vkWaitForFences
 constante VK_ATTENDRE_FILE = 37;             // vkQueueWaitIdle
+constante VK_OPTIONS = 38;                   // vkGetPhysicalDeviceFeatures (0.882)
 
 constante VK_ARDOISE = 4194304;              // 4 Mo : les structures, les noms, le noyau
 

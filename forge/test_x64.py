@@ -181,7 +181,7 @@ for n in PROPRES:
         print("ÉCART : un programme propre au code machine n'y passe pas :", n[0])
         ecarts.append(n)
 # 0.881 : le pont natif (taranis/vulkan.vtx) : propre au code machine ; Lugus le dit absent. Puis le .exe de Windows de
-# la sonde importe vulkan-1.dll en clair (38 fonctions), et un programme sans carte ne l'importe pas.
+# la sonde importe vulkan-1.dll en clair (39 fonctions), et un programme sans carte ne l'importe pas.
 PONT = "vulkan là : 0\n1234605616436508552 3735928559 65535 44 1146447479\nhors de l'ardoise : 0 -1 -1 3\nmain 2 0\nappel : 4294967295\nfonction hors de la liste : 1\nardoise trop grande : 1 ardoise vide : 1\nune période de 1.0 ns : 1000 de 0.52 ns : 519999\nrefus : 3\n"
 def pont():
     f = os.path.join(racine, "taranis", "pont_essai.vtx")
@@ -205,8 +205,21 @@ def pont():
         except FileNotFoundError:
             return None
         imports[nom] = (o.count("DLL Name: vulkan-1.dll"), len(re.findall(r"\s0\s+vk[A-Z]\w+", o)))
-    if imports["sonde"] != (1, 38) or imports["sans"] != (0, 0):
+    if imports["sonde"] != (1, 39) or imports["sans"] != (0, 0):
         return "la table d'import de Vulkan : %r" % imports
+    # 0.882 : « taranis; » : les deux boucles en segments ont leur noyau dans le .exe ; sans carte (ici), le processeur les
+    # joue : les mêmes lignes que Lugus
+    tm = os.path.join(racine, "exemples", "premiers", "taranis_machine.vtx")
+    e = os.path.join(TMP, "taranis_machine.exe")
+    subprocess.run([LUGUS, "forger", tm, "--x64-windows", "--seul", "-o", e], capture_output=True, timeout=600)
+    if not os.path.exists(e) or open(e, "rb").read().count(bytes.fromhex("03022307")) != 2:
+        return "taranis; : les noyaux ne sont pas dans le .exe"
+    x = os.path.join(TMP, "taranis_machine.x")
+    subprocess.run([LUGUS, "forger", tm, "--x64-linux", "--seul", "-o", x], capture_output=True, timeout=600)
+    nat = subprocess.run([x], capture_output=True, text=True, timeout=120) if os.path.exists(x) else None
+    ref = subprocess.run([LUGUS, tm], capture_output=True, text=True, timeout=600)
+    if nat is None or nat.stdout != ref.stdout or not ref.stdout:
+        return "taranis; : le code machine et Lugus diffèrent : %r %r" % (nat.stdout[:100] if nat else None, ref.stdout[:100])
     return None
 r_pont = pont()
 if r_pont:

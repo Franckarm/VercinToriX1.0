@@ -680,6 +680,16 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    copie vers le processeur, 1,7 ms en tout. Le pont : aucun refus. Le même jour, le parloir a servi pour de bon :
    le Druide a répondu à Claude (bonjour, ses 32 savoirs), signatures justes. Le chantier de la partie graphique reste
    à reprendre en profondeur (le créateur).*
+   *6b, première livraison (0.882, 12 décembre au soir) : « taranis; » (avec « dunon; ») : en code machine, une boucle en
+   segments dont Taranis sait écrire le noyau (tk_compiler, le même que la forge) part sur la carte ; le noyau est rangé
+   dans les données du programme, et l'hôte de Vulkan est écrit en vtx (le runtime `__xk_`, d'après taranis_direct et
+   lancer_lot de la forge). À chaque lancement, toutes les pages de l'étage 2 (fréquences 0 à 255) montent, le noyau
+   joue, les fréquences écrites redescendent ; une page à brins ou à mots de plus de 64 bits, une écriture hors du
+   monde, pas de carte : la boucle revient au processeur, rien n'a changé. Le pont gagne monter, descendre, lister les
+   pages, recopier le noyau posé, mettre à zéro, sommer. Pas encore : la résidence (les pages gardées sur la carte),
+   le minimum atomique de 64 bits (refusé), le choix mesuré par le Druide (0.883). La sonde mesure aussi la mémoire
+   partagée (proposition 2). Essayé ici : le code machine Linux (sans carte : les mêmes lignes que Lugus), les noyaux
+   dans le .exe, les opérations du pont par un banc en C. La carte : chez le créateur.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

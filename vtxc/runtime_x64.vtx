@@ -1192,3 +1192,582 @@ fonction __x_vers_ieee64(a) {
 fonction __x_de_ieee64(d) {
     retour __xi_de_ieee(d & 18446744073709551615, 64);
 }
+
+// ------------------------------------------------------------------------------- Taranis sans Rust (0.882, étape 6b)
+// « taranis; » (avec « dunon; ») : une boucle en segments dont Taranis sait écrire le noyau part sur la carte graphique.
+// L'hôte de Vulkan est ici, en vtx, par le pont natif (__natif : l'ardoise, lire et poser, appeler Vulkan, monter et
+// descendre les pages de l'étage 2), comme taranis_direct et taranis_envoyer de la forge (noyau_forge128.rs) et
+// lancer_lot de taranis_vk.rs, sans la résidence pour l'instant : à chaque lancement, toutes les pages de l'étage 2
+// (fréquences 0 à 255) montent, le noyau joue, et les fréquences qu'il a écrites redescendent.
+// L'état (les poignées de Vulkan, les tampons) : au brouillon, à partir du mot 3000. Rend 1 si la boucle a été jouée
+// sur la carte, 0 sinon (le code machine la joue alors sur le processeur : rien n'a été changé).
+
+fonction __xk_s(k) {
+    retour __x_brouillon() + 3000 + k;
+}
+
+fonction __xk_prendre(n) {
+    soit p = (@[__xk_s(2)] + 15) / 16 * 16;
+    si p + n > @[__xk_s(3)] {
+        retour 0;
+    }
+    @[__xk_s(2)] = p + n;
+    retour p;
+}
+
+// une fonction de Vulkan (sa place dans l'import, comme taranis/vulkan.vtx), ses arguments ; son VkResult (32 bits)
+fonction __xk_appel(k, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9) {
+    soit g = @[__xk_s(4)];
+    __natif(24, g, a0);
+    __natif(24, g + 8, a1);
+    __natif(24, g + 16, a2);
+    __natif(24, g + 24, a3);
+    __natif(24, g + 32, a4);
+    __natif(24, g + 40, a5);
+    __natif(24, g + 48, a6);
+    __natif(24, g + 56, a7);
+    __natif(24, g + 64, a8);
+    __natif(24, g + 72, a9);
+    retour __natif(32, k, g) & 4294967295;
+}
+
+fonction __xk_barriere(cb, etage_src, etage_dst, acces_src, acces_dst) {
+    soit mb = __xk_prendre(24);
+    __natif(20, mb, 46);
+    __natif(20, mb + 16, acces_src);
+    __natif(20, mb + 20, acces_dst);
+    __xk_appel(9, cb, etage_src, etage_dst, 0, 1, mb, 0, 0, 0, 0);
+}
+
+// un tampon et sa mémoire (les drapeaux voulus ; sinon ceux de repli) ; rend le tampon, sa mémoire dans *pm (0 : refusé)
+fonction __xk_tampon(taille, usage, voulu, repli, pm) {
+    soit bci = __xk_prendre(56);
+    __natif(20, bci, 12);
+    __natif(24, bci + 24, taille);
+    __natif(20, bci + 32, usage);
+    soit pb = __xk_prendre(8);
+    si __xk_appel(12, @[__xk_s(7)], bci, 0, pb, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit b = __natif(8, pb, 0);
+    soit mr = __xk_prendre(24);
+    __xk_appel(25, @[__xk_s(7)], b, mr, 0, 0, 0, 0, 0, 0, 0);
+    soit mp = __xk_prendre(520);
+    __xk_appel(28, @[__xk_s(6)], mp, 0, 0, 0, 0, 0, 0, 0, 0);
+    soit types = __natif(4, mr + 16, 0);
+    soit nt = __natif(4, mp, 0);
+    soit ty = 32;
+    pour essai_ dans 0..2 {
+        soit veut = voulu;
+        si essai_ == 1 {
+            veut = repli;
+        }
+        pour k dans 0..nt {
+            si ty == 32 && ((types >> k) & 1) == 1 && (__natif(4, mp + 4 + 8 * k, 0) & veut) == veut {
+                ty = k;
+            }
+        }
+    }
+    si ty == 32 {
+        retour 0;
+    }
+    soit mai = __xk_prendre(32);
+    __natif(20, mai, 5);
+    __natif(24, mai + 16, __natif(8, mr, 0));
+    __natif(20, mai + 24, ty);
+    si __xk_appel(2, @[__xk_s(7)], mai, 0, pm, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    si __xk_appel(4, @[__xk_s(7)], b, __natif(8, pm, 0), 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    retour b;
+}
+
+// Vulkan, la carte (la première dédiée), sa file de calcul, l'appareil avec les entiers de 64 bits, la mise en page à
+// cinq tampons (comme mise_en_page5), la réserve des commandes, la barrière ; 1 si tout est là (une seule fois)
+fonction __xk_ouvrir() {
+    si @[__xk_s(0)] != 0 {
+        retour @[__xk_s(0)] == 1;
+    }
+    @[__xk_s(0)] = 2;
+    si __natif(33, 0, 0) != 1 {
+        retour 0;
+    }
+    soit a = __natif(0, 4194304, 0);
+    si a == 0 || a == (0 - 1) {
+        retour 0;
+    }
+    @[__xk_s(1)] = a;
+    @[__xk_s(4)] = a;
+    @[__xk_s(2)] = a + 128;
+    @[__xk_s(3)] = a + 4194304;
+    @[__xk_s(33)] = 0;
+    si texte_egal(__x_env("VTX_TARANIS"), "bavard") == 1 {
+        @[__xk_s(33)] = 1;
+    }
+    @[__xk_s(120)] = __xk_prendre(262144);           // la liste des pages
+    @[__xk_s(121)] = __xk_prendre(1048576);          // le noyau
+    soit nom = __xk_prendre(32);
+    soit t: texte = "Vercintorix Taranis";
+    pour i dans 0..longueur(t) {
+        __natif(17, nom + i, car(t, i));
+    }
+    soit app = __xk_prendre(48);
+    __natif(20, app + 0, 0);
+    __natif(24, app + 16, nom);
+    __natif(24, app + 32, nom);
+    __natif(20, app + 44, 4194304);
+    soit ici = __xk_prendre(64);
+    __natif(20, ici, 1);
+    __natif(24, ici + 24, app);
+    soit pi = __xk_prendre(8);
+    si __xk_appel(19, ici, 0, pi, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_s(5)] = __natif(8, pi, 0);
+    soit pn = __xk_prendre(8);
+    __xk_appel(24, @[__xk_s(5)], pn, 0, 0, 0, 0, 0, 0, 0, 0);
+    soit nb = __natif(4, pn, 0);
+    si nb == 0 {
+        retour 0;
+    }
+    si nb > 16 {
+        nb = 16;
+        __natif(20, pn, nb);
+    }
+    soit cartes = __xk_prendre(8 * nb);
+    __xk_appel(24, @[__xk_s(5)], pn, cartes, 0, 0, 0, 0, 0, 0, 0);
+    soit pr = __xk_prendre(1024);
+    soit choix = 0;
+    soit dediee = 0;
+    pour kc dans 0..nb {
+        __xk_appel(29, __natif(8, cartes + 8 * kc, 0), pr, 0, 0, 0, 0, 0, 0, 0, 0);
+        si __natif(4, pr + 16, 0) == 2 && dediee == 0 {
+            choix = kc;
+            dediee = 1;
+        }
+    }
+    @[__xk_s(6)] = __natif(8, cartes + 8 * choix, 0);
+    __xk_appel(29, @[__xk_s(6)], pr, 0, 0, 0, 0, 0, 0, 0, 0);
+    @[__xk_s(30)] = __natif(4, pr + 296 + 220, 0);   // maxComputeWorkGroupCount[0]
+    @[__xk_s(31)] = __natif(4, pr + 296 + 28, 0);    // maxStorageBufferRange
+    // les entiers de 64 bits (shaderInt64, la 41e option) : les noyaux de Taranis en ont besoin
+    soit offertes = __xk_prendre(256);
+    __xk_appel(38, @[__xk_s(6)], offertes, 0, 0, 0, 0, 0, 0, 0, 0);
+    si __natif(4, offertes + 160, 0) == 0 {
+        retour 0;
+    }
+    soit voulues = __xk_prendre(256);
+    __natif(20, voulues + 160, 1);
+    soit pq = __xk_prendre(8);
+    __xk_appel(30, @[__xk_s(6)], pq, 0, 0, 0, 0, 0, 0, 0, 0);
+    soit nq = __natif(4, pq, 0);
+    si nq > 32 {
+        nq = 32;
+        __natif(20, pq, nq);
+    }
+    soit fam = __xk_prendre(24 * nq);
+    __xk_appel(30, @[__xk_s(6)], pq, fam, 0, 0, 0, 0, 0, 0, 0);
+    soit famille = nq;
+    pour q dans 0..nq {
+        si famille == nq && (__natif(4, fam + 24 * q, 0) & 2) != 0 {
+            famille = q;
+        }
+    }
+    si famille == nq {
+        retour 0;
+    }
+    @[__xk_s(9)] = famille;
+    soit prio = __xk_prendre(4);
+    __natif(20, prio, 1065353216);
+    soit dq = __xk_prendre(40);
+    __natif(20, dq, 2);
+    __natif(20, dq + 20, famille);
+    __natif(20, dq + 24, 1);
+    __natif(24, dq + 32, prio);
+    soit dci = __xk_prendre(72);
+    __natif(20, dci, 3);
+    __natif(20, dci + 20, 1);
+    __natif(24, dci + 24, dq);
+    __natif(24, dci + 64, voulues);
+    soit pd = __xk_prendre(8);
+    si __xk_appel(17, @[__xk_s(6)], dci, 0, pd, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_s(7)] = __natif(8, pd, 0);
+    soit pf = __xk_prendre(8);
+    __xk_appel(26, @[__xk_s(7)], famille, 0, pf, 0, 0, 0, 0, 0, 0);
+    @[__xk_s(8)] = __natif(8, pf, 0);
+    // la mise en page : cinq tampons de stockage (les pages, les paramètres, la table, les marques, l'autre)
+    soit liaisons = __xk_prendre(24 * 5);
+    pour kl dans 0..5 {
+        __natif(20, liaisons + 24 * kl, kl);
+        __natif(20, liaisons + 24 * kl + 4, 7);
+        __natif(20, liaisons + 24 * kl + 8, 1);
+        __natif(20, liaisons + 24 * kl + 12, 32);
+    }
+    soit dslci = __xk_prendre(32);
+    __natif(20, dslci, 32);
+    __natif(20, dslci + 20, 5);
+    __natif(24, dslci + 24, liaisons);
+    soit pdsl = __xk_prendre(8);
+    si __xk_appel(16, @[__xk_s(7)], dslci, 0, pdsl, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_s(11)] = __natif(8, pdsl, 0);
+    soit plci = __xk_prendre(48);
+    __natif(20, plci, 30);
+    __natif(20, plci + 20, 1);
+    __natif(24, plci + 24, pdsl);
+    soit ppl = __xk_prendre(8);
+    si __xk_appel(20, @[__xk_s(7)], plci, 0, ppl, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_s(12)] = __natif(8, ppl, 0);
+    soit cpi = __xk_prendre(24);
+    __natif(20, cpi, 39);
+    __natif(20, cpi + 16, 2);                     // VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT
+    __natif(20, cpi + 20, famille);
+    soit pcp = __xk_prendre(8);
+    si __xk_appel(13, @[__xk_s(7)], cpi, 0, pcp, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit cbai = __xk_prendre(32);
+    __natif(20, cbai, 40);
+    __natif(24, cbai + 16, __natif(8, pcp, 0));
+    __natif(20, cbai + 28, 1);
+    soit pcb = __xk_prendre(8);
+    si __xk_appel(0, @[__xk_s(7)], cbai, pcb, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_s(14)] = __natif(8, pcb, 0);
+    @[__xk_s(34)] = pcb;
+    soit fci = __xk_prendre(24);
+    __natif(20, fci, 8);
+    soit pfe = __xk_prendre(8);
+    si __xk_appel(18, @[__xk_s(7)], fci, 0, pfe, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_s(15)] = pfe;
+    @[__xk_s(18)] = 0;
+    @[__xk_s(32)] = @[__xk_s(2)];                  // ce qui sert à chaque lancement repart d'ici
+    @[__xk_s(0)] = 1;
+    si @[__xk_s(33)] == 1 {
+        afficher("taranis : la carte est ouverte (Vulkan écrit en vtx, sans Rust)");
+    }
+    retour 1;
+}
+
+// les tampons de cap places (de 65 536 mots de 8 octets) : les pages sur la carte, leur miroir visible du processeur,
+// les paramètres, la table, les marques, l'autre ; un jeu neuf si le précédent est trop petit (l'ancien reste : rien
+// n'est libéré, un programme les reprend au plus quelques fois)
+fonction __xk_place(cap0) {
+    si @[__xk_s(18)] >= cap0 {
+        retour 1;
+    }
+    soit cap = cap0 + cap0 / 2;
+    si cap < 16 {
+        cap = 16;
+    }
+    soit tf = cap * 524288;
+    soit ta = cap * 262144;
+    si tf > @[__xk_s(31)] {
+        cap = cap0;
+        tf = cap * 524288;
+        ta = cap * 262144;
+        si tf > @[__xk_s(31)] {
+            retour 0;
+        }
+    }
+    soit dev = @[__xk_s(7)];
+    soit pm = __xk_prendre(48);
+    soit bdev = __xk_tampon(tf, 32 | 1 | 2, 1, 1, pm);
+    soit baut = __xk_tampon(ta, 32 | 1 | 2, 1, 1, pm + 8);
+    soit bmir = __xk_tampon(tf, 1 | 2, 2 | 4 | 8, 2 | 4, pm + 16);
+    soit bpar = __xk_tampon(4096, 32, 2 | 4, 2 | 4, pm + 24);
+    soit btab = __xk_tampon(262144, 32, 2 | 4, 2 | 4, pm + 32);
+    soit tm = (cap * 2 + 65537) * 4;
+    soit bmar = __xk_tampon(tm, 32, 2 | 4, 2 | 4, pm + 40);
+    si bdev == 0 || baut == 0 || bmir == 0 || bpar == 0 || btab == 0 || bmar == 0 {
+        retour 0;
+    }
+    soit pv = __xk_prendre(32);
+    si __xk_appel(32, dev, __natif(8, pm + 16, 0), 0, tf, 0, pv, 0, 0, 0, 0) != 0
+            || __xk_appel(32, dev, __natif(8, pm + 24, 0), 0, 4096, 0, pv + 8, 0, 0, 0, 0) != 0
+            || __xk_appel(32, dev, __natif(8, pm + 32, 0), 0, 262144, 0, pv + 16, 0, 0, 0, 0) != 0
+            || __xk_appel(32, dev, __natif(8, pm + 40, 0), 0, tm, 0, pv + 24, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    // les descripteurs : une réserve et un jeu pour ces cinq tampons
+    soit dps = __xk_prendre(8);
+    __natif(20, dps, 7);
+    __natif(20, dps + 4, 5);
+    soit dpci = __xk_prendre(40);
+    __natif(20, dpci, 33);
+    __natif(20, dpci + 20, 1);
+    __natif(20, dpci + 24, 1);
+    __natif(24, dpci + 32, dps);
+    soit pdp = __xk_prendre(8);
+    si __xk_appel(15, dev, dpci, 0, pdp, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit pdsl = __xk_prendre(8);
+    __natif(24, pdsl, @[__xk_s(11)]);
+    soit dsai = __xk_prendre(40);
+    __natif(20, dsai, 34);
+    __natif(24, dsai + 16, __natif(8, pdp, 0));
+    __natif(20, dsai + 24, 1);
+    __natif(24, dsai + 32, pdsl);
+    soit pds = __xk_prendre(8);
+    si __xk_appel(1, dev, dsai, pds, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit ds = __natif(8, pds, 0);
+    soit infos = __xk_prendre(24 * 5);
+    soit ecr = __xk_prendre(64 * 5);
+    pour kd dans 0..5 {
+        soit tb = bdev;
+        soit tt = tf;
+        si kd == 1 { tb = bpar; tt = 4096; }
+        si kd == 2 { tb = btab; tt = 262144; }
+        si kd == 3 { tb = bmar; tt = tm; }
+        si kd == 4 { tb = baut; tt = ta; }
+        __natif(24, infos + 24 * kd, tb);
+        __natif(24, infos + 24 * kd + 16, tt);
+        __natif(20, ecr + 64 * kd, 35);
+        __natif(24, ecr + 64 * kd + 16, ds);
+        __natif(20, ecr + 64 * kd + 24, kd);
+        __natif(20, ecr + 64 * kd + 32, 1);
+        __natif(20, ecr + 64 * kd + 36, 7);
+        __natif(24, ecr + 64 * kd + 48, infos + 24 * kd);
+    }
+    __xk_appel(35, dev, 5, ecr, 0, 0, 0, 0, 0, 0, 0);
+    @[__xk_s(18)] = cap;
+    @[__xk_s(17)] = ds;
+    @[__xk_s(19)] = bdev;
+    @[__xk_s(21)] = bmir;
+    @[__xk_s(22)] = __natif(8, pv, 0);
+    @[__xk_s(24)] = __natif(8, pv + 8, 0);
+    @[__xk_s(26)] = __natif(8, pv + 16, 0);
+    @[__xk_s(28)] = __natif(8, pv + 24, 0);
+    @[__xk_s(29)] = tm;
+    @[__xk_s(32)] = @[__xk_s(2)];
+    retour 1;
+}
+
+// le pipeline du noyau posé (le lieu : la ligne de la boucle) ; gardé, 32 au plus ; 0 : refusé
+fonction __xk_noyau(lieu) {
+    pour kp dans 0..32 {
+        si @[__xk_s(40 + 2 * kp)] == lieu + 1 {
+            retour @[__xk_s(41 + 2 * kp)];
+        }
+    }
+    soit code = @[__xk_s(121)];
+    soit octets = __natif(44, code, 1048576);
+    si octets == 0 || octets % 4 != 0 {
+        retour 0;
+    }
+    // un noyau qui garde le minimum de 64 bits (Int64Atomics) : pas sans l'extension (la forge la demande ; ici, pas encore)
+    pour kw dans 0..15 {
+        si (kw + 1) * 8 <= octets && __natif(4, code + 4 * kw, 0) == ((2 << 16) | 17) && __natif(4, code + 4 * kw + 4, 0) == 12 {
+            retour 0;
+        }
+    }
+    soit dev = @[__xk_s(7)];
+    soit smci = __xk_prendre(40);
+    __natif(20, smci, 16);
+    __natif(24, smci + 24, octets);
+    __natif(24, smci + 32, code);
+    soit pmod = __xk_prendre(8);
+    si __xk_appel(22, dev, smci, 0, pmod, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit main_ = __xk_prendre(8);
+    __natif(17, main_, 109);
+    __natif(17, main_ + 1, 97);
+    __natif(17, main_ + 2, 105);
+    __natif(17, main_ + 3, 110);
+    soit cpci = __xk_prendre(96);
+    __natif(20, cpci, 29);
+    __natif(20, cpci + 24, 18);
+    __natif(20, cpci + 24 + 20, 32);
+    __natif(24, cpci + 24 + 24, __natif(8, pmod, 0));
+    __natif(24, cpci + 24 + 32, main_);
+    __natif(24, cpci + 72, @[__xk_s(12)]);
+    __natif(20, cpci + 88, 4294967295);
+    soit pp = __xk_prendre(8);
+    si __xk_appel(14, dev, 0, 1, cpci, 0, pp, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit pipe = __natif(8, pp, 0);
+    pour kq dans 0..32 {
+        si @[__xk_s(40 + 2 * kq)] == 0 {
+            @[__xk_s(40 + 2 * kq)] = lieu + 1;
+            @[__xk_s(41 + 2 * kq)] = pipe;
+            @[__xk_s(32)] = @[__xk_s(2)];
+            retour pipe;
+        }
+    }
+    @[__xk_s(32)] = @[__xk_s(2)];
+    retour pipe;
+}
+
+// la boucle de la ligne lieu (a..b, ne valeurs du dehors e0 … e7) sur la carte ; 1 si elle y a été jouée
+fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
+    si b <= a || b - a > 2147483648 {
+        retour 0;
+    }
+    si __xk_ouvrir() == 0 {
+        retour 0;
+    }
+    si longueur(__x_mere()) > 0 {
+        retour 0;                                    // des cubes sur le disque : la carte ne les relit pas
+    }
+    @[__xk_s(2)] = @[__xk_s(32)];
+    soit t0 = horloge_us();
+    soit n = b - a;
+    soit pipe = __xk_noyau(lieu);
+    si pipe == 0 {
+        retour 0;
+    }
+    // les pages de l'étage 2, rangées par fréquence (comme taranis_direct : une place par page, de la première à la
+    // plus haute présente de chaque fréquence ; la place 0 ne sert pas)
+    soit liste_p = @[__xk_s(120)];
+    soit np = __natif(42, liste_p, 65536);
+    soit fs = __x_brouillon() + 3200;                // 256 : le nombre de pages de chaque fréquence ; puis 256 : la première place
+    pour kf dans 0..256 {
+        @[fs + kf] = 0;
+    }
+    pour kn dans 0..np {
+        soit pg = __natif(4, liste_p + 4 * kn, 0);
+        si (pg & 255) + 1 > @[fs + (pg >> 8)] {
+            @[fs + (pg >> 8)] = (pg & 255) + 1;
+        }
+    }
+    soit place = 1;
+    pour kg dans 0..256 {
+        @[fs + 256 + kg] = 0;
+        si @[fs + kg] > 0 {
+            @[fs + 256 + kg] = place;
+            place = place + @[fs + kg];
+        }
+    }
+    si __xk_place(place) == 0 {
+        retour 0;
+    }
+    @[__xk_s(2)] = @[__xk_s(32)];
+    soit mir = @[__xk_s(22)];
+    pour kh dans 0..256 {
+        pour q dans 0..@[fs + kh] {
+            soit r = __natif(40, (kh << 8) | q, mir + (@[fs + 256 + kh] + q) * 524288);
+            si r == 2 || r == 3 || r == (0 - 1) {
+                si @[__xk_s(33)] == 1 {
+                    afficher("taranis : la boucle de la ligne " + texte(lieu) + " reste au processeur (une page de l'étage 2 a des brins ou des mots de plus de 64 bits)");
+                }
+                retour 0;
+            }
+        }
+    }
+    // la table (la première place et le nombre de places de chaque fréquence, en mots), les paramètres, les marques
+    soit tab = @[__xk_s(26)];
+    __natif(46, tab, 2048);
+    pour kt dans 0..256 {
+        __natif(20, tab + 4 * kt, @[fs + 256 + kt] * 65536);
+        __natif(20, tab + 1024 + 4 * kt, @[fs + kt] * 65536);
+    }
+    soit par = @[__xk_s(24)];
+    __natif(46, par, 4096);
+    soit groupes = (n + 63) / 64;
+    soit gx = groupes;
+    si gx > @[__xk_s(30)] {
+        gx = @[__xk_s(30)];
+    }
+    soit gy = (groupes + gx - 1) / gx;
+    si gy > @[__xk_s(30)] {
+        retour 0;
+    }
+    __natif(24, par + 8, a);
+    __natif(24, par + 16, n);
+    __natif(24, par + 40, gx * 64);
+    soit ext = tableau(8);
+    ext[0] = e0;
+    ext[1] = e1;
+    ext[2] = e2;
+    ext[3] = e3;
+    ext[4] = e4;
+    ext[5] = e5;
+    ext[6] = e6;
+    ext[7] = e7;
+    pour ke dans 0..ne {
+        __natif(24, par + 48 + 8 * ke, ext[ke]);
+    }
+    soit mar = @[__xk_s(28)];
+    __natif(46, mar, @[__xk_s(29)]);
+    // les commandes : monter, jouer, redescendre (tout le miroir)
+    soit cb = @[__xk_s(14)];
+    soit taille = place * 524288;
+    soit cbbi = __xk_prendre(32);
+    __natif(20, cbbi, 42);
+    __natif(20, cbbi + 16, 1);
+    si __xk_appel(3, cb, cbbi, 0, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit region = __xk_prendre(24);
+    __natif(24, region + 16, taille);
+    __xk_appel(7, cb, @[__xk_s(21)], @[__xk_s(19)], 1, region, 0, 0, 0, 0, 0);
+    __xk_barriere(cb, 4096, 2048, 4096, 32 | 64);
+    __xk_appel(6, cb, 1, pipe, 0, 0, 0, 0, 0, 0, 0);
+    soit pds = __xk_prendre(8);
+    __natif(24, pds, @[__xk_s(17)]);
+    __xk_appel(5, cb, 1, @[__xk_s(12)], 0, 1, pds, 0, 0, 0, 0);
+    __xk_appel(8, cb, gx, gy, 1, 0, 0, 0, 0, 0, 0);
+    __xk_barriere(cb, 2048, 4096 | 16384, 64, 2048 | 8192);
+    __xk_appel(7, cb, @[__xk_s(19)], @[__xk_s(21)], 1, region, 0, 0, 0, 0, 0);
+    __xk_barriere(cb, 4096, 16384, 4096, 8192);
+    si __xk_appel(23, cb, 0, 0, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit si_ = __xk_prendre(72);
+    __natif(20, si_, 4);
+    __natif(20, si_ + 40, 1);
+    __natif(24, si_ + 48, @[__xk_s(34)]);
+    soit pfe = @[__xk_s(15)];
+    soit t1 = horloge_us();
+    si __xk_appel(33, @[__xk_s(8)], 1, si_, __natif(8, pfe, 0), 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    si __xk_appel(36, @[__xk_s(7)], 1, pfe, 1, 120000000000, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    __xk_appel(34, @[__xk_s(7)], 1, pfe, 0, 0, 0, 0, 0, 0, 0);
+    soit t2 = horloge_us();
+    // une écriture hors du monde, ou deux fils sur la même case : la boucle revient au processeur (rien n'a changé)
+    si __natif(8, par, 0) != 0 {
+        si @[__xk_s(33)] == 1 {
+            afficher("taranis : la boucle de la ligne " + texte(lieu) + " revient au processeur (état " + texte(__natif(8, par, 0)) + ")");
+        }
+        retour 0;
+    }
+    // les fréquences écrites redescendent dans leurs pages
+    soit ecrites = 0;
+    pour kr dans 0..256 {
+        si __natif(4, mar + 4 * kr, 0) != 0 && @[fs + kr] > 0 {
+            pour q2 dans 0..@[fs + kr] {
+                soit pg2 = (kr << 8) | q2;
+                soit src = mir + (@[fs + 256 + kr] + q2) * 524288;
+                si __natif(41, pg2, src) == 0 {
+                    @2[pg2 << 16] = 0;                // la page n'existait pas : elle naît, puis reçoit ses mots
+                    __natif(41, pg2, src);
+                }
+                ecrites = ecrites + 1;
+            }
+        }
+    }
+    si @[__xk_s(33)] == 1 {
+        afficher("taranis : la boucle de la ligne " + texte(lieu) + " : " + texte(n) + " tours sur la carte (" + texte(place - 1)
+                 + " pages montées, " + texte(ecrites) + " redescendues) : préparer " + texte(t1 - t0) + " µs, la carte "
+                 + texte(t2 - t1) + " µs, redescendre " + texte(horloge_us() - t2) + " µs");
+    }
+    retour 1;
+}

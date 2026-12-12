@@ -25,7 +25,7 @@ fonction principal() {
     } sinon {
         afficher("appel :", vk_appel(v, VK_CREER_INSTANCE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
     }
-    afficher("fonction hors de la liste :", __natif(32, 38, v.args) == (0 - 1));
+    afficher("fonction hors de la liste :", __natif(32, 39, v.args) == (0 - 1));
     afficher("ardoise trop grande :", ardoise(268435457) == (0 - 1), "ardoise vide :", ardoise(0) == (0 - 1));
     afficher("une période de 1.0 ns :", fois_f32(1000, 1065353216), "de 0.52 ns :", fois_f32(1000000, 1057300152));
     afficher("refus :", natif_refus());

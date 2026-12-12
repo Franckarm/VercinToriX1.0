@@ -4530,7 +4530,10 @@ io_dormir_\s:
         .set N_ZONES, 90160
         .set N_ZMAX, 32
         .set VK_BASE, 57
-        .set VK_N, 38
+        .set VK_N, 39
+        .set N_K, 90688
+        .set N_KN, 90696
+        .set N_TAB, 16842768             # XB_IO - XB_TAB : la table des pages de la mémoire de Lugus
         .set VK_MAP, 32
 io_natif_\s:
         GARDER_TOUT
@@ -4546,6 +4549,8 @@ io_natif_\s:
         je 30f
         cmp rdi, 33
         je 40f
+        cmp rdi, 40
+        jae 50f
         mov r8, rdi
         and r8, 15
         cmp r8, 1
@@ -4676,6 +4681,171 @@ io_natif_\s:
         setne al
         .endif
         jmp 99f
+# 0.882 : les pages de l'étage 2 (Taranis en vtx) ; A, B : rbx, rsi
+# 40 monter : la page A de l'étage 2 (A < 65536) -> ses 65 536 mots bas (8 octets) à l'adresse B (une zone) ; 0 absente
+#    (B mis à zéro), 1 recopiée, 2 elle a des brins (ADN, ARN), 3 un mot a plus de 64 bits (rien de sûr dans B)
+# 41 descendre : les 65 536 mots de 8 octets en B -> la page A (le haut de chaque mot à zéro) ; 1, ou 0 si elle est absente
+# 42 lister : les numéros des pages présentes de l'étage 2 (< 65536), en mots de 4 octets à l'adresse A, B au plus -> leur nombre
+# 44 le noyau : les octets du noyau que le code machine vient de poser (N_K, N_KN) -> à l'adresse A (B au plus) ; leur nombre
+# 46 zéro : B octets à zéro à l'adresse A (une zone)
+50:     cmp rdi, 40
+        jne 55f
+        cmp rbx, 65536
+        jae 90f
+        mov r10, rsi
+        mov r8d, 524288
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        call natif_page_\s
+        test rax, rax
+        jnz 51f
+        mov ecx, 65536
+        mov rdx, rsi
+52:     mov qword ptr [rdx], 0
+        add rdx, 8
+        dec ecx
+        jnz 52b
+        xor eax, eax
+        jmp 99f
+51:     mov r9, rax
+        lea rdx, [r9 + 0x100000]
+        mov ecx, 8192
+53:     cmp qword ptr [rdx], 0
+        jne 54f
+        add rdx, 8
+        dec ecx
+        jnz 53b
+        xor ecx, ecx
+56:     mov rax, [r9 + 8]
+        test rax, rax
+        jnz 57f
+        mov rax, [r9]
+        mov [rsi + rcx * 8], rax
+        add r9, 16
+        inc ecx
+        cmp ecx, 65536
+        jb 56b
+        mov eax, 1
+        jmp 99f
+54:     mov eax, 2
+        jmp 99f
+57:     mov eax, 3
+        jmp 99f
+55:     cmp rdi, 41
+        jne 60f
+        cmp rbx, 65536
+        jae 90f
+        mov r10, rsi
+        mov r8d, 524288
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        call natif_page_\s
+        test rax, rax
+        jz 99f
+        mov r9, rax
+        xor ecx, ecx
+58:     mov rax, [rsi + rcx * 8]
+        mov [r9], rax
+        mov qword ptr [r9 + 8], 0
+        add r9, 16
+        inc ecx
+        cmp ecx, 65536
+        jb 58b
+        mov eax, 1
+        jmp 99f
+60:     cmp rdi, 42
+        jne 63f
+        cmp rsi, 65536
+        ja 90f
+        mov r10, rbx
+        lea r8, [rsi * 4]
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        lea r9, [r12]
+        sub r9, N_TAB
+        xor ecx, ecx
+        xor edx, edx
+61:     mov r11, rcx
+        shl r11, 4
+        mov rax, [r9 + r11]
+        test rax, rax
+        jz 62f
+        mov r8, rax
+        shr r8, 48
+        cmp r8, 2
+        jne 62f
+        mov r8, 0xFFFFFFFFFFFF
+        and rax, r8
+        dec rax
+        cmp rax, 65536
+        jae 62f
+        cmp qword ptr [r9 + r11 + 8], 0
+        je 62f
+        cmp rdx, rsi
+        jae 62f
+        mov [rbx + rdx * 4], eax
+        inc rdx
+62:     inc rcx
+        cmp rcx, 4096
+        jb 61b
+        mov rax, rdx
+        jmp 99f
+63:     cmp rdi, 44
+        jne 65f
+        mov r8, [r12 + N_KN]
+        test r8, r8
+        jz 64f
+        cmp r8, rsi
+        ja 64f
+        mov r10, rbx
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        mov rdx, [r12 + N_K]
+        xor ecx, ecx
+66:     mov al, [rdx + rcx]
+        mov [rbx + rcx], al
+        inc rcx
+        cmp rcx, r8
+        jb 66b
+        mov rax, r8
+        jmp 99f
+64:     xor eax, eax
+        jmp 99f
+65:     cmp rdi, 47
+        jne 69f
+        # 47 sommer : les B mots de 4 octets à l'adresse A, additionnés (pour mesurer la lecture d'une mémoire)
+        mov r10, rbx
+        lea r8, [rsi * 4]
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        xor eax, eax
+        xor ecx, ecx
+70:     cmp rcx, rsi
+        jae 99f
+        mov edx, [rbx + rcx * 4]
+        add rax, rdx
+        inc rcx
+        jmp 70b
+69:     cmp rdi, 46
+        jne 90f
+        mov r10, rbx
+        mov r8, rsi
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        xor ecx, ecx
+67:     cmp rcx, rsi
+        jae 68f
+        mov byte ptr [rbx + rcx], 0
+        inc rcx
+        jmp 67b
+68:     xor eax, eax
+        jmp 99f
 91:     inc qword ptr [r12 + N_REFUS]
         xor eax, eax
         cmp rdi, 16
@@ -4706,6 +4876,32 @@ natif_dans_\s:
         jmp 1b
 3:      xor eax, eax
 4:      pop rdx
+        pop rcx
+        ret
+
+# la page rbx de l'étage 2 (sa clé : 2 << 48 | rbx, plus un) cherchée dans toute la table -> rax (0 : absente) ; rcx,
+# rdx, r9 gardés
+natif_page_\s:
+        push rcx
+        push rdx
+        push r9
+        mov rdx, 2
+        shl rdx, 48
+        lea rdx, [rdx + rbx + 1]
+        lea r9, [r12]
+        sub r9, N_TAB
+        xor ecx, ecx
+1:      cmp [r9], rdx
+        je 2f
+        add r9, 16
+        inc ecx
+        cmp ecx, 4096
+        jb 1b
+        xor eax, eax
+        jmp 3f
+2:      mov rax, [r9 + 8]
+3:      pop r9
+        pop rdx
         pop rcx
         ret
 

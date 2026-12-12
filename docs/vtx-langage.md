@@ -1047,6 +1047,12 @@ rendue par `vkMapMemory` ; ailleurs, rien ne se fait et `natif_refus()` le compt
 les suit : le pont ne les garde pas. Sur Lugus, la forge et le code machine Linux, `vk_ouvrir()` rend une machine sans
 carte (`v.la == 0`). `taranis/sonde.vtx` : la sonde de Taranis en vtx.
 
+**`taranis;` : les boucles du code machine sur la carte (0.882).** Écrit au début d'un programme avec `dunon;`,
+`taranis;` envoie à la carte graphique (code machine sous Windows) chaque boucle `en segments` dont Taranis sait écrire
+le noyau, comme la forge le fait déjà ; sinon (pas de carte, une page de l'étage 2 avec des brins, une écriture hors du
+monde), la boucle est jouée par le processeur. Les résultats sont les mêmes. `VTX_TARANIS=bavard` dit chaque lancement.
+`exemples/premiers/taranis_machine.vtx`.
+
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
 

@@ -1894,3 +1894,17 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   dans `forge/test_x64.py`, avec la table d'import de la sonde lue par objdump).
 - Ce que le pont ne garde pas : les pointeurs donnés à Vulkan. Pas de libération (vkFreeMemory, vkUnmapMemory ne sont
   pas importées : une zone ne peut pas devenir pendante).
+
+## 0.882 : une boucle du code machine sur la carte (étape 6b, première livraison)
+- `taranis;` (c.x_taranis) ; `x_taranis_tente` dans x_instr (N_ACCORD) : une seule boucle en segments, « dunon; »,
+  tk_compiler accepté, 8 valeurs du dehors au plus. Le noyau va dans c.x_data ; son adresse et ses octets sont posés au
+  bloc (+90688, +90696 ; X_IO_TAILLE 90704) ; puis `__xk_lancer(ligne, a, b, ne, e0..e7)` ; 0 : l'accord est écrit pour le
+  processeur (c.x_dans_taranis).
+- Le runtime (vtxc/runtime_x64.vtx, `__xk_*`, semé par le jeton « taranis ») : l'état au brouillon (+3000), l'ardoise de
+  4 Mo, l'appareil avec shaderInt64, la mise en page à cinq tampons, un pipeline par ligne (32 au plus), les tampons
+  refaits (1,5 fois) si le monde grandit. `VTX_TARANIS=bavard` : une ligne par lancement.
+- Le pont : 40 monter, 41 descendre, 42 lister, 44 le noyau posé, 46 zéro, 47 sommer ; `natif_page` cherche la clé
+  (2 << 48 | page, plus un) dans toute la table XB_TAB (r12 - 16842768). Import : vkGetPhysicalDeviceFeatures (place 38),
+  `X_NIAT` 97.
+- `exemples/premiers/taranis_machine.vtx` ; `forge/test_x64.py` (les noyaux dans le .exe, les mêmes lignes que Lugus).
+- La sonde : `essai_bar` (la mémoire partagée DEVICE_LOCAL | HOST_VISIBLE, lue par le processeur, op 47).

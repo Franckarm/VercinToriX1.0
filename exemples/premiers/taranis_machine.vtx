@@ -1,0 +1,31 @@
+// machine : lugus
+// 0.882 : une boucle du code machine sur la carte graphique, sans Rust (Vulkan écrit en vtx). « dunon; » : les mots de
+// 64 bits de Taranis ; « taranis; » : les boucles en segments que Taranis sait écrire partent sur la carte (code machine
+// sous Windows), sinon sur le processeur. Les mêmes sommes partout (Lugus, la forge, le code machine, la carte).
+//     vtx forger exemples/premiers/taranis_machine.vtx -o taranis_machine ; taranis_machine 1048576
+dunon;
+taranis;
+
+constante M = 4294967295;
+constante B = 16777216;
+
+fonction principal() {
+    soit n = entrée();
+    si n == 0 {
+        n = 262144;
+    }
+    soit c = 977;
+    pour i dans 0..n en segments {
+        @2[i] = (i * 2654435761 + c) & M;
+    }
+    pour j dans 0..n en segments {
+        @2[B + j] = @2[j] ^ (j << 3);
+    }
+    soit s = 0;
+    soit x = 0;
+    pour k dans 0..n {
+        s = s + @2[B + k];
+        x = x ^ @2[k];
+    }
+    afficher(n, "mots ; somme", s, "; ou exclusif", x);
+}

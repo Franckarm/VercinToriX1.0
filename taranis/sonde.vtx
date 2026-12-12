@@ -46,6 +46,117 @@ fonction barriere(v: Vk, cb, etage_src, etage_dst, acces_src, acces_dst) {
     vk_appel(v, VK_CMD_BARRIERE, cb, etage_src, etage_dst, 0, 1, mb, 0, 0, 0, 0);
 }
 
+// 0.882 : la mémoire partagée de la carte (DEVICE_LOCAL et HOST_VISIBLE : la fenêtre BAR, 256 Mo, ou toute la carte
+// avec Resizable BAR) : le noyau y écrit directement, le processeur la lit sans copie. On mesure ce que coûte cette
+// lecture, contre celle de la copie visible du processeur (en cache). Rend 0 si la carte n'en a pas.
+fonction essai_bar(v: Vk, n, pds, ppipe, ppl, pcp, qp, pfe, somme_attendue, vue) {
+    soit taille = n * 4;
+    soit mp = vk_prendre(v, 520);
+    vk_appel(v, VK_MEMOIRES, v.carte, mp, 0, 0, 0, 0, 0, 0, 0, 0);
+    soit trouve = 0;
+    pour k dans 0..lire4(mp) {
+        soit fl = lire4(mp + 4 + 8 * k);
+        soit tas = lire4(mp + 4 + 8 * k + 4);
+        si trouve == 0 && (fl & 7) == 7 && lire8(mp + 264 + 16 * tas) >= taille {
+            trouve = 1;
+            afficher("mémoire partagée : le type " + texte(k) + ", son tas de " + texte(lire8(mp + 264 + 16 * tas) / 1048576) + " Mo");
+        }
+    }
+    si trouve == 0 {
+        afficher("mémoire partagée : la carte n'en offre pas (ou trop petite) : rien à mesurer");
+        retour 0;
+    }
+    soit pm = vk_prendre(v, 8);
+    soit b = vk_tampon(v, taille, 32, 1 | 2 | 4, pm);
+    si b == 0 {
+        retour 0;
+    }
+    soit pp = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_MAPPER, v.appareil, lire8(pm), 0, taille, 0, pp, 0, 0, 0, 0), "vkMapMemory (partagée)") == 0 {
+        retour 0;
+    }
+    soit dbi = vk_prendre(v, 24);
+    poser8(dbi, b);
+    poser8(dbi + 16, taille);
+    soit wds = vk_prendre(v, 64);
+    poser4(wds, 35);
+    poser8(wds + 16, lire8(pds));
+    poser4(wds + 32, 1);
+    poser4(wds + 36, 7);
+    poser8(wds + 48, dbi);
+    vk_appel(v, VK_ECRIRE_DESCRIPTEURS, v.appareil, 1, wds, 0, 0, 0, 0, 0, 0, 0);
+    soit cbai = vk_prendre(v, 32);
+    poser4(cbai, 40);
+    poser8(cbai + 16, lire8(pcp));
+    poser4(cbai + 28, 1);
+    soit pcb = vk_prendre(v, 8);
+    si vk_ok(v, vk_appel(v, VK_ALLOUER_COMMANDES, v.appareil, cbai, pcb, 0, 0, 0, 0, 0, 0, 0), "vkAllocateCommandBuffers") == 0 {
+        retour 0;
+    }
+    soit cb = lire8(pcb);
+    soit cbbi = vk_prendre(v, 32);
+    poser4(cbbi, 42);
+    vk_appel(v, VK_COMMENCER, cb, cbbi, 0, 0, 0, 0, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_VIDER_REQUETES, cb, qp, 0, 3, 0, 0, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_LIER_NOYAU, cb, 1, lire8(ppipe), 0, 0, 0, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_LIER_DESCRIPTEURS, cb, 1, lire8(ppl), 0, 1, pds, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_HORODATER, cb, 1, qp, 0, 0, 0, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_LANCER, cb, n / 64, 1, 1, 0, 0, 0, 0, 0, 0);
+    vk_appel(v, VK_CMD_HORODATER, cb, 8192, qp, 1, 0, 0, 0, 0, 0, 0);
+    barriere(v, cb, 2048, 16384, 64, 8192);      // COMPUTE_SHADER -> HOST ; SHADER_WRITE -> HOST_READ
+    vk_appel(v, VK_FINIR, cb, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    soit si2 = vk_prendre(v, 72);
+    poser4(si2, 4);
+    poser4(si2 + 40, 1);
+    poser8(si2 + 48, pcb);
+    soit tics = vk_prendre(v, 24);
+    soit meilleur = 0;
+    soit calcul = 0;
+    soit lecture = 0;
+    soit lecture_copie = 0;
+    soit juste = 1;
+    pour k2 dans 0..4 {
+        soit t0 = horloge_us();
+        vk_appel(v, VK_SOUMETTRE, v.file, 1, si2, lire8(pfe), 0, 0, 0, 0, 0, 0);
+        vk_appel(v, VK_ATTENDRE, v.appareil, 1, pfe, 1, 10000000000, 0, 0, 0, 0, 0);
+        soit s = horloge_us() - t0;
+        vk_appel(v, VK_REARMER, v.appareil, 1, pfe, 0, 0, 0, 0, 0, 0, 0);
+        soit t1 = horloge_us();
+        soit somme = __natif(47, lire8(pp), n);
+        soit l = horloge_us() - t1;
+        soit t2 = horloge_us();
+        __natif(47, vue, n);
+        soit lc = horloge_us() - t2;
+        si somme != somme_attendue {
+            juste = 0;
+        }
+        si v.horloge > 0 {
+            vk_appel(v, VK_RESULTATS_REQUETES, v.appareil, qp, 0, 2, 16, tics, 8, 3, 0, 0);
+            soit c = fois_f32(lire8(tics + 8) - lire8(tics), v.periode);
+            si k2 > 0 && (calcul == 0 || c < calcul) {
+                calcul = c;
+            }
+        }
+        si k2 > 0 && (meilleur == 0 || s < meilleur) {
+            meilleur = s;
+            lecture = l;
+            lecture_copie = lc;
+        }
+    }
+    afficher("mémoire partagée, tout compris : " + texte(meilleur) + " µs (lancement, calcul, attente : sans copie)");
+    si v.horloge > 0 {
+        afficher("mémoire partagée, le calcul    : " + texte(calcul / 1000) + " µs");
+    }
+    afficher("lire les " + texte(n) + " mots par le processeur : " + texte(lecture) + " µs dans la mémoire partagée, "
+             + texte(lecture_copie) + " µs dans la copie (en cache)");
+    si juste == 1 {
+        afficher("mémoire partagée : les mêmes mots");
+    } sinon {
+        afficher("mémoire partagée : des mots différents (la somme ne correspond pas)");
+    }
+    retour juste;
+}
+
 fonction sonde(n) {
     soit v = vk_ouvrir();
     si v.la == 0 {
@@ -282,6 +393,8 @@ fonction sonde(n) {
         retour 1;
     }
     afficher("la carte et le processeur : les mêmes " + texte(n) + " mots");
+    // 0.882 : la mémoire partagée (la proposition 2), mesurée
+    essai_bar(v, n, pds, ppipe, ppl, pcp, qp, pfe, somme, vue);
     retour 0;
 }
 
