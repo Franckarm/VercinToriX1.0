@@ -627,6 +627,16 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    remontent, se rattrapent par `essayer`, disent leur trace ; rien n'est lu ni écrit à côté. Les mêmes sorties sur
    Lugus, la forge et le code machine. Sans `tracer;`, les mêmes mots qu'avant. À essayer chez le créateur.*
 4. **Les derniers refus du code machine**, et l'entier 32 bits dans la forge.
+   *Commencé le 12 décembre, 10 h 10. Fait le 12 décembre (0.877) : le code machine écrit par vtx passe de 18 programmes
+   refusés à 1 (sur 178 des tests) : les voies d'un mot et d'un point, `x.q(i)`, `<<q` et `>>q`, `min4`, `max4`,
+   `addm4`, `gemv` (écrits en vtx dans son runtime), le point de matière (`point`, `point32`, `matiere`, `melanger`,
+   `antipoint`, `avec_…`), `mul_haut`, `vers_ieee64` et `de_ieee64` (recopiés de Lugus écrit en vtx), l'entier_32
+   écrit et avec « dunon; ». Reste : le point avec « dunon; » (un point a 128 bits), et l'écriture dans l'étage 0
+   (refusée exprès). La forge par Rust : l'entier_32 (avec « dunon; » aussi, et son affichage signé), `x.q(i)`, les
+   canaux d'un mot, `<<q`. 177 programmes conformes à Lugus, 0 écart. Décidé avec le créateur : le Druide bâtit son
+   intelligence sur des fondations natives en quaternaire (poids de Belnap, deux plans pour et contre, l'inconnu comme
+   trou, l'apprentissage par preuves), puis la transmet à Bardos, son chatbot (réseau, personnalisable) ; rien
+   n'entre chez le Druide sans mesure. À essayer chez le créateur.*
 5. **La graine sans Rust** : `vtxc128.mots` produit par vtx lui-même.
 6. **La carte graphique sans Rust** (Vulkan écrit en vtx), dans la 1.0 : la base des avancées techniques (décision du
    9 décembre, 12 h 17). Vérifiée seulement chez le créateur.

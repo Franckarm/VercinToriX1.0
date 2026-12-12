@@ -1,0 +1,20 @@
+// 0.877 : les opérations du quaternaire et du point de matière en code machine écrit par vtx (les mêmes nombres que
+// Lugus) : min4, max4, addm4 (quit par quit), x.q(i), <<q, gemv, les voies d'un point, l'entier_32
+fonction principal() {
+    soit a = 0q0123;
+    soit b = 0q2130;
+    afficher("min4 :", min4(a, b), " max4 :", max4(a, b), " addm4 :", addm4(a, b));
+    afficher("le quit 1 de a :", a.q(1), " a <<q 2 :", a <<q 2);
+    @2[0] = #01020304;
+    @2[1] = #01010101;
+    @2[10] = #01010101;
+    @2[11] = #02020202;
+    @2[12] = #00000001;
+    @2[13] = #00000001;
+    gemv(2, 2, 0, 10, 100);
+    afficher("gemv :", @2[100], @2[101]);
+    soit p = matiere(100, 200, 300, 10, 20, 30, 40, 50);
+    afficher("le point : r", p.r, " v", p.v, " b", p.b, " reflet", p.reflet, " rugosité", p.rugosite);
+    soit c: entier_32 = 4000000000S + 4000000000S;
+    afficher("entier_32 :", c, " (4000000000 + 4000000000, coupé à 32 bits)");
+}

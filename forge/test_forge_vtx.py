@@ -32,6 +32,8 @@ EXE = forge_vtx.LUGUS
 TMP = tempfile.mkdtemp(prefix="forge-vtx-test-")
 
 PROPRES = [
+    ("entier_32 (0.877)", 'fonction f(x: entier_32): entier_32 { retour x * 3S; } fonction principal() {     soit a = 4000000000S;     soit b: entier_32 = a + a;     sortie(b);     sortie(f(b));     sortie(entier(b ./ 7S));     soit c: entier_32 = 0S - 5S;     sortie(c .< 0S);     afficher(c); } ', []),
+    ("entier_32, dunon (0.877)", "dunon; " + 'fonction f(x: entier_32): entier_32 { retour x * 3S; } fonction principal() {     soit a = 4000000000S;     soit b: entier_32 = a + a;     sortie(b);     sortie(f(b));     sortie(entier(b ./ 7S));     soit c: entier_32 = 0S - 5S;     sortie(c .< 0S);     afficher(c); } ', []),
     ("carrés", "fonction carre(x) { retour x * x; } fonction principal() { soit s = 0; pour i dans 0..10 "
      "{ s = s + carre(i); } si s > 100 { sortie(s); } sinon { sortie(0); } }", []),
     ("fibonacci récursif", "fonction fib(n) { si n < 2 { retour n; } retour fib(n - 1) + fib(n - 2); } "

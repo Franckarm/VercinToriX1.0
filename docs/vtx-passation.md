@@ -1833,3 +1833,19 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - `__vb_ligne` : une trace vide prend la ligne sans retour devant (l'erreur de la machine part sans trace).
 - Tests : `forge/test_x64.py` (deux cas « tracer »), `exemples/premiers/erreurs_machine.vtx` (section 7 de l'essai).
 
+## 0.877 : les derniers refus du code machine (étape 4 du chemin vers la 1.0)
+- `x_voie` : `x.r .v .b .a` d'un mot (16 bits), `p.r .v .b` d'un point (32 bits) et ses codons (`etat`, `reflet`…),
+  abaissés en décalage et masque (le point compté sur 128 bits même avec « dunon; » : `x_pleine`). `x_quit` : `x.q(i)`.
+  `x_par_quits` : `<<q` et `>>q` deviennent `<<`, `>>` de 2 n (aussi dans la forge par Rust).
+- `x_par_runtime` : `min4`, `max4`, `addm4`, `gemv`, le point de matière (`__x_point`, `__x_point32`, `__x_matiere`,
+  `__x_melanger`, `__x_antipoint`, `__x_codon_poser`), `vers_ieee64`, `de_ieee64` sont des fonctions du runtime écrit en
+  vtx (`vtxc/runtime_x64.vtx`), appelées comme des fonctions du programme ; le runtime et ses graines les amènent
+  (`runtime_x64_utile`, `prelude_utile`). `gemv` : voies de 16 bits des 64 bits bas, la somme sur 64 bits (comme Lugus).
+- `mul_haut`, `mul_haut_signe` en 64 bits (`mul`/`imul rcx`). L'entier_32 écrit (`N_INOMBRE`) en 128 bits ; avec
+  « dunon; », un programme qui nomme `entier_32` passe en 128 bits (`x_jetons_128`), et ni l'opération (`x2_bin`) ni
+  la comparaison (`x2_cmp`) de deux entier_32 ne sont ramenées à 64 bits.
+- La forge par Rust : `N_INOMBRE`, `__signe32`, `x.q(i)`, les canaux d'un mot, l'entier_32 avant « dunon; »
+  (`rs_bin_i`, `!`), `afficher(entier_32)` par `__afficher_i`, une fonction demandée (garde 2) appelée.
+- Refus restants : le point avec « dunon; », l'écriture dans l'étage 0 (voulu). Tests : `forge/test_x64.py` (deux cas),
+  `forge/test_forge_vtx.py` (l'entier_32, avec et sans dunon), `exemples/premiers/quits_machine.vtx` (section 8).
+

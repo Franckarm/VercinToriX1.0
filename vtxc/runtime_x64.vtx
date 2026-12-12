@@ -959,3 +959,236 @@ fonction presenter() {
     retour __service(12, 0);
 }
 
+
+// 0.877 : les quits de deux mots, chacun avec son voisin (comme MIN4, MAX4, ADDM4 de Lugus), à la largeur de l'entier ;
+// l = 0x5555… (le bit bas de chaque quit)
+fonction __x_quit_plus_grand(a, b) {
+    soit l = (0 - 1) / 3;
+    soit ah = (a >> 1) & l;
+    soit al = a & l;
+    soit bh = (b >> 1) & l;
+    soit bl = b & l;
+    soit g = ((ah & ~bh) | (~(ah ^ bh) & al & ~bl)) & l;
+    retour g | (g << 1);
+}
+fonction __x_min4(a, b) {
+    soit m = __x_quit_plus_grand(a, b);
+    retour (b & m) | (a & ~m);
+}
+fonction __x_max4(a, b) {
+    soit m = __x_quit_plus_grand(a, b);
+    retour (a & m) | (b & ~m);
+}
+fonction __x_addm4(a, b) {
+    soit l = (0 - 1) / 3;
+    retour (a ^ b) ^ ((a & b & l) << 1);
+}
+// 0.877 : GEMV de Lugus : n lignes de w mots ; o[i] = la somme, sur les w mots et les quatre voies de 16 bits (les 64
+// bits bas du mot, comme GDOT), de q[j] par k[i w + j], gardée sur 64 bits (q, k, o : des places de l'étage 2)
+fonction __x_gemv(n, w, q, k, o) {
+    pour gi dans 0..n {
+        soit ga = 0;
+        pour gj dans 0..w {
+            soit x = @2[q + gj];
+            soit y = @2[k + gi * w + gj];
+            pour kv dans 0..4 {
+                ga = ga + ((x >> (16 * kv)) & 65535) * ((y >> (16 * kv)) & 65535);
+            }
+        }
+        @2[o + gi] = ga & 18446744073709551615;
+    }
+}
+
+// 0.877 : le point de matière en code machine (comme VINS, MATE, MELANGE, ANTIPOINT de Lugus), sur les 128 bits : les
+// voies r 3, v 2, b 1 (32 bits), la matière en voie 0 (l'état sur 2 bits à 30, puis cinq codons de 6 bits)
+fonction __x_voie_poser(p, k, v) {
+    soit kk = 32 * k;
+    retour (p & ~(4294967295 << kk)) | ((v & 4294967295) << kk);
+}
+fonction __x_codon_dec(k) {
+    si k == 0 { retour 30; }
+    retour 30 - 6 * k;
+}
+fonction __x_codon_poser(p, k, v) {
+    si k > 5 {
+        retour p;
+    }
+    soit nb = 6;
+    si k == 0 {
+        nb = 2;
+    }
+    soit mk = ((1 << nb) - 1) << __x_codon_dec(k);
+    retour (p & ~mk) | ((v << __x_codon_dec(k)) & mk);
+}
+fonction __x_point(r, v, b) {
+    soit p = __x_voie_poser(2147741696, 3, (r & 255) * 16843009);
+    p = __x_voie_poser(p, 2, (v & 255) * 16843009);
+    retour __x_voie_poser(p, 1, (b & 255) * 16843009);
+}
+fonction __x_point32(r, v, b) {
+    retour __x_voie_poser(__x_voie_poser(__x_voie_poser(2147483648, 3, r), 2, v), 1, b);
+}
+fonction __x_matiere(r, v, b, reflet, lumiere, transparence, profondeur, rugosite) {
+    soit p = __x_point32(r, v, b);
+    p = __x_codon_poser(p, 1, reflet);
+    p = __x_codon_poser(p, 2, lumiere);
+    p = __x_codon_poser(p, 3, transparence);
+    p = __x_codon_poser(p, 4, profondeur);
+    retour __x_codon_poser(p, 5, rugosite);
+}
+fonction __x_melanger(a, b, pm) {
+    si pm > 256 {
+        pm = 256;
+    }
+    soit rm = 0;
+    pour kv dans 1..4 {
+        soit va = (a >> (32 * kv)) & 4294967295;
+        soit vb = (b >> (32 * kv)) & 4294967295;
+        rm = rm | ((((va * (256 - pm) + vb * pm) >> 8) & 4294967295) << (32 * kv));
+    }
+    soit a0 = a & 4294967295;
+    soit b0 = b & 4294967295;
+    soit mat = (((a0 >> 30) | (b0 >> 30)) & 3) << 30;
+    pour kc dans 1..6 {
+        soit dc = __x_codon_dec(kc);
+        mat = mat | ((((a0 >> dc) & 63) * (256 - pm) + ((b0 >> dc) & 63) * pm) >> 8) << dc;
+    }
+    retour rm | (mat & 4294967295);
+}
+fonction __x_antipoint(p) {
+    retour p ^ (((1 << 96) - 1) << 32);
+}
+
+// 0.877 : vers_ieee64 et de_ieee64 en code machine : le flottant quaternaire de 64 bits et le binary64 de l'IEEE, échangés
+// en entiers (recopié de lugus/lugus.vtx, lg_vers_ieee et lg_de_ieee : les mêmes bits que Lugus)
+fonction __xi_qnq(l) { si l == 128 { retour 56; } si l == 64 { retour 26; } retour 11; }
+fonction __xi_qeb(l) { si l == 128 { retour 14; } si l == 64 { retour 10; } retour 8; }
+fonction __xi_qbiais(l) { si l == 128 { retour 8247; } si l == 64 { retour 537; } retour 138; }
+fonction __xi_ip(l) { si l == 128 { retour 113; } si l == 64 { retour 53; } retour 24; }
+fonction __xi_ib(l) { si l == 128 { retour 16383; } si l == 64 { retour 1023; } retour 127; }
+fonction __xi_iemax(l) { si l == 128 { retour 32767; } si l == 64 { retour 2047; } retour 255; }
+fonction __xi_bl(n) {
+    soit k = 0;
+    soit x = n;
+    tantque x != 0 {
+        k = k + 1;
+        x = x >> 1;
+    }
+    retour k;
+}
+fonction __xi_rsh(n, sh) {
+    si sh == 0 { retour n; }
+    si sh > 128 { retour 0; }
+    si sh == 128 {
+        si n > (1 << 127) { retour 1; }
+        retour 0;
+    }
+    soit q = n >> sh;
+    soit r = n & ((1 << sh) - 1);
+    soit h = 1 << (sh - 1);
+    si r > h || (r == h && (q & 1) == 1) {
+        q = q + 1;
+    }
+    retour q;
+}
+fonction __xi_qsigne(s, l) {
+    si s == 1 { retour 1 << (l - 2); }
+    retour 2 << (l - 2);
+}
+fonction __xi_arrondi_q(m0, x0, l) {
+    soit nq = __xi_qnq(l);
+    soit pq = 2 * nq;
+    soit biais = __xi_qbiais(l);
+    soit emq = (1 << __xi_qeb(l)) - 1;
+    soit m = m0;
+    soit x = x0;
+    si (x & 1) == 1 {
+        m = m << 1;
+        x = x - 1;
+    }
+    soit qv = x / 2;
+    soit l4 = (__xi_bl(m) + 1) / 2;
+    soit q = qv + l4 - nq;
+    soit qmin = 1048576 / 2 + 1 - biais;
+    si q < qmin { q = qmin; }
+    soit n = 0;
+    si q >= qv {
+        n = __xi_rsh(m, 2 * (q - qv));
+    } sinon {
+        n = m << (2 * (qv - q));
+    }
+    si n == (1 << pq) {
+        n = 1 << (pq - 2);
+        q = q + 1;
+    }
+    si n < (1 << (pq - 2)) { retour n; }
+    si q + biais >= emq + 1048576 / 2 { retour emq << pq; }
+    retour ((q + biais - 1048576 / 2) << pq) | n;
+}
+fonction __xi_vers_ieee(a, l) {
+    soit p = __xi_ip(l);
+    soit b = __xi_ib(l);
+    soit emax = __xi_iemax(l);
+    soit pq = 2 * __xi_qnq(l);
+    soit eb = __xi_qeb(l);
+    soit e = __xi_etat(a, l);
+    si e == 0 || e == 3 { retour (emax << (p - 1)) | (1 << (p - 2)); }
+    soit s = 0;
+    si e == 1 { s = 1; }
+    soit ef = (a >> pq) & ((1 << eb) - 1);
+    soit n = a & ((1 << pq) - 1);
+    si ef == (1 << eb) - 1 { retour (emax << (p - 1)) | (s << (l - 1)); }
+    si n == 0 { retour s << (l - 1); }
+    soit ex = 2 * max(ef, 1) + 1048576 - 2 * __xi_qbiais(l);
+    soit eh = __xi_bl(n) - 1 + ex;
+    soit qmin = 1048576 + 2 - b - p;
+    soit qb = max(eh - (p - 1), qmin);
+    soit nn = 0;
+    si qb >= ex {
+        nn = __xi_rsh(n, qb - ex);
+    } sinon {
+        nn = n << (ex - qb);
+    }
+    si nn == (1 << p) {
+        nn = nn >> 1;
+        qb = qb + 1;
+    }
+    soit r = nn;
+    si nn >= (1 << (p - 1)) {
+        soit be = qb + (p - 1) + b;
+        si be >= emax + 1048576 {
+            r = emax << (p - 1);
+        } sinon {
+            r = ((be - 1048576) << (p - 1)) | (nn - (1 << (p - 1)));
+        }
+    }
+    retour r | (s << (l - 1));
+}
+fonction __xi_de_ieee(d, l) {
+    soit p = __xi_ip(l);
+    soit b = __xi_ib(l);
+    soit emax = __xi_iemax(l);
+    soit s = (d >> (l - 1)) & 1;
+    soit e = (d >> (p - 1)) & emax;
+    soit m = d & ((1 << (p - 1)) - 1);
+    si e == emax {
+        si m != 0 { retour 3 << (l - 2); }
+        retour __xi_qsigne(s, l) | (((1 << __xi_qeb(l)) - 1) << (2 * __xi_qnq(l)));
+    }
+    soit x = 0;
+    si e == 0 {
+        x = 1048576 + 2 - b - p;
+    } sinon {
+        m = m | (1 << (p - 1));
+        x = 1048576 + e - b - p + 1;
+    }
+    si m == 0 { retour __xi_qsigne(s, l); }
+    retour __xi_qsigne(s, l) | __xi_arrondi_q(m, x, l);
+}
+fonction __xi_etat(x, l) { retour (x >> (l - 2)) & 3; }
+fonction __x_vers_ieee64(a) {
+    retour __xi_vers_ieee(a & 18446744073709551615, 64);
+}
+fonction __x_de_ieee64(d) {
+    retour __xi_de_ieee(d & 18446744073709551615, 64);
+}
