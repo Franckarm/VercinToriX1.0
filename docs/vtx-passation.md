@@ -1849,3 +1849,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Refus restants : le point avec « dunon; », l'écriture dans l'étage 0 (voulu). Tests : `forge/test_x64.py` (deux cas),
   `forge/test_forge_vtx.py` (l'entier_32, avec et sans dunon), `exemples/premiers/quits_machine.vtx` (section 8).
 
+## 0.878 : la graine sans Rust (étape 5 du chemin vers la 1.0)
+- `vtx graine [vtxc128.vtx] [-o vtxc128.mots]` (le pilote) : `compiler_tout(c, 0)` avec `optim = 1`, `partition = 0`
+  (comme `COMPILATEUR128` de `lugus renouveler`), les mots écrits comme `ecrire_mots` (virgules, puis `;` et une ligne).
+  Mesuré : 2 s, le même fichier octet pour octet (5 811 984 octets).
+- `tests/test_construire.py` le vérifie ; l'essai (section 1) refait la graine avec le vtx né de vtx et, identique, la
+  copie dans `vtx-rs/vtxc128.mots` avant de construire la machine de Rust.
+- `refaire.sh` garde `lugus renouveler` (le point fixe sur Lugus reste un témoin).
+

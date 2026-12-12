@@ -31,6 +31,10 @@ cargo build --release --manifest-path vtx-rs\Cargo.toml --bin lugus 2>&1 | finds
 :pere
 if exist vtx_pere.exe vtx_pere.exe construire . 2>&1
 if not exist vtx_neuf.exe echo vtx_neuf.exe n'est pas la : vtx ne s'est pas construit, ou l'antivirus l'a pris
+rem 0.878 : la graine sans Rust : vtx refait vtxc128.mots (les mots de Lugus du compilateur) ; identique, elle sert a la machine de Rust
+del /q graine.mots >nul 2>&1
+if exist vtx_neuf.exe vtx_neuf.exe graine vtxc\vtxc128.vtx -o graine.mots 2>&1
+if exist graine.mots fc /b graine.mots vtx-rs\vtxc128.mots >nul && (echo la graine : identique a vtxc128.mots, elle sert a la machine de Rust & copy /y graine.mots vtx-rs\vtxc128.mots >nul) || echo la graine : DIFFERENTE de vtxc128.mots (gardee a part : graine.mots)
 if exist vtx_neuf.exe vtx_neuf.exe forger ogmios\ogmios.vtx -o ogmios_vtx.exe 2>&1
 if not exist travail mkdir travail
 if not exist travail\essai.vtx copy /y exemples128\chute.vtx travail\essai.vtx >nul

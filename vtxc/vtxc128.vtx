@@ -20026,7 +20026,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 877;         // 0.877 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 878;         // 0.878 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -28089,9 +28089,9 @@ fonction x_version_pe(c: Ctx): Liste {
     } sinon {
         x_version_chaine(t, "FileDescription", "Programme Vercintorix");
     }
-    x_version_chaine(t, "FileVersion", "0.877");
+    x_version_chaine(t, "FileVersion", "0.878");
     x_version_chaine(t, "ProductName", "Vercintorix");
-    x_version_chaine(t, "ProductVersion", "0.877");
+    x_version_chaine(t, "ProductVersion", "0.878");
     x_version_chaine(t, "Comments", "Écrit par vtx, le compilateur de Vercintorix");
     x_fin_bloc(t, p2);
     x_fin_bloc(t, p1);
@@ -31474,11 +31474,12 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
 // ---- 0.859o : le pilote « vtx » : vtxc128 en code machine se lance comme un outil, sans Lugus, Rust ni Python
 //   vtx PROG.vtx [ARGUMENTS…]      le programme forgé en code machine (à côté de lui), puis lancé
 //   vtx forger PROG.vtx [-o EXE]    l'exécutable seulement
+//   vtx graine [vtxc128.vtx] [-o vtxc128.mots]   0.878 : la graine de Lugus (les mots de vtxc128), sans Rust
 //   vtx version, vtx aide
 fonction pilote() {
     soit cmd = pilote_arg(0);
     si egal(cmd, "version") {
-        ecrire_texte(1, "vtx 0.877 : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
+        ecrire_texte(1, "vtx 0.878 : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
         retour;
     }
     si egal(cmd, "forger") && pilote_nb() >= 2 {
@@ -31583,6 +31584,53 @@ fonction pilote() {
         ecrire_texte(1, "vtx : code.pas écrit (les mots et les lignes, pour le pas à pas d'Ogmios)\n");
         retour;
     }
+    si egal(cmd, "graine") {
+        // 0.878 : la graine sans Rust : vtxc128.vtx compilé en mots de Lugus comme « lugus renouveler » (sans prélude,
+        // optimisé, sans partition), écrit dans vtxc128.mots (ou le nom après -o) : les mêmes mots que la machine de Rust
+        soit src = "vtxc128.vtx";
+        soit dest = "vtxc128.mots";
+        soit ka = 1;
+        tantque ka < pilote_nb() {
+            si egal(pilote_arg(ka), "-o") && ka + 1 < pilote_nb() {
+                dest = pilote_arg(ka + 1);
+                ka = ka + 1;
+            } sinon {
+                src = pilote_arg(ka);
+            }
+            ka = ka + 1;
+        }
+        soit cg = ctx_neuf();
+        charger_source(cg, src, 0, dossier_de(src));
+        si cg.erreur == 0 {
+            cg.optim = 1;
+            cg.partition = 0;
+            compiler_tout(cg, 0);
+        }
+        si cg.erreur != 0 {
+            ecrire_texte(1, "vtx : compilation arrêtée\n");
+            __service(44, 1);
+            retour;
+        }
+        soit sg = ouvrir_ecriture(dest);
+        soit hdg = cg.lugus_demis;
+        pour ig dans 0..(hdg.n + 1) / 2 {
+            si ig > 0 {
+                ecrire_car(sg, ',');
+            }
+            soit log = 0;
+            si 2 * ig + 1 < hdg.n {
+                log = elem(hdg, 2 * ig + 1);
+            }
+            ecrire_mot128(sg, elem(hdg, 2 * ig), log);
+        }
+        ecrire_car(sg, ';');
+        ecrire_car(sg, 10);
+        fermer(sg);
+        ecrire_texte(1, "vtx : la graine ");
+        ecrire_texte(1, dest);
+        ecrire_texte(1, " écrite (sans Rust)\n");
+        retour;
+    }
     si egal(cmd, "mots") && pilote_nb() >= 2 {
         // 0.860 : les mots de Lugus (code.mots) et la carte des fonctions (code.carte), dans le dossier courant : ce
         // qu'Ogmios montre dans le cube (l'étage de l'ADN)
@@ -31640,6 +31688,7 @@ fonction pilote() {
     }
     ecrire_texte(1, "vtx PROG.vtx [ARGUMENTS…] : forger PROG en code machine, puis le lancer\n");
     ecrire_texte(1, "vtx forger PROG.vtx [-o EXE] : forger seulement\n");
+    ecrire_texte(1, "vtx graine [vtxc128.vtx] [-o vtxc128.mots] : la graine de Lugus, sans Rust\n");
     ecrire_texte(1, "vtx mots PROG.vtx : les mots de Lugus et la carte (code.mots, code.carte), pour Ogmios\nvtx pas PROG.vtx : les mots et la table de ses lignes (code.pas), pour le pas à pas d'Ogmios\n");
     ecrire_texte(1, "vtx installer [DOSSIER] [--essai] : vtx, Ogmios et ses raccourcis (la graine : ce seul exécutable)\n");
     ecrire_texte(1, "vtx construire [DOSSIER] [--verifier] : vtx se construit lui-même depuis ses sources (vtx_neuf)\n");

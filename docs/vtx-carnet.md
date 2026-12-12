@@ -638,6 +638,12 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    trou, l'apprentissage par preuves), puis la transmet à Bardos, son chatbot (réseau, personnalisable) ; rien
    n'entre chez le Druide sans mesure. À essayer chez le créateur.*
 5. **La graine sans Rust** : `vtxc128.mots` produit par vtx lui-même.
+   *Fait le 12 décembre (0.878) : `vtx graine` (le vtx en code machine, né de vtx) compile vtxc128.vtx en mots de Lugus
+   comme `lugus renouveler` : octet pour octet le même `vtxc128.mots`, en 2 secondes. L'essai la refait et, identique,
+   la donne à la machine de Rust (qui n'écrit plus la graine qu'elle embarque). Décidé avec le créateur : les quatre
+   techniques du réseau du Druide (les deux plans de Belnap, l'inconnu comme trou, chaque poids un compte de preuves
+   pour et contre rangé dans un mot, fusion et consensus) entrent à l'étape 7 ; une fois le Druide fonctionnel, Claude
+   s'entretient avec lui pour les essais. À essayer chez le créateur.*
 6. **La carte graphique sans Rust** (Vulkan écrit en vtx), dans la 1.0 : la base des avancées techniques (décision du
    9 décembre, 12 h 17). Vérifiée seulement chez le créateur.
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle

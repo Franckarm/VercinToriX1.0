@@ -64,6 +64,12 @@ c, s = jouer(vtx, "construire", d)
 neuf = os.path.join(d, "vtx_neuf" + EXT)
 dire(c == 0 and "le point fixe : la génération 1" in s and open(neuf, "rb").read() == open(vtx, "rb").read(),
      "vtx né de vtx : identique à celui de Lugus", s)
+# 0.878 : la graine sans Rust : « vtx graine » rend les mots de vtxc128 (la graine de Lugus) octet pour octet ceux que
+# « lugus renouveler » a écrits
+g = os.path.join(T, "graine.mots")
+c, s = jouer(vtx, "graine", os.path.join(d, "vtxc", "vtxc128.vtx"), "-o", g)
+dire(c == 0 and os.path.exists(g) and open(g, "rb").read() == open(os.path.join(racine, "vtxc", "vtxc128.mots"), "rb").read(),
+     "la graine sans Rust : vtx graine rend vtxc128.mots octet pour octet", s)
 p = os.path.join(d, "vtxc", "prelude.vtx")
 t = open(p, encoding="utf-8").read()
 k = t.index("fonction signe(x)")
