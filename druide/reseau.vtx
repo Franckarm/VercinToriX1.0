@@ -1,0 +1,145 @@
+// 0.879 : le réseau quaternaire du Druide (le cerveau natif, décidé avec le créateur le 12 décembre). Quatre techniques :
+//  1. les deux plans de Belnap : une entrée et une rangée de poids sont des mots de 64 quits (inconnu 0, faux 1, vrai 2,
+//     variable 3 : le bit haut d'un quit est le « pour », le bas le « contre »). Pour 64 poids d'un coup :
+//        pour   = nb_bits(E & W)          (vrai sur vrai, faux sur faux)
+//        contre = nb_bits(E & non4(W))    (vrai sur faux, faux sur vrai ; non4 échange les deux plans)
+//     un inconnu ne compte ni pour ni contre, une contradiction (variable) compte des deux côtés ;
+//  2. l'inconnu comme trou : une rangée de poids toute inconnue (le mot 0) n'est pas calculée ;
+//  3. l'apprentissage sans flottant : chaque poids est un mot qui compte ses preuves, le pour dans les bits 32 à 63, le
+//     contre dans les 32 bas (avec « dunon; » aussi) ; son quit en sort par la règle d'or (moins de SEUIL preuves : inconnu ; assez, et un
+//     côté au moins deux fois l'autre : vrai ou faux ; assez des deux côtés : variable, une contradiction mesurée).
+//     Un poids variable ne vote pas (il est à revoir) : il est retiré de la rangée avant le calcul ;
+//  4. fusion et consensus : les avis de plusieurs réseaux réunis 64 d'un coup (fusion : toutes les preuves ; consensus :
+//     celles qu'ils partagent).
+// Les mêmes nombres sur Lugus, dans la forge et en code machine : rien que des entiers.
+
+constante RESEAU_SEUIL = 10;           // assez de preuves (comme pour la carte graphique chez le Druide)
+constante RESEAU_DOMINE = 2;           // un côté l'emporte s'il a au moins deux fois l'autre
+
+structure Reseau { mots, sorties, comptes, poids, seuil }
+
+// n mots d'entrée (64 entrées chacun), m sorties
+fonction reseau_neuf(n, m): Reseau {
+    soit c = tableau(n * 64 * m);
+    soit w = tableau(n * m);
+    retour Reseau { mots: n, sorties: m, comptes: c, poids: w, seuil: RESEAU_SEUIL };
+}
+
+// la règle d'or : le code de Belnap d'un compte de preuves (pour, contre)
+fonction belnap_des_preuves(preuves_pour, preuves_contre, seuil) {
+    si preuves_pour + preuves_contre < seuil {
+        retour 0;                                  // inconnu : pas assez de preuves
+    }
+    si preuves_pour >= RESEAU_DOMINE * preuves_contre {
+        retour 2;                                  // vrai
+    }
+    si preuves_contre >= RESEAU_DOMINE * preuves_pour {
+        retour 1;                                  // faux
+    }
+    retour 3;                                      // variable : assez des deux côtés, une contradiction mesurée
+}
+
+// le quit k d'un mot de logiques
+fonction quit_de(w, k) {
+    retour (w >> (2 * k)) & 3;
+}
+
+// les poids (les quits) refaits depuis les comptes
+fonction reseau_figer(r: Reseau) {
+    pour j dans 0..r.sorties {
+        pour mo dans 0..r.mots {
+            soit w = 0;
+            pour k dans 0..64 {
+                soit cpt = r.comptes[(j * r.mots + mo) * 64 + k];
+                soit q = belnap_des_preuves((cpt >> 32) & 4294967295, cpt & 4294967295, r.seuil);
+                w = w | (q << (2 * k));
+            }
+            r.poids[j * r.mots + mo] = w;
+        }
+    }
+}
+
+// l'avis de la sortie j sur l'entrée e (un tableau de r.mots mots) : ses preuves pour et contre, rangées dans un mot
+// (le pour dans les bits 32 à 63) ; les rangées toutes inconnues sautées
+fonction sans_variables(w) {
+    soit l = (0 - 1) / 3;                          // 0x5555… : le bit bas de chaque quit
+    soit v = w & (w >> 1) & l;                     // les quits à 3 (variable)
+    retour w & ~(v | (v << 1));
+}
+
+fonction reseau_preuves(r: Reseau, e, j) {
+    soit preuves_pour = 0;
+    soit preuves_contre = 0;
+    pour mo dans 0..r.mots {
+        soit w = sans_variables(r.poids[j * r.mots + mo]);
+        si w != 0 {
+            soit x = e[mo];
+            preuves_pour = preuves_pour + nb_bits(x & w);
+            preuves_contre = preuves_contre + nb_bits(x & non4(w));
+        }
+    }
+    retour (preuves_pour << 32) | preuves_contre;
+}
+
+// le code de Belnap de l'avis de la sortie j : aucune preuve, inconnu ; un côté au moins deux fois l'autre, vrai ou
+// faux ; sinon variable (les entrées se contredisent)
+fonction reseau_avis(r: Reseau, e, j) {
+    soit p = reseau_preuves(r, e, j);
+    retour belnap_des_preuves((p >> 32) & 4294967295, p & 4294967295, 1);
+}
+
+// combien de rangées de 64 poids l'avis de la sortie j saute (toutes inconnues : un trou)
+fonction reseau_trous(r: Reseau, j) {
+    soit n = 0;
+    pour mo dans 0..r.mots {
+        si sans_variables(r.poids[j * r.mots + mo]) == 0 {
+            n = n + 1;
+        }
+    }
+    retour n;
+}
+
+// apprendre une réponse sûre (attendu : 2 vrai ou 1 faux) de la sortie j : chaque entrée sue (vrai ou faux) qui va
+// dans le sens de la réponse est une preuve pour son poids, celle qui va contre une preuve contre ; une entrée inconnue
+// ou variable n'apprend rien
+fonction reseau_apprendre(r: Reseau, e, j, attendu) {
+    pour mo dans 0..r.mots {
+        soit x = e[mo];
+        si x != 0 {
+            pour k dans 0..64 {
+                soit q = quit_de(x, k);
+                si q == 1 || q == 2 {
+                    soit place = (j * r.mots + mo) * 64 + k;
+                    si q == attendu {
+                        r.comptes[place] = r.comptes[place] + 4294967296;
+                    } sinon {
+                        r.comptes[place] = r.comptes[place] + 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// combien de poids dans chaque état : un mot (inconnu, faux, vrai, variable sur 16 bits chacun, l'inconnu en bas)
+fonction reseau_etats(r: Reseau) {
+    soit n0 = 0;
+    soit n1 = 0;
+    soit n2 = 0;
+    soit n3 = 0;
+    pour i dans 0..(r.mots * r.sorties) {
+        pour k dans 0..64 {
+            soit q = quit_de(r.poids[i], k);
+            si q == 0 { n0 = n0 + 1; } sinon si q == 1 { n1 = n1 + 1; } sinon si q == 2 { n2 = n2 + 1; } sinon { n3 = n3 + 1; }
+        }
+    }
+    retour n0 | (n1 << 16) | (n2 << 32) | (n3 << 48);
+}
+
+// plusieurs avis réunis : fusion (toutes les preuves de l'un ou de l'autre) et consensus (celles des deux), 64 à la fois
+fonction avis_fusion(a, b) {
+    retour fusion(a, b);
+}
+fonction avis_consensus(a, b) {
+    retour consensus(a, b);
+}

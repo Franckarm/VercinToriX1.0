@@ -646,6 +646,15 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    s'entretient avec lui pour les essais. À essayer chez le créateur.*
 6. **La carte graphique sans Rust** (Vulkan écrit en vtx), dans la 1.0 : la base des avancées techniques (décision du
    9 décembre, 12 h 17). Vérifiée seulement chez le créateur.
+   *Avancé avant l'étape 6 (décision du créateur, 12 décembre, 13 h) : le cerveau natif du Druide, `druide/reseau.vtx`
+   (0.879). Les quatre techniques : les deux plans de Belnap (le pour d'une rangée de 64 poids : `nb_bits(E & W)`, le
+   contre : `nb_bits(E & non4(W))`) ; l'inconnu comme trou (une rangée toute inconnue n'est pas calculée) ; chaque
+   poids un mot qui compte ses preuves pour et contre, et son quit par la règle d'or (moins de 10 preuves : inconnu ;
+   un côté au moins deux fois l'autre : vrai ou faux ; sinon variable, une contradiction mesurée, qui ne vote pas) ;
+   fusion et consensus des avis de plusieurs réseaux. L'essai (`druide/reseau_essai.vtx`) : le réseau trouve seul les
+   trois entrées qui comptent (e3 vrai, e7 faux, e20 vrai), voit l'entrée contradictoire (e11 : variable) et le hasard
+   (variable) ; sur 400 exemples neufs, 348 justes, 0 faux, 52 sans décision (les entrées s'y contredisent) ; les
+   mêmes nombres en code machine. Un mot de 64 quits : 128 bits (pas avec « dunon; »).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

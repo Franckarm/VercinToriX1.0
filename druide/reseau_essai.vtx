@@ -1,0 +1,104 @@
+// 0.879 : l'essai du réseau quaternaire du Druide. 128 entrées logiques (deux mots) : la réponse est le vote de trois
+// d'entre elles (e3, non e7, e20) ; e11 dit la réponse une fois sur deux et son contraire l'autre (une contradiction) ;
+// les autres de 0 à 63 sont du hasard ; les 64 du second mot ne sont jamais sues. Deux réseaux apprennent chacun sur
+// sa moitié des exemples, puis on les juge sur des exemples neufs, seuls, puis réunis (fusion, consensus).
+importer "reseau.vtx";
+
+fonction logique_au_hasard() {
+    si hasard(10) == 0 {
+        retour 0;                                  // une fois sur dix : inconnu
+    }
+    retour 1 + hasard(2);                          // faux ou vrai
+}
+
+fonction contraire(q) {
+    si q == 1 { retour 2; }
+    si q == 2 { retour 1; }
+    retour q;
+}
+
+// un exemple : e[0], e[1] (les deux mots d'entrée), rend la réponse (2 vrai, 1 faux)
+fonction exemple(e, n) {
+    soit w = 0;
+    pour k dans 0..64 {
+        w = w | (logique_au_hasard() << (2 * k));
+    }
+    soit a = quit_de(w, 3);
+    soit b = contraire(quit_de(w, 7));
+    soit c = quit_de(w, 20);
+    soit vrais = 0;
+    si a == 2 { vrais = vrais + 1; }
+    si b == 2 { vrais = vrais + 1; }
+    si c == 2 { vrais = vrais + 1; }
+    soit faux_ = 0;
+    si a == 1 { faux_ = faux_ + 1; }
+    si b == 1 { faux_ = faux_ + 1; }
+    si c == 1 { faux_ = faux_ + 1; }
+    soit rep = 1;
+    si vrais > faux_ || (vrais == faux_ && hasard(2) == 0) {
+        rep = 2;
+    }
+    // e11 : la réponse deux exemples sur quatre, son contraire les deux autres (chaque réseau voit les deux)
+    soit q11 = rep;
+    si (n / 2) % 2 == 1 {
+        q11 = contraire(rep);
+    }
+    w = (w & ~(3 << 22)) | (q11 << 22);
+    e[0] = w;
+    e[1] = 0;
+    retour rep;
+}
+
+fonction nom_q(q): texte {
+    si q == 0 { retour "inconnu"; }
+    si q == 1 { retour "faux"; }
+    si q == 2 { retour "vrai"; }
+    retour "variable";
+}
+
+fonction principal() {
+    graine(879);
+    soit ra = reseau_neuf(2, 1);
+    soit rb = reseau_neuf(2, 1);
+    soit e = tableau(2);
+    pour n dans 0..600 {
+        soit rep = exemple(e, n);
+        si n % 2 == 0 {
+            reseau_apprendre(ra, e, 0, rep);
+        } sinon {
+            reseau_apprendre(rb, e, 0, rep);
+        }
+    }
+    reseau_figer(ra);
+    reseau_figer(rb);
+    soit st = reseau_etats(ra);
+    afficher("les poids du réseau A : inconnus", st & 65535, " faux", (st >> 16) & 65535, " vrais", (st >> 32) & 65535,
+             " variables", (st >> 48) & 65535);
+    afficher("e3 :", nom_q(quit_de(ra.poids[0], 3)), " e7 :", nom_q(quit_de(ra.poids[0], 7)), " e20 :",
+             nom_q(quit_de(ra.poids[0], 20)), " e11 :", nom_q(quit_de(ra.poids[0], 11)), " e5 (hasard) :",
+             nom_q(quit_de(ra.poids[0], 5)));
+    afficher("rangées sautées (toutes inconnues) :", reseau_trous(ra, 0), "sur", ra.mots);
+    // juger sur 400 exemples neufs
+    soit bons_a = 0;
+    soit bons_f = 0;
+    soit faux_f = 0;
+    soit sans_f = 0;
+    soit bons_c = 0;
+    soit faux_c = 0;
+    soit sans_c = 0;
+    soit hist = [0, 0, 0, 0];
+    pour n2 dans 0..400 {
+        soit rep2 = exemple(e, n2 + 1);
+        soit qa = reseau_avis(ra, e, 0);
+        soit qb = reseau_avis(rb, e, 0);
+        si qa == rep2 { bons_a = bons_a + 1; }
+        hist[qa] = hist[qa] + 1;
+        soit qf = entier(fusion(comme_logique(qa), comme_logique(qb)));
+        soit qc = entier(consensus(comme_logique(qa), comme_logique(qb)));
+        si qf == rep2 { bons_f = bons_f + 1; } sinon si qf == 1 || qf == 2 { faux_f = faux_f + 1; } sinon { sans_f = sans_f + 1; }
+        si qc == rep2 { bons_c = bons_c + 1; } sinon si qc == 1 || qc == 2 { faux_c = faux_c + 1; } sinon { sans_c = sans_c + 1; }
+    }
+    afficher("sur 400 exemples neufs : le réseau A seul, justes", bons_a, " (ses avis : inconnu", hist[0], " faux", hist[1], " vrai", hist[2], " variable", hist[3], ")");
+    afficher("A et B en fusion : justes", bons_f, " faux", faux_f, " sans décision (inconnu ou variable)", sans_f);
+    afficher("A et B en consensus : justes", bons_c, " faux", faux_c, " sans décision", sans_c);
+}

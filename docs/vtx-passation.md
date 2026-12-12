@@ -1857,3 +1857,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   copie dans `vtx-rs/vtxc128.mots` avant de construire la machine de Rust.
 - `refaire.sh` garde `lugus renouveler` (le point fixe sur Lugus reste un témoin).
 
+## 0.879 : le cerveau natif du Druide (les quatre techniques, avant l'étape 6)
+- `druide/reseau.vtx` : `Reseau { mots, sorties, comptes, poids, seuil }` ; `reseau_neuf(n, m)`,
+  `reseau_apprendre(r, e, j, attendu)` (une entrée sue dans le sens de la réponse : +1 pour, sinon +1 contre ; le pour
+  dans les bits 32 à 63 du compte), `reseau_figer(r)` (les quits par `belnap_des_preuves`, seuil 10, domination 2),
+  `reseau_preuves` (deux `nb_bits` par rangée, les poids variables retirés par `sans_variables`, les rangées nulles
+  sautées), `reseau_avis` (la même règle, seuil 1), `reseau_trous`, `reseau_etats`, `avis_fusion`, `avis_consensus`.
+- `druide/reseau_essai.vtx` (section 9 de l'essai, et un cas de `forge/test_x64.py`) : 348 justes, 0 faux, 52 sans
+  décision sur 400 ; Lugus et le code machine identiques.
+- Suite décidée (le créateur, 13 h 07) : pas de MCP pour l'instant ; une connexion indépendante entre Claude et le
+  Druide, avec un garde-fou : aucun échange sans l'accord du créateur (donné, borné dans le temps, retirable, chaque
+  échange au journal ; rien n'entre chez le Druide sans mesure). MCP pourra s'y brancher plus tard, derrière le même
+  garde-fou. Puis l'étape 6.
+
