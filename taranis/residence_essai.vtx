@@ -1,0 +1,43 @@
+// 0.883 : forge/test_x64.py le lance en code machine Linux (sans carte : le miroir tient lieu de carte)
+dunon;
+taranis;
+
+// l'essai de la résidence sans carte : une page de l'étage 2 montée dans un faux miroir, cachée ; puis lue par le
+// processeur : R_PAGE ne la trouve pas, __xk_page_rendue la fait redescendre du miroir
+fonction principal() {
+    pour i dans 0..70000 {
+        @2[i] = i * 3 + 1;
+    }
+    soit a = __natif(0, 4194304, 0);
+    soit mir = __natif(0, 2 * 524288 + 524288, 0);
+    si a == 0 || a == (0 - 1) {
+        afficher("pas de pont");
+        retour;
+    }
+    @[__xk_s(1)] = a;
+    @[__xk_s(4)] = a;
+    @[__xk_s(2)] = a + 128;
+    @[__xk_s(3)] = a + 4194304;
+    @[__xk_s(22)] = mir;
+    soit fs = __x_brouillon() + 3200;
+    @[fs + 0] = 2;          // la fréquence 0 : deux pages
+    @[fs + 256] = 1;        // à partir de la place 1
+    @[__xk_s(0)] = 1;       // « la carte est ouverte » (fausse : les copies de la carte échouent, le miroir reste)
+    pour q dans 0..2 {
+        afficher("monter", q, __natif(40, q, mir + (1 + q) * 524288));
+        afficher("cacher", q, __natif(49, q, 0));
+        @[__xk_etat(q)] = 1;
+    }
+    @[__xk_s(35)] = 2;
+    // la carte « écrit » : le miroir change (comme si la page redescendait de la carte)
+    __natif(24, mir + 524288 + 8 * 5, 4242);
+    afficher("pages visibles", __natif(42, a + 200000, 100));
+    // le processeur lit : la page revient
+    afficher("lu", @2[5], @2[65536 + 7], @2[10]);
+    afficher("sur la carte encore", @[__xk_s(35)], "redescentes", @[__xk_s(39)], "visibles", __natif(42, a + 200000, 100));
+    soit s = 0;
+    pour j dans 0..70000 {
+        s = s + @2[j];
+    }
+    afficher("somme", s);
+}

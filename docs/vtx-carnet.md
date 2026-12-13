@@ -705,6 +705,11 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    1,6 % (42 dB). Le ciel (un tiers) ne coûte presque rien ; les trous 11 %, les variables 4 %. Le seuil est un réglage
    que le Druide peut tenir par la mesure. Un budget fixe par image, pris dans l'ordre des lignes, est mauvais (il faut
    choisir les pixels par importance).*
+   *0.883 (13 décembre) : la résidence (A). Le monde de l'étage 2 reste sur la carte entre les boucles : une page montée
+   est cachée au processeur, et ne redescend que s'il la cherche (alors tout redescend en une copie) ; seules les pages
+   que le processeur a changées remontent ; une copie de garde sur la carte rend le monde si le noyau échoue. Toujours
+   en 64 bits (« dunon; »), décision du créateur. Essayé ici sans carte : une page cachée revient quand le processeur la
+   lit. Une boucle lourde (`taranis_lourd.vtx`, 64 tours par case) pour voir la carte gagner.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

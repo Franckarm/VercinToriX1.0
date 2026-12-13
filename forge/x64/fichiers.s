@@ -4831,7 +4831,42 @@ io_natif_\s:
         add rax, rdx
         inc rcx
         jmp 70b
-69:     cmp rdi, 46
+69:     cmp rdi, 49
+        jb 71f
+        cmp rdi, 50
+        ja 71f
+        # 0.883 : 49 cacher la page A de l'étage 2 (elle vit sur la carte : sa clé prend le bit 62, la page n'est plus
+        # trouvée ; la dernière page vue est oubliée) ; 50 la montrer de nouveau ; 1 si fait, 0 sinon
+        cmp rbx, 65536
+        jae 90f
+        mov rdx, 2
+        shl rdx, 48
+        lea rdx, [rdx + rbx + 1]
+        mov r8, rdx
+        mov rax, 1
+        shl rax, 62
+        or r8, rax                      # la clé cachée
+        cmp rdi, 50
+        jne 72f
+        xchg rdx, r8                    # montrer : on cherche la clé cachée, on remet la vraie
+72:     lea r9, [r12]
+        sub r9, N_TAB
+        xor ecx, ecx
+73:     cmp [r9], rdx
+        je 74f
+        add r9, 16
+        inc ecx
+        cmp ecx, 4096
+        jb 73b
+        xor eax, eax
+        jmp 99f
+74:     mov [r9], r8
+        lea r9, [r12]
+        sub r9, 16842832                # XB_CK : la dernière page vue (du fil principal) oubliée
+        mov qword ptr [r9], 0
+        mov eax, 1
+        jmp 99f
+71:     cmp rdi, 46
         jne 90f
         mov r10, rbx
         mov r8, rsi

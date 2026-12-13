@@ -182,6 +182,7 @@ for n in PROPRES:
         ecarts.append(n)
 # 0.881 : le pont natif (taranis/vulkan.vtx) : propre au code machine ; Lugus le dit absent. Puis le .exe de Windows de
 # la sonde importe vulkan-1.dll en clair (39 fonctions), et un programme sans carte ne l'importe pas.
+RESIDENCE = 'monter 0 1\ncacher 0 1\nmonter 1 1\ncacher 1 1\npages visibles 0\nlu 4242 196630 31\nsur la carte encore 0 redescentes 1 visibles 2\nsomme 7349969226\n'
 PONT = "vulkan là : 0\n1234605616436508552 3735928559 65535 44 1146447479\nhors de l'ardoise : 0 -1 -1 3\nmain 2 0\nappel : 4294967295\nfonction hors de la liste : 1\nardoise trop grande : 1 ardoise vide : 1\nune période de 1.0 ns : 1000 de 0.52 ns : 519999\nrefus : 3\n"
 def pont():
     f = os.path.join(racine, "taranis", "pont_essai.vtx")
@@ -220,6 +221,19 @@ def pont():
     ref = subprocess.run([LUGUS, tm], capture_output=True, text=True, timeout=600)
     if nat is None or nat.stdout != ref.stdout or not ref.stdout:
         return "taranis; : le code machine et Lugus diffèrent : %r %r" % (nat.stdout[:100] if nat else None, ref.stdout[:100])
+    # 0.883 : la résidence sans carte : une page cachée revient quand le processeur la lit
+    rx = os.path.join(TMP, "residence.x")
+    subprocess.run([LUGUS, "forger", os.path.join(racine, "taranis", "residence_essai.vtx"), "--x64-linux", "--seul",
+                    "-o", rx], capture_output=True, timeout=600)
+    rn = subprocess.run([rx], capture_output=True, text=True, timeout=120) if os.path.exists(rx) else None
+    if rn is None or rn.stdout != RESIDENCE:
+        return "la résidence : %r" % (rn.stdout[-300:] if rn else "pas forgé")
+    # la boucle lourde : son noyau dans le .exe
+    tl = os.path.join(racine, "exemples", "premiers", "taranis_lourd.vtx")
+    e2 = os.path.join(TMP, "taranis_lourd.exe")
+    subprocess.run([LUGUS, "forger", tl, "--x64-windows", "--seul", "-o", e2], capture_output=True, timeout=600)
+    if not os.path.exists(e2) or open(e2, "rb").read().count(bytes.fromhex("03022307")) != 1:
+        return "taranis; : le noyau de la boucle lourde n'est pas dans le .exe"
     return None
 r_pont = pont()
 if r_pont:

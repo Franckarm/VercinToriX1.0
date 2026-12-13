@@ -1,0 +1,33 @@
+// machine : lugus
+// 0.883 : une boucle lourde (64 tours de brassage par case, comme la sonde) : là où la carte doit gagner
+dunon;
+taranis;
+
+constante M = 4294967295;
+
+fonction principal() {
+    soit n = entrée();
+    si n == 0 {
+        n = 262144;
+    }
+    pour z dans 0..n {
+        @2[z] = 0;
+    }
+    pour tour dans 0..4 {
+        pour i dans 0..n en segments {
+            soit x = i + tour;
+            pour r dans 0..64 {
+                x = x ^ ((x << 13) & M);
+                x = x ^ (x >> 17);
+                x = x ^ ((x << 5) & M);
+                x = (x * 2654435761 + i) & M;
+            }
+            @2[i] = @2[i] ^ x;
+        }
+    }
+    soit s = 0;
+    pour k dans 0..n {
+        s = s + @2[k];
+    }
+    afficher(n, "mots brassés quatre fois ; somme", s);
+}

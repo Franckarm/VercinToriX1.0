@@ -1920,3 +1920,18 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   pages de l'étage 2 qui n'existaient pas encore (hors du monde : la forge fait de même). L'exemple prépare d'abord son
   monde, puis joue dix tours. Le lexeur saute la marque BOM (0xFEFF, ou EF BB BF en tête) que des outils de Windows
   ajoutent (`Set-Content -Encoding UTF8`).
+
+## 0.883 : la résidence (étape 6b, deuxième livraison)
+- Le monde de l'étage 2 vit sur la carte entre les boucles. Une page montée est cachée au processeur (pont, op 49 : sa
+  clé dans XB_TAB prend le bit 62 ; XB_CK oublié ; op 50 la montre). Son état au brouillon (100000 + la page) : 0 le
+  processeur l'a, 1 sur la carte, 2 absente (des zéros sur la carte), 3 à monter (le temps d'un lancement).
+- Rien ne redescend après une boucle. R_PAGE, pour une page absente, appelle `__xk_page_rendue` (comme
+  `__x_page_disque`, sous XB_DANS, pas pendant les fils) : si elle vit sur la carte, `__xk_rapatrier` fait tout
+  redescendre en une copie. Avant un accord qui ne part pas sur la carte (`x_taranis_rapatrier`), tout redescend aussi
+  (les fils ne savent pas chercher sur la carte).
+- Monter : seulement les pages que le processeur a (une copie à plusieurs régions) ; le rangement est gardé tant qu'elles
+  y tiennent. Une copie de garde du monde sur la carte avant le noyau ; s'il écrit hors du monde, elle revient, tout
+  redescend, le processeur joue la boucle.
+- Limite : `jeter_cube` ne voit pas les pages cachées (elles reviendraient avec leur contenu d'avant).
+- `taranis/residence_essai.vtx` (sans carte : le miroir tient lieu de carte ; dans `forge/test_x64.py`),
+  `exemples/premiers/taranis_lourd.vtx` (64 tours de brassage par case).
