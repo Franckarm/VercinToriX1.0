@@ -757,6 +757,8 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    début du programme dans un fil écrit en assembleur, pendant que le processeur prépare son monde. Le transport en
    avance : la fenêtre suivante descend vers le miroir pendant que le processeur lit la précédente (au lieu de deux
    files).*
+   *0.889 : une fenêtre en avance par fréquence (deux au plus) : en 0.888, deux fréquences lues en alternance se
+   volaient la fenêtre.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

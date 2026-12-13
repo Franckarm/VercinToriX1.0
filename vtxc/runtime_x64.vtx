@@ -1355,7 +1355,13 @@ fonction __xk_eveil() {
 // 0.888 : le transport en avance. Après une redescente, la fenêtre suivante (pages q0 … qf - 1 de la fréquence f) part
 // de la carte vers le miroir sans qu'on l'attende (la place 2 des boucles en vol : aucune n'est en vol ici) ; quand le
 // processeur la demande, elle est déjà là, ou presque.
-fonction __xk_prelancer(f, q0, qf) {
+// les deux fenêtres en avance (0.889 : une par fréquence lue, deux au plus ; la place 1 + e des boucles en vol) :
+// k 0 en route, 1 la fréquence, 2 et 3 les pages
+fonction __xk_pre(e, k) {
+    retour __x_brouillon() + 171000 + 4 * e + k;
+}
+
+fonction __xk_prelancer(e, f, q0, qf) {
     soit fs = __x_brouillon() + 3200;
     soit reg = __xk_prendre(24 * (qf - q0) + 24);
     soit n = 0;
@@ -1371,7 +1377,7 @@ fonction __xk_prelancer(f, q0, qf) {
     si n == 0 {
         retour 0;
     }
-    soit cb = @[__xk_slot(2, 0)];
+    soit cb = @[__xk_slot(1 + e, 0)];
     soit cbbi = __xk_prendre(32);
     __natif(20, cbbi, 42);
     __natif(20, cbbi + 16, 1);
@@ -1384,27 +1390,33 @@ fonction __xk_prelancer(f, q0, qf) {
     soit si_ = __xk_prendre(72);
     __natif(20, si_, 4);
     __natif(20, si_ + 40, 1);
-    __natif(24, si_ + 48, @[__xk_slot(2, 1)]);
-    si __xk_appel(33, @[__xk_s(8)], 1, si_, __natif(8, @[__xk_slot(2, 2)], 0), 0, 0, 0, 0, 0, 0) != 0 {
+    __natif(24, si_ + 48, @[__xk_slot(1 + e, 1)]);
+    si __xk_appel(33, @[__xk_s(8)], 1, si_, __natif(8, @[__xk_slot(1 + e, 2)], 0), 0, 0, 0, 0, 0, 0) != 0 {
         retour 0;
     }
-    @[__xk_s(116)] = 1;
-    @[__xk_s(117)] = f;
-    @[__xk_s(118)] = q0;
-    @[__xk_s(119)] = qf;
+    @[__xk_pre(e, 0)] = 1;
+    @[__xk_pre(e, 1)] = f;
+    @[__xk_pre(e, 2)] = q0;
+    @[__xk_pre(e, 3)] = qf;
     retour n;
 }
 
-// la fenêtre partie en avance : attendue, puis oubliée (rend 1 si elle était là)
-fonction __xk_prelance_attendre() {
-    si @[__xk_s(116)] != 1 {
+// la fenêtre e partie en avance : attendue, puis libre (rend 1 si elle était en route)
+fonction __xk_pre_attendre(e) {
+    si @[__xk_pre(e, 0)] != 1 {
         retour 0;
     }
-    soit pfe = @[__xk_slot(2, 2)];
+    soit pfe = @[__xk_slot(1 + e, 2)];
     __xk_appel(36, @[__xk_s(7)], 1, pfe, 1, 120000000000, 0, 0, 0, 0, 0);
     __xk_appel(34, @[__xk_s(7)], 1, pfe, 0, 0, 0, 0, 0, 0, 0);
-    @[__xk_s(116)] = 0;
+    @[__xk_pre(e, 0)] = 0;
     retour 1;
+}
+
+// les deux, attendues et oubliées (avant un lancement, avant de tout redescendre)
+fonction __xk_prelance_attendre() {
+    __xk_pre_attendre(0);
+    __xk_pre_attendre(1);
 }
 
 fonction __xk_ouvrir() {
@@ -2022,14 +2034,21 @@ fonction __xk_redescendre(pg, w) {
     // 0.888 : la fenêtre partie en avance : si elle couvre la page demandée, ses pages sont déjà dans le miroir
     soit pre_lo = 0;
     soit pre_hi = 0;
-    soit pre_f = @[__xk_s(117)];
-    soit pre_lo0 = @[__xk_s(118)];
-    soit pre_hi0 = @[__xk_s(119)];
-    si __xk_prelance_attendre() == 1 && pre_f == f && q0 >= pre_lo0 && q0 < pre_hi0 {
-        pre_lo = pre_lo0;
-        pre_hi = pre_hi0;
-        si qf < pre_hi {
-            qf = pre_hi;
+    // 0.889 : seule la fenêtre de cette fréquence est attendue ; celle d'une autre fréquence reste en route
+    soit e_f = 9;
+    pour ke dans 0..2 {
+        si @[__xk_pre(ke, 0)] == 1 && @[__xk_pre(ke, 1)] == f {
+            soit pre_lo0 = @[__xk_pre(ke, 2)];
+            soit pre_hi0 = @[__xk_pre(ke, 3)];
+            __xk_pre_attendre(ke);
+            e_f = ke;
+            si q0 >= pre_lo0 && q0 < pre_hi0 {
+                pre_lo = pre_lo0;
+                pre_hi = pre_hi0;
+                si qf < pre_hi {
+                    qf = pre_hi;
+                }
+            }
         }
     }
     si qf > @[fs + f] {
@@ -2077,7 +2096,20 @@ fonction __xk_redescendre(pg, w) {
     }
     soit npre = 0;
     si qf < nq {
-        npre = __xk_prelancer(f, qf, nq);
+        // la place : celle de cette fréquence, sinon une libre, sinon l'autre (attendue d'abord), à tour de rôle
+        soit ep = e_f;
+        si ep == 9 {
+            si @[__xk_pre(0, 0)] == 0 {
+                ep = 0;
+            } sinon si @[__xk_pre(1, 0)] == 0 {
+                ep = 1;
+            } sinon {
+                ep = @[__xk_s(108)] & 1;
+                @[__xk_s(108)] = @[__xk_s(108)] + 1;
+                __xk_pre_attendre(ep);
+            }
+        }
+        npre = __xk_prelancer(ep, f, qf, nq);
     }
     @[__xk_s(2)] = haut0;
     @[__xk_s(39)] = @[__xk_s(39)] + 1;

@@ -2005,3 +2005,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   la carte vers le miroir sans l'attendre (la place 2 : aucune boucle en vol à ce moment) ; s(116) à s(119). Quand le
   processeur la demande, ses pages sont déjà au miroir : il ne reste que la recopie. Oubliée (attendue) avant un
   lancement et avant `__xk_rapatrier`.
+
+## 0.889 : une fenêtre en avance par fréquence
+- Mesuré (0.888) : l'éveil marche (l'instance partie 130 ms plus tôt ; il reste à l'attendre 110 à 118 ms : le
+  processeur a peu à faire avant sa première boucle). Sur une seule fréquence, le transport en avance retire 22 % de la
+  redescente (toutes les pages « déjà au miroir »). Mais sur deux fréquences lues en alternance, la fenêtre unique de
+  l'une était attendue puis jetée quand l'autre demandait la sienne : 16,0 ms contre 11,7 en 0.887.
+- Deux fenêtres en avance (`__xk_pre(e, k)`, brouillon + 171000 ; places 1 et 2 des boucles en vol) : une redescente
+  n'attend que la fenêtre de sa fréquence ; l'autre reste en route. Si les deux sont prises, l'une est attendue à tour
+  de rôle (s(108)).
