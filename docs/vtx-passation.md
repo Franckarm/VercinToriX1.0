@@ -1982,3 +1982,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - L'ouverture en avance (un fil qui ouvre la carte pendant que le processeur prépare son monde) est remise : elle ne
   gagne que si le processeur a 200 ms de travail avant sa première boucle (pour un jeu, l'ouverture ne se paie qu'une
   fois), et un fil hors d'un accord demande un mécanisme neuf (le tas et la console ne sont pas partagés).
+
+## 0.887 : une fenêtre par fréquence
+- Mesuré (0.886) : vkCreateInstance 129 ms, vkCreateDevice 55 à 68 ms ; le noyau 1 ms (le pilote le garde). La fenêtre
+  unique se remettait à 1 quand le programme lit deux fréquences en alternance (`taranis_machine` : 32 envois, 13 ms
+  contre 10,6) ; sur une seule fréquence elle double bien, mais relire tout ne gagne rien (le débit, 2,7 Go/s).
+- La fenêtre de lecture anticipée est gardée par fréquence (brouillon + 170000 + f : la page attendue ; + 170256 + f :
+  la fenêtre). Bavard : la redescente coupée en deux (de la carte au miroir, du miroir aux pages).
+- Décision du créateur (13 décembre) : Taranis résident (une strate basse qui garde la carte ouverte, les programmes s'y
+  branchent en mémoire partagée, comme la souche Zygote d'Android ou le compositeur de Windows) vient après la 1.0. Les
+  deux files (calcul et transport) attendent un usage qui les fasse gagner (le tapis roulant de Belenos).

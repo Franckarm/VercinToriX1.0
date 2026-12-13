@@ -748,6 +748,11 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    Le modèle de Taranis (13 décembre) : un serveur qu'on n'attend jamais : la carte ouverte et les noyaux prêts en
    avance, deux files (le calcul et le transport en même temps), la redescente page par page, le prisme de la mémoire,
    les boucles promises fondues en un noyau (le Vergobret décide, le Druide règle), la présentation directe.*
+   *0.887 : une fenêtre de redescente par fréquence ; la redescente mesurée en deux. Idée du créateur (la clé de
+   démarrage, l'anti-cube, un système stratifié) : la clé ne peut pas garder le pilote chargé (c'est Windows qui le
+   charge dans chaque programme), mais la stratification est la bonne voie : Taranis résident, strate basse qui garde
+   la carte ouverte, Belenos au milieu, les programmes en haut qui s'y branchent ; l'anti-cube vérifie ce qui passe
+   d'une strate à l'autre. Après la 1.0.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

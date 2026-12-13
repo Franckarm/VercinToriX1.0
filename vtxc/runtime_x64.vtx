@@ -1346,8 +1346,10 @@ fonction __xk_ouvrir() {
     }
     @[__xk_s(122)] = 0;
     @[__xk_s(123)] = 0;
-    @[__xk_s(110)] = 0 - 1;
-    @[__xk_s(111)] = 0;
+    pour kw dans 0..256 {
+        @[__x_brouillon() + 170000 + kw] = 0 - 1;
+        @[__x_brouillon() + 170256 + kw] = 0;
+    }
     @[__xk_s(126)] = 0;
     @[__xk_s(127)] = 0;
     @[__xk_s(128)] = 0;
@@ -1875,9 +1877,11 @@ fonction __xk_page_rendue(cle) {
     }
     // 0.886 : la redescente progressive : la page cherchée, et, si le processeur lit à la suite, une fenêtre qui double
     // (1, 2, 4 … 64 pages de la même fréquence ; la lecture anticipée des systèmes de fichiers)
+    // 0.887 : une fenêtre par fréquence (un programme qui lit deux fréquences en alternance garde ses deux fenêtres)
+    soit fen = __x_brouillon() + 170000 + (pg >> 8);
     soit w = 1;
-    si pg == @[__xk_s(110)] {
-        w = @[__xk_s(111)] * 2;
+    si pg == @[fen] {
+        w = @[fen + 256] * 2;
         si w > 64 {
             w = 64;
         }
@@ -1886,8 +1890,8 @@ fonction __xk_page_rendue(cle) {
         }
     }
     soit nr = __xk_redescendre(pg, w);
-    @[__xk_s(110)] = pg + w;
-    @[__xk_s(111)] = w;
+    @[fen] = pg + w;
+    @[fen + 256] = w;
     si nr == 0 {
         __xk_rapatrier();
     }
@@ -1924,6 +1928,7 @@ fonction __xk_redescendre(pg, w) {
     si n > 0 {
         __xk_copier(@[__xk_s(19)], @[__xk_s(21)], n, reg);
     }
+    soit t_c = horloge_us();
     soit mir = @[__xk_s(22)];
     pour q2 dans q0..qf {
         soit pg2 = (f << 8) | q2;
@@ -1940,7 +1945,9 @@ fonction __xk_redescendre(pg, w) {
         __xk_dire("taranis : ", n);
         __xk_dire(" page(s) redescendue(s) à partir de la page ", pg);
         __xk_dire(" en ", horloge_us() - t_r);
-        __xk_dire(" µs ; encore sur la carte ", @[__xk_s(35)]);
+        __xk_dire(" µs (de la carte au miroir ", t_c - t_r);
+        __xk_dire(" µs, du miroir aux pages ", horloge_us() - t_c);
+        __xk_dire(" µs) ; encore sur la carte ", @[__xk_s(35)]);
         __xk_dire("\n", 0 - 1);
     }
     retour n;
