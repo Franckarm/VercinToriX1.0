@@ -1908,3 +1908,7 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   `X_NIAT` 97.
 - `exemples/premiers/taranis_machine.vtx` ; `forge/test_x64.py` (les noyaux dans le .exe, les mêmes lignes que Lugus).
 - La sonde : `essai_bar` (la mémoire partagée DEVICE_LOCAL | HOST_VISIBLE, lue par le processeur, op 47).
+- 0.882b : chez le créateur, `taranis_machine.exe` s'arrêtait net (0xC0000005), sans rien dire (la console du code
+  machine ne part qu'à la fin). Cause probable : l'ardoise resservait d'un lancement à l'autre sans être remise à zéro
+  (des pNext laissés par le lancement d'avant, suivis par le pilote). `__xk_prendre` la met à zéro ; `VTX_TARANIS=bavard`
+  écrit l'étape en cours dans `taranis_etape.txt`.
