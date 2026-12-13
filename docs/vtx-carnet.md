@@ -710,6 +710,17 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    que le processeur a changées remontent ; une copie de garde sur la carte rend le monde si le noyau échoue. Toujours
    en 64 bits (« dunon; »), décision du créateur. Essayé ici sans carte : une page cachée revient quand le processeur la
    lit. Une boucle lourde (`taranis_lourd.vtx`, 64 tours par case) pour voir la carte gagner.*
+   *Mesuré sur la RTX 3070 (13 décembre, 10 h) : les 32 pages ne montent qu'au premier lancement, puis 0 ; une boucle
+   coûte 1,2 ms à préparer et 0,5 à 1,4 ms sur la carte (17 ms en 0.882d). Programme entier : la boucle légère 314 ms
+   contre 728 ms au processeur (2,3 fois), la boucle lourde 273 ms contre 1125 ms (4,1 fois) ; mêmes sommes que Lugus.
+   Reste à gagner : l'ouverture de Vulkan et le premier lancement (12 à 51 ms), et la préparation de 1,2 ms par boucle
+   (le calcul en prend 0,06).*
+   *Décision du créateur (13 décembre) : Taranis est le pendant de Vulkan, Belenos celui d'Unreal Engine 5. Taranis
+   reste mince (le pont, la mémoire résidente et le transport, le lancement et la synchronisation, la présentation) ;
+   l'intelligence (graphe de rendu, prévision C, calques D, politique du tapis B) va dans Belenos et le Vergobret ; le
+   Druide règle les cadrans de Belenos, pas Taranis. La 1.0 contient Taranis complet et un Belenos minimal (graphe de
+   rendu et affichage) ; le moteur riche vient après. Idées retenues : la déclaration `cube monde @2 carte;` (rendre
+   explicite ce que le compilateur devine) et une redescente progressive (par cube ou par page).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
