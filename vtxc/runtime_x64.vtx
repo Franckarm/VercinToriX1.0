@@ -1218,11 +1218,25 @@ fonction __xk_prendre(n) {
 
 // 0.882b : VTX_TARANIS=bavard : l'étape en cours, écrite dans taranis_etape.txt (la console du code machine ne part qu'à
 // la fin : un arrêt brutal ne la montrerait pas)
-fonction __xk_etape(t: texte) {
+// (le runtime n'a pas les textes typés : pas de « + » entre textes ici ; un texte écrit, puis un nombre s'il n'est pas -1)
+fonction __xk_etape(t, n) {
     si @[__xk_s(33)] == 1 {
         soit ce = ouvrir_ecriture("taranis_etape.txt");
-        ecrire_texte(ce, t + "\n");
+        ecrire_texte(ce, t);
+        si n != (0 - 1) {
+            ecrire_car(ce, 32);
+            ecrire_nombre(ce, n);
+        }
+        ecrire_car(ce, 10);
         fermer(ce);
+    }
+}
+
+// VTX_TARANIS=bavard : un texte, puis un nombre (-1 : aucun), sur la console des textes (montrée à la fin)
+fonction __xk_dire(t, n) {
+    ecrire_texte(1, t);
+    si n != (0 - 1) {
+        ecrire_nombre(1, n);
     }
 }
 
@@ -1317,7 +1331,7 @@ fonction __xk_ouvrir() {
     si texte_egal(__x_env("VTX_TARANIS"), "bavard") == 1 {
         @[__xk_s(33)] = 1;
     }
-    __xk_etape("ouvrir : l'ardoise");
+    __xk_etape("ouvrir : l'ardoise", 0 - 1);
     @[__xk_s(120)] = __xk_prendre(262144);           // la liste des pages
     @[__xk_s(121)] = __xk_prendre(1048576);          // le noyau
     soit nom = __xk_prendre(32);
@@ -1334,7 +1348,7 @@ fonction __xk_ouvrir() {
     __natif(20, ici, 1);
     __natif(24, ici + 24, app);
     soit pi = __xk_prendre(8);
-    __xk_etape("ouvrir : vkCreateInstance");
+    __xk_etape("ouvrir : vkCreateInstance", 0 - 1);
     si __xk_appel(19, ici, 0, pi, 0, 0, 0, 0, 0, 0, 0) != 0 {
         retour 0;
     }
@@ -1366,7 +1380,7 @@ fonction __xk_ouvrir() {
     @[__xk_s(30)] = __natif(4, pr + 296 + 220, 0);   // maxComputeWorkGroupCount[0]
     @[__xk_s(31)] = __natif(4, pr + 296 + 28, 0);    // maxStorageBufferRange
     // les entiers de 64 bits (shaderInt64, la 41e option) : les noyaux de Taranis en ont besoin
-    __xk_etape("ouvrir : les options de la carte");
+    __xk_etape("ouvrir : les options de la carte", 0 - 1);
     soit offertes = __xk_prendre(256);
     __xk_appel(38, @[__xk_s(6)], offertes, 0, 0, 0, 0, 0, 0, 0, 0);
     si __natif(4, offertes + 160, 0) == 0 {
@@ -1406,7 +1420,7 @@ fonction __xk_ouvrir() {
     __natif(24, dci + 24, dq);
     __natif(24, dci + 64, voulues);
     soit pd = __xk_prendre(8);
-    __xk_etape("ouvrir : vkCreateDevice");
+    __xk_etape("ouvrir : vkCreateDevice", 0 - 1);
     si __xk_appel(17, @[__xk_s(6)], dci, 0, pd, 0, 0, 0, 0, 0, 0) != 0 {
         retour 0;
     }
@@ -1427,7 +1441,7 @@ fonction __xk_ouvrir() {
     __natif(20, dslci + 20, 5);
     __natif(24, dslci + 24, liaisons);
     soit pdsl = __xk_prendre(8);
-    __xk_etape("ouvrir : la mise en page");
+    __xk_etape("ouvrir : la mise en page", 0 - 1);
     si __xk_appel(16, @[__xk_s(7)], dslci, 0, pdsl, 0, 0, 0, 0, 0, 0) != 0 {
         retour 0;
     }
@@ -1462,7 +1476,7 @@ fonction __xk_ouvrir() {
     soit fci = __xk_prendre(24);
     __natif(20, fci, 8);
     soit pfe = __xk_prendre(8);
-    __xk_etape("ouvrir : la barrière");
+    __xk_etape("ouvrir : la barrière", 0 - 1);
     si __xk_appel(18, @[__xk_s(7)], fci, 0, pfe, 0, 0, 0, 0, 0, 0) != 0 {
         retour 0;
     }
@@ -1471,7 +1485,7 @@ fonction __xk_ouvrir() {
     @[__xk_s(32)] = @[__xk_s(2)];                  // ce qui sert à chaque lancement repart d'ici
     @[__xk_s(0)] = 1;
     si @[__xk_s(33)] == 1 {
-        afficher("taranis : la carte est ouverte (Vulkan écrit en vtx, sans Rust)");
+        __xk_dire("taranis : la carte est ouverte (Vulkan écrit en vtx, sans Rust)\n", 0 - 1);
     }
     retour 1;
 }
@@ -1498,7 +1512,7 @@ fonction __xk_place(cap0) {
         }
     }
     soit dev = @[__xk_s(7)];
-    __xk_etape("les tampons : " + texte(cap) + " places");
+    __xk_etape("les tampons, places :", cap);
     soit pm = __xk_prendre(48);
     soit bdev = __xk_tampon(tf, 32 | 1 | 2, 1, 1, pm);
     soit baut = __xk_tampon(ta, 32 | 1 | 2, 1, 1, pm + 8);
@@ -1510,7 +1524,7 @@ fonction __xk_place(cap0) {
     si bdev == 0 || baut == 0 || bmir == 0 || bpar == 0 || btab == 0 || bmar == 0 {
         retour 0;
     }
-    __xk_etape("les tampons : mapper");
+    __xk_etape("les tampons : mapper", 0 - 1);
     soit pv = __xk_prendre(32);
     si __xk_appel(32, dev, __natif(8, pm + 16, 0), 0, tf, 0, pv, 0, 0, 0, 0) != 0
             || __xk_appel(32, dev, __natif(8, pm + 24, 0), 0, 4096, 0, pv + 8, 0, 0, 0, 0) != 0
@@ -1561,7 +1575,7 @@ fonction __xk_place(cap0) {
         __natif(20, ecr + 64 * kd + 36, 7);
         __natif(24, ecr + 64 * kd + 48, infos + 24 * kd);
     }
-    __xk_etape("les tampons : les descripteurs");
+    __xk_etape("les tampons : les descripteurs", 0 - 1);
     __xk_appel(35, dev, 5, ecr, 0, 0, 0, 0, 0, 0, 0);
     @[__xk_s(18)] = cap;
     @[__xk_s(17)] = ds;
@@ -1595,7 +1609,7 @@ fonction __xk_noyau(lieu) {
         }
     }
     soit dev = @[__xk_s(7)];
-    __xk_etape("le noyau de la ligne " + texte(lieu) + " : " + texte(octets) + " octets");
+    __xk_etape("le noyau, ligne :", lieu);
     soit smci = __xk_prendre(40);
     __natif(20, smci, 16);
     __natif(24, smci + 24, octets);
@@ -1618,7 +1632,7 @@ fonction __xk_noyau(lieu) {
     __natif(24, cpci + 72, @[__xk_s(12)]);
     __natif(20, cpci + 88, 4294967295);
     soit pp = __xk_prendre(8);
-    __xk_etape("le noyau de la ligne " + texte(lieu) + " : vkCreateComputePipelines");
+    __xk_etape("vkCreateComputePipelines, ligne :", lieu);
     si __xk_appel(14, dev, 0, 1, cpci, 0, pp, 0, 0, 0, 0) != 0 {
         retour 0;
     }
@@ -1680,13 +1694,14 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     }
     @[__xk_s(2)] = @[__xk_s(32)];
     soit mir = @[__xk_s(22)];
-    __xk_etape("la ligne " + texte(lieu) + " : monter " + texte(place - 1) + " pages");
+    __xk_etape("monter les pages, ligne :", lieu);
     pour kh dans 0..256 {
         pour q dans 0..@[fs + kh] {
             soit r = __natif(40, (kh << 8) | q, mir + (@[fs + 256 + kh] + q) * 524288);
             si r == 2 || r == 3 || r == (0 - 1) {
                 si @[__xk_s(33)] == 1 {
-                    afficher("taranis : la boucle de la ligne " + texte(lieu) + " reste au processeur (une page de l'étage 2 a des brins ou des mots de plus de 64 bits)");
+                    __xk_dire("taranis : la boucle de la ligne ", lieu);
+                    __xk_dire(" reste au processeur (une page de l'étage 2 a des brins ou des mots de plus de 64 bits)\n", 0 - 1);
                 }
                 retour 0;
             }
@@ -1728,7 +1743,7 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     soit mar = @[__xk_s(28)];
     __natif(46, mar, @[__xk_s(29)]);
     // les commandes : monter, jouer, redescendre (tout le miroir)
-    __xk_etape("la ligne " + texte(lieu) + " : les commandes");
+    __xk_etape("les commandes, ligne :", lieu);
     soit cb = @[__xk_s(14)];
     soit taille = place * 524288;
     soit cbbi = __xk_prendre(32);
@@ -1757,7 +1772,7 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     __natif(20, si_ + 40, 1);
     __natif(24, si_ + 48, @[__xk_s(34)]);
     soit pfe = @[__xk_s(15)];
-    __xk_etape("la ligne " + texte(lieu) + " : soumettre et attendre");
+    __xk_etape("soumettre et attendre, ligne :", lieu);
     soit t1 = horloge_us();
     si __xk_appel(33, @[__xk_s(8)], 1, si_, __natif(8, pfe, 0), 0, 0, 0, 0, 0, 0) != 0 {
         retour 0;
@@ -1770,12 +1785,14 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     // une écriture hors du monde, ou deux fils sur la même case : la boucle revient au processeur (rien n'a changé)
     si __natif(8, par, 0) != 0 {
         si @[__xk_s(33)] == 1 {
-            afficher("taranis : la boucle de la ligne " + texte(lieu) + " revient au processeur (état " + texte(__natif(8, par, 0)) + ")");
+            __xk_dire("taranis : la boucle de la ligne ", lieu);
+            __xk_dire(" revient au processeur, état ", __natif(8, par, 0));
+            __xk_dire("\n", 0 - 1);
         }
         retour 0;
     }
     // les fréquences écrites redescendent dans leurs pages
-    __xk_etape("la ligne " + texte(lieu) + " : redescendre");
+    __xk_etape("redescendre, ligne :", lieu);
     soit ecrites = 0;
     pour kr dans 0..256 {
         si __natif(4, mar + 4 * kr, 0) != 0 && @[fs + kr] > 0 {
@@ -1790,11 +1807,16 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
             }
         }
     }
-    __xk_etape("la ligne " + texte(lieu) + " : finie");
+    __xk_etape("finie, ligne :", lieu);
     si @[__xk_s(33)] == 1 {
-        afficher("taranis : la boucle de la ligne " + texte(lieu) + " : " + texte(n) + " tours sur la carte (" + texte(place - 1)
-                 + " pages montées, " + texte(ecrites) + " redescendues) : préparer " + texte(t1 - t0) + " µs, la carte "
-                 + texte(t2 - t1) + " µs, redescendre " + texte(horloge_us() - t2) + " µs");
+        __xk_dire("taranis : la boucle de la ligne ", lieu);
+        __xk_dire(" : tours sur la carte ", n);
+        __xk_dire(", pages montées ", place - 1);
+        __xk_dire(", redescendues ", ecrites);
+        __xk_dire(" ; préparer (µs) ", t1 - t0);
+        __xk_dire(", la carte ", t2 - t1);
+        __xk_dire(", redescendre ", horloge_us() - t2);
+        __xk_dire("\n", 0 - 1);
     }
     retour 1;
 }

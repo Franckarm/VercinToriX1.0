@@ -1912,3 +1912,7 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   machine ne part qu'à la fin). Cause probable : l'ardoise resservait d'un lancement à l'autre sans être remise à zéro
   (des pNext laissés par le lancement d'avant, suivis par le pilote). `__xk_prendre` la met à zéro ; `VTX_TARANIS=bavard`
   écrit l'étape en cours dans `taranis_etape.txt`.
+- 0.882c : l'essai 0.882b a joué les deux boucles sans s'arrêter, les sommes justes ; mais les lignes bavardes sont
+  sorties en nombres : le runtime n'a pas les textes typés (pas de « + » entre textes, `afficher` d'un texte écrit
+  montre son adresse). `__xk_dire(t, n)` et `__xk_etape(t, n)` écrivent morceau par morceau (`ecrire_texte`,
+  `ecrire_nombre`, la console des textes : montrée à la fin).
