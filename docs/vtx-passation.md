@@ -2056,3 +2056,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   tels quels. Les paramètres 8 (le premier mot des états) et 9 (ouvert) s'ajoutent au noyau (`outils/noyau_ecran.py`).
 - `taranis_fenetre.vtx` : trois bandes pour juger les couleurs (rouge en haut, vert, bleu en bas) ; une bande inconnue
   qui glisse, un carré variable qui rebondit. Plus tard, ces états viendront de la prévision (C) de Belenos.
+
+## 0.893 : la table écrite au rangement seulement (une course corrigée)
+- L'essai 0.892 s'est arrêté net (deux fois, vers la septième image) : « la boucle promise de la ligne 29 a échoué sur
+  la carte (état 1) ». La cause : la table des pages (partagée, vue du processeur) était remise à zéro puis réécrite à
+  chaque lancement, pendant que les boucles en avance la lisaient encore ; un noyau voyait alors une fréquence vide et
+  croyait écrire hors du monde. Avec une boucle par image (0.891) la fenêtre de la course était trop courte pour se voir ;
+  avec deux, elle s'est vue. La garde a fait son travail : la machine s'est arrêtée plutôt que de continuer faux.
+- `__xk_lancer` n'écrit plus la table qu'au rangement (`range == 1`, toutes les boucles fixées) ou la première fois
+  (s(109)). Les autres tampons vus du processeur sont à chaque place (paramètres, marques) ou attendus (la présentation).

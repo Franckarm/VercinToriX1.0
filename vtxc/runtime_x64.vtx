@@ -1495,6 +1495,7 @@ fonction __xk_ouvrir() {
     }
     @[__xk_s(122)] = 0;
     @[__xk_s(123)] = 0;
+    @[__xk_s(109)] = 0;
     pour kw dans 0..512 {
         @[__x_brouillon() + 240000 + kw] = 0 - 1;
         @[__x_brouillon() + 240512 + kw] = 0;
@@ -2353,14 +2354,20 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     }
     // la table (la première place et le nombre de places de chaque fréquence, en mots), les paramètres, les marques
     soit tab = @[__xk_s(26)];
-    __natif(46, tab, 4096);
-    pour kt dans 0..512 {
-        soit it = kt;
-        si kt >= 256 {
-            it = kt + 256;                   // 0.890 : l'étage 1 : 512 + f, 768 + f
+    // 0.893 : la table n'est écrite qu'au rangement (aucune boucle n'est alors en vol) : la réécrire à chaque lancement
+    // (la mettre à zéro, puis la remplir) pendant que des boucles en avance la lisent leur faisait voir des fréquences
+    // vides, donc « une écriture hors du monde » (l'essai 0.892, deux boucles par image)
+    si range == 1 || @[__xk_s(109)] == 0 {
+        __natif(46, tab, 4096);
+        pour kt dans 0..512 {
+            soit it = kt;
+            si kt >= 256 {
+                it = kt + 256;                   // 0.890 : l'étage 1 : 512 + f, 768 + f
+            }
+            __natif(20, tab + 4 * it, @[__xk_deb(kt)] * 65536);
+            __natif(20, tab + 1024 + 4 * it, @[__xk_nb(kt)] * 65536);
         }
-        __natif(20, tab + 4 * it, @[__xk_deb(kt)] * 65536);
-        __natif(20, tab + 1024 + 4 * it, @[__xk_nb(kt)] * 65536);
+        @[__xk_s(109)] = 1;
     }
     soit par = @[__xk_slot(jv, 3)];
     __natif(46, par, 4096);

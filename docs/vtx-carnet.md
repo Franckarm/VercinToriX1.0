@@ -769,6 +769,8 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    *Vu par le créateur (13 décembre, 20 h) : la première image de vtx montrée par la carte ; 240 images en 4,4 s.
    0.892 : le regard du Druide avant Gergovie en code machine (le créateur : « ce serait logique, pour la teinte de
    l'image ») : la teinte des états Belnap par le noyau de conversion ; les états viendront ensuite de la prévision.*
+   *0.893 : une course corrigée (la table des pages réécrite pendant que des boucles en avance la lisaient) ; la garde
+   de la promesse avait arrêté la machine, comme prévu.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
