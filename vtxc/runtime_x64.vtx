@@ -1212,6 +1212,30 @@ fonction __xk_slot(j, f) {
     retour __x_brouillon() + 3130 + 12 * j + f;
 }
 
+// 0.890 : l'étage 1 (l'écran) vit aussi sur la carte. Une fréquence est notée kf : 0 à 255 l'étage 2, 256 + f l'étage 1 ;
+// une page pid = kf << 8 | q (0 à 65535 l'étage 2, 65536 + … l'étage 1, comme le pont). Le rangement : le nombre de
+// pages de kf et sa première place (la table de la carte a le même ordre : 0 + f, 256 + f, puis 512 + f, 768 + f)
+fonction __xk_nb(kf) {
+    soit fs = __x_brouillon() + 3200;
+    si kf < 256 {
+        retour fs + kf;
+    }
+    retour fs + kf + 256;
+}
+
+fonction __xk_deb(kf) {
+    retour __xk_nb(kf) + 256;
+}
+
+// la page pid créée au processeur (des zéros), dans son étage
+fonction __xk_creer(pid) {
+    si pid < 65536 {
+        @2[pid << 16] = 0;
+    } sinon {
+        @1[(pid - 65536) << 16] = 0;
+    }
+}
+
 fonction __xk_prendre(n) {
     soit p = (@[__xk_s(2)] + 15) / 16 * 16;
     si p + n > @[__xk_s(3)] {
@@ -1358,7 +1382,7 @@ fonction __xk_eveil() {
 // les deux fenêtres en avance (0.889 : une par fréquence lue, deux au plus ; la place 1 + e des boucles en vol) :
 // k 0 en route, 1 la fréquence, 2 et 3 les pages
 fonction __xk_pre(e, k) {
-    retour __x_brouillon() + 171000 + 4 * e + k;
+    retour __x_brouillon() + 241200 + 4 * e + k;
 }
 
 fonction __xk_prelancer(e, f, q0, qf) {
@@ -1367,7 +1391,7 @@ fonction __xk_prelancer(e, f, q0, qf) {
     soit n = 0;
     pour q dans q0..qf {
         si @[__xk_etat((f << 8) | q)] == 1 {
-            soit o = (@[fs + 256 + f] + q) * 524288;
+            soit o = (@[__xk_deb(f)] + q) * 524288;
             __natif(24, reg + 24 * n, o);
             __natif(24, reg + 24 * n + 8, o);
             __natif(24, reg + 24 * n + 16, 524288);
@@ -1448,9 +1472,9 @@ fonction __xk_ouvrir() {
     }
     @[__xk_s(122)] = 0;
     @[__xk_s(123)] = 0;
-    pour kw dans 0..256 {
-        @[__x_brouillon() + 170000 + kw] = 0 - 1;
-        @[__x_brouillon() + 170256 + kw] = 0;
+    pour kw dans 0..512 {
+        @[__x_brouillon() + 240000 + kw] = 0 - 1;
+        @[__x_brouillon() + 240512 + kw] = 0;
     }
     @[__xk_s(126)] = 0;
     @[__xk_s(127)] = 0;
@@ -1846,13 +1870,12 @@ fonction __xk_etat(pg) {
 
 // les pages absentes que la carte a écrites (marques) naissent au processeur, cachées
 fonction __xk_naitre(mar) {
-    soit fs = __x_brouillon() + 3200;
-    pour kr dans 0..256 {
+    pour kr dans 0..512 {
         si __natif(4, mar + 4 * kr, 0) != 0 {
-            pour q3 dans 0..@[fs + kr] {
+            pour q3 dans 0..@[__xk_nb(kr)] {
                 soit pg5 = (kr << 8) | q3;
                 si @[__xk_etat(pg5)] == 2 {
-                    @2[pg5 << 16] = 0;
+                    __xk_creer(pg5);
                     __natif(49, pg5, 0);
                     @[__xk_etat(pg5)] = 1;
                     @[__xk_s(35)] = @[__xk_s(35)] + 1;
@@ -1941,11 +1964,11 @@ fonction __xk_rapatrier() {
     soit fs = __x_brouillon() + 3200;
     soit n = 0;
     soit reg = __xk_prendre(24 * @[__xk_s(35)] + 24);
-    pour f dans 0..256 {
-        pour q dans 0..@[fs + f] {
+    pour f dans 0..512 {
+        pour q dans 0..@[__xk_nb(f)] {
             soit pg = (f << 8) | q;
             si @[__xk_etat(pg)] == 1 && n < @[__xk_s(35)] + 1 {
-                soit o = (@[fs + 256 + f] + q) * 524288;
+                soit o = (@[__xk_deb(f)] + q) * 524288;
                 __natif(24, reg + 24 * n, o);
                 __natif(24, reg + 24 * n + 8, o);
                 __natif(24, reg + 24 * n + 16, 524288);
@@ -1957,12 +1980,12 @@ fonction __xk_rapatrier() {
         __xk_copier(@[__xk_s(19)], @[__xk_s(21)], n, reg);
     }
     soit mir = @[__xk_s(22)];
-    pour f2 dans 0..256 {
-        pour q2 dans 0..@[fs + f2] {
+    pour f2 dans 0..512 {
+        pour q2 dans 0..@[__xk_nb(f2)] {
             soit pg2 = (f2 << 8) | q2;
             si @[__xk_etat(pg2)] == 1 {
                 __natif(50, pg2, 0);
-                __natif(41, pg2, mir + (@[fs + 256 + f2] + q2) * 524288);
+                __natif(41, pg2, mir + (@[__xk_deb(f2)] + q2) * 524288);
                 @[__xk_etat(pg2)] = 0;
             }
         }
@@ -1984,8 +2007,11 @@ fonction __xk_rapatrier() {
 // est redescendu : la page est de nouveau là)
 fonction __xk_page_rendue(cle) {
     soit pg = cle & 281474976710655;
-    si (cle >> 48) != 2 || pg >= 65536 || @[__xk_s(0)] != 1 {
+    si ((cle >> 48) != 2 && (cle >> 48) != 1) || pg >= 65536 || @[__xk_s(0)] != 1 {
         retour 0;
+    }
+    si (cle >> 48) == 1 {
+        pg = pg + 65536;                     // 0.890 : une page de l'étage 1 (l'écran)
     }
     // 0.884 : le processeur touche l'étage 2 pendant que des boucles sont en vol : elles sont fixées d'abord (une page
     // absente qu'elles écrivent naît alors cachée, et redescend ci-dessous)
@@ -1998,10 +2024,10 @@ fonction __xk_page_rendue(cle) {
     // 0.886 : la redescente progressive : la page cherchée, et, si le processeur lit à la suite, une fenêtre qui double
     // (1, 2, 4 … 64 pages de la même fréquence ; la lecture anticipée des systèmes de fichiers)
     // 0.887 : une fenêtre par fréquence (un programme qui lit deux fréquences en alternance garde ses deux fenêtres)
-    soit fen = __x_brouillon() + 170000 + (pg >> 8);
+    soit fen = __x_brouillon() + 240000 + (pg >> 8);
     soit w = 1;
     si pg == @[fen] {
-        w = @[fen + 256] * 2;
+        w = @[fen + 512] * 2;
         si w > 64 {
             w = 64;
         }
@@ -2011,7 +2037,7 @@ fonction __xk_page_rendue(cle) {
     }
     soit nr = __xk_redescendre(pg, w);
     @[fen] = pg + w;
-    @[fen + 256] = w;
+    @[fen + 512] = w;
     si nr == 0 {
         __xk_rapatrier();
     }
@@ -2051,8 +2077,8 @@ fonction __xk_redescendre(pg, w) {
             }
         }
     }
-    si qf > @[fs + f] {
-        qf = @[fs + f];
+    si qf > @[__xk_nb(f)] {
+        qf = @[__xk_nb(f)];
     }
     soit reg = __xk_prendre(24 * (qf - q0) + 24);
     soit n = 0;
@@ -2061,7 +2087,7 @@ fonction __xk_redescendre(pg, w) {
         si @[__xk_etat((f << 8) | q)] == 1 && q >= pre_lo && q < pre_hi {
             deja = deja + 1;
         } sinon si @[__xk_etat((f << 8) | q)] == 1 {
-            soit o = (@[fs + 256 + f] + q) * 524288;
+            soit o = (@[__xk_deb(f)] + q) * 524288;
             __natif(24, reg + 24 * n, o);
             __natif(24, reg + 24 * n + 8, o);
             __natif(24, reg + 24 * n + 16, 524288);
@@ -2078,7 +2104,7 @@ fonction __xk_redescendre(pg, w) {
         soit pg2 = (f << 8) | q2;
         si @[__xk_etat(pg2)] == 1 {
             __natif(50, pg2, 0);
-            __natif(41, pg2, mir + (@[fs + 256 + f] + q2) * 524288);
+            __natif(41, pg2, mir + (@[__xk_deb(f)] + q2) * 524288);
             @[__xk_etat(pg2)] = 0;
             @[__xk_s(35)] = @[__xk_s(35)] - 1;
             nt = nt + 1;
@@ -2091,8 +2117,8 @@ fonction __xk_redescendre(pg, w) {
         w2 = 64;
     }
     soit nq = qf + w2;
-    si nq > @[fs + f] {
-        nq = @[fs + f];
+    si nq > @[__xk_nb(f)] {
+        nq = @[__xk_nb(f)];
     }
     soit npre = 0;
     si qf < nq {
@@ -2128,6 +2154,16 @@ fonction __xk_redescendre(pg, w) {
 }
 
 // la boucle de la ligne lieu (a..b, ne valeurs du dehors e0 … e7) sur la carte ; 1 si elle y a été jouée
+// 0.890 : les pages que le processeur a, de l'étage 2 (op 42) puis de l'étage 1 (op 43, rendues + 65536)
+fonction __xk_lister(liste_p) {
+    soit np = __natif(42, liste_p, 65536);
+    soit n1 = __natif(43, liste_p + 4 * np, 65536 - np);
+    si n1 == (0 - 1) {
+        n1 = 0;
+    }
+    retour np + n1;
+}
+
 fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     si b <= a || b - a > 2147483648 {
         retour 0;
@@ -2144,6 +2180,8 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     // 0.884 : la promesse posée par le compilateur (au-dessus du nombre d'extérieurs) ; sage : aucune
     soit nex = ne & 255;
     soit promesse = ne >> 8;
+    soit et1 = (promesse >> 41) & 1;                // 0.890 : les écritures promises sont dans l'étage 1
+    promesse = promesse & 2199023255551;
     si @[__xk_s(125)] == 1 {
         promesse = 0;
     }
@@ -2172,34 +2210,33 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     // les pages que le processeur a (les autres vivent sur la carte) ; le rangement (une place par page, de la première
     // à la plus haute de chaque fréquence ; la place 0 ne sert pas) est gardé tant qu'elles y tiennent
     soit liste_p = @[__xk_s(120)];
-    soit fs = __x_brouillon() + 3200;
-    soit np = __natif(42, liste_p, 65536);
+    soit np = __xk_lister(liste_p);
     soit tient = @[__xk_s(36)];
     pour kn dans 0..np {
         soit pg = __natif(4, liste_p + 4 * kn, 0);
-        si (pg & 255) + 1 > @[fs + (pg >> 8)] {
+        si (pg & 255) + 1 > @[__xk_nb(pg >> 8)] {
             tient = 0;
         }
     }
     soit range = 0;
     si tient == 0 {
         __xk_rapatrier();
-        np = __natif(42, liste_p, 65536);
-        pour kf dans 0..256 {
-            @[fs + kf] = 0;
+        np = __xk_lister(liste_p);
+        pour kf dans 0..512 {
+            @[__xk_nb(kf)] = 0;
         }
         pour kn2 dans 0..np {
             soit pg3 = __natif(4, liste_p + 4 * kn2, 0);
-            si (pg3 & 255) + 1 > @[fs + (pg3 >> 8)] {
-                @[fs + (pg3 >> 8)] = (pg3 & 255) + 1;
+            si (pg3 & 255) + 1 > @[__xk_nb(pg3 >> 8)] {
+                @[__xk_nb(pg3 >> 8)] = (pg3 & 255) + 1;
             }
         }
         soit place = 1;
-        pour kg dans 0..256 {
-            @[fs + 256 + kg] = 0;
-            si @[fs + kg] > 0 {
-                @[fs + 256 + kg] = place;
-                place = place + @[fs + kg];
+        pour kg dans 0..512 {
+            @[__xk_deb(kg)] = 0;
+            si @[__xk_nb(kg)] > 0 {
+                @[__xk_deb(kg)] = place;
+                place = place + @[__xk_nb(kg)];
             }
         }
         @[__xk_s(37)] = place;
@@ -2227,14 +2264,14 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
         soit lo = __x_m64(a + d);
         soit hi = __x_m64(b - 1 + d);
         si hi >= lo && (lo >> 24) == (hi >> 24) && (lo >> 24) < 256 {
-            si (hi & 16777215) < @[fs + (lo >> 24)] * 65536 {
+            si (hi & 16777215) < @[__xk_nb((lo >> 24) + 256 * et1)] * 65536 {
                 prouve = 1;
             }
         }
     }
     si prouve == 0 && @[__xk_s(122)] > 0 {
         __xk_fixer_tout();
-        np = __natif(42, liste_p, 65536);
+        np = __xk_lister(liste_p);
     }
     // la place de cette boucle (la suivante de l'anneau) et ses tampons
     soit jv = (@[__xk_s(123)] + @[__xk_s(122)]) % 3;
@@ -2248,12 +2285,12 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     __xk_etape("monter les pages, ligne :", lieu);
     soit reg = __xk_prendre(24 * place_n + 24);
     soit nm = 0;
-    pour kh dans 0..256 {
-        pour q dans 0..@[fs + kh] {
+    pour kh dans 0..512 {
+        pour q dans 0..@[__xk_nb(kh)] {
             soit pg4 = (kh << 8) | q;
             soit e = @[__xk_etat(pg4)];
             si e == 3 || (range == 1 && (e == 0 || e == 2)) {
-                soit dst = mir + (@[fs + 256 + kh] + q) * 524288;
+                soit dst = mir + (@[__xk_deb(kh)] + q) * 524288;
                 soit r = __natif(40, pg4, dst);
                 si r == 2 || r == 3 || r == (0 - 1) {
                     si @[__xk_s(33)] == 1 {
@@ -2263,7 +2300,7 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
                     __xk_rapatrier();
                     retour 0;
                 }
-                soit o = (@[fs + 256 + kh] + q) * 524288;
+                soit o = (@[__xk_deb(kh)] + q) * 524288;
                 __natif(24, reg + 24 * nm, o);
                 __natif(24, reg + 24 * nm + 8, o);
                 __natif(24, reg + 24 * nm + 16, 524288);
@@ -2280,10 +2317,14 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     }
     // la table (la première place et le nombre de places de chaque fréquence, en mots), les paramètres, les marques
     soit tab = @[__xk_s(26)];
-    __natif(46, tab, 2048);
-    pour kt dans 0..256 {
-        __natif(20, tab + 4 * kt, @[fs + 256 + kt] * 65536);
-        __natif(20, tab + 1024 + 4 * kt, @[fs + kt] * 65536);
+    __natif(46, tab, 4096);
+    pour kt dans 0..512 {
+        soit it = kt;
+        si kt >= 256 {
+            it = kt + 256;                   // 0.890 : l'étage 1 : 512 + f, 768 + f
+        }
+        __natif(20, tab + 4 * it, @[__xk_deb(kt)] * 65536);
+        __natif(20, tab + 1024 + 4 * it, @[__xk_nb(kt)] * 65536);
     }
     soit par = @[__xk_slot(jv, 3)];
     __natif(46, par, 4096);

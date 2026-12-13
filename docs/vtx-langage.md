@@ -1072,6 +1072,10 @@ bas*, en 32 bits natifs, puis remonte en 64. Le résultat est le même au bit pr
 **La redescente progressive (0.886).** Quand le processeur lit une page qui vit sur la carte, seule cette page
 redescend ; s'il lit à la suite, la fenêtre double (1, 2, 4 … 64 pages). Le reste du monde reste sur la carte.
 
+**L'écran sur la carte (0.890).** Les boucles `en segments` d'un programme `taranis;` peuvent écrire l'écran
+(`@1[i] = point`) sur la carte : l'étage 1 y vit comme l'étage 2, et ne redescend que quand le processeur le lit
+(`presenter()` sur le processeur, en attendant la présentation directe).
+
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
 

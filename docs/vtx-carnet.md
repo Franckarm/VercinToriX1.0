@@ -759,6 +759,10 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    files).*
    *0.889 : une fenêtre en avance par fréquence (deux au plus) : en 0.888, deux fréquences lues en alternance se
    volaient la fenêtre.*
+   *0.890 (13 décembre) : la voie A de la présentation directe, choisie par le créateur : l'écran reste l'étage 1, et
+   l'étage 1 monte sur la carte (les noyaux écrivent `@1[i]`). Ensuite : MAILBOX (trois images : une à l'écran, une
+   prête, une qui se remplit ; l'écran prend la plus récente : toujours un verre prêt), la conversion par le prisme, et
+   dans Belenos le regard du Druide (les pixels inconnus et variables teintés), accepté par le créateur.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

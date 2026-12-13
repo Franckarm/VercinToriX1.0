@@ -4725,7 +4725,7 @@ io_natif_\s:
 # 46 zéro : B octets à zéro à l'adresse A (une zone)
 50:     cmp rdi, 40
         jne 55f
-        cmp rbx, 65536
+        cmp rbx, 131072                 # 0.890 : la page (0 à 65535 : l'étage 2 ; + 65536 : l'étage 1, l'écran)
         jae 90f
         mov r10, rsi
         mov r8d, 524288
@@ -4769,7 +4769,7 @@ io_natif_\s:
         jmp 99f
 55:     cmp rdi, 41
         jne 60f
-        cmp rbx, 65536
+        cmp rbx, 131072
         jae 90f
         mov r10, rsi
         mov r8d, 524288
@@ -4791,8 +4791,10 @@ io_natif_\s:
         mov eax, 1
         jmp 99f
 60:     cmp rdi, 42
+        je 59f
+        cmp rdi, 43                     # 0.890 : 43 les pages de l'étage 1 (rendues + 65536)
         jne 63f
-        cmp rsi, 65536
+59:     cmp rsi, 65536
         ja 90f
         mov r10, rbx
         lea r8, [rsi * 4]
@@ -4810,7 +4812,9 @@ io_natif_\s:
         jz 62f
         mov r8, rax
         shr r8, 48
-        cmp r8, 2
+        mov r10, 44
+        sub r10, rdi                    # l'étage voulu : 2 (op 42) ou 1 (op 43)
+        cmp r8, r10
         jne 62f
         mov r8, 0xFFFFFFFFFFFF
         and rax, r8
@@ -4821,7 +4825,10 @@ io_natif_\s:
         je 62f
         cmp rdx, rsi
         jae 62f
-        mov [rbx + rdx * 4], eax
+        cmp rdi, 43
+        jne 66f
+        add eax, 65536
+66:     mov [rbx + rdx * 4], eax
         inc rdx
 62:     inc rcx
         cmp rcx, 4096
@@ -4872,11 +4879,9 @@ io_natif_\s:
         ja 71f
         # 0.883 : 49 cacher la page A de l'étage 2 (elle vit sur la carte : sa clé prend le bit 62, la page n'est plus
         # trouvée ; la dernière page vue est oubliée) ; 50 la montrer de nouveau ; 1 si fait, 0 sinon
-        cmp rbx, 65536
+        cmp rbx, 131072
         jae 90f
-        mov rdx, 2
-        shl rdx, 48
-        lea rdx, [rdx + rbx + 1]
+        call natif_cle_\s
         mov r8, rdx
         mov rax, 1
         shl rax, 62
@@ -4969,13 +4974,24 @@ natif_dans_\s:
 
 # la page rbx de l'étage 2 (sa clé : 2 << 48 | rbx, plus un) cherchée dans toute la table -> rax (0 : absente) ; rcx,
 # rdx, r9 gardés
+# 0.890 : la clé de la page rbx (0 à 65535 : l'étage 2 ; 65536 à 131071 : l'étage 1) -> rdx
+natif_cle_\s:
+        cmp rbx, 65536
+        jae 1f
+        mov rdx, 2
+        shl rdx, 48
+        lea rdx, [rdx + rbx + 1]
+        ret
+1:      mov rdx, 1
+        shl rdx, 48
+        lea rdx, [rdx + rbx - 65535]
+        ret
+
 natif_page_\s:
         push rcx
         push rdx
         push r9
-        mov rdx, 2
-        shl rdx, 48
-        lea rdx, [rdx + rbx + 1]
+        call natif_cle_\s
         lea r9, [r12]
         sub r9, N_TAB
         xor ecx, ecx

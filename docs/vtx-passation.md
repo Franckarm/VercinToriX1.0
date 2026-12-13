@@ -2014,3 +2014,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Deux fenêtres en avance (`__xk_pre(e, k)`, brouillon + 171000 ; places 1 et 2 des boucles en vol) : une redescente
   n'attend que la fenêtre de sa fréquence ; l'autre reste en route. Si les deux sont prises, l'une est attendue à tour
   de rôle (s(108)).
+
+## 0.890 : l'écran (l'étage 1) sur la carte (voie A de la présentation directe)
+- Décision du créateur : l'écran reste l'étage 1 (`ecran`, `@1[i]`, `presenter()` gardent leur sens) ; ensuite la
+  présentation directe (0.891 : MAILBOX, la conversion par le prisme), et, dans Belenos, le regard du Druide (les pixels
+  inconnus et variables teintés à l'écran).
+- Les noyaux du code machine lisent et écrivent `@1[…]` (`c.tk_e1` le temps de `x_taranis_tente` ; la forge et Gergovie
+  inchangées). `tk_direct_e` : l'étage 1 lit la table à 512 + f (début) et 768 + f (taille), marque 256 + f.
+- Une fréquence kf : 0 à 255 l'étage 2, 256 + f l'étage 1 ; une page pid = kf << 8 | q (65536 + … pour l'étage 1, comme
+  le pont : ops 40, 41, 49, 50 acceptent jusqu'à 131071 ; op 43 liste les pages de l'étage 1). `__xk_nb(kf)`,
+  `__xk_deb(kf)` : le rangement (l'étage 1 à brouillon + 3712) ; `__xk_creer`, `__xk_lister`. Les états vont jusqu'à
+  brouillon + 231071 : les fenêtres de redescente passent à + 240000, les fenêtres en avance à + 241200.
+- La promesse note l'étage écrit (+ 2^41 pour l'étage 1) ; la vérification prend le rangement de cet étage.
+- `exemples/premiers/taranis_ecran.vtx` (1024 × 512 points peints trois fois, puis relus) ; dans `forge/test_x64.py`.

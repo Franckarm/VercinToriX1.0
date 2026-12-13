@@ -259,6 +259,18 @@ def pont():
     subprocess.run([LUGUS, "forger", sp, "--x64-windows", "--seul", "-o", e3], capture_output=True, timeout=600)
     if not os.path.exists(e3) or produits(e2) != [64, 32] or produits(e3) != [64, 64]:
         return "le prisme : %r %r" % (produits(e2), produits(e3) if os.path.exists(e3) else None)
+    # 0.890 : l'écran (l'étage 1) sur la carte : le noyau dans le .exe ; sans carte, le code machine comme Lugus
+    te = os.path.join(racine, "exemples", "premiers", "taranis_ecran.vtx")
+    e4 = os.path.join(TMP, "taranis_ecran.exe")
+    subprocess.run([LUGUS, "forger", te, "--x64-windows", "--seul", "-o", e4], capture_output=True, timeout=600)
+    if not os.path.exists(e4) or open(e4, "rb").read().count(bytes.fromhex("03022307")) != 1:
+        return "l'écran sur la carte : le noyau n'est pas dans le .exe"
+    x4 = os.path.join(TMP, "taranis_ecran.x")
+    subprocess.run([LUGUS, "forger", te, "--x64-linux", "--seul", "-o", x4], capture_output=True, timeout=600)
+    nat = subprocess.run([x4], capture_output=True, text=True, timeout=120) if os.path.exists(x4) else None
+    ref = subprocess.run([LUGUS, te], capture_output=True, text=True, timeout=600)
+    if nat is None or nat.stdout != ref.stdout or not ref.stdout:
+        return "l'écran : le code machine et Lugus diffèrent : %r %r" % (nat.stdout[:100] if nat else None, ref.stdout[:100])
     return None
 r_pont = pont()
 if r_pont:
