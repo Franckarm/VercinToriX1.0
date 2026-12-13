@@ -2045,3 +2045,14 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Le noyau de conversion est écrit par `outils/noyau_ecran.py` (SPIR-V 1.0, mots posés par `__xk_ec_noyau`).
 - `exemples/premiers/taranis_fenetre.vtx` (240 images de 640 × 360) ; dans `forge/test_x64.py`. Non essayé ici : la
   fenêtre et la chaîne (ni Windows ni carte).
+
+## 0.892 : le regard du Druide
+- Mesuré (0.891, RTX 3070) : la fenêtre montrée par la carte (1280 × 720, MAILBOX), 240 images en 4,4 s pour une
+  cadence de 3,84 s ; environ 230 µs de préparation par image ; même empreinte que Lugus. Le créateur a vu l'image.
+- Le regard du Druide (décidé avant Gergovie en code machine, sur la remarque du créateur : la teinte de l'image) : les
+  états Belnap des points vivent à la fréquence 1 de l'étage 1 (`@1[(1 << 24) + i]`, un mot par point). Si leurs pages
+  sont sur la carte (`__xk_ec_plan_belnap`) et le regard ouvert (VTX_REGARD=druide, la touche D l'ouvre et le ferme :
+  `__xk_ec(32)`), le noyau de conversion teinte : inconnu assombri et bleui, variable assombri et magenta ; vrai et faux
+  tels quels. Les paramètres 8 (le premier mot des états) et 9 (ouvert) s'ajoutent au noyau (`outils/noyau_ecran.py`).
+- `taranis_fenetre.vtx` : trois bandes pour juger les couleurs (rouge en haut, vert, bleu en bas) ; une bande inconnue
+  qui glisse, un carré variable qui rebondit. Plus tard, ces états viendront de la prévision (C) de Belenos.

@@ -2,20 +2,26 @@
 // 0.891 : la présentation directe. Chaque image est peinte par la carte (une boucle en segments qui écrit l'écran, l'étage
 // 1) puis montrée par la carte elle-même (la chaîne d'images, MAILBOX si la carte l'a) : rien ne repasse par le
 // processeur. 240 images, puis l'écran est relu une fois (les mêmes lignes partout : Lugus, le code machine, la carte).
+// 0.892 : trois bandes pour juger les couleurs (rouge en haut, vert au milieu, bleu en bas, plus clairs vers la droite),
+// et le regard du Druide : les états Belnap des points (@1[(1 << 24) + i]) ; une bande verticale qui glisse est
+// « inconnue » (teintée de bleu), un carré qui rebondit « variable » (teinté de magenta). VTX_REGARD=druide l'ouvre,
+// la touche D l'ouvre et le ferme.
 //     vtx forger exemples/premiers/taranis_fenetre.vtx -o taranis_fenetre ; taranis_fenetre
 dunon;
 taranis;
 
 constante L = 640;
 constante H = 360;
+constante B = 16777216;
 
 fonction principal() {
     soit n = L * H;
     ecran(L, H);
     cadence(16);
-    // l'écran d'abord : ses pages existent (la carte n'écrit que dans des pages qui existent)
+    // l'écran et ses états d'abord : leurs pages existent (la carte n'écrit que dans des pages qui existent)
     pour z dans 0..n {
         @1[z] = 0;
+        @1[B + z] = 2;
     }
     soit fermee = 0;
     soit images = 0;
@@ -23,17 +29,40 @@ fonction principal() {
         pour i dans 0..n en segments {
             soit x = i % L;
             soit y = i / L;
-            soit r = ((x + images * 4) * 256) & 65535;
-            soit v = (y * 182) & 65535;
-            soit b = (((x ^ y) + images * 2) * 256) & 65535;
+            soit fort = (128 + (x * 127) / L) * 257;
+            soit r = 0;
+            soit v = 0;
+            soit b = 0;
+            si y < H / 3 {
+                r = fort;
+            } sinon si y < 2 * H / 3 {
+                v = fort;
+            } sinon {
+                b = fort;
+            }
             @1[i] = (r << 48) | (v << 32) | (b << 16) | 65535;
+        }
+        soit bx = (images * 4) % L;
+        soit cx = (images * 3) % (L - 80);
+        soit cy = (images * 2) % (H - 80);
+        pour j dans 0..n en segments {
+            soit x2 = j % L;
+            soit y2 = j / L;
+            soit e = 2;
+            si x2 >= bx && x2 < bx + 40 {
+                e = 0;
+            }
+            si x2 >= cx && x2 < cx + 80 && y2 >= cy && y2 < cy + 80 {
+                e = 3;
+            }
+            @1[B + j] = e;
         }
         fermee = presenter();
         images = images + 1;
     }
     soit s = 0;
     pour k dans 0..n {
-        s = s * 31 + @1[k];
+        s = s * 31 + @1[k] + @1[B + k];
     }
     afficher(images, "images ; empreinte", s);
 }

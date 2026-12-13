@@ -766,6 +766,9 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    *0.891 : la présentation directe : la fenêtre montrée par la carte (MAILBOX), la conversion par le prisme (chaque point
    lu en deux mots de 32 bits). Taranis a ses six pièces pour la 1.0 : le pont, la résidence, la promesse et l'avance,
    le prisme, la redescente progressive, la présentation.*
+   *Vu par le créateur (13 décembre, 20 h) : la première image de vtx montrée par la carte ; 240 images en 4,4 s.
+   0.892 : le regard du Druide avant Gergovie en code machine (le créateur : « ce serait logique, pour la teinte de
+   l'image ») : la teinte des états Belnap par le noyau de conversion ; les états viendront ensuite de la prévision.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

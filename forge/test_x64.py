@@ -278,8 +278,8 @@ def pont():
     if not os.path.exists(e5):
         return "la présentation : pas forgée"
     d5 = open(e5, "rb").read()
-    if d5.count(b"vkGetInstanceProcAddr") != 1 or d5.count(b"USER32.dll") != 1 or d5.count(bytes.fromhex("03022307")) != 2:
-        return "la présentation : le .exe n'a pas Vulkan, la fenêtre ou ses deux noyaux (la boucle, la conversion)"
+    if d5.count(b"vkGetInstanceProcAddr") != 1 or d5.count(b"USER32.dll") != 1 or d5.count(bytes.fromhex("03022307")) != 3:
+        return "la présentation : le .exe n'a pas Vulkan, la fenêtre ou ses trois noyaux (les deux boucles, la conversion)"
     x5 = os.path.join(TMP, "taranis_fenetre.x")
     subprocess.run([LUGUS, "forger", tf, "--x64-linux", "--seul", "-o", x5], capture_output=True, timeout=600)
     nat = subprocess.run([x5], capture_output=True, text=True, timeout=120) if os.path.exists(x5) else None

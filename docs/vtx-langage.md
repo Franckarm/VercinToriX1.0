@@ -1080,6 +1080,10 @@ redescend ; s'il lit à la suite, la fenêtre double (1, 2, 4 … 64 pages). Le 
 l'a peint), `presenter()` le montre par la carte elle-même : une chaîne d'images (MAILBOX si la carte l'a : trois
 images, l'écran prend la plus récente ; sinon FIFO), sans repasser par le processeur. Sinon, comme avant.
 
+**Le regard du Druide (0.892).** Les états Belnap des points de l'écran s'écrivent à la fréquence 1 de l'étage 1
+(`@1[(1 << 24) + i]` : 0 inconnu, 1 faux, 2 vrai, 3 variable). Avec la présentation directe, `VTX_REGARD=druide` ou la
+touche D montrent ces états sur l'image : les points inconnus bleuis, les variables teintés de magenta.
+
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
 
