@@ -742,6 +742,12 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    contre un on corrige, contradiction variable on recalcule) ; l'arbre quaternaire (2 × 2, on n'affine que là où les
    quatre enfants ne s'accordent pas). Ensuite : le prisme de la mémoire (les pages en deux plans de 32 bits, la
    molécule en quatre), les canaux R, V, B lus seulement quand un calcul en a besoin.*
+   *Mesuré (0.885) : le prisme divise par 8,7 le temps de la carte (1 555 → 178 µs) ; le reste du temps est l'ouverture
+   de Vulkan (~200 ms), le premier noyau (31 à 45 ms, une fois), la redescente (3 Go/s).*
+   *0.886 : la redescente progressive (la page lue, puis une fenêtre qui double si le processeur lit à la suite).
+   Le modèle de Taranis (13 décembre) : un serveur qu'on n'attend jamais : la carte ouverte et les noyaux prêts en
+   avance, deux files (le calcul et le transport en même temps), la redescente page par page, le prisme de la mémoire,
+   les boucles promises fondues en un noyau (le Vergobret décide, le Druide règle), la présentation directe.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -1969,3 +1969,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Bavard : le temps d'ouvrir la carte, de préparer chaque noyau (le pilote), de redescendre.
 - `forge/test_x64.py` : le produit du brassage de `taranis_lourd` est en 32 bits avec le prisme, en 64 sans.
 - Pas encore : les pages en deux plans de 32 bits sur la carte (le prisme de la mémoire) ; `x ^ (x >> 17)` reste en 64.
+
+## 0.886 : la redescente progressive (étape 6b, cinquième livraison)
+- Mesuré (0.885, RTX 3070) : avec le prisme, la boucle lourde passe de 1 555 µs à 178 µs sur la carte (8,7 fois). Le
+  reste du temps : ouvrir Vulkan 186 à 221 ms, le noyau préparé par le pilote 31 à 45 ms la première fois (1 ms quand le
+  pilote l'a déjà vu), le premier lancement environ 10 ms, redescendre 32 pages 10,6 ms (3 Go/s).
+- `__xk_page_rendue` ne fait plus tout redescendre : `__xk_redescendre(pg, w)` ramène la page cherchée et, si le
+  processeur lit à la suite, une fenêtre qui double (1, 2, 4 … 64 pages de la même fréquence ; s(110) la page attendue,
+  s(111) la fenêtre). Les autres restent sur la carte ; une page redescendue et changée remonte au lancement suivant
+  (l'état 0, comme avant). Avant un accord du processeur, tout redescend encore (`__xk_rapatrier`).
+- Bavard : l'ouverture coupée en vkCreateInstance et vkCreateDevice (s(114), s(115)).
+- L'ouverture en avance (un fil qui ouvre la carte pendant que le processeur prépare son monde) est remise : elle ne
+  gagne que si le processeur a 200 ms de travail avant sa première boucle (pour un jeu, l'ouverture ne se paie qu'une
+  fois), et un fil hors d'un accord demande un mécanisme neuf (le tas et la console ne sont pas partagés).

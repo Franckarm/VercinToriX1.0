@@ -1069,6 +1069,9 @@ des 32 bits du bas : `(x * 2654435761 + i) & M` (M une constante de 32 bits) se 
 bas*, en 32 bits natifs, puis remonte en 64. Le résultat est le même au bit près ; rien n'est vérifié à l'exécution.
 `taranis_sans_prisme;` (au lieu de `taranis;`) écrit les noyaux sans le prisme, pour comparer.
 
+**La redescente progressive (0.886).** Quand le processeur lit une page qui vit sur la carte, seule cette page
+redescend ; s'il lit à la suite, la fenêtre double (1, 2, 4 … 64 pages). Le reste du monde reste sur la carte.
+
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
 

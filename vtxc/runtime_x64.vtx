@@ -1346,6 +1346,8 @@ fonction __xk_ouvrir() {
     }
     @[__xk_s(122)] = 0;
     @[__xk_s(123)] = 0;
+    @[__xk_s(110)] = 0 - 1;
+    @[__xk_s(111)] = 0;
     @[__xk_s(126)] = 0;
     @[__xk_s(127)] = 0;
     @[__xk_s(128)] = 0;
@@ -1368,7 +1370,10 @@ fonction __xk_ouvrir() {
     __natif(24, ici + 24, app);
     soit pi = __xk_prendre(8);
     __xk_etape("ouvrir : vkCreateInstance", 0 - 1);
-    si __xk_appel(19, ici, 0, pi, 0, 0, 0, 0, 0, 0, 0) != 0 {
+    soit t_ins = horloge_us();
+    soit r_ins = __xk_appel(19, ici, 0, pi, 0, 0, 0, 0, 0, 0, 0);
+    @[__xk_s(114)] = horloge_us() - t_ins;               // 0.886 : le temps de vkCreateInstance (le chargeur, le pilote)
+    si r_ins != 0 {
         retour 0;
     }
     @[__xk_s(5)] = __natif(8, pi, 0);
@@ -1440,10 +1445,12 @@ fonction __xk_ouvrir() {
     __natif(24, dci + 64, voulues);
     soit pd = __xk_prendre(8);
     __xk_etape("ouvrir : vkCreateDevice", 0 - 1);
+    soit t_dev = horloge_us();
     si __xk_appel(17, @[__xk_s(6)], dci, 0, pd, 0, 0, 0, 0, 0, 0) != 0 {
         retour 0;
     }
     @[__xk_s(7)] = __natif(8, pd, 0);
+    @[__xk_s(115)] = horloge_us() - t_dev;               // 0.886 : le temps de vkCreateDevice
     soit pf = __xk_prendre(8);
     __xk_appel(26, @[__xk_s(7)], famille, 0, pf, 0, 0, 0, 0, 0, 0);
     @[__xk_s(8)] = __natif(8, pf, 0);
@@ -1512,6 +1519,8 @@ fonction __xk_ouvrir() {
     @[__xk_s(0)] = 1;
     si @[__xk_s(33)] == 1 {
         __xk_dire("taranis : la carte est ouverte (Vulkan écrit en vtx, sans Rust) en ", horloge_us() - t_ouv);
+        __xk_dire(" µs, dont vkCreateInstance ", @[__xk_s(114)]);
+        __xk_dire(" µs et vkCreateDevice ", @[__xk_s(115)]);
         __xk_dire(" µs\n", 0 - 1);
     }
     retour 1;
@@ -1864,8 +1873,77 @@ fonction __xk_page_rendue(cle) {
     si @[__xk_etat(pg)] != 1 {
         retour 0;
     }
-    __xk_rapatrier();
+    // 0.886 : la redescente progressive : la page cherchée, et, si le processeur lit à la suite, une fenêtre qui double
+    // (1, 2, 4 … 64 pages de la même fréquence ; la lecture anticipée des systèmes de fichiers)
+    soit w = 1;
+    si pg == @[__xk_s(110)] {
+        w = @[__xk_s(111)] * 2;
+        si w > 64 {
+            w = 64;
+        }
+        si w < 1 {
+            w = 1;
+        }
+    }
+    soit nr = __xk_redescendre(pg, w);
+    @[__xk_s(110)] = pg + w;
+    @[__xk_s(111)] = w;
+    si nr == 0 {
+        __xk_rapatrier();
+    }
     retour 1;
+}
+
+// 0.886 : les pages pg … pg + w - 1 (de la même fréquence) qui vivent sur la carte redescendent, en une copie ; les
+// autres y restent. Rend le nombre de pages redescendues.
+fonction __xk_redescendre(pg, w) {
+    si @[__xk_s(0)] != 1 {
+        retour 0;
+    }
+    __xk_fixer_tout();
+    soit haut0 = @[__xk_s(2)];
+    soit t_r = horloge_us();
+    soit fs = __x_brouillon() + 3200;
+    soit f = pg >> 8;
+    soit q0 = pg & 255;
+    soit qf = q0 + w;
+    si qf > @[fs + f] {
+        qf = @[fs + f];
+    }
+    soit reg = __xk_prendre(24 * w + 24);
+    soit n = 0;
+    pour q dans q0..qf {
+        si @[__xk_etat((f << 8) | q)] == 1 {
+            soit o = (@[fs + 256 + f] + q) * 524288;
+            __natif(24, reg + 24 * n, o);
+            __natif(24, reg + 24 * n + 8, o);
+            __natif(24, reg + 24 * n + 16, 524288);
+            n = n + 1;
+        }
+    }
+    si n > 0 {
+        __xk_copier(@[__xk_s(19)], @[__xk_s(21)], n, reg);
+    }
+    soit mir = @[__xk_s(22)];
+    pour q2 dans q0..qf {
+        soit pg2 = (f << 8) | q2;
+        si @[__xk_etat(pg2)] == 1 {
+            __natif(50, pg2, 0);
+            __natif(41, pg2, mir + (@[fs + 256 + f] + q2) * 524288);
+            @[__xk_etat(pg2)] = 0;
+            @[__xk_s(35)] = @[__xk_s(35)] - 1;
+        }
+    }
+    @[__xk_s(2)] = haut0;
+    @[__xk_s(39)] = @[__xk_s(39)] + 1;
+    si @[__xk_s(33)] == 1 && n > 0 {
+        __xk_dire("taranis : ", n);
+        __xk_dire(" page(s) redescendue(s) à partir de la page ", pg);
+        __xk_dire(" en ", horloge_us() - t_r);
+        __xk_dire(" µs ; encore sur la carte ", @[__xk_s(35)]);
+        __xk_dire("\n", 0 - 1);
+    }
+    retour n;
 }
 
 // la boucle de la ligne lieu (a..b, ne valeurs du dehors e0 … e7) sur la carte ; 1 si elle y a été jouée
