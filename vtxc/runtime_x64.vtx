@@ -1317,6 +1317,96 @@ fonction __xk_tampon(taille, usage, voulu, repli, pm) {
 
 // Vulkan, la carte (la première dédiée), sa file de calcul, l'appareil avec les entiers de 64 bits, la mise en page à
 // cinq tampons (comme mise_en_page5), la réserve des commandes, la barrière ; 1 si tout est là (une seule fois)
+// 0.888 : l'éveil. Appelé au tout début de principal (avec « taranis; ») : la demande de l'instance de Vulkan est écrite
+// dans une petite ardoise, et le pont natif lance vkCreateInstance (le pilote se charge, environ 130 ms) dans un fil
+// à part, écrit en assembleur (aucun code de vtx n'y tourne) ; __xk_ouvrir l'attendra, souvent déjà prête.
+fonction __xk_eveil() {
+    si @[__xk_s(0)] != 0 || @[__xk_s(105)] != 0 {
+        retour 0;
+    }
+    si __natif(33, 0, 0) != 1 {
+        retour 0;
+    }
+    soit z = __natif(0, 4096, 0);
+    si z == 0 || z == (0 - 1) {
+        retour 0;
+    }
+    soit t: texte = "Vercintorix Taranis";
+    pour i dans 0..longueur(t) {
+        __natif(17, z + 256 + i, car(t, i));
+    }
+    soit app = z + 128;
+    __natif(24, app + 16, z + 256);
+    __natif(24, app + 32, z + 256);
+    __natif(20, app + 44, 4194304);
+    soit ici = z + 192;
+    __natif(20, ici, 1);
+    __natif(24, ici + 24, app);
+    __natif(24, z, ici);
+    __natif(24, z + 16, z + 48);
+    si __natif(34, z, 0) != 1 {
+        retour 0;
+    }
+    @[__xk_s(106)] = horloge_us();
+    @[__xk_s(105)] = z;
+    retour 1;
+}
+
+// 0.888 : le transport en avance. Après une redescente, la fenêtre suivante (pages q0 … qf - 1 de la fréquence f) part
+// de la carte vers le miroir sans qu'on l'attende (la place 2 des boucles en vol : aucune n'est en vol ici) ; quand le
+// processeur la demande, elle est déjà là, ou presque.
+fonction __xk_prelancer(f, q0, qf) {
+    soit fs = __x_brouillon() + 3200;
+    soit reg = __xk_prendre(24 * (qf - q0) + 24);
+    soit n = 0;
+    pour q dans q0..qf {
+        si @[__xk_etat((f << 8) | q)] == 1 {
+            soit o = (@[fs + 256 + f] + q) * 524288;
+            __natif(24, reg + 24 * n, o);
+            __natif(24, reg + 24 * n + 8, o);
+            __natif(24, reg + 24 * n + 16, 524288);
+            n = n + 1;
+        }
+    }
+    si n == 0 {
+        retour 0;
+    }
+    soit cb = @[__xk_slot(2, 0)];
+    soit cbbi = __xk_prendre(32);
+    __natif(20, cbbi, 42);
+    __natif(20, cbbi + 16, 1);
+    si __xk_appel(3, cb, cbbi, 0, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    __xk_appel(7, cb, @[__xk_s(19)], @[__xk_s(21)], n, reg, 0, 0, 0, 0, 0);
+    __xk_barriere(cb, 4096, 4096 | 16384, 4096, 2048 | 4096 | 8192);
+    __xk_appel(23, cb, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    soit si_ = __xk_prendre(72);
+    __natif(20, si_, 4);
+    __natif(20, si_ + 40, 1);
+    __natif(24, si_ + 48, @[__xk_slot(2, 1)]);
+    si __xk_appel(33, @[__xk_s(8)], 1, si_, __natif(8, @[__xk_slot(2, 2)], 0), 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_s(116)] = 1;
+    @[__xk_s(117)] = f;
+    @[__xk_s(118)] = q0;
+    @[__xk_s(119)] = qf;
+    retour n;
+}
+
+// la fenêtre partie en avance : attendue, puis oubliée (rend 1 si elle était là)
+fonction __xk_prelance_attendre() {
+    si @[__xk_s(116)] != 1 {
+        retour 0;
+    }
+    soit pfe = @[__xk_slot(2, 2)];
+    __xk_appel(36, @[__xk_s(7)], 1, pfe, 1, 120000000000, 0, 0, 0, 0, 0);
+    __xk_appel(34, @[__xk_s(7)], 1, pfe, 0, 0, 0, 0, 0, 0, 0);
+    @[__xk_s(116)] = 0;
+    retour 1;
+}
+
 fonction __xk_ouvrir() {
     si @[__xk_s(0)] != 0 {
         retour @[__xk_s(0)] == 1;
@@ -1373,8 +1463,20 @@ fonction __xk_ouvrir() {
     soit pi = __xk_prendre(8);
     __xk_etape("ouvrir : vkCreateInstance", 0 - 1);
     soit t_ins = horloge_us();
-    soit r_ins = __xk_appel(19, ici, 0, pi, 0, 0, 0, 0, 0, 0, 0);
-    @[__xk_s(114)] = horloge_us() - t_ins;               // 0.886 : le temps de vkCreateInstance (le chargeur, le pilote)
+    soit r_ins = 0;
+    soit z = @[__xk_s(105)];
+    si z != 0 {
+        // 0.888 : l'instance a été demandée dès le début du programme, dans un fil à part (__xk_eveil) : on l'attend
+        tantque __natif(8, z + 32, 0) == 0 {
+            __service(50, 0);
+        }
+        r_ins = __natif(8, z + 24, 0) & 4294967295;
+        __natif(24, pi, __natif(8, z + 48, 0));
+        @[__xk_s(107)] = horloge_us() - @[__xk_s(106)];   // depuis l'éveil
+    } sinon {
+        r_ins = __xk_appel(19, ici, 0, pi, 0, 0, 0, 0, 0, 0, 0);
+    }
+    @[__xk_s(114)] = horloge_us() - t_ins;               // 0.886 : le temps de vkCreateInstance (0.888 : attendu)
     si r_ins != 0 {
         retour 0;
     }
@@ -1521,7 +1623,12 @@ fonction __xk_ouvrir() {
     @[__xk_s(0)] = 1;
     si @[__xk_s(33)] == 1 {
         __xk_dire("taranis : la carte est ouverte (Vulkan écrit en vtx, sans Rust) en ", horloge_us() - t_ouv);
-        __xk_dire(" µs, dont vkCreateInstance ", @[__xk_s(114)]);
+        si @[__xk_s(105)] != 0 {
+            __xk_dire(" µs ; l'instance, partie au début du programme, ", @[__xk_s(107)]);
+            __xk_dire(" µs plus tôt ; attendue ", @[__xk_s(114)]);
+        } sinon {
+            __xk_dire(" µs, dont vkCreateInstance ", @[__xk_s(114)]);
+        }
         __xk_dire(" µs et vkCreateDevice ", @[__xk_s(115)]);
         __xk_dire(" µs\n", 0 - 1);
     }
@@ -1813,6 +1920,7 @@ fonction __xk_rapatrier() {
         retour 0;
     }
     __xk_fixer_tout();                       // 0.884 : les boucles en vol d'abord (leur ARN devient le monde)
+    __xk_prelance_attendre();                // 0.888 : la fenêtre partie en avance (elle copiait vers le miroir)
     si @[__xk_s(35)] == 0 {
         retour 0;
     }
@@ -1911,13 +2019,29 @@ fonction __xk_redescendre(pg, w) {
     soit f = pg >> 8;
     soit q0 = pg & 255;
     soit qf = q0 + w;
+    // 0.888 : la fenêtre partie en avance : si elle couvre la page demandée, ses pages sont déjà dans le miroir
+    soit pre_lo = 0;
+    soit pre_hi = 0;
+    soit pre_f = @[__xk_s(117)];
+    soit pre_lo0 = @[__xk_s(118)];
+    soit pre_hi0 = @[__xk_s(119)];
+    si __xk_prelance_attendre() == 1 && pre_f == f && q0 >= pre_lo0 && q0 < pre_hi0 {
+        pre_lo = pre_lo0;
+        pre_hi = pre_hi0;
+        si qf < pre_hi {
+            qf = pre_hi;
+        }
+    }
     si qf > @[fs + f] {
         qf = @[fs + f];
     }
-    soit reg = __xk_prendre(24 * w + 24);
+    soit reg = __xk_prendre(24 * (qf - q0) + 24);
     soit n = 0;
+    soit deja = 0;
     pour q dans q0..qf {
-        si @[__xk_etat((f << 8) | q)] == 1 {
+        si @[__xk_etat((f << 8) | q)] == 1 && q >= pre_lo && q < pre_hi {
+            deja = deja + 1;
+        } sinon si @[__xk_etat((f << 8) | q)] == 1 {
             soit o = (@[fs + 256 + f] + q) * 524288;
             __natif(24, reg + 24 * n, o);
             __natif(24, reg + 24 * n + 8, o);
@@ -1930,6 +2054,7 @@ fonction __xk_redescendre(pg, w) {
     }
     soit t_c = horloge_us();
     soit mir = @[__xk_s(22)];
+    soit nt = 0;
     pour q2 dans q0..qf {
         soit pg2 = (f << 8) | q2;
         si @[__xk_etat(pg2)] == 1 {
@@ -1937,20 +2062,37 @@ fonction __xk_redescendre(pg, w) {
             __natif(41, pg2, mir + (@[fs + 256 + f] + q2) * 524288);
             @[__xk_etat(pg2)] = 0;
             @[__xk_s(35)] = @[__xk_s(35)] - 1;
+            nt = nt + 1;
         }
+    }
+    soit t_m = horloge_us();
+    // la fenêtre suivante part en avance (le double, 64 au plus)
+    soit w2 = 2 * (qf - q0);
+    si w2 > 64 {
+        w2 = 64;
+    }
+    soit nq = qf + w2;
+    si nq > @[fs + f] {
+        nq = @[fs + f];
+    }
+    soit npre = 0;
+    si qf < nq {
+        npre = __xk_prelancer(f, qf, nq);
     }
     @[__xk_s(2)] = haut0;
     @[__xk_s(39)] = @[__xk_s(39)] + 1;
-    si @[__xk_s(33)] == 1 && n > 0 {
-        __xk_dire("taranis : ", n);
+    si @[__xk_s(33)] == 1 && nt > 0 {
+        __xk_dire("taranis : ", nt);
         __xk_dire(" page(s) redescendue(s) à partir de la page ", pg);
-        __xk_dire(" en ", horloge_us() - t_r);
+        __xk_dire(" (", deja);
+        __xk_dire(" déjà au miroir) en ", t_m - t_r);
         __xk_dire(" µs (de la carte au miroir ", t_c - t_r);
-        __xk_dire(" µs, du miroir aux pages ", horloge_us() - t_c);
-        __xk_dire(" µs) ; encore sur la carte ", @[__xk_s(35)]);
+        __xk_dire(" µs, du miroir aux pages ", t_m - t_c);
+        __xk_dire(" µs) ; en avance ensuite ", npre);
+        __xk_dire(" ; encore sur la carte ", @[__xk_s(35)]);
         __xk_dire("\n", 0 - 1);
     }
-    retour n;
+    retour nt;
 }
 
 // la boucle de la ligne lieu (a..b, ne valeurs du dehors e0 … e7) sur la carte ; 1 si elle y a été jouée
@@ -1982,6 +2124,8 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     ext[5] = e5;
     ext[6] = e6;
     ext[7] = e7;
+    // 0.888 : une fenêtre partie en avance vers le miroir est oubliée (la boucle peut changer ces pages)
+    __xk_prelance_attendre();
     // une boucle sans promesse attend que tout ce qui est en vol soit fixé ; une promise, qu'une place se libère
     si promesse == 0 {
         __xk_fixer_tout();

@@ -4549,6 +4549,8 @@ io_natif_\s:
         je 30f
         cmp rdi, 33
         je 40f
+        cmp rdi, 34
+        je 81f
         cmp rdi, 40
         jae 50f
         mov r8, rdi
@@ -4618,6 +4620,39 @@ io_natif_\s:
         jmp 99f
 20:     mov rax, [r12 + N_REFUS]
         jmp 99f
+# 0.888 : 34 : vkCreateInstance dans un fil à part, écrit ici (aucun code de vtx n'y tourne : ni le tas ni la console).
+# A : un bloc de 48 octets de l'ardoise : + 0 pCreateInfo, + 8 pAllocator, + 16 pInstance, + 24 le VkResult, + 32 le
+# drapeau (1 quand c'est fait), + 40 la fonction (posée ici) -> 1 si le fil est parti, sinon -1 (Linux : -1)
+81:     mov r10, rbx
+        mov r8d, 48
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        .if \WIN
+        mov r11, [r15 + 8 * VK_BASE + 8 * 19]
+        test r11, r11
+        jz 90f
+        mov [rbx + 40], r11
+        mov qword ptr [rbx + 32], 0
+        mov rax, [r15 + 8 * 23]         # CreateThread
+        test rax, rax
+        jz 90f
+        mov qword ptr [rsp + 32], 0
+        mov qword ptr [rsp + 40], 0
+        xor ecx, ecx
+        xor edx, edx
+        lea r8, [rip + natif_fil_instance_\s]
+        mov r9, rbx
+        call rax
+        test rax, rax
+        jz 90f
+        mov rcx, rax
+        call [r15 + 8 * 6]              # CloseHandle
+        mov eax, 1
+        jmp 99f
+        .else
+        jmp 90f
+        .endif
 # un appel : la fonction A de Vulkan, ses arguments les douze mots de 64 bits de l'ardoise B
 30:     cmp rbx, VK_N
         jae 90f
@@ -4888,6 +4923,24 @@ io_natif_\s:
 90:     mov rax, -1
 99:     RENDRE_TOUT
         ret
+
+        .if \WIN
+# 0.888 : le fil de l'instance (rcx : le bloc) : vkCreateInstance, son résultat, puis le drapeau
+natif_fil_instance_\s:
+        push rbx
+        sub rsp, 32
+        mov rbx, rcx
+        mov rcx, [rbx]
+        mov rdx, [rbx + 8]
+        mov r8, [rbx + 16]
+        call [rbx + 40]
+        mov [rbx + 24], rax
+        mov qword ptr [rbx + 32], 1
+        xor eax, eax
+        add rsp, 32
+        pop rbx
+        ret
+        .endif
 
 # r10 l'adresse, r8 les octets : rax 1 s'ils sont tous dans une zone ; rcx, rdx gardés
 natif_dans_\s:

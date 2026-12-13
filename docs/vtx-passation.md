@@ -1992,3 +1992,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Décision du créateur (13 décembre) : Taranis résident (une strate basse qui garde la carte ouverte, les programmes s'y
   branchent en mémoire partagée, comme la souche Zygote d'Android ou le compositeur de Windows) vient après la 1.0. Les
   deux files (calcul et transport) attendent un usage qui les fasse gagner (le tapis roulant de Belenos).
+
+## 0.888 : l'éveil de la carte et le transport en avance
+- Mesuré (0.887) : la fenêtre par fréquence double bien (1, 2, 4, 8 pour chacune) ; une page : environ 220 µs de la
+  carte au miroir, 120 µs du miroir aux pages.
+- L'éveil : avec « taranis; », `x_fonction` met `__xk_eveil()` en tête de principal. Il écrit la demande de l'instance
+  dans une petite ardoise et le pont lance vkCreateInstance dans un fil à part (op 34 : CreateThread, IAT kernel32 23 ;
+  le fil `natif_fil_instance` est en assembleur, aucun code de vtx n'y tourne ; bloc : + 0 pCreateInfo, + 16 pInstance,
+  + 24 le résultat, + 32 le drapeau, + 40 la fonction). `__xk_ouvrir` attend le drapeau (Sleep(0)) et prend l'instance ;
+  sous Linux l'op rend -1 et rien ne change. s(105) le bloc, s(106) l'heure de l'éveil, s(107) son âge à l'ouverture.
+- Le transport en avance : après une redescente, `__xk_prelancer` envoie la fenêtre suivante (le double, 64 au plus) de
+  la carte vers le miroir sans l'attendre (la place 2 : aucune boucle en vol à ce moment) ; s(116) à s(119). Quand le
+  processeur la demande, ses pages sont déjà au miroir : il ne reste que la recopie. Oubliée (attendue) avant un
+  lancement et avant `__xk_rapatrier`.
