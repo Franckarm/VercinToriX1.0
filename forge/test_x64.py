@@ -271,6 +271,21 @@ def pont():
     ref = subprocess.run([LUGUS, te], capture_output=True, text=True, timeout=600)
     if nat is None or nat.stdout != ref.stdout or not ref.stdout:
         return "l'écran : le code machine et Lugus diffèrent : %r %r" % (nat.stdout[:100] if nat else None, ref.stdout[:100])
+    # 0.891 : la présentation directe : la fenêtre et Vulkan dans le .exe ; sans carte ni fenêtre, comme Lugus
+    tf = os.path.join(racine, "exemples", "premiers", "taranis_fenetre.vtx")
+    e5 = os.path.join(TMP, "taranis_fenetre.exe")
+    subprocess.run([LUGUS, "forger", tf, "--x64-windows", "--seul", "-o", e5], capture_output=True, timeout=600)
+    if not os.path.exists(e5):
+        return "la présentation : pas forgée"
+    d5 = open(e5, "rb").read()
+    if d5.count(b"vkGetInstanceProcAddr") != 1 or d5.count(b"USER32.dll") != 1 or d5.count(bytes.fromhex("03022307")) != 2:
+        return "la présentation : le .exe n'a pas Vulkan, la fenêtre ou ses deux noyaux (la boucle, la conversion)"
+    x5 = os.path.join(TMP, "taranis_fenetre.x")
+    subprocess.run([LUGUS, "forger", tf, "--x64-linux", "--seul", "-o", x5], capture_output=True, timeout=600)
+    nat = subprocess.run([x5], capture_output=True, text=True, timeout=120) if os.path.exists(x5) else None
+    ref = subprocess.run([LUGUS, tf], capture_output=True, text=True, timeout=600)
+    if nat is None or nat.stdout != ref.stdout or not ref.stdout:
+        return "la présentation : le code machine et Lugus diffèrent : %r %r" % (nat.stdout[:100] if nat else None, ref.stdout[:100])
     return None
 r_pont = pont()
 if r_pont:

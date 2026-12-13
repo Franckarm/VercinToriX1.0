@@ -763,6 +763,9 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    l'étage 1 monte sur la carte (les noyaux écrivent `@1[i]`). Ensuite : MAILBOX (trois images : une à l'écran, une
    prête, une qui se remplit ; l'écran prend la plus récente : toujours un verre prêt), la conversion par le prisme, et
    dans Belenos le regard du Druide (les pixels inconnus et variables teintés), accepté par le créateur.*
+   *0.891 : la présentation directe : la fenêtre montrée par la carte (MAILBOX), la conversion par le prisme (chaque point
+   lu en deux mots de 32 bits). Taranis a ses six pièces pour la 1.0 : le pont, la résidence, la promesse et l'avance,
+   le prisme, la redescente progressive, la présentation.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

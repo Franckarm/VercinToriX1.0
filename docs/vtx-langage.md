@@ -1076,6 +1076,10 @@ redescend ; s'il lit à la suite, la fenêtre double (1, 2, 4 … 64 pages). Le 
 (`@1[i] = point`) sur la carte : l'étage 1 y vit comme l'étage 2, et ne redescend que quand le processeur le lit
 (`presenter()` sur le processeur, en attendant la présentation directe).
 
+**La présentation directe (0.891).** Dans un programme `taranis;`, si l'écran vit sur la carte (une boucle `en segments`
+l'a peint), `presenter()` le montre par la carte elle-même : une chaîne d'images (MAILBOX si la carte l'a : trois
+images, l'écran prend la plus récente ; sinon FIFO), sans repasser par le processeur. Sinon, comme avant.
+
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
 

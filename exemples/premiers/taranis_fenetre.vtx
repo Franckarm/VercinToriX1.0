@@ -1,0 +1,39 @@
+// machine : lugus
+// 0.891 : la présentation directe. Chaque image est peinte par la carte (une boucle en segments qui écrit l'écran, l'étage
+// 1) puis montrée par la carte elle-même (la chaîne d'images, MAILBOX si la carte l'a) : rien ne repasse par le
+// processeur. 240 images, puis l'écran est relu une fois (les mêmes lignes partout : Lugus, le code machine, la carte).
+//     vtx forger exemples/premiers/taranis_fenetre.vtx -o taranis_fenetre ; taranis_fenetre
+dunon;
+taranis;
+
+constante L = 640;
+constante H = 360;
+
+fonction principal() {
+    soit n = L * H;
+    ecran(L, H);
+    cadence(16);
+    // l'écran d'abord : ses pages existent (la carte n'écrit que dans des pages qui existent)
+    pour z dans 0..n {
+        @1[z] = 0;
+    }
+    soit fermee = 0;
+    soit images = 0;
+    tantque fermee == 0 && images < 240 {
+        pour i dans 0..n en segments {
+            soit x = i % L;
+            soit y = i / L;
+            soit r = ((x + images * 4) * 256) & 65535;
+            soit v = (y * 182) & 65535;
+            soit b = (((x ^ y) + images * 2) * 256) & 65535;
+            @1[i] = (r << 48) | (v << 32) | (b << 16) | 65535;
+        }
+        fermee = presenter();
+        images = images + 1;
+    }
+    soit s = 0;
+    pour k dans 0..n {
+        s = s * 31 + @1[k];
+    }
+    afficher(images, "images ; empreinte", s);
+}

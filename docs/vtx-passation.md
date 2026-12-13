@@ -2027,3 +2027,21 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   brouillon + 231071 : les fenêtres de redescente passent à + 240000, les fenêtres en avance à + 241200.
 - La promesse note l'étage écrit (+ 2^41 pour l'étage 1) ; la vérification prend le rangement de cet étage.
 - `exemples/premiers/taranis_ecran.vtx` (1024 × 512 points peints trois fois, puis relus) ; dans `forge/test_x64.py`.
+
+## 0.891 : la présentation directe
+- Mesuré (0.890) : l'étage 1 vit sur la carte (pages 65536 et suivantes), redescend page à page, mêmes lignes que Lugus ;
+  les deux fenêtres en avance font tomber la redescente de `taranis_machine` à 6 ms (16 en 0.888, 11,7 en 0.887).
+- Un programme « taranis; » qui appelle presenter() : vtxc128 sème la présentation (`__xk_presenter` et ses aides) et
+  réécrit ses appels `presenter()` en `__xk_presenter()` (`x_vers_presenter_carte`, hors du prélude) ; `__xk_eveil(1)`
+  demande alors les extensions VK_KHR_surface et VK_KHR_win32_surface (instance) et VK_KHR_swapchain (appareil).
+- `__xk_presenter` : si tout l'écran (l × h, fréquence 0 de l'étage 1) vit sur la carte (états 1 ou 2), la fenêtre est
+  ouverte (service 46), puis `__xk_ec_ouvrir` une fois (la surface, le format BGRA ou RGBA, MAILBOX sinon FIFO, le
+  noyau de conversion, ses tampons, deux sémaphores, une barrière, un tampon de commandes) et `__xk_ec_montrer` : prendre
+  une image, convertir (le noyau : chaque point lu en deux mots de 32 bits, agrandi k fois), copier dans l'image, la
+  montrer ; puis le service 12 (la cadence, les messages, la fermeture) sans dessin de Windows (op 37 : W_VK). Sinon,
+  presenter() comme avant.
+- Le pont : op 35 et 36 (la fenêtre, le module), 37 (W_VK), 39 (vkGetInstanceProcAddr : 16 fonctions au plus, rangées
+  dans le bloc à N_FN = 90704 ; X_IO_TAILLE 90840), 38 (appeler une de ces fonctions). La table d'import ne change pas.
+- Le noyau de conversion est écrit par `outils/noyau_ecran.py` (SPIR-V 1.0, mots posés par `__xk_ec_noyau`).
+- `exemples/premiers/taranis_fenetre.vtx` (240 images de 640 × 360) ; dans `forge/test_x64.py`. Non essayé ici : la
+  fenêtre et la chaîne (ni Windows ni carte).

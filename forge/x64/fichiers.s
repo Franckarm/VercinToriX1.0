@@ -37,6 +37,7 @@
         .set W_DERN, 392
         .set W_HINST, 400
         .set W_FREQ, 408
+        .set W_VK, 416                  # 0.891 : la fenêtre est montrée par la chaîne d'images de la carte (plus de dessin)
         .set W_FILE, 512
         .set W_BAS, 1536
         .set W_MSG, 2048
@@ -2814,6 +2815,8 @@ io_wpompe_\s:
 io_wblit_\s:
         push rbx
         sub rsp, 112
+        cmp qword ptr [r13 + W_VK], 0
+        jne 9f
         cmp qword ptr [r13 + W_BUF], 0
         je 9f
         mov rcx, [r13 + W_HWND]
@@ -4533,6 +4536,7 @@ io_dormir_\s:
         .set VK_N, 39
         .set N_K, 90688
         .set N_KN, 90696
+        .set N_FN, 90704                 # 0.891 : le nombre de fonctions rendues par vkGetInstanceProcAddr, puis elles (16)
         .set N_TAB, 16842768             # XB_IO - XB_TAB : la table des pages de la mémoire de Lugus
         .set VK_MAP, 32
 io_natif_\s:
@@ -4551,6 +4555,16 @@ io_natif_\s:
         je 40f
         cmp rdi, 34
         je 81f
+        cmp rdi, 35
+        je 82f
+        cmp rdi, 36
+        je 82f
+        cmp rdi, 37
+        je 83f
+        cmp rdi, 38
+        je 84f
+        cmp rdi, 39
+        je 85f
         cmp rdi, 40
         jae 50f
         mov r8, rdi
@@ -4620,6 +4634,84 @@ io_natif_\s:
         jmp 99f
 20:     mov rax, [r12 + N_REFUS]
         jmp 99f
+# 0.891 : la fenêtre et les fonctions de la chaîne d'images. 35 : la fenêtre (HWND) ; 36 : le module (HINSTANCE) ; 0 si la
+# fenêtre n'est pas ouverte. 37 : A = 1, la fenêtre est montrée par la carte (Windows n'y dessine plus), 0 sinon.
+# 39 : vkGetInstanceProcAddr(A, le nom à l'adresse B de l'ardoise) -> sa place k (16 au plus), ou -1 ; 38 : appeler la
+# fonction k, ses douze arguments dans l'ardoise B -> rax tel quel. On n'appelle ainsi que ce que Vulkan a rendu.
+82:     mov rax, [r12 + 81864]
+        test rax, rax
+        jz 99f
+        cmp rdi, 35
+        jne 86f
+        mov rax, [rax + W_HWND]
+        jmp 99f
+86:     mov rax, [rax + W_HINST]
+        jmp 99f
+83:     mov rax, [r12 + 81864]
+        test rax, rax
+        jz 99f
+        mov [rax + W_VK], rbx
+        xor eax, eax
+        jmp 99f
+85:     mov r10, rsi
+        mov r8d, 1
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        .if \WIN
+        cmp qword ptr [r12 + N_FN], 16
+        jae 90f
+        mov r11, [r15 + 8 * VK_BASE + 8 * 27]
+        test r11, r11
+        jz 90f
+        mov rcx, rbx
+        mov rdx, rsi
+        call r11
+        test rax, rax
+        jz 90f
+        mov rcx, [r12 + N_FN]
+        mov [r12 + N_FN + 8 + 8 * rcx], rax
+        lea rax, [rcx + 1]
+        mov [r12 + N_FN], rax
+        mov rax, rcx
+        jmp 99f
+        .else
+        jmp 90f
+        .endif
+84:     cmp rbx, [r12 + N_FN]
+        jae 90f
+        mov r10, rsi
+        mov r8d, 96
+        call natif_dans_\s
+        test eax, eax
+        jz 91f
+        .if \WIN
+        mov r11, [r12 + N_FN + 8 + 8 * rbx]
+        mov rax, [rsi + 32]
+        mov [rsp + 32], rax
+        mov rax, [rsi + 40]
+        mov [rsp + 40], rax
+        mov rax, [rsi + 48]
+        mov [rsp + 48], rax
+        mov rax, [rsi + 56]
+        mov [rsp + 56], rax
+        mov rax, [rsi + 64]
+        mov [rsp + 64], rax
+        mov rax, [rsi + 72]
+        mov [rsp + 72], rax
+        mov rax, [rsi + 80]
+        mov [rsp + 80], rax
+        mov rax, [rsi + 88]
+        mov [rsp + 88], rax
+        mov rcx, [rsi]
+        mov rdx, [rsi + 8]
+        mov r8, [rsi + 16]
+        mov r9, [rsi + 24]
+        call r11
+        jmp 99f
+        .else
+        jmp 90f
+        .endif
 # 0.888 : 34 : vkCreateInstance dans un fil à part, écrit ici (aucun code de vtx n'y tourne : ni le tas ni la console).
 # A : un bloc de 48 octets de l'ardoise : + 0 pCreateInfo, + 8 pAllocator, + 16 pInstance, + 24 le VkResult, + 32 le
 # drapeau (1 quand c'est fait), + 40 la fonction (posée ici) -> 1 si le fil est parti, sinon -1 (Linux : -1)

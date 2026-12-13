@@ -1208,6 +1208,24 @@ fonction __xk_s(k) {
 
 // 0.884 : les trois places des boucles en vol (j : 0 à 2) : 0 le tampon de commandes, 1 son adresse, 2 la barrière,
 // 3 les paramètres, 4 les marques (vus du processeur), 5 le jeu de descripteurs, 6 la ligne
+// 0.891 : un texte de l'ardoise, fini par un zéro (les noms des extensions et des fonctions de Vulkan)
+fonction __xk_nom(dst, t: texte) {
+    pour i dans 0..longueur(t) {
+        __natif(17, dst + i, car(t, i));
+    }
+    __natif(17, dst + longueur(t), 0);
+}
+
+// 0.891 : les extensions de l'instance pour la fenêtre (VK_KHR_surface, VK_KHR_win32_surface), écrites à z ; rend le
+// tableau des deux noms
+fonction __xk_ext_instance(z) {
+    __xk_nom(z, "VK_KHR_surface");
+    __xk_nom(z + 32, "VK_KHR_win32_surface");
+    __natif(24, z + 64, z);
+    __natif(24, z + 72, z + 32);
+    retour z + 64;
+}
+
 fonction __xk_slot(j, f) {
     retour __x_brouillon() + 3130 + 12 * j + f;
 }
@@ -1344,7 +1362,8 @@ fonction __xk_tampon(taille, usage, voulu, repli, pm) {
 // 0.888 : l'éveil. Appelé au tout début de principal (avec « taranis; ») : la demande de l'instance de Vulkan est écrite
 // dans une petite ardoise, et le pont natif lance vkCreateInstance (le pilote se charge, environ 130 ms) dans un fil
 // à part, écrit en assembleur (aucun code de vtx n'y tourne) ; __xk_ouvrir l'attendra, souvent déjà prête.
-fonction __xk_eveil() {
+fonction __xk_eveil(ecran) {
+    @[__xk_s(104)] = ecran;                          // 0.891 : le programme montre l'écran (presenter) : la fenêtre
     si @[__xk_s(0)] != 0 || @[__xk_s(105)] != 0 {
         retour 0;
     }
@@ -1366,6 +1385,10 @@ fonction __xk_eveil() {
     soit ici = z + 192;
     __natif(20, ici, 1);
     __natif(24, ici + 24, app);
+    si ecran == 1 {
+        __natif(20, ici + 48, 2);
+        __natif(24, ici + 56, __xk_ext_instance(z + 1024));
+    }
     __natif(24, z, ici);
     __natif(24, z + 16, z + 48);
     si __natif(34, z, 0) != 1 {
@@ -1496,6 +1519,10 @@ fonction __xk_ouvrir() {
     soit ici = __xk_prendre(64);
     __natif(20, ici, 1);
     __natif(24, ici + 24, app);
+    si @[__xk_s(104)] == 1 {
+        __natif(20, ici + 48, 2);
+        __natif(24, ici + 56, __xk_ext_instance(__xk_prendre(128)));
+    }
     soit pi = __xk_prendre(8);
     __xk_etape("ouvrir : vkCreateInstance", 0 - 1);
     soit t_ins = horloge_us();
@@ -1583,6 +1610,14 @@ fonction __xk_ouvrir() {
     __natif(20, dci + 20, 1);
     __natif(24, dci + 24, dq);
     __natif(24, dci + 64, voulues);
+    si @[__xk_s(104)] == 1 {
+        // 0.891 : VK_KHR_swapchain (la chaîne d'images de la fenêtre)
+        soit nsw = __xk_prendre(48);
+        __xk_nom(nsw, "VK_KHR_swapchain");
+        __natif(24, nsw + 32, nsw);
+        __natif(20, dci + 48, 1);
+        __natif(24, dci + 56, nsw + 32);
+    }
     soit pd = __xk_prendre(8);
     __xk_etape("ouvrir : vkCreateDevice", 0 - 1);
     soit t_dev = horloge_us();
@@ -1629,6 +1664,7 @@ fonction __xk_ouvrir() {
     si __xk_appel(13, @[__xk_s(7)], cpi, 0, pcp, 0, 0, 0, 0, 0, 0) != 0 {
         retour 0;
     }
+    @[__xk_s(13)] = __natif(8, pcp, 0);              // 0.891 : la réserve (la présentation y prend son tampon)
     soit cbai = __xk_prendre(32);
     __natif(20, cbai, 40);
     __natif(24, cbai + 16, __natif(8, pcp, 0));
@@ -2442,4 +2478,1025 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
         __xk_dire("\n", 0 - 1);
     }
     retour 1;
+}
+
+// ------------------------------------------------------------------- la présentation directe (0.891, Taranis)
+// Un programme « taranis; » qui montre l'écran (presenter) : si l'écran de l'étage 1 vit sur la carte, un petit noyau
+// le convertit (le prisme : chaque point de 64 bits lu en deux mots de 32, l'octet haut de chaque canal) dans l'image
+// de la fenêtre, agrandie comme la fenêtre ; la chaîne d'images (MAILBOX si la carte l'a : trois images, l'écran prend
+// la plus récente ; sinon FIFO) la montre. Rien ne repasse par le processeur. Sinon : presenter() comme avant.
+// Les fonctions de la fenêtre (vkCreateWin32SurfaceKHR …) viennent de vkGetInstanceProcAddr (le pont, op 39 et 38).
+
+fonction __xk_ec(k) {
+    retour __x_brouillon() + 241300 + k;
+}
+
+fonction __xk_appelf(k, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9) {
+    soit g = @[__xk_s(4)];
+    __natif(24, g, a0);
+    __natif(24, g + 8, a1);
+    __natif(24, g + 16, a2);
+    __natif(24, g + 24, a3);
+    __natif(24, g + 32, a4);
+    __natif(24, g + 40, a5);
+    __natif(24, g + 48, a6);
+    __natif(24, g + 56, a7);
+    __natif(24, g + 64, a8);
+    __natif(24, g + 72, a9);
+    retour __natif(38, @[__xk_ec(60 + k)], g) & 4294967295;
+}
+
+// les fonctions de la fenêtre (rangées à __xk_ec(60 + k)), une fois : 0 surface, 1 support, 2 capacités, 3 formats, 4 modes, 5 créer la chaîne,
+// 6 ses images, 7 prendre une image, 8 montrer, 9 sémaphore, 10 copier un tampon dans une image
+fonction __xk_ec_fonctions() {
+    soit noms: texte = "vkCreateWin32SurfaceKHR vkGetPhysicalDeviceSurfaceSupportKHR vkGetPhysicalDeviceSurfaceCapabilitiesKHR vkGetPhysicalDeviceSurfaceFormatsKHR vkGetPhysicalDeviceSurfacePresentModesKHR vkCreateSwapchainKHR vkGetSwapchainImagesKHR vkAcquireNextImageKHR vkQueuePresentKHR vkCreateSemaphore vkCmdCopyBufferToImage";
+    soit k = 0;
+    soit a = 0;
+    pour i dans 0..longueur(noms) + 1 {
+        si i == longueur(noms) || car(noms, i) == 32 {
+            soit d = __xk_prendre(64);
+            pour j dans a..i {
+                __natif(17, d + j - a, car(noms, j));
+            }
+            __natif(17, d + i - a, 0);
+            soit r = __natif(39, @[__xk_s(5)], d);
+            si r == (0 - 1) {
+                retour 0;
+            }
+            @[__xk_ec(60 + k)] = r;
+            k = k + 1;
+            a = i + 1;
+        }
+    }
+    retour 1;
+}
+
+// la chaîne d'images (créée, ou refaite si la fenêtre a changé de taille) ; 1 si elle est prête
+fonction __xk_ec_chaine() {
+    soit dev = @[__xk_s(7)];
+    soit caps = __xk_prendre(64);
+    si __xk_appelf(2, @[__xk_s(6)], @[__xk_ec(1)], caps, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit lw = __natif(4, caps + 8, 0);
+    soit lh = __natif(4, caps + 12, 0);
+    si lw == 0 || lh == 0 || lw == 4294967295 {
+        retour 0;
+    }
+    si (__natif(4, caps + 48, 0) & 2) == 0 {
+        retour 0;                                    // la chaîne ne reçoit pas de copie
+    }
+    soit nmin = __natif(4, caps, 0);
+    soit nmax = __natif(4, caps + 4, 0);
+    soit nv = 3;
+    si nv < nmin {
+        nv = nmin;
+    }
+    si nmax != 0 && nv > nmax {
+        nv = nmax;
+    }
+    soit alpha = 1;
+    soit ca = __natif(4, caps + 44, 0);
+    si (ca & 1) == 0 {
+        alpha = ca & (0 - ca);
+    }
+    soit sci = __xk_prendre(104);
+    __natif(20, sci, 1000001000);
+    __natif(24, sci + 24, @[__xk_ec(1)]);
+    __natif(20, sci + 32, nv);
+    __natif(20, sci + 36, @[__xk_ec(2)]);
+    __natif(20, sci + 40, @[__xk_ec(3)]);
+    __natif(20, sci + 44, lw);
+    __natif(20, sci + 48, lh);
+    __natif(20, sci + 52, 1);
+    __natif(20, sci + 56, 2);                        // TRANSFER_DST
+    __natif(20, sci + 80, __natif(4, caps + 40, 0));
+    __natif(20, sci + 84, alpha);
+    __natif(20, sci + 88, @[__xk_ec(4)]);
+    __natif(20, sci + 92, 1);
+    __natif(24, sci + 96, @[__xk_ec(5)]);
+    soit psc = __xk_prendre(8);
+    si __xk_appelf(5, dev, sci, 0, psc, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(5)] = __natif(8, psc, 0);
+    soit pn = __xk_prendre(8);
+    __natif(20, pn, 8);
+    soit imgs = __xk_prendre(64);
+    __xk_appelf(6, dev, @[__xk_ec(5)], pn, imgs, 0, 0, 0, 0, 0, 0);
+    soit ni = __natif(4, pn, 0);
+    si ni == 0 || ni > 8 {
+        retour 0;
+    }
+    pour ki dans 0..ni {
+        @[__xk_ec(40 + ki)] = __natif(8, imgs + 8 * ki, 0);
+    }
+    @[__xk_ec(6)] = lw;
+    @[__xk_ec(7)] = lh;
+    // l'image de la fenêtre sur la carte (des points de 32 bits), et sa place dans les descripteurs
+    soit pm = __xk_prendre(16);
+    soit pix = __xk_tampon(lw * lh * 4, 32 | 1, 1, 1, pm);
+    si pix == 0 {
+        retour 0;
+    }
+    @[__xk_ec(8)] = pix;
+    @[__xk_ec(9)] = 0;                               // les descripteurs à réécrire
+    retour 1;
+}
+
+// une fois : la surface de la fenêtre, le mode, le format, le noyau, ses tampons, les sémaphores
+fonction __xk_ec_ouvrir() {
+    si @[__xk_ec(0)] != 0 {
+        retour @[__xk_ec(0)] == 1;
+    }
+    @[__xk_ec(0)] = 2;
+    soit haut0 = @[__xk_s(2)];
+    soit hwnd = __natif(35, 0, 0);
+    soit hinst = __natif(36, 0, 0);
+    si hwnd == 0 || hinst == 0 || hwnd == (0 - 1) {
+        retour 0;
+    }
+    si __xk_ec_fonctions() == 0 {
+        retour 0;
+    }
+    soit dev = @[__xk_s(7)];
+    soit wci = __xk_prendre(40);
+    __natif(20, wci, 1000009000);
+    __natif(24, wci + 24, hinst);
+    __natif(24, wci + 32, hwnd);
+    soit psu = __xk_prendre(8);
+    si __xk_appelf(0, @[__xk_s(5)], wci, 0, psu, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(1)] = __natif(8, psu, 0);
+    soit pok = __xk_prendre(8);
+    __xk_appelf(1, @[__xk_s(6)], @[__xk_s(9)], @[__xk_ec(1)], pok, 0, 0, 0, 0, 0, 0);
+    si __natif(4, pok, 0) == 0 {
+        retour 0;
+    }
+    // le format : BGRA de 8 bits (44, 50) de préférence, sinon RGBA (37, 43 : les canaux rouge et bleu échangés)
+    soit pnf = __xk_prendre(8);
+    __xk_appelf(3, @[__xk_s(6)], @[__xk_ec(1)], pnf, 0, 0, 0, 0, 0, 0, 0);
+    soit nf = __natif(4, pnf, 0);
+    si nf == 0 {
+        retour 0;
+    }
+    si nf > 32 {
+        nf = 32;
+        __natif(20, pnf, nf);
+    }
+    soit fmts = __xk_prendre(8 * nf);
+    __xk_appelf(3, @[__xk_s(6)], @[__xk_ec(1)], pnf, fmts, 0, 0, 0, 0, 0, 0);
+    soit fmt = 0;
+    soit esp = 0;
+    soit ech = 2;
+    pour kf dans 0..nf {
+        soit f = __natif(4, fmts + 8 * kf, 0);
+        si ech == 2 && (f == 44 || f == 50) {
+            fmt = f;
+            esp = __natif(4, fmts + 8 * kf + 4, 0);
+            ech = 0;
+        }
+    }
+    pour kf2 dans 0..nf {
+        soit f2 = __natif(4, fmts + 8 * kf2, 0);
+        si ech == 2 && (f2 == 37 || f2 == 43) {
+            fmt = f2;
+            esp = __natif(4, fmts + 8 * kf2 + 4, 0);
+            ech = 1;
+        }
+    }
+    si ech == 2 {
+        retour 0;
+    }
+    @[__xk_ec(2)] = fmt;
+    @[__xk_ec(3)] = esp;
+    @[__xk_ec(10)] = ech;
+    // le mode : MAILBOX (1 : toujours un verre prêt), sinon FIFO (2, que toutes les cartes ont)
+    soit pnm = __xk_prendre(8);
+    __xk_appelf(4, @[__xk_s(6)], @[__xk_ec(1)], pnm, 0, 0, 0, 0, 0, 0, 0);
+    soit nm = __natif(4, pnm, 0);
+    si nm > 16 {
+        nm = 16;
+        __natif(20, pnm, nm);
+    }
+    soit modes = __xk_prendre(4 * nm + 4);
+    __xk_appelf(4, @[__xk_s(6)], @[__xk_ec(1)], pnm, modes, 0, 0, 0, 0, 0, 0);
+    @[__xk_ec(4)] = 2;
+    pour km dans 0..nm {
+        si __natif(4, modes + 4 * km, 0) == 1 {
+            @[__xk_ec(4)] = 1;
+        }
+    }
+    @[__xk_ec(5)] = 0;
+    // le noyau de la conversion, sa mise en page (trois tampons : l'écran, l'image, les paramètres)
+    soit code = __xk_prendre(4096);
+    soit octets = __xk_ec_noyau(code);
+    soit smci = __xk_prendre(40);
+    __natif(20, smci, 16);
+    __natif(24, smci + 24, octets);
+    __natif(24, smci + 32, code);
+    soit pmod = __xk_prendre(8);
+    si __xk_appel(22, dev, smci, 0, pmod, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit liaisons = __xk_prendre(72);
+    pour kl dans 0..3 {
+        __natif(20, liaisons + 24 * kl, kl);
+        __natif(20, liaisons + 24 * kl + 4, 7);
+        __natif(20, liaisons + 24 * kl + 8, 1);
+        __natif(20, liaisons + 24 * kl + 12, 32);
+    }
+    soit dslci = __xk_prendre(32);
+    __natif(20, dslci, 32);
+    __natif(20, dslci + 20, 3);
+    __natif(24, dslci + 24, liaisons);
+    soit pdsl = __xk_prendre(8);
+    si __xk_appel(16, dev, dslci, 0, pdsl, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit plci = __xk_prendre(48);
+    __natif(20, plci, 30);
+    __natif(20, plci + 20, 1);
+    __natif(24, plci + 24, pdsl);
+    soit ppl = __xk_prendre(8);
+    si __xk_appel(20, dev, plci, 0, ppl, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(11)] = __natif(8, ppl, 0);
+    soit main_ = __xk_prendre(8);
+    __xk_nom(main_, "main");
+    soit cpci = __xk_prendre(96);
+    __natif(20, cpci, 29);
+    __natif(20, cpci + 24, 18);
+    __natif(20, cpci + 24 + 20, 32);
+    __natif(24, cpci + 24 + 24, __natif(8, pmod, 0));
+    __natif(24, cpci + 24 + 32, main_);
+    __natif(24, cpci + 72, @[__xk_ec(11)]);
+    __natif(20, cpci + 88, 4294967295);
+    soit pp = __xk_prendre(8);
+    si __xk_appel(14, dev, 0, 1, cpci, 0, pp, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(12)] = __natif(8, pp, 0);
+    soit dps = __xk_prendre(8);
+    __natif(20, dps, 7);
+    __natif(20, dps + 4, 3);
+    soit dpci = __xk_prendre(40);
+    __natif(20, dpci, 33);
+    __natif(20, dpci + 20, 1);
+    __natif(20, dpci + 24, 1);
+    __natif(24, dpci + 32, dps);
+    soit pdp = __xk_prendre(8);
+    si __xk_appel(15, dev, dpci, 0, pdp, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit dsai = __xk_prendre(40);
+    __natif(20, dsai, 34);
+    __natif(24, dsai + 16, __natif(8, pdp, 0));
+    __natif(20, dsai + 24, 1);
+    __natif(24, dsai + 32, pdsl);
+    soit pds = __xk_prendre(8);
+    si __xk_appel(1, dev, dsai, pds, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(13)] = __natif(8, pds, 0);
+    // les paramètres (vus du processeur)
+    soit pm = __xk_prendre(16);
+    soit bpar = __xk_tampon(4096, 32, 2 | 4, 2 | 4, pm);
+    si bpar == 0 {
+        retour 0;
+    }
+    soit pv = __xk_prendre(8);
+    si __xk_appel(32, dev, __natif(8, pm, 0), 0, 4096, 0, pv, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(14)] = bpar;
+    @[__xk_ec(15)] = __natif(8, pv, 0);
+    // deux sémaphores (l'image prise, l'image remplie), une barrière, un tampon de commandes
+    soit sci = __xk_prendre(24);
+    __natif(20, sci, 9);
+    soit ps1 = __xk_prendre(8);
+    soit ps2 = __xk_prendre(8);
+    si __xk_appelf(9, dev, sci, 0, ps1, 0, 0, 0, 0, 0, 0) != 0 || __xk_appelf(9, dev, sci, 0, ps2, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(16)] = ps1;
+    @[__xk_ec(17)] = ps2;
+    soit fci = __xk_prendre(24);
+    __natif(20, fci, 8);
+    soit pfe = __xk_prendre(8);
+    si __xk_appel(18, dev, fci, 0, pfe, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(18)] = pfe;
+    soit cbai = __xk_prendre(32);
+    __natif(20, cbai, 40);
+    __natif(24, cbai + 16, @[__xk_s(13)]);
+    __natif(20, cbai + 28, 1);
+    soit pcb = __xk_prendre(8);
+    si __xk_appel(0, dev, cbai, pcb, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(19)] = pcb;
+    @[__xk_ec(30)] = 0;                              // aucune image en route
+    @[__xk_s(32)] = @[__xk_s(2)];                    // ce qui a été pris reste
+    si __xk_ec_chaine() == 0 {
+        retour 0;
+    }
+    @[__xk_s(32)] = @[__xk_s(2)];
+    @[__xk_ec(0)] = 1;
+    si @[__xk_s(33)] == 1 {
+        __xk_dire("taranis : la fenêtre montrée par la carte (", @[__xk_ec(6)]);
+        __xk_dire(" × ", @[__xk_ec(7)]);
+        si @[__xk_ec(4)] == 1 {
+            __xk_dire(", MAILBOX : trois images, toujours une prête)\n", 0 - 1);
+        } sinon {
+            __xk_dire(", FIFO : la carte n'a pas MAILBOX)\n", 0 - 1);
+        }
+    }
+    retour 1;
+}
+
+// une image : l'écran (l x h, à la place de la fréquence 0 de l'étage 1) converti dans l'image de la fenêtre, montré ;
+// 1 si c'est fait
+fonction __xk_ec_montrer(l, h) {
+    soit dev = @[__xk_s(7)];
+    soit pfe = @[__xk_ec(18)];
+    si @[__xk_ec(30)] == 1 {
+        __xk_appel(36, dev, 1, pfe, 1, 120000000000, 0, 0, 0, 0, 0);
+        __xk_appel(34, dev, 1, pfe, 0, 0, 0, 0, 0, 0, 0);
+        @[__xk_ec(30)] = 0;
+    }
+    @[__xk_s(2)] = @[__xk_s(32)];
+    // prendre une image de la chaîne (refaite si la fenêtre a changé)
+    soit pidx = __xk_prendre(8);
+    soit r = __xk_appelf(7, dev, @[__xk_ec(5)], 18446744073709551615, __natif(8, @[__xk_ec(16)], 0), 0, pidx, 0, 0, 0, 0);
+    si r == 3294966292 {
+        si __xk_ec_chaine() == 0 {
+            retour 0;
+        }
+        @[__xk_s(32)] = @[__xk_s(2)];
+        retour 0;
+    }
+    si r != 0 && r != 1000001003 {
+        retour 0;
+    }
+    soit img = @[__xk_ec(40 + __natif(4, pidx, 0))];
+    soit lw = @[__xk_ec(6)];
+    soit lh = @[__xk_ec(7)];
+    // les descripteurs (l'écran est dans le tampon des pages : il change quand le monde grandit)
+    si @[__xk_ec(9)] != @[__xk_s(19)] {
+        soit infos = __xk_prendre(72);
+        soit ecr = __xk_prendre(192);
+        pour kd dans 0..3 {
+            soit tb = @[__xk_s(19)];
+            soit tt = @[__xk_s(18)] * 524288;
+            si kd == 1 { tb = @[__xk_ec(8)]; tt = lw * lh * 4; }
+            si kd == 2 { tb = @[__xk_ec(14)]; tt = 4096; }
+            __natif(24, infos + 24 * kd, tb);
+            __natif(24, infos + 24 * kd + 16, tt);
+            __natif(20, ecr + 64 * kd, 35);
+            __natif(24, ecr + 64 * kd + 16, @[__xk_ec(13)]);
+            __natif(20, ecr + 64 * kd + 24, kd);
+            __natif(20, ecr + 64 * kd + 32, 1);
+            __natif(20, ecr + 64 * kd + 36, 7);
+            __natif(24, ecr + 64 * kd + 48, infos + 24 * kd);
+        }
+        __xk_appel(35, dev, 3, ecr, 0, 0, 0, 0, 0, 0, 0);
+        @[__xk_ec(9)] = @[__xk_s(19)];
+    }
+    // les paramètres : le premier mot de l'écran (en mots de 32 bits), l, h, l'agrandissement, la fenêtre, l'échange
+    soit k = lw / l;
+    si lh / h < k {
+        k = lh / h;
+    }
+    si k < 1 {
+        k = 1;
+    }
+    soit total = lw * lh;
+    soit groupes = (total + 63) / 64;
+    soit gx = groupes;
+    si gx > 65535 {
+        gx = 65535;
+    }
+    soit gy = (groupes + gx - 1) / gx;
+    soit par = @[__xk_ec(15)];
+    __natif(20, par, @[__xk_deb(256)] * 65536 * 2);
+    __natif(20, par + 4, l);
+    __natif(20, par + 8, h);
+    __natif(20, par + 12, k);
+    __natif(20, par + 16, lw);
+    __natif(20, par + 20, lh);
+    __natif(20, par + 24, @[__xk_ec(10)]);
+    __natif(20, par + 28, gx * 64);
+    // les commandes : convertir, puis copier dans l'image (passée de « rien » à « reçoit », puis « à montrer »)
+    soit cb = __natif(8, @[__xk_ec(19)], 0);
+    soit cbbi = __xk_prendre(32);
+    __natif(20, cbbi, 42);
+    __natif(20, cbbi + 16, 1);
+    si __xk_appel(3, cb, cbbi, 0, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    __xk_appel(6, cb, 1, @[__xk_ec(12)], 0, 0, 0, 0, 0, 0, 0);
+    soit pds = __xk_prendre(8);
+    __natif(24, pds, @[__xk_ec(13)]);
+    __xk_appel(5, cb, 1, @[__xk_ec(11)], 0, 1, pds, 0, 0, 0, 0);
+    __xk_appel(8, cb, gx, gy, 1, 0, 0, 0, 0, 0, 0);
+    soit ib = __xk_prendre(72);
+    __natif(20, ib, 45);
+    __natif(20, ib + 16, 0);
+    __natif(20, ib + 20, 4096);
+    __natif(20, ib + 24, 0);
+    __natif(20, ib + 28, 7);
+    __natif(20, ib + 32, 4294967295);
+    __natif(20, ib + 36, 4294967295);
+    __natif(24, ib + 40, img);
+    __natif(20, ib + 48, 1);
+    __natif(20, ib + 56, 1);
+    __natif(20, ib + 64, 1);
+    soit mb = __xk_prendre(24);
+    __natif(20, mb, 46);
+    __natif(20, mb + 16, 64);
+    __natif(20, mb + 20, 2048);
+    __xk_appel(9, cb, 2048, 4096, 0, 1, mb, 0, 0, 1, ib);
+    soit reg = __xk_prendre(56);
+    __natif(20, reg + 16, 1);
+    __natif(20, reg + 28, 1);
+    __natif(20, reg + 44, lw);
+    __natif(20, reg + 48, lh);
+    __natif(20, reg + 52, 1);
+    __xk_appelf(10, cb, @[__xk_ec(8)], img, 7, 1, reg, 0, 0, 0, 0);
+    soit ib2 = __xk_prendre(72);
+    __natif(20, ib2, 45);
+    __natif(20, ib2 + 16, 4096);
+    __natif(20, ib2 + 20, 0);
+    __natif(20, ib2 + 24, 7);
+    __natif(20, ib2 + 28, 1000001002);
+    __natif(20, ib2 + 32, 4294967295);
+    __natif(20, ib2 + 36, 4294967295);
+    __natif(24, ib2 + 40, img);
+    __natif(20, ib2 + 48, 1);
+    __natif(20, ib2 + 56, 1);
+    __natif(20, ib2 + 64, 1);
+    __xk_appel(9, cb, 4096, 8192, 0, 0, 0, 0, 0, 1, ib2);
+    si __xk_appel(23, cb, 0, 0, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit etg = __xk_prendre(8);
+    __natif(20, etg, 2048 | 4096);
+    soit si_ = __xk_prendre(72);
+    __natif(20, si_, 4);
+    __natif(20, si_ + 16, 1);
+    __natif(24, si_ + 24, @[__xk_ec(16)]);
+    __natif(24, si_ + 32, etg);
+    __natif(20, si_ + 40, 1);
+    __natif(24, si_ + 48, @[__xk_ec(19)]);
+    __natif(20, si_ + 56, 1);
+    __natif(24, si_ + 64, @[__xk_ec(17)]);
+    si __xk_appel(33, @[__xk_s(8)], 1, si_, __natif(8, pfe, 0), 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    @[__xk_ec(30)] = 1;
+    soit psc = __xk_prendre(8);
+    __natif(24, psc, @[__xk_ec(5)]);
+    soit pi = __xk_prendre(72);
+    __natif(20, pi, 1000001001);
+    __natif(20, pi + 16, 1);
+    __natif(24, pi + 24, @[__xk_ec(17)]);
+    __natif(20, pi + 32, 1);
+    __natif(24, pi + 40, psc);
+    __natif(24, pi + 48, pidx);
+    soit rp = __xk_appelf(8, @[__xk_s(8)], pi, 0, 0, 0, 0, 0, 0, 0, 0);
+    si rp == 3294966292 || rp == 1000001003 {
+        __xk_ec_chaine();
+        @[__xk_s(32)] = @[__xk_s(2)];
+    }
+    @[__xk_ec(31)] = @[__xk_ec(31)] + 1;
+    retour 1;
+}
+
+// presenter() d'un programme « taranis; » : par la carte si l'écran y vit, sinon comme avant
+fonction __xk_presenter() {
+    soit l = @3[14680058];
+    soit h = @3[14680059];
+    si l == 0 || h == 0 || @[__xk_s(0)] != 1 {
+        __natif(37, 0, 0);
+        retour presenter();
+    }
+    // l'écran entier vit sur la carte (ses pages : sur la carte, ou absentes : des zéros)
+    soit np = (l * h + 65535) / 65536;
+    soit sur = np <= @[__xk_nb(256)];
+    pour q dans 0..np {
+        soit e = @[__xk_etat(65536 + q)];
+        si e != 1 && e != 2 {
+            sur = 0;
+        }
+    }
+    si sur == 0 {
+        __natif(37, 0, 0);
+        retour presenter();
+    }
+    si __service(46, l | (h << 32)) == 0 {
+        retour 0;
+    }
+    __xk_prelance_attendre();
+    soit fait = 0;
+    si __xk_ec_ouvrir() == 1 {
+        fait = __xk_ec_montrer(l, h);
+    }
+    @[__xk_s(2)] = @[__xk_s(32)];
+    si fait == 1 {
+        __natif(37, 1, 0);                           // la fenêtre est à la chaîne : plus de dessin par Windows
+        retour __service(12, 0);
+    }
+    __natif(37, 0, 0);
+    retour presenter();
+}
+// 0.891 : le noyau de la présentation (écrit par outils/noyau_ecran.py) : l'écran de l'étage 1 (des points
+// #RRRRGGGGBBBBAAAA de 64 bits, lus en deux mots de 32 : le prisme) -> les points de 32 bits de l'image de la
+// fenêtre (BGRA, ou RGBA), agrandie k fois. Rend sa taille en octets.
+fonction __xk_ec_noyau(d) {
+    __natif(20, d + 0, 119734787);
+    __natif(20, d + 4, 65536);
+    __natif(20, d + 8, 0);
+    __natif(20, d + 12, 90);
+    __natif(20, d + 16, 0);
+    __natif(20, d + 20, 131089);
+    __natif(20, d + 24, 1);
+    __natif(20, d + 28, 196622);
+    __natif(20, d + 32, 0);
+    __natif(20, d + 36, 1);
+    __natif(20, d + 40, 393231);
+    __natif(20, d + 44, 5);
+    __natif(20, d + 48, 1);
+    __natif(20, d + 52, 1852399981);
+    __natif(20, d + 56, 0);
+    __natif(20, d + 60, 2);
+    __natif(20, d + 64, 393232);
+    __natif(20, d + 68, 1);
+    __natif(20, d + 72, 17);
+    __natif(20, d + 76, 64);
+    __natif(20, d + 80, 1);
+    __natif(20, d + 84, 1);
+    __natif(20, d + 88, 262215);
+    __natif(20, d + 92, 2);
+    __natif(20, d + 96, 11);
+    __natif(20, d + 100, 28);
+    __natif(20, d + 104, 262215);
+    __natif(20, d + 108, 9);
+    __natif(20, d + 112, 6);
+    __natif(20, d + 116, 4);
+    __natif(20, d + 120, 327752);
+    __natif(20, d + 124, 10);
+    __natif(20, d + 128, 0);
+    __natif(20, d + 132, 35);
+    __natif(20, d + 136, 0);
+    __natif(20, d + 140, 196679);
+    __natif(20, d + 144, 10);
+    __natif(20, d + 148, 3);
+    __natif(20, d + 152, 262215);
+    __natif(20, d + 156, 13);
+    __natif(20, d + 160, 34);
+    __natif(20, d + 164, 0);
+    __natif(20, d + 168, 262215);
+    __natif(20, d + 172, 13);
+    __natif(20, d + 176, 33);
+    __natif(20, d + 180, 0);
+    __natif(20, d + 184, 262215);
+    __natif(20, d + 188, 14);
+    __natif(20, d + 192, 34);
+    __natif(20, d + 196, 0);
+    __natif(20, d + 200, 262215);
+    __natif(20, d + 204, 14);
+    __natif(20, d + 208, 33);
+    __natif(20, d + 212, 1);
+    __natif(20, d + 216, 262215);
+    __natif(20, d + 220, 15);
+    __natif(20, d + 224, 34);
+    __natif(20, d + 228, 0);
+    __natif(20, d + 232, 262215);
+    __natif(20, d + 236, 15);
+    __natif(20, d + 240, 33);
+    __natif(20, d + 244, 2);
+    __natif(20, d + 248, 131091);
+    __natif(20, d + 252, 3);
+    __natif(20, d + 256, 196641);
+    __natif(20, d + 260, 4);
+    __natif(20, d + 264, 3);
+    __natif(20, d + 268, 131092);
+    __natif(20, d + 272, 5);
+    __natif(20, d + 276, 262165);
+    __natif(20, d + 280, 6);
+    __natif(20, d + 284, 32);
+    __natif(20, d + 288, 0);
+    __natif(20, d + 292, 262167);
+    __natif(20, d + 296, 7);
+    __natif(20, d + 300, 6);
+    __natif(20, d + 304, 3);
+    __natif(20, d + 308, 262176);
+    __natif(20, d + 312, 8);
+    __natif(20, d + 316, 1);
+    __natif(20, d + 320, 7);
+    __natif(20, d + 324, 196637);
+    __natif(20, d + 328, 9);
+    __natif(20, d + 332, 6);
+    __natif(20, d + 336, 196638);
+    __natif(20, d + 340, 10);
+    __natif(20, d + 344, 9);
+    __natif(20, d + 348, 262176);
+    __natif(20, d + 352, 11);
+    __natif(20, d + 356, 2);
+    __natif(20, d + 360, 10);
+    __natif(20, d + 364, 262176);
+    __natif(20, d + 368, 12);
+    __natif(20, d + 372, 2);
+    __natif(20, d + 376, 6);
+    __natif(20, d + 380, 262203);
+    __natif(20, d + 384, 8);
+    __natif(20, d + 388, 2);
+    __natif(20, d + 392, 1);
+    __natif(20, d + 396, 262203);
+    __natif(20, d + 400, 11);
+    __natif(20, d + 404, 13);
+    __natif(20, d + 408, 2);
+    __natif(20, d + 412, 262203);
+    __natif(20, d + 416, 11);
+    __natif(20, d + 420, 14);
+    __natif(20, d + 424, 2);
+    __natif(20, d + 428, 262203);
+    __natif(20, d + 432, 11);
+    __natif(20, d + 436, 15);
+    __natif(20, d + 440, 2);
+    __natif(20, d + 444, 262187);
+    __natif(20, d + 448, 6);
+    __natif(20, d + 452, 20);
+    __natif(20, d + 456, 0);
+    __natif(20, d + 460, 262187);
+    __natif(20, d + 464, 6);
+    __natif(20, d + 468, 23);
+    __natif(20, d + 472, 1);
+    __natif(20, d + 476, 262187);
+    __natif(20, d + 480, 6);
+    __natif(20, d + 484, 26);
+    __natif(20, d + 488, 2);
+    __natif(20, d + 492, 262187);
+    __natif(20, d + 496, 6);
+    __natif(20, d + 500, 29);
+    __natif(20, d + 504, 3);
+    __natif(20, d + 508, 262187);
+    __natif(20, d + 512, 6);
+    __natif(20, d + 516, 32);
+    __natif(20, d + 520, 4);
+    __natif(20, d + 524, 262187);
+    __natif(20, d + 528, 6);
+    __natif(20, d + 532, 35);
+    __natif(20, d + 536, 5);
+    __natif(20, d + 540, 262187);
+    __natif(20, d + 544, 6);
+    __natif(20, d + 548, 38);
+    __natif(20, d + 552, 6);
+    __natif(20, d + 556, 262187);
+    __natif(20, d + 560, 6);
+    __natif(20, d + 564, 41);
+    __natif(20, d + 568, 7);
+    __natif(20, d + 572, 262187);
+    __natif(20, d + 576, 6);
+    __natif(20, d + 580, 65);
+    __natif(20, d + 584, 24);
+    __natif(20, d + 588, 262187);
+    __natif(20, d + 592, 6);
+    __natif(20, d + 596, 67);
+    __natif(20, d + 600, 8);
+    __natif(20, d + 604, 262187);
+    __natif(20, d + 608, 6);
+    __natif(20, d + 612, 69);
+    __natif(20, d + 616, 255);
+    __natif(20, d + 620, 262187);
+    __natif(20, d + 624, 6);
+    __natif(20, d + 628, 74);
+    __natif(20, d + 632, 16);
+    __natif(20, d + 636, 262187);
+    __natif(20, d + 640, 6);
+    __natif(20, d + 644, 76);
+    __natif(20, d + 648, 4278190080);
+    __natif(20, d + 652, 327734);
+    __natif(20, d + 656, 3);
+    __natif(20, d + 660, 1);
+    __natif(20, d + 664, 0);
+    __natif(20, d + 668, 4);
+    __natif(20, d + 672, 131320);
+    __natif(20, d + 676, 16);
+    __natif(20, d + 680, 262205);
+    __natif(20, d + 684, 7);
+    __natif(20, d + 688, 17);
+    __natif(20, d + 692, 2);
+    __natif(20, d + 696, 327761);
+    __natif(20, d + 700, 6);
+    __natif(20, d + 704, 18);
+    __natif(20, d + 708, 17);
+    __natif(20, d + 712, 0);
+    __natif(20, d + 716, 327761);
+    __natif(20, d + 720, 6);
+    __natif(20, d + 724, 19);
+    __natif(20, d + 728, 17);
+    __natif(20, d + 732, 1);
+    __natif(20, d + 736, 393281);
+    __natif(20, d + 740, 12);
+    __natif(20, d + 744, 21);
+    __natif(20, d + 748, 15);
+    __natif(20, d + 752, 20);
+    __natif(20, d + 756, 20);
+    __natif(20, d + 760, 262205);
+    __natif(20, d + 764, 6);
+    __natif(20, d + 768, 22);
+    __natif(20, d + 772, 21);
+    __natif(20, d + 776, 393281);
+    __natif(20, d + 780, 12);
+    __natif(20, d + 784, 24);
+    __natif(20, d + 788, 15);
+    __natif(20, d + 792, 20);
+    __natif(20, d + 796, 23);
+    __natif(20, d + 800, 262205);
+    __natif(20, d + 804, 6);
+    __natif(20, d + 808, 25);
+    __natif(20, d + 812, 24);
+    __natif(20, d + 816, 393281);
+    __natif(20, d + 820, 12);
+    __natif(20, d + 824, 27);
+    __natif(20, d + 828, 15);
+    __natif(20, d + 832, 20);
+    __natif(20, d + 836, 26);
+    __natif(20, d + 840, 262205);
+    __natif(20, d + 844, 6);
+    __natif(20, d + 848, 28);
+    __natif(20, d + 852, 27);
+    __natif(20, d + 856, 393281);
+    __natif(20, d + 860, 12);
+    __natif(20, d + 864, 30);
+    __natif(20, d + 868, 15);
+    __natif(20, d + 872, 20);
+    __natif(20, d + 876, 29);
+    __natif(20, d + 880, 262205);
+    __natif(20, d + 884, 6);
+    __natif(20, d + 888, 31);
+    __natif(20, d + 892, 30);
+    __natif(20, d + 896, 393281);
+    __natif(20, d + 900, 12);
+    __natif(20, d + 904, 33);
+    __natif(20, d + 908, 15);
+    __natif(20, d + 912, 20);
+    __natif(20, d + 916, 32);
+    __natif(20, d + 920, 262205);
+    __natif(20, d + 924, 6);
+    __natif(20, d + 928, 34);
+    __natif(20, d + 932, 33);
+    __natif(20, d + 936, 393281);
+    __natif(20, d + 940, 12);
+    __natif(20, d + 944, 36);
+    __natif(20, d + 948, 15);
+    __natif(20, d + 952, 20);
+    __natif(20, d + 956, 35);
+    __natif(20, d + 960, 262205);
+    __natif(20, d + 964, 6);
+    __natif(20, d + 968, 37);
+    __natif(20, d + 972, 36);
+    __natif(20, d + 976, 393281);
+    __natif(20, d + 980, 12);
+    __natif(20, d + 984, 39);
+    __natif(20, d + 988, 15);
+    __natif(20, d + 992, 20);
+    __natif(20, d + 996, 38);
+    __natif(20, d + 1000, 262205);
+    __natif(20, d + 1004, 6);
+    __natif(20, d + 1008, 40);
+    __natif(20, d + 1012, 39);
+    __natif(20, d + 1016, 393281);
+    __natif(20, d + 1020, 12);
+    __natif(20, d + 1024, 42);
+    __natif(20, d + 1028, 15);
+    __natif(20, d + 1032, 20);
+    __natif(20, d + 1036, 41);
+    __natif(20, d + 1040, 262205);
+    __natif(20, d + 1044, 6);
+    __natif(20, d + 1048, 43);
+    __natif(20, d + 1052, 42);
+    __natif(20, d + 1056, 327812);
+    __natif(20, d + 1060, 6);
+    __natif(20, d + 1064, 44);
+    __natif(20, d + 1068, 19);
+    __natif(20, d + 1072, 43);
+    __natif(20, d + 1076, 327808);
+    __natif(20, d + 1080, 6);
+    __natif(20, d + 1084, 45);
+    __natif(20, d + 1088, 18);
+    __natif(20, d + 1092, 44);
+    __natif(20, d + 1096, 327812);
+    __natif(20, d + 1100, 6);
+    __natif(20, d + 1104, 46);
+    __natif(20, d + 1108, 34);
+    __natif(20, d + 1112, 37);
+    __natif(20, d + 1116, 327856);
+    __natif(20, d + 1120, 5);
+    __natif(20, d + 1124, 47);
+    __natif(20, d + 1128, 45);
+    __natif(20, d + 1132, 46);
+    __natif(20, d + 1136, 327817);
+    __natif(20, d + 1140, 6);
+    __natif(20, d + 1144, 48);
+    __natif(20, d + 1148, 45);
+    __natif(20, d + 1152, 34);
+    __natif(20, d + 1156, 327814);
+    __natif(20, d + 1160, 6);
+    __natif(20, d + 1164, 49);
+    __natif(20, d + 1168, 45);
+    __natif(20, d + 1172, 34);
+    __natif(20, d + 1176, 327814);
+    __natif(20, d + 1180, 6);
+    __natif(20, d + 1184, 50);
+    __natif(20, d + 1188, 48);
+    __natif(20, d + 1192, 31);
+    __natif(20, d + 1196, 327814);
+    __natif(20, d + 1200, 6);
+    __natif(20, d + 1204, 51);
+    __natif(20, d + 1208, 49);
+    __natif(20, d + 1212, 31);
+    __natif(20, d + 1216, 327856);
+    __natif(20, d + 1220, 5);
+    __natif(20, d + 1224, 52);
+    __natif(20, d + 1228, 50);
+    __natif(20, d + 1232, 25);
+    __natif(20, d + 1236, 327856);
+    __natif(20, d + 1240, 5);
+    __natif(20, d + 1244, 53);
+    __natif(20, d + 1248, 51);
+    __natif(20, d + 1252, 28);
+    __natif(20, d + 1256, 327847);
+    __natif(20, d + 1260, 5);
+    __natif(20, d + 1264, 54);
+    __natif(20, d + 1268, 52);
+    __natif(20, d + 1272, 53);
+    __natif(20, d + 1276, 327812);
+    __natif(20, d + 1280, 6);
+    __natif(20, d + 1284, 55);
+    __natif(20, d + 1288, 51);
+    __natif(20, d + 1292, 25);
+    __natif(20, d + 1296, 327808);
+    __natif(20, d + 1300, 6);
+    __natif(20, d + 1304, 56);
+    __natif(20, d + 1308, 55);
+    __natif(20, d + 1312, 50);
+    __natif(20, d + 1316, 393385);
+    __natif(20, d + 1320, 6);
+    __natif(20, d + 1324, 57);
+    __natif(20, d + 1328, 54);
+    __natif(20, d + 1332, 56);
+    __natif(20, d + 1336, 20);
+    __natif(20, d + 1340, 327812);
+    __natif(20, d + 1344, 6);
+    __natif(20, d + 1348, 58);
+    __natif(20, d + 1352, 57);
+    __natif(20, d + 1356, 26);
+    __natif(20, d + 1360, 327808);
+    __natif(20, d + 1364, 6);
+    __natif(20, d + 1368, 59);
+    __natif(20, d + 1372, 22);
+    __natif(20, d + 1376, 58);
+    __natif(20, d + 1380, 393281);
+    __natif(20, d + 1384, 12);
+    __natif(20, d + 1388, 60);
+    __natif(20, d + 1392, 13);
+    __natif(20, d + 1396, 20);
+    __natif(20, d + 1400, 59);
+    __natif(20, d + 1404, 262205);
+    __natif(20, d + 1408, 6);
+    __natif(20, d + 1412, 61);
+    __natif(20, d + 1416, 60);
+    __natif(20, d + 1420, 327808);
+    __natif(20, d + 1424, 6);
+    __natif(20, d + 1428, 62);
+    __natif(20, d + 1432, 59);
+    __natif(20, d + 1436, 23);
+    __natif(20, d + 1440, 393281);
+    __natif(20, d + 1444, 12);
+    __natif(20, d + 1448, 63);
+    __natif(20, d + 1452, 13);
+    __natif(20, d + 1456, 20);
+    __natif(20, d + 1460, 62);
+    __natif(20, d + 1464, 262205);
+    __natif(20, d + 1468, 6);
+    __natif(20, d + 1472, 64);
+    __natif(20, d + 1476, 63);
+    __natif(20, d + 1480, 327874);
+    __natif(20, d + 1484, 6);
+    __natif(20, d + 1488, 66);
+    __natif(20, d + 1492, 64);
+    __natif(20, d + 1496, 65);
+    __natif(20, d + 1500, 327874);
+    __natif(20, d + 1504, 6);
+    __natif(20, d + 1508, 68);
+    __natif(20, d + 1512, 64);
+    __natif(20, d + 1516, 67);
+    __natif(20, d + 1520, 327879);
+    __natif(20, d + 1524, 6);
+    __natif(20, d + 1528, 70);
+    __natif(20, d + 1532, 68);
+    __natif(20, d + 1536, 69);
+    __natif(20, d + 1540, 327874);
+    __natif(20, d + 1544, 6);
+    __natif(20, d + 1548, 71);
+    __natif(20, d + 1552, 61);
+    __natif(20, d + 1556, 65);
+    __natif(20, d + 1560, 327876);
+    __natif(20, d + 1564, 6);
+    __natif(20, d + 1568, 72);
+    __natif(20, d + 1572, 70);
+    __natif(20, d + 1576, 67);
+    __natif(20, d + 1580, 327877);
+    __natif(20, d + 1584, 6);
+    __natif(20, d + 1588, 73);
+    __natif(20, d + 1592, 71);
+    __natif(20, d + 1596, 72);
+    __natif(20, d + 1600, 327876);
+    __natif(20, d + 1604, 6);
+    __natif(20, d + 1608, 75);
+    __natif(20, d + 1612, 66);
+    __natif(20, d + 1616, 74);
+    __natif(20, d + 1620, 327877);
+    __natif(20, d + 1624, 6);
+    __natif(20, d + 1628, 77);
+    __natif(20, d + 1632, 75);
+    __natif(20, d + 1636, 76);
+    __natif(20, d + 1640, 327877);
+    __natif(20, d + 1644, 6);
+    __natif(20, d + 1648, 78);
+    __natif(20, d + 1652, 73);
+    __natif(20, d + 1656, 77);
+    __natif(20, d + 1660, 327876);
+    __natif(20, d + 1664, 6);
+    __natif(20, d + 1668, 79);
+    __natif(20, d + 1672, 70);
+    __natif(20, d + 1676, 67);
+    __natif(20, d + 1680, 327877);
+    __natif(20, d + 1684, 6);
+    __natif(20, d + 1688, 80);
+    __natif(20, d + 1692, 66);
+    __natif(20, d + 1696, 79);
+    __natif(20, d + 1700, 327876);
+    __natif(20, d + 1704, 6);
+    __natif(20, d + 1708, 81);
+    __natif(20, d + 1712, 71);
+    __natif(20, d + 1716, 74);
+    __natif(20, d + 1720, 327877);
+    __natif(20, d + 1724, 6);
+    __natif(20, d + 1728, 82);
+    __natif(20, d + 1732, 81);
+    __natif(20, d + 1736, 76);
+    __natif(20, d + 1740, 327877);
+    __natif(20, d + 1744, 6);
+    __natif(20, d + 1748, 83);
+    __natif(20, d + 1752, 80);
+    __natif(20, d + 1756, 82);
+    __natif(20, d + 1760, 327851);
+    __natif(20, d + 1764, 5);
+    __natif(20, d + 1768, 84);
+    __natif(20, d + 1772, 40);
+    __natif(20, d + 1776, 20);
+    __natif(20, d + 1780, 393385);
+    __natif(20, d + 1784, 6);
+    __natif(20, d + 1788, 85);
+    __natif(20, d + 1792, 84);
+    __natif(20, d + 1796, 83);
+    __natif(20, d + 1800, 78);
+    __natif(20, d + 1804, 393385);
+    __natif(20, d + 1808, 6);
+    __natif(20, d + 1812, 86);
+    __natif(20, d + 1816, 54);
+    __natif(20, d + 1820, 85);
+    __natif(20, d + 1824, 76);
+    __natif(20, d + 1828, 196855);
+    __natif(20, d + 1832, 88);
+    __natif(20, d + 1836, 0);
+    __natif(20, d + 1840, 262394);
+    __natif(20, d + 1844, 47);
+    __natif(20, d + 1848, 87);
+    __natif(20, d + 1852, 88);
+    __natif(20, d + 1856, 131320);
+    __natif(20, d + 1860, 87);
+    __natif(20, d + 1864, 393281);
+    __natif(20, d + 1868, 12);
+    __natif(20, d + 1872, 89);
+    __natif(20, d + 1876, 14);
+    __natif(20, d + 1880, 20);
+    __natif(20, d + 1884, 45);
+    __natif(20, d + 1888, 196670);
+    __natif(20, d + 1892, 89);
+    __natif(20, d + 1896, 86);
+    __natif(20, d + 1900, 131321);
+    __natif(20, d + 1904, 88);
+    __natif(20, d + 1908, 131320);
+    __natif(20, d + 1912, 88);
+    __natif(20, d + 1916, 65789);
+    __natif(20, d + 1920, 65592);
+    retour 1924;
 }
