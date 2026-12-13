@@ -730,6 +730,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    que de continuer faux. Le mode bavard n'écrit plus son fichier d'étapes à chaque boucle. `VTX_TARANIS=sage` garde la
    conduite de la 0.883 pour comparer. Cela remplace, pour ce gain, la déclaration `cube monde @2 carte;` : le
    compilateur le prouve seul.*
+   *Mesuré (0.884, 13 décembre) : l'avance marche mais ne change pas le temps total (rien à faire pour le processeur
+   pendant la carte) ; elle servira quand il prépare l'image suivante. La carte calcule 27 fois plus lentement que la
+   sonde : les 64 bits émulés, et les marques.*
+   *0.885 : le prisme (idée du créateur : un prisme central, ÷2, les couleurs primaires). Le faisceau bas : les 32 bits
+   du bas de + - * << et des opérations bit à bit ne dépendent que des 32 bits du bas ; `E & M` se calcule en 32 bits
+   natifs, exact, sans rien vérifier. Les marques ne s'écrivent plus un million de fois.*
+   *Le modèle visé pour Belenos (décision du 13 décembre, sur les idées 2, 3, 4) : deux étages d'image (le rendu à son
+   rythme, et la reprojection à chaque rafraîchissement, la caméra prévue par un filtre de Kalman : toujours un verre
+   prêt) ; le damier et les trois témoins par pixel (la prévision, les voisins, l'historique : unanimes on garde, deux
+   contre un on corrige, contradiction variable on recalcule) ; l'arbre quaternaire (2 × 2, on n'affine que là où les
+   quatre enfants ne s'accordent pas). Ensuite : le prisme de la mémoire (les pages en deux plans de 32 bits, la
+   molécule en quatre), les canaux R, V, B lus seulement quand un calcul en a besoin.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

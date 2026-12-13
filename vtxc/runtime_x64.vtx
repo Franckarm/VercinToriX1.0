@@ -1322,6 +1322,7 @@ fonction __xk_ouvrir() {
         retour @[__xk_s(0)] == 1;
     }
     @[__xk_s(0)] = 2;
+    soit t_ouv = horloge_us();
     si __natif(33, 0, 0) != 1 {
         retour 0;
     }
@@ -1510,7 +1511,8 @@ fonction __xk_ouvrir() {
     @[__xk_s(32)] = @[__xk_s(2)];                  // ce qui sert à chaque lancement repart d'ici
     @[__xk_s(0)] = 1;
     si @[__xk_s(33)] == 1 {
-        __xk_dire("taranis : la carte est ouverte (Vulkan écrit en vtx, sans Rust)\n", 0 - 1);
+        __xk_dire("taranis : la carte est ouverte (Vulkan écrit en vtx, sans Rust) en ", horloge_us() - t_ouv);
+        __xk_dire(" µs\n", 0 - 1);
     }
     retour 1;
 }
@@ -1651,6 +1653,7 @@ fonction __xk_noyau(lieu) {
         }
     }
     soit dev = @[__xk_s(7)];
+    soit t_noy = horloge_us();
     __xk_etape("le noyau, ligne :", lieu);
     soit smci = __xk_prendre(40);
     __natif(20, smci, 16);
@@ -1679,6 +1682,11 @@ fonction __xk_noyau(lieu) {
         retour 0;
     }
     soit pipe = __natif(8, pp, 0);
+    si @[__xk_s(33)] == 1 {
+        __xk_dire("taranis : le noyau de la ligne ", lieu);
+        __xk_dire(" préparé par le pilote en ", horloge_us() - t_noy);
+        __xk_dire(" µs (une fois)\n", 0 - 1);
+    }
     pour kq dans 0..32 {
         si @[__xk_s(40 + 2 * kq)] == 0 {
             @[__xk_s(40 + 2 * kq)] = lieu + 1;
@@ -1798,6 +1806,7 @@ fonction __xk_rapatrier() {
         retour 0;
     }
     soit haut0 = @[__xk_s(2)];
+    soit t_rap = horloge_us();
     soit fs = __x_brouillon() + 3200;
     soit n = 0;
     soit reg = __xk_prendre(24 * @[__xk_s(35)] + 24);
@@ -1831,6 +1840,12 @@ fonction __xk_rapatrier() {
     @[__xk_s(2)] = haut0;
     @[__xk_s(39)] = @[__xk_s(39)] + 1;
     __xk_etape("rapatrier : pages", n);
+    si @[__xk_s(33)] == 1 {
+        __xk_dire("taranis : ", n);
+        __xk_dire(" pages redescendues en ", horloge_us() - t_rap);
+        __xk_dire(" µs (attendu pour les boucles en vol jusqu'ici : ", @[__xk_s(128)]);
+        __xk_dire(" µs)\n", 0 - 1);
+    }
     retour 1;
 }
 

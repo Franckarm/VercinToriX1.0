@@ -1063,6 +1063,12 @@ n'est pas promise, ou quand une quatrième boucle part (trois au plus en vol). �
 reste permis : la boucle attend alors la carte, comme en 0.883. `VTX_TARANIS=sage` (ou `bavard-sage`) : sans l'avance,
 pour comparer.
 
+**Le prisme (0.885).** Sur la carte, les mots de 64 bits coûtent cher (une GeForce les émule en 32 bits). Or les 32 bits
+du bas d'une somme, d'une différence, d'un produit, d'un décalage à gauche ou d'une opération bit à bit ne dépendent que
+des 32 bits du bas : `(x * 2654435761 + i) & M` (M une constante de 32 bits) se calcule tout entier dans le *faisceau
+bas*, en 32 bits natifs, puis remonte en 64. Le résultat est le même au bit près ; rien n'est vérifié à l'exécution.
+`taranis_sans_prisme;` (au lieu de `taranis;`) écrit les noyaux sans le prisme, pour comparer.
+
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
 

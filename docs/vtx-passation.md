@@ -1956,3 +1956,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - `VTX_TARANIS=sage` / `bavard-sage` : sans promesse ni avance (comme la 0.883), pour comparer dans l'essai.
 - Non essayé ici (pas de carte) : l'avance elle-même ; essayé : les noyaux et la promesse dans le .exe, le code machine
   Linux égal à Lugus, la résidence sans carte.
+
+## 0.885 : le prisme (étape 6b, quatrième livraison)
+- Mesuré (0.884) : l'avance marche (trois en vol, sommes justes) mais ne change pas le temps total (321 contre 318 ms) :
+  le processeur n'a rien à faire pendant la carte. La préparation tombe à 100-450 µs (les 1,2 ms venaient du fichier
+  d'étapes). La boucle lourde prend 1,55 ms sur la carte contre 57 µs pour la sonde (32 bits) : les entiers de 64 bits,
+  et un million de fils qui écrivaient la même marque.
+- `tk_expr32` (le faisceau bas) et, dans `tk_expr`, `E & C` (C constante < 2^32) : + - * ^ & | ~ et << constant < 32
+  en 32 bits (OpUConvert vers 32, puis vers 64) ; le reste calculé en 64 et coupé. `tk_ecrire` : la marque n'est écrite
+  que si elle vaut 0. Seulement pour le code machine (`c.tk_prisme` le temps de `x_taranis_tente` ; champ `prisme`
+  de Taranis) : la forge et Gergovie sont inchangés. `taranis_sans_prisme;` pour comparer.
+- Bavard : le temps d'ouvrir la carte, de préparer chaque noyau (le pilote), de redescendre.
+- `forge/test_x64.py` : le produit du brassage de `taranis_lourd` est en 32 bits avec le prisme, en 64 sans.
+- Pas encore : les pages en deux plans de 32 bits sur la carte (le prisme de la mémoire) ; `x ^ (x >> 17)` reste en 64.

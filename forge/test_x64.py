@@ -234,6 +234,31 @@ def pont():
     subprocess.run([LUGUS, "forger", tl, "--x64-windows", "--seul", "-o", e2], capture_output=True, timeout=600)
     if not os.path.exists(e2) or open(e2, "rb").read().count(bytes.fromhex("03022307")) != 1:
         return "taranis; : le noyau de la boucle lourde n'est pas dans le .exe"
+    # 0.885 : le prisme (le produit du brassage en 32 bits : OpIMul sur l'entier de 32 bits) ; sans lui, en 64
+    def produits(chemin):
+        d = open(chemin, "rb").read()
+        p = d.find(bytes.fromhex("03022307"))
+        w = lambda i: int.from_bytes(d[p + 4 * i:p + 4 * i + 4], "little")
+        i, larg, vus = 5, {}, []
+        while True:
+            h = w(i)
+            n, op = h >> 16, h & 0xFFFF
+            if n == 0:
+                return vus
+            a = [w(i + j) for j in range(1, n)]
+            if op == 21:
+                larg[a[0]] = a[1]
+            if op == 132:
+                vus.append(larg.get(a[0]))
+            i += n
+            if op == 56:
+                return vus
+    sp = os.path.join(TMP, "taranis_lourd_sp.vtx")
+    open(sp, "w", encoding="utf-8").write(open(tl, encoding="utf-8").read().replace("\ntaranis;\n", "\ntaranis_sans_prisme;\n"))
+    e3 = os.path.join(TMP, "taranis_lourd_sp.exe")
+    subprocess.run([LUGUS, "forger", sp, "--x64-windows", "--seul", "-o", e3], capture_output=True, timeout=600)
+    if not os.path.exists(e3) or produits(e2) != [64, 32] or produits(e3) != [64, 64]:
+        return "le prisme : %r %r" % (produits(e2), produits(e3) if os.path.exists(e3) else None)
     return None
 r_pont = pont()
 if r_pont:
