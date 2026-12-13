@@ -690,6 +690,21 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    le minimum atomique de 64 bits (refusé), le choix mesuré par le Druide (0.883). La sonde mesure aussi la mémoire
    partagée (proposition 2). Essayé ici : le code machine Linux (sans carte : les mêmes lignes que Lugus), les noyaux
    dans le .exe, les opérations du pont par un banc en C. La carte : chez le créateur.*
+   *13 décembre, 8 h : l'essai 0.882d chez le créateur : les boucles jouent vraiment sur la carte (les mêmes sommes que
+   Lugus), mais 17 ms par boucle d'un million de tours, contre 2 à 3 ms au processeur : tout le monde monte et
+   redescend à chaque boucle (32 Mo), converti de 16 à 8 octets par le processeur ; le calcul ne compte presque pas.
+   Décidé avec le créateur : rouvrir la partie graphique (pas tout reprendre). Son image : Taranis est la machine qui
+   prend et sert les verres, Belenos les verres qui entrent pour être remplis. Les pistes : A la résidence (un état de
+   Belnap par page, rien ne redescend tant que le processeur ne lit pas), B le tapis roulant sur la carte (le repère
+   avance, seule la bande neuve monte), C prévoir l'image suivante (les pixels reprojetés : vrai, inconnu, variable ;
+   seuls inconnu et variable sont recalculés, et Belenos continue d'affiner : ce qui corrige la prévision), D les
+   calques à leur rythme sur la carte, E l'image montrée par la carte, sans redescendre.
+   Essai du principe C sur le processeur (`mesures/tapis_belnap.c`, un relief en marche de rayons, 320 × 180, 90
+   images, la caméra avance) : tout reprojeter, 2,5 fois plus vite, 10 % de pixels écartés de plus de 8 niveaux
+   (PSNR 30,5 dB) ; une région qui change vite rendue variable (seuil 16) : 1,4 fois, 3,9 % (38 dB) ; seuil 8 : 1,1 fois,
+   1,6 % (42 dB). Le ciel (un tiers) ne coûte presque rien ; les trous 11 %, les variables 4 %. Le seuil est un réglage
+   que le Druide peut tenir par la mesure. Un budget fixe par image, pris dans l'ordre des lignes, est mauvais (il faut
+   choisir les pixels par importance).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
