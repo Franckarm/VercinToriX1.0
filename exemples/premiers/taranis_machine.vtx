@@ -14,12 +14,22 @@ fonction principal() {
     si n == 0 {
         n = 262144;
     }
-    soit c = 977;
-    pour i dans 0..n en segments {
-        @2[i] = (i * 2654435761 + c) & M;
+    // le monde d'abord : les pages de l'étage 2 que les boucles écriront (Taranis n'écrit que dans des pages qui existent ;
+    // une écriture hors du monde renvoie la boucle au processeur, comme dans la forge)
+    pour z dans 0..n {
+        @2[z] = 0;
+        @2[B + z] = 0;
     }
-    pour j dans 0..n en segments {
-        @2[B + j] = @2[j] ^ (j << 3);
+    // dix tours des deux boucles (la carte : chaque tour monte et redescend les pages, tant qu'elles ne restent pas sur
+    // la carte)
+    pour tour dans 0..10 {
+        soit c = 977 + tour;
+        pour i dans 0..n en segments {
+            @2[i] = (i * 2654435761 + c) & M;
+        }
+        pour j dans 0..n en segments {
+            @2[B + j] = @2[j] ^ (j << 3);
+        }
     }
     soit s = 0;
     soit x = 0;

@@ -1507,9 +1507,12 @@ fonction nombre_lexical(c: Ctx, i, ligne) {
 // 0.859b : le texte commence-t-il par « dunon; » (après les blancs et les commentaires) ?
 fonction debut_dunon(s: Liste) {
     soit i = 0;
+    si s.n > 2 && elem(s, 0) == 239 && elem(s, 1) == 187 && elem(s, 2) == 191 {
+        i = 3;
+    }
     tantque i < s.n {
         soit x = elem(s, i);
-        si x == ' ' || x == 9 || x == 10 || x == 13 {
+        si x == ' ' || x == 9 || x == 10 || x == 13 || x == 65279 {
             i = i + 1;
         } sinon si x == '/' && i + 1 < s.n && elem(s, i + 1) == '/' {
             tantque i < s.n && elem(s, i) != 10 {
@@ -1542,8 +1545,11 @@ fonction lexer(c: Ctx) {
         soit x = elem(s, i);
         soit d0 = i;
         soit avant = dernier;
-        si x == ' ' || x == 9 || x == 13 {
+        si x == ' ' || x == 9 || x == 13 || x == 65279 {
+            // 0.882d : 65279 : la marque d'ordre des octets (BOM) que des éditeurs de Windows mettent en tête
             i = i + 1;
+        } sinon si i == 0 && x == 239 && s.n > 2 && elem(s, 1) == 187 && elem(s, 2) == 191 {
+            i = 3;
         } sinon si x == 10 {
             ligne = ligne + 1;
             i = i + 1;

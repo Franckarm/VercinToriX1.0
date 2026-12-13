@@ -1916,3 +1916,7 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   sorties en nombres : le runtime n'a pas les textes typés (pas de « + » entre textes, `afficher` d'un texte écrit
   montre son adresse). `__xk_dire(t, n)` et `__xk_etape(t, n)` écrivent morceau par morceau (`ecrire_texte`,
   `ecrire_nombre`, la console des textes : montrée à la fin).
+- 0.882d : l'essai 0.882c a montré « revient au processeur, état 1 » pour les deux boucles : elles écrivaient dans des
+  pages de l'étage 2 qui n'existaient pas encore (hors du monde : la forge fait de même). L'exemple prépare d'abord son
+  monde, puis joue dix tours. Le lexeur saute la marque BOM (0xFEFF, ou EF BB BF en tête) que des outils de Windows
+  ajoutent (`Set-Content -Encoding UTF8`).
