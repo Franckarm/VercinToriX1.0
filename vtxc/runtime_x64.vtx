@@ -1206,6 +1206,12 @@ fonction __xk_s(k) {
     retour __x_brouillon() + 3000 + k;
 }
 
+// 0.884 : les trois places des boucles en vol (j : 0 à 2) : 0 le tampon de commandes, 1 son adresse, 2 la barrière,
+// 3 les paramètres, 4 les marques (vus du processeur), 5 le jeu de descripteurs, 6 la ligne
+fonction __xk_slot(j, f) {
+    retour __x_brouillon() + 3130 + 12 * j + f;
+}
+
 fonction __xk_prendre(n) {
     soit p = (@[__xk_s(2)] + 15) / 16 * 16;
     si p + n > @[__xk_s(3)] {
@@ -1220,7 +1226,7 @@ fonction __xk_prendre(n) {
 // la fin : un arrêt brutal ne la montrerait pas)
 // (le runtime n'a pas les textes typés : pas de « + » entre textes ici ; un texte écrit, puis un nombre s'il n'est pas -1)
 fonction __xk_etape(t, n) {
-    si @[__xk_s(33)] == 1 {
+    si @[__xk_s(33)] == 1 && @[__xk_s(126)] == 0 {
         soit ce = ouvrir_ecriture("taranis_etape.txt");
         ecrire_texte(ce, t);
         si n != (0 - 1) {
@@ -1328,9 +1334,21 @@ fonction __xk_ouvrir() {
     @[__xk_s(2)] = a + 128;
     @[__xk_s(3)] = a + 4194304;
     @[__xk_s(33)] = 0;
-    si texte_egal(__x_env("VTX_TARANIS"), "bavard") == 1 {
+    @[__xk_s(125)] = 0;
+    soit vt: texte = __x_env("VTX_TARANIS");
+    si texte_egal(vt, "bavard") == 1 || texte_egal(vt, "bavard-sage") == 1 {
         @[__xk_s(33)] = 1;
     }
+    // 0.884 : VTX_TARANIS=sage (ou bavard-sage) : sans l'avance ni la promesse, comme la 0.883 (pour comparer)
+    si texte_egal(vt, "sage") == 1 || texte_egal(vt, "bavard-sage") == 1 {
+        @[__xk_s(125)] = 1;
+    }
+    @[__xk_s(122)] = 0;
+    @[__xk_s(123)] = 0;
+    @[__xk_s(126)] = 0;
+    @[__xk_s(127)] = 0;
+    @[__xk_s(128)] = 0;
+    @[__xk_s(129)] = 0;
     __xk_etape("ouvrir : l'ardoise", 0 - 1);
     @[__xk_s(120)] = __xk_prendre(262144);           // la liste des pages
     @[__xk_s(121)] = __xk_prendre(1048576);          // le noyau
@@ -1466,8 +1484,8 @@ fonction __xk_ouvrir() {
     soit cbai = __xk_prendre(32);
     __natif(20, cbai, 40);
     __natif(24, cbai + 16, __natif(8, pcp, 0));
-    __natif(20, cbai + 28, 1);
-    soit pcb = __xk_prendre(8);
+    __natif(20, cbai + 28, 3);                    // 0.884 : trois, un par boucle en vol
+    soit pcb = __xk_prendre(24);
     si __xk_appel(0, @[__xk_s(7)], cbai, pcb, 0, 0, 0, 0, 0, 0, 0) != 0 {
         retour 0;
     }
@@ -1475,12 +1493,19 @@ fonction __xk_ouvrir() {
     @[__xk_s(34)] = pcb;
     soit fci = __xk_prendre(24);
     __natif(20, fci, 8);
-    soit pfe = __xk_prendre(8);
     __xk_etape("ouvrir : la barrière", 0 - 1);
-    si __xk_appel(18, @[__xk_s(7)], fci, 0, pfe, 0, 0, 0, 0, 0, 0) != 0 {
-        retour 0;
+    pour kb dans 0..3 {
+        soit pfe = __xk_prendre(8);
+        si __xk_appel(18, @[__xk_s(7)], fci, 0, pfe, 0, 0, 0, 0, 0, 0) != 0 {
+            retour 0;
+        }
+        @[__xk_slot(kb, 0)] = __natif(8, pcb + 8 * kb, 0);
+        @[__xk_slot(kb, 1)] = pcb + 8 * kb;
+        @[__xk_slot(kb, 2)] = pfe;
+        si kb == 0 {
+            @[__xk_s(15)] = pfe;
+        }
     }
-    @[__xk_s(15)] = pfe;
     @[__xk_s(18)] = 0;
     @[__xk_s(32)] = @[__xk_s(2)];                  // ce qui sert à chaque lancement repart d'ici
     @[__xk_s(0)] = 1;
@@ -1518,28 +1543,25 @@ fonction __xk_place(cap0) {
     soit bsav = __xk_tampon(tf, 1 | 2, 1, 1, pm + 48);       // 0.883 : la copie de garde (rendue si le noyau échoue)
     soit baut = __xk_tampon(ta, 32 | 1 | 2, 1, 1, pm + 8);
     soit bmir = __xk_tampon(tf, 1 | 2, 2 | 4 | 8, 2 | 4, pm + 16);
-    soit bpar = __xk_tampon(4096, 32, 2 | 4, 2 | 4, pm + 24);
     soit btab = __xk_tampon(262144, 32, 2 | 4, 2 | 4, pm + 32);
     soit tm = (cap * 2 + 65537) * 4;
-    soit bmar = __xk_tampon(tm, 32, 2 | 4, 2 | 4, pm + 40);
-    si bdev == 0 || baut == 0 || bmir == 0 || bpar == 0 || btab == 0 || bmar == 0 || bsav == 0 {
+    si bdev == 0 || baut == 0 || bmir == 0 || btab == 0 || bsav == 0 {
         retour 0;
     }
     __xk_etape("les tampons : mapper", 0 - 1);
     soit pv = __xk_prendre(32);
     si __xk_appel(32, dev, __natif(8, pm + 16, 0), 0, tf, 0, pv, 0, 0, 0, 0) != 0
-            || __xk_appel(32, dev, __natif(8, pm + 24, 0), 0, 4096, 0, pv + 8, 0, 0, 0, 0) != 0
-            || __xk_appel(32, dev, __natif(8, pm + 32, 0), 0, 262144, 0, pv + 16, 0, 0, 0, 0) != 0
-            || __xk_appel(32, dev, __natif(8, pm + 40, 0), 0, tm, 0, pv + 24, 0, 0, 0, 0) != 0 {
+            || __xk_appel(32, dev, __natif(8, pm + 32, 0), 0, 262144, 0, pv + 16, 0, 0, 0, 0) != 0 {
         retour 0;
     }
-    // les descripteurs : une réserve et un jeu pour ces cinq tampons
+    // les descripteurs : une réserve, et un jeu par boucle en vol (0.884 : trois ; chacun ses paramètres et ses
+    // marques ; les pages, la table et l'autre sont communes)
     soit dps = __xk_prendre(8);
     __natif(20, dps, 7);
-    __natif(20, dps + 4, 5);
+    __natif(20, dps + 4, 15);
     soit dpci = __xk_prendre(40);
     __natif(20, dpci, 33);
-    __natif(20, dpci + 20, 1);
+    __natif(20, dpci + 20, 3);
     __natif(20, dpci + 24, 1);
     __natif(24, dpci + 32, dps);
     soit pdp = __xk_prendre(8);
@@ -1548,44 +1570,62 @@ fonction __xk_place(cap0) {
     }
     soit pdsl = __xk_prendre(8);
     __natif(24, pdsl, @[__xk_s(11)]);
-    soit dsai = __xk_prendre(40);
-    __natif(20, dsai, 34);
-    __natif(24, dsai + 16, __natif(8, pdp, 0));
-    __natif(20, dsai + 24, 1);
-    __natif(24, dsai + 32, pdsl);
-    soit pds = __xk_prendre(8);
-    si __xk_appel(1, dev, dsai, pds, 0, 0, 0, 0, 0, 0, 0) != 0 {
-        retour 0;
+    pour kj dans 0..3 {
+        soit pmj = __xk_prendre(16);
+        soit bpar = __xk_tampon(4096, 32, 2 | 4, 2 | 4, pmj);
+        soit bmar = __xk_tampon(tm, 32, 2 | 4, 2 | 4, pmj + 8);
+        si bpar == 0 || bmar == 0 {
+            retour 0;
+        }
+        soit pvj = __xk_prendre(16);
+        si __xk_appel(32, dev, __natif(8, pmj, 0), 0, 4096, 0, pvj, 0, 0, 0, 0) != 0
+                || __xk_appel(32, dev, __natif(8, pmj + 8, 0), 0, tm, 0, pvj + 8, 0, 0, 0, 0) != 0 {
+            retour 0;
+        }
+        soit dsai = __xk_prendre(40);
+        __natif(20, dsai, 34);
+        __natif(24, dsai + 16, __natif(8, pdp, 0));
+        __natif(20, dsai + 24, 1);
+        __natif(24, dsai + 32, pdsl);
+        soit pds = __xk_prendre(8);
+        si __xk_appel(1, dev, dsai, pds, 0, 0, 0, 0, 0, 0, 0) != 0 {
+            retour 0;
+        }
+        soit ds = __natif(8, pds, 0);
+        soit infos = __xk_prendre(24 * 5);
+        soit ecr = __xk_prendre(64 * 5);
+        pour kd dans 0..5 {
+            soit tb = bdev;
+            soit tt = tf;
+            si kd == 1 { tb = bpar; tt = 4096; }
+            si kd == 2 { tb = btab; tt = 262144; }
+            si kd == 3 { tb = bmar; tt = tm; }
+            si kd == 4 { tb = baut; tt = ta; }
+            __natif(24, infos + 24 * kd, tb);
+            __natif(24, infos + 24 * kd + 16, tt);
+            __natif(20, ecr + 64 * kd, 35);
+            __natif(24, ecr + 64 * kd + 16, ds);
+            __natif(20, ecr + 64 * kd + 24, kd);
+            __natif(20, ecr + 64 * kd + 32, 1);
+            __natif(20, ecr + 64 * kd + 36, 7);
+            __natif(24, ecr + 64 * kd + 48, infos + 24 * kd);
+        }
+        __xk_etape("les tampons : les descripteurs, jeu", kj);
+        __xk_appel(35, dev, 5, ecr, 0, 0, 0, 0, 0, 0, 0);
+        @[__xk_slot(kj, 3)] = __natif(8, pvj, 0);
+        @[__xk_slot(kj, 4)] = __natif(8, pvj + 8, 0);
+        @[__xk_slot(kj, 5)] = ds;
+        si kj == 0 {
+            @[__xk_s(17)] = ds;
+            @[__xk_s(24)] = __natif(8, pvj, 0);
+            @[__xk_s(28)] = __natif(8, pvj + 8, 0);
+        }
     }
-    soit ds = __natif(8, pds, 0);
-    soit infos = __xk_prendre(24 * 5);
-    soit ecr = __xk_prendre(64 * 5);
-    pour kd dans 0..5 {
-        soit tb = bdev;
-        soit tt = tf;
-        si kd == 1 { tb = bpar; tt = 4096; }
-        si kd == 2 { tb = btab; tt = 262144; }
-        si kd == 3 { tb = bmar; tt = tm; }
-        si kd == 4 { tb = baut; tt = ta; }
-        __natif(24, infos + 24 * kd, tb);
-        __natif(24, infos + 24 * kd + 16, tt);
-        __natif(20, ecr + 64 * kd, 35);
-        __natif(24, ecr + 64 * kd + 16, ds);
-        __natif(20, ecr + 64 * kd + 24, kd);
-        __natif(20, ecr + 64 * kd + 32, 1);
-        __natif(20, ecr + 64 * kd + 36, 7);
-        __natif(24, ecr + 64 * kd + 48, infos + 24 * kd);
-    }
-    __xk_etape("les tampons : les descripteurs", 0 - 1);
-    __xk_appel(35, dev, 5, ecr, 0, 0, 0, 0, 0, 0, 0);
     @[__xk_s(18)] = cap;
-    @[__xk_s(17)] = ds;
     @[__xk_s(19)] = bdev;
     @[__xk_s(21)] = bmir;
     @[__xk_s(22)] = __natif(8, pv, 0);
-    @[__xk_s(24)] = __natif(8, pv + 8, 0);
     @[__xk_s(26)] = __natif(8, pv + 16, 0);
-    @[__xk_s(28)] = __natif(8, pv + 24, 0);
     @[__xk_s(29)] = tm;
     @[__xk_s(38)] = bsav;
     @[__xk_s(32)] = @[__xk_s(2)];
@@ -1660,6 +1700,68 @@ fonction __xk_etat(pg) {
     retour __x_brouillon() + 100000 + pg;
 }
 
+// 0.884 : l'avance. Une boucle promise (toutes ses écritures à la case du tour, vérifiées dans les pages de la carte) ne
+// peut pas échouer : elle part sans copie de garde et sans attendre ; son résultat est de l'ARN (U : le travail) tant
+// que sa barrière n'est pas passée, puis il est fixé (T : le monde). Trois au plus en vol, comme les trois témoins du
+// codon ; la plus ancienne est fixée quand une quatrième arrive, et toutes quand le processeur touche l'étage 2, avant
+// une boucle qui n'est pas promise, et avant de redescendre.
+
+// les pages absentes que la carte a écrites (marques) naissent au processeur, cachées
+fonction __xk_naitre(mar) {
+    soit fs = __x_brouillon() + 3200;
+    pour kr dans 0..256 {
+        si __natif(4, mar + 4 * kr, 0) != 0 {
+            pour q3 dans 0..@[fs + kr] {
+                soit pg5 = (kr << 8) | q3;
+                si @[__xk_etat(pg5)] == 2 {
+                    @2[pg5 << 16] = 0;
+                    __natif(49, pg5, 0);
+                    @[__xk_etat(pg5)] = 1;
+                    @[__xk_s(35)] = @[__xk_s(35)] + 1;
+                }
+            }
+        }
+    }
+}
+
+// fixer la plus ancienne boucle en vol ; 1 si elle l'a été
+fonction __xk_fixer_un() {
+    si @[__xk_s(122)] == 0 {
+        retour 0;
+    }
+    soit j = @[__xk_s(123)];
+    soit pfe = @[__xk_slot(j, 2)];
+    soit t0 = horloge_us();
+    soit r = __xk_appel(36, @[__xk_s(7)], 1, pfe, 1, 120000000000, 0, 0, 0, 0, 0);
+    __xk_appel(34, @[__xk_s(7)], 1, pfe, 0, 0, 0, 0, 0, 0, 0);
+    @[__xk_s(128)] = @[__xk_s(128)] + horloge_us() - t0;
+    @[__xk_s(122)] = @[__xk_s(122)] - 1;
+    @[__xk_s(123)] = (j + 1) % 3;
+    soit etat = __natif(8, @[__xk_slot(j, 3)], 0);
+    si r != 0 || etat != 0 {
+        // une boucle promise a échoué (la carte perdue, ou la promesse fausse) : le monde n'est plus sûr ; la machine
+        // s'arrête plutôt que de continuer avec un résultat faux
+        ecrire_texte(1, "erreur : taranis : la boucle promise de la ligne ");
+        ecrire_nombre(1, @[__xk_slot(j, 6)]);
+        ecrire_texte(1, " a échoué sur la carte (Vulkan ");
+        ecrire_nombre(1, r);
+        ecrire_texte(1, ", état ");
+        ecrire_nombre(1, etat);
+        ecrire_texte(1, ") ; le monde n'est plus sûr, la machine s'arrête\n");
+        __service(44, 1);                    // quitter(1) : ce qui est sorti est écrit
+    }
+    @[__xk_s(129)] = 1;
+    __xk_naitre(@[__xk_slot(j, 4)]);
+    @[__xk_s(129)] = 0;
+    retour 1;
+}
+
+fonction __xk_fixer_tout() {
+    tantque @[__xk_s(122)] > 0 {
+        __xk_fixer_un();
+    }
+}
+
 // les commandes d'un aller simple : copier les régions (n, à l'adresse reg) d'un tampon à l'autre, puis attendre
 fonction __xk_copier(src, dst, n, reg) {
     soit cb = @[__xk_s(14)];
@@ -1688,7 +1790,11 @@ fonction __xk_copier(src, dst, n, reg) {
 // tout ce qui vit sur la carte redescend (une copie pour toutes les pages, puis chacune montrée et remplie) ; 1 si
 // quelque chose est redescendu
 fonction __xk_rapatrier() {
-    si @[__xk_s(0)] != 1 || @[__xk_s(35)] == 0 {
+    si @[__xk_s(0)] != 1 {
+        retour 0;
+    }
+    __xk_fixer_tout();                       // 0.884 : les boucles en vol d'abord (leur ARN devient le monde)
+    si @[__xk_s(35)] == 0 {
         retour 0;
     }
     soit haut0 = @[__xk_s(2)];
@@ -1735,6 +1841,11 @@ fonction __xk_page_rendue(cle) {
     si (cle >> 48) != 2 || pg >= 65536 || @[__xk_s(0)] != 1 {
         retour 0;
     }
+    // 0.884 : le processeur touche l'étage 2 pendant que des boucles sont en vol : elles sont fixées d'abord (une page
+    // absente qu'elles écrivent naît alors cachée, et redescend ci-dessous)
+    si @[__xk_s(122)] > 0 && @[__xk_s(129)] == 0 {
+        __xk_fixer_tout();
+    }
     si @[__xk_etat(pg)] != 1 {
         retour 0;
     }
@@ -1756,8 +1867,30 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     @[__xk_s(2)] = @[__xk_s(32)];
     soit t0 = horloge_us();
     soit n = b - a;
+    // 0.884 : la promesse posée par le compilateur (au-dessus du nombre d'extérieurs) ; sage : aucune
+    soit nex = ne & 255;
+    soit promesse = ne >> 8;
+    si @[__xk_s(125)] == 1 {
+        promesse = 0;
+    }
+    soit ext = tableau(8);
+    ext[0] = e0;
+    ext[1] = e1;
+    ext[2] = e2;
+    ext[3] = e3;
+    ext[4] = e4;
+    ext[5] = e5;
+    ext[6] = e6;
+    ext[7] = e7;
+    // une boucle sans promesse attend que tout ce qui est en vol soit fixé ; une promise, qu'une place se libère
+    si promesse == 0 {
+        __xk_fixer_tout();
+    } sinon si @[__xk_s(122)] >= 3 {
+        __xk_fixer_un();
+    }
     soit pipe = __xk_noyau(lieu);
     si pipe == 0 {
+        __xk_fixer_tout();
         retour 0;
     }
     // les pages que le processeur a (les autres vivent sur la carte) ; le rangement (une place par page, de la première
@@ -1803,6 +1936,33 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     }
     @[__xk_s(2)] = @[__xk_s(32)];
     soit place_n = @[__xk_s(37)];
+    // 0.884 : la promesse vérifiée : les cases écrites (a + d … b - 1 + d) sont toutes dans les pages de la carte
+    soit prouve = 0;
+    si promesse == 10 {
+        prouve = 1;
+    } sinon si promesse >= 1 && promesse != 10 {
+        soit d = 0;
+        si promesse >= 2 && promesse <= 9 {
+            d = ext[promesse - 2];
+        }
+        si promesse >= 11 {
+            d = promesse - 11;
+        }
+        soit lo = __x_m64(a + d);
+        soit hi = __x_m64(b - 1 + d);
+        si hi >= lo && (lo >> 24) == (hi >> 24) && (lo >> 24) < 256 {
+            si (hi & 16777215) < @[fs + (lo >> 24)] * 65536 {
+                prouve = 1;
+            }
+        }
+    }
+    si prouve == 0 && @[__xk_s(122)] > 0 {
+        __xk_fixer_tout();
+        np = __natif(42, liste_p, 65536);
+    }
+    // la place de cette boucle (la suivante de l'anneau) et ses tampons
+    soit jv = (@[__xk_s(123)] + @[__xk_s(122)]) % 3;
+    @[__xk_slot(jv, 6)] = lieu;
     // les pages que le processeur a : à monter (l'état 3, le temps de ce lancement)
     pour kv dans 0..np {
         @[__xk_etat(__natif(4, liste_p + 4 * kv, 0))] = 3;
@@ -1849,7 +2009,7 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
         __natif(20, tab + 4 * kt, @[fs + 256 + kt] * 65536);
         __natif(20, tab + 1024 + 4 * kt, @[fs + kt] * 65536);
     }
-    soit par = @[__xk_s(24)];
+    soit par = @[__xk_slot(jv, 3)];
     __natif(46, par, 4096);
     soit groupes = (n + 63) / 64;
     soit gx = groupes;
@@ -1864,23 +2024,14 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     __natif(24, par + 8, a);
     __natif(24, par + 16, n);
     __natif(24, par + 40, gx * 64);
-    soit ext = tableau(8);
-    ext[0] = e0;
-    ext[1] = e1;
-    ext[2] = e2;
-    ext[3] = e3;
-    ext[4] = e4;
-    ext[5] = e5;
-    ext[6] = e6;
-    ext[7] = e7;
-    pour ke dans 0..ne {
+    pour ke dans 0..nex {
         __natif(24, par + 48 + 8 * ke, ext[ke]);
     }
-    soit mar = @[__xk_s(28)];
+    soit mar = @[__xk_slot(jv, 4)];
     __natif(46, mar, @[__xk_s(29)]);
     // les commandes : monter ce qui doit monter, garder une copie, jouer
     __xk_etape("les commandes, ligne :", lieu);
-    soit cb = @[__xk_s(14)];
+    soit cb = @[__xk_slot(jv, 0)];
     soit taille = place_n * 524288;
     soit cbbi = __xk_prendre(32);
     __natif(20, cbbi, 42);
@@ -1893,13 +2044,16 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
         __xk_appel(7, cb, @[__xk_s(21)], @[__xk_s(19)], nm, reg, 0, 0, 0, 0, 0);
         __xk_barriere(cb, 4096, 4096, 4096, 2048);
     }
+    // la copie de garde : seulement pour une boucle sans promesse (une promise ne peut pas échouer)
     soit garde = __xk_prendre(24);
     __natif(24, garde + 16, taille);
-    __xk_appel(7, cb, @[__xk_s(19)], @[__xk_s(38)], 1, garde, 0, 0, 0, 0, 0);
-    __xk_barriere(cb, 4096, 2048, 4096 | 2048, 32 | 64);
+    si prouve == 0 {
+        __xk_appel(7, cb, @[__xk_s(19)], @[__xk_s(38)], 1, garde, 0, 0, 0, 0, 0);
+    }
+    __xk_barriere(cb, 4096 | 2048, 2048, 4096 | 2048, 32 | 64);
     __xk_appel(6, cb, 1, pipe, 0, 0, 0, 0, 0, 0, 0);
     soit pds = __xk_prendre(8);
-    __natif(24, pds, @[__xk_s(17)]);
+    __natif(24, pds, @[__xk_slot(jv, 5)]);
     __xk_appel(5, cb, 1, @[__xk_s(12)], 0, 1, pds, 0, 0, 0, 0);
     __xk_appel(8, cb, gx, gy, 1, 0, 0, 0, 0, 0, 0);
     __xk_barriere(cb, 2048, 2048 | 4096 | 16384, 64, 32 | 64 | 2048 | 8192);
@@ -1910,13 +2064,31 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     soit si_ = __xk_prendre(72);
     __natif(20, si_, 4);
     __natif(20, si_ + 40, 1);
-    __natif(24, si_ + 48, @[__xk_s(34)]);
-    soit pfe = @[__xk_s(15)];
+    __natif(24, si_ + 48, @[__xk_slot(jv, 1)]);
+    soit pfe = @[__xk_slot(jv, 2)];
     __xk_etape("soumettre et attendre, ligne :", lieu);
     soit t1 = horloge_us();
     si __xk_appel(33, @[__xk_s(8)], 1, si_, __natif(8, pfe, 0), 0, 0, 0, 0, 0, 0) != 0 {
         __xk_rapatrier();
         retour 0;
+    }
+    // 0.884 : promise, elle part en avance : son résultat est de l'ARN jusqu'à ce qu'il soit fixé
+    si prouve == 1 {
+        @[__xk_s(122)] = @[__xk_s(122)] + 1;
+        @[__xk_s(127)] = @[__xk_s(127)] + 1;
+        si @[__xk_s(33)] == 1 {
+            __xk_dire("taranis : la boucle de la ligne ", lieu);
+            __xk_dire(" : tours sur la carte ", n);
+            __xk_dire(", pages montées ", nm);
+            __xk_dire(", sur la carte ", @[__xk_s(35)]);
+            __xk_dire(", redescentes jusqu'ici ", @[__xk_s(39)]);
+            __xk_dire(" ; préparer (µs) ", t1 - t0);
+            __xk_dire(", en avance (en vol ", @[__xk_s(122)]);
+            __xk_dire(", attendu jusqu'ici (µs) ", @[__xk_s(128)]);
+            __xk_dire(")\n", 0 - 1);
+        }
+        @[__xk_s(126)] = 1;
+        retour 1;
     }
     si __xk_appel(36, @[__xk_s(7)], 1, pfe, 1, 120000000000, 0, 0, 0, 0, 0) != 0 {
         retour 0;
@@ -1937,20 +2109,11 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     }
     // ce que la carte a écrit reste sur la carte ; une page absente qu'elle a écrite naît au processeur, cachée
     __xk_etape("après, ligne :", lieu);
-    pour kr dans 0..256 {
-        si __natif(4, mar + 4 * kr, 0) != 0 {
-            pour q3 dans 0..@[fs + kr] {
-                soit pg5 = (kr << 8) | q3;
-                si @[__xk_etat(pg5)] == 2 {
-                    @2[pg5 << 16] = 0;
-                    __natif(49, pg5, 0);
-                    @[__xk_etat(pg5)] = 1;
-                    @[__xk_s(35)] = @[__xk_s(35)] + 1;
-                }
-            }
-        }
-    }
+    @[__xk_s(129)] = 1;
+    __xk_naitre(mar);
+    @[__xk_s(129)] = 0;
     __xk_etape("finie, ligne :", lieu);
+    @[__xk_s(126)] = 1;
     si @[__xk_s(33)] == 1 {
         __xk_dire("taranis : la boucle de la ligne ", lieu);
         __xk_dire(" : tours sur la carte ", n);

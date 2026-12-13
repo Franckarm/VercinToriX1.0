@@ -1935,3 +1935,24 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Limite : `jeter_cube` ne voit pas les pages cachées (elles reviendraient avec leur contenu d'avant).
 - `taranis/residence_essai.vtx` (sans carte : le miroir tient lieu de carte ; dans `forge/test_x64.py`),
   `exemples/premiers/taranis_lourd.vtx` (64 tours de brassage par case).
+
+## 0.884 : la promesse et l'avance (étape 6b, troisième livraison)
+- Mesuré chez le créateur (0.883, RTX 3070) : les pages ne montent qu'une fois ; une boucle 1,2 ms à préparer (en partie
+  les trois écritures de `taranis_etape.txt` du mode bavard), 0,5 à 1,4 ms sur la carte ; programme entier 2,3 et 4,1
+  fois plus vite qu'un seul cœur.
+- La promesse (vtxc128, `tk_promesse`) : toutes les écritures du corps à `@2[i]`, `@2[i + e_j]` (une valeur du dehors
+  que le corps ne change pas) ou `@2[i + k]` (nombre ou constante < 2^40), la même forme partout, et `i` jamais changé.
+  Codée au-dessus du nombre d'extérieurs : `ne + 256 × promesse` (1 : `@2[i]` ; 2 + j : `e_j` ; 10 : aucune écriture ;
+  11 + k : la constante k).
+- `__xk_lancer` vérifie les cases écrites (a + d … b − 1 + d : une seule fréquence, sous le nombre de pages de la
+  table) : alors pas de copie de garde, et la boucle part sans attendre (l'avance). Trois places (tampon de commandes,
+  barrière, paramètres, marques, jeu de descripteurs : `__xk_slot(j, f)`, brouillon + 3130) ; l'anneau : en vol
+  s(122), la plus ancienne s(123). `__xk_fixer_un` attend la plus ancienne, vérifie son état (une promise qui échoue
+  arrête la machine, `quitter(1)`, plutôt que de continuer faux) et fait naître ses pages absentes écrites
+  (`__xk_naitre`) ; `__xk_fixer_tout` avant `__xk_rapatrier`, avant une boucle sans promesse, et dans
+  `__xk_page_rendue` (le processeur touche l'étage 2 ; s(129) évite de s'y reprendre pendant la naissance).
+- Le mode bavard n'écrit plus `taranis_etape.txt` après le premier lancement réussi (le fichier coûtait à chaque
+  boucle) ; un arrêt au premier lancement se voit toujours.
+- `VTX_TARANIS=sage` / `bavard-sage` : sans promesse ni avance (comme la 0.883), pour comparer dans l'essai.
+- Non essayé ici (pas de carte) : l'avance elle-même ; essayé : les noyaux et la promesse dans le .exe, le code machine
+  Linux égal à Lugus, la résidence sans carte.

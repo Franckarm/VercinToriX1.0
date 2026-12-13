@@ -1053,6 +1053,16 @@ le noyau, comme la forge le fait déjà ; sinon (pas de carte, une page de l'ét
 monde), la boucle est jouée par le processeur. Les résultats sont les mêmes. `VTX_TARANIS=bavard` dit chaque lancement.
 `exemples/premiers/taranis_machine.vtx`.
 
+**La promesse et l'avance (0.884).** Le monde de l'étage 2 reste sur la carte entre les boucles (0.883) ; il ne
+redescend que quand le processeur le lit. Une boucle dont toutes les écritures sont à la case du tour (`@2[i] = …`,
+`@2[i + d] = …` avec `d` un nombre, une constante, ou une valeur d'avant la boucle que le corps ne change pas) est
+*promise* : le compilateur le voit, et avant de la jouer on vérifie que les cases écrites tiennent dans les pages de la
+carte. Elle ne peut alors pas échouer : pas de copie de garde, et elle part *en avance*, sans attendre la carte. Son
+résultat est de l'ARN (U) jusqu'à ce qu'il soit fixé (T) : quand le processeur touche l'étage 2, avant une boucle qui
+n'est pas promise, ou quand une quatrième boucle part (trois au plus en vol). Écrire autrement (`@2[2 * i]`, `@2[t[i]]`)
+reste permis : la boucle attend alors la carte, comme en 0.883. `VTX_TARANIS=sage` (ou `bavard-sage`) : sans l'avance,
+pour comparer.
+
 **Les fonctions sans nom, et leur mémoire (le point 3).** `fonction(a, b) { … }` s'écrit dans une expression, à
 l'intérieur d'une fonction ; sa valeur s'appelle comme une fonction en valeur, se range, se passe, se rend.
 

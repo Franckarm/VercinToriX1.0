@@ -721,6 +721,15 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    Druide règle les cadrans de Belenos, pas Taranis. La 1.0 contient Taranis complet et un Belenos minimal (graphe de
    rendu et affichage) ; le moteur riche vient après. Idées retenues : la déclaration `cube monde @2 carte;` (rendre
    explicite ce que le compilateur devine) et une redescente progressive (par cube ou par page).*
+   *0.884 (13 décembre) : la promesse et l'avance, d'après l'idée du créateur (le noyau prend de l'avance s'il sait qu'il
+   reste dans le monde ; U, l'ARN de travail, et les trois valeurs gardées avant d'effacer). Le compilateur voit qu'une
+   boucle n'écrit qu'à la case du tour (`@2[i]`, `@2[i + d]`) ; avant de la jouer, on vérifie que ces cases tiennent dans
+   les pages de la carte : elle ne peut plus échouer. Pas de copie de garde, et elle part sans attendre ; son résultat
+   est de l'ARN jusqu'à ce qu'il soit fixé (le processeur touche l'étage 2, une boucle non promise, ou une quatrième
+   boucle : trois au plus en vol, comme les trois témoins du codon). Une promise qui échouerait arrête la machine plutôt
+   que de continuer faux. Le mode bavard n'écrit plus son fichier d'étapes à chaque boucle. `VTX_TARANIS=sage` garde la
+   conduite de la 0.883 pour comparer. Cela remplace, pour ce gain, la déclaration `cube monde @2 carte;` : le
+   compilateur le prouve seul.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
