@@ -2550,6 +2550,10 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
         __xk_barriere(cb, 4096, 4096, 4096, 2048);
     }
     si nc > 0 {
+        // 0.897c : les images d'avant (en vol) lisent peut-être encore ces pages : la correction attend que leurs
+        // noyaux aient fini de lire (calcul → copie). Sans cette barrière, l'essai 0.897b : une image du milieu fausse
+        // en correction par mots (la course : la copie de l'image k + 1 écrivait l'œil pendant que l'image k le lisait)
+        __xk_barriere(cb, 2048, 4096, 32 | 64, 4096);
         __xk_appel(7, cb, @[__xk_slot(jv, 9)], @[__xk_s(19)], nc, regc, 0, 0, 0, 0, 0);
         __xk_barriere(cb, 4096, 4096, 4096, 2048);
     }

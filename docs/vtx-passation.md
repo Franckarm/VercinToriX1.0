@@ -2161,3 +2161,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Essai, section 18 : le vol de 240 images aussi avec `VTX_CORRECTION=mot`, et 10 images en bavard (les corrections).
 - À venir : le Vergobret tient ce choix comme un gène (mesures, carnet, ARN), avec l'étape 7.
 
+## 0.897c : la barrière avant la correction ; les empreintes à part
+- L'essai 0.897b : page entière 588 images par seconde (empreintes justes), 1 % bas 14,7, pire 126 ms ; par mots
+  163,9 et l'empreinte du milieu fausse (1076570561037184131 au lieu de -1220066940212827005) : une course (la copie
+  de la correction, dans le tampon de l'image k + 1, pouvait s'exécuter pendant le noyau de l'image k qui lisait la
+  même page). `__xk_lancer` : `__xk_barriere(cb, 2048, 4096, 32 | 64, 4096)` avant la copie des corrections.
+- `belenos/gergovie2.vtx` : le temps d'une image s'arrête avant l'empreinte (mesurée à part : « les trois empreintes,
+  à part : X ms ») ; la montée finit par une empreinte (elle attend la carte).
+

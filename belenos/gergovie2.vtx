@@ -90,6 +90,7 @@ fonction principal() {
     soit e1 = 0;
     soit e2 = 0;
     soit fermee = 0;
+    soit t_emp = 0;
     // 3. la montée (0.897) : une première image hors du vol, pour monter le monde cuit et l'écran sur la carte, y
     // préparer les noyaux et ouvrir la fenêtre, une fois (comme un niveau chargé avant de jouer). Dans l'essai 0.896,
     // ce transport tombait dans les premières images du vol : le 1 % bas à 8,5 images par seconde, la pire à 223 ms.
@@ -104,6 +105,9 @@ fonction principal() {
         @1[G2_B + qm] = g2_etat(qm);
     }
     fermee = presenter();
+    // 0.897c : la montée attend que la carte ait vraiment fini (l'empreinte fait redescendre l'écran) : dans l'essai
+    // 0.897b, la première image du vol attendait encore 112 ms le premier noyau de la montée (1 342 pages montées)
+    soit em = g2_empreinte(n);
     afficher("gergovie 2 : la montée sur la carte (le monde cuit, l'écran, les noyaux, la fenêtre) en " + texte((horloge_us() - tm) / 1000) + " ms");
     soit k2 = 0;
     tantque k2 < images && fermee == 0 {
@@ -118,10 +122,15 @@ fonction principal() {
             @1[G2_B + q] = g2_etat(q);
         }
         fermee = presenter();
+        // 0.897c : le temps de l'image s'arrête ici ; l'empreinte (un instrument de l'essai, qui fait redescendre
+        // l'écran et attend les images en vol) est mesurée à part. Dans l'essai 0.897b, les deux images à empreinte
+        // étaient les deux plus lentes : le 1 % bas mesurait l'instrument, pas le rendu.
+        soit d = horloge_us() - ti;
+        soit te = horloge_us();
         si k2 == 0 { e0 = g2_empreinte(n); }
         si k2 == images / 2 { e1 = g2_empreinte(n); }
         si k2 == images - 1 { e2 = g2_empreinte(n); }
-        soit d = horloge_us() - ti;
+        t_emp = t_emp + horloge_us() - te;
         tot = tot + d;
         si d > pire { pire = d; }
         ajouter(lents, d);
@@ -134,7 +143,7 @@ fonction principal() {
     soit lent = 0;
     pour b dans 0..max(1, bas) { lent = lent + lents[nb - 1 - b]; }
     lent = lent / max(1, bas);
-    afficher("gergovie 2 : le vol, " + texte(nb) + " images, " + en_dixiemes(nb * 10000000 / max(1, tot)) + " images par seconde en moyenne, 1 % bas " + en_dixiemes(10000000 / max(1, lent)) + ", pire image " + texte(pire / 1000) + " ms");
+    afficher("gergovie 2 : le vol, " + texte(nb) + " images, " + en_dixiemes(nb * 10000000 / max(1, tot)) + " images par seconde en moyenne, 1 % bas " + en_dixiemes(10000000 / max(1, lent)) + ", pire image " + texte(pire / 1000) + " ms (les trois empreintes, à part : " + texte(t_emp / 1000) + " ms)");
     afficher("gergovie 2 : empreintes : la première " + texte(e0) + ", celle du milieu " + texte(e1) + ", la dernière " + texte(e2) + " ; le film " + texte(film));
 }
 fonction en_dixiemes(v): texte {

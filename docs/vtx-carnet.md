@@ -824,6 +824,14 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    *0.897b : les pages gardées (l'état 5) ; à leur lancement suivant, quand des images sont en vol, leur copie sur la
    carte est corrigée par la réserve de la place (4 Mo par place, trois places) : la page entière, ou (VTX_CORRECTION=mot)
    les mots changés, comparés au miroir. Chaque boucle en vol note la fréquence qu'elle écrit (sa promesse).*
+   *0.897b, l'essai : la page entière, 588 images par seconde en moyenne (354,6 avant), les empreintes justes ; la
+   correction par mots, 163,9 et l'image du milieu fausse. Le Vergobret a tranché : par mots, faux (plus lente : 4 à
+   5 ms à comparer 65 536 mots en vtx, et elle a révélé une course). La course, une faute de Claude : la copie de la
+   correction de l'image k + 1 écrivait l'œil pendant que le noyau de l'image k le lisait encore ; la page entière y
+   échappait par chance. Le 1 % bas mesurait l'instrument : les deux images à empreinte (qui font redescendre l'écran)
+   étaient les plus lentes. Le créateur : « Le druide est très efficace. J'ai vu Vergobret, bon… »*
+   *0.897c : la barrière (calcul → copie) avant chaque correction ; l'empreinte mesurée à part ; la montée attend que
+   la carte ait fini (la première image du vol attendait 112 ms le premier noyau de la montée).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
