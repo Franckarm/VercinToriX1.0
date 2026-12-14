@@ -858,6 +858,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    dans son ARN, l'état d'un noyau jamais mesuré sur cette machine (la mesure coûteuse n'y est plus refaite) ; le
    surcoût dit en entier (« N fois plus long ») ; l'essai joue le vol et le regard deux fois. Le filtre de correction
    (corriger la page sur la carte ou la redescendre) : la 0.899b.*
+   *Essai 0.899 : le Vergobret tient son ARN lui-même, le Druide y a écrit « carte 0 faux », une machine neuve ne
+   mesure plus rien ; empreintes justes. Mais le vol de Gergovie 2 a reculé : 696 et 583 images par seconde (1 % bas
+   73 à 89, pire 11 à 13 ms) contre 982 à 1001 (1 % bas 300, pire 3 à 4) ; la montée 420 ms au lieu de 231, à chaque
+   passage. La sonde, les boucles lourdes, la fenêtre n'ont pas bougé. Le regard en 240 images (632) vaut le vol :
+   les 60 images étaient trop courtes. Hypothèse de Claude : le vol de 1001 de la 0.898 avait monté une partie du
+   monde pendant une mesure, avant le vol ; la 0.898 sans mesure (le regard) faisait déjà 343. À trancher.*
+   *0.899a (la nuit) : l'essai qui tranche : Gergovie 2 de la 0.897c (forgée par Claude), de la 0.899, et de la 0.899
+   le Vergobret coupé (VTX_VERGOBRET=non, ajouté au runtime), deux tours, l'un après l'autre. Sur Linux, sans carte,
+   les deux vols au processeur ne se distinguent pas du bruit. La conception du Druide et de Maponos préparée
+   (docs/druide-maponos-conception.md) : Maponos le maître, un livre lu par le Druide seul ; le Druide l'élève qui
+   fait le travail et tient le cahier des leçons (confirmées, contredites, inconnues) ; « l'élève ne réécrit pas le
+   livre du maître ».*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -2203,3 +2203,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Essai : plus de vergobret.exe en section 18 (l'ARN affiché) ; le vol et le regard deux fois, le regard en 240
   images ; une machine neuve où le Druide a transmis « carte 0 faux » : aucune mesure.
 
+## 0.899a : l'essai qui cherche le recul de Gergovie 2 ; le Druide et Maponos préparés
+- Le recul de l'essai 0.899 (vol 583 à 696 images par seconde, 1 % bas 73 à 89 ; 0.897c : 982, 291).
+- `runtime_x64.vtx` : `VTX_VERGOBRET=non` coupe le Vergobret (`__xk_vg_ouvrir`).
+- L'essai, section 18 : A (gergovie2_0897c.exe, forgé ici par le compilateur de b50d081, livré à côté du .bat),
+  B (la 0.899), C (la 0.899 sans Vergobret), deux tours, 240 images chacun ; puis la section 19.
+- Lire : A ≈ B ≈ C bas → la machine (ou Windows) ; A haut, C bas → le code depuis 0.897c hors Vergobret ;
+  A ≈ C haut, B bas → le Vergobret.
+- docs/druide-maponos-conception.md : à trancher avec le créateur avant la 0.900.
+

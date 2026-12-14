@@ -1985,6 +1985,10 @@ fonction __xk_vg_ouvrir() {
     si longueur(d) == 0 {
         retour;
     }
+    // 0.899a : VTX_VERGOBRET=non : le Vergobret se tait (pour comparer : la règle du coût seule, comme en 0.897c)
+    si texte_egal(__x_env("VTX_VERGOBRET"), "non") == 1 {
+        retour;
+    }
     @[__xk_s(117)] = 1;
     soit t: texte = __xk_lire(__texte_plus(d, "vergobret.arn"));
     soit n = longueur(t);
