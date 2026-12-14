@@ -2075,7 +2075,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Défaut corrigé : une adresse fixe de sorte 3 valant 1 000 000 ou plus était prise pour une place de la table des
   imports. Au-delà d'un million d'octets de données (les noyaux de Gergovie : 1,6 Mo), les données des textes écrits
   tombaient là : « bonjour » + texte(3) s'affichait « 3 ». La marque est maintenant `X_IAT_REF` (2^40).
-- `forge/test_x64.py` : `belenos/gergovie_textes.vtx` forgé pour Linux (les 19 lignes de `taranis_dire`, les textes
+- `forge/test_x64.py` : `belenos/gergovie_textes.vtx` forgé pour Linux (les 9 lignes de `taranis_dire`, les textes
   justes) et pour Windows (ses noyaux).
 - Essai : section 18 (Gergovie en code machine, le temps total).
+
+## 0.894a : la marque de la table des imports, aussi dans l'assembleur recopié
+- L'essai 0.894 sous Windows : la génération 3 de vtx pas née, le pont natif, la sonde et les essais de Taranis en
+  violation d'accès (-1073741819), Gergovie en code machine sans un mot. La cause : la 0.894 avait changé la marque de la
+  table des imports (`X_IAT_REF`) dans vtxc128, mais `forge/x64/recopier.py` réécrivait l'ancienne (1 000 000) dans le
+  code de l'assembleur recopié ; sous Windows, son pointeur vers la table des imports tombait dans les données. Linux
+  n'a pas de table des imports : la vérification ne pouvait pas le voir.
+- Corrigé dans recopier.py ; `forge/test_x64.py` refuse une marque à l'ancienne. Vérifié : le .exe de taranis_fenetre est
+  le même que celui de la 0.893, octet pour octet, en dehors du numéro de version.
 

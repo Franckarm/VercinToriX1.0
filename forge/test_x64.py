@@ -287,19 +287,24 @@ def pont():
     if nat is None or nat.stdout != ref.stdout or not ref.stdout:
         return "la présentation : le code machine et Lugus diffèrent : %r %r" % (nat.stdout[:100] if nat else None, ref.stdout[:100])
     # 0.894 : un gros programme (les noyaux de Gergovie, plus d'un million d'octets de données) garde ses textes ; et
-    # « taranis_dire; » dit chaque boucle à la forge (les dix-neuf de Gergovie sur la carte)
+    # « taranis_dire; » dit chaque boucle à la forge (les neuf de creer_monde, toutes sur la carte)
+    # 0.894a : la marque de la table des imports, la même partout (le code de l'assembleur recopié dans vtxc128 aussi) ;
+    # la 0.894 l'avait changée dans vtxc128 mais pas dans recopier.py : sous Windows, le pont natif sautait au hasard
+    v128 = open(os.path.join(racine, "vtxc", "vtxc128.vtx"), encoding="utf-8").read()
+    if "x_abs(c, 3, 1000000" in v128 or v128.count("x_abs(c, 3, X_IAT_REF") < 2:
+        return "la table des imports : une adresse marquée à l'ancienne (1000000) dans vtxc128.vtx"
     tg = os.path.join(racine, "belenos", "gergovie_textes.vtx")
     x6 = os.path.join(TMP, "gergovie_textes.x")
     f6 = subprocess.run([LUGUS, "forger", tg, "--x64-linux", "--seul", "-o", x6], capture_output=True, text=True, timeout=900)
     dits = [l for l in f6.stdout.splitlines() if l.startswith("taranis : ")]
-    if len(dits) != 19 or any("sur la carte" not in l for l in dits):
-        return "taranis_dire : %d boucles dites (19 attendues, toutes sur la carte) : %r" % (len(dits), dits[:3])
+    if len(dits) != 9 or any("sur la carte" not in l for l in dits):
+        return "taranis_dire : %d boucles dites (9 attendues, toutes sur la carte) : %r" % (len(dits), dits[:3])
     nat = subprocess.run([x6], capture_output=True, text=True, timeout=120) if os.path.exists(x6) else None
     if nat is None or nat.stdout != "bonjour 3\nfin 4\n":
         return "un gros programme perd ses textes : %r" % (nat.stdout[:100] if nat else None)
     e6 = os.path.join(TMP, "gergovie_textes.exe")
     subprocess.run([LUGUS, "forger", tg, "--x64-windows", "--seul", "-o", e6], capture_output=True, timeout=900)
-    if not os.path.exists(e6) or open(e6, "rb").read().count(bytes.fromhex("03022307")) < 19:
+    if not os.path.exists(e6) or open(e6, "rb").read().count(bytes.fromhex("03022307")) < 9:
         return "un gros programme : le .exe n'est pas forgé, ou il lui manque des noyaux"
     return None
 r_pont = pont()

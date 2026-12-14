@@ -27928,7 +27928,7 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "0F 1F 80 00 00 00 00");
         x_abs(c, 5, XB_IO);
         x_hex(c, "00 00 00 00");
-        x_abs(c, 3, 1000000);
+        x_abs(c, 3, X_IAT_REF);
         x_hex(c, "00 00 00 00");
     }
 }
@@ -28736,9 +28736,9 @@ fonction x_version_pe(c: Ctx): Liste {
     } sinon {
         x_version_chaine(t, "FileDescription", "Programme Vercintorix");
     }
-    x_version_chaine(t, "FileVersion", "0.894");
+    x_version_chaine(t, "FileVersion", "0.894a");
     x_version_chaine(t, "ProductName", "Vercintorix");
-    x_version_chaine(t, "ProductVersion", "0.894");
+    x_version_chaine(t, "ProductVersion", "0.894a");
     x_version_chaine(t, "Comments", "Écrit par vtx, le compilateur de Vercintorix");
     x_fin_bloc(t, p2);
     x_fin_bloc(t, p1);
@@ -32160,7 +32160,7 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
 fonction pilote() {
     soit cmd = pilote_arg(0);
     si egal(cmd, "version") {
-        ecrire_texte(1, "vtx 0.894 : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
+        ecrire_texte(1, "vtx 0.894a : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
         retour;
     }
     si egal(cmd, "forger") && pilote_nb() >= 2 {

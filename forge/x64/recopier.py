@@ -113,7 +113,7 @@ for w, suf in [(0, "l"), (1, "w")]:
             lignes.append("        x_ici(c, elem(c.x_rio, %d));   // io_%s" % (k, IO[k]))
             pos = off
         else:
-            lignes.append("        x_abs(c, %s);" % ("5, XB_IO" if genre == "b" else "3, 1000000"))
+            lignes.append("        x_abs(c, %s);" % ("5, XB_IO" if genre == "b" else "3, X_IAT_REF"))
             lignes.append('        x_hex(c, "00 00 00 00");')
             pos = off + 8
     for i in range(pos, a, 32):
