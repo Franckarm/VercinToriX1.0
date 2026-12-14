@@ -1068,6 +1068,8 @@ du bas d'une somme, d'une différence, d'un produit, d'un décalage à gauche ou
 des 32 bits du bas : `(x * 2654435761 + i) & M` (M une constante de 32 bits) se calcule tout entier dans le *faisceau
 bas*, en 32 bits natifs, puis remonte en 64. Le résultat est le même au bit près ; rien n'est vérifié à l'exécution.
 `taranis_sans_prisme;` (au lieu de `taranis;`) écrit les noyaux sans le prisme, pour comparer.
+`taranis_dire;` (au lieu de `taranis;`, 0.894) : à la forge, le compilateur dit chaque boucle en segments : « sur la
+carte » (ses mots, ses valeurs du dehors, sa promesse) ou « au processeur » et pourquoi.
 
 **La redescente progressive (0.886).** Quand le processeur lit une page qui vit sur la carte, seule cette page
 redescend ; s'il lit à la suite, la fenêtre double (1, 2, 4 … 64 pages). Le reste du monde reste sur la carte.

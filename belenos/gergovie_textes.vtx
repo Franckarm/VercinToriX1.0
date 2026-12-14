@@ -1,0 +1,19 @@
+// machine : lugus
+// 0.894 : l'essai d'un gros programme en code machine (les noyaux de Gergovie : plus d'un million d'octets de données) :
+// ses textes écrits doivent rester justes (avant la 0.894, au-delà d'un million d'octets de données, une adresse était
+// prise pour la table des imports et les textes se perdaient). « taranis_dire; » : chaque boucle dite à la forge.
+// Le monde n'est pas fait (l'horloge n'est jamais nulle d'un bit à 7) : seuls les textes comptent.
+dunon;
+taranis_dire;
+constante RN = 1;
+constante RD = 1;
+constante BLOCS = 0;
+importer "gergovie_scene.vtx";
+
+fonction principal() {
+    afficher("bonjour " + texte(3));
+    si (horloge() & 0) == 7 {
+        creer_monde();
+    }
+    afficher("fin " + texte(4));
+}

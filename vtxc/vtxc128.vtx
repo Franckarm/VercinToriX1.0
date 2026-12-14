@@ -278,7 +278,7 @@ structure Ctx {
     rs_ok,              // 0.852 : 1 tant que tout le programme se traduit
     rs_boucle,          // 0.852 : le numéro de la dernière boucle (les étiquettes 'bN, 'cN)
     rs_pile: Liste,     // 0.852 : les boucles ouvertes
-    tk_prisme, x_sans_prisme, tk_e1,   // 0.890 : tk_e1 : l'étage 1 (l'écran) sur la carte   // 0.885 : le prisme dans les noyaux du code machine ; « taranis_sans_prisme; »
+    tk_prisme, x_sans_prisme, tk_e1, x_dire,   // 0.890 : tk_e1 : l'étage 1 (l'écran) sur la carte   // 0.885 : le prisme dans les noyaux du code machine ; « taranis_sans_prisme; »
     tk_alias_de, tk_alias_vers,   // 0.853 : la variable de boucle d'un étage fondu, et celle du noyau fondu
     rs_lot_pos, rs_lot_suite, rs_lot_tete,   // 0.853 : le lot de la carte (la place, la suite, son lieu)
     lignes_bandes: Liste,   // 0.852 : les lignes des boucles « en bandes »
@@ -9841,6 +9841,15 @@ fonction programme(c: Ctx) {
             attendre(c, ";");
             c.x_taranis = 1;
             c.x_sans_prisme = 1;
+        } sinon si est_id(c, "taranis_dire") && suivant_est_point_virgule(c) {
+            // 0.894 : comme « taranis; », et le compilateur dit, boucle par boucle, ce qui va sur la carte et pourquoi
+            si c.fonctions != nul {
+                erreur(c, l, "« taranis_dire; » se met au début du programme, avant les fonctions");
+            }
+            avancer(c);
+            attendre(c, ";");
+            c.x_taranis = 1;
+            c.x_dire = 1;
         } sinon si est_kw(c, "constante") {
             avancer(c);
             une_constante(c);
@@ -20005,6 +20014,10 @@ fonction rs_fonction(c: Ctx, f: Fonction) {
 // valeur d'une expression dans rax, la seconde dans rcx. L'image est posée à 0x401000 (code, données, puis le reste à
 // zéro : la sortie, les zones), à une adresse fixe : une zone se lit d'une instruction ([index * largeur + adresse]).
 constante X_BASE = 0x401000;
+// 0.894 : la marque d'une place de la table des imports (une adresse fixe de sorte 3) ; avant, 1 000 000 : des données de
+// plus d'un million d'octets (les noyaux de Gergovie) étaient prises pour la table des imports, et les textes écrits se
+// perdaient
+constante X_IAT_REF = 1099511627776;
 // ---- 0.859g : les entrées des routines du flottant (recopier.py)
 constante XF_Q32_ADD = 0;
 constante XF_Q32_SUB = 1;
@@ -20137,7 +20150,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 893;         // 0.893 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 894;         // 0.894 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -26023,10 +26036,33 @@ fonction x_taranis_tente(c: Ctx, s: Noeud) {
     c.tk_prisme = 0;
     c.tk_e1 = 0;
     si k.ok == 0 || dehors.n > 8 {
+        si c.x_dire == 1 {
+            ecrire_texte(1, "taranis : ");
+            ecrire_ligne(c, n0.ligne);
+            ecrire_texte(1, " : au processeur : ");
+            si k.ok == 0 {
+                ecrire_texte(1, k.raison);
+            } sinon {
+                ecrire_texte(1, "plus de 8 valeurs du dehors");
+            }
+            ecrire_car(1, 10);
+        }
         x_taranis_rapatrier(c, s);
         retour 0;
     }
     soit mots = tk_mots(k);
+    si c.x_dire == 1 {
+        ecrire_texte(1, "taranis : ");
+        ecrire_ligne(c, n0.ligne);
+        ecrire_texte(1, " : sur la carte (");
+        ecrire_nombre(1, mots.n);
+        ecrire_texte(1, " mots, ");
+        ecrire_nombre(1, dehors.n);
+        ecrire_texte(1, " du dehors, promesse ");
+        ecrire_nombre(1, tk_promesse(c, n0.nom, n0.premier, dehors));
+        ecrire_texte(1, ")");
+        ecrire_car(1, 10);
+    }
     x_aligner(c.x_data, 16);
     soit pt = c.x_data.n;
     soit i = 0;
@@ -28007,7 +28043,7 @@ fonction x_appel_iat(c: Ctx, k) {
     xo(c, 0xFF);
     xo(c, 0x14);
     xo(c, 0x25);
-    x_abs(c, 3, 1000000 + k);
+    x_abs(c, 3, X_IAT_REF + k);
 }
 
 // push rbp ; mov rbp, rsp ; and rsp, -16 ; sub rsp, 48 / mov rsp, rbp ; pop rbp
@@ -28700,9 +28736,9 @@ fonction x_version_pe(c: Ctx): Liste {
     } sinon {
         x_version_chaine(t, "FileDescription", "Programme Vercintorix");
     }
-    x_version_chaine(t, "FileVersion", "0.893");
+    x_version_chaine(t, "FileVersion", "0.894");
     x_version_chaine(t, "ProductName", "Vercintorix");
-    x_version_chaine(t, "ProductVersion", "0.893");
+    x_version_chaine(t, "ProductVersion", "0.894");
     x_version_chaine(t, "Comments", "Écrit par vtx, le compilateur de Vercintorix");
     x_fin_bloc(t, p2);
     x_fin_bloc(t, p1);
@@ -28900,8 +28936,8 @@ fonction x_ecrire(c: Ctx) {
             cible = X_BASE + b0 + elem(zplace, v) + 8;
         } sinon si sorte == 5 {
             cible = X_BASE + b0 + zfin + v;
-        } sinon si v >= 1000000 {
-            cible = X_BASE + d0 + p_iat + 8 * (v - 1000000);
+        } sinon si v >= X_IAT_REF {
+            cible = X_BASE + d0 + p_iat + 8 * (v - X_IAT_REF);
         } sinon {
             cible = X_BASE + d0 + v;
         }
@@ -31270,7 +31306,7 @@ fonction prelude_utile(c: Ctx, t) {
             soit rn = x_runtime_de(j.texte);
             p = prendre(morceau_nomme(t, ms, rn, 0, longueur(rn)), p);
         }
-        si j.genre == 1 && c.x64 != 0 && (egal(j.texte, "taranis") || egal(j.texte, "taranis_sans_prisme")) {
+        si j.genre == 1 && c.x64 != 0 && (egal(j.texte, "taranis") || egal(j.texte, "taranis_sans_prisme") || egal(j.texte, "taranis_dire")) {
             // 0.882 : « taranis; » : l'hôte de Vulkan écrit en vtx (runtime_x64.vtx)
             soit gk = "__xk_nom __xk_ext_instance __xk_nb __xk_deb __xk_creer __xk_lister __xk_pre __xk_pre_attendre __xk_eveil __xk_prelancer __xk_prelance_attendre __xk_redescendre __xk_slot __xk_naitre __xk_fixer_un __xk_fixer_tout __xk_s __xk_etape __xk_dire __xk_etat __xk_copier __xk_rapatrier __xk_page_rendue __xk_lancer __xk_ouvrir __xk_appel __xk_prendre __xk_place __xk_tampon __xk_noyau __xk_barriere __natif";
             soit gka = 0;
@@ -32124,7 +32160,7 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
 fonction pilote() {
     soit cmd = pilote_arg(0);
     si egal(cmd, "version") {
-        ecrire_texte(1, "vtx 0.893 : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
+        ecrire_texte(1, "vtx 0.894 : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
         retour;
     }
     si egal(cmd, "forger") && pilote_nb() >= 2 {
@@ -32752,7 +32788,7 @@ fonction runtime_x64_utile(c: Ctx) {
     soit j = c.jetons;
     tantque j != nul {
         si j.genre == 1 && (egal(j.texte, "ranger_cube") || egal(j.texte, "cube_mere") || egal(j.texte, "etat_disque") || egal(j.texte, "__service")
-                || egal(j.texte, "presenter") || egal(j.texte, "taranis") || egal(j.texte, "taranis_sans_prisme") || x_runtime_de(j.texte) != 0) {
+                || egal(j.texte, "presenter") || egal(j.texte, "taranis") || egal(j.texte, "taranis_sans_prisme") || egal(j.texte, "taranis_dire") || x_runtime_de(j.texte) != 0) {
             retour 1;
         }
         j = j.suivant;

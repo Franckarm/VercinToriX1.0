@@ -771,6 +771,21 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    l'image ») : la teinte des états Belnap par le noyau de conversion ; les états viendront ensuite de la prévision.*
    *0.893 : une course corrigée (la table des pages réécrite pendant que des boucles en avance la lisaient) ; la garde
    de la promesse avait arrêté la machine, comme prévu.*
+   *Vu par le créateur (14 décembre, 6 h) : rouge en haut, bleu en bas ; les 240 images deux fois, la même empreinte que
+   Lugus. Le calcul sans flottant (14 décembre) : ce n'était pas une décision du créateur (la sienne : « laissons le
+   binaire dans son monde », pas d'IEEE ; vtx a ses flottants quaternaires) ; son souci : le mélange des flottants et des
+   entiers. Retenu : chaque nature son type (où : l'entier, l'adresse hex ; combien de lumière : le `flottant_32`
+   quaternaire ; à quel point on est sûr : Belnap et le degré de la variable, entre 0 et 1), jamais de mélange
+   implicite ; le pixel en un mot de 64 bits, deux faisceaux de 32 (l'intensité ; la teinte, l'état, le degré). Le
+   cube natif du créateur sépare déjà ce que la vidéo sépare pour gagner du temps : l'intensité, c'est la place sur la
+   diagonale des gris, la teinte la place autour ; d'où la teinte calculée une fois par bloc de 2 × 2 là où tout est
+   calme, à chaque pixel là où c'est variable (l'arbre quaternaire piloté par Belnap). Le prisme 32 × 32 reste tel
+   quel.*
+   *0.894 : Gergovie en code machine, d'abord le diagnostic (`taranis_dire;`) : les dix-neuf boucles en segments partent
+   toutes sur la carte, et les empreintes sont celles de la carte par Rust. En route, un défaut ancien trouvé : au-delà
+   d'un million d'octets de données (les noyaux de Gergovie en font 1,6), une adresse était prise pour la table des
+   imports, et les textes écrits se perdaient. Ensuite : le `flottant_32` quaternaire sur la carte (0.895), la teinte
+   par bloc de 2 × 2 (0.896).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

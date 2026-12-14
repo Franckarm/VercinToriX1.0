@@ -438,6 +438,10 @@ pub fn passer_vtxc128_forge_d(compilateur: &[u128], source: &str, base: &str, ci
     if let Err(e) = r {
         return Err(format!("{}{}\n", messages, e));
     }
+    // 0.894 : « taranis_dire; » : ce que le compilateur dit de chaque boucle en segments (la carte, ou pourquoi pas)
+    for l in messages.lines().filter(|l| l.starts_with("taranis : ")) {
+        println!("{}", l);
+    }
     match (code, rs) {
         (Ok(m), Ok(r)) => Ok((m, r, x64, xm, xd)),
         _ => Err(messages),

@@ -2065,3 +2065,17 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   avec deux, elle s'est vue. La garde a fait son travail : la machine s'est arrêtée plutôt que de continuer faux.
 - `__xk_lancer` n'écrit plus la table qu'au rangement (`range == 1`, toutes les boucles fixées) ou la première fois
   (s(109)). Les autres tampons vus du processeur sont à chaque place (paramètres, marques) ou attendus (la présentation).
+
+## 0.894 : Gergovie en code machine, le diagnostic ; les textes des gros programmes
+- `taranis_dire;` : comme `taranis;`, et `x_taranis_tente` écrit sur la console du compilateur une ligne par boucle
+  (« taranis : FICHIER, ligne N : sur la carte (mots, du dehors, promesse) » ou « au processeur : raison ») ; la machine
+  Rust (`passer_vtxc128_forge_d`) recopie ces lignes à la forge. `belenos/gergovie_machine.vtx` : l'épreuve complète
+  (mode 1) en code machine sur la carte : les 19 boucles de Gergovie partent toutes sur la carte ; au processeur (ici,
+  sans carte), les six empreintes sont celles de la carte par Rust (essai 0.893, section 3).
+- Défaut corrigé : une adresse fixe de sorte 3 valant 1 000 000 ou plus était prise pour une place de la table des
+  imports. Au-delà d'un million d'octets de données (les noyaux de Gergovie : 1,6 Mo), les données des textes écrits
+  tombaient là : « bonjour » + texte(3) s'affichait « 3 ». La marque est maintenant `X_IAT_REF` (2^40).
+- `forge/test_x64.py` : `belenos/gergovie_textes.vtx` forgé pour Linux (les 19 lignes de `taranis_dire`, les textes
+  justes) et pour Windows (ses noyaux).
+- Essai : section 18 (Gergovie en code machine, le temps total).
+

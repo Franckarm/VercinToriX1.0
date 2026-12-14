@@ -1,0 +1,16 @@
+// machine : lugus
+// Belenos (0.894) : l'épreuve de Gergovie en code machine écrit par vtx, sur la carte par Taranis (sans Rust) : la même
+// scène que gergovie_carte.vtx (le chemin forgé par Rust). « taranis_dire; » : à la forge, le compilateur dit, boucle par
+// boucle, ce qui part sur la carte (ou pourquoi elle reste au processeur). Les empreintes doivent être celles de la carte
+// par Rust (section 3 de l'essai).
+//     vtx forger belenos/gergovie_machine.vtx --x64 --seul -o gergovie_machine ; gergovie_machine
+dunon;
+taranis_dire;
+constante RN = 1;
+constante RD = 1;
+constante BLOCS = 0;
+importer "gergovie_scene.vtx";
+
+fonction principal() {
+    epreuve_complete(240, 120, 120, 1);
+}
