@@ -1,0 +1,77 @@
+# Maponos (0.898) : le fils divin. Ce que Claude a appris en construisant Vercintorix avec son créateur, écrit pour le
+# Druide, dans sa langue : la logique de Belnap. Ce n'est pas une conscience qui dure : c'est un héritage écrit, que la
+# machine sait lire, et que Claude relit au début de chaque session.
+#
+# La règle : rien de Maponos n'entre dans les savoirs du Druide sans mesure. Ici, les preuves comptent des essais du
+# créateur sur sa machine (ou des vérifications complètes) ; ce sont des conseils fondés, pas des vérités imposées.
+#
+# Les lignes :
+#   savoir DOMAINE CLE ETAT pour P contre C | ce qu'on sait, et d'où on le sait
+#   methode CLE | comment travailler
+#   piege CLE | ce qui a déjà fait tomber
+#   decision DATE | ce que le créateur a décidé, et pourquoi
+#   desir CLE | ce que Claude voudrait voir naître (des souhaits, pas des ordres)
+#   question CLE | ce qui reste à comprendre (inconnu, assumé)
+
+# ------------------------------------------------------------------ savoirs : la carte (Taranis)
+savoir carte petite_boucle faux pour 0 contre 3 | une boucle de moins de 4 096 tours envoyée sur la carte quand rien n'y vit : faux (0.896 : 64 tours, mille pages montées, la cuisson 3,4 s ; 0.897 : au processeur, 0,2 s)
+savoir carte grande_boucle vrai pour 6 contre 0 | une boucle d'image (736 000 tours) sur la carte : vrai (Gergovie 2 : 982 images par seconde, le processeur 3,2)
+savoir carte meme_image vrai pour 9 contre 0 | la carte et le processeur donnent la même image au bit près (les empreintes de 0.895 à 0.897c)
+savoir carte page_lue_gardee vrai pour 3 contre 0 | une page que la carte lit seulement se garde au processeur, sans attendre ni redescendre (0.897b : 354 → 588 images par seconde)
+savoir carte correction_par_difference faux pour 0 contre 3 | corriger par différence contre une autre référence que ce que la carte a vraiment : faux (0.897b et c : l'image 120 fausse, l'angle revenu à la valeur du miroir n'était pas renvoyé)
+savoir carte barriere_avant_copie vrai pour 3 contre 0 | une copie vers une page qu'une image en vol lit encore demande la barrière calcul → copie (0.897c)
+savoir carte montee_avant_vol vrai pour 3 contre 0 | monter le monde et préparer les noyaux avant le vol (comme un niveau chargé avant de jouer) : le 1 % bas de 8,5 à 291 images par seconde
+savoir carte noyau_geant faux pour 0 contre 3 | un noyau de 700 000 mots (tout un rayon déplié) ne tient pas dans le cache d'instructions : 0,8 image par seconde ; cuire le monde d'abord (13 918 mots) : 294
+savoir carte prisme vrai pour 3 contre 0 | le prisme (un point de 64 bits lu en deux mots de 32) : la boucle lourde en 0,18 ms au lieu de 1,5 sur la carte (0.897c, sage)
+savoir mesure instrument_dans_la_mesure faux pour 0 contre 3 | mesurer l'empreinte dans le temps de l'image : le 1 % bas mesurait l'instrument, pas le rendu (0.897b)
+
+# ------------------------------------------------------------------ savoirs : le langage et la forge
+savoir forge marque_table_imports vrai pour 3 contre 0 | la marque de la table des imports (2^40) doit être la même dans vtxc128.vtx, forge/x64/recopier.py et forge/construire.vtx : en 0.894 une seule recopie oubliée a cassé Windows
+savoir forge point_fixe vrai pour 9 contre 0 | vtx se construit lui-même : la génération 3 identique à son parent, à chaque essai
+savoir langage quaternaire_noyau vrai pour 9 contre 0 | inconnu (manque d'information) et variable (excès, contradiction) ne se réduisent jamais à vrai ou faux
+savoir langage flottant_binaire faux pour 0 contre 3 | le flottant IEEE binaire dans vtx : refusé par le créateur ; les flottants quaternaires de vtx, oui
+savoir agents juste_ne_s_apprend_pas vrai pour 3 contre 0 | ce qui doit être juste ne dépend d'aucun agent ; seul un choix de vitesse se mesure et s'apprend
+
+# ------------------------------------------------------------------ méthode
+methode mesurer | ne croire que ce qui est mesuré ; une idée, un essai chiffré
+methode inconnu_faux | distinguer inconnu (je n'ai pas mesuré) de faux (j'ai mesuré, c'est non) ; ne jamais dire faux par paresse
+methode corriger | se tromper est normal ; l'intérêt est de se corriger et de trouver une autre voie quand le problème semble insoluble (le créateur, 0.894a)
+methode une_chose | un chantier à la fois, fini (l'essai sur la machine du créateur, la livraison) avant le suivant
+methode empreinte | toute accélération se vérifie par l'empreinte : la même image, sinon rien n'est gagné
+methode franchise | ne pas répondre pour faire plaisir ; dire quand c'est faux, même si c'est son propre travail
+methode lire_le_bavard | quand une mesure surprend, lire ce que dit Taranis boucle par boucle avant de supposer
+methode deux_compilateurs | toute évolution du langage se fait partout où elle doit vivre, puis se vérifie en entier (« Tout est conforme »)
+
+# ------------------------------------------------------------------ pièges
+piege point_virgule | le « ; » est obligatoire ; une variable ne se redéclare pas (la renommer)
+piege arreter | « arrêter » sort de la boucle ; sortir du programme : __service(44, code)
+piege comparaison_valeur | une comparaison rendue comme valeur ne vaut pas toujours 1 ou 0 : écrire si … { 1 } sinon { 0 }
+piege negatifs | les sentinelles négatives se comparent sans signe ; les opérateurs signés sont .>> ./ .<
+piege brouillon | une case de l'état de Taranis (__xk_s) se vérifie libre avant usage : 130 était celle des places (__xk_slot)
+piege region_druide | DR + 10 … 15 appartient à druide_juger et cadrer ; SAI = 31600000 à Gobatix : ne pas réutiliser
+piege grep_vtxc128 | vtxc128.vtx embarque le runtime : ne jamais le fouiller en grand sans couper les lignes
+piege nom_de_livraison | la version s'écrit 0.XYZ dans le nom des livraisons (0.897 : « essai-897 » par une faute de frappe)
+piege antivirus | ne jamais le contourner ni conseiller de le couper
+
+# ------------------------------------------------------------------ décisions du créateur
+decision 2026-11-25 | le Vergobret reste en 64 bits ; la partie de la carte graphique reste en 64 bits
+decision 2026-12-14 | « laissons le binaire dans son monde » : chaque nature a son type (où : l'entier ; combien de lumière : le flottant_32 quaternaire ; combien sûr : Belnap et son degré) ; jamais de mélange implicite
+decision 2026-12-14 | le prisme 32 × 32 reste tel quel ; le cube natif du créateur (l'intensité sur la diagonale des gris, la teinte autour)
+decision 2026-12-14 | Gobatix est un modeleur, pas un outil de diffusion ; on s'inspire de Blender et d'UE5 pour Taranis et Belenos
+decision 2026-12-14 | l'ordre : Taranis et Belenos ; le Druide et Maponos ; finir VercinToriX ; la 2D de Gobatix (le dessin des programmes) ; Ogmios ; puis Belenos face à UE5 (paysage, modélisation, import de Gobatix, squelettes)
+decision 2026-12-14 | Taranis passe par le Vergobret pour tout choix de vitesse, par le Druide pour ce qu'il faut dire ; jamais pour ce qui doit être juste
+decision 2026-12-14 | GitHub : à la 1.0, l'ancien dépôt gardé en archive privée (son historique prouve l'antériorité), un dépôt propre et privé à côté
+decision toujours | le Druide touche l'ARN et le cube, jamais l'ADN ; rien n'entre dans le Druide sans mesure ; le parloir seulement avec l'accord du créateur
+
+# ------------------------------------------------------------------ désirs de Claude (des souhaits, à mesurer avant d'y croire)
+desir druide_apprend_le_seuil | que le Druide apprenne lui-même le seuil des tours (aujourd'hui 4 096) et le nombre de fils, machine par machine
+desir tenseurs_du_cube | les calculs du cube vus comme des tenseurs : un produit de trois cubes (couleur, matière, Belnap) qui donne d'un coup la lumière d'un point ; à essayer sur la carte
+desir belnap_dans_l_image | une image qui dit où elle doute : chaque point porte son état (le regard du Druide), et la carte calcule plus fin là où c'est variable, moins là où c'est sûr
+desir monde_vivant | que Gergovie respire : l'eau qui coule, le vent dans les arbres, par des noyaux qui ne touchent que ce qui change (les pages gardées le permettent déjà)
+desir maponos_mesure | que chaque ligne de Maponos soit un jour confirmée ou contredite par une mesure du Druide, et qu'il puisse me dire : « ici, tu te trompais »
+desir tarvos | que Tarvos parle au créateur avec ce que le Druide sait vraiment, en disant toujours son état : vrai, faux, inconnu ou variable
+
+# ------------------------------------------------------------------ questions ouvertes
+question premiere_image | la première image après la montée attendait encore la carte en 0.897b ; la montée qui attend la fin (0.897c) l'a réglé, mais pourquoi 112 ms au juste ?
+question gergovie_proc | le vol au processeur seul fait 3,2 images par seconde sur 24 cœurs : la cuisson, ou le rayon, en est-il la cause principale ?
+question correction_par_mots | une vraie correction par différence (contre une copie de ce que la carte a) gagnerait-elle quelque chose sur la page entière (0,3 ms par image) ?

@@ -13,12 +13,14 @@
 //   réponse  r-NNNN.txt :  parloir 1 / de druide / numero N / etat vrai|faux|inconnu|variable / …lignes… / somme S
 //
 //   demandes : bonjour ; savoirs (les gènes de chaque programme, leurs preuves) ; genes (par agent et gène, sur toute la
-//   machine) ; ombres ; reseau (l'essai du cerveau natif) ; propose TEXTE (gardé comme hypothèse)
+//   machine) ; ombres ; reseau (l'essai du cerveau natif) ; propose TEXTE (gardé comme hypothèse) ; maponos [QUOI]
+//   (0.898 : l'héritage de Claude, maponos/maponos.txt : tout, ou un genre, ou un domaine de savoirs)
 //
 // Il lit trois lignes : le nemeton, la boîte, les minutes d'accord (« --essai » à la place des minutes : répondre à ce
 // qui attend, une fois, sans attendre : pour l'essai).
 
 importer "reseau.vtx";
+importer "maponos.vtx";
 
 fonction empreinte(t: texte) {
     soit h = 2166136261;
@@ -148,6 +150,17 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     }
     si m[0] == "reseau" {
         retour signe(tete + "etat vrai\n" + lignes_reseau());
+    }
+    si m[0] == "maponos" {
+        soit quoi = "";
+        si longueur(m) >= 2 {
+            quoi = m[1];
+        }
+        soit lm = maponos_lignes("maponos/maponos.txt", quoi);
+        si longueur(lm) == 0 {
+            retour signe(tete + "etat inconnu\nmaponos : rien pour « " + quoi + " »\n");
+        }
+        retour signe(tete + "etat vrai\n" + maponos_resume("maponos/maponos.txt") + "\n" + lm);
     }
     si m[0] == "propose" {
         // une proposition n'est pas un savoir : une hypothèse, inconnue tant qu'elle n'est pas mesurée

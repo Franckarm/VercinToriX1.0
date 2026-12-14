@@ -19,6 +19,8 @@
 // Il lit les carnets de Gutuater et du Vergobret de chaque programme du nemeton et les range dans son cube ; il dit ce
 // qu'il sait de la machine. Lugus, ou le code machine (0.864).
 
+importer "maponos.vtx";
+
 constante F_MACHINE = 4100;
 constante F_SAVOIRS = 4101;
 constante F_GENES = 4102;
@@ -127,6 +129,28 @@ fonction principal() {
                     }
                 }
             }
+        }
+    }
+    // 0.898 : Maponos, lu et confronté à ce que le Vergobret mesure (rien de Maponos n'entre dans les savoirs)
+    soit chemin_m = "maponos/maponos.txt";
+    afficher("druide : " + maponos_resume(chemin_m) + " ; il conseille, il ne compte pas dans mes savoirs");
+    soit em = maponos_etat(chemin_m, "carte", "petite_boucle");
+    pour kc dans 0..longueur(gnoms) {
+        si gnoms[kc] == "vergobret carte" && em >= 0 {
+            soit dm = "inconnu";
+            si em == 2 { dm = "vrai"; }
+            si em == 1 { dm = "faux"; }
+            si em == 3 { dm = "variable"; }
+            soit acc = "à confirmer";
+            si gf[kc] >= 3 && gf[kc] >= 3 * gv[kc] && em == 1 {
+                acc = "le Vergobret le confirme sur cette machine";
+            } sinon si gv[kc] >= 3 && gv[kc] >= 3 * gf[kc] && em == 1 {
+                acc = "le Vergobret le contredit sur cette machine : Maponos se trompe ici";
+            } sinon si gv[kc] >= 3 && gv[kc] >= 3 * gf[kc] && em == 2 {
+                acc = "le Vergobret le confirme sur cette machine";
+            }
+            afficher("druide : Maponos dit « une petite boucle sur la carte : " + dm + " » ; le Vergobret mesure : faux en "
+                     + texte(gf[kc]) + " noyau(x), vrai en " + texte(gv[kc]) + " ; " + acc);
         }
     }
     @[cube_adresse(0, F_MACHINE, 0)] = programmes;

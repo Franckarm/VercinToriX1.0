@@ -1496,18 +1496,14 @@ fonction __xk_ouvrir() {
     @[__xk_s(122)] = 0;
     @[__xk_s(123)] = 0;
     @[__xk_s(109)] = 0;
-    // 0.897b : la correction (VTX_CORRECTION=mot : seulement les mots changés ; sinon la page entière, par la réserve
-    // de l'image) ; les fréquences que la carte a écrites, à zéro
-    @[__xk_s(111)] = 0;
-    soit vc: texte = __x_env("VTX_CORRECTION");
-    si texte_egal(vc, "mot") == 1 {
-        @[__xk_s(111)] = 1;
-    }
+    // 0.897b : les fréquences que la carte a écrites, à zéro (0.898 : la correction par mots retirée, le Vergobret
+    // l'a jugée fausse : plus lente, et fausse par construction, voir __xk_lancer)
     @[__xk_s(112)] = 0;
     @[__xk_s(113)] = 0;
     pour kz dans 0..512 {
         @[__xk_ecrite(kz)] = 0;
     }
+    __xk_vg_ouvrir();
     pour kw dans 0..512 {
         @[__x_brouillon() + 240000 + kw] = 0 - 1;
         @[__x_brouillon() + 240512 + kw] = 0;
@@ -1922,6 +1918,205 @@ fonction __xk_etat(pg) {
 // codon ; la plus ancienne est fixée quand une quatrième arrive, et toutes quand le processeur touche l'étage 2, avant
 // une boucle qui n'est pas promise, et avant de redescendre.
 
+// ------------------------------------------------------------------- le Vergobret dans Taranis (0.898)
+// Le Vergobret tient les gènes de la carte. Ce qui doit être juste ne dépend jamais de lui ; ce qui est un choix de
+// vitesse passe par lui. Son premier gène en code machine : « carte », pour les boucles de peu de tours (moins que le
+// seuil, rien encore sur la carte), là où la règle du coût hésite : son ARN dit vrai (la carte), faux (le processeur),
+// ou inconnu et variable (à mesurer). Pour mesurer, une boucle douteuse est jouée une fois de chaque façon (au plus une
+// fois par lancement et par façon ; la façon qui attend sa paire d'abord) ; chaque temps va à vergobret.mesures
+// (« temps carte EMPREINTE 1|0 µs » : 1 la carte, 0 le processeur), que le Vergobret (vergobret/vergobret.vtx) change
+// en preuves, en carnet et en ARN. Le lieu est l'empreinte du noyau (FNV-1a de ses mots) : la même boucle d'un
+// programme à l'autre. Le dossier : VTX_VERGOBRET, sinon ~/.vercintorix/nemeton/taranis/ (s'il n'existe pas, le
+// Vergobret se tait). Ce que cela coûte quand tout est appris : rien (l'ARN est lu une fois, à l'ouverture).
+
+fonction __xk_vg(k) {
+    retour __x_brouillon() + 242600 + k;             // 64 boucles : lieu + 1, empreinte, mesures faites, état
+}
+
+fonction __xk_va(k) {
+    retour __x_brouillon() + 243000 + k;             // l'ARN : leur nombre, puis (empreinte, état)
+}
+
+fonction __xk_vg_dossier(): texte {
+    soit d: texte = __x_env("VTX_VERGOBRET");
+    si longueur(d) == 0 {
+        soit m: texte = __x_env("USERPROFILE");
+        si longueur(m) == 0 {
+            m = __x_env("HOME");
+        }
+        si longueur(m) == 0 {
+            retour d;
+        }
+        retour __texte_plus(m, "/.vercintorix/nemeton/taranis/");
+    }
+    soit dc = car(d, longueur(d) - 1);
+    si dc != 47 && dc != 92 {
+        d = __texte_plus(d, "/");
+    }
+    retour d;
+}
+
+fonction __xk_lire(nom: texte): texte {
+    soit t: texte = "";
+    soit ca = ouvrir_lecture(nom);
+    si ca == (0 - 1) {
+        retour t;
+    }
+    soit ch = lire_car(ca);
+    tantque ch != (0 - 1) {
+        si ch != 13 {
+            t = __texte_plus(t, car_texte(ch));
+        }
+        ch = lire_car(ca);
+    }
+    fermer(ca);
+    retour t;
+}
+
+// l'ARN, une fois : les lignes « carte EMPREINTE ETAT »
+fonction __xk_vg_ouvrir() {
+    @[__xk_va(0)] = 0;
+    @[__xk_s(116)] = 0;
+    pour kv dans 0..256 {
+        @[__xk_vg(kv)] = 0;
+    }
+    soit d: texte = __xk_vg_dossier();
+    @[__xk_s(117)] = 0;
+    si longueur(d) == 0 {
+        retour;
+    }
+    @[__xk_s(117)] = 1;
+    soit t: texte = __xk_lire(__texte_plus(d, "vergobret.arn"));
+    soit n = longueur(t);
+    soit i = 0;
+    tantque i < n {
+        soit j = i;
+        tantque j < n && car(t, j) != 10 {
+            j = j + 1;
+        }
+        si j - i > 8 && car(t, i) == 'c' && car(t, i + 1) == 'a' && car(t, i + 2) == 'r' && car(t, i + 3) == 't'
+                && car(t, i + 4) == 'e' && car(t, i + 5) == 32 {
+            soit k = i + 6;
+            soit h = 0;
+            tantque k < j && car(t, k) >= 48 && car(t, k) <= 57 {
+                h = h * 10 + car(t, k) - 48;
+                k = k + 1;
+            }
+            k = k + 1;
+            soit e = 0;
+            si k + 1 < j && car(t, k) == 'v' && car(t, k + 1) == 'r' {
+                e = 2;
+            } sinon si k < j && car(t, k) == 'f' {
+                e = 1;
+            } sinon si k + 1 < j && car(t, k) == 'v' && car(t, k + 1) == 'a' {
+                e = 3;
+            }
+            soit na = @[__xk_va(0)];
+            si na < 500 {
+                @[__xk_va(1 + 2 * na)] = h;
+                @[__xk_va(2 + 2 * na)] = e;
+                @[__xk_va(0)] = na + 1;
+            }
+        }
+        i = j + 1;
+    }
+}
+
+// la boucle de la ligne lieu (son noyau vient d'être posé) : sa place, son empreinte et son état ; -1 : plus de place
+fonction __xk_vg_entree(lieu) {
+    pour k dans 0..64 {
+        si @[__xk_vg(4 * k)] == lieu + 1 {
+            retour k;
+        }
+        si @[__xk_vg(4 * k)] == 0 {
+            soit code = @[__xk_s(121)];
+            soit oct = __natif(44, code, 1048576);
+            soit h = 2166136261;
+            pour w dans 0..oct / 4 {
+                h = ((h ^ __natif(4, code + 4 * w, 0)) * 16777619) & 4294967295;
+            }
+            h = h & 2147483647;
+            @[__xk_vg(4 * k)] = lieu + 1;
+            @[__xk_vg(4 * k + 1)] = h;
+            @[__xk_vg(4 * k + 2)] = 0;
+            soit e = 0;
+            pour a dans 0..@[__xk_va(0)] {
+                si @[__xk_va(1 + 2 * a)] == h {
+                    e = @[__xk_va(2 + 2 * a)];
+                }
+            }
+            @[__xk_vg(4 * k + 3)] = e;
+            retour k;
+        }
+    }
+    retour 0 - 1;
+}
+
+// un temps du processeur attend-il déjà sa paire (« temps carte H 0 ») ? Alors la carte d'abord
+fonction __xk_vg_attend(h) {
+    soit t: texte = __xk_lire(__texte_plus(__xk_vg_dossier(), "vergobret.mesures"));
+    soit n = longueur(t);
+    soit i = 0;
+    tantque i + 12 < n {
+        si car(t, i) == 't' && car(t, i + 1) == 'e' && car(t, i + 2) == 'm' && car(t, i + 6) == 'c' && car(t, i + 11) == 32 {
+            soit k = i + 12;
+            soit v = 0;
+            tantque k < n && car(t, k) >= 48 && car(t, k) <= 57 {
+                v = v * 10 + car(t, k) - 48;
+                k = k + 1;
+            }
+            si v == h && k + 1 < n && car(t, k + 1) == '0' {
+                retour 1;
+            }
+        }
+        i = i + 1;
+    }
+    retour 0;
+}
+
+// le temps mesuré (de la décision jusqu'à la boucle faite, de l'une ou l'autre façon) va aux mesures
+fonction __xk_vg_noter(duree) {
+    soit ve = @[__xk_s(116)] - 1;
+    @[__xk_s(116)] = 0;
+    si ve < 0 {
+        retour;
+    }
+    soit v = @[__xk_s(119)];
+    @[__xk_vg(4 * ve + 2)] = @[__xk_vg(4 * ve + 2)] | (1 << v);
+    soit nom: texte = __texte_plus(__xk_vg_dossier(), "vergobret.mesures");
+    soit avant: texte = __xk_lire(nom);
+    soit ce = ouvrir_ecriture(nom);
+    si ce == (0 - 1) {
+        retour;
+    }
+    ecrire_texte(ce, avant);
+    ecrire_texte(ce, "temps carte ");
+    ecrire_nombre(ce, @[__xk_vg(4 * ve + 1)]);
+    ecrire_car(ce, 32);
+    ecrire_nombre(ce, v);
+    ecrire_car(ce, 32);
+    ecrire_nombre(ce, max(1, duree));
+    ecrire_car(ce, 10);
+    fermer(ce);
+    si @[__xk_s(33)] == 1 {
+        __xk_dire("vergobret : la boucle de la ligne ", @[__xk_vg(4 * ve)] - 1);
+        __xk_dire(" (noyau ", @[__xk_vg(4 * ve + 1)]);
+        si v == 1 {
+            __xk_dire(") mesurée sur la carte : ", duree);
+        } sinon {
+            __xk_dire(") mesurée au processeur : ", duree);
+        }
+        __xk_dire(" µs\n", 0 - 1);
+    }
+}
+
+// appelée par le code machine après une boucle jouée par le processeur (la carte l'a refusée ou ne l'a pas eue)
+fonction __xk_fin_cpu() {
+    si @[__xk_s(116)] != 0 {
+        __xk_vg_noter(horloge_us() - @[__xk_s(118)]);
+    }
+}
+
 // 0.897b : la fréquence kf a-t-elle été écrite par la carte (depuis que ses pages y vivent) ? 1 : oui
 fonction __xk_ecrite(kf) {
     retour __x_brouillon() + 242000 + kf;
@@ -2282,20 +2477,45 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     si seuil == 0 {
         seuil = 4096;
     }
+    soit sans_promesse = 0;
     si n < seuil && @[__xk_s(35)] == 0 && @[__xk_s(122)] == 0 {
-        si @[__xk_s(33)] == 1 {
-            __xk_dire("taranis : la boucle de la ligne ", lieu);
-            __xk_dire(" reste au processeur (peu de tours : ", n);
-            __xk_dire(", rien encore sur la carte)\n", 0 - 1);
+        // 0.898 : la règle hésite ici : le Vergobret décide (son ARN), ou mesure
+        soit vchoix = 0;
+        si @[__xk_s(117)] == 1 {
+            soit ve = __xk_vg_entree(lieu);
+            si ve >= 0 {
+                soit ev = @[__xk_vg(4 * ve + 3)];
+                soit fl = @[__xk_vg(4 * ve + 2)] & 3;
+                si ev == 2 {
+                    vchoix = 1;
+                } sinon si ev != 1 && fl != 3 {
+                    si fl == 1 {
+                        vchoix = 1;
+                    } sinon si fl == 0 && __xk_vg_attend(@[__xk_vg(4 * ve + 1)]) == 1 {
+                        vchoix = 1;
+                    }
+                    @[__xk_s(116)] = ve + 1;
+                    @[__xk_s(118)] = horloge_us();
+                    @[__xk_s(119)] = vchoix;
+                    sans_promesse = vchoix;      // mesurée sur la carte : attendue jusqu'au bout (sans l'avance)
+                }
+            }
         }
-        retour 0;
+        si vchoix == 0 {
+            si @[__xk_s(33)] == 1 {
+                __xk_dire("taranis : la boucle de la ligne ", lieu);
+                __xk_dire(" reste au processeur (peu de tours : ", n);
+                __xk_dire(", rien encore sur la carte)\n", 0 - 1);
+            }
+            retour 0;
+        }
     }
     // 0.884 : la promesse posée par le compilateur (au-dessus du nombre d'extérieurs) ; sage : aucune
     soit nex = ne & 255;
     soit promesse = ne >> 8;
     soit et1 = (promesse >> 41) & 1;                // 0.890 : les écritures promises sont dans l'étage 1
     promesse = promesse & 2199023255551;
-    si @[__xk_s(125)] == 1 {
+    si @[__xk_s(125)] == 1 || sans_promesse == 1 {
         promesse = 0;
     }
     soit ext = tableau(8);
@@ -2407,6 +2627,9 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     __xk_etape("monter les pages, ligne :", lieu);
     soit reg = __xk_prendre(24 * place_n + 24);
     soit nm = 0;
+    // 0.898 : la page entière seulement. La correction par mots (0.897b) comparait au miroir, mais la carte a le miroir et
+    // toutes les corrections d'avant : un mot revenu à sa valeur du miroir (l'angle de l'œil à l'image 120) n'était pas
+    // renvoyé, la carte gardait l'ancien. Fausse par construction, et plus lente : retirée.
     // 0.897b : les pages gardées (6) partent par la réserve de cette place quand des boucles sont en vol (elles lisent
     // peut-être encore le miroir de ces pages) ; sinon par le miroir, comme les autres
     soit res = @[__xk_slot(jv, 8)];
@@ -2428,43 +2651,11 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
                     __xk_rapatrier();
                     retour 0;
                 }
-                si @[__xk_s(111)] == 1 {
-                    // les mots changés seulement (comparés au miroir : la carte a le miroir et toutes les corrections
-                    // d'avant, toutes refaites ici), en suites ; trop de suites : la page entière
-                    soit m0 = mir + o6;
-                    soit kd0 = nc;
-                    soit km = 0;
-                    tantque km < 65536 && nc - kd0 < 400 {
-                        si __natif(8, src6 + 8 * km, 0) != __natif(8, m0 + 8 * km, 0) {
-                            soit km2 = km + 1;
-                            tantque km2 < 65536 && __natif(8, src6 + 8 * km2, 0) != __natif(8, m0 + 8 * km2, 0) {
-                                km2 = km2 + 1;
-                            }
-                            __natif(24, regc + 24 * nc, npc * 524288 + 8 * km);
-                            __natif(24, regc + 24 * nc + 8, o6 + 8 * km);
-                            __natif(24, regc + 24 * nc + 16, 8 * (km2 - km));
-                            nc = nc + 1;
-                            nmots = nmots + km2 - km;
-                            km = km2;
-                        } sinon {
-                            km = km + 1;
-                        }
-                    }
-                    si km < 65536 {
-                        nc = kd0;
-                        __natif(24, regc + 24 * nc, npc * 524288);
-                        __natif(24, regc + 24 * nc + 8, o6);
-                        __natif(24, regc + 24 * nc + 16, 524288);
-                        nc = nc + 1;
-                        nmots = nmots + 65536;
-                    }
-                } sinon {
-                    __natif(24, regc + 24 * nc, npc * 524288);
-                    __natif(24, regc + 24 * nc + 8, o6);
-                    __natif(24, regc + 24 * nc + 16, 524288);
-                    nc = nc + 1;
-                    nmots = nmots + 65536;
-                }
+                __natif(24, regc + 24 * nc, npc * 524288);
+                __natif(24, regc + 24 * nc + 8, o6);
+                __natif(24, regc + 24 * nc + 16, 524288);
+                nc = nc + 1;
+                nmots = nmots + 65536;
                 npc = npc + 1;
                 __natif(49, pg4, 0);
                 @[__xk_etat(pg4)] = 1;
@@ -2632,6 +2823,9 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     @[__xk_s(129)] = 1;
     __xk_naitre(mar);
     @[__xk_s(129)] = 0;
+    si @[__xk_s(116)] != 0 {
+        __xk_vg_noter(horloge_us() - @[__xk_s(118)]);
+    }
     __xk_etape("finie, ligne :", lieu);
     @[__xk_s(126)] = 1;
     si @[__xk_s(33)] == 1 {

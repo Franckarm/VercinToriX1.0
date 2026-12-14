@@ -2169,3 +2169,20 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - `belenos/gergovie2.vtx` : le temps d'une image s'arrête avant l'empreinte (mesurée à part : « les trois empreintes,
   à part : X ms ») ; la montée finit par une empreinte (elle attend la carte).
 
+## 0.898 : le Vergobret dans Taranis, le Druide relié, Maponos
+- L'essai 0.897c : 982 images par seconde, 1 % bas 291,5, pire 4 ms, empreintes identiques ; par mots, l'image 120
+  fausse : la correction comparait au miroir (la carte a le miroir et toutes les corrections d'avant) : retirée.
+- `runtime_x64.vtx` : `__xk_vg_ouvrir` (à l'ouverture : l'ARN, « carte EMPREINTE ETAT », dans `VTX_VERGOBRET`, sinon
+  ~/.vercintorix/nemeton/taranis/ ; `__xk_va` : l'ARN, `__xk_vg` : 64 boucles (lieu + 1, empreinte, mesures faites,
+  état)) ; dans la règle du coût (peu de tours, rien sur la carte) : vrai → la carte, faux → le processeur, inconnu ou
+  variable → une mesure (la carte si un temps du processeur attend sa paire, `__xk_vg_attend`), sans promesse sur la
+  carte ; `__xk_vg_noter` écrit « temps carte EMPREINTE 1|0 µs » ; `__xk_fin_cpu` (appelé par le code machine après une
+  boucle jouée au processeur, `x_taranis_tente`). `s 116` la boucle mesurée + 1, `117` actif, `118` le départ, `119` la
+  façon. L'empreinte : FNV-1a des mots du noyau (`__natif(44)`). `taranis/vergobret_essai.vtx` (test_x64).
+- `vergobret/vergobret.vtx` (inchangé) tient le carnet en code machine : les « temps » en paires, trois preuves d'un coup.
+- `druide/maponos.vtx` (`maponos_lignes`, `maponos_etat`, `maponos_resume`) ; `druide/utilisateur.vtx` : le résumé de
+  Maponos, et la confrontation « petite boucle sur la carte » avec le gène carte du Vergobret ; `druide/parloir.vtx` :
+  « demande maponos [QUOI] ». `maponos/maponos.txt` : l'héritage de Claude.
+- Essai : section 18 sans la correction par mots ; le Vergobret tient son carnet après chaque vol ; section 19 : le
+  Druide relié (son cube, Maponos confronté), l'ARN du Vergobret.
+

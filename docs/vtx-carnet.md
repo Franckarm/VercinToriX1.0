@@ -832,6 +832,20 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    étaient les plus lentes. Le créateur : « Le druide est très efficace. J'ai vu Vergobret, bon… »*
    *0.897c : la barrière (calcul → copie) avant chaque correction ; l'empreinte mesurée à part ; la montée attend que
    la carte ait fini (la première image du vol attendait 112 ms le premier noyau de la montée).*
+   *0.897c, l'essai : 982 images par seconde, 1 % bas 291,5, pire image 4 ms, les empreintes identiques au processeur ;
+   Taranis et Belenos clos. La correction par mots encore fausse à l'image 120 : une erreur de conception (comparée au
+   miroir, alors que la carte a le miroir et toutes les corrections d'avant ; l'angle revenu à sa valeur du miroir
+   n'était pas renvoyé). Le créateur : « pour l'avenir Taranis passera obligatoirement par le Druide et le Vergobret ? à
+   quoi servent-ils s'ils n'ont pas d'utilité ? » Réponse franche de Claude : aujourd'hui, Taranis en code machine ne
+   passe par aucun des deux. Décidé : ce qui doit être juste ne dépend d'aucun agent ; tout choix de vitesse passe par
+   le Vergobret ; le Druide rapporte et conseille. Tout d'un bloc (le créateur craint que le Vergobret entame la vitesse :
+   l'ARN est lu une fois, la mesure ne coûte que pendant l'apprentissage).*
+   *0.898 : le Vergobret dans Taranis (le gène « carte » des petites boucles douteuses : son ARN décide, sinon il mesure
+   une fois chaque façon ; le lieu est l'empreinte du noyau) ; vergobret.vtx en code machine tient le carnet ; le Druide
+   relié (il lit le carnet de Taranis au nemeton, et confronte Maponos à la mesure) ; **Maponos** (maponos/maponos.txt :
+   15 savoirs avec leurs preuves, 8 méthodes, 9 pièges, 8 décisions du créateur, 6 désirs, 3 questions), lu par le
+   Druide et par le parloir (« demande maponos [QUOI] »), et par Claude au début de chaque session ; la correction par
+   mots retirée.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

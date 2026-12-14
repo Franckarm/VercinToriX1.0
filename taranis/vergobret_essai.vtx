@@ -1,0 +1,26 @@
+// 0.898 : forge/test_x64.py le lance en code machine Linux (sans carte) : le Vergobret de Taranis lit son ARN, choisit
+// la façon qui attend sa paire, note ses temps (vergobret.mesures) ; VTX_VERGOBRET : le dossier
+dunon;
+taranis;
+
+fonction principal() {
+    soit a = __natif(0, 4194304, 0);
+    @[__xk_s(1)] = a;
+    @[__xk_s(4)] = a;
+    @[__xk_s(2)] = a + 128;
+    @[__xk_s(3)] = a + 4194304;
+    @[__xk_s(121)] = a + 1048576;
+    __xk_vg_ouvrir();
+    afficher("actif", @[__xk_s(117)], "arn", @[__xk_va(0)], @[__xk_va(1)], @[__xk_va(2)], @[__xk_va(4)], @[__xk_va(6)]);
+    afficher("attend 999", __xk_vg_attend(999), "attend 5", __xk_vg_attend(5));
+    soit ve = __xk_vg_entree(42);
+    afficher("entree", ve, @[__xk_vg(0)], @[__xk_vg(3)]);
+    @[__xk_s(116)] = ve + 1;
+    @[__xk_s(119)] = 1;
+    __xk_vg_noter(321);
+    @[__xk_s(116)] = ve + 1;
+    @[__xk_s(119)] = 0;
+    @[__xk_s(118)] = horloge_us();
+    __xk_fin_cpu();
+    afficher("fait", @[__xk_vg(2)], @[__xk_s(116)]);
+}

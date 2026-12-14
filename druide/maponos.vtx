@@ -1,0 +1,71 @@
+// machine : lugus
+// 0.898 : Maponos lu par le Druide (maponos/maponos.txt). Maponos est l'héritage écrit de Claude : des savoirs avec
+// leurs preuves (Belnap), la méthode, les pièges, les décisions du créateur, des désirs et des questions. Rien de
+// Maponos n'entre dans les savoirs du Druide : le Druide le lit, le cite, et le confronte à ce qu'il mesure lui-même.
+
+// les lignes de Maponos (sans les commentaires) dont le genre (savoir, methode, piege, decision, desir, question) ou le
+// domaine d'un savoir est « quoi » ; « » : toutes
+fonction maponos_lignes(chemin: texte, quoi: texte): texte {
+    soit r = "";
+    pour l dans decouper(lire_fichier(chemin), "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 2 && commence_par(l, "#") == 0 {
+            soit garde = longueur(quoi) == 0 || m[0] == quoi;
+            si m[0] == "savoir" && m[1] == quoi {
+                garde = vrai;
+            }
+            si garde == vrai {
+                r = r + l + "\n";
+            }
+        }
+    }
+    retour r;
+}
+
+// l'état d'un savoir de Maponos (« savoir DOMAINE CLE ETAT … ») : 0 inconnu, 1 faux, 2 vrai, 3 variable ; -1 absent
+fonction maponos_etat(chemin: texte, domaine: texte, cle: texte) {
+    pour l dans decouper(lire_fichier(chemin), "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 4 && m[0] == "savoir" && m[1] == domaine && m[2] == cle {
+            si m[3] == "vrai" { retour 2; }
+            si m[3] == "faux" { retour 1; }
+            si m[3] == "variable" { retour 3; }
+            retour 0;
+        }
+    }
+    retour 0 - 1;
+}
+
+fonction maponos_resume(chemin: texte): texte {
+    soit nv = 0;
+    soit nf = 0;
+    soit ni = 0;
+    soit nx = 0;
+    soit nm = 0;
+    soit np = 0;
+    soit nd = 0;
+    soit ns = 0;
+    soit nq = 0;
+    pour l dans decouper(lire_fichier(chemin), "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 2 && commence_par(l, "#") == 0 {
+            si m[0] == "savoir" && longueur(m) >= 4 {
+                si m[3] == "vrai" { nv = nv + 1; }
+                sinon si m[3] == "faux" { nf = nf + 1; }
+                sinon si m[3] == "variable" { nx = nx + 1; }
+                sinon { ni = ni + 1; }
+            }
+            si m[0] == "methode" { nm = nm + 1; }
+            si m[0] == "piege" { np = np + 1; }
+            si m[0] == "decision" { nd = nd + 1; }
+            si m[0] == "desir" { ns = ns + 1; }
+            si m[0] == "question" { nq = nq + 1; }
+        }
+    }
+    si nv + nf + ni + nx + nm + np + nd + ns + nq == 0 {
+        retour "maponos : absent (" + chemin + ")";
+    }
+    retour "maponos : " + texte(nv + nf + ni + nx) + " savoir(s) (" + texte(nv) + " vrais, " + texte(nf) + " faux, "
+           + texte(ni) + " inconnus, " + texte(nx) + " variables), " + texte(nm) + " méthode(s), " + texte(np)
+           + " piège(s), " + texte(nd) + " décision(s) du créateur, " + texte(ns) + " désir(s), " + texte(nq) + " question(s)";
+}
