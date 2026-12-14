@@ -2133,3 +2133,15 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   par Rust quand celui de l'essai précédent ne construit pas vtx ; le bavard de Gergovie 2 sur 10 images (sa sortie
   n'était pas écrite quand on l'arrêtait).
 
+## 0.897 : la règle du coût de Taranis ; la montée avant le vol
+- L'essai 0.896 : 294,5 images par seconde sur la carte (3,2 au processeur), les empreintes identiques ; mais la
+  cuisson 3,4 s avec Taranis (0,2 s sans) et le 1 % bas à 8,5 (la pire image 223 ms).
+- `__xk_lancer` (runtime_x64.vtx) : moins de `__xk_s(110)` tours (4 096 par défaut) et rien sur la carte ni en vol :
+  la boucle reste au processeur (le bavard : « reste au processeur (peu de tours : N, rien encore sur la carte) »).
+  Les boucles de `vider_modele` et `toutes_distances` (matiere.vtx 280, 295, 304, 315) : 32 ou 64 tours, mais tout le
+  monde (≈ mille pages) monté à chaque fois ; et l'« état 1 » (le drapeau du noyau : une écriture hors des pages de
+  la carte) venait des pages DL1/DL2 pas encore nées : la copie de garde, tout redescend, puis le processeur.
+- `belenos/gergovie2.vtx` : la montée, une première image hors du vol (mesurée : « la montée sur la carte … en X ms ») ;
+  les empreintes du vol inchangées (la première : 5027335247583227011).
+- Essai, section 18 : la sortie du bavard lue en UTF-8 (les accents), et comptée (restées au processeur, revenues).
+

@@ -798,6 +798,20 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    monde (les briques de la peau, le matériau, la normale et l'ombre de contact, une fois), comme Unreal cuit sa lumière
    et ses champs de distance ; un noyau 50 fois plus petit. Le créateur propose aussi que Claude se constitue, par le
    parloir, un « alter » pérenne qui inspire le Druide (le Druide sera une IA, Tarvos son chatbot).*
+   *0.896, l'essai : 294,5 images par seconde sur la carte (92 fois le processeur), les mêmes empreintes au bit près.
+   Restait : la cuisson 16 fois plus lente avec Taranis (des boucles de 64 tours envoyées sur la carte avec mille
+   pages), le 1 % bas à 8,5 (le transport du monde dans les premières images). Le créateur : Belenos concurrent d'UE5
+   plus tard (le paysage, la modélisation de base, l'import de Gobatix, ce qui se fait entre 3DCoat, Blender et UE5) ;
+   l'alter, « le regard du Druide, mais va plus loin » : Claude le nomme **Maponos** (le fils divin). L'ordre décidé
+   (14 décembre) : finir Taranis et Belenos (0.897) ; le Druide et Maponos (qui fusionnera peut-être un jour avec le
+   Druide) ; finir VercinToriX ; la partie 2D de Gobatix (le dessin des programmes, Gobatix compris) ; puis Ogmios.
+   Entre certaines étapes, le créateur demandera à Claude ses idées (science, fiction, inconnu, lui-même ; par exemple
+   les calculs cubiques des tenseurs).*
+   *0.897 : la règle du coût dans Taranis : une boucle de moins de 4 096 tours (64 groupes de 64 fils) reste au
+   processeur tant que rien ne vit sur la carte (le seuil est dans l'état de Taranis, le Druide pourra l'apprendre) ;
+   l'« état 1 » de l'essai expliqué : une écriture dans une page que la carte n'a pas (les pages DL1, DL2 des distances
+   de Gobatix, pas encore nées), d'où le retour au processeur, juste mais cher. Gergovie 2 : la montée (le monde cuit,
+   l'écran, les noyaux, la fenêtre) avant le vol, mesurée à part, comme un niveau chargé avant de jouer.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

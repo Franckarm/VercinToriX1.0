@@ -90,6 +90,21 @@ fonction principal() {
     soit e1 = 0;
     soit e2 = 0;
     soit fermee = 0;
+    // 3. la montée (0.897) : une première image hors du vol, pour monter le monde cuit et l'écran sur la carte, y
+    // préparer les noyaux et ouvrir la fenêtre, une fois (comme un niveau chargé avant de jouer). Dans l'essai 0.896,
+    // ce transport tombait dans les premières images du vol : le 1 % bas à 8,5 images par seconde, la pire à 223 ms.
+    soit tm = horloge_us();
+    @2[E + E_LAC] = lac0 & 1023;
+    @2[E + E_TAN] = (tan0 + 24) & 1023;
+    preparer_oeil();
+    pour pm dans 0..n en segments {
+        @1[pm] = g2_profond(point_cuit(pm % VL, pm / VL));
+    }
+    pour qm dans 0..n en segments {
+        @1[G2_B + qm] = g2_etat(qm);
+    }
+    fermee = presenter();
+    afficher("gergovie 2 : la montée sur la carte (le monde cuit, l'écran, les noyaux, la fenêtre) en " + texte((horloge_us() - tm) / 1000) + " ms");
     soit k2 = 0;
     tantque k2 < images && fermee == 0 {
         soit ti = horloge_us();

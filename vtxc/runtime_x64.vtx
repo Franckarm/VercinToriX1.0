@@ -2214,6 +2214,23 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     @[__xk_s(2)] = @[__xk_s(32)];
     soit t0 = horloge_us();
     soit n = b - a;
+    // 0.897 : la règle du coût. Moins de 64 groupes de 64 fils, c'est une carte presque vide, et chaque fil va plus
+    // lentement qu'un cœur : le transport du monde coûte alors bien plus que le calcul (l'essai 0.896 : les boucles de
+    // 64 tours de Gobatix faisaient monter mille pages, la cuisson passait de 0,2 à 3,4 s). Si rien ne vit encore sur la
+    // carte et que rien n'y est en vol, le processeur a tout : il joue la boucle lui-même. Si le monde est déjà sur la
+    // carte, elle la joue (le redescendre coûterait plus). Le seuil est dans l'état (s 110) : le Druide pourra l'apprendre.
+    soit seuil = @[__xk_s(110)];
+    si seuil == 0 {
+        seuil = 4096;
+    }
+    si n < seuil && @[__xk_s(35)] == 0 && @[__xk_s(122)] == 0 {
+        si @[__xk_s(33)] == 1 {
+            __xk_dire("taranis : la boucle de la ligne ", lieu);
+            __xk_dire(" reste au processeur (peu de tours : ", n);
+            __xk_dire(", rien encore sur la carte)\n", 0 - 1);
+        }
+        retour 0;
+    }
     // 0.884 : la promesse posée par le compilateur (au-dessus du nombre d'extérieurs) ; sage : aucune
     soit nex = ne & 255;
     soit promesse = ne >> 8;

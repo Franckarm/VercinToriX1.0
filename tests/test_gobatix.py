@@ -75,10 +75,10 @@ g2 = os.path.join(T, "gergovie2" + EXT)
 r = subprocess.run([L, "forger", os.path.join(racine, "belenos", "gergovie2.vtx"), "--x64", "--seul", "-o", g2], capture_output=True,
                    text=True, encoding="utf-8")
 dits = [l for l in r.stdout.splitlines() if l.startswith("taranis : ")]
-dire(r.returncode == 0 and any("ligne 9" in l and "sur la carte" in l for l in dits), "Gergovie 2, forgé, son image sur la carte", r.stdout + r.stderr)
+dire(r.returncode == 0 and sum(1 for l in dits if l.startswith("taranis : ligne ") and "sur la carte" in l) >= 4, "Gergovie 2, forgé, ses quatre images sur la carte (la montée, le vol)", r.stdout + r.stderr)
 r = subprocess.run([g2, "2"], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, cwd=racine)
 s = r.stdout
-dire(r.returncode == 0 and "20 objets posés" in s and "0 faute(s)" in s and "briques de peau" in s and "le vol, 2 images" in s and "le film" in s,
+dire(r.returncode == 0 and "20 objets posés" in s and "0 faute(s)" in s and "briques de peau" in s and "la montée sur la carte" in s and "le vol, 2 images" in s and "le film" in s,
      "Gergovie 2 : le monde créé, deux images", s + r.stderr)
 shutil.rmtree(T, ignore_errors=True)
 print("Gobatix : " + ("tout est conforme" if not rate else "%d raté(s)" % rate))
