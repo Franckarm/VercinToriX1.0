@@ -65,6 +65,21 @@ faux = os.path.join(T, "faux.potion")
 open(faux, "w", encoding="utf-8").write("matiere bois\nboule 60 60 128 20\nbulle 3\nboule 200 200 128 20\n")
 r = subprocess.run([exe, "--potion", faux, os.path.join(T, "o")], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
 dire(r.returncode == 1 and "ligne 3" in r.stdout and "faux, 2 morceaux" in r.stdout, "le Druide juge une recette fausse", r.stdout)
+# 0.895 : « objet » : une recette posée dans une autre ; un objet inconnu est dit
+mauvais = os.path.join(T, "mauvais.potion")
+open(mauvais, "w", encoding="utf-8").write("finesse 256\nobjet licorne 128 0 128 0.5\nobjet\n")
+r = subprocess.run([exe, "--potion", mauvais, os.path.join(T, "o")], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+dire("ligne 2" in r.stdout and "licorne" in r.stdout and "ligne 3" in r.stdout, "le Druide dit un objet inconnu", r.stdout)
+# 0.895 : Gergovie 2 : le monde fait par le Druide et Gobatix, puis deux images du vol (ici, sans carte)
+g2 = os.path.join(T, "gergovie2" + EXT)
+r = subprocess.run([L, "forger", os.path.join(racine, "belenos", "gergovie2.vtx"), "--x64", "--seul", "-o", g2], capture_output=True,
+                   text=True, encoding="utf-8")
+dits = [l for l in r.stdout.splitlines() if l.startswith("taranis : ")]
+dire(r.returncode == 0 and any("ligne 9" in l and "sur la carte" in l for l in dits), "Gergovie 2, forgé, son image sur la carte", r.stdout + r.stderr)
+r = subprocess.run([g2, "2"], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, cwd=racine)
+s = r.stdout
+dire(r.returncode == 0 and "20 objets posés" in s and "0 faute(s)" in s and "le vol, 2 images" in s and "le film" in s,
+     "Gergovie 2 : le monde créé, deux images", s + r.stderr)
 shutil.rmtree(T, ignore_errors=True)
 print("Gobatix : " + ("tout est conforme" if not rate else "%d raté(s)" % rate))
 sys.exit(1 if rate else 0)

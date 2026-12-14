@@ -1,0 +1,121 @@
+// machine : lugus
+// Gergovie 2 (0.895) : l'Auvergne des Gaulois, faite par le Druide et Gobatix, puis montrée par la carte.
+//   1. la création : le Druide joue la recette gobatix/recettes/auvergne.potion (les puys, le lac, la grotte du grand
+//      puy, le village, ses Gaulois) ; chaque « objet » est une recette de Gobatix posée en petit. Le temps est mesuré,
+//      le Druide juge le monde.
+//   2. le vol : l'œil fait le tour du pays ; chaque image est calculée par une boucle en segments (sur la carte par
+//      Taranis quand elle est là, sinon par le processeur), la même pour tous : le rayon de Gobatix dans la matière.
+//   3. le regard du Druide : un état de Belnap par point (le ciel inconnu, la matière vraie, un bord variable), teinté à
+//      l'écran par VTX_REGARD=druide ou la touche D.
+// Il dit les images par seconde (moyenne, 1 % bas, pire image), et l'empreinte de trois images et du film.
+//     vtx forger belenos/gergovie2.vtx --x64 --seul -o gergovie2 ; gergovie2 [IMAGES]   (depuis le dossier de vtx)
+dunon;
+taranis_dire;
+importer "../gobatix/coeur.vtx";
+
+constante G2_B = 16777216;           // les états de Belnap des points : @1[G2_B + i]
+
+// un état par point : 0 inconnu (le ciel), 2 vrai (la matière), 3 variable (un bord : la profondeur saute)
+fonction g2_etat(i) {
+    soit x = i % VL;
+    soit y = i / VL;
+    soit t = @2[(FT << 24) + i];
+    si t == 0 { retour 0; }
+    si x == 0 || y == 0 || x == VL - 1 || y == VH - 1 { retour 2; }
+    soit a = @2[(FT << 24) + i - 1];
+    soit b = @2[(FT << 24) + i + 1];
+    soit c = @2[(FT << 24) + i - VL];
+    soit d = @2[(FT << 24) + i + VL];
+    si a == 0 || b == 0 || c == 0 || d == 0 { retour 3; }
+    soit s = t >> 4;
+    si a .> t + s || b .> t + s || c .> t + s || d .> t + s { retour 3; }
+    retour 2;
+}
+
+// 0xRRGGBB vers le point profond de l'écran (16 bits par voie)
+fonction g2_profond(c) {
+    retour ((((c >> 16) & 255) * 257) << 48) | ((((c >> 8) & 255) * 257) << 32) | (((c & 255) * 257) << 16) | 65535;
+}
+fonction g2_empreinte(n) {
+    soit h = 1469598103934665603;
+    pour i dans 0..n {
+        h = (h ^ (@1[i] & 0xFFFFFFFFFFFF)) * 1099511628211;
+    }
+    retour h;
+}
+
+fonction principal() {
+    soit images = 240;
+    si nombre_arguments() > 0 { images = max(1, nombre(argument(0))); }
+    preparer();
+    // 1. la création
+    soit rec = lire_fichier("gobatix/recettes/auvergne.potion");
+    si longueur(rec) == 0 {
+        afficher("gergovie 2 : pas de recette gobatix/recettes/auvergne.potion (lancer depuis le dossier de vtx)");
+        quitter(1);
+    }
+    soit t0 = horloge_us();
+    soit fautes = druide_recette_d(rec, 1, "gobatix/recettes");
+    soit tc = horloge_us() - t0;
+    afficher("gergovie 2 : le monde créé par le Druide et Gobatix en " + texte(tc / 1000) + " ms (" + texte(@2[DR + 26]) + " objets posés, " + texte(@2[DR + 2]) + " formes, " + texte(fautes) + " faute(s))");
+    soit j = druide_juger();
+    pour k dans 0..longueur(j) {
+        soit l: texte = j[k];
+        afficher("druide : " + l);
+    }
+    cadrer();
+    soit n = VL * VH;
+    ecran(VL, VH);
+    cadence(0);
+    // l'écran et ses états d'abord : leurs pages existent (la carte n'écrit que dans des pages qui existent)
+    pour z dans 0..n {
+        @1[z] = 0;
+        @1[G2_B + z] = 2;
+        @2[(FT << 24) + z] = 0;
+    }
+    // 2. le vol : un tour complet autour du pays, l'œil qui monte et redescend
+    soit lac0 = @2[E + E_LAC];
+    soit tan0 = @2[E + E_TAN];
+    soit pire = 0;
+    soit tot = 0;
+    soit lents = tableau(0);
+    soit film = 1469598103934665603;
+    soit e0 = 0;
+    soit e1 = 0;
+    soit e2 = 0;
+    soit fermee = 0;
+    soit k2 = 0;
+    tantque k2 < images && fermee == 0 {
+        soit ti = horloge_us();
+        @2[E + E_LAC] = (lac0 + k2 * 1024 / images) & 1023;
+        @2[E + E_TAN] = (tan0 + 24 - ((k2 * 96 / images) % 48)) & 1023;
+        preparer_oeil();
+        pour p dans 0..n en segments {
+            @1[p] = g2_profond(peindre_point(p % VL, p / VL));
+        }
+        pour q dans 0..n en segments {
+            @1[G2_B + q] = g2_etat(q);
+        }
+        fermee = presenter();
+        si k2 == 0 { e0 = g2_empreinte(n); }
+        si k2 == images / 2 { e1 = g2_empreinte(n); }
+        si k2 == images - 1 { e2 = g2_empreinte(n); }
+        soit d = horloge_us() - ti;
+        tot = tot + d;
+        si d > pire { pire = d; }
+        ajouter(lents, d);
+        k2 = k2 + 1;
+    }
+    film = (((film ^ e0) * 1099511628211) ^ e1) * 1099511628211 ^ e2;
+    trier(lents);
+    soit nb = longueur(lents);
+    soit bas = nb / 100;
+    soit lent = 0;
+    pour b dans 0..max(1, bas) { lent = lent + lents[nb - 1 - b]; }
+    lent = lent / max(1, bas);
+    afficher("gergovie 2 : le vol, " + texte(nb) + " images, " + en_dixiemes(nb * 10000000 / max(1, tot)) + " images par seconde en moyenne, 1 % bas " + en_dixiemes(10000000 / max(1, lent)) + ", pire image " + texte(pire / 1000) + " ms");
+    afficher("gergovie 2 : empreintes : la première " + texte(e0) + ", celle du milieu " + texte(e1) + ", la dernière " + texte(e2) + " ; le film " + texte(film));
+}
+fonction en_dixiemes(v): texte {
+    retour texte(v / 10) + "," + texte(v % 10);
+}

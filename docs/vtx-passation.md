@@ -2097,3 +2097,23 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   (le début et la fin de ce que dit Taranis, la dernière étape notée), puis l'épreuve avec ses lignes au fil de l'eau et
   dix minutes au plus.
 
+## 0.895 : Gergovie 2, l'Auvergne des Gaulois faite par le Druide et Gobatix
+- Le créateur (14 décembre) : Gergovie est dépassée ; Gergovie 2 : le Druide fait les potions d'un monde propre à
+  l'Auvergne et aux Gaulois, Gobatix crée les objets et leurs matières, puis les épreuves de Taranis, Belenos et du
+  Vergobret dessus (paysage, objets, grotte, matériaux ; images par seconde, temps de création, empreinte, regard).
+- Gobatix : `objet NOM x y z taille [tourne N]` dans une recette pose une autre recette du même dossier, en petit
+  (`druide_objet`, `druide_lignes`, `druide_recette_d` ; l'état de l'objet en DR + 20 à 26, la place, la taille, le tour,
+  composés quand un objet en contient un autre, trois au plus). Recettes neuves : `gaulois`, `rocher`, `auvergne` (le
+  monde : trois puys, le cratère, la grotte du grand puy, le lac, le village, ses Gaulois, les pierres levées).
+  `gobatix --potion` dit le temps de la recette. Créé en 2,1 à 2,9 s ici.
+- `gobatix/coeur.vtx` : tout Gobatix sauf la fenêtre (`gobatix.vtx` n'a plus que `principal`) ; Gergovie 2 l'importe.
+- `belenos/gergovie2.vtx` : le monde, le jugement du Druide, puis le vol (un tour, l'œil qui monte et redescend) ; chaque
+  image est une boucle en segments (le rayon de Gobatix, `peindre_point`), une deuxième donne l'état de Belnap de chaque
+  point (le ciel inconnu, la matière vraie, un bord variable) pour le regard du Druide ; images par seconde (moyenne, 1 %
+  bas, pire), empreintes de trois images et du film. Le noyau de l'image fait 706 506 mots de SPIR-V (tout le rayon de
+  Gobatix déplié) : à mesurer sur la carte (le temps de préparation par le pilote).
+- Essai, section 18 : Gergovie 2 (une minute en bavard, le vol sur la carte, le regard, le même vol au processeur seul :
+  les mêmes empreintes). L'ancienne section 18 (Gergovie en code machine) est retirée.
+- Plus tard (0.896 et suite) : le Vergobret et le Druide sur Gergovie 2 ; le `flottant_32` quaternaire et la teinte par
+  bloc de 2 × 2.
+

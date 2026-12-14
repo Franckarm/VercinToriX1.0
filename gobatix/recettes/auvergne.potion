@@ -1,0 +1,47 @@
+# Gergovie 2 : l'Auvergne des Gaulois. Les puys, le lac, la grotte du grand puy, le village et ses Gaulois.
+# Le Druide pose d'abord les objets (leurs « creuser » ne touchent pas encore le sol), puis le pays.
+finesse 512
+# le village : les huttes, le banquet, les Gaulois
+objet maison 150 20 132 0.2
+objet maison 178 20 150 0.17 tourne 40
+objet maison 156 20 168 0.16 tourne 200
+objet table 160 20 204 0.09 tourne 10
+objet tonneau 176 20 208 0.06
+objet tonneau 180 20 202 0.06
+objet gaulois 152 20 210 0.1 tourne 160
+objet gaulois 168 20 214 0.1 tourne 200
+objet gaulois 160 20 196 0.1 tourne 20
+# les pierres levées
+objet menhir 128 20 100 0.16
+objet dolmen 104 20 128 0.18 tourne 30
+# les rochers
+objet rocher 220 20 104 0.12
+objet rocher 232 20 150 0.09 tourne 90
+objet rocher 120 20 208 0.1 tourne 45
+# les arbres
+objet arbre 196 20 118 0.16
+objet arbre 206 20 168 0.14 tourne 70
+objet arbre 136 20 186 0.15 tourne 140
+objet arbre 186 20 196 0.13 tourne 200
+objet arbre 92 20 168 0.14 tourne 260
+objet arbre 222 20 214 0.15 tourne 320
+# le sol : la terre, l'herbe par-dessus
+matiere terre
+bloc 128 8 128 254 16 254
+matiere herbe
+bloc 128 18 128 254 4 254
+# les puys : le grand (sa grotte), le cratère, le petit
+matiere herbe
+oeuf 56 18 56 52 64 52
+oeuf 200 18 52 40 46 40
+creuser oeuf 200 62 52 16 10 16
+oeuf 226 18 226 24 30 24
+matiere granit
+peindre oeuf 56 74 56 30 12 30
+# la grotte du grand puy : la salle, puis le couloir jusqu'au dehors
+creuser oeuf 56 34 56 22 13 18
+creuser fut 56 28 56 112 28 76 7 7
+# le lac, sous le village
+creuser bloc 96 18 218 80 6 56 3
+matiere eau
+bloc 96 16 218 80 2 56

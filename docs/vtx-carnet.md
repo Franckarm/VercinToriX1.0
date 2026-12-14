@@ -786,6 +786,12 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    d'un million d'octets de données (les noyaux de Gergovie en font 1,6), une adresse était prise pour la table des
    imports, et les textes écrits se perdaient. Ensuite : le `flottant_32` quaternaire sur la carte (0.895), la teinte
    par bloc de 2 × 2 (0.896).*
+   *0.894a et 0.894b : la marque de la table des imports changée aussi dans les deux recopies de l'assembleur (Python et
+   vtx) ; sous Windows, le pont sautait au hasard. Le créateur : « se tromper est normal ; l'intérêt est de se corriger ».
+   Gergovie déclarée dépassée par le créateur (elle marchait du temps de Rust).*
+   *0.895 : Gergovie 2 (demandé par le créateur) : l'Auvergne des Gaulois faite par le Druide (les potions) et Gobatix
+   (les objets et leurs matières : `objet NOM x y z taille`), puis le vol sur la carte, le regard du Druide, le même vol
+   au processeur (les mêmes empreintes). Ensuite le Vergobret et le Druide dessus.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

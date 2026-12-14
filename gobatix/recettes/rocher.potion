@@ -1,0 +1,8 @@
+# un rocher de basalte, sa mousse
+finesse 512
+matiere granit
+oeuf 128 46 128 92 58 72
+oeuf 84 34 156 52 40 46
+creuser oeuf 176 112 92 40 30 30
+matiere herbe
+peindre oeuf 128 104 128 70 14 56

@@ -13,6 +13,8 @@
 //   fut x y z x2 y2 z2 rayon rayon2              (d'un point à un autre : une branche, un pied, une corne)
 // devant une forme : creuser, peindre, miroir (aussi de l'autre côté), tourne N (degrés, autour de la verticale),
 //   repeter N dx dy dz, couronne N (N fois autour de l'axe du milieu)
+//   objet NOM x y z taille [tourne N]          (0.895) une autre recette du même dossier, posée en petit : un monde fait
+//                                                d'objets (gobatix/recettes/auvergne.potion)
 
 constante DR = 31500000;            // 0 la matière en cours, 1 les erreurs, 2 les formes posées, 3 celles qui dépassent
 constante DR_VU = 100 << 24;        // les blocs déjà vus (le parcours)
@@ -222,6 +224,28 @@ fonction druide_forme(outil, sorte, a, dx, dy, dz, ang, autour, mir) {
         x2 = 256000 - x2;
         g = 0 - ang;
     }
+    // 0.895 : dans un objet posé par « objet » (une recette dans une autre), sa place, sa taille et son tour
+    soit y2 = a[4] + dy;
+    soit ec = 1000;
+    si @2[DR + 20] > 0 {
+        ec = @2[DR + 24];
+        soit oa = @2[DR + 25];
+        soit t3 = tourner_x(x, z, oa);
+        z = tourner_z(x, z, oa);
+        x = t3;
+        x = @2[DR + 21] + ((x - 128000) * ec ./ 1000);
+        y = @2[DR + 22] + (y * ec / 1000);
+        z = @2[DR + 23] + ((z - 128000) * ec ./ 1000);
+        si sorte == 6 {
+            soit t4 = tourner_x(x2, z2, oa);
+            z2 = tourner_z(x2, z2, oa);
+            x2 = t4;
+            x2 = @2[DR + 21] + ((x2 - 128000) * ec ./ 1000);
+            y2 = @2[DR + 22] + (y2 * ec / 1000);
+            z2 = @2[DR + 23] + ((z2 - 128000) * ec ./ 1000);
+        }
+        g = g + oa;
+    }
     @2[FO] = sorte;
     @2[FO + 1] = mesure(x);
     @2[FO + 2] = mesure(y);
@@ -229,26 +253,26 @@ fonction druide_forme(outil, sorte, a, dx, dy, dz, ang, autour, mir) {
     @2[FO + 11] = 0;
     @2[FO + 12] = 65536;
     si sorte == 1 {
-        @2[FO + 4] = mesure(a[3]);
+        @2[FO + 4] = mesure(a[3] * ec / 1000);
     } sinon si sorte == 2 {
-        pour k dans 0..3 { @2[FO + 4 + k] = max(64, mesure(a[3 + k])); }
+        pour k dans 0..3 { @2[FO + 4 + k] = max(64, mesure(a[3 + k] * ec / 1000)); }
     } sinon si sorte == 3 {
-        pour k2 dans 0..3 { @2[FO + 4 + k2] = mesure(a[3 + k2]) / 2; }
-        @2[FO + 7] = min(mesure(a[6]), min(@2[FO + 4], min(@2[FO + 5], @2[FO + 6])));
+        pour k2 dans 0..3 { @2[FO + 4 + k2] = mesure(a[3 + k2] * ec / 1000) / 2; }
+        @2[FO + 7] = min(mesure(a[6] * ec / 1000), min(@2[FO + 4], min(@2[FO + 5], @2[FO + 6])));
     } sinon si sorte == 4 {
         @2[FO + 7] = a[3];
-        @2[FO + 4] = mesure(a[4]);
-        @2[FO + 5] = mesure(a[5]) / 2;
+        @2[FO + 4] = mesure(a[4] * ec / 1000);
+        @2[FO + 5] = mesure(a[5] * ec / 1000) / 2;
     } sinon si sorte == 5 {
         @2[FO + 7] = a[3];
-        @2[FO + 4] = mesure(a[4]);
-        @2[FO + 5] = mesure(a[5]);
+        @2[FO + 4] = mesure(a[4] * ec / 1000);
+        @2[FO + 5] = mesure(a[5] * ec / 1000);
     } sinon {
         @2[FO + 4] = mesure(x2) - mesure(x);
-        @2[FO + 5] = mesure(a[4] + dy) - mesure(y);
+        @2[FO + 5] = mesure(y2) - mesure(y);
         @2[FO + 6] = mesure(z2) - mesure(z);
-        @2[FO + 7] = mesure(a[6]);
-        @2[FO + 8] = mesure(a[7]);
+        @2[FO + 7] = mesure(a[6] * ec / 1000);
+        @2[FO + 8] = mesure(a[7] * ec / 1000);
     }
     si sorte > 1 && sorte < 6 {
         @2[FO + 11] = sin_(g);
@@ -264,19 +288,95 @@ fonction druide_preparer() {
     @2[DR + 2] = 0;
     @2[DR + 3] = 0;
     @2[DR + 4] = 0;
+    @2[DR + 20] = 0;
+    @2[DR + 26] = 0;
 }
 fonction druide_recette(t: texte, neuf) {
+    retour druide_recette_d(t, neuf, "gobatix/recettes");
+}
+// 0.895 : une recette qui en pose d'autres. « objet NOM x y z taille [tourne N] » joue NOM.potion (du même dossier) en
+// petit dans le monde : son milieu (128, ., 128) va en (x, y, z), sa base sur y ; taille 0.1 = un dixième ; tourne en
+// degrés autour de la verticale. Sa finesse est ignorée (c'est celle du monde) ; la matière d'avant revient ensuite.
+fonction druide_recette_d(t: texte, neuf, dossier: texte) {
     druide_preparer();
     si neuf == 1 { vider_modele(256); }
     ouvrir_geste();
-    soit l = decouper(t, "\n");
-    pour i dans 0..longueur(l) {
-        soit li: texte = l[i];
-        druide_ligne(remplacer(li, car_texte(13), ""), i + 1);
-    }
+    druide_lignes(t, dossier);
     @2[E + E_VUE] = 1;
     @2[E + E_UI] = 1;
     retour @2[DR + 1];
+}
+fonction druide_lignes(t: texte, dossier: texte) {
+    soit l = decouper(t, "\n");
+    pour i dans 0..longueur(l) {
+        soit l0: texte = l[i];
+        soit li: texte = remplacer(l0, car_texte(13), "");
+        soit mo = decouper(sans_accent(nettoyer(li)), " ");
+        soit m0: texte = "";
+        si longueur(mo) > 0 { m0 = mo[0]; }
+        si m0 == "objet" {
+            druide_objet(mo, i + 1, dossier);
+        } sinon si m0 == "finesse" && @2[DR + 20] > 0 {
+            // la finesse d'un objet posé : celle du monde
+        } sinon {
+            druide_ligne(li, i + 1);
+        }
+    }
+}
+fonction druide_objet(mo, num, dossier: texte) {
+    soit m = tableau(0);
+    pour i dans 0..longueur(mo) {
+        soit bi: texte = mo[i];
+        si longueur(bi) > 0 { ajouter(m, bi); }
+    }
+    soit n = longueur(m);
+    si n < 6 { retour druide_dire(num, "objet attend : objet NOM x y z taille [tourne degrés]"); }
+    pour k dans 2..6 {
+        soit mk: texte = m[k];
+        si est_nombre(mk) == 0 { retour druide_dire(num, "« " + mk + " » n'est pas un nombre"); }
+    }
+    si @2[DR + 20] >= 3 { retour druide_dire(num, "trop d'objets dans des objets (trois au plus)"); }
+    soit nom: texte = m[1];
+    soit rec = lire_fichier(dossier + "/" + nom + ".potion");
+    si longueur(rec) == 0 { retour druide_dire(num, "je n'ai pas la recette « " + nom + " »"); }
+    // l'état d'avant, pour le rendre ensuite (un objet dans un objet se compose avec lui)
+    soit av = tableau(0);
+    pour k2 dans 20..27 { ajouter(av, @2[DR + k2]); }
+    ajouter(av, @2[DR]);
+    soit ox = milli(m[2]);
+    soit oy = milli(m[3]);
+    soit oz = milli(m[4]);
+    soit ec = milli(m[5]);
+    soit oa = 0;
+    si n >= 8 {
+        soit m6: texte = m[6];
+        soit m7: texte = m[7];
+        si m6 == "tourne" && est_nombre(m7) == 1 { oa = milli(m7) * 1024 ./ 360000; }
+    }
+    si @2[DR + 20] > 0 {
+        // composé avec l'objet qui le contient
+        soit pec = @2[DR + 24];
+        soit poa = @2[DR + 25];
+        soit tx = tourner_x(ox, oz, poa);
+        oz = tourner_z(ox, oz, poa);
+        ox = tx;
+        ox = @2[DR + 21] + ((ox - 128000) * pec ./ 1000);
+        oy = @2[DR + 22] + (oy * pec / 1000);
+        oz = @2[DR + 23] + ((oz - 128000) * pec ./ 1000);
+        ec = ec * pec / 1000;
+        oa = oa + poa;
+    }
+    @2[DR + 20] = @2[DR + 20] + 1;
+    @2[DR + 21] = ox;
+    @2[DR + 22] = oy;
+    @2[DR + 23] = oz;
+    @2[DR + 24] = max(1, ec);
+    @2[DR + 25] = oa;
+    @2[DR + 26] = @2[DR + 26] + 1;
+    druide_lignes(rec, dossier);
+    pour k3 dans 0..6 { @2[DR + 20 + k3] = av[k3]; }
+    @2[DR] = av[7];
+    retour 1;
 }
 
 // ---- le jugement

@@ -1,0 +1,18 @@
+# un Gaulois : tunique rouge, braies de cuir, moustache blonde, casque de bronze
+finesse 512
+matiere cuir
+miroir fut 116 0 128 118 74 128 10 9
+matiere rouge
+oeuf 128 112 128 32 46 24
+miroir fut 100 148 128 86 92 134 9 7
+matiere bronze
+tore 128 74 128 y 30 4
+matiere peau
+boule 128 178 128 20
+miroir boule 86 88 134 8
+matiere jaune
+miroir oeuf 116 168 146 10 4 4
+oeuf 128 186 122 21 12 20
+matiere bronze
+oeuf 128 194 128 22 14 22
+miroir fut 110 200 128 94 224 128 3 1
