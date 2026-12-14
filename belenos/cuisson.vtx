@@ -1,0 +1,305 @@
+// machine : lugus
+// Belenos, la cuisson (0.896) : le monde de Gobatix cuit une fois pour la carte, puis un petit rayon qui le parcourt.
+// Gobatix est un modeleur : son rayon est exact (la matière mêlée entre huit points, les dessins des matériaux calculés à
+// chaque point vu), donc lourd. Belenos fait comme les moteurs de jeu (Unreal cuit sa lumière, ses champs de distance) :
+//   - les briques : les blocs de 8 × 8 × 8 points de Gobatix ; un bloc vide garde sa distance (en blocs) à la matière,
+//     le rayon le saute d'un coup (les blocs creusés) ;
+//   - seules les briques de la peau sont cuites (une brique pleine entourée de pleines n'est jamais vue) : 512 mots,
+//     un par point ; 0 : vide ; 1 : plein dedans ; sinon le point de la peau, tout prêt :
+//       couleur 0xRRGGBB (bits 0 à 23, le matériau déjà dessiné), la normale (24 à 47, trois octets, 128 pour 0),
+//       la lumière qui y arrive (48 à 55 : l'ombre de contact cuite), la brillance (56 à 59), le métal (60 à 63) ;
+//   - le rayon de la carte n'a plus que des lectures et des additions ; seule la lumière de l'œil (le reflet) se calcule
+//     à chaque image.
+// CB : par bloc, (indice de sa brique cuite << 8) | sa distance ; CC : les briques cuites, 512 mots chacune.
+
+constante CB = 209 << 24;
+constante CC = 210 << 24;
+constante CU = 211 << 24;            // 0 : briques cuites, 1 : côté (en blocs), 8 + i : le bloc de la brique i
+
+fonction cu_plein_bloc(e) {
+    soit q = e & 3;
+    si q == 2 || q == 3 { retour 1; }
+    retour 0;
+}
+fonction cu_occupe(x, y, z) {
+    soit n = @2[E + E_N];
+    si x >= n || y >= n || z >= n { retour 0; }
+    si vu(lire(x, y, z)) >= 128 { retour 1; }
+    retour 0;
+}
+
+// le point (x, y, z) de la peau, tout prêt
+fonction cu_peau(x, y, z) {
+    soit px = (x << 16) + 32768;
+    soit py = (y << 16) + 32768;
+    soit pz = (z << 16) + 32768;
+    soit e = 90000;
+    soit nx = champ(px - e, py, pz) - champ(px + e, py, pz);
+    soit ny = champ(px, py - e, pz) - champ(px, py + e, pz);
+    soit nz = champ(px, py, pz - e) - champ(px, py, pz + e);
+    soit n = su_racine(nx * nx + ny * ny + nz * nz);
+    si n == 0 {
+        ny = 1;
+        n = 1;
+    }
+    nx = (nx * 1024) ./ n;
+    ny = (ny * 1024) ./ n;
+    nz = (nz * 1024) ./ n;
+    soit w = teinte(px - nx * 40, py - ny * 40, pz - nz * 40);
+    soit id = (w >> 48) & 255;
+    si id > 0 && id < NMAT {
+        soit sft = @2[E + E_LG];
+        soit des = @2[MT + 8 * id + 4];
+        soit mx = px >> sft;
+        soit my = py >> sft;
+        soit mz = pz >> sft;
+        soit uv = peau_proche(px, py, pz);
+        si uv != 0 {
+            soit pu = ((uv & 0xFFFFFF) << 8) >> sft;
+            soit pv = (((uv >> 24) & 0xFFFFFF) << 8) >> sft;
+            si des == 1 || des == 9 {
+                mx = pv;
+                my = pu;
+                mz = 26000;
+            } sinon {
+                mx = pu;
+                my = pv;
+                mz = 0;
+            }
+        }
+        soit m0 = dessin(des, mx, my, mz);
+        w = (w & 0xFFFFFFFFFF000000) | teindre(id, w & 0xFFFFFF, m0);
+        soit rel = @2[MT + 8 * id + 5] * @2[E + E_PROF] >> 7;
+        si rel > 0 {
+            nx = nx - ((dessin(des, mx + 90, my, mz) - m0) * rel .>> 7);
+            ny = ny - ((dessin(des, mx, my + 90, mz) - m0) * rel .>> 7);
+            nz = nz - ((dessin(des, mx, my, mz + 90) - m0) * rel .>> 7);
+            soit n3 = su_racine(nx * nx + ny * ny + nz * nz);
+            si n3 == 0 { n3 = 1; }
+            nx = (nx * 1024) ./ n3;
+            ny = (ny * 1024) ./ n3;
+            nz = (nz * 1024) ./ n3;
+        }
+    }
+    // l'ombre de contact, cuite une fois
+    soit ech = @2[E + E_N] >> 8;
+    soit o1 = champ(px + nx * 190 * ech, py + ny * 190 * ech, pz + nz * 190 * ech);
+    soit o2 = champ(px + nx * 420 * ech, py + ny * 420 * ech, pz + nz * 420 * ech);
+    soit libre = 1060 - (o1 >> 4) - (o2 >> 5);
+    si libre .> 1024 { libre = 1024; }
+    si libre .< 360 { libre = 360; }
+    soit cx = ((nx * 127) ./ 1024) + 128;
+    soit cy = ((ny * 127) ./ 1024) + 128;
+    soit cz = ((nz * 127) ./ 1024) + 128;
+    soit bri = (w >> 32) & 255;
+    soit met = (w >> 40) & 255;
+    retour (w & 0xFFFFFF) | (cx << 24) | (cy << 32) | (cz << 40) | (min(libre >> 2, 255) << 48) | ((bri >> 4) << 56) | ((met >> 4) << 60);
+}
+
+// cuire le monde : le rang de chaque bloc, puis ses points (en bandes, sur tous les cœurs)
+fonction cuire() {
+    toutes_distances();
+    soit n = @2[E + E_N];
+    soit nb = n >> 3;
+    soit nc = 0;
+    pour bx dans 0..nb {
+        pour by dans 0..nb {
+            pour bz dans 0..nb {
+                soit bloc = (bx << 14) + (by << 7) + bz;
+                soit e = @2[TB + bloc];
+                soit k = min(@2[DS + bloc], 255);
+                si cu_plein_bloc(e) == 0 {
+                    @2[CB + bloc] = max(k, 1);
+                } sinon {
+                    // la peau : un bloc mêlé, ou un bloc plein qui touche un bloc qui ne l'est pas (le bord du monde aussi)
+                    soit peau = 0;
+                    si (e & 3) == 3 { peau = 1; }
+                    si peau == 0 {
+                        si bx == 0 || by == 0 || bz == 0 || bx == nb - 1 || by == nb - 1 || bz == nb - 1 {
+                            peau = 1;
+                        } sinon {
+                            si (@2[TB + bloc - (1 << 14)] & 3) != 2 || (@2[TB + bloc + (1 << 14)] & 3) != 2 { peau = 1; }
+                            si (@2[TB + bloc - (1 << 7)] & 3) != 2 || (@2[TB + bloc + (1 << 7)] & 3) != 2 { peau = 1; }
+                            si (@2[TB + bloc - 1] & 3) != 2 || (@2[TB + bloc + 1] & 3) != 2 { peau = 1; }
+                        }
+                    }
+                    si peau == 1 {
+                        nc = nc + 1;
+                        @2[CB + bloc] = nc << 8;
+                        @2[CU + 8 + nc] = bloc;
+                    } sinon {
+                        @2[CB + bloc] = 0;
+                    }
+                }
+            }
+        }
+    }
+    @2[CU] = nc;
+    @2[CU + 1] = nb;
+    // les points : en bandes (une brique par tour)
+    pour i dans 1..nc + 1 en bandes {
+        soit bloc2 = @2[CU + 8 + i];
+        soit x0 = (bloc2 >> 14) << 3;
+        soit y0 = ((bloc2 >> 7) & 127) << 3;
+        soit z0 = (bloc2 & 127) << 3;
+        pour l dans 0..512 {
+            soit x = x0 + (l >> 6);
+            soit y = y0 + ((l >> 3) & 7);
+            soit z = z0 + (l & 7);
+            soit w2 = 0;
+            si cu_occupe(x, y, z) == 1 {
+                w2 = 1;
+                si x == 0 || y == 0 || z == 0 || cu_occupe(x - 1, y, z) == 0 || cu_occupe(x + 1, y, z) == 0 || cu_occupe(x, y - 1, z) == 0
+                   || cu_occupe(x, y + 1, z) == 0 || cu_occupe(x, y, z - 1) == 0 || cu_occupe(x, y, z + 1) == 0 {
+                    w2 = cu_peau(x, y, z);
+                }
+            }
+            @2[CC + i * 512 + l] = w2;
+        }
+    }
+    retour nc;
+}
+
+// le mot cuit d'un point (0 dehors ou vide)
+fonction cu_mot(x, y, z) {
+    soit n = @2[E + E_N];
+    si x >= n || y >= n || z >= n { retour 0; }
+    soit c = @2[CB + ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)];
+    soit i = c >> 8;
+    si i == 0 {
+        si (c & 255) == 0 { retour 1; }
+        retour 0;
+    }
+    retour @2[CC + i * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7)];
+}
+
+// la couleur du point (sx, sy) de la vue, dans le monde cuit
+fonction point_cuit(sx, sy) {
+    soit dx = vise(sx, sy, 0);
+    soit dy = vise(sx, sy, 1);
+    soit dz = vise(sx, sy, 2);
+    soit ox = @2[E + E_OX];
+    soit oy = @2[E + E_OX + 1];
+    soit oz = @2[E + E_OX + 2];
+    soit ta = 1;
+    soit tb = 1048576;
+    soit bas = 0;
+    soit haut = @2[E + E_N] * UN - 1;
+    soit u = 0;
+    soit v = 0;
+    soit dedans = 1;
+    si dx == 0 {
+        si ox .< bas || ox .> haut { dedans = 0; }
+    } sinon {
+        u = ((bas - ox) * 256) ./ dx;
+        v = ((haut - ox) * 256) ./ dx;
+        si dx .< 0 { soit ex = u; u = v; v = ex; }
+        si u .> ta { ta = u; }
+        si v .< tb { tb = v; }
+    }
+    si dy == 0 {
+        si oy .< bas || oy .> haut { dedans = 0; }
+    } sinon {
+        u = ((bas - oy) * 256) ./ dy;
+        v = ((haut - oy) * 256) ./ dy;
+        si dy .< 0 { soit ey = u; u = v; v = ey; }
+        si u .> ta { ta = u; }
+        si v .< tb { tb = v; }
+    }
+    si dz == 0 {
+        si oz .< bas || oz .> haut { dedans = 0; }
+    } sinon {
+        u = ((bas - oz) * 256) ./ dz;
+        v = ((haut - oz) * 256) ./ dz;
+        si dz .< 0 { soit ez = u; u = v; v = ez; }
+        si u .> ta { ta = u; }
+        si v .< tb { tb = v; }
+    }
+    soit t = ta + 2;
+    soit mot = 0;
+    soit pas = 0;
+    tantque dedans == 1 && t .< tb && mot == 0 && pas < 4000 {
+        pas = pas + 1;
+        soit x = ox + ((dx * t) .>> 8);
+        soit y = oy + ((dy * t) .>> 8);
+        soit z = oz + ((dz * t) .>> 8);
+        soit c = @2[CB + ((x >> 19) << 14) + ((y >> 19) << 7) + (z >> 19)];
+        soit k = c & 255;
+        soit i = c >> 8;
+        si k > 1 {
+            t = t + 170 + (k - 1) * 1600;
+        } sinon si i == 0 && k == 1 {
+            // un bloc vide : droit à sa sortie
+            soit s = 4096;
+            si dx .> 0 { s = ((524288 - (x & 524287)) << 8) / dx; } sinon si dx .< 0 { s = ((x & 524287) << 8) / (0 - dx); }
+            si dy .> 0 { s = min(s, ((524288 - (y & 524287)) << 8) / dy); } sinon si dy .< 0 { s = min(s, ((y & 524287) << 8) / (0 - dy)); }
+            si dz .> 0 { s = min(s, ((524288 - (z & 524287)) << 8) / dz); } sinon si dz .< 0 { s = min(s, ((z & 524287) << 8) / (0 - dz)); }
+            t = t + s + 20;
+        } sinon si i == 0 {
+            mot = 1;
+        } sinon {
+            mot = @2[CC + i * 512 + (((x >> 16) & 7) << 6) + (((y >> 16) & 7) << 3) + ((z >> 16) & 7)];
+            si mot == 0 { t = t + 128; }
+        }
+    }
+    si mot == 0 {
+        @2[(FT << 24) + sy * VL + sx] = 0;
+        retour couleur_fond(sy);
+    }
+    @2[(FT << 24) + sy * VL + sx] = t;
+    si mot == 1 {
+        // passé sous la peau d'un demi-point : un de ses six voisins la porte
+        soit x1 = (ox + ((dx * t) .>> 8)) >> 16;
+        soit y1 = (oy + ((dy * t) .>> 8)) >> 16;
+        soit z1 = (oz + ((dz * t) .>> 8)) >> 16;
+        pour j dans 0..6 {
+            si mot == 1 {
+                soit m2 = 0;
+                si j == 0 { m2 = cu_mot(x1 - 1, y1, z1); }
+                si j == 1 { m2 = cu_mot(x1 + 1, y1, z1); }
+                si j == 2 { m2 = cu_mot(x1, y1 + 1, z1); }
+                si j == 3 { m2 = cu_mot(x1, y1 - 1, z1); }
+                si j == 4 { m2 = cu_mot(x1, y1, z1 - 1); }
+                si j == 5 { m2 = cu_mot(x1, y1, z1 + 1); }
+                si m2 > 1 { mot = m2; }
+            }
+        }
+        si mot == 1 { retour 0x6A6A6A; }
+    }
+    soit nx = (((mot >> 24) & 255) - 128) * 1024 ./ 127;
+    soit ny = (((mot >> 32) & 255) - 128) * 1024 ./ 127;
+    soit nz = (((mot >> 40) & 255) - 128) * 1024 ./ 127;
+    soit libre = ((mot >> 48) & 255) << 2;
+    soit a = (nx * @2[E + 26] + nz * @2[E + 28]) .>> 16;
+    soit b = (nx * @2[E + 29] + ny * @2[E + 30] + nz * @2[E + 31]) .>> 16;
+    soit c2 = 0 - ((nx * @2[E + 23] + ny * @2[E + 24] + nz * @2[E + 25]) .>> 16);
+    si c2 .< 0 { c2 = 0; }
+    soit cle = (b * 5 + c2 * 6 - a * 5) ./ 9;
+    si cle .< 0 { cle = 0; }
+    soit ciel = (b + 1100) .>> 1;
+    si ciel .< 0 { ciel = 0; }
+    soit contre = (a * 7 - c2 * 6 + b * 2) ./ 9;
+    si contre .< 0 { contre = 0; }
+    soit lum = (cle * 640 + ciel * 330 + contre * 200) >> 10;
+    lum = (lum + 130) * libre >> 10;
+    soit r = ((mot >> 16) & 255) * lum >> 10;
+    soit v2 = ((mot >> 8) & 255) * lum >> 10;
+    soit bl = (mot & 255) * lum >> 10;
+    soit bri = ((mot >> 56) & 15) * 17;
+    si bri > 0 {
+        soit h = (b * 4 + c2 * 14 - a * 4) ./ 15;
+        si h .> 0 {
+            si h > 1024 { h = 1024; }
+            h = h * h >> 10;
+            h = h * h >> 10;
+            h = h * h >> 10;
+            h = h * h >> 10;
+            soit s2 = h * bri * libre >> 20;
+            soit met = ((mot >> 60) & 15) * 17;
+            r = r + s2 * (255 - met + (met * ((mot >> 16) & 255) >> 8)) / 255;
+            v2 = v2 + s2 * (255 - met + (met * ((mot >> 8) & 255) >> 8)) / 255;
+            bl = bl + s2 * (255 - met + (met * (mot & 255) >> 8)) / 255;
+        }
+    }
+    retour (min(r, 255) << 16) | (min(v2, 255) << 8) | min(bl, 255);
+}

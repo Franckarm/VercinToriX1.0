@@ -22,14 +22,20 @@ set LUGUS=vtx-rs\target\release\lugus.exe
 echo.
 echo ==== 1. vtx nait de vtx (sans Rust ni Python), puis forge Ogmios et Gobatix
 del /q vtx_pere.exe ogmios_vtx.exe >nul 2>&1
+set PERE_RUST=
 if exist vtx_neuf.exe move /y vtx_neuf.exe vtx_pere.exe >nul
 if exist vtx_pere.exe echo le pere : le vtx de l'essai precedent (Rust n'a pas servi)
 if exist vtx_pere.exe goto :pere
 echo pas de vtx d'un essai precedent : Rust fait le premier
+:rust
+set PERE_RUST=1
 cargo build --release --manifest-path vtx-rs\Cargo.toml --bin lugus 2>&1 | findstr /i /c:"error" /c:"Finished"
 %LUGUS% forger vtxc\vtxc128.vtx --x64 --seul -o vtx_pere.exe 2>&1
 :pere
 if exist vtx_pere.exe vtx_pere.exe construire . 2>&1
+rem 0.896 : un pere de l'essai precedent qui n'a pas construit vtx (casse, ou d'une version fautive) : Rust refait le premier
+if not exist vtx_neuf.exe if not "%PERE_RUST%"=="1" (echo le pere de l'essai precedent n'a pas construit vtx : Rust refait le premier & del /q vtx_pere.exe >nul 2>&1 & goto :rust)
+set PERE_RUST=
 if not exist vtx_neuf.exe echo vtx_neuf.exe n'est pas la : vtx ne s'est pas construit, ou l'antivirus l'a pris
 rem 0.878 : la graine sans Rust : vtx refait vtxc128.mots (les mots de Lugus du compilateur) ; identique, elle sert a la machine de Rust
 del /q graine.mots >nul 2>&1
@@ -62,13 +68,9 @@ echo Ogmios : le raccourci est sur le Bureau
 :suite
 
 echo.
-echo ==== 3. Taranis (la carte graphique) : le Vergobret choisit, le Druide le conseille
-rem 0.871 : plus de Gergovie au processeur (C++, vtx, Gutuater) ; sur la carte, le Vergobret plutot que le noyau seul
+echo ==== 3. le Druide de l'utilisateur : son cube, ce qu'il sait de cette machine
+rem 0.896 : Gergovie (le Vergobret par Rust) retiree ; Gergovie 2 est dans les sections du bout
 set NEM=%USERPROFILE%\.vercintorix\nemeton
-set VTX_EPISSAGE=rapide
-call :forger gergovie_vergobret
-set VTX_EPISSAGE=
-echo %NEM%\gergovie_vergobret| %LUGUS% vergobret\vergobret.vtx 2>&1
 del /q druide_cube.exe >nul 2>&1
 %LUGUS% forger druide\utilisateur.vtx --x64 --seul -o druide_cube.exe 2>&1
 if exist druide_cube.exe (echo %NEM%| druide_cube.exe 2>&1) else (echo %NEM%| %LUGUS% druide\utilisateur.vtx 2>&1)

@@ -792,6 +792,12 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    *0.895 : Gergovie 2 (demandé par le créateur) : l'Auvergne des Gaulois faite par le Druide (les potions) et Gobatix
    (les objets et leurs matières : `objet NOM x y z taille`), puis le vol sur la carte, le regard du Druide, le même vol
    au processeur (les mêmes empreintes). Ensuite le Vergobret et le Druide dessus.*
+   *0.895, l'essai : la carte et le processeur, la même image au bit près ; mais trop lent (0,8 image par seconde). Le
+   créateur : Gobatix est un modeleur, pas un outil de diffusion (il faudra l'adapter aux squelettes, comme l'animation
+   de Blender) ; on se concentre sur Taranis et Belenos, en s'inspirant de Blender et d'UE5. 0.896 : Belenos cuit le
+   monde (les briques de la peau, le matériau, la normale et l'ombre de contact, une fois), comme Unreal cuit sa lumière
+   et ses champs de distance ; un noyau 50 fois plus petit. Le créateur propose aussi que Claude se constitue, par le
+   parloir, un « alter » pérenne qui inspire le Druide (le Druide sera une IA, Tarvos son chatbot).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

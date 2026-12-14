@@ -3,8 +3,9 @@
 //   1. la création : le Druide joue la recette gobatix/recettes/auvergne.potion (les puys, le lac, la grotte du grand
 //      puy, le village, ses Gaulois) ; chaque « objet » est une recette de Gobatix posée en petit. Le temps est mesuré,
 //      le Druide juge le monde.
-//   2. le vol : l'œil fait le tour du pays ; chaque image est calculée par une boucle en segments (sur la carte par
-//      Taranis quand elle est là, sinon par le processeur), la même pour tous : le rayon de Gobatix dans la matière.
+//   2. la cuisson (0.896, belenos/cuisson.vtx) : les briques de la peau, le matériau, la normale et l'ombre de contact
+//      cuits une fois ; le vol : l'œil fait le tour du pays, chaque image une boucle en segments (sur la carte par
+//      Taranis quand elle est là, sinon par le processeur), le même petit rayon pour tous dans le monde cuit.
 //   3. le regard du Druide : un état de Belnap par point (le ciel inconnu, la matière vraie, un bord variable), teinté à
 //      l'écran par VTX_REGARD=druide ou la touche D.
 // Il dit les images par seconde (moyenne, 1 % bas, pire image), et l'empreinte de trois images et du film.
@@ -12,6 +13,7 @@
 dunon;
 taranis_dire;
 importer "../gobatix/coeur.vtx";
+importer "cuisson.vtx";
 
 constante G2_B = 16777216;           // les états de Belnap des points : @1[G2_B + i]
 
@@ -64,6 +66,10 @@ fonction principal() {
         afficher("druide : " + l);
     }
     cadrer();
+    // 2. la cuisson (Belenos) : les briques de la peau, une fois
+    soit t1 = horloge_us();
+    soit nc = cuire();
+    afficher("gergovie 2 : le monde cuit pour la carte en " + texte((horloge_us() - t1) / 1000) + " ms : " + texte(nc) + " briques de peau sur " + texte(@2[CU + 1] * @2[CU + 1] * @2[CU + 1]) + " blocs, " + texte(nc * 512 * 8 / 1048576) + " Mo");
     soit n = VL * VH;
     ecran(VL, VH);
     cadence(0);
@@ -91,7 +97,7 @@ fonction principal() {
         @2[E + E_TAN] = (tan0 + 24 - ((k2 * 96 / images) % 48)) & 1023;
         preparer_oeil();
         pour p dans 0..n en segments {
-            @1[p] = g2_profond(peindre_point(p % VL, p / VL));
+            @1[p] = g2_profond(point_cuit(p % VL, p / VL));
         }
         pour q dans 0..n en segments {
             @1[G2_B + q] = g2_etat(q);

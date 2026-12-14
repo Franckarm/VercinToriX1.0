@@ -2117,3 +2117,19 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Plus tard (0.896 et suite) : le Vergobret et le Druide sur Gergovie 2 ; le `flottant_32` quaternaire et la teinte par
   bloc de 2 × 2.
 
+## 0.896 : Belenos cuit le monde de Gobatix pour la carte
+- L'essai 0.895 : la carte et le processeur, la même image au bit près (quatre empreintes) ; mais 0,8 image par seconde
+  sur la carte (1,3 au processeur) : le noyau de 706 506 mots (tout le rayon de Gobatix déplié) ne tient pas dans le
+  cache d'instructions de la carte. Le créateur : Gobatix est un modeleur, pas un outil de diffusion ; on se concentre sur
+  Taranis et Belenos (s'inspirer de Blender et d'UE5).
+- `belenos/cuisson.vtx` : `cuire()` (au processeur, une fois, les briques en bandes) : CB, par bloc de 8³ points,
+  (indice de brique << 8) | distance en blocs (celle de Gobatix, DS) ; seules les briques de la peau sont cuites (un bloc
+  mêlé, ou plein qui touche un bloc qui ne l'est pas, ou le bord), 512 mots dans CC : 0 vide, 1 plein dedans, sinon le
+  point de peau prêt (couleur avec le matériau dessiné, normale en trois octets, ombre de contact, brillance, métal).
+  `point_cuit(sx, sy)` : le rayon (sauter les blocs vides par leur distance, lire la brique), la lumière des trois
+  lampes et le reflet. Noyau : 13 918 mots (50 fois moins). L'image est celle de Gobatix à l'œil (vérifié ici).
+  Ici (2 cœurs, sans carte) : cuisson 2,1 s, 31 231 briques, 121 Mo ; 3,3 images par seconde au processeur.
+- Essai : la section 3 (Gergovie par Rust) retirée, le Druide de l'utilisateur gardé ; la section 1 refait le père
+  par Rust quand celui de l'essai précédent ne construit pas vtx ; le bavard de Gergovie 2 sur 10 images (sa sortie
+  n'était pas écrite quand on l'arrêtait).
+
