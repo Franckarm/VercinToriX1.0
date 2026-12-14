@@ -212,7 +212,7 @@ fonction plus_routines(s: Suite, q: Ax, l: Ax, f: Ax) {
                 soit ne: texte = io[e];
                 plus(s, "        x_ici(c, elem(c.x_rio, " + texte(e) + "));   // io_" + ne + "\n");
             } sinon {
-                si e == longueur(io) { plus(s, "        x_abs(c, 5, XB_IO);\n"); } sinon { plus(s, "        x_abs(c, 3, 1000000);\n"); }
+                si e == longueur(io) { plus(s, "        x_abs(c, 5, XB_IO);\n"); } sinon { plus(s, "        x_abs(c, 3, X_IAT_REF);\n"); }
                 plus(s, "        x_hex(c, \"00 00 00 00\");\n");
                 po = po + 8;
             }

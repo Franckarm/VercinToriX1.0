@@ -2088,3 +2088,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Corrigé dans recopier.py ; `forge/test_x64.py` refuse une marque à l'ancienne. Vérifié : le .exe de taranis_fenetre est
   le même que celui de la 0.893, octet pour octet, en dehors du numéro de version.
 
+## 0.894b : la même marque dans construire.vtx ; la section 18 qui dit où Gergovie bloque
+- L'essai 0.894a : le pont, la sonde, Taranis et la fenêtre remarchent ; mais la génération 3 de vtx n'est toujours pas
+  née. `forge/construire.vtx` (la recopie de l'assembleur écrite en vtx, sans Python) écrivait encore l'ancienne
+  marque : il a refait vtxc128.vtx avec elle (« 1770774 -> 1770772 caractères » : deux caractères de moins), et la
+  génération 2 sautait au hasard sous Windows. Corrigé ; `forge/test_x64.py` le vérifie aussi.
+- Gergovie en code machine ne finit pas sur la carte (interrompu à la main). L'essai, section 18 : une minute en bavard
+  (le début et la fin de ce que dit Taranis, la dernière étape notée), puis l'épreuve avec ses lignes au fil de l'eau et
+  dix minutes au plus.
+

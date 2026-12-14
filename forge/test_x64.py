@@ -291,8 +291,9 @@ def pont():
     # 0.894a : la marque de la table des imports, la même partout (le code de l'assembleur recopié dans vtxc128 aussi) ;
     # la 0.894 l'avait changée dans vtxc128 mais pas dans recopier.py : sous Windows, le pont natif sautait au hasard
     v128 = open(os.path.join(racine, "vtxc", "vtxc128.vtx"), encoding="utf-8").read()
-    if "x_abs(c, 3, 1000000" in v128 or v128.count("x_abs(c, 3, X_IAT_REF") < 2:
-        return "la table des imports : une adresse marquée à l'ancienne (1000000) dans vtxc128.vtx"
+    cons = open(os.path.join(racine, "forge", "construire.vtx"), encoding="utf-8").read()
+    if "x_abs(c, 3, 1000000" in v128 or v128.count("x_abs(c, 3, X_IAT_REF") < 2 or "x_abs(c, 3, 1000000" in cons:
+        return "la table des imports : une adresse marquée à l'ancienne (1000000) dans vtxc128.vtx ou forge/construire.vtx"
     tg = os.path.join(racine, "belenos", "gergovie_textes.vtx")
     x6 = os.path.join(TMP, "gergovie_textes.x")
     f6 = subprocess.run([LUGUS, "forger", tg, "--x64-linux", "--seul", "-o", x6], capture_output=True, text=True, timeout=900)
