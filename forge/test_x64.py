@@ -182,7 +182,7 @@ for n in PROPRES:
         ecarts.append(n)
 # 0.881 : le pont natif (taranis/vulkan.vtx) : propre au code machine ; Lugus le dit absent. Puis le .exe de Windows de
 # la sonde importe vulkan-1.dll en clair (39 fonctions), et un programme sans carte ne l'importe pas.
-RESIDENCE = 'monter 0 1\ncacher 0 1\nmonter 1 1\ncacher 1 1\npages visibles 0\nlu 4242 196630 31\nsur la carte encore 0 redescentes 2 visibles 2\nsomme 7349969226\n'
+RESIDENCE = 'monter 0 1\ncacher 0 1\nmonter 1 1\ncacher 1 1\npages visibles 0\nlu 4242 196630 31\nsur la carte encore 0 redescentes 2 visibles 2\nsomme 7349969226\nmonter 256 1\ncacher 256 1\ngardée 77 5 1 0\n'
 PONT = "vulkan là : 0\n1234605616436508552 3735928559 65535 44 1146447479\nhors de l'ardoise : 0 -1 -1 3\nmain 2 0\nappel : 4294967295\nfonction hors de la liste : 1\nardoise trop grande : 1 ardoise vide : 1\nune période de 1.0 ns : 1000 de 0.52 ns : 519999\nrefus : 3\n"
 def pont():
     f = os.path.join(racine, "taranis", "pont_essai.vtx")

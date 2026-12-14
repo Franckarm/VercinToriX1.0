@@ -812,6 +812,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    l'« état 1 » de l'essai expliqué : une écriture dans une page que la carte n'a pas (les pages DL1, DL2 des distances
    de Gobatix, pas encore nées), d'où le retour au processeur, juste mais cher. Gergovie 2 : la montée (le monde cuit,
    l'écran, les noyaux, la fenêtre) avant le vol, mesurée à part, comme un niveau chargé avant de jouer.*
+   *0.897, l'essai : la cuisson 3 404 → 211 ms, le vol 354,6 images par seconde (294,5), le 1 % bas 17,3 (8,5), la pire
+   223 → 104 ms ; les empreintes identiques. Restait : à chaque image, les pages de l'œil (que le processeur réécrit)
+   redescendaient de la carte en attendant les images en vol (jusqu'à 9 ms). Le créateur : « avoir un cache de
+   correction », un rôle pour le Vergobret ou Gutuater. Décidé : ce qui doit être juste ne s'apprend pas (Taranis : une
+   page que la carte a seulement lue est gardée au processeur, sans attendre ni redescendre) ; ce qui est un choix de
+   vitesse se mesure (le Vergobret : la correction par la page entière ou par les mots changés). Le nom « essai-897 »
+   au lieu de « essai-0.897 » : une faute de frappe de Claude à l'emballage, rien dans vtx. GitHub : le dépôt a
+   déménagé (Franckarm/VercinToriX1.0) ; à la 1.0, l'ancien gardé en archive privée (son historique prouve
+   l'antériorité), un dépôt propre et privé à côté.*
+   *0.897b : les pages gardées (l'état 5) ; à leur lancement suivant, quand des images sont en vol, leur copie sur la
+   carte est corrigée par la réserve de la place (4 Mo par place, trois places) : la page entière, ou (VTX_CORRECTION=mot)
+   les mots changés, comparés au miroir. Chaque boucle en vol note la fréquence qu'elle écrit (sa promesse).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

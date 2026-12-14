@@ -1496,6 +1496,18 @@ fonction __xk_ouvrir() {
     @[__xk_s(122)] = 0;
     @[__xk_s(123)] = 0;
     @[__xk_s(109)] = 0;
+    // 0.897b : la correction (VTX_CORRECTION=mot : seulement les mots changés ; sinon la page entière, par la réserve
+    // de l'image) ; les fréquences que la carte a écrites, à zéro
+    @[__xk_s(111)] = 0;
+    soit vc: texte = __x_env("VTX_CORRECTION");
+    si texte_egal(vc, "mot") == 1 {
+        @[__xk_s(111)] = 1;
+    }
+    @[__xk_s(112)] = 0;
+    @[__xk_s(113)] = 0;
+    pour kz dans 0..512 {
+        @[__xk_ecrite(kz)] = 0;
+    }
     pour kw dans 0..512 {
         @[__x_brouillon() + 240000 + kw] = 0 - 1;
         @[__x_brouillon() + 240512 + kw] = 0;
@@ -1764,17 +1776,22 @@ fonction __xk_place(cap0) {
     soit pdsl = __xk_prendre(8);
     __natif(24, pdsl, @[__xk_s(11)]);
     pour kj dans 0..3 {
-        soit pmj = __xk_prendre(16);
+        soit pmj = __xk_prendre(24);
         soit bpar = __xk_tampon(4096, 32, 2 | 4, 2 | 4, pmj);
         soit bmar = __xk_tampon(tm, 32, 2 | 4, 2 | 4, pmj + 8);
-        si bpar == 0 || bmar == 0 {
+        // 0.897b : la réserve des corrections de cette place (8 pages), d'où partent les pages gardées
+        soit bres = __xk_tampon(4194304, 1 | 2, 2 | 4 | 8, 2 | 4, pmj + 16);
+        si bpar == 0 || bmar == 0 || bres == 0 {
             retour 0;
         }
-        soit pvj = __xk_prendre(16);
+        soit pvj = __xk_prendre(24);
         si __xk_appel(32, dev, __natif(8, pmj, 0), 0, 4096, 0, pvj, 0, 0, 0, 0) != 0
-                || __xk_appel(32, dev, __natif(8, pmj + 8, 0), 0, tm, 0, pvj + 8, 0, 0, 0, 0) != 0 {
+                || __xk_appel(32, dev, __natif(8, pmj + 8, 0), 0, tm, 0, pvj + 8, 0, 0, 0, 0) != 0
+                || __xk_appel(32, dev, __natif(8, pmj + 16, 0), 0, 4194304, 0, pvj + 16, 0, 0, 0, 0) != 0 {
             retour 0;
         }
+        @[__xk_slot(kj, 8)] = __natif(8, pvj + 16, 0);
+        @[__xk_slot(kj, 9)] = bres;
         soit dsai = __xk_prendre(40);
         __natif(20, dsai, 34);
         __natif(24, dsai + 16, __natif(8, pdp, 0));
@@ -1905,10 +1922,33 @@ fonction __xk_etat(pg) {
 // codon ; la plus ancienne est fixée quand une quatrième arrive, et toutes quand le processeur touche l'étage 2, avant
 // une boucle qui n'est pas promise, et avant de redescendre.
 
+// 0.897b : la fréquence kf a-t-elle été écrite par la carte (depuis que ses pages y vivent) ? 1 : oui
+fonction __xk_ecrite(kf) {
+    retour __x_brouillon() + 242000 + kf;
+}
+
+// 0.897b : la carte n'a pas écrit la fréquence kf et aucune boucle en vol ne peut l'écrire (une boucle en vol est
+// promise : elle n'écrit qu'une fréquence, notée à sa place, slot 7 : la fréquence + 1, 0 aucune) : la copie du
+// processeur est juste
+fonction __xk_lue_seule(kf) {
+    si @[__xk_ecrite(kf)] != 0 {
+        retour 0;
+    }
+    pour kv dans 0..@[__xk_s(122)] {
+        soit jv = (@[__xk_s(123)] + kv) % 3;
+        soit w = @[__xk_slot(jv, 7)];
+        si w == kf + 1 || w == (0 - 1) {
+            retour 0;
+        }
+    }
+    retour 1;
+}
+
 // les pages absentes que la carte a écrites (marques) naissent au processeur, cachées
 fonction __xk_naitre(mar) {
     pour kr dans 0..512 {
         si __natif(4, mar + 4 * kr, 0) != 0 {
+            @[__xk_ecrite(kr)] = 1;
             pour q3 dans 0..@[__xk_nb(kr)] {
                 soit pg5 = (kr << 8) | q3;
                 si @[__xk_etat(pg5)] == 2 {
@@ -2028,6 +2068,15 @@ fonction __xk_rapatrier() {
         }
     }
     @[__xk_s(35)] = 0;
+    // 0.897b : rien ne vit plus sur la carte : les pages gardées sont au processeur seul, aucune fréquence écrite
+    pour f3 dans 0..512 {
+        @[__xk_ecrite(f3)] = 0;
+        pour q3 dans 0..@[__xk_nb(f3)] {
+            si @[__xk_etat((f3 << 8) | q3)] == 5 {
+                @[__xk_etat((f3 << 8) | q3)] = 0;
+            }
+        }
+    }
     @[__xk_s(2)] = haut0;
     @[__xk_s(39)] = @[__xk_s(39)] + 1;
     __xk_etape("rapatrier : pages", n);
@@ -2049,6 +2098,16 @@ fonction __xk_page_rendue(cle) {
     }
     si (cle >> 48) == 1 {
         pg = pg + 65536;                     // 0.890 : une page de l'étage 1 (l'écran)
+    }
+    // 0.897b : une page que la carte a seulement lue : la copie du processeur est juste. Elle est montrée de nouveau,
+    // sans attendre les boucles en vol ni rien redescendre (l'essai 0.897 : les pages de l'œil de Gergovie 2, jusqu'à
+    // 9 ms par image) ; l'état 5 : gardée, sa copie sur la carte sera corrigée au prochain lancement
+    si @[__xk_etat(pg)] == 1 && @[__xk_s(129)] == 0 && __xk_lue_seule(pg >> 8) == 1 {
+        __natif(50, pg, 0);
+        @[__xk_etat(pg)] = 5;
+        @[__xk_s(35)] = @[__xk_s(35)] - 1;
+        @[__xk_s(112)] = @[__xk_s(112)] + 1;
+        retour 1;
     }
     // 0.884 : le processeur touche l'étage 2 pendant que des boucles sont en vol : elles sont fixées d'abord (une page
     // absente qu'elles écrivent naît alors cachée, et redescend ci-dessous)
@@ -2305,8 +2364,10 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     soit place_n = @[__xk_s(37)];
     // 0.884 : la promesse vérifiée : les cases écrites (a + d … b - 1 + d) sont toutes dans les pages de la carte
     soit prouve = 0;
+    soit wfp = 0 - 1;                               // 0.897b : la fréquence écrite + 1 (0 aucune, -1 inconnue)
     si promesse == 10 {
         prouve = 1;
+        wfp = 0;
     } sinon si promesse >= 1 && promesse != 10 {
         soit d = 0;
         si promesse >= 2 && promesse <= 9 {
@@ -2320,6 +2381,7 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
         si hi >= lo && (lo >> 24) == (hi >> 24) && (lo >> 24) < 256 {
             si (hi & 16777215) < @[__xk_nb((lo >> 24) + 256 * et1)] * 65536 {
                 prouve = 1;
+                wfp = (lo >> 24) + 256 * et1 + 1;
             }
         }
     }
@@ -2330,20 +2392,84 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     // la place de cette boucle (la suivante de l'anneau) et ses tampons
     soit jv = (@[__xk_s(123)] + @[__xk_s(122)]) % 3;
     @[__xk_slot(jv, 6)] = lieu;
+    @[__xk_slot(jv, 7)] = wfp;
     // les pages que le processeur a : à monter (l'état 3, le temps de ce lancement)
     pour kv dans 0..np {
-        @[__xk_etat(__natif(4, liste_p + 4 * kv, 0))] = 3;
+        soit pgv = __natif(4, liste_p + 4 * kv, 0);
+        si @[__xk_etat(pgv)] == 5 {
+            @[__xk_etat(pgv)] = 6;                   // 0.897b : gardée : sa copie sur la carte est à corriger
+        } sinon {
+            @[__xk_etat(pgv)] = 3;
+        }
     }
     soit mir = @[__xk_s(22)];
     // monter : les pages que le processeur a (et, au rangement, les places des pages absentes : des zéros), en une copie
     __xk_etape("monter les pages, ligne :", lieu);
     soit reg = __xk_prendre(24 * place_n + 24);
     soit nm = 0;
+    // 0.897b : les pages gardées (6) partent par la réserve de cette place quand des boucles sont en vol (elles lisent
+    // peut-être encore le miroir de ces pages) ; sinon par le miroir, comme les autres
+    soit res = @[__xk_slot(jv, 8)];
+    soit regc = __xk_prendre(24 * 4096 + 24);
+    soit nc = 0;
+    soit npc = 0;
+    soit nmots = 0;
+    soit t_c0 = horloge_us();
     pour kh dans 0..512 {
         pour q dans 0..@[__xk_nb(kh)] {
             soit pg4 = (kh << 8) | q;
             soit e = @[__xk_etat(pg4)];
-            si e == 3 || (range == 1 && (e == 0 || e == 2)) {
+            si e == 6 && range == 0 && @[__xk_s(122)] > 0 && npc < 8 {
+                soit o6 = (@[__xk_deb(kh)] + q) * 524288;
+                soit src6 = res + npc * 524288;
+                soit r6 = __natif(40, pg4, src6);
+                si r6 != 1 {
+                    __xk_fixer_tout();
+                    __xk_rapatrier();
+                    retour 0;
+                }
+                si @[__xk_s(111)] == 1 {
+                    // les mots changés seulement (comparés au miroir : la carte a le miroir et toutes les corrections
+                    // d'avant, toutes refaites ici), en suites ; trop de suites : la page entière
+                    soit m0 = mir + o6;
+                    soit kd0 = nc;
+                    soit km = 0;
+                    tantque km < 65536 && nc - kd0 < 400 {
+                        si __natif(8, src6 + 8 * km, 0) != __natif(8, m0 + 8 * km, 0) {
+                            soit km2 = km + 1;
+                            tantque km2 < 65536 && __natif(8, src6 + 8 * km2, 0) != __natif(8, m0 + 8 * km2, 0) {
+                                km2 = km2 + 1;
+                            }
+                            __natif(24, regc + 24 * nc, npc * 524288 + 8 * km);
+                            __natif(24, regc + 24 * nc + 8, o6 + 8 * km);
+                            __natif(24, regc + 24 * nc + 16, 8 * (km2 - km));
+                            nc = nc + 1;
+                            nmots = nmots + km2 - km;
+                            km = km2;
+                        } sinon {
+                            km = km + 1;
+                        }
+                    }
+                    si km < 65536 {
+                        nc = kd0;
+                        __natif(24, regc + 24 * nc, npc * 524288);
+                        __natif(24, regc + 24 * nc + 8, o6);
+                        __natif(24, regc + 24 * nc + 16, 524288);
+                        nc = nc + 1;
+                        nmots = nmots + 65536;
+                    }
+                } sinon {
+                    __natif(24, regc + 24 * nc, npc * 524288);
+                    __natif(24, regc + 24 * nc + 8, o6);
+                    __natif(24, regc + 24 * nc + 16, 524288);
+                    nc = nc + 1;
+                    nmots = nmots + 65536;
+                }
+                npc = npc + 1;
+                __natif(49, pg4, 0);
+                @[__xk_etat(pg4)] = 1;
+                @[__xk_s(35)] = @[__xk_s(35)] + 1;
+            } sinon si e == 3 || e == 6 || (range == 1 && (e == 0 || e == 2)) {
                 soit dst = mir + (@[__xk_deb(kh)] + q) * 524288;
                 soit r = __natif(40, pg4, dst);
                 si r == 2 || r == 3 || r == (0 - 1) {
@@ -2369,6 +2495,8 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
             }
         }
     }
+    soit t_c1 = horloge_us();
+    @[__xk_s(113)] = @[__xk_s(113)] + t_c1 - t_c0;
     // la table (la première place et le nombre de places de chaque fréquence, en mots), les paramètres, les marques
     soit tab = @[__xk_s(26)];
     // 0.893 : la table n'est écrite qu'au rangement (aucune boucle n'est alors en vol) : la réécrire à chaque lancement
@@ -2421,6 +2549,10 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
         __xk_appel(7, cb, @[__xk_s(21)], @[__xk_s(19)], nm, reg, 0, 0, 0, 0, 0);
         __xk_barriere(cb, 4096, 4096, 4096, 2048);
     }
+    si nc > 0 {
+        __xk_appel(7, cb, @[__xk_slot(jv, 9)], @[__xk_s(19)], nc, regc, 0, 0, 0, 0, 0);
+        __xk_barriere(cb, 4096, 4096, 4096, 2048);
+    }
     // la copie de garde : seulement pour une boucle sans promesse (une promise ne peut pas échouer)
     soit garde = __xk_prendre(24);
     __natif(24, garde + 16, taille);
@@ -2459,6 +2591,13 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
             __xk_dire(", pages montées ", nm);
             __xk_dire(", sur la carte ", @[__xk_s(35)]);
             __xk_dire(", redescentes jusqu'ici ", @[__xk_s(39)]);
+            si npc > 0 {
+                __xk_dire(", corrigées ", npc);
+                __xk_dire(" (mots ", nmots);
+                __xk_dire(", µs ", t_c1 - t_c0);
+                __xk_dire(")", 0 - 1);
+            }
+            __xk_dire(", gardées jusqu'ici ", @[__xk_s(112)]);
             __xk_dire(" ; préparer (µs) ", t1 - t0);
             __xk_dire(", en avance (en vol ", @[__xk_s(122)]);
             __xk_dire(", attendu jusqu'ici (µs) ", @[__xk_s(128)]);

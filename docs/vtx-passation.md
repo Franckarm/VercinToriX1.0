@@ -2145,3 +2145,19 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   les empreintes du vol inchangées (la première : 5027335247583227011).
 - Essai, section 18 : la sortie du bavard lue en UTF-8 (les accents), et comptée (restées au processeur, revenues).
 
+## 0.897b : les pages que la carte lit seulement ; le cache de correction
+- L'essai 0.897 : cuisson 211 ms, 354,6 images par seconde, 1 % bas 17,3, pire 104 ms, empreintes identiques. Le
+  bavard : à chaque image, les pages 474 et 476 (l'œil, fréquence 1) redescendent (jusqu'à 9 ms : l'attente des images
+  en vol), puis remontent.
+- `runtime_x64.vtx` : `__xk_ecrite(kf)` (brouillon + 242000) : la carte a écrit la fréquence (posé par `__xk_naitre`
+  depuis les marques ; remis à zéro par `__xk_rapatrier`) ; `slot(j, 7)` : la fréquence écrite + 1 par la boucle en vol
+  j (sa promesse ; 0 aucune, -1 inconnue) ; `__xk_lue_seule(kf)`. `__xk_page_rendue` : une page cachée d'une fréquence
+  lue seulement est montrée (op 50), l'état 5 (gardée), sans attendre ni redescendre ; `s 112` compte les pages
+  gardées. Au lancement, une gardée devient 6 : si des boucles sont en vol (elles lisent peut-être le miroir), elle part
+  par la réserve de la place (`slot(j, 8)` l'adresse, `slot(j, 9)` le tampon, 4 Mo, 8 pages) ; sinon par le miroir.
+  `VTX_CORRECTION=mot` (`s 111`) : seulement les suites de mots qui diffèrent du miroir (400 suites au plus par page,
+  sinon la page entière) ; `s 113` : le temps des corrections. Le bavard : « corrigées N (mots M, µs T), gardées
+  jusqu'ici G ».
+- Essai, section 18 : le vol de 240 images aussi avec `VTX_CORRECTION=mot`, et 10 images en bavard (les corrections).
+- À venir : le Vergobret tient ce choix comme un gène (mesures, carnet, ARN), avec l'étape 7.
+
