@@ -183,7 +183,7 @@ for n in PROPRES:
         ecarts.append(n)
 # 0.881 : le pont natif (taranis/vulkan.vtx) : propre au code machine ; Lugus le dit absent. Puis le .exe de Windows de
 # la sonde importe vulkan-1.dll en clair (39 fonctions), et un programme sans carte ne l'importe pas.
-VERGOBRET = 'actif 1 arn 3 12345 2 1 3\nattend 999 1 attend 5 0\nentree 0 43 0\nfait 3 0\n'
+VERGOBRET = 'actif 1 arn 4 12345 2 1 3\nattend 999 1 attend 5 0\nentree 0 43 1\nfait 3 0\n'
 RESIDENCE = 'monter 0 1\ncacher 0 1\nmonter 1 1\ncacher 1 1\npages visibles 0\nlu 4242 196630 31\nsur la carte encore 0 redescentes 2 visibles 2\nsomme 7349969226\nmonter 256 1\ncacher 256 1\ngardée 77 5 1 0\n'
 PONT = "vulkan là : 0\n1234605616436508552 3735928559 65535 44 1146447479\nhors de l'ardoise : 0 -1 -1 3\nmain 2 0\nappel : 4294967295\nfonction hors de la liste : 1\nardoise trop grande : 1 ardoise vide : 1\nune période de 1.0 ns : 1000 de 0.52 ns : 519999\nrefus : 3\n"
 def pont():
@@ -234,15 +234,21 @@ def pont():
     vd = os.path.join(TMP, "vergobret_essai")
     shutil.rmtree(vd, ignore_errors=True)
     os.makedirs(vd)
-    open(os.path.join(vd, "vergobret.arn"), "w").write("# ARN\ncarte 12345 vrai\ncarte 777 faux\ncarte 5 variable\n")
+    open(os.path.join(vd, "vergobret.arn"), "w").write("# ARN\ncarte 12345 vrai\ncarte 777 faux\ncarte 5 variable\ncarte 0 faux\n")
     open(os.path.join(vd, "vergobret.mesures"), "w").write("temps carte 999 0 50\n")
     vx = os.path.join(TMP, "vergobret_essai.x")
     subprocess.run([LUGUS, "forger", os.path.join(racine, "taranis", "vergobret_essai.vtx"), "--x64-linux", "--seul",
                     "-o", vx], capture_output=True, timeout=600)
     vn = subprocess.run([vx], capture_output=True, text=True, timeout=120, env=dict(os.environ, VTX_VERGOBRET=vd)) if os.path.exists(vx) else None
     vm = open(os.path.join(vd, "vergobret.mesures")).read()
-    if vn is None or vn.stdout != VERGOBRET or not vm.startswith("temps carte 999 0 50\ntemps carte 18652613 1 321\ntemps carte 18652613 0 ") or vm.count("\n") != 3:
+    if vn is None or vn.stdout != VERGOBRET or vm != "temps carte 999 0 50\n":
         return "le Vergobret de Taranis : %r %r" % (vn.stdout[-300:] if vn else "pas forgé", vm)
+    # 0.899 : le programme fini, le Vergobret a tenu son carnet lui-même (la carte 321 µs, le processeur bien moins :
+    # une preuve forte contre) ; l'ARN garde ses autres lignes, dont « carte 0 » (ce que le Druide transmet)
+    vc = open(os.path.join(vd, "vergobret.carnet")).read()
+    va = open(os.path.join(vd, "vergobret.arn")).read()
+    if "gene carte 18652613 0 3 faux\n" not in vc or va != "# ARN\ncarte 12345 vrai\ncarte 777 faux\ncarte 5 variable\ncarte 0 faux\ncarte 18652613 faux\n":
+        return "le carnet du Vergobret dans le programme : %r %r" % (vc, va)
     # la boucle lourde : son noyau dans le .exe
     tl = os.path.join(racine, "exemples", "premiers", "taranis_lourd.vtx")
     e2 = os.path.join(TMP, "taranis_lourd.exe")

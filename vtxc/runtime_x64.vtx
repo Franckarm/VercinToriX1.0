@@ -2039,11 +2039,21 @@ fonction __xk_vg_entree(lieu) {
             @[__xk_vg(4 * k)] = lieu + 1;
             @[__xk_vg(4 * k + 1)] = h;
             @[__xk_vg(4 * k + 2)] = 0;
+            // 0.899 : sans ligne pour ce noyau, ce que le Druide transmet à un noyau nouveau (« carte 0 ETAT »)
             soit e = 0;
+            soit ed = 0;
+            soit vu = 0;
             pour a dans 0..@[__xk_va(0)] {
                 si @[__xk_va(1 + 2 * a)] == h {
                     e = @[__xk_va(2 + 2 * a)];
+                    vu = 1;
                 }
+                si @[__xk_va(1 + 2 * a)] == 0 {
+                    ed = @[__xk_va(2 + 2 * a)];
+                }
+            }
+            si vu == 0 {
+                e = ed;
             }
             @[__xk_vg(4 * k + 3)] = e;
             retour k;
@@ -2083,6 +2093,7 @@ fonction __xk_vg_noter(duree) {
     }
     soit v = @[__xk_s(119)];
     @[__xk_vg(4 * ve + 2)] = @[__xk_vg(4 * ve + 2)] | (1 << v);
+    @[__xk_s(111)] = 1;                              // 0.899 : une mesure notée : le carnet sera tenu à la fin
     soit nom: texte = __texte_plus(__xk_vg_dossier(), "vergobret.mesures");
     soit avant: texte = __xk_lire(nom);
     soit ce = ouvrir_ecriture(nom);
@@ -2115,6 +2126,302 @@ fonction __xk_fin_cpu() {
     si @[__xk_s(116)] != 0 {
         __xk_vg_noter(horloge_us() - @[__xk_s(118)]);
     }
+}
+
+// ---- 0.899 : le Vergobret tient son carnet dans le programme même (le tandem avec Taranis). Le programme fini, ses
+// temps deviennent des preuves (la loi de Gutuater : gutuater/synapse.vtx, la preuve tremblée, l'usure, la borne), le
+// carnet et l'ARN du gène « carte » sont réécrits, et le lancement suivant les lit : plus besoin d'un programme à côté.
+// Il ne touche qu'au gène « carte » : les autres lignes (lot, fondre, choix ; « carte 0 », ce que le Druide transmet)
+// restent telles quelles. Rien n'est fait si rien n'a été mesuré : ce qui est appris ne coûte rien.
+
+fonction __xk_vg_nombre(t: texte, i) {
+    soit n = longueur(t);
+    soit j = i;
+    soit v = 0;
+    tantque j < n && car(t, j) == 32 {
+        j = j + 1;
+    }
+    tantque j < n && car(t, j) >= 48 && car(t, j) <= 57 {
+        v = v * 10 + car(t, j) - 48;
+        j = j + 1;
+    }
+    @[__xk_s(124)] = j;
+    retour v;
+}
+
+fonction __xk_vg_est(t: texte, i, m: texte) {
+    soit lm = longueur(m);
+    si i + lm > longueur(t) {
+        retour 0;
+    }
+    pour q dans 0..lm {
+        si car(t, i + q) != car(m, q) {
+            retour 0;
+        }
+    }
+    retour 1;
+}
+
+fonction __xk_vg_ligne(ce, t: texte, i, j) {
+    pour q dans i..j {
+        ecrire_car(ce, car(t, q));
+    }
+    ecrire_car(ce, 10);
+}
+
+// la preuve pour a (deux temps, plus petit est meilleur), le seuil tremblé r en pour mille : SUR = 3
+fonction __xk_vg_preuve(a, b, r) {
+    si a * 1000 + 100 * b <= b * 1000 {
+        retour 3;
+    }
+    si a * 1000 + r * b <= b * 1000 {
+        retour 1;
+    }
+    retour 0;
+}
+
+fonction __xk_vg_borne(v, p) {
+    si v >= 64 {
+        retour v;
+    }
+    si v + p >= 64 {
+        retour 63;
+    }
+    retour v + p;
+}
+
+// l'état de Belnap (0 inconnu, 1 faux, 2 vrai, 3 variable) : SUR = 3, DOMINE = 3
+fonction __xk_vg_etat(p, q) {
+    si p < 3 && q < 3 {
+        retour 0;
+    }
+    si p >= 3 && p >= 3 * q {
+        retour 2;
+    }
+    si q >= 3 && q >= 3 * p {
+        retour 1;
+    }
+    retour 3;
+}
+
+fonction __xk_vg_nom_etat(ce, e) {
+    si e == 2 {
+        ecrire_texte(ce, "vrai");
+    } sinon si e == 1 {
+        ecrire_texte(ce, "faux");
+    } sinon si e == 3 {
+        ecrire_texte(ce, "variable");
+    } sinon {
+        ecrire_texte(ce, "inconnu");
+    }
+}
+
+fonction __xk_vg_tenir() {
+    si @[__xk_s(117)] != 1 || @[__xk_s(111)] == 0 {
+        retour;
+    }
+    @[__xk_s(111)] = 0;
+    soit d: texte = __xk_vg_dossier();
+    soit tm: texte = __xk_lire(__texte_plus(d, "vergobret.mesures"));
+    soit tc: texte = __xk_lire(__texte_plus(d, "vergobret.carnet"));
+    soit ta: texte = __xk_lire(__texte_plus(d, "vergobret.arn"));
+    // 1. les temps : une paire (la carte, le processeur) par noyau
+    soit ph = tableau(64);
+    soit p1 = tableau(64);
+    soit p0 = tableau(64);
+    soit np = 0;
+    soit g = 1469598103;
+    soit n = longueur(tm);
+    pour qg dans 0..n {
+        g = (g * 16777619 + car(tm, qg)) % 4294967291;
+    }
+    soit i = 0;
+    tantque i < n {
+        soit j = i;
+        tantque j < n && car(tm, j) != 10 {
+            j = j + 1;
+        }
+        si j - i > 12 && __xk_vg_est(tm, i, "temps carte ") == 1 {
+            soit h = __xk_vg_nombre(tm, i + 12);
+            soit v = __xk_vg_nombre(tm, @[__xk_s(124)]);
+            soit t = __xk_vg_nombre(tm, @[__xk_s(124)]);
+            soit k = 0;
+            tantque k < np && ph[k] != h {
+                k = k + 1;
+            }
+            si k == np && np < 64 {
+                ph[k] = h;
+                p1[k] = 0;
+                p0[k] = 0;
+                np = np + 1;
+            }
+            si k < np {
+                si v == 1 {
+                    p1[k] = t;
+                } sinon {
+                    p0[k] = t;
+                }
+            }
+        }
+        i = j + 1;
+    }
+    // 2. le carnet d'avant (« gene carte LIEU POUR CONTRE ETAT »)
+    soit ch = tableau(512);
+    soit cp = tableau(512);
+    soit cq = tableau(512);
+    soit nc = 0;
+    soit n2 = longueur(tc);
+    i = 0;
+    tantque i < n2 {
+        soit j2 = i;
+        tantque j2 < n2 && car(tc, j2) != 10 {
+            j2 = j2 + 1;
+        }
+        si j2 - i > 11 && __xk_vg_est(tc, i, "gene carte ") == 1 && nc < 512 {
+            ch[nc] = __xk_vg_nombre(tc, i + 11);
+            cp[nc] = __xk_vg_nombre(tc, @[__xk_s(124)]);
+            cq[nc] = __xk_vg_nombre(tc, @[__xk_s(124)]);
+            nc = nc + 1;
+        }
+        i = j2 + 1;
+    }
+    // 3. chaque paire devient des preuves ; une moitié attend sa paire
+    soit nf = 0;
+    pour kp dans 0..np {
+        si p1[kp] > 0 && p0[kp] > 0 {
+            soit jc = 0;
+            tantque jc < nc && ch[jc] != ph[kp] {
+                jc = jc + 1;
+            }
+            si jc == nc && nc < 512 {
+                ch[nc] = ph[kp];
+                cp[nc] = 0;
+                cq[nc] = 0;
+                nc = nc + 1;
+            }
+            si jc < nc {
+                g = (g * 16777619 + kp + 1) % 4294967291;
+                soit r = 1 + g % 100;
+                cp[jc] = __xk_vg_borne(cp[jc], __xk_vg_preuve(p1[kp], p0[kp], r));
+                cq[jc] = __xk_vg_borne(cq[jc], __xk_vg_preuve(p0[kp], p1[kp], r));
+                nf = nf + 1;
+                si @[__xk_s(33)] == 1 {
+                    __xk_dire("vergobret : carte lieu ", ph[kp]);
+                    __xk_dire(" : la carte ", p1[kp]);
+                    __xk_dire(" µs, le processeur ", p0[kp]);
+                    __xk_dire(" µs ; preuves pour ", cp[jc]);
+                    __xk_dire(", contre ", cq[jc]);
+                    __xk_dire("\n", 0 - 1);
+                }
+            }
+        }
+    }
+    // 4. les mesures : ce qui n'est pas au gène « carte », et les moitiés qui attendent
+    soit cm = ouvrir_ecriture(__texte_plus(d, "vergobret.mesures"));
+    si cm == (0 - 1) {
+        retour;
+    }
+    i = 0;
+    tantque i < n {
+        soit j3 = i;
+        tantque j3 < n && car(tm, j3) != 10 {
+            j3 = j3 + 1;
+        }
+        si j3 > i && __xk_vg_est(tm, i, "temps carte ") == 0 {
+            __xk_vg_ligne(cm, tm, i, j3);
+        }
+        i = j3 + 1;
+    }
+    pour kr dans 0..np {
+        si p1[kr] == 0 || p0[kr] == 0 {
+            ecrire_texte(cm, "temps carte ");
+            ecrire_nombre(cm, ph[kr]);
+            si p1[kr] > 0 {
+                ecrire_texte(cm, " 1 ");
+                ecrire_nombre(cm, p1[kr]);
+            } sinon {
+                ecrire_texte(cm, " 0 ");
+                ecrire_nombre(cm, p0[kr]);
+            }
+            ecrire_car(cm, 10);
+        }
+    }
+    fermer(cm);
+    si nf == 0 {
+        retour;
+    }
+    // 5. le carnet : ses autres lignes, puis le gène « carte », usé (PLEIN = 24 ; DEFINITIF = 64)
+    soit cc = ouvrir_ecriture(__texte_plus(d, "vergobret.carnet"));
+    si cc == (0 - 1) {
+        retour;
+    }
+    si n2 == 0 {
+        ecrire_texte(cc, "# carnet de Vergobret : gene, lieu (son empreinte), preuves pour, preuves contre, etat\n");
+    }
+    i = 0;
+    tantque i < n2 {
+        soit j4 = i;
+        tantque j4 < n2 && car(tc, j4) != 10 {
+            j4 = j4 + 1;
+        }
+        si j4 > i && __xk_vg_est(tc, i, "gene carte ") == 0 {
+            __xk_vg_ligne(cc, tc, i, j4);
+        }
+        i = j4 + 1;
+    }
+    pour ku dans 0..nc {
+        si cp[ku] + cq[ku] > 24 && cq[ku] < 64 {
+            cp[ku] = cp[ku] / 2;
+            cq[ku] = cq[ku] / 2;
+        }
+        ecrire_texte(cc, "gene carte ");
+        ecrire_nombre(cc, ch[ku]);
+        ecrire_car(cc, 32);
+        ecrire_nombre(cc, cp[ku]);
+        ecrire_car(cc, 32);
+        ecrire_nombre(cc, cq[ku]);
+        ecrire_car(cc, 32);
+        __xk_vg_nom_etat(cc, __xk_vg_etat(cp[ku], cq[ku]));
+        ecrire_car(cc, 10);
+    }
+    fermer(cc);
+    // 6. l'ARN : ses autres lignes (dont « carte 0 », le Druide), puis l'état de chaque noyau du carnet
+    soit n3 = longueur(ta);
+    soit ca = ouvrir_ecriture(__texte_plus(d, "vergobret.arn"));
+    si ca == (0 - 1) {
+        retour;
+    }
+    si n3 == 0 {
+        ecrire_texte(ca, "# ARN de Vergobret : gene, lieu, etat (vrai : exprime ; faux : tu ; inconnu, variable : a mesurer)\n");
+    }
+    i = 0;
+    tantque i < n3 {
+        soit j5 = i;
+        tantque j5 < n3 && car(ta, j5) != 10 {
+            j5 = j5 + 1;
+        }
+        soit garder = 1;
+        si j5 - i > 6 && __xk_vg_est(ta, i, "carte ") == 1 {
+            soit ha = __xk_vg_nombre(ta, i + 6);
+            pour kc dans 0..nc {
+                si ch[kc] == ha && ha != 0 {
+                    garder = 0;
+                }
+            }
+        }
+        si j5 > i && garder == 1 {
+            __xk_vg_ligne(ca, ta, i, j5);
+        }
+        i = j5 + 1;
+    }
+    pour kw dans 0..nc {
+        ecrire_texte(ca, "carte ");
+        ecrire_nombre(ca, ch[kw]);
+        ecrire_car(ca, 32);
+        __xk_vg_nom_etat(ca, __xk_vg_etat(cp[kw], cq[kw]));
+        ecrire_car(ca, 10);
+    }
+    fermer(ca);
 }
 
 // 0.897b : la fréquence kf a-t-elle été écrite par la carte (depuis que ses pages y vivent) ? 1 : oui

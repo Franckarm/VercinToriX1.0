@@ -178,6 +178,38 @@ fonction principal() {
             dit = dit + " ; rien à transmettre encore";
         }
         afficher(dit);
+        // 0.899 : le Druide forme le Vergobret de Taranis : ce qu'il transmet pour la carte devient la ligne « carte 0 »
+        // de son ARN (nemeton/taranis/vergobret.arn), l'état d'un noyau jamais mesuré sur cette machine : la mesure
+        // coûteuse (monter le monde sur la carte pour une petite boucle) n'y est plus refaite
+        si gnoms[k] == "vergobret carte" {
+            soit trans = "inconnu";
+            si gv[k] >= 3 && gv[k] >= 3 * gf[k] {
+                trans = "vrai";
+            } sinon si gf[k] >= 3 && gf[k] >= 3 * gv[k] {
+                trans = "faux";
+            }
+            soit nom_arn = nemeton + "taranis/vergobret.arn";
+            soit arn_avant = lire_fichier(nom_arn);
+            si longueur(arn_avant) > 0 {
+                soit arn_neuf = "";
+                pour la dans decouper(arn_avant, "\n") {
+                    soit ma = mots(la);
+                    si longueur(la) > 0 && !(longueur(ma) >= 2 && ma[0] == "carte" && ma[1] == "0") {
+                        arn_neuf = arn_neuf + la + "\n";
+                    }
+                }
+                si trans != "inconnu" {
+                    arn_neuf = arn_neuf + "carte 0 " + trans + "\n";
+                }
+                soit fa = ouvrir_ecriture(nom_arn);
+                ecrire_texte(fa, arn_neuf);
+                fermer(fa);
+                si trans != "inconnu" {
+                    afficher("druide : au Vergobret de Taranis : un noyau jamais mesuré sur cette machine, la carte : " + trans
+                             + " d'abord (carte 0 " + trans + ", dans son ARN)");
+                }
+            }
+        }
     }
     // les ombres et les reflets : le fichier que gergovie_apprenti tient au nemeton
     pour l2 dans decouper(lire_fichier(nemeton + "druide.ombres"), "\n") {

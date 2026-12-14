@@ -87,6 +87,8 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
     soit vp = [0];
     soit vc = [0];
     soit gains = [0];
+    soit couts = [0];             // 0.899 : le surcoût entier, en pour mille (le gain s'arrêtait à 99,9 %)
+    retirer(couts);
     retirer(noms);
     retirer(lieux);
     retirer(vp);
@@ -140,6 +142,7 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
                         ajouter(vp, 0);
                         ajouter(vc, 0);
                         ajouter(gains, 0);
+                        ajouter(couts, 0);
                     }
                     vp[ji] = 0;
                     vc[ji] = DEFINITIF;
@@ -196,6 +199,7 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
                         ajouter(vp, 0);
                         ajouter(vc, 0);
                         ajouter(gains, 0);
+                        ajouter(couts, 0);
                     }
                     soit a = nombre(m[3]);
                     soit b = nombre(m[4]);
@@ -219,6 +223,7 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
                         }
                         si b > 0 && a > b {
                             gains[j] = 1;
+                            couts[j] = ((a - b) * 1000) / b;
                             si (a - b) * 1000 / b < 999 {
                                 gains[j] = 1000 - ((a - b) * 1000) / b;
                             }
@@ -245,6 +250,7 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
                 ajouter(vp, 0);
                 ajouter(vc, 0);
                 ajouter(gains, 0);
+                        ajouter(couts, 0);
             }
             soit rp = 1 + hasard(100);
             vp[jp] = borne_preuves(vp[jp], preuve_pour(tun[kp], tzero[kp], rp));
@@ -253,6 +259,7 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
                 gains[jp] = 1000 + ((tzero[kp] - tun[kp]) * 1000) / tzero[kp];
             } sinon {
                 gains[jp] = 1;
+                couts[jp] = ((tun[kp] - tzero[kp]) * 1000) / tzero[kp];
                 si (tun[kp] - tzero[kp]) * 1000 / tzero[kp] < 999 {
                     gains[jp] = 1000 - ((tun[kp] - tzero[kp]) * 1000) / tzero[kp];
                 }
@@ -279,6 +286,7 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
             ajouter(vp, 0);
             ajouter(vc, 0);
             ajouter(gains, 0);
+                        ajouter(couts, 0);
         }
         si vp[jd] < 3 {
             vp[jd] = 3;
@@ -294,10 +302,19 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
                  + " ms d'un passage à l'autre) ; conseil : " + conseil);
     }
     // 3. l'usure, puis le carnet et l'ARN
+    // 0.899 : « carte 0 ETAT » : ce que le Druide transmet à un noyau nouveau ; le carnet ne l'écrit pas, il le garde
+    soit transmis = "";
+    pour la dans decouper(lire_fichier(dossier + agent + ".arn"), "\n") {
+        soit ma = mots(la);
+        si longueur(ma) >= 3 && ma[0] == "carte" && ma[1] == "0" {
+            transmis = transmis + la + "\n";
+        }
+    }
     soit carnet = ouvrir_ecriture(dossier + agent + ".carnet");
     soit arn = ouvrir_ecriture(dossier + agent + ".arn");
     ecrire_texte(carnet, "# carnet de " + nom_agent + " : gene, lieu (son empreinte), preuves pour, preuves contre, etat\n");
     ecrire_texte(arn, "# ARN de " + nom_agent + " : gene, lieu, etat (vrai : exprime ; faux : tu ; inconnu, variable : a mesurer)\n");
+    ecrire_texte(arn, transmis);
     pour k dans 0..longueur(noms) {
         soit np = user_pour(vp[k], vc[k]);
         soit nc = user_contre(vp[k], vc[k]);
@@ -313,6 +330,9 @@ fonction tenir_carnet(dossier: texte, agent: texte, nom_agent: texte) {
         soit dit = agent + " : " + nom_dit + " lieu " + lieu_t + " : pour " + texte(np) + ", contre " + texte(nc) + " : " + e;
         si gains[k] >= 1000 {
             dit = dit + " (dernière mesure : exprimé, il gagne " + texte((gains[k] - 1000) / 10) + " %)";
+        } sinon si gains[k] > 0 && couts[k] >= 1000 {
+            // 0.899 : plus du double : « N fois plus long » (l'essai 0.898 disait 99 % pour dix-neuf fois plus)
+            dit = dit + " (dernière mesure : exprimé, il est " + texte((couts[k] + 1000) / 1000) + " fois plus long)";
         } sinon si gains[k] > 0 {
             dit = dit + " (dernière mesure : exprimé, il coûte " + texte((1000 - gains[k]) / 10) + " % de plus)";
         }

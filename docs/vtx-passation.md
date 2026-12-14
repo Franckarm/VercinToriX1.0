@@ -2186,3 +2186,20 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Essai : section 18 sans la correction par mots ; le Vergobret tient son carnet après chaque vol ; section 19 : le
   Druide relié (son cube, Maponos confronté), l'ARN du Vergobret.
 
+## 0.899 : le Vergobret dans le programme (le tandem avec Taranis), le Druide le forme
+- L'essai 0.898 : 1001,6 images par seconde après l'apprentissage ; 4 petites boucles faux ; l'apprentissage cher
+  (548 à 1045 pages montées pour une boucle de 64 tours) ; le regard 343 images par seconde (à remesurer).
+- `runtime_x64.vtx` : `__xk_vg_tenir` (le programme fini : les « temps carte » en paires, la preuve tremblée de
+  `gutuater/synapse.vtx` récrite en runtime : SUR 3, DOMINE 3, PLEIN 24, DEFINITIF 64 ; le carnet et l'ARN réécrits
+  pour le gène « carte » seul, les autres lignes gardées ; rien si rien n'a été mesuré, `s 111`) ; helpers
+  `__xk_vg_nombre` (`s 124` : la fin du nombre), `__xk_vg_est`, `__xk_vg_ligne`, `__xk_vg_preuve`, `__xk_vg_borne`,
+  `__xk_vg_etat`, `__xk_vg_nom_etat`. `__xk_vg_entree` : sans ligne pour le noyau, « carte 0 » (le Druide).
+- `vtxc128.vtx` : le début (`x_debut`) appelle `__xk_vg_tenir` après principal (rax gardé : « 50 50 », « 58 58 ») ;
+  sans Taranis, l'étiquette est un `ret` posé avec principal (le début est écrit avant la lecture du programme).
+- `gutuater/carnet.vtx` : « N fois plus long » (le surcoût entier, `couts`) ; l'ARN garde « carte 0 ».
+- `druide/utilisateur.vtx` : ce que le Druide transmet pour « vergobret carte » est écrit dans
+  nemeton/taranis/vergobret.arn (« carte 0 ETAT »).
+- test_x64 : le carnet tenu par le programme, l'ARN qui garde ses lignes et « carte 0 ».
+- Essai : plus de vergobret.exe en section 18 (l'ARN affiché) ; le vol et le regard deux fois, le regard en 240
+  images ; une machine neuve où le Druide a transmis « carte 0 faux » : aucune mesure.
+

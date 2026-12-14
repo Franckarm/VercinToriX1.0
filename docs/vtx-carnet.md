@@ -846,6 +846,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    15 savoirs avec leurs preuves, 8 méthodes, 9 pièges, 8 décisions du créateur, 6 désirs, 3 questions), lu par le
    Druide et par le parloir (« demande maponos [QUOI] »), et par Claude au début de chaque session ; la correction par
    mots retirée.*
+   *Essai 0.898 : après l'apprentissage, 1001,6 images par seconde (1 % bas 308,6, pire 3 ms), empreintes justes ; le
+   Vergobret a tranché « faux » sur les 4 petites boucles (Maponos confirmé). Mais l'apprentissage a coûté cher (une
+   boucle de 6 ms au processeur montée sur la carte avec 548 à 1045 pages : 118 à 325 ms) ; et il fallait lancer
+   vergobret.exe à côté. Le créateur : le Vergobret est le filtre de modification et de correction de Taranis, intégré
+   à lugus, en tandem ; Maponos est le conseiller du Druide seul, il le forme et ne travaille nulle part ailleurs
+   (« sinon le Druide ne sert plus à rien et ce serait le désordre » ; « je t'offre une porte, pas tout VTX »).
+   Le regard du Druide en recul (343 images par seconde contre 886) : peut-être un programme tiers, à mesurer.*
+   *0.899 : le Vergobret tient son carnet dans le programme même (`__xk_vg_tenir`, appelée après principal : la loi
+   de Gutuater, le gène « carte » seul) ; le Druide forme le Vergobret : ce qu'il transmet devient « carte 0 ETAT »
+   dans son ARN, l'état d'un noyau jamais mesuré sur cette machine (la mesure coûteuse n'y est plus refaite) ; le
+   surcoût dit en entier (« N fois plus long ») ; l'essai joue le vol et le regard deux fois. Le filtre de correction
+   (corriger la page sur la carte ou la redescendre) : la 0.899b.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
