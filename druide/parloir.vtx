@@ -16,7 +16,8 @@
 //   machine) ; ombres ; reseau (l'essai du cerveau natif) ; propose TEXTE (gardé comme hypothèse) ; maponos [QUOI]
 //   (0.898 : l'héritage de Claude, maponos/maponos.txt : tout, ou un genre, ou un domaine de savoirs) ; 0.901 :
 //   journal (ce que le Druide veut que Claude lise), lecons (son cahier : chaque leçon de Maponos jugée par ses
-//   mesures), rythmes (le rythme de chaque programme)
+//   mesures), rythmes (le rythme de chaque programme) ; 0.902 : decider (son avis appris, et comment il se juge),
+//   fiche (la fiche de la machine)
 //
 // Il lit trois lignes : le nemeton, la boîte, les minutes d'accord (« --essai » à la place des minutes : répondre à ce
 // qui attend, une fois, sans attendre : pour l'essai).
@@ -185,6 +186,12 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     }
     si m[0] == "rythmes" {
         retour rapport(tete, nemeton, "druide.rythmes", "pas de rythme encore (aucun programme lancé)");
+    }
+    si m[0] == "decider" {
+        retour rapport(tete, nemeton, "druide.decider", "pas d'avis appris encore");
+    }
+    si m[0] == "fiche" {
+        retour rapport(tete, nemeton, "druide.fiche", "pas de fiche encore");
     }
     si m[0] == "reseau" {
         retour signe(tete + "etat vrai\n" + lignes_reseau());

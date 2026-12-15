@@ -2255,3 +2255,18 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   Questions de l'essai : druide/parloir_druide/q-0005 … 0007 (outils/parloir.py question N DEMANDE).
 - X_VERSION 901, VERSION_RYTHME 901. test_x64 : lignes à 11 champs, puis le parloir (journal, lecons, rythmes).
 
+## 0.902 : le Druide apprend à décider (le banc, le registre, le réseau), les saccades par noyau
+- `runtime_x64.vtx` : `__x_druide_pas(prep, t, lieu)` : l'écart entre deux lancements du même lieu (@3[16777193 …
+  16777199] : trois (lieu + 1, dernier + 1), le suivant à remplacer). `__xk_vg_choix(lieu, n)` garde les tours
+  (__xk_vg(256 + k)) ; `__xk_vg_entree` la taille du noyau (__xk_vg(320 + k)) ; `__xk_vg_noter` écrit aussi
+  druide.registre (« experience H N OCT V µs ») dans le dossier du Vergobret. Le trou 242856 … 242999 du brouillon :
+  libre avant (le Vergobret s'arrêtait à 242856, l'ARN commence à 243000).
+- `druide/banc.vtx` (entrée K * 10000 + N) ; l'essai le joue deux fois par (K, N) dans %NEM%\banc\K_N\ (VTX_DRUIDE=non) :
+  rien n'est effacé ; après trois essais, le Vergobret de chaque dossier sait, et le banc ne mesure plus ce qui est su.
+- `druide/decider.vtx` : `druide_decider(nemeton, journal)` (appelé par utilisateur.vtx) ; deux réseaux (`entrainer`
+  case 1 : deux mots, seuil 1 ; case 0 : un mot, seuil 3) ; `avis_decider` (la case d'abord) ; le score : justes − 2 ×
+  faux. Piège : « et » est un mot-clé (&&) : pas de variable « et ». Pas d'opérateur « .- » : la soustraction est « - »,
+  la comparaison signée « .< ».
+- Parloir : decider, fiche (q-0008, q-0009). test_x64 : un banc fait à la main (le lourd dès 128, le moyen dès 2048,
+  le léger jamais) : « le réseau fait mieux (vrai) », l'avis et la fiche par le parloir. X_VERSION 902.
+

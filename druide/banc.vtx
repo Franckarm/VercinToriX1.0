@@ -1,0 +1,53 @@
+// machine : lugus
+// 0.902 : le banc du Druide. Une boucle de la carte, d'un des trois poids (K : 0 léger, 1 moyen, 2 lourd), à N tours
+// (moins de 4096 : là où la règle du coût hésite et où le Vergobret décide). Joué deux fois dans un dossier du
+// Vergobret neuf (VTX_VERGOBRET), il est mesuré une fois au processeur, puis une fois sur la carte : le registre des
+// expériences (druide.registre) reçoit les deux temps, avec ce qui décrit la boucle (le noyau, ses tours, sa taille).
+// Le Druide en apprend à décider (druide/decider.vtx), et en tire la fiche de la machine. L'entrée : K * 10000 + N.
+dunon;
+taranis;
+
+constante M = 4294967295;
+
+fonction principal() {
+    soit e = entrée();
+    soit k = e / 10000;
+    soit n = e % 10000;
+    si n == 0 {
+        n = 256;
+    }
+    pour z dans 0..n {
+        @2[z] = z;
+    }
+    si k == 0 {
+        pour i dans 0..n en segments {
+            @2[i] = (@2[i] * 2654435761 + i) & M;
+        }
+    } sinon si k == 1 {
+        pour i dans 0..n en segments {
+            soit x = @2[i];
+            pour r dans 0..16 {
+                x = x ^ ((x << 13) & M);
+                x = x ^ (x >> 17);
+                x = (x * 2654435761 + i) & M;
+            }
+            @2[i] = x;
+        }
+    } sinon {
+        pour i dans 0..n en segments {
+            soit y = @2[i];
+            pour r dans 0..256 {
+                y = y ^ ((y << 13) & M);
+                y = y ^ (y >> 17);
+                y = y ^ ((y << 5) & M);
+                y = (y * 2654435761 + i) & M;
+            }
+            @2[i] = y;
+        }
+    }
+    soit s = 0;
+    pour q dans 0..n {
+        s = s + @2[q];
+    }
+    afficher("banc", k, n, "somme", s);
+}

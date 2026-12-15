@@ -22,6 +22,7 @@
 importer "maponos.vtx";
 importer "rythme.vtx";
 importer "lecons.vtx";
+importer "decider.vtx";
 
 constante F_MACHINE = 4100;
 constante F_SAVOIRS = 4101;
@@ -239,6 +240,8 @@ fonction principal() {
     }
     // 0.900 : le rythme de chaque programme (le code machine et Lugus), comparé à ses lancements d'avant
     journal = druide_rythmes(nemeton, journal);
+    // 0.902 : il apprend à décider (le registre des expériences, le banc), jugé contre la loi de Gutuater
+    journal = druide_decider(nemeton, journal);
     soit nj = druide_journal(nemeton, journal);
     afficher("druide : le journal pour Claude (" + nemeton + "druide.journal) : " + texte(nj) + " ligne(s) nouvelle(s)");
     soit pages = 0;

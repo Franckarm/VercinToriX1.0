@@ -904,6 +904,19 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    variable) et dit quand elles sautent entre deux niveaux (la machine plus que le programme). Le parloir sert
    « journal », « lecons », « rythmes » (le Druide écrit druide.lecons et druide.rythmes à chaque lecture ; le journal
    existe dès sa première lecture, vide : rien à dire).*
+   *A/B 0.901 (quatre tours, l'ordre qui tourne) : A 0.899b 661 images par seconde en moyenne, B 0.900 810, C 0.901 825,
+   D sans compteurs 914 ; le 1 % bas haut (≈ 300) une fois chez B, C et D, jamais chez A : la machine, pas le code ; la
+   0.900 n'avait pas reculé. Essai 0.901 conforme ; le parloir rend le journal (vide), les 15 leçons, les 35 rythmes.
+   Vu : le « pire écart » (≈ 150 ms) était le passage de la montée au vol. Le créateur : observer d'autres machines pour
+   apprendre au Druide ; les références de Claude comme expérience (des conseils sourcés, jamais des mesures d'ici).*
+   *0.902 : le premier niveau de l'IA du Druide (décider d'après ses mesures). Les saccades se comptent entre deux
+   lancements du même noyau (trois suivis). Le Vergobret tient le registre des expériences (druide.registre :
+   « experience NOYAU TOURS OCTETS FAÇON µs »). Le banc (druide/banc.vtx : trois poids, sept tailles sous 4096 tours,
+   chaque taille dans son dossier du Vergobret, jouée deux fois : le processeur puis la carte) donne 21 exemples par
+   essai. druide/decider.vtx : deux réseaux quaternaires (la case tours × noyau, puis chacun à part pour généraliser),
+   jugés sur ce qu'ils n'ont pas vus (chacun mis de côté à son tour) contre la loi de Gutuater (trois contre un) ; un
+   faux compte double ; l'avis et la fiche de la machine (druide.decider, druide.fiche) ; le parloir les sert. Il ne
+   remplace rien encore : il dit s'il aurait fait mieux.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

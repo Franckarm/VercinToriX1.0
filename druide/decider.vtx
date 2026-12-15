@@ -1,0 +1,342 @@
+// machine : lugus
+// 0.902 : le Druide apprend à décider (le premier niveau de son IA : décider d'après ses mesures).
+//
+// Ses exemples : le registre des expériences (« experience NOYAU TOURS OCTETS FAÇON µs » : la façon 1 la carte, 0 le
+// processeur), que le Vergobret tient à chaque mesure (nemeton/taranis/druide.registre) et que le banc remplit
+// (nemeton/banc/*/druide.registre, druide/banc.vtx). Une paire (la carte, le processeur) pour un même noyau et un même
+// nombre de tours est un exemple : vrai si la carte gagne d'au moins 10 %, faux si le processeur gagne d'autant, sinon
+// variable (trop près pour apprendre : compté, pas appris).
+//
+// Ce qui décrit une boucle, en quits (druide/reseau.vtx, le réseau quaternaire) : l'octave de ses tours (de 0 à 12) et
+// le rang de la taille de son noyau (de 2^8 à 2^15 octets : 8 rangs). Deux réseaux : l'un sur la case (tours, noyau)
+// ensemble (13 × 8 cases, deux mots), l'autre sur chacun à part (un mot) ; une seule entrée vraie par groupe, les
+// autres inconnues (elles ne votent pas). Le Druide dit d'abord ce qu'il a vu (la case) ; sinon, il généralise (à part). Le réseau compte ses preuves (seuil : 3, la loi
+// de Gutuater) et dit vrai (la carte), faux (le processeur), inconnu (rien de su ici) ou variable (ses entrées se
+// contredisent).
+//
+// Il n'est pas cru sur parole : il est jugé sur des exemples qu'il n'a pas vus (chacun mis de côté à son tour), contre
+// la loi de Gutuater telle que le Druide la transmet aujourd'hui (« carte 0 » : trois contre un sur tous les noyaux
+// mesurés). Il ne remplace rien : il donne son avis à côté (nemeton/druide.decider), et dit s'il aurait fait mieux.
+// La fiche de la machine (nemeton/druide.fiche) : pour chaque taille de noyau, dès combien de tours la carte gagne ;
+// elle est faite pour s'échanger d'une machine à l'autre (un savoir d'ailleurs : un conseil, jamais une mesure d'ici).
+
+importer "reseau.vtx";
+
+constante DECIDER_SEUIL = 3;
+
+// l'octave d'un nombre (1 → 0, 2 et 3 → 1, 4 à 7 → 2 …)
+fonction octave(v) {
+    soit b = 0;
+    soit x = v;
+    tantque x > 1 {
+        x = x >> 1;
+        b = b + 1;
+    }
+    retour b;
+}
+
+// le rang de la taille d'un noyau : 2^8 et moins → 0 … 2^15 et plus → 7
+fonction rang_noyau(oct) {
+    soit o = octave(oct);
+    si o < 8 {
+        retour 0;
+    }
+    si o > 15 {
+        retour 7;
+    }
+    retour o - 8;
+}
+
+// les mots d'entrée d'une boucle : e[0] à part (les tours, le noyau), e[1] et e[2] la case
+fonction decrire(tours, oct, e) {
+    soit nb = octave(tours);
+    si nb > 12 {
+        nb = 12;
+    }
+    soit ob = rang_noyau(oct);
+    e[0] = (2 << (2 * nb)) | (2 << (2 * (16 + ob)));
+    soit c = nb * 8 + ob;
+    e[1] = 0;
+    e[2] = 0;
+    si c < 64 {
+        e[1] = 2 << (2 * c);
+    } sinon {
+        e[2] = 2 << (2 * (c - 64));
+    }
+}
+
+// l'avis : la case d'abord (ce qu'il a vu), sinon à part (il généralise)
+fonction avis_decider(rc: Reseau, ra: Reseau, e, ec, ea) {
+    ec[0] = e[1];
+    ec[1] = e[2];
+    ea[0] = e[0];
+    soit a = reseau_avis(rc, ec, 0);
+    si a == 1 || a == 2 {
+        retour a;
+    }
+    retour reseau_avis(ra, ea, 0);
+}
+
+// l'étiquette d'une paire : 2 la carte, 1 le processeur, 3 trop près
+fonction etiquette(t1, t0) {
+    si t1 * 100 <= t0 * 90 {
+        retour 2;
+    }
+    si t0 * 100 <= t1 * 90 {
+        retour 1;
+    }
+    retour 3;
+}
+
+fonction nom_avis(a): texte {
+    si a == 2 {
+        retour "la carte";
+    }
+    si a == 1 {
+        retour "le processeur";
+    }
+    si a == 3 {
+        retour "variable";
+    }
+    retour "inconnu";
+}
+
+// la loi de Gutuater, comme le Druide la transmet (trois contre un, au moins trois preuves)
+fonction loi_gutuater(v, f) {
+    si v >= 3 && v >= 3 * f {
+        retour 2;
+    }
+    si f >= 3 && f >= 3 * v {
+        retour 1;
+    }
+    retour 0;
+}
+
+// apprendre sur tous les exemples sûrs sauf « sauf » (-1 : aucun) ; rend le réseau figé. case : 1 le réseau de la case
+// (deux mots), 0 celui d'à part (un mot)
+fonction entrainer(en, eo, lab, sauf, case_): Reseau {
+    soit nm = 1;
+    si case_ == 1 {
+        nm = 2;
+    }
+    soit r = reseau_neuf(nm, 1);
+    r.seuil = DECIDER_SEUIL;
+    si case_ == 1 {
+        r.seuil = 1;                                   // une case vue : une mesure la dit (le banc la répète)
+    }
+    soit e = tableau(3);
+    soit x = tableau(2);
+    pour i dans 0..longueur(lab) {
+        si i != sauf && (lab[i] == 1 || lab[i] == 2) {
+            decrire(en[i], eo[i], e);
+            si case_ == 1 {
+                x[0] = e[1];
+                x[1] = e[2];
+            } sinon {
+                x[0] = e[0];
+            }
+            reseau_apprendre(r, x, 0, lab[i]);
+        }
+    }
+    reseau_figer(r);
+    retour r;
+}
+
+// le Druide décide : il apprend, se juge contre la loi de Gutuater, écrit son avis et la fiche. Rend le journal, complété.
+fonction druide_decider(nemeton: texte, journal: texte): texte {
+    soit j: texte = journal;
+    soit eh = [0];
+    soit en = [0];
+    soit eo = [0];
+    soit e1 = [0];
+    soit e0 = [0];
+    retirer(eh);
+    retirer(en);
+    retirer(eo);
+    retirer(e1);
+    retirer(e0);
+    // les registres (celui du Vergobret, ceux du banc) lus d'un coup ; une paire par noyau et nombre de tours, la mesure
+    // la plus récente de chaque façon
+    soit tout: texte = lire_fichier(nemeton + "taranis/druide.registre");
+    soit bancs = 0;
+    pour d dans lister_dossier(nemeton + "banc/") {
+        si finit_par(d, "/") == 1 {
+            tout = tout + "\n" + lire_fichier(nemeton + "banc/" + d + "druide.registre");
+            bancs = bancs + 1;
+        }
+    }
+    pour l dans decouper(tout, "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 6 && m[0] == "experience" {
+            soit h = nombre(m[1]);
+            soit n = nombre(m[2]);
+            soit jx = longueur(eh);
+            pour q0 dans 0..longueur(eh) {
+                si eh[q0] == h && en[q0] == n {
+                    jx = q0;
+                }
+            }
+            si jx == longueur(eh) {
+                ajouter(eh, h);
+                ajouter(en, n);
+                ajouter(eo, nombre(m[3]));
+                ajouter(e1, 0);
+                ajouter(e0, 0);
+            }
+            si nombre(m[4]) == 1 {
+                e1[jx] = nombre(m[5]);
+            } sinon {
+                e0[jx] = nombre(m[5]);
+            }
+        }
+    }
+    // les exemples : les paires complètes
+    soit lab = [0];
+    retirer(lab);
+    soit nv = 0;
+    soit nf = 0;
+    soit nx = 0;
+    soit demi = 0;
+    pour i dans 0..longueur(eh) {
+        si e1[i] > 0 && e0[i] > 0 {
+            soit etq = etiquette(e1[i], e0[i]);
+            ajouter(lab, etq);
+            si etq == 2 {
+                nv = nv + 1;
+            } sinon si etq == 1 {
+                nf = nf + 1;
+            } sinon {
+                nx = nx + 1;
+            }
+        } sinon {
+            ajouter(lab, 0);
+            demi = demi + 1;
+        }
+    }
+    afficher("druide : décider : " + texte(nv + nf + nx) + " exemple(s) (la carte gagne " + texte(nv) + ", le processeur "
+             + texte(nf) + ", trop près " + texte(nx) + ") ; " + texte(demi) + " moitié(s) qui attendent leur paire ; "
+             + texte(bancs) + " banc(s)");
+    si nv + nf < 4 {
+        afficher("druide : décider : trop peu d'exemples sûrs pour apprendre (inconnu) : le banc les donne");
+        retour j;
+    }
+    // jugé sur ce qu'il n'a pas vu : chacun mis de côté à son tour
+    soit rj = 0;
+    soit rf = 0;
+    soit rs = 0;
+    soit gj = 0;
+    soit gf = 0;
+    soit gs = 0;
+    soit e = tableau(3);
+    soit ec = tableau(2);
+    soit ea = tableau(1);
+    pour i dans 0..longueur(lab) {
+        si lab[i] == 1 || lab[i] == 2 {
+            soit rc = entrainer(en, eo, lab, i, 1);
+            soit ra = entrainer(en, eo, lab, i, 0);
+            decrire(en[i], eo[i], e);
+            soit a = avis_decider(rc, ra, e, ec, ea);
+            si a == lab[i] {
+                rj = rj + 1;
+            } sinon si a == 1 || a == 2 {
+                rf = rf + 1;
+            } sinon {
+                rs = rs + 1;
+            }
+            // la loi de Gutuater sur les autres
+            soit lv = 0;
+            soit lf = 0;
+            pour q dans 0..longueur(lab) {
+                si q != i && lab[q] == 2 {
+                    lv = lv + 1;
+                }
+                si q != i && lab[q] == 1 {
+                    lf = lf + 1;
+                }
+            }
+            soit g = loi_gutuater(lv, lf);
+            si g == lab[i] {
+                gj = gj + 1;
+            } sinon si g != 0 {
+                gf = gf + 1;
+            } sinon {
+                gs = gs + 1;
+            }
+        }
+    }
+    soit dit = "druide : décider, jugé sur ce qu'il n'a pas vu (" + texte(nv + nf) + " exemples) : le réseau " + texte(rj)
+               + " juste(s), " + texte(rf) + " faux, " + texte(rs) + " sans avis ; la loi de Gutuater " + texte(gj)
+               + " juste(s), " + texte(gf) + " faux, " + texte(gs) + " sans avis";
+    // un faux coûte plus qu'un « sans avis » (qui fait mesurer) : le score, justes moins deux fois les faux
+    soit verdict = "inconnu";
+    soit sr = rj - 2 * rf;
+    soit sg = gj - 2 * gf;
+    si sr .> sg {
+        verdict = "vrai";
+        dit = dit + " : le réseau fait mieux (vrai)";
+    } sinon si sr .< sg {
+        verdict = "faux";
+        dit = dit + " : la loi fait mieux, le réseau reste à apprendre (faux)";
+    } sinon {
+        dit = dit + " : à égalité (inconnu)";
+    }
+    afficher(dit);
+    // l'avis appris sur tout, en clair : pour chaque taille de noyau, et chaque octave de tours
+    soit r2c = entrainer(en, eo, lab, 0 - 1, 1);
+    soit r2a = entrainer(en, eo, lab, 0 - 1, 0);
+    // il ne dit que ce qu'il a vu : les tailles de noyau et les octaves de tours de ses exemples
+    soit vu_nb = tableau(13);
+    soit vu_ob = tableau(8);
+    pour iv dans 0..longueur(lab) {
+        si lab[iv] != 0 {
+            soit nbv = octave(en[iv]);
+            si nbv > 12 {
+                nbv = 12;
+            }
+            vu_nb[nbv] = 1;
+            vu_ob[rang_noyau(eo[iv])] = 1;
+        }
+    }
+    soit clair: texte = "# le Druide : son avis appris (la carte, le processeur, inconnu, variable), par taille de noyau et tours\n";
+    soit fiche: texte = "fiche 1\n# la carte gagne dès N tours, par taille de noyau (octets) ; mesurée ici (un conseil ailleurs)\n";
+    soit avis_dits = 0;
+    pour ob dans 0..8 {
+        soit ligne: texte = "avis noyau " + texte(256 << ob) + " :";
+        soit des = 0;
+        soit vu = 0;
+        pour nb dans 0..13 {
+            si vu_ob[ob] == 0 || vu_nb[nb] == 0 {
+                continuer;
+            }
+            decrire(1 << nb, 256 << ob, e);
+            soit a2 = avis_decider(r2c, r2a, e, ec, ea);
+            ligne = ligne + " " + texte(1 << nb) + "=" + nom_avis(a2);
+            si a2 != 0 {
+                vu = 1;
+            }
+            si a2 == 2 && des == 0 {
+                des = 1 << nb;
+            }
+        }
+        si vu == 1 {
+            clair = clair + ligne + "\n";
+            avis_dits = avis_dits + 1;
+            si des > 0 {
+                fiche = fiche + "seuil noyau " + texte(256 << ob) + " carte_des " + texte(des) + "\n";
+            } sinon {
+                fiche = fiche + "seuil noyau " + texte(256 << ob) + " carte_jamais\n";
+            }
+        }
+    }
+    clair = clair + "juge reseau " + texte(rj) + " " + texte(rf) + " " + texte(rs) + " gutuater " + texte(gj) + " "
+            + texte(gf) + " " + texte(gs) + " verdict " + verdict + "\n";
+    ecrire_fichier(nemeton + "druide.decider", clair);
+    ecrire_fichier(nemeton + "druide.fiche", fiche);
+    afficher("druide : décider : son avis pour " + texte(avis_dits) + " taille(s) de noyau (" + nemeton
+             + "druide.decider), la fiche de la machine (druide.fiche)");
+    si verdict == "faux" {
+        j = j + "décider : la loi de Gutuater fait mieux que mon réseau (" + texte(gj) + " justes contre " + texte(rj)
+            + ") : il reste à apprendre\n";
+    }
+    retour j;
+}

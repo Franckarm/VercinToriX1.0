@@ -264,9 +264,17 @@ def pont():
         subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd))
     subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd, VTX_DRUIDE="non"))
     rl = open(os.path.join(nd, "rythme_essai.rythme")).read().splitlines() if os.path.exists(os.path.join(nd, "rythme_essai.rythme")) else []
-    if len(rl) != 2 or any(not l.startswith("rythme 901 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
+    if len(rl) != 2 or any(not l.startswith("rythme 902 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
         return "le rythme du code machine : %r" % rl
-    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 901 x64 - 1000000 0 0 0 0 0 0\n")
+    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 902 x64 - 1000000 0 0 0 0 0 0\n")
+    # 0.902 : un banc d'essai (des temps faits à la main : le léger jamais sur la carte, le moyen dès 2048 tours, le lourd
+    # dès 128) : le Druide apprend à décider et se juge contre la loi de Gutuater
+    for kb, (ob, w) in enumerate([(600, 0.02), (1500, 0.3), (3000, 5.0)]):
+        for nb in [64, 128, 256, 512, 1024, 2048, 4000]:
+            db = os.path.join(nd, "banc", "%d_%d" % (kb, nb))
+            os.makedirs(db)
+            open(os.path.join(db, "druide.registre"), "w").write("experience %d %d %d 0 %d\nexperience %d %d %d 1 %d\n" % (
+                1000 + kb, nb, ob, int(nb * w) + 5, 1000 + kb, nb, ob, 400 + nb // 100))
     dx = os.path.join(TMP, "druide_cube.x")
     subprocess.run([LUGUS, "forger", os.path.join(racine, "druide", "utilisateur.vtx"), "--x64-linux", "-o", dx],
                    capture_output=True, timeout=900)
@@ -274,7 +282,8 @@ def pont():
                         env=dict(os.environ, VTX_NEMETON=nd, VTX_UTILISATEUR=os.path.join(TMP, "utilisateur_druide"))) if os.path.exists(dx) else None
     attendu = ["druide : leçon « carte petite_boucle » : Maponos dit faux, je mesure faux : confirmée",
                "druide : rythme de rythme_essai (x64, 3 lancement(s)) : variable, plus lent de ",
-               "druide : le journal pour Claude ("]
+               "druide : le journal pour Claude (",
+               "le réseau fait mieux (vrai)"]
     if dn is None or any(a not in dn.stdout for a in attendu):
         return "le Druide (le cahier, le rythme, le journal) : %r" % (dn.stdout[-1500:] if dn else "pas forgé")
     if "rythme de rythme_essai" not in open(os.path.join(nd, "druide.journal")).read():
@@ -290,8 +299,10 @@ def pont():
         return open(f).read() if os.path.exists(f) else ""
     if ("etat vrai" not in rep_(5) or "rythme de rythme_essai" not in rep_(5)
             or "lecon carte petite_boucle maponos faux mesure faux verdict vrai" not in rep_(6)
-            or "rythme de rythme_essai" not in rep_(7)):
-        return "le parloir : journal, lecons, rythmes : %r %r %r" % (rep_(5), rep_(6), rep_(7))
+            or "rythme de rythme_essai" not in rep_(7)
+            or "avis noyau 2048 : 64=le processeur 128=la carte" not in rep_(8)
+            or "seuil noyau 1024 carte_des 2048" not in rep_(9)):
+        return "le parloir : journal, lecons, rythmes, decider, fiche : %r %r %r %r %r" % (rep_(5), rep_(6), rep_(7), rep_(8), rep_(9))
     # la boucle lourde : son noyau dans le .exe
     tl = os.path.join(racine, "exemples", "premiers", "taranis_lourd.vtx")
     e2 = os.path.join(TMP, "taranis_lourd.exe")
