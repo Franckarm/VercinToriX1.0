@@ -1981,6 +1981,12 @@ fonction __xk_vg_ouvrir() {
     pour kv dans 0..256 {
         @[__xk_vg(kv)] = 0;
     }
+    @[__xk_vg(384)] = 0;                             // 0.903 : le coût de la carte appris par le Druide (A + 1, 0 : inconnu)
+    @[__xk_vg(385)] = 0;                             //         et son prix par tour (ns)
+    // 0.903 : le banc du Druide (VTX_BANC=oui) : la règle du coût se tait à toute taille, le Vergobret mesure tout
+    si texte_egal(__x_env("VTX_BANC"), "oui") == 1 {
+        @[__xk_s(110)] = 1099511627776;
+    }
     soit d: texte = __xk_vg_dossier();
     @[__xk_s(117)] = 0;
     si longueur(d) == 0 {
@@ -1998,6 +2004,15 @@ fonction __xk_vg_ouvrir() {
         soit j = i;
         tantque j < n && car(t, j) != 10 {
             j = j + 1;
+        }
+        // 0.903 : « cout A B » : le Druide a appris ce que coûte une boucle sur la carte ici : A µs, plus B ns par tour
+        si j - i > 6 && __xk_vg_est(t, i, "cout ") == 1 {
+            soit ca0 = __xk_vg_nombre(t, i + 5);
+            soit cb0 = __xk_vg_nombre(t, @[__xk_s(124)]);
+            si ca0 > 0 {
+                @[__xk_vg(384)] = ca0 + 1;
+                @[__xk_vg(385)] = cb0;
+            }
         }
         si j - i > 8 && car(t, i) == 'c' && car(t, i + 1) == 'a' && car(t, i + 2) == 'r' && car(t, i + 3) == 't'
                 && car(t, i + 4) == 'e' && car(t, i + 5) == 32 {
@@ -2099,6 +2114,10 @@ fonction __xk_vg_noter(duree) {
     }
     soit v = @[__xk_s(119)];
     @[__xk_vg(4 * ve + 2)] = @[__xk_vg(4 * ve + 2)] | (1 << v);
+    si v == 0 {
+        // 0.903 : le temps du processeur gardé (au-dessus des drapeaux), pour le réflexe du lancement suivant
+        @[__xk_vg(4 * ve + 2)] = @[__xk_vg(4 * ve + 2)] | (max(1, duree) << 4);
+    }
     @[__xk_s(111)] = 1;                              // 0.899 : une mesure notée : le carnet sera tenu à la fin
     soit nom: texte = __texte_plus(__xk_vg_dossier(), "vergobret.mesures");
     soit avant: texte = __xk_lire(nom);
@@ -2166,12 +2185,33 @@ fonction __xk_vg_choix(lieu, n) {
     }
     soit vchoix = 0;
     soit ev = @[__xk_vg(4 * ve + 3)];
-    soit fl = @[__xk_vg(4 * ve + 2)] & 3;
+    soit flw = @[__xk_vg(4 * ve + 2)];
+    soit fl = flw & 3;
     si ev == 2 {
         vchoix = 1;
     } sinon si ev != 1 && fl != 3 {
+        si (flw & 8) != 0 {
+            retour 0;                                // 0.903 : le réflexe a déjà dit « le processeur » pour ce programme
+        }
         si fl == 1 {
             vchoix = 1;
+            // 0.903 : le réflexe. Le processeur vient d'être mesuré dans ce programme même ; le Druide a appris ce que
+            // coûte la carte ici (cout A B, dans l'ARN). Si elle ne fait pas mieux d'au moins 10 %, la boucle reste au
+            // processeur jusqu'à la fin, sans la mesure coûteuse (monter le monde sur la carte)
+            si @[__xk_vg(384)] != 0 {
+                soit cprev = @[__xk_vg(384)] - 1 + @[__xk_vg(385)] * n / 1000;
+                soit tpm = flw >> 4;
+                si tpm * 100 < cprev * 110 {
+                    @[__xk_vg(4 * ve + 2)] = flw | 8;
+                    si @[__xk_s(33)] == 1 {
+                        __xk_dire("vergobret : la boucle de la ligne ", lieu);
+                        __xk_dire(" : le réflexe garde le processeur (mesuré ", tpm);
+                        __xk_dire(" µs, la carte prévue ", cprev);
+                        __xk_dire(" µs)\n", 0 - 1);
+                    }
+                    retour 0;
+                }
+            }
         } sinon si fl == 0 && __xk_vg_attend(@[__xk_vg(4 * ve + 1)]) == 1 {
             vchoix = 1;
         }

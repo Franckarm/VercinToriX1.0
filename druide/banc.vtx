@@ -3,7 +3,9 @@
 // (moins de 4096 : là où la règle du coût hésite et où le Vergobret décide). Joué deux fois dans un dossier du
 // Vergobret neuf (VTX_VERGOBRET), il est mesuré une fois au processeur, puis une fois sur la carte : le registre des
 // expériences (druide.registre) reçoit les deux temps, avec ce qui décrit la boucle (le noyau, ses tours, sa taille).
-// Le Druide en apprend à décider (druide/decider.vtx), et en tire la fiche de la machine. L'entrée : K * 10000 + N.
+// Le Druide en apprend à décider (druide/decider.vtx), et en tire la fiche de la machine. L'entrée : K * 1000000 + N.
+// 0.903 : aussi au-dessus de 4096 tours (jusqu'à 262144), avec VTX_BANC=oui : la règle du coût se tait, le Vergobret
+// mesure à toute taille ; le Druide en apprend ce que coûte la carte (sa partie fixe, son prix par tour).
 dunon;
 taranis;
 
@@ -11,8 +13,8 @@ constante M = 4294967295;
 
 fonction principal() {
     soit e = entrée();
-    soit k = e / 10000;
-    soit n = e % 10000;
+    soit k = e / 1000000;
+    soit n = e % 1000000;
     si n == 0 {
         n = 256;
     }

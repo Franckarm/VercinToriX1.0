@@ -22,5 +22,6 @@ fonction principal() {
     @[__xk_s(119)] = 0;
     @[__xk_s(118)] = horloge_us();
     __xk_fin_cpu();
-    afficher("fait", @[__xk_vg(2)], @[__xk_s(116)]);
+    // 0.903 : le mot des drapeaux garde aussi le temps du processeur (<< 4) : les drapeaux seuls
+    afficher("fait", @[__xk_vg(2)] & 15, @[__xk_s(116)]);
 }

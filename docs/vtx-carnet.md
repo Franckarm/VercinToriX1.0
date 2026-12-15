@@ -917,6 +917,20 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    jugés sur ce qu'ils n'ont pas vus (chacun mis de côté à son tour) contre la loi de Gutuater (trois contre un) ; un
    faux compte double ; l'avis et la fiche de la machine (druide.decider, druide.fiche) ; le parloir les sert. Il ne
    remplace rien encore : il dit s'il aurait fait mieux.*
+   *Essai 0.902 : conforme ; le banc : le processeur gagne les 21 cas (sous 4096 tours, la carte ne gagne jamais ici,
+   le transport compté) ; le réseau et la loi de Gutuater à égalité (21 justes chacun). Faute vue : la taille du noyau
+   (octets) ne dit pas le travail (les trois poids dans la même case de 2048). Les saccades par noyau : le pire écart
+   de 150 ms à 11 … 25 ms ; le Druide reconnaît les deux niveaux de la machine. Le créateur : le Druide doit s'adapter en
+   temps réel, et être une IA de service. Décidé : deux vitesses (le réflexe dans le programme, la réflexion du Druide) ;
+   un service qui conseille par une page partagée, jamais attendu, sans lui tout marche (0.903 le réflexe, 0.904 la page
+   partagée, 0.905 le service).*
+   *0.903 : le Druide apprend ce que coûte la carte (A µs + B ns par tour, les moindres carrés sur les temps de la carte
+   du registre), jugé sur les paires mises de côté contre la loi de Gutuater ; au moins aussi bon : « cout A B » dans
+   l'ARN du Vergobret de Taranis. Le réflexe (__xk_vg_choix) : le processeur mesuré au premier lancement dans le
+   programme même ; au deuxième, si la carte prévue ne fait pas mieux d'au moins 10 %, la boucle reste au processeur
+   jusqu'à la fin, sans monter le monde. Le banc va jusqu'à 262144 tours (VTX_BANC=oui : la règle du coût se tait) ; les
+   tours du réseau jusqu'à l'octave 18. Sur des temps faits à la main : le coût 30 justes sur 30, le réseau 19, 3 faux,
+   8 sans avis.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

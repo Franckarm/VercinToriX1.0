@@ -7,9 +7,9 @@
 // nombre de tours est un exemple : vrai si la carte gagne d'au moins 10 %, faux si le processeur gagne d'autant, sinon
 // variable (trop près pour apprendre : compté, pas appris).
 //
-// Ce qui décrit une boucle, en quits (druide/reseau.vtx, le réseau quaternaire) : l'octave de ses tours (de 0 à 12) et
+// Ce qui décrit une boucle, en quits (druide/reseau.vtx, le réseau quaternaire) : l'octave de ses tours (de 0 à 18 : 0.903, le banc va jusqu'à 262144) et
 // le rang de la taille de son noyau (de 2^8 à 2^15 octets : 8 rangs). Deux réseaux : l'un sur la case (tours, noyau)
-// ensemble (13 × 8 cases, deux mots), l'autre sur chacun à part (un mot) ; une seule entrée vraie par groupe, les
+// ensemble (19 × 8 cases, trois mots), l'autre sur chacun à part (un mot) ; une seule entrée vraie par groupe, les
 // autres inconnues (elles ne votent pas). Le Druide dit d'abord ce qu'il a vu (la case) ; sinon, il généralise (à part). Le réseau compte ses preuves (seuil : 3, la loi
 // de Gutuater) et dit vrai (la carte), faux (le processeur), inconnu (rien de su ici) ou variable (ses entrées se
 // contredisent).
@@ -20,7 +20,67 @@
 // La fiche de la machine (nemeton/druide.fiche) : pour chaque taille de noyau, dès combien de tours la carte gagne ;
 // elle est faite pour s'échanger d'une machine à l'autre (un savoir d'ailleurs : un conseil, jamais une mesure d'ici).
 
+// 0.903 : ce que coûte la carte. Le réseau apprend une étiquette (la carte ou le processeur) ; mais la vraie question est
+// un prix : une boucle sur la carte coûte ici A µs (monter le monde, préparer, lancer, attendre), plus B ns par tour. Le
+// processeur, lui, se mesure dans le programme même (son premier lancement). Le Druide ajuste A et B sur les temps de la
+// carte du registre (les moindres carrés), se juge sur les paires mises de côté chacune à son tour (la carte prévue
+// contre le processeur mesuré : la carte si elle fait mieux d'au moins 10 %), contre la loi de Gutuater ; s'il fait au
+// moins aussi bien, il transmet « cout A B » à l'ARN du Vergobret de Taranis : le réflexe (__xk_vg_choix) garde au
+// processeur, dès son deuxième lancement, une boucle que la carte ne battrait pas, sans la mesure coûteuse.
+
 importer "reseau.vtx";
+
+// les moindres carrés sur les temps de la carte (sauf l'exemple « sauf ») : rend A (µs) * 2^32 + B (ns par tour) ; 0 :
+// pas assez (moins de quatre temps, ou une seule taille)
+fonction ajuster_cout(en, e1, sauf) {
+    soit nn = 0;
+    soit sx = 0;
+    soit sy = 0;
+    soit sxx = 0;
+    soit sxy = 0;
+    soit xmin = 0;
+    soit xmax = 0;
+    pour i dans 0..longueur(en) {
+        si i != sauf && e1[i] > 0 {
+            soit x = en[i];
+            soit y = e1[i];
+            si nn == 0 || x < xmin {
+                xmin = x;
+            }
+            si x > xmax {
+                xmax = x;
+            }
+            nn = nn + 1;
+            sx = sx + x;
+            sy = sy + y;
+            sxx = sxx + x * x;
+            sxy = sxy + x * y;
+        }
+    }
+    si nn < 4 || xmax == xmin {
+        retour 0;
+    }
+    soit num = nn * sxy - sx * sy;
+    soit den = nn * sxx - sx * sx;
+    soit b = 0;
+    si 0 .< num && 0 .< den {
+        b = (num * 1000) ./ den;
+    }
+    soit a = (sy * 1000 - b * sx) ./ (nn * 1000);
+    si a .< 1 {
+        a = 1;
+    }
+    retour (a << 32) | (b & 4294967295);
+}
+
+// la décision du réflexe : 2 la carte (elle fait mieux d'au moins 10 %), 1 le processeur
+fonction reflexe(ab, n, tp) {
+    soit c = (ab >> 32) + (ab & 4294967295) * n / 1000;
+    si tp * 100 < c * 110 {
+        retour 1;
+    }
+    retour 2;
+}
 
 constante DECIDER_SEUIL = 3;
 
@@ -47,28 +107,26 @@ fonction rang_noyau(oct) {
     retour o - 8;
 }
 
-// les mots d'entrée d'une boucle : e[0] à part (les tours, le noyau), e[1] et e[2] la case
+// les mots d'entrée d'une boucle : e[0] à part (les tours, le noyau), e[1] à e[3] la case
 fonction decrire(tours, oct, e) {
     soit nb = octave(tours);
-    si nb > 12 {
-        nb = 12;
+    si nb > 18 {
+        nb = 18;
     }
     soit ob = rang_noyau(oct);
-    e[0] = (2 << (2 * nb)) | (2 << (2 * (16 + ob)));
+    e[0] = (2 << (2 * nb)) | (2 << (2 * (24 + ob)));
     soit c = nb * 8 + ob;
     e[1] = 0;
     e[2] = 0;
-    si c < 64 {
-        e[1] = 2 << (2 * c);
-    } sinon {
-        e[2] = 2 << (2 * (c - 64));
-    }
+    e[3] = 0;
+    e[1 + c / 64] = 2 << (2 * (c % 64));
 }
 
 // l'avis : la case d'abord (ce qu'il a vu), sinon à part (il généralise)
 fonction avis_decider(rc: Reseau, ra: Reseau, e, ec, ea) {
     ec[0] = e[1];
     ec[1] = e[2];
+    ec[2] = e[3];
     ea[0] = e[0];
     soit a = reseau_avis(rc, ec, 0);
     si a == 1 || a == 2 {
@@ -117,21 +175,22 @@ fonction loi_gutuater(v, f) {
 fonction entrainer(en, eo, lab, sauf, case_): Reseau {
     soit nm = 1;
     si case_ == 1 {
-        nm = 2;
+        nm = 3;
     }
     soit r = reseau_neuf(nm, 1);
     r.seuil = DECIDER_SEUIL;
     si case_ == 1 {
         r.seuil = 1;                                   // une case vue : une mesure la dit (le banc la répète)
     }
-    soit e = tableau(3);
-    soit x = tableau(2);
+    soit e = tableau(4);
+    soit x = tableau(3);
     pour i dans 0..longueur(lab) {
         si i != sauf && (lab[i] == 1 || lab[i] == 2) {
             decrire(en[i], eo[i], e);
             si case_ == 1 {
                 x[0] = e[1];
                 x[1] = e[2];
+                x[2] = e[3];
             } sinon {
                 x[0] = e[0];
             }
@@ -227,8 +286,8 @@ fonction druide_decider(nemeton: texte, journal: texte): texte {
     soit gj = 0;
     soit gf = 0;
     soit gs = 0;
-    soit e = tableau(3);
-    soit ec = tableau(2);
+    soit e = tableau(4);
+    soit ec = tableau(3);
     soit ea = tableau(1);
     pour i dans 0..longueur(lab) {
         si lab[i] == 1 || lab[i] == 2 {
@@ -281,17 +340,65 @@ fonction druide_decider(nemeton: texte, journal: texte): texte {
         dit = dit + " : à égalité (inconnu)";
     }
     afficher(dit);
+    // 0.903 : le coût de la carte, jugé lui aussi sur ce qu'il n'a pas vu, contre la même loi
+    soit cj = 0;
+    soit cfx = 0;
+    soit cs = 0;
+    pour i2 dans 0..longueur(lab) {
+        si lab[i2] == 1 || lab[i2] == 2 {
+            soit ab2 = ajuster_cout(en, e1, i2);
+            si ab2 == 0 {
+                cs = cs + 1;
+            } sinon si reflexe(ab2, en[i2], e0[i2]) == lab[i2] {
+                cj = cj + 1;
+            } sinon {
+                cfx = cfx + 1;
+            }
+        }
+    }
+    soit ab = ajuster_cout(en, e1, 0 - 1);
+    soit cout_dit = "inconnu";
+    si ab != 0 {
+        cout_dit = texte(ab >> 32) + " µs + " + texte(ab & 4294967295) + " ns par tour";
+    }
+    soit sc = cj - 2 * cfx;
+    soit transmis = 0;
+    soit dc = "druide : le coût de la carte ici : " + cout_dit + " ; jugé sur ce qu'il n'a pas vu : " + texte(cj)
+              + " juste(s), " + texte(cfx) + " faux, " + texte(cs) + " sans avis (la loi de Gutuater : " + texte(gj)
+              + ", " + texte(gf) + ", " + texte(gs) + ")";
+    si ab != 0 && cj > 0 && !(sc .< sg) {
+        transmis = 1;
+        dc = dc + " : au moins aussi bon : transmis au Vergobret (cout, dans son ARN : le réflexe)";
+    } sinon si ab != 0 {
+        dc = dc + " : moins bon que la loi : gardé, pas transmis";
+    }
+    afficher(dc);
+    // l'ARN du Vergobret de Taranis : la ligne « cout » remplacée (ou retirée, s'il n'est plus assez bon)
+    soit nom_arn2 = nemeton + "taranis/vergobret.arn";
+    soit arn2 = lire_fichier(nom_arn2);
+    si longueur(arn2) > 0 {
+        soit arn3 = "";
+        pour la2 dans decouper(arn2, "\n") {
+            si longueur(la2) > 0 && commence_par(la2, "cout ") == 0 {
+                arn3 = arn3 + la2 + "\n";
+            }
+        }
+        si transmis == 1 {
+            arn3 = arn3 + "cout " + texte(ab >> 32) + " " + texte(ab & 4294967295) + "\n";
+        }
+        ecrire_fichier(nom_arn2, arn3);
+    }
     // l'avis appris sur tout, en clair : pour chaque taille de noyau, et chaque octave de tours
     soit r2c = entrainer(en, eo, lab, 0 - 1, 1);
     soit r2a = entrainer(en, eo, lab, 0 - 1, 0);
     // il ne dit que ce qu'il a vu : les tailles de noyau et les octaves de tours de ses exemples
-    soit vu_nb = tableau(13);
+    soit vu_nb = tableau(19);
     soit vu_ob = tableau(8);
     pour iv dans 0..longueur(lab) {
         si lab[iv] != 0 {
             soit nbv = octave(en[iv]);
-            si nbv > 12 {
-                nbv = 12;
+            si nbv > 18 {
+                nbv = 18;
             }
             vu_nb[nbv] = 1;
             vu_ob[rang_noyau(eo[iv])] = 1;
@@ -304,7 +411,7 @@ fonction druide_decider(nemeton: texte, journal: texte): texte {
         soit ligne: texte = "avis noyau " + texte(256 << ob) + " :";
         soit des = 0;
         soit vu = 0;
-        pour nb dans 0..13 {
+        pour nb dans 0..19 {
             si vu_ob[ob] == 0 || vu_nb[nb] == 0 {
                 continuer;
             }
@@ -328,9 +435,14 @@ fonction druide_decider(nemeton: texte, journal: texte): texte {
             }
         }
     }
+    clair = clair + "cout " + cout_dit + " juge " + texte(cj) + " " + texte(cfx) + " " + texte(cs) + " transmis "
+            + texte(transmis) + "\n";
     clair = clair + "juge reseau " + texte(rj) + " " + texte(rf) + " " + texte(rs) + " gutuater " + texte(gj) + " "
             + texte(gf) + " " + texte(gs) + " verdict " + verdict + "\n";
     ecrire_fichier(nemeton + "druide.decider", clair);
+    si ab != 0 {
+        fiche = fiche + "cout_carte " + texte(ab >> 32) + " " + texte(ab & 4294967295) + "\n";
+    }
     ecrire_fichier(nemeton + "druide.fiche", fiche);
     afficher("druide : décider : son avis pour " + texte(avis_dits) + " taille(s) de noyau (" + nemeton
              + "druide.decider), la fiche de la machine (druide.fiche)");

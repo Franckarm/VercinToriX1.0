@@ -2270,3 +2270,14 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Parloir : decider, fiche (q-0008, q-0009). test_x64 : un banc fait à la main (le lourd dès 128, le moyen dès 2048,
   le léger jamais) : « le réseau fait mieux (vrai) », l'avis et la fiche par le parloir. X_VERSION 902.
 
+## 0.903 : le coût de la carte appris, le réflexe dans le programme, le banc au-dessus de 4096
+- `runtime_x64.vtx` : `__xk_vg_ouvrir` lit « cout A B » de l'ARN (__xk_vg(384) = A + 1, __xk_vg(385) = B ns par tour)
+  et VTX_BANC=oui (__xk_s(110), le seuil de la règle du coût, à 2^40). `__xk_vg_noter` garde le temps du processeur dans
+  le mot des drapeaux (<< 4). `__xk_vg_choix` : drapeau 8 = le réflexe a gardé le processeur ; au deuxième lancement
+  (fl == 1), A + B × n / 1000 contre le processeur mesuré (× 1,1). Rien de tout cela n'est essayé ici (pas de carte).
+- `druide/banc.vtx` : entrée K * 1000000 + N ; l'essai : dix tailles jusqu'à 262144, VTX_BANC=oui.
+- `druide/decider.vtx` : `ajuster_cout` (moindres carrés, A << 32 | B), `reflexe`, jugés comme le réseau ; la ligne
+  « cout » de nemeton/taranis/vergobret.arn remplacée ou retirée ; druide.decider et druide.fiche (cout_carte A B).
+  Le réseau : 19 octaves de tours, la case sur trois mots.
+- test_x64 : le banc fait à la main jusqu'à 262144 : « 434 µs + 9 ns par tour », 30 justes, la fiche par le parloir.
+
