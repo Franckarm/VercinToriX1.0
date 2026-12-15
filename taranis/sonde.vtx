@@ -157,6 +157,114 @@ fonction essai_bar(v: Vk, n, pds, ppipe, ppl, pcp, qp, pfe, somme_attendue, vue)
     retour juste;
 }
 
+// 0.900 : la question des tenseurs posée à la carte (une lecture, rien de plus) : a-t-elle VK_KHR_cooperative_matrix
+// (les matrices coopératives : les « tensor cores ») et, si oui, en quelles formes, surtout en entiers de 8 bits (quatre
+// états de Belnap par octet : sans aucun flottant binaire) ? Les fonctions viennent de vkGetInstanceProcAddr (le pont,
+// op 39 puis 38).
+fonction tenseur_type(t): texte {
+    si t == 0 { retour "f16"; }
+    si t == 1 { retour "f32"; }
+    si t == 2 { retour "f64"; }
+    si t == 3 { retour "s8"; }
+    si t == 4 { retour "s16"; }
+    si t == 5 { retour "s32"; }
+    si t == 6 { retour "s64"; }
+    si t == 7 { retour "u8"; }
+    si t == 8 { retour "u16"; }
+    si t == 9 { retour "u32"; }
+    si t == 10 { retour "u64"; }
+    retour "type " + texte(t);
+}
+
+fonction tenseurs(v: Vk) {
+    soit fe = __natif(39, v.instance, vk_texte(v, "vkEnumerateDeviceExtensionProperties"));
+    si fe == (0 - 1) {
+        afficher("tenseurs : la liste des extensions ne se demande pas ici (inconnu)");
+        retour;
+    }
+    soit pn = vk_prendre(v, 8);
+    poser8(v.args, v.carte);
+    poser8(v.args + 8, 0);
+    poser8(v.args + 16, pn);
+    poser8(v.args + 24, 0);
+    si (__natif(38, fe, v.args) & 4294967295) != 0 {
+        afficher("tenseurs : la liste des extensions refusée (inconnu)");
+        retour;
+    }
+    soit ne = lire4(pn);
+    soit tab = vk_prendre(v, ne * 260 + 16);
+    si tab == 0 {
+        afficher("tenseurs : trop d'extensions pour l'ardoise (inconnu)");
+        retour;
+    }
+    poser8(v.args, v.carte);
+    poser8(v.args + 8, 0);
+    poser8(v.args + 16, pn);
+    poser8(v.args + 24, tab);
+    __natif(38, fe, v.args);
+    ne = lire4(pn);
+    soit coop = 0;
+    pour k dans 0..ne {
+        si vk_lire_texte(tab + 260 * k, 256) == "VK_KHR_cooperative_matrix" {
+            coop = 1;
+        }
+    }
+    si coop == 0 {
+        afficher("tenseurs : VK_KHR_cooperative_matrix absente de " + texte(ne) + " extensions (faux : pas de matrices coopératives par Vulkan ici)");
+        retour;
+    }
+    afficher("tenseurs : VK_KHR_cooperative_matrix présente (" + texte(ne) + " extensions)");
+    soit fp = __natif(39, v.instance, vk_texte(v, "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR"));
+    si fp == (0 - 1) {
+        afficher("tenseurs : la fonction des formes n'est pas rendue par l'instance (inconnu)");
+        retour;
+    }
+    poser8(v.args, v.carte);
+    poser8(v.args + 8, pn);
+    poser8(v.args + 16, 0);
+    poser4(pn, 0);
+    si (__natif(38, fp, v.args) & 4294967295) != 0 {
+        afficher("tenseurs : les formes refusées (inconnu)");
+        retour;
+    }
+    soit nf = lire4(pn);
+    soit pr = vk_prendre(v, nf * 56 + 16);
+    si pr == 0 || nf == 0 {
+        afficher("tenseurs : " + texte(nf) + " forme(s)");
+        retour;
+    }
+    pour k2 dans 0..nf {
+        poser4(pr + 56 * k2, 1000506001);       // VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR
+        poser8(pr + 56 * k2 + 8, 0);
+    }
+    poser8(v.args, v.carte);
+    poser8(v.args + 8, pn);
+    poser8(v.args + 16, pr);
+    __natif(38, fp, v.args);
+    nf = lire4(pn);
+    soit n8 = 0;
+    soit nflot = 0;
+    pour k3 dans 0..nf {
+        soit q = pr + 56 * k3 + 16;
+        soit at = lire4(q + 12);
+        si at == 3 || at == 7 {
+            n8 = n8 + 1;
+            afficher("tenseurs : en entiers de 8 bits : " + texte(lire4(q)) + " × " + texte(lire4(q + 4)) + " × "
+                     + texte(lire4(q + 8)) + " (A " + tenseur_type(at) + ", B " + tenseur_type(lire4(q + 16)) + ", C "
+                     + tenseur_type(lire4(q + 20)) + ", résultat " + tenseur_type(lire4(q + 24)) + ", portée "
+                     + texte(lire4(q + 32)) + ")");
+        } sinon {
+            nflot = nflot + 1;
+        }
+    }
+    si n8 > 0 {
+        afficher("tenseurs : vrai : " + texte(n8) + " forme(s) en entiers de 8 bits (sans flottant), " + texte(nflot)
+                 + " autre(s) (flottants, laissées de côté)");
+    } sinon {
+        afficher("tenseurs : faux : aucune forme en entiers de 8 bits (" + texte(nflot) + " en flottants, laissées de côté)");
+    }
+}
+
 fonction sonde(n) {
     soit v = vk_ouvrir();
     si v.la == 0 {
@@ -166,6 +274,7 @@ fonction sonde(n) {
     si vk_carte(v, 1) == 0 {
         retour 1;
     }
+    tenseurs(v);
     soit taille = n * 4;
 
     // les tampons : n mots de 32 bits dans la carte (le calcul), et autant visibles du processeur (la copie)

@@ -877,6 +877,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    __xk_fin_cpu) : rien de plus. La leçon : cinq variables de plus dans la fonction que Taranis appelle à chaque
    boucle de chaque image coûtaient un tiers des images. Gardé : E ; les deux tests « plus petit que 0 » sans signe du
    Vergobret corrigés (.<).*
+   *Essai 0.899b : 951,8 images par seconde, le regard 964,7 (1 % bas 307) : le recul est parti. Le créateur : « le
+   Vergobret et Gutuater sont d'excellentes idées » ; le Druide sert tout VercinToriX (Taranis et Lugus) ; les sens du
+   Druide, oui, mais sans la référence organique (des fonctions, pas des organes) ; les tenseurs : à interroger.*
+   *0.900 : le Druide pour tout VercinToriX. Chaque programme laisse à sa fin une ligne dans nemeton/NOM.rythme
+   (« rythme VERSION MACHINE ENTREES DUREE_US LANCEMENTS PREPARER_US ATTENDU_US EMPREINTE » ; le code machine : ses
+   lancements de Taranis et le temps de les préparer, l'empreinte 0 pour l'instant ; Lugus : l'empreinte de sa sortie) ;
+   le Druide compare chaque (machine, entrées) à ses dix lancements d'avant (la médiane, le bruit, au moins 10 %) et dit
+   vrai, variable (plus lent, plus rapide, préparer plus lent, sortie changée) ou inconnu. Le cahier des leçons dans son
+   cube (4105 : ce que dit Maponos, ce qu'il mesure, le verdict) ; le journal pour Claude (nemeton/druide.journal, sans
+   répétition, 80 lignes) ; la sonde demande à la carte VK_KHR_cooperative_matrix et ses formes en entiers de 8 bits.
+   Trouvé en route : ranger_cube efface le brouillon (les cases du rythme vont à @3[16777180 …]) ; l'horloge du code
+   machine part de 0 (le début noté + 1).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

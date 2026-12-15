@@ -194,6 +194,44 @@ fn presenter_lugus(s: &Spu128) -> u128 {
 /// 0.64 : le cube du programme lancé depuis son cube (ses faces), donné à la machine qui le joue
 static CUBE_LANCE: std::sync::Mutex<Option<crate::hote::CubeProgramme>> = std::sync::Mutex::new(None);
 
+/// 0.900 : le rythme du programme pour le Druide : « rythme VERSION lugus ENTREES DUREE_US 0 0 0 EMPREINTE » au bout de
+/// nemeton/NOM.rythme (les 20 dernières lignes gardées) ; l'empreinte : FNV-1a de ce que le programme a sorti (ses
+/// sorties, puis son texte). VTX_DRUIDE=non : rien. Le nemeton qui n'existe pas : rien non plus.
+const VERSION_RYTHME: u32 = 900;
+fn noter_rythme(fichier: &str, entrees: &[String], duree_us: u64, sorti: impl Iterator<Item = u128>) {
+    if std::env::var("VTX_DRUIDE").map(|v| v == "non").unwrap_or(false) {
+        return;
+    }
+    let nom = match std::path::Path::new(fichier).file_stem() { Some(n) => n.to_string_lossy().into_owned(), None => return };
+    let base = match std::env::var_os("VTX_NEMETON") {
+        Some(b) => std::path::PathBuf::from(b),
+        None => match std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+            Some(h) => std::path::PathBuf::from(h).join(".vercintorix").join("nemeton"),
+            None => return,
+        },
+    };
+    if !base.is_dir() {
+        return;
+    }
+    let mut h: u64 = 0xcbf29ce484222325;
+    for v in sorti {
+        for b in (v as u64).to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+    }
+    let chemin = base.join(format!("{}.rythme", nom));
+    let avant = std::fs::read_to_string(&chemin).unwrap_or_default();
+    let lignes: Vec<&str> = avant.lines().filter(|l| !l.is_empty()).collect();
+    let garde = if lignes.len() > 19 { &lignes[lignes.len() - 19..] } else { &lignes[..] };
+    let mut t: String = garde.iter().map(|l| format!("{}\n", l)).collect();
+    // les entrées (jointes par « _ » ; « - » : aucune) : le Druide ne compare que les lancements faits avec les mêmes
+    let mut e: String = entrees.join("_").chars().filter(|c| c.is_ascii_graphic()).take(40).collect();
+    if e.is_empty() { e = "-".into(); }
+    t.push_str(&format!("rythme {} lugus {} {} 0 0 0 {}\n", VERSION_RYTHME, e, duree_us, h & 0x7FFF_FFFF_FFFF_FFFF));
+    let _ = std::fs::write(&chemin, t);
+}
+
 fn jouer(mots: &[u128], entrees: &[String], dossier: Option<std::path::PathBuf>) {
     jouer_avec(mots, entrees, dossier, None, None);
 }
@@ -1023,7 +1061,9 @@ fn lugus() {
     } else if args.len() >= 2 && args[1].ends_with(".vtx") {
         let mots = compiler_ou_sortir(&nombres128(VTXC128), &args[1], COMPLET128);
         let dossier = std::path::Path::new(&args[1]).parent().map(|p| p.to_path_buf());
-        jouer(&mots, &args[2..], dossier);
+        let debut_rythme = std::time::Instant::now();
+        let spu = jouer_avec(&mots, &args[2..], dossier, None, None);
+        noter_rythme(&args[1], &args[2..], debut_rythme.elapsed().as_micros() as u64, spu.sortie.iter().chain(spu.texte.iter()).copied());
     } else {
         dire!("utilisation : lugus PROG.vtx [ENTRÉES…] | lugus PROG.adn [ENTRÉES…] | lugus PROG.arn [ENTRÉES…] [--veille|--rapide] | lugus ranger PROG.vtx [PROG.adn] | lugus arnc PROG.vtx [PROG.arn] | lugus carte PROG.(vtx|adn|arn) [--tout] | lugus cataloguer DOSSIER | lugus morceaux PROG.vtx | lugus transcrire PROG.adn [PROG.mots|PROG.arn] | lugus retrotranscrire PROG.arn [PROG-c.adn] | lugus ranger PROG.(mots|hex|cub|arn) [PROG.adn] | lugus hex PROG.(adn|arn|mots|cub) [PROG.hex] | lugus cube PROG.(adn|arn|mots|hex) [FRÉQUENCE] | lugus PROG.hex | lugus cube128-[NOM-]Đ-F.cub | lugus cube128-NOM.cub | lugus apprendre PROG.adn [ENTRÉES…] | lugus oublier PROG.adn | lugus eprouver PROG.adn [ENTRÉES…] | lugus PROG.adn --rapide | lugus compiler PROG.vtx [SORTIE.mots] | lugus renouveler vtxc128.vtx | lugus corpus FICHIER | lugus lancer FICHIER.mots [ENTRÉES…] | lugus druide PROG.vtx | lugus chronometrer PROG.exe [N] | lugus evoluer PROG.vtx [GÉNÉRATIONS]");
         sortir(2);

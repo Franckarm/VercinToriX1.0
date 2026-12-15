@@ -1,0 +1,180 @@
+// machine : lugus
+// 0.900 : le cahier des leçons du Druide, et son journal avec Claude.
+//
+// Maponos est un livre (maponos/maponos.txt) que le Druide lit ; le Druide ne le réécrit pas. Dans son cube, il tient
+// le cahier de ce que Maponos lui a appris : pour chaque savoir de Maponos, l'état que dit Maponos, l'état que le
+// Druide a mesuré sur cette machine, et le verdict (fréquence 4105 : 0 la clé, 1 l'état de Maponos, 2 l'état mesuré,
+// 3 le verdict ; 0 inconnu, 1 faux, 2 vrai, 3 variable) :
+//
+//   inconnu   rien pour la mesurer ici (pas encore)
+//   vrai      confirmée : la mesure dit la même chose que Maponos
+//   faux      contredite : la mesure dit le contraire (« ici, Maponos se trompe »)
+//   variable  les mesures se contredisent entre elles
+//
+// Le journal (nemeton/druide.journal, les 80 dernières lignes) : ce que le Druide veut que Claude lise à la session
+// suivante (une leçon contredite, un rythme qui a bougé) ; Claude y répond en corrigeant Maponos (« claude : … »).
+// Il passe par le créateur : l'essai l'affiche, le créateur l'envoie. Rien ne part sans lui.
+//
+// La fusion, un jour : le livre de Maponos deviendra une région du cube du Druide, en lecture seule, que seuls Claude
+// et le créateur réécrivent ; le cahier y est déjà, à côté.
+
+constante F_LECONS = 4105;
+
+fonction lecon_nom_etat(e): texte {
+    si e == 2 {
+        retour "vrai";
+    }
+    si e == 1 {
+        retour "faux";
+    }
+    si e == 3 {
+        retour "variable";
+    }
+    retour "inconnu";
+}
+
+fonction lecon_code(e: texte) {
+    si e == "vrai" {
+        retour 2;
+    }
+    si e == "faux" {
+        retour 1;
+    }
+    si e == "variable" {
+        retour 3;
+    }
+    retour 0;
+}
+
+// l'état mesuré d'un gène tous programmes confondus (ses lieux vrais, ses lieux faux) : trois contre un, sinon
+// variable ou inconnu
+fonction lecon_mesure(v, f) {
+    si v >= 3 && v >= 3 * f {
+        retour 2;
+    }
+    si f >= 3 && f >= 3 * v {
+        retour 1;
+    }
+    si v + f >= 3 {
+        retour 3;
+    }
+    retour 0;
+}
+
+// le verdict : 0 inconnu, 2 confirmée, 1 contredite, 3 variable
+fonction lecon_verdict(em, ed) {
+    si ed == 0 || em == 0 {
+        retour 0;
+    }
+    si ed == 3 {
+        retour 3;
+    }
+    si ed == em {
+        retour 2;
+    }
+    retour 1;
+}
+
+// le cahier : chaque savoir de Maponos, jugé par ce que le Druide mesure ; les contredites vont au journal.
+// cv, cf : les lieux vrais et faux du gène « carte » du Vergobret. Rend le journal, complété.
+fonction druide_cahier(chemin_m: texte, cv, cf, journal: texte): texte {
+    soit jr: texte = journal;
+    soit nc = 0;
+    soit nx = 0;
+    soit nv = 0;
+    soit ni = 0;
+    pour l dans decouper(maponos_lignes(chemin_m, "savoir"), "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 4 && m[0] == "savoir" {
+            soit cle = m[1] + " " + m[2];
+            soit em = lecon_code(m[3]);
+            // ce que le Druide sait mesurer aujourd'hui
+            soit ed = 0;
+            si cle == "carte petite_boucle" {
+                ed = lecon_mesure(cv, cf);
+            }
+            soit v = lecon_verdict(em, ed);
+            soit p = place(F_LECONS, fnv("lecon " + cle));
+            @[cube_adresse(1, F_LECONS, p)] = em;
+            @[cube_adresse(2, F_LECONS, p)] = ed;
+            @[cube_adresse(3, F_LECONS, p)] = v;
+            si v == 2 {
+                nc = nc + 1;
+                afficher("druide : leçon « " + cle + " » : Maponos dit " + m[3] + ", je mesure " + lecon_nom_etat(ed)
+                         + " : confirmée");
+            } sinon si v == 1 {
+                nx = nx + 1;
+                afficher("druide : leçon « " + cle + " » : Maponos dit " + m[3] + ", je mesure " + lecon_nom_etat(ed)
+                         + " : contredite, ici Maponos se trompe");
+                jr = jr + "leçon contredite : « " + cle + " » : Maponos dit " + m[3] + ", je mesure "
+                     + lecon_nom_etat(ed) + " sur cette machine\n";
+            } sinon si v == 3 {
+                nv = nv + 1;
+                afficher("druide : leçon « " + cle + " » : mes mesures se contredisent (variable)");
+                jr = jr + "leçon variable : « " + cle + " » : mes mesures se contredisent\n";
+            } sinon {
+                ni = ni + 1;
+            }
+        }
+    }
+    afficher("druide : le cahier des leçons : " + texte(nc) + " confirmée(s), " + texte(nx) + " contredite(s), "
+             + texte(nv) + " variable(s), " + texte(ni) + " sans mesure ici (inconnues)");
+    retour jr;
+}
+
+// les questions de Maponos : des hypothèses à mesurer (affichées, au journal la première fois qu'elles y entrent)
+fonction druide_questions(chemin_m: texte) {
+    soit n = 0;
+    pour l dans decouper(maponos_lignes(chemin_m, "question"), "\n") {
+        si longueur(l) > 0 {
+            n = n + 1;
+        }
+    }
+    afficher("druide : " + texte(n) + " question(s) de Maponos, gardées comme hypothèses à mesurer (inconnu)");
+}
+
+// le journal : les lignes nouvelles de cette lecture, datées, au bout de nemeton/druide.journal (80 gardées) ; une
+// ligne déjà au journal (même texte) n'est pas répétée. Rend le nombre de lignes nouvelles.
+fonction druide_journal(nemeton: texte, journal: texte) {
+    soit chemin = nemeton + "druide.journal";
+    soit tout = ["x"];
+    retirer(tout);
+    pour l dans decouper(lire_fichier(chemin), "\n") {
+        si longueur(l) > 0 {
+            ajouter(tout, l);
+        }
+    }
+    soit quand = date_texte(maintenant());
+    soit neuves = 0;
+    pour j dans decouper(journal, "\n") {
+        si longueur(j) == 0 {
+            continuer;
+        }
+        soit deja = 0;
+        pour l2 dans tout {
+            si finit_par(l2, " | " + j) == 1 {
+                deja = 1;
+            }
+        }
+        si deja == 0 {
+            ajouter(tout, "druide " + quand + " | " + j);
+            neuves = neuves + 1;
+        }
+    }
+    si neuves == 0 {
+        retour 0;
+    }
+    soit k0 = 0;
+    si longueur(tout) > 80 {
+        k0 = longueur(tout) - 80;
+    }
+    soit f = ouvrir_ecriture(chemin);
+    si f == (0 - 1) {
+        retour 0;
+    }
+    pour k dans k0..longueur(tout) {
+        ecrire_texte(f, tout[k] + "\n");
+    }
+    fermer(f);
+    retour neuves;
+}

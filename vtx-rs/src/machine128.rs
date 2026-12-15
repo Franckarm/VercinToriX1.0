@@ -398,6 +398,9 @@ pub fn passer_vtxc128_forge(compilateur: &[u128], source: &str, base: &str, cibl
 
 /// 0.859i : la même, avec l'ARN du Druide (recopié en « druide.arn », que vtxc128 lit) ; rend aussi le relevé du
 /// déballage (code.xd)
+/// 0.900 : le nom du programme forgé (sans dossier ni extension), pour son rythme (le Druide) : posé par forger
+pub static NOM_PROGRAMME: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
 pub fn passer_vtxc128_forge_d(compilateur: &[u128], source: &str, base: &str, cible: u128, arn: Option<&str>)
                             -> Result<(String, String, Option<Vec<u8>>, String, String), String> {
     let dossier = std::env::temp_dir().join(format!("vtxc128-rs-{}-{}", std::process::id(),
@@ -407,6 +410,12 @@ pub fn passer_vtxc128_forge_d(compilateur: &[u128], source: &str, base: &str, ci
     std::fs::write(dossier.join("source.vtx"), source).map_err(|e| e.to_string())?;
     if let Some(a) = arn {
         std::fs::write(dossier.join("druide.arn"), a).map_err(|e| e.to_string())?;
+    }
+    if cible >= 3 {
+        let nom = NOM_PROGRAMME.lock().map(|n| n.clone()).unwrap_or_default();
+        if !nom.is_empty() {
+            std::fs::write(dossier.join("vtxc128.programme"), nom).map_err(|e| e.to_string())?;
+        }
     }
     // 0.859j : la passe de mesure du Druide (VTX_DRUIDE=poids) : le code machine compte le travail de chaque molécule
     if cible >= 3 && std::env::var("VTX_X64_TOUT").map(|v| v == "1").unwrap_or(false) {

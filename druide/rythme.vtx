@@ -1,0 +1,206 @@
+// machine : lugus
+// 0.900 : le rythme de chaque programme, lu par le Druide (tout VercinToriX : le code machine et Lugus). Chaque
+// programme laisse à sa fin une ligne dans nemeton/NOM.rythme :
+//
+//   rythme VERSION MACHINE ENTREES DUREE_US LANCEMENTS PREPARER_US ATTENDU_US EMPREINTE
+//
+// MACHINE : x64 (le code machine) ou lugus ; ENTREES : ses arguments (« - » : aucun ; seuls les lancements faits avec
+// les mêmes se comparent) ; LANCEMENTS, PREPARER_US, ATTENDU_US : Taranis (les boucles lancées sur la
+// carte, le temps passé à les préparer, celui passé à attendre la carte) ; EMPREINTE : ce que le programme a sorti
+// (0 : inconnu). Le Druide compare la dernière ligne de chaque machine aux précédentes : la médiane, et le bruit de
+// cette machine (l'écart des précédentes). Il dit, en Belnap : vrai (dans son rythme), variable (un écart au-delà du
+// bruit : plus lent, ou plus rapide), inconnu (moins de trois lancements). Il ne change rien : il dit.
+
+// une durée lisible : en µs sous 10 ms, en ms au-delà
+fonction rythme_temps(us): texte {
+    si us < 10000 {
+        retour texte(us) + " µs";
+    }
+    retour texte(us / 1000) + " ms";
+}
+
+// la médiane d'un tableau d'entiers (trié en place)
+fonction rythme_mediane(t) {
+    soit n = longueur(t);
+    si n == 0 {
+        retour 0;
+    }
+    trier(t);
+    retour t[n / 2];
+}
+
+// l'écart en pour cent de v à la médiane m (signé : .< 0 plus rapide)
+fonction rythme_ecart(v, m) {
+    si m == 0 {
+        retour 0;
+    }
+    retour ((v - m) * 100) ./ m;
+}
+
+// le bruit d'une série (l'écart entre la plus haute et la plus basse, en pour cent de la médiane), au moins 10
+fonction rythme_bruit(t, m) {
+    si m == 0 || longueur(t) == 0 {
+        retour 10;
+    }
+    soit lo = t[0];
+    soit hi = t[0];
+    pour v dans t {
+        si v < lo {
+            lo = v;
+        }
+        si v > hi {
+            hi = v;
+        }
+    }
+    soit b = ((hi - lo) * 100) / m;
+    si b < 10 {
+        b = 10;
+    }
+    retour b;
+}
+
+// ce que le Druide dit du rythme d'un programme sur une machine (« » : rien à dire) ; « ! » devant : hors de son
+// rythme (pour le journal)
+fonction rythme_juger(nom: texte, machine: texte, entrees: texte, contenu: texte): texte {
+    // les lignes de cette machine, dans l'ordre
+    soit durees = [0];
+    soit preps = [0];
+    soit emps = [0];
+    soit versions = [0];
+    retirer(durees);
+    retirer(preps);
+    retirer(emps);
+    retirer(versions);
+    pour l dans decouper(contenu, "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 9 && m[0] == "rythme" && m[2] == machine && m[3] == entrees {
+            ajouter(versions, nombre(m[1]));
+            ajouter(durees, nombre(m[4]));
+            soit lc = nombre(m[5]);
+            si lc > 0 {
+                ajouter(preps, nombre(m[6]) / lc);
+            } sinon {
+                ajouter(preps, 0);
+            }
+            ajouter(emps, nombre(m[8]));
+        }
+    }
+    soit n = longueur(durees);
+    si n == 0 {
+        retour "";
+    }
+    soit d = durees[n - 1];
+    soit avec = "";
+    si entrees != "-" {
+        avec = " " + entrees;
+    }
+    soit dit = "druide : rythme de " + nom + avec + " (" + machine + ", " + texte(n) + " lancement(s)) : ";
+    si n < 3 {
+        retour dit + "inconnu (trop peu de lancements pour juger) ; le dernier en " + rythme_temps(d);
+    }
+    // les précédents (jusqu'à dix)
+    soit av = [0];
+    soit avp = [0];
+    retirer(av);
+    retirer(avp);
+    soit k0 = 0;
+    si n - 1 > 10 {
+        k0 = n - 11;
+    }
+    pour k dans k0..(n - 1) {
+        ajouter(av, durees[k]);
+        si preps[k] > 0 {
+            ajouter(avp, preps[k]);
+        }
+    }
+    soit md = rythme_mediane(av);
+    soit bruit = rythme_bruit(av, md);
+    soit ec = rythme_ecart(d, md);
+    soit etat = "vrai";
+    soit quoi = "dans son rythme";
+    si ec .> bruit {
+        etat = "variable";
+        quoi = "plus lent de " + texte(ec) + " % (son bruit : " + texte(bruit) + " %)";
+    } sinon si (0 - ec) .> bruit {
+        etat = "variable";
+        quoi = "plus rapide de " + texte(0 - ec) + " % (son bruit : " + texte(bruit) + " %)";
+    }
+    dit = dit + etat + ", " + quoi + " ; " + rythme_temps(d) + " (d'habitude " + rythme_temps(md) + ")";
+    // Taranis : le temps de préparer une boucle lancée (la leçon de la 0.899b : c'est là que se cachait le recul)
+    soit pp = preps[n - 1];
+    si pp > 0 && longueur(avp) >= 2 {
+        soit mp = rythme_mediane(avp);
+        soit bp = rythme_bruit(avp, mp);
+        soit ep = rythme_ecart(pp, mp);
+        dit = dit + " ; préparer une boucle de la carte : " + texte(pp) + " µs (d'habitude " + texte(mp) + ")";
+        si ep .> bp {
+            dit = dit + ", plus lent de " + texte(ep) + " % : variable";
+            etat = "variable";
+        }
+    }
+    // l'empreinte de la sortie : la même que la fois d'avant ?
+    soit e = emps[n - 1];
+    soit ea = emps[n - 2];
+    si e != 0 && ea != 0 {
+        si e == ea {
+            dit = dit + " ; sa sortie : la même";
+        } sinon {
+            dit = dit + " ; sa sortie a changé : variable";
+            etat = "variable";
+        }
+    }
+    si versions[n - 1] != versions[n - 2] {
+        dit = dit + " (version " + texte(versions[n - 2]) + " → " + texte(versions[n - 1]) + ")";
+    }
+    si etat == "variable" {
+        retour "!" + dit;                    // « ! » : pour le journal
+    }
+    retour dit;
+}
+
+// tous les rythmes du nemeton : le Druide dit en clair ceux qui sont hors de leur rythme (et les met au journal) ; les
+// autres, il les compte. Rend le journal, complété.
+fonction druide_rythmes(nemeton: texte, journal: texte): texte {
+    soit vrais = 0;
+    soit inconnus = 0;
+    soit var = 0;
+    soit j: texte = journal;
+    pour f dans lister_dossier(nemeton) {
+        si finit_par(f, ".rythme") == 1 {
+            soit nom = sous_texte(f, 0, longueur(f) - 7);
+            soit contenu = lire_fichier(nemeton + f);
+            // chaque (machine, entrées) rencontrée, une fois
+            soit vus = "|";
+            pour lr dans decouper(contenu, "\n") {
+                soit mr = mots(lr);
+                si longueur(mr) < 9 || mr[0] != "rythme" {
+                    continuer;
+                }
+                soit cle = mr[2] + " " + mr[3];
+                si contient_texte(vus, "|" + cle + "|") == 1 {
+                    continuer;
+                }
+                vus = vus + cle + "|";
+                soit machine = mr[2];
+                soit dit = rythme_juger(nom, machine, mr[3], contenu);
+                si longueur(dit) > 0 {
+                    si commence_par(dit, "!") == 1 {
+                        dit = sous_texte(dit, 1, longueur(dit));
+                        var = var + 1;
+                        j = j + dit + "\n";
+                        afficher(dit);
+                    } sinon {
+                        si contient_texte(dit, ": inconnu") == 1 {
+                            inconnus = inconnus + 1;
+                        } sinon {
+                            vrais = vrais + 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    afficher("druide : le rythme des programmes : " + texte(vrais) + " dans leur rythme (vrai), " + texte(var)
+             + " hors de leur rythme (variable), " + texte(inconnus) + " pas encore jugés (inconnu : moins de trois lancements)");
+    retour j;
+}

@@ -2161,6 +2161,121 @@ fonction __xk_vg_choix(lieu) {
     retour vchoix;
 }
 
+// ---- 0.900 : le rythme de chaque programme, pour le Druide (tout VercinToriX). principal commence par
+// __x_druide_debut (son nom en cinq mots de sept octets, la version), et le programme fini appelle __x_druide_fin :
+// une ligne « rythme VERSION x64 ENTREES DUREE_US LANCEMENTS PREPARER_US ATTENDU_US EMPREINTE » au bout de
+// nemeton/NOM.rythme (les 20 dernières gardées). Ses cases : @3[16777180 …] (hors du brouillon, que ranger_cube efface). L'empreinte de la sortie : 0 (inconnu) en code machine pour
+// l'instant. VTX_DRUIDE=non : rien n'est écrit. Le nemeton qui n'existe pas : rien non plus.
+
+fonction __x_druide_debut(w0, w1, w2, w3, w4, ver) {
+    @3[16777182] = 0;
+    @3[16777183] = 0;
+    @3[16777184] = 0;
+    @3[16777185] = 0;
+    @3[16777186] = ver;
+    @3[16777187] = horloge_us() + 1;                     // + 1 : l'horloge part de 0 au début du programme
+    @3[16777188] = w0;
+    @3[16777189] = w1;
+    @3[16777190] = w2;
+    @3[16777191] = w3;
+    @3[16777192] = w4;
+}
+
+fonction __x_druide_fin() {
+    si @3[16777187] == 0 {
+        retour;
+    }
+    soit duree = horloge_us() + 1 - @3[16777187];
+    @3[16777187] = 0;
+    si texte_egal(__x_env("VTX_DRUIDE"), "non") == 1 {
+        retour;
+    }
+    soit nom: texte = "";
+    pour kw dans 0..5 {
+        soit w = @3[16777188 + kw];
+        pour kb dans 0..7 {
+            soit ch = (w >> (8 * kb)) & 255;
+            si ch != 0 {
+                nom = __texte_plus(nom, car_texte(ch));
+            }
+        }
+    }
+    si longueur(nom) == 0 {
+        retour;
+    }
+    soit d: texte = __x_env("VTX_NEMETON");
+    si longueur(d) == 0 {
+        soit m: texte = __x_env("USERPROFILE");
+        si longueur(m) == 0 {
+            m = __x_env("HOME");
+        }
+        si longueur(m) == 0 {
+            retour;
+        }
+        d = __texte_plus(m, "/.vercintorix/nemeton");
+    }
+    soit chemin: texte = __texte_plus(__texte_plus(d, "/"), __texte_plus(nom, ".rythme"));
+    soit av: texte = __xk_lire(chemin);
+    // les 19 dernières lignes d'avant, puis la nouvelle
+    soit nl = 0;
+    soit n = longueur(av);
+    pour q dans 0..n {
+        si car(av, q) == 10 {
+            nl = nl + 1;
+        }
+    }
+    soit saut = 0;
+    si nl > 19 {
+        saut = nl - 19;
+    }
+    soit cr = ouvrir_ecriture(chemin);
+    si cr == (0 - 1) {
+        retour;
+    }
+    soit vues = 0;
+    pour q2 dans 0..n {
+        si vues >= saut {
+            ecrire_car(cr, car(av, q2));
+        }
+        si car(av, q2) == 10 {
+            vues = vues + 1;
+        }
+    }
+    ecrire_texte(cr, "rythme ");
+    ecrire_nombre(cr, @3[16777186]);
+    ecrire_texte(cr, " x64 ");
+    // les entrées du programme (ses arguments, joints par « _ » ; « - » : aucun) : le Druide ne compare que les
+    // lancements faits avec les mêmes
+    soit na = nombre_arguments();
+    si na == 0 {
+        ecrire_car(cr, 45);
+    }
+    soit nec = 0;
+    pour ka dans 0..na {
+        si ka > 0 {
+            ecrire_car(cr, 95);
+        }
+        soit ta: texte = argument(ka);
+        pour kc dans 0..longueur(ta) {
+            soit cc = car(ta, kc);
+            si nec < 40 && cc > 32 && cc < 127 {
+                ecrire_car(cr, cc);
+                nec = nec + 1;
+            }
+        }
+    }
+    ecrire_car(cr, 32);
+    ecrire_nombre(cr, duree);
+    ecrire_car(cr, 32);
+    ecrire_nombre(cr, @[__xk_s(90)]);
+    ecrire_car(cr, 32);
+    ecrire_nombre(cr, @[__xk_s(91)]);
+    ecrire_car(cr, 32);
+    ecrire_nombre(cr, @[__xk_s(128)]);
+    ecrire_texte(cr, " 0\n");
+    fermer(cr);
+}
+
 // ---- 0.899 : le Vergobret tient son carnet dans le programme même (le tandem avec Taranis). Le programme fini, ses
 // temps deviennent des preuves (la loi de Gutuater : gutuater/synapse.vtx, la preuve tremblée, l'usure, la borne), le
 // carnet et l'ARN du gène « carte » sont réécrits, et le lancement suivant les lit : plus besoin d'un programme à côté.
@@ -3092,6 +3207,8 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     soit pfe = @[__xk_slot(jv, 2)];
     __xk_etape("soumettre et attendre, ligne :", lieu);
     soit t1 = horloge_us();
+    @[__xk_s(90)] = @[__xk_s(90)] + 1;              // 0.900 : le rythme pour le Druide (des cases, pas de variable)
+    @[__xk_s(91)] = @[__xk_s(91)] + t1 - t0;
     si __xk_appel(33, @[__xk_s(8)], 1, si_, __natif(8, pfe, 0), 0, 0, 0, 0, 0, 0) != 0 {
         __xk_rapatrier();
         retour 0;

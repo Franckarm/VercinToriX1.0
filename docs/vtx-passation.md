@@ -2221,3 +2221,24 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Règle : ne rien ajouter comme variable dans `__xk_lancer` (le chemin de chaque image) ; mettre le neuf dans une
   fonction à part.
 
+## 0.900 : le Druide pour tout VercinToriX (le rythme, le cahier, le journal) ; la question des tenseurs
+- `runtime_x64.vtx` : `__x_druide_debut(w0..w4, version)` (le nom en cinq mots de sept octets) et `__x_druide_fin()`
+  (la ligne au bout de nemeton/NOM.rythme, 20 gardées ; VTX_DRUIDE=non : rien ; VTX_NEMETON : le dossier) ; cases :
+  @3[16777180 …] ; Taranis compte s 90 (lancements) et s 91 (µs à préparer) dans __xk_lancer (des cases, aucune
+  variable).
+- `vtxc128.vtx` : champ `x_nomd` (le nom : vtxc128.programme posé par la forge de Lugus, sinon le nom de l'exécutable
+  du pilote) ; x_debut appelle __x_druide_fin après principal (rax gardé) ; principal commence par __x_druide_debut ;
+  sans nom ni fonction : l'étiquette est un ret ; prelude_utile prend les deux fonctions ; runtime_x64_utile : vrai
+  quand x_nomd ; X_VERSION 900.
+- Rust : `machine128::NOM_PROGRAMME` (posé par forger), écrit en vtxc128.programme ; `lugus.rs` : noter_rythme (Lugus :
+  l'empreinte FNV-1a de la sortie).
+- Druide : `druide/rythme.vtx` (druide_rythmes : seuls les « variable » dits en clair, les autres comptés),
+  `druide/lecons.vtx` (druide_cahier : F_LECONS 4105 ; druide_questions ; druide_journal) ; utilisateur.vtx les appelle.
+  Piège : un tableau de textes ne passe pas en paramètre (« texte[] » refusé, sans type : vu comme des nombres) :
+  passer un texte (lignes jointes par « \n »).
+- `taranis/sonde.vtx` : `tenseurs(v)` (vkEnumerateDeviceExtensionProperties et
+  vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR par le pont, op 39 et 38 ; VkCooperativeMatrixPropertiesKHR : 56
+  octets, les tailles à +16).
+- test_x64 : le rythme du code machine (VTX_DRUIDE=non respecté), puis le Druide sur un nemeton d'essai (la leçon
+  confirmée, le rythme plus lent, le journal).
+

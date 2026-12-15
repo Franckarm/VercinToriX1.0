@@ -249,6 +249,36 @@ def pont():
     va = open(os.path.join(vd, "vergobret.arn")).read()
     if "gene carte 18652613 0 3 faux\n" not in vc or va != "# ARN\ncarte 12345 vrai\ncarte 777 faux\ncarte 5 variable\ncarte 0 faux\ncarte 18652613 faux\n":
         return "le carnet du Vergobret dans le programme : %r %r" % (vc, va)
+    # 0.900 : le rythme de chaque programme (le code machine écrit sa ligne à la fin), puis le Druide : le cahier des
+    # leçons (Maponos jugé par le Vergobret), le rythme comparé, le journal pour Claude
+    nd = os.path.join(TMP, "nemeton_druide")
+    shutil.rmtree(nd, ignore_errors=True)
+    os.makedirs(os.path.join(nd, "taranis"))
+    open(os.path.join(nd, "taranis", "vergobret.carnet"), "w").write(
+        "gene carte 1 0 3 faux\ngene carte 2 0 3 faux\ngene carte 3 0 3 faux\n")
+    rp = os.path.join(TMP, "rythme_essai.vtx")
+    open(rp, "w").write("fonction principal() {\n    afficher(7);\n}\n")
+    rx2 = os.path.join(TMP, "rythme_essai.x")
+    subprocess.run([LUGUS, "forger", rp, "--x64-linux", "--seul", "-o", rx2], capture_output=True, timeout=600)
+    for _ in range(2):
+        subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd))
+    subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd, VTX_DRUIDE="non"))
+    rl = open(os.path.join(nd, "rythme_essai.rythme")).read().splitlines() if os.path.exists(os.path.join(nd, "rythme_essai.rythme")) else []
+    if len(rl) != 2 or any(not l.startswith("rythme 900 x64 - ") or not l.endswith(" 0 0 0 0") for l in rl):
+        return "le rythme du code machine : %r" % rl
+    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 900 x64 - 1000000 0 0 0 0\n")
+    dx = os.path.join(TMP, "druide_cube.x")
+    subprocess.run([LUGUS, "forger", os.path.join(racine, "druide", "utilisateur.vtx"), "--x64-linux", "-o", dx],
+                   capture_output=True, timeout=900)
+    dn = subprocess.run([dx], input=nd + "/\n", capture_output=True, text=True, timeout=300, cwd=racine,
+                        env=dict(os.environ, VTX_NEMETON=nd, VTX_UTILISATEUR=os.path.join(TMP, "utilisateur_druide"))) if os.path.exists(dx) else None
+    attendu = ["druide : leçon « carte petite_boucle » : Maponos dit faux, je mesure faux : confirmée",
+               "druide : rythme de rythme_essai (x64, 3 lancement(s)) : variable, plus lent de ",
+               "druide : le journal pour Claude ("]
+    if dn is None or any(a not in dn.stdout for a in attendu):
+        return "le Druide (le cahier, le rythme, le journal) : %r" % (dn.stdout[-1500:] if dn else "pas forgé")
+    if "rythme de rythme_essai" not in open(os.path.join(nd, "druide.journal")).read():
+        return "le journal du Druide : %r" % open(os.path.join(nd, "druide.journal")).read()
     # la boucle lourde : son noyau dans le .exe
     tl = os.path.join(racine, "exemples", "premiers", "taranis_lourd.vtx")
     e2 = os.path.join(TMP, "taranis_lourd.exe")

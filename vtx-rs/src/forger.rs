@@ -68,6 +68,10 @@ pub fn forger(fichier: &str, sortie: Option<String>, rs: Option<String>, natif: 
         // rangé à côté (PROG.deballe), pour le Druide
         let base_sortie = std::path::Path::new(&sortie).with_extension("");
         let arn = std::fs::read_to_string(base_sortie.with_extension("arn")).ok();
+        // 0.900 : le nom de la source (sans dossier ni extension) : le rythme du programme pour le Druide (comme le pilote)
+        if let Ok(mut n) = crate::machine128::NOM_PROGRAMME.lock() {
+            *n = nom.clone();
+        }
         match source_x64(&source, &crate::machine128::dossier_de128(fichier), windows, arn.as_deref()) {
             Ok((octets, xd)) => {
                 std::fs::write(&sortie, &octets).map_err(|e| format!("écriture de {} impossible : {}", sortie, e))?;

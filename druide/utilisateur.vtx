@@ -20,6 +20,8 @@
 // qu'il sait de la machine. Lugus, ou le code machine (0.864).
 
 importer "maponos.vtx";
+importer "rythme.vtx";
+importer "lecons.vtx";
 
 constante F_MACHINE = 4100;
 constante F_SAVOIRS = 4101;
@@ -153,6 +155,17 @@ fonction principal() {
                      + texte(gf[kc]) + " noyau(x), vrai en " + texte(gv[kc]) + " ; " + acc);
         }
     }
+    // 0.900 : le cahier des leçons (ce que Maponos lui a appris, jugé par ses mesures) et le journal avec Claude
+    soit cv = 0;
+    soit cf = 0;
+    pour kg dans 0..longueur(gnoms) {
+        si gnoms[kg] == "vergobret carte" {
+            cv = gv[kg];
+            cf = gf[kg];
+        }
+    }
+    soit journal: texte = druide_cahier(chemin_m, cv, cf, "");
+    druide_questions(chemin_m);
     @[cube_adresse(0, F_MACHINE, 0)] = programmes;
     @[cube_adresse(0, F_MACHINE, 1)] = vrais;
     @[cube_adresse(0, F_MACHINE, 2)] = faux_;
@@ -224,9 +237,16 @@ fonction principal() {
                      + " corrigée(s)");
         }
     }
+    // 0.900 : le rythme de chaque programme (le code machine et Lugus), comparé à ses lancements d'avant
+    journal = druide_rythmes(nemeton, journal);
+    soit nj = druide_journal(nemeton, journal);
+    afficher("druide : le journal pour Claude (" + nemeton + "druide.journal) : " + texte(nj) + " ligne(s) nouvelle(s)");
     soit pages = 0;
     pour etg dans 0..4 {
         pages = pages + ranger_cube(etg, F_OMBRES);
+    }
+    pour etg dans 0..4 {
+        pages = pages + ranger_cube(etg, F_LECONS);
     }
     pour etg dans 0..4 {
         pages = pages + ranger_cube(etg, F_SAVOIRS) + ranger_cube(etg, F_GENES);
