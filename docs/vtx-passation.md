@@ -2212,3 +2212,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   A ≈ C haut, B bas → le Vergobret.
 - docs/druide-maponos-conception.md : à trancher avec le créateur avant la 0.900.
 
+## 0.899b : le recul de Gergovie 2 trouvé et corrigé
+- Les essais courts (ab-0.899a, ab-0.899b) : la 0.897c ≈ 950 images par seconde, la 0.899 ≈ 600, avec ou sans
+  Vergobret ; E (le choix hors de __xk_lancer) ≈ la 0.897c. Le bruit de la machine : ±10 % d'un passage à l'autre.
+- `runtime_x64.vtx` : `__xk_vg_choix(lieu)` (le choix d'une petite boucle, s 114 : mesurée sur la carte, sans la
+  promesse) ; `__xk_lancer` n'a plus aucune variable du Vergobret. `ve .< 0` (signé) dans `__xk_vg_choix` et
+  `__xk_vg_noter`.
+- Règle : ne rien ajouter comme variable dans `__xk_lancer` (le chemin de chaque image) ; mettre le neuf dans une
+  fonction à part.
+

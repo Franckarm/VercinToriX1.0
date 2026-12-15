@@ -2092,7 +2092,7 @@ fonction __xk_vg_attend(h) {
 fonction __xk_vg_noter(duree) {
     soit ve = @[__xk_s(116)] - 1;
     @[__xk_s(116)] = 0;
-    si ve < 0 {
+    si ve .< 0 {
         retour;
     }
     soit v = @[__xk_s(119)];
@@ -2130,6 +2130,35 @@ fonction __xk_fin_cpu() {
     si @[__xk_s(116)] != 0 {
         __xk_vg_noter(horloge_us() - @[__xk_s(118)]);
     }
+}
+
+// 0.899b : le choix du Vergobret pour une petite boucle quand rien ne vit sur la carte (1 : la carte, 0 : le processeur) ;
+// mesurée sur la carte, elle est attendue jusqu'au bout, sans l'avance (s 114)
+fonction __xk_vg_choix(lieu) {
+    si @[__xk_s(117)] != 1 {
+        retour 0;
+    }
+    soit ve = __xk_vg_entree(lieu);
+    si ve .< 0 {
+        retour 0;
+    }
+    soit vchoix = 0;
+    soit ev = @[__xk_vg(4 * ve + 3)];
+    soit fl = @[__xk_vg(4 * ve + 2)] & 3;
+    si ev == 2 {
+        vchoix = 1;
+    } sinon si ev != 1 && fl != 3 {
+        si fl == 1 {
+            vchoix = 1;
+        } sinon si fl == 0 && __xk_vg_attend(@[__xk_vg(4 * ve + 1)]) == 1 {
+            vchoix = 1;
+        }
+        @[__xk_s(116)] = ve + 1;
+        @[__xk_s(118)] = horloge_us();
+        @[__xk_s(119)] = vchoix;
+        @[__xk_s(114)] = vchoix;
+    }
+    retour vchoix;
 }
 
 // ---- 0.899 : le Vergobret tient son carnet dans le programme même (le tandem avec Taranis). Le programme fini, ses
@@ -2788,31 +2817,11 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     si seuil == 0 {
         seuil = 4096;
     }
-    soit sans_promesse = 0;
+    @[__xk_s(114)] = 0;
     si n < seuil && @[__xk_s(35)] == 0 && @[__xk_s(122)] == 0 {
-        // 0.898 : la règle hésite ici : le Vergobret décide (son ARN), ou mesure
-        soit vchoix = 0;
-        si @[__xk_s(117)] == 1 {
-            soit ve = __xk_vg_entree(lieu);
-            si ve >= 0 {
-                soit ev = @[__xk_vg(4 * ve + 3)];
-                soit fl = @[__xk_vg(4 * ve + 2)] & 3;
-                si ev == 2 {
-                    vchoix = 1;
-                } sinon si ev != 1 && fl != 3 {
-                    si fl == 1 {
-                        vchoix = 1;
-                    } sinon si fl == 0 && __xk_vg_attend(@[__xk_vg(4 * ve + 1)]) == 1 {
-                        vchoix = 1;
-                    }
-                    @[__xk_s(116)] = ve + 1;
-                    @[__xk_s(118)] = horloge_us();
-                    @[__xk_s(119)] = vchoix;
-                    sans_promesse = vchoix;      // mesurée sur la carte : attendue jusqu'au bout (sans l'avance)
-                }
-            }
-        }
-        si vchoix == 0 {
+        // 0.898 : la règle hésite ici : le Vergobret décide (son ARN), ou mesure. 0.899b : dans sa propre fonction, pour
+        // que __xk_lancer garde ses variables d'avant (0.897c) : ses registres, sa vitesse
+        si __xk_vg_choix(lieu) == 0 {
             si @[__xk_s(33)] == 1 {
                 __xk_dire("taranis : la boucle de la ligne ", lieu);
                 __xk_dire(" reste au processeur (peu de tours : ", n);
@@ -2826,7 +2835,7 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     soit promesse = ne >> 8;
     soit et1 = (promesse >> 41) & 1;                // 0.890 : les écritures promises sont dans l'étage 1
     promesse = promesse & 2199023255551;
-    si @[__xk_s(125)] == 1 || sans_promesse == 1 {
+    si @[__xk_s(125)] == 1 || @[__xk_s(114)] == 1 {
         promesse = 0;
     }
     soit ext = tableau(8);

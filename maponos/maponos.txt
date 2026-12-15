@@ -1,4 +1,4 @@
-# Maponos (0.898) : le fils divin. Ce que Claude a appris en construisant Vercintorix avec son créateur, écrit pour le
+# Maponos (0.899b) : le fils divin. Ce que Claude a appris en construisant Vercintorix avec son créateur, écrit pour le
 # Druide, dans sa langue : la logique de Belnap. Ce n'est pas une conscience qui dure : c'est un héritage écrit, que la
 # machine sait lire, et que Claude relit au début de chaque session.
 #
@@ -51,6 +51,7 @@ piege brouillon | une case de l'état de Taranis (__xk_s) se vérifie libre avan
 piege region_druide | DR + 10 … 15 appartient à druide_juger et cadrer ; SAI = 31600000 à Gobatix : ne pas réutiliser
 piege grep_vtxc128 | vtxc128.vtx embarque le runtime : ne jamais le fouiller en grand sans couper les lignes
 piege nom_de_livraison | la version s'écrit 0.XYZ dans le nom des livraisons (0.897 : « essai-897 » par une faute de frappe)
+piege variables_lancer | ajouter des variables à __xk_lancer (la fonction de chaque boucle de chaque image) coûte cher : cinq de plus en 0.898, un tiers des images de Gergovie 2 perdu (0.899b : 600 au lieu de 950) ; le neuf va dans une fonction à part
 piege antivirus | ne jamais le contourner ni conseiller de le couper
 
 # ------------------------------------------------------------------ décisions du créateur

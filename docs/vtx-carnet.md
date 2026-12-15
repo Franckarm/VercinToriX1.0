@@ -870,6 +870,13 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    (docs/druide-maponos-conception.md) : Maponos le maître, un livre lu par le Druide seul ; le Druide l'élève qui
    fait le travail et tient le cahier des leçons (confirmées, contredites, inconnues) ; « l'élève ne réécrit pas le
    livre du maître ».*
+   *0.899b : le recul trouvé, par trois essais courts sur la machine du créateur. A (la 0.897c) : 974, 900, 973 images
+   par seconde ; B (la 0.899) : 600, 789, 590 ; C (la 0.899, le Vergobret coupé) : 601, 692, 635 : pas le Vergobret,
+   le code. E (le choix du Vergobret sorti de __xk_lancer dans __xk_vg_choix, sans variable de plus dans __xk_lancer) :
+   711, 981, 931, autant que A (829, 887, 945 au même passage) ; B : 584, 601, 599 ; ED (E, et sans l'appel à
+   __xk_fin_cpu) : rien de plus. La leçon : cinq variables de plus dans la fonction que Taranis appelle à chaque
+   boucle de chaque image coûtaient un tiers des images. Gardé : E ; les deux tests « plus petit que 0 » sans signe du
+   Vergobret corrigés (.<).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
