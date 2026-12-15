@@ -2,7 +2,12 @@
 // 0.900 : le rythme de chaque programme, lu par le Druide (tout VercinToriX : le code machine et Lugus). Chaque
 // programme laisse à sa fin une ligne dans nemeton/NOM.rythme :
 //
-//   rythme VERSION MACHINE ENTREES DUREE_US LANCEMENTS PREPARER_US ATTENDU_US EMPREINTE
+//   rythme VERSION MACHINE ENTREES DUREE_US LANCEMENTS PREPARER_US ATTENDU_US EMPREINTE [SACCADE_US PIRE_US]
+//
+// 0.901 : SACCADE_US, le 1 % des écarts entre deux lancements sur la carte le plus lent (par octave : la borne haute ;
+// 0 : pas assez de lancements), PIRE_US le pire écart. La durée totale ne voit pas les saccades (Gergovie 2 : 2 s pour
+// créer le monde, 0,3 s de vol) ; elles se jugent à part, par octave (un écart de deux octaves : variable), et le
+// Druide dit quand elles sautent d'un passage à l'autre sans que le programme change (deux niveaux : la machine).
 //
 // MACHINE : x64 (le code machine) ou lugus ; ENTREES : ses arguments (« - » : aucun ; seuls les lancements faits avec
 // les mêmes se comparent) ; LANCEMENTS, PREPARER_US, ATTENDU_US : Taranis (les boucles lancées sur la
@@ -67,6 +72,8 @@ fonction rythme_juger(nom: texte, machine: texte, entrees: texte, contenu: texte
     soit preps = [0];
     soit emps = [0];
     soit versions = [0];
+    soit sacs = [0];
+    retirer(sacs);
     retirer(durees);
     retirer(preps);
     retirer(emps);
@@ -83,6 +90,11 @@ fonction rythme_juger(nom: texte, machine: texte, entrees: texte, contenu: texte
                 ajouter(preps, 0);
             }
             ajouter(emps, nombre(m[8]));
+            si longueur(m) >= 11 {
+                ajouter(sacs, nombre(m[9]));
+            } sinon {
+                ajouter(sacs, 0);
+            }
         }
     }
     soit n = longueur(durees);
@@ -117,7 +129,7 @@ fonction rythme_juger(nom: texte, machine: texte, entrees: texte, contenu: texte
     soit bruit = rythme_bruit(av, md);
     soit ec = rythme_ecart(d, md);
     soit etat = "vrai";
-    soit quoi = "dans son rythme";
+    soit quoi = "sa durée dans son rythme";
     si ec .> bruit {
         etat = "variable";
         quoi = "plus lent de " + texte(ec) + " % (son bruit : " + texte(bruit) + " %)";
@@ -125,7 +137,9 @@ fonction rythme_juger(nom: texte, machine: texte, entrees: texte, contenu: texte
         etat = "variable";
         quoi = "plus rapide de " + texte(0 - ec) + " % (son bruit : " + texte(bruit) + " %)";
     }
-    dit = dit + etat + ", " + quoi + " ; " + rythme_temps(d) + " (d'habitude " + rythme_temps(md) + ")";
+    // la tête (l'état) se pose à la fin : un écart plus loin (préparer, saccades, sortie) peut le rendre variable
+    soit tete: texte = dit;
+    dit = quoi + " ; " + rythme_temps(d) + " (d'habitude " + rythme_temps(md) + ")";
     // Taranis : le temps de préparer une boucle lancée (la leçon de la 0.899b : c'est là que se cachait le recul)
     soit pp = preps[n - 1];
     si pp > 0 && longueur(avp) >= 2 {
@@ -149,9 +163,47 @@ fonction rythme_juger(nom: texte, machine: texte, entrees: texte, contenu: texte
             etat = "variable";
         }
     }
+    // 0.901 : les saccades (le 1 % le plus lent entre deux lancements sur la carte), comparées par octave
+    soit sc = sacs[n - 1];
+    si sc > 0 {
+        soit avs = [0];
+        retirer(avs);
+        pour k2 dans k0..(n - 1) {
+            si sacs[k2] > 0 {
+                ajouter(avs, sacs[k2]);
+            }
+        }
+        si longueur(avs) >= 2 {
+            soit lo = avs[0];
+            soit hi = avs[0];
+            pour v2 dans avs {
+                si v2 < lo {
+                    lo = v2;
+                }
+                si v2 > hi {
+                    hi = v2;
+                }
+            }
+            soit ms = rythme_mediane(avs);
+            dit = dit + " ; saccades (1 % le plus lent) : " + rythme_temps(sc) + " (d'habitude " + rythme_temps(ms) + ")";
+            soit deux = hi >= 4 * lo;
+            si deux && sc >= lo && sc <= hi {
+                // les passages d'avant sautent déjà entre deux niveaux : celui-ci est dans l'un d'eux, ce n'est pas un
+                // écart du programme
+                dit = dit + ", dans l'un de ses deux niveaux (de " + rythme_temps(lo) + " à " + rythme_temps(hi)
+                      + " d'un passage à l'autre : la machine plus que le programme ?)";
+            } sinon si sc >= 4 * ms {
+                dit = dit + ", plus fortes : variable";
+                etat = "variable";
+            } sinon si ms >= 4 * sc {
+                dit = dit + ", plus douces";
+            }
+        }
+    }
     si versions[n - 1] != versions[n - 2] {
         dit = dit + " (version " + texte(versions[n - 2]) + " → " + texte(versions[n - 1]) + ")";
     }
+    dit = tete + etat + ", " + dit;
     si etat == "variable" {
         retour "!" + dit;                    // « ! » : pour le journal
     }
@@ -165,6 +217,7 @@ fonction druide_rythmes(nemeton: texte, journal: texte): texte {
     soit inconnus = 0;
     soit var = 0;
     soit j: texte = journal;
+    soit clair: texte = "";                 // 0.901 : nemeton/druide.rythmes, ce que le parloir sert
     pour f dans lister_dossier(nemeton) {
         si finit_par(f, ".rythme") == 1 {
             soit nom = sous_texte(f, 0, longueur(f) - 7);
@@ -185,6 +238,11 @@ fonction druide_rythmes(nemeton: texte, journal: texte): texte {
                 soit dit = rythme_juger(nom, machine, mr[3], contenu);
                 si longueur(dit) > 0 {
                     si commence_par(dit, "!") == 1 {
+                        clair = clair + sous_texte(dit, 1, longueur(dit)) + "\n";
+                    } sinon {
+                        clair = clair + dit + "\n";
+                    }
+                    si commence_par(dit, "!") == 1 {
                         dit = sous_texte(dit, 1, longueur(dit));
                         var = var + 1;
                         j = j + dit + "\n";
@@ -202,5 +260,6 @@ fonction druide_rythmes(nemeton: texte, journal: texte): texte {
     }
     afficher("druide : le rythme des programmes : " + texte(vrais) + " dans leur rythme (vrai), " + texte(var)
              + " hors de leur rythme (variable), " + texte(inconnus) + " pas encore jugés (inconnu : moins de trois lancements)");
+    ecrire_fichier(nemeton + "druide.rythmes", clair);
     retour j;
 }

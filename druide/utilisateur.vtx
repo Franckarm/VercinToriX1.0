@@ -164,7 +164,7 @@ fonction principal() {
             cf = gf[kg];
         }
     }
-    soit journal: texte = druide_cahier(chemin_m, cv, cf, "");
+    soit journal: texte = druide_cahier(nemeton, chemin_m, cv, cf, "");
     druide_questions(chemin_m);
     @[cube_adresse(0, F_MACHINE, 0)] = programmes;
     @[cube_adresse(0, F_MACHINE, 1)] = vrais;

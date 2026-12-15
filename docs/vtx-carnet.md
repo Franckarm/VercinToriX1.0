@@ -889,6 +889,21 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    répétition, 80 lignes) ; la sonde demande à la carte VK_KHR_cooperative_matrix et ses formes en entiers de 8 bits.
    Trouvé en route : ranger_cube efface le brouillon (les cases du rythme vont à @3[16777180 …]) ; l'horloge du code
    machine part de 0 (le début noté + 1).*
+   *Essai 0.900 (RTX 3070) : la carte a VK_KHR_cooperative_matrix, dix formes en entiers de 8 bits (16 × 16 × 32 et
+   16 × 8 × 32, u8/s8 → s32) : le moteur d'un réseau quaternaire sur la carte. Gergovie 2 : 733 / 922 / 720 images par
+   seconde, 1 % bas 90 à 123 ; le Druide l'a dit « dans son rythme » (la durée totale, 4,1 s, dont 2 s pour créer le
+   monde, ne voit pas les saccades). Le créateur : lire le journal par le parloir (c'est fait pour ça) ; le Druide
+   devient une IA qui gère tout VercinToriX, le code et le conseil (par niveaux : décider d'après les mesures, lire le
+   code et conseiller, proposer des réécritures mesurées ; parler plus tard).*
+   *0.901 : faute de la 0.900 trouvée : ses compteurs (__xk_s 90 et 91) tombaient dans la table des pipelines de
+   Taranis (__xk_s 40 … 103) ; ils vont à @3[16777180 …], par un appel (__x_druide_pas), aucune variable dans
+   __xk_lancer. Relu : le 1 % bas de Gergovie 2 saute déjà entre deux niveaux d'un passage à l'autre en 0.899b (297,7
+   puis 72,4 ; E : 87,6, 316, 184) : la « chute » de la 0.900 n'en est sans doute pas une (A/B : ab-0.901.bat, A 0.899b,
+   B 0.900, C 0.901, D sans compteurs). Le rythme garde les saccades : les écarts entre lancements sur la carte comptés
+   par octave, le 1 % le plus lent et le pire au bout de la ligne ; le Druide les juge par octave (deux octaves :
+   variable) et dit quand elles sautent entre deux niveaux (la machine plus que le programme). Le parloir sert
+   « journal », « lecons », « rythmes » (le Druide écrit druide.lecons et druide.rythmes à chaque lecture ; le journal
+   existe dès sa première lecture, vide : rien à dire).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

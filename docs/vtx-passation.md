@@ -2242,3 +2242,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - test_x64 : le rythme du code machine (VTX_DRUIDE=non respecté), puis le Druide sur un nemeton d'essai (la leçon
   confirmée, le rythme plus lent, le journal).
 
+## 0.901 : les compteurs hors de la table des pipelines, les saccades, le parloir lit le Druide
+- `runtime_x64.vtx` : `__x_druide_pas(prep, t)` appelé par __xk_lancer (rien d'autre dans __xk_lancer) : @3[16777180]
+  lancements, [16777181] µs à préparer, [16777183] le dernier lancement (+ 1), [16777184] le pire écart,
+  [16777160 + b] l'histogramme par octave (b de 0 à 19) ; `__x_druide_p99()` ; la ligne de rythme gagne deux champs
+  (SACCADE_US PIRE_US). Piège évité : __xk_s(40 + 2k), k < 32, est la table des pipelines (lieu, pipe) : ne rien y
+  poser.
+- Druide : rythme_juger lit les saccades (≥ 11 champs), les juge par octave (× 4 : variable ; deux niveaux dans
+  l'histoire : dit, pas variable) ; l'état se pose à la fin. druide_cahier(nemeton, …) écrit druide.lecons ;
+  druide_rythmes écrit druide.rythmes ; druide_journal crée le journal vide à la première lecture.
+- `druide/parloir.vtx` : demandes journal, lecons, rythmes (`rapport` : absent → inconnu, vide → vrai « nombre 0 »).
+  Questions de l'essai : druide/parloir_druide/q-0005 … 0007 (outils/parloir.py question N DEMANDE).
+- X_VERSION 901, VERSION_RYTHME 901. test_x64 : lignes à 11 champs, puis le parloir (journal, lecons, rythmes).
+

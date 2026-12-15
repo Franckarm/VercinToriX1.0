@@ -264,9 +264,9 @@ def pont():
         subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd))
     subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd, VTX_DRUIDE="non"))
     rl = open(os.path.join(nd, "rythme_essai.rythme")).read().splitlines() if os.path.exists(os.path.join(nd, "rythme_essai.rythme")) else []
-    if len(rl) != 2 or any(not l.startswith("rythme 900 x64 - ") or not l.endswith(" 0 0 0 0") for l in rl):
+    if len(rl) != 2 or any(not l.startswith("rythme 901 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
         return "le rythme du code machine : %r" % rl
-    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 900 x64 - 1000000 0 0 0 0\n")
+    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 901 x64 - 1000000 0 0 0 0 0 0\n")
     dx = os.path.join(TMP, "druide_cube.x")
     subprocess.run([LUGUS, "forger", os.path.join(racine, "druide", "utilisateur.vtx"), "--x64-linux", "-o", dx],
                    capture_output=True, timeout=900)
@@ -279,6 +279,19 @@ def pont():
         return "le Druide (le cahier, le rythme, le journal) : %r" % (dn.stdout[-1500:] if dn else "pas forgé")
     if "rythme de rythme_essai" not in open(os.path.join(nd, "druide.journal")).read():
         return "le journal du Druide : %r" % open(os.path.join(nd, "druide.journal")).read()
+    # 0.901 : Claude lit le journal, le cahier et les rythmes par le parloir (des réponses signées)
+    bx = os.path.join(TMP, "boite_druide")
+    shutil.rmtree(bx, ignore_errors=True)
+    shutil.copytree(os.path.join(racine, "druide", "parloir_druide"), bx)
+    subprocess.run([LUGUS, os.path.join(racine, "druide", "parloir.vtx")], input=nd + "/\n" + bx + "/\n--essai\n",
+                   capture_output=True, text=True, timeout=600, cwd=racine)
+    def rep_(n):
+        f = os.path.join(bx, "r-%04d.txt" % n)
+        return open(f).read() if os.path.exists(f) else ""
+    if ("etat vrai" not in rep_(5) or "rythme de rythme_essai" not in rep_(5)
+            or "lecon carte petite_boucle maponos faux mesure faux verdict vrai" not in rep_(6)
+            or "rythme de rythme_essai" not in rep_(7)):
+        return "le parloir : journal, lecons, rythmes : %r %r %r" % (rep_(5), rep_(6), rep_(7))
     # la boucle lourde : son noyau dans le .exe
     tl = os.path.join(racine, "exemples", "premiers", "taranis_lourd.vtx")
     e2 = os.path.join(TMP, "taranis_lourd.exe")

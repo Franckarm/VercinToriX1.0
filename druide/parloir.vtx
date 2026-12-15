@@ -14,7 +14,9 @@
 //
 //   demandes : bonjour ; savoirs (les gènes de chaque programme, leurs preuves) ; genes (par agent et gène, sur toute la
 //   machine) ; ombres ; reseau (l'essai du cerveau natif) ; propose TEXTE (gardé comme hypothèse) ; maponos [QUOI]
-//   (0.898 : l'héritage de Claude, maponos/maponos.txt : tout, ou un genre, ou un domaine de savoirs)
+//   (0.898 : l'héritage de Claude, maponos/maponos.txt : tout, ou un genre, ou un domaine de savoirs) ; 0.901 :
+//   journal (ce que le Druide veut que Claude lise), lecons (son cahier : chaque leçon de Maponos jugée par ses
+//   mesures), rythmes (le rythme de chaque programme)
 //
 // Il lit trois lignes : le nemeton, la boîte, les minutes d'accord (« --essai » à la place des minutes : répondre à ce
 // qui attend, une fois, sans attendre : pour l'essai).
@@ -55,6 +57,33 @@ fonction signe(corps: texte): texte {
 }
 
 // les gènes de chaque programme du nemeton (les carnets de Gutuater et du Vergobret)
+// 0.901 : un rapport du Druide en clair (écrit par druide_cube à chaque lecture du nemeton). Absent : le Druide n'a
+// pas encore lu ce nemeton (inconnu) ; vide : il l'a lu et n'a rien à dire (vrai, « rien »)
+fonction rapport(tete: texte, nemeton: texte, nom: texte, vide: texte): texte {
+    soit present = 0;
+    pour f dans lister_dossier(nemeton) {
+        si f == nom {
+            present = 1;
+        }
+    }
+    si present == 0 {
+        retour signe(tete + "etat inconnu\n" + nom + " : le Druide n'a pas encore lu ce nemeton (druide_cube)\n");
+    }
+    soit n = 0;
+    soit r = "";
+    pour l dans decouper(lire_fichier(nemeton + nom), "\n") {
+        soit l2 = sans_retour(l);
+        si longueur(l2) > 0 {
+            r = r + l2 + "\n";
+            n = n + 1;
+        }
+    }
+    si n == 0 {
+        retour signe(tete + "etat vrai\nnombre 0\n" + vide + "\n");
+    }
+    retour signe(tete + "etat vrai\nnombre " + texte(n) + "\n" + r);
+}
+
 fonction lignes_savoirs(nemeton: texte): texte {
     soit r = "";
     soit n = 0;
@@ -147,6 +176,15 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
             retour signe(tete + "etat inconnu\npas encore d'ombres mesurées\n");
         }
         retour signe(tete + "etat vrai\n" + o);
+    }
+    si m[0] == "journal" {
+        retour rapport(tete, nemeton, "druide.journal", "rien au journal : aucune leçon contredite, aucun programme hors de son rythme");
+    }
+    si m[0] == "lecons" {
+        retour rapport(tete, nemeton, "druide.lecons", "pas de leçon (maponos/maponos.txt introuvable ?)");
+    }
+    si m[0] == "rythmes" {
+        retour rapport(tete, nemeton, "druide.rythmes", "pas de rythme encore (aucun programme lancé)");
     }
     si m[0] == "reseau" {
         retour signe(tete + "etat vrai\n" + lignes_reseau());

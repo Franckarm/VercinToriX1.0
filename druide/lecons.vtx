@@ -76,9 +76,11 @@ fonction lecon_verdict(em, ed) {
 }
 
 // le cahier : chaque savoir de Maponos, jugé par ce que le Druide mesure ; les contredites vont au journal.
-// cv, cf : les lieux vrais et faux du gène « carte » du Vergobret. Rend le journal, complété.
-fonction druide_cahier(chemin_m: texte, cv, cf, journal: texte): texte {
+// cv, cf : les lieux vrais et faux du gène « carte » du Vergobret. Rend le journal, complété. 0.901 : le cahier est
+// aussi écrit en clair (nemeton/druide.lecons, une ligne par leçon) : le parloir le sert (« demande lecons »).
+fonction druide_cahier(nemeton: texte, chemin_m: texte, cv, cf, journal: texte): texte {
     soit jr: texte = journal;
+    soit clair: texte = "";
     soit nc = 0;
     soit nx = 0;
     soit nv = 0;
@@ -98,6 +100,8 @@ fonction druide_cahier(chemin_m: texte, cv, cf, journal: texte): texte {
             @[cube_adresse(1, F_LECONS, p)] = em;
             @[cube_adresse(2, F_LECONS, p)] = ed;
             @[cube_adresse(3, F_LECONS, p)] = v;
+            clair = clair + "lecon " + cle + " maponos " + m[3] + " mesure " + lecon_nom_etat(ed) + " verdict "
+                    + lecon_nom_etat(v) + "\n";
             si v == 2 {
                 nc = nc + 1;
                 afficher("druide : leçon « " + cle + " » : Maponos dit " + m[3] + ", je mesure " + lecon_nom_etat(ed)
@@ -119,6 +123,7 @@ fonction druide_cahier(chemin_m: texte, cv, cf, journal: texte): texte {
     }
     afficher("druide : le cahier des leçons : " + texte(nc) + " confirmée(s), " + texte(nx) + " contredite(s), "
              + texte(nv) + " variable(s), " + texte(ni) + " sans mesure ici (inconnues)");
+    ecrire_fichier(nemeton + "druide.lecons", clair);
     retour jr;
 }
 
@@ -162,6 +167,11 @@ fonction druide_journal(nemeton: texte, journal: texte) {
         }
     }
     si neuves == 0 {
+        // 0.901 : le fichier existe dès que le Druide a lu ce nemeton (vide : rien de contredit, rien hors de son
+        // rythme) ; absent, le parloir répond « inconnu »
+        si longueur(tout) == 0 {
+            ecrire_fichier(chemin, "");
+        }
         retour 0;
     }
     soit k0 = 0;
