@@ -1071,6 +1071,13 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    signature a changé, avec les modules qui ont changé entre les deux fiches (gardées dans NOM.forges). Trouvé en
    chemin : vtxc128 lui-même écrasait les cases du Druide (ses tables vont jusqu'en haut de l'étage 3 : le nom « , v_e »
    et des compteurs faux, depuis la 0.900) ; le pilote n'a plus de page ni de rythme.*
+   *Essai 0.910 (16 décembre) : 50 modules, santé saine. Le Druide a vu une régression de Claude : les petits
+   programmes passent de 8-19 µs à 1,2-1,7 ms (la page écrite au début, 0.908 : la lecture de l'environnement et du
+   fichier) ; négligeable pour un vrai programme, à alléger. Décision du créateur pour la 0.911 : le Druide définit
+   dès la première ouverture d'un programme ses performances, son nom, le nécessaire ; une signature dans un fichier
+   propre à chaque programme, posé à l'installation ou à la première lecture, retiré à la désinstallation. Le banc
+   des langages (C 0,063 s ; Rust 0,072 ; vtx en code machine 0,196, ×3,1 ; Java 1,04 ; Python 1,13 ; entiers de
+   128 bits : crible, fib(27), brassage ; mêmes résultats partout).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
