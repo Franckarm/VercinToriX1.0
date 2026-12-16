@@ -2295,3 +2295,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - utilisateur.vtx : la charte d'abord (muet), le compte des pages. Parloir : conseils, avis, charte (q-0010, q-0011).
 - taranis/vergobret_essai.vtx : « avis 1235 77 » (l'avis signé pris).
 
+## 0.905 : le Druide en service, le débat de Maponos
+- `druide/repondre.vtx` : tout ce que le parloir savait répondre (repondre, rapport, signe…) ; `druide/parloir.vtx`
+  n'a plus que son principal. Demandes nouvelles : debat, createur.
+- `druide/service.vtx` : deux lignes lues (nemeton, secondes accordées ; 0 : fermé) ; la charte (muet) ; un dico des
+  pages vues (leur empreinte) ; une page « fini » nouvelle : druide_decider (réflexion) ; le parloir dans
+  nemeton/parloir/ ; fermer.txt ; la ronde dans nemeton/druide.service.
+- `druide/debat.vtx` : druide_debat(nemeton, journal) (appelé après le cahier des leçons, qui écrit druide.lecons) ;
+  nemeton/druide.debat ; la section du créateur : nemeton/createur.txt (modèle : maponos/createur_modele.txt).
+- L'essai : section 18, le service démarré (start /b, 900 s accordées) avant les vols, arrêté par fermer.txt à la fin ;
+  travail\service.log ; section 19 : la ronde, neuf questions du parloir (q-0005 … q-0013).
+- test_x64 : le débat (0 accord), le service forgé (une page qui finit, une question, « 1 fini(s), 1 réflexion(s) »).
+- Décision du créateur : le Rust doit disparaître ; Ogmios en vtx est l'outil, à finir ; le chat administrateur y va.
+

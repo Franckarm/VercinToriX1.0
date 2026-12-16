@@ -948,6 +948,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    (nemeton/druide.avis) que les programmes relisent chaque seconde ; la page de chaque programme (NOM.page : en cours,
    lancements, saccades, réflexes), écrite chaque seconde par __x_druide_pas et une dernière fois à la fin. Le parloir
    sert conseils, avis, charte.*
+   *Le créateur (16 décembre, 7 h 30) : une section à lui dans Maponos, pour que deux avis débattent ; un chat
+   administrateur qui parle directement au Druide, dans Ogmios ; Tarvos, le chatbot, plus tard : une copie poussée du
+   Druide, mais pas la machine. Le chat va dans Ogmios écrit en vtx : « le Rust ne doit plus exister ; tout passe en
+   vtx ; il faudra le finir, cet Ogmios ».*
+   *0.905 : le Druide en service (druide/service.vtx : une ronde par seconde le temps accordé ; il lit les pages,
+   réfléchit quand un programme finit (le registre, le coût, le livre, l'avis réécrit), répond au parloir
+   (nemeton/parloir/), s'arrête au bout du temps ou sur fermer.txt ; sa ronde : nemeton/druide.service). Le débat de
+   Maponos (druide/debat.vtx) : la section du créateur (nemeton/createur.txt, copiée une fois de
+   maponos/createur_modele.txt, Claude n'y touche jamais) ; même état : accord ; états différents : variable, et la
+   mesure dit qui elle soutient, sinon il garde les deux. Les réponses du parloir dans druide/repondre.vtx (le parloir et
+   le service répondent de même) ; demandes debat et createur. L'essai : le service tourne pendant les vols de Gergovie
+   2. Prochaine : 0.906, le chat administrateur dans Ogmios (vtx).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

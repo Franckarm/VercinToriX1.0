@@ -1,0 +1,131 @@
+// machine : lugus
+// 0.905 : le Druide en service. Il tourne à côté des programmes, le temps que le créateur lui accorde (en secondes ; 0 :
+// il ne s'ouvre pas), et dort le reste : une ronde par seconde.
+//   - il lit les pages des programmes (NOM.page, au nemeton, écrites chaque seconde par ceux qui tournent sur la carte) :
+//     un programme qui commence, un programme qui finit ;
+//   - un programme fini, il réfléchit : il réapprend (le registre, le coût de la carte, le livre des conseils) et
+//     réécrit son avis (nemeton/druide.avis), que les programmes en cours relisent chaque seconde ;
+//   - il répond au parloir (nemeton/parloir/ : les questions q-NNNN.txt, comme druide/parloir.vtx) ;
+//   - il s'arrête au bout du temps accordé, ou si « fermer.txt » est posé dans nemeton/parloir/.
+// La charte d'abord : non signée, il se tait (il observe et répond, il ne transmet rien). Sa ronde : nemeton/druide.service.
+// Les réflexes restent dans les programmes : il conseille, il n'est jamais attendu.
+//
+// Il lit deux lignes : le nemeton, les secondes accordées.
+
+importer "repondre.vtx";
+importer "decider.vtx";
+
+fonction service_noter(chemin: texte, ligne: texte) {
+    ajouter_au_fichier(chemin, date_texte(maintenant()) + " | " + ligne);
+}
+
+// la valeur d'un champ d'une page (« nom valeur »)
+fonction page_champ(t: texte, champ: texte): texte {
+    pour l dans decouper(t, "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 2 && m[0] == champ {
+            retour m[1];
+        }
+    }
+    retour "";
+}
+
+fonction principal() {
+    soit nemeton = avec_barre(sans_retour(lire_ligne()));
+    soit secondes = nombre(sans_retour(lire_ligne()));
+    si secondes == 0 {
+        afficher("druide : pas d'accord, le service reste fermé");
+        retour;
+    }
+    soit muet = 1 - charte_verifier("druide/charte.txt");
+    soit boite = nemeton + "parloir/";
+    soit ronde = nemeton + "druide.service";
+    soit fin = maintenant() + secondes;
+    service_noter(ronde, "ouvert pour " + texte(secondes) + " s");
+    afficher("druide : en service pour " + texte(secondes) + " s (" + nemeton + ") ; fermer.txt dans " + boite + " l'arrête");
+    // ce qui est déjà là ne compte pas comme nouveau
+    soit vus = dico();
+    pour f0 dans lister_dossier(nemeton) {
+        si finit_par(f0, ".page") == 1 {
+            ranger(vus, f0, empreinte(lire_fichier(nemeton + f0)));
+        }
+    }
+    soit programmes = 0;
+    soit finis = 0;
+    soit reflexions = 0;
+    soit questions = 0;
+    soit encore = 1;
+    tantque encore == 1 && maintenant() < fin {
+        soit a_reflechir = 0;
+        pour f dans lister_dossier(nemeton) {
+            si finit_par(f, ".page") == 1 {
+                soit t: texte = lire_fichier(nemeton + f);
+                soit h = empreinte(t);
+                soit nouveau = 0;
+                si existe(vus, f) == 0 {
+                    nouveau = 1;
+                } sinon si trouver(vus, f) != h {
+                    nouveau = 2;
+                }
+                si nouveau != 0 {
+                    ranger(vus, f, h);
+                    soit nom: texte = sous_texte(f, 0, longueur(f) - 5);
+                    soit etat: texte = page_champ(t, "etat");
+                    si etat == "fini" {
+                        finis = finis + 1;
+                        a_reflechir = 1;
+                        soit dit = nom + " : fini (" + page_champ(t, "lancements") + " lancement(s) sur la carte, saccades "
+                                   + page_champ(t, "saccade_us") + " µs, pire " + page_champ(t, "pire_us") + " µs, réflexes "
+                                   + page_champ(t, "reflexes") + ")";
+                        service_noter(ronde, dit);
+                        afficher("druide : " + dit);
+                    } sinon si nouveau == 1 || etat == "en_cours" {
+                        si nouveau == 1 {
+                            programmes = programmes + 1;
+                            service_noter(ronde, nom + " : en cours");
+                            afficher("druide : " + nom + " : en cours");
+                        }
+                    }
+                }
+            }
+        }
+        si a_reflechir == 1 {
+            // il réfléchit : ce qu'il vient d'apprendre change peut-être son avis
+            reflexions = reflexions + 1;
+            soit jr: texte = druide_decider(nemeton, "", muet);
+            si longueur(jr) > 0 {
+                service_noter(ronde, "réflexion : " + jr);
+            }
+            soit av: texte = lire_fichier(nemeton + "druide.avis");
+            service_noter(ronde, "avis : " + remplacer(av, "\n", " ; "));
+        }
+        // le parloir
+        soit noms = lister_dossier(boite);
+        pour nf dans noms {
+            si commence_par(nf, "q-") == 1 && finit_par(nf, ".txt") == 1 {
+                soit rnom = "r-" + sous_texte(nf, 2, longueur(nf));
+                soit deja = 0;
+                pour nr dans noms {
+                    si nr == rnom {
+                        deja = 1;
+                    }
+                }
+                si deja == 0 {
+                    ecrire_fichier(boite + rnom, repondre(lire_fichier(boite + nf), nemeton, fin, 0));
+                    questions = questions + 1;
+                    service_noter(ronde, "parloir : " + nf + " -> " + rnom);
+                }
+            }
+            si nf == "fermer.txt" {
+                encore = 0;
+            }
+        }
+        si encore == 1 {
+            dormir(1000);
+        }
+    }
+    soit bilan = "fermé : " + texte(programmes) + " programme(s) vus commencer, " + texte(finis) + " fini(s), "
+                 + texte(reflexions) + " réflexion(s), " + texte(questions) + " question(s) du parloir";
+    service_noter(ronde, bilan);
+    afficher("druide : en service, " + bilan);
+}

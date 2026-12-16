@@ -10,6 +10,7 @@ import concurrent.futures
 import os
 import re
 import shutil
+import time
 import subprocess
 import sys
 import tempfile
@@ -265,9 +266,9 @@ def pont():
         subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd))
     subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd, VTX_DRUIDE="non"))
     rl = open(os.path.join(nd, "rythme_essai.rythme")).read().splitlines() if os.path.exists(os.path.join(nd, "rythme_essai.rythme")) else []
-    if len(rl) != 2 or any(not l.startswith("rythme 904 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
+    if len(rl) != 2 or any(not l.startswith("rythme 905 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
         return "le rythme du code machine : %r" % rl
-    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 904 x64 - 1000000 0 0 0 0 0 0\n")
+    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 905 x64 - 1000000 0 0 0 0 0 0\n")
     # 0.902 : un banc d'essai (des temps faits à la main : le léger jamais sur la carte, le moyen dès 2048 tours, le lourd
     # dès 128) : le Druide apprend à décider et se juge contre la loi de Gutuater
     for kb, (ob, w) in enumerate([(600, 0.02), (1500, 0.3), (3000, 5.0)]):
@@ -286,6 +287,7 @@ def pont():
                "druide : le journal pour Claude (",
                "le réseau fait mieux (vrai)",
                "druide : la charte : signée, 10 articles",
+               "druide : le débat de Maponos (Claude et le créateur) : 0 accord(s), 0 désaccord(s)",
                "druide : le livre des conseils : conseil 1 donné au Vergobret : la carte coûte 434 µs + 9 ns par tour",
                "le coût de la carte ici : 434 µs + 9 ns par tour ; jugé sur ce qu'il n'a pas vu : 30 juste(s), 0 faux"]
     if dn is None or any(a not in dn.stdout for a in attendu):
@@ -307,8 +309,34 @@ def pont():
             or "avis noyau 2048 : 64=le processeur 128=la carte" not in rep_(8)
             or "seuil noyau 1024 carte_des 2048" not in rep_(9) or "cout_carte 434 9" not in rep_(9)
             or "vergobret cout 434 9 donne ; preuve : 30 justes" not in rep_(10)
-            or "etat vrai\nla charte : signée (517490710310286826)" not in rep_(11)):
-        return "le parloir : journal, lecons, rythmes, decider, fiche, conseils, charte : %r" % ([rep_(k) for k in range(5, 12)],)
+            or "etat vrai\nla charte : signée (517490710310286826)" not in rep_(11)
+            or "# le débat de Maponos" not in rep_(12) or "# La section du créateur dans Maponos" not in rep_(13)):
+        return "le parloir : journal … createur : %r" % ([rep_(k) for k in range(5, 14)],)
+    # 0.905 : le Druide en service : une page qui finit (il réfléchit), une question du parloir, puis fermé au bout du temps
+    os.makedirs(os.path.join(nd, "parloir"), exist_ok=True)
+    shutil.copy(os.path.join(racine, "druide", "parloir_druide", "q-0012.txt"), os.path.join(nd, "parloir", "q-0012.txt"))
+    sx = os.path.join(TMP, "druide_service.x")
+    subprocess.run([LUGUS, "forger", os.path.join(racine, "druide", "service.vtx"), "--x64-linux", "--seul", "-o", sx],
+                   capture_output=True, timeout=600)
+    if not os.path.exists(sx):
+        return "le Druide en service : pas forgé"
+    sv = subprocess.Popen([sx], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          cwd=racine)
+    sv.stdin.write(nd + "/\n6\n")
+    sv.stdin.close()
+    # sa sortie ne vient qu'à la fin (le code machine la garde quand elle va dans un tuyau) : sa ronde dit qu'il est ouvert
+    so = ""
+    for _ in range(100):
+        if "ouvert pour" in open(os.path.join(nd, "druide.service")).read() if os.path.exists(os.path.join(nd, "druide.service")) else "":
+            break
+        time.sleep(0.1)
+    time.sleep(1.5)
+    open(os.path.join(nd, "service_essai.page"), "w").write("page 905 service_essai\netat fini\nlancements 3\nsaccade_us 0\npire_us 0\nreflexes 0\n")
+    so += sv.stdout.read()
+    sv.wait(timeout=600)
+    if ("druide : service_essai : fini (3 lancement(s)" not in so or "1 fini(s), 1 réflexion(s), 1 question(s) du parloir" not in so
+            or not os.path.exists(os.path.join(nd, "parloir", "r-0012.txt"))):
+        return "le Druide en service : %r" % so[-600:]
     # 0.904 : la charte signée : sa somme (FNV-1a 64, caractère par caractère) est celle du Druide et du Vergobret
     ct = open(os.path.join(racine, "druide", "charte.txt"), encoding="utf-8").read()
     hc = 14695981039346656037

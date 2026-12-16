@@ -23,6 +23,7 @@ importer "maponos.vtx";
 importer "rythme.vtx";
 importer "lecons.vtx";
 importer "decider.vtx";
+importer "debat.vtx";
 
 constante F_MACHINE = 4100;
 constante F_SAVOIRS = 4101;
@@ -169,6 +170,8 @@ fonction principal() {
     soit muet = 1 - charte_verifier("druide/charte.txt");
     soit journal: texte = druide_cahier(nemeton, chemin_m, cv, cf, "");
     druide_questions(chemin_m);
+    // 0.905 : le débat de Maponos : Claude et le créateur (sa section, au nemeton)
+    journal = druide_debat(nemeton, journal);
     @[cube_adresse(0, F_MACHINE, 0)] = programmes;
     @[cube_adresse(0, F_MACHINE, 1)] = vrais;
     @[cube_adresse(0, F_MACHINE, 2)] = faux_;
