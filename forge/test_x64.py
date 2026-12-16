@@ -266,9 +266,11 @@ def pont():
         subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd))
     subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd, VTX_DRUIDE="non"))
     rl = open(os.path.join(nd, "rythme_essai.rythme")).read().splitlines() if os.path.exists(os.path.join(nd, "rythme_essai.rythme")) else []
-    if len(rl) != 2 or any(not l.startswith("rythme 909 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
+    # 0.910 : la signature au bout (non nulle : vtxc128 l'écrit par Lugus comme par le pilote)
+    if len(rl) != 2 or any(not l.startswith("rythme 910 x64 - ") or l.split()[5:11] != ["0"] * 6
+                           or l.split()[11] == "0" or len(l.split()) != 12 for l in rl):
         return "le rythme du code machine : %r" % rl
-    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 909 x64 - 1000000 0 0 0 0 0 0\n")
+    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 910 x64 - 1000000 0 0 0 0 0 0\n")
     # 0.902 : un banc d'essai (des temps faits à la main : le léger jamais sur la carte, le moyen dès 2048 tours, le lourd
     # dès 128) : le Druide apprend à décider et se juge contre la loi de Gutuater
     for kb, (ob, w) in enumerate([(600, 0.02), (1500, 0.3), (3000, 5.0)]):
@@ -311,8 +313,8 @@ def pont():
             or "vergobret cout 434 9 donne ; preuve : 30 justes" not in rep_(10)
             or "etat vrai\nla charte : signée (517490710310286826)" not in rep_(11)
             or "# le débat de Maponos" not in rep_(12) or "ta section est vide : écris-y par le chat" not in rep_(13)
-            or "module(s) dans" not in rep_(15)):
-        return "le parloir : journal … modules : %r" % ([rep_(k) for k in range(5, 16)],)
+            or "module(s) dans" not in rep_(15) or "# la santé" not in rep_(16)):
+        return "le parloir : journal … santé : %r" % ([rep_(k) for k in range(5, 17)],)
     # 0.905 : le Druide en service : une page qui finit (il réfléchit), une question du parloir, puis fermé au bout du temps
     os.makedirs(os.path.join(nd, "parloir"), exist_ok=True)
     shutil.copy(os.path.join(racine, "druide", "parloir_druide", "q-0012.txt"), os.path.join(nd, "parloir", "q-0012.txt"))

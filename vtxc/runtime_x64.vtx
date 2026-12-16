@@ -639,6 +639,10 @@ fonction __x_noter(e) {
     si __x_gravite(e) > __x_gravite(@[b]) {
         @[b] = e;
     }
+    // 0.910 : le pire état des cubes relus pendant tout le programme, pour sa page (la santé, que le Druide lit)
+    si __x_gravite(e) > __x_gravite(@3[16777204]) {
+        @3[16777204] = e;
+    }
 }
 fonction __x_gravite(e) {
     si e == 2 { retour 1; }
@@ -2368,6 +2372,8 @@ fonction __x_druide_debut(w0, w1, w2, w3, w4, ver, sig) {
     @3[16777191] = w3;
     @3[16777192] = w4;
     @3[16777203] = sig;                                  // 0.909 : la signature (sa fiche : nemeton/NOM.forge)
+    @3[16777204] = 0;                                    // 0.910 : le pire état des cubes relus
+    @3[16777205] = 0;                                    // 0.910 : les lancements d'avant qui n'ont pas fini
     // 0.908 : la première page dès le début (un programme qui ne lance rien sur la carte se voit aussi en cours) ;
     // @3[16777182] n'est pas touché : le premier lancement sur la carte relit l'avis tout de suite, comme avant
     __x_druide_page_tic(0 - 1);
@@ -2381,8 +2387,6 @@ fonction __x_druide_page_tic(t) {
             retour;
         }
         @3[16777182] = t + 1000000;
-    } sinon {
-        t = 0;
     }
     si texte_egal(__x_env("VTX_DRUIDE"), "non") == 1 {
         retour;
@@ -2392,7 +2396,49 @@ fonction __x_druide_page_tic(t) {
     si longueur(nom) == 0 || longueur(d) == 0 {
         retour;
     }
+    si t == (0 - 1) {
+        // 0.910 : au début, la page d'avant : restée « en cours », ce lancement-là n'a pas fini (une erreur de la
+        // machine, ou arrêté) ; le compte passe à la page nouvelle
+        soit av: texte = __xk_lire(__texte_plus(__texte_plus(d, "/"), __texte_plus(nom, ".page")));
+        soit m = __x_page_nombre(av, "morts");
+        si __x_page_nombre(av, "en_cours") == 1 {
+            m = m + 1;
+        }
+        @3[16777205] = m;
+        t = 0;
+    }
     __x_druide_page_ecrire(d, nom, t, 0);
+}
+
+// 0.910 : un nombre d'une page (la ligne « cle N ») ; « en_cours » : 1 si la page dit « etat en_cours »
+fonction __x_page_nombre(t: texte, cle: texte) {
+    soit n = longueur(t);
+    soit k = longueur(cle);
+    soit i = 0;
+    tantque i < n {
+        // le début d'une ligne
+        soit ok = 1;
+        si texte_egal(cle, "en_cours") == 1 {
+            si i + 13 <= n && texte_egal(sous_texte(t, i, i + 13), "etat en_cours") == 1 {
+                retour 1;
+            }
+            ok = 0;
+        }
+        si ok == 1 && i + k + 1 <= n && texte_egal(sous_texte(t, i, i + k), cle) == 1 && car(t, i + k) == 32 {
+            soit v = 0;
+            soit j = i + k + 1;
+            tantque j < n && car(t, j) >= 48 && car(t, j) <= 57 {
+                v = v * 10 + car(t, j) - 48;
+                j = j + 1;
+            }
+            retour v;
+        }
+        tantque i < n && car(t, i) != 10 {
+            i = i + 1;
+        }
+        i = i + 1;
+    }
+    retour 0;
 }
 
 // 0.904 : le nom du programme (les cinq mots de __x_druide_debut) et le nemeton (VTX_NEMETON, sinon
@@ -2456,6 +2502,10 @@ fonction __x_druide_page_ecrire(d: texte, nom: texte, depuis, fini) {
     ecrire_nombre(cr, @3[16777185]);
     ecrire_texte(cr, "\nsignature ");
     ecrire_nombre(cr, @3[16777203]);
+    ecrire_texte(cr, "\nmorts ");
+    ecrire_nombre(cr, @3[16777205]);
+    ecrire_texte(cr, "\ndisque ");
+    ecrire_nombre(cr, @3[16777204]);
     ecrire_car(cr, 10);
     fermer(cr);
 }
@@ -2538,6 +2588,8 @@ fonction __x_druide_fin() {
     ecrire_nombre(cr, __x_druide_p99());
     ecrire_car(cr, 32);
     ecrire_nombre(cr, @3[16777184]);
+    ecrire_car(cr, 32);
+    ecrire_nombre(cr, @3[16777203]);                    // 0.910 : la signature (les lenteurs reliées aux modules)
     ecrire_car(cr, 10);
     fermer(cr);
 }

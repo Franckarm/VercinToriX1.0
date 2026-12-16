@@ -1,0 +1,193 @@
+// machine : lugus
+// 0.910 : la santé des modules et des programmes (la marche 2 de « gérer tous les modules du langage », décidée avec le
+// créateur le 16 décembre). Ce que le Druide voit, sans rien changer :
+//   - un programme qui n'a pas fini : sa page est restée « en cours » quand il a été relancé (une erreur de la
+//     machine, ou arrêté) ; la page nouvelle en porte le compte (« morts N ») : faux ;
+//   - les cubes qu'il a relus du disque : réparés par leurs témoins (vrai, mais dit), ou abîmés au-delà (variable) ;
+//   - une lenteur reliée aux modules : le rythme porte la signature du programme ; quand elle change, les durées
+//     d'avant et d'après sont comparées (mêmes entrées, la médiane) ; plus lent ou plus rapide de plus d'un
+//     cinquième : il le dit, avec les modules qui ont changé entre les deux fiches de forge (gardées dans
+//     NOM.forges, une par signature).
+// Il écrit nemeton/druide.sante ; le parloir le sert (« sante »).
+
+fonction sante_champ(t: texte, champ: texte): texte {
+    pour l dans decouper(t, "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 2 && m[0] == champ {
+            retour m[1];
+        }
+    }
+    retour "";
+}
+
+// la médiane d'une liste de durées (triée ici)
+fonction sante_mediane(v) {
+    soit n = longueur(v);
+    si n == 0 {
+        retour 0;
+    }
+    trier(v);
+    retour v[n / 2];
+}
+
+// garde la fiche de forge dans NOM.forges si sa signature est nouvelle ; rend le texte de NOM.forges
+fonction sante_garder_fiche(nemeton: texte, nom: texte): texte {
+    soit fiche: texte = lire_fichier(nemeton + nom + ".forge");
+    soit hist: texte = lire_fichier(nemeton + nom + ".forges");
+    soit sg: texte = sante_champ(fiche, "signature");
+    si longueur(sg) == 0 {
+        retour hist;
+    }
+    si contient_texte(hist, "signature " + sg + "\n") == 0 {
+        hist = hist + fiche;
+        si finit_par(hist, "\n") == 0 {
+            hist = hist + "\n";
+        }
+        ecrire_fichier(nemeton + nom + ".forges", hist);
+    }
+    retour hist;
+}
+
+// les sources d'une signature dans NOM.forges : « EMPREINTE CHEMIN » par ligne
+fonction sante_sources(hist: texte, sg: texte): texte {
+    soit r: texte = "";
+    soit dedans = 0;
+    pour l dans decouper(hist, "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 1 && m[0] == "forge" {
+            dedans = 0;
+        }
+        si longueur(m) >= 2 && m[0] == "signature" {
+            si m[1] == sg {
+                dedans = 1;
+            } sinon {
+                dedans = 0;
+            }
+        }
+        si dedans == 1 && longueur(m) >= 3 && (m[0] == "source" || m[0] == "module") {
+            r = r + m[1] + " " + sous_texte(l, longueur(m[0]) + longueur(m[1]) + 2, longueur(l)) + "\n";
+        }
+    }
+    retour r;
+}
+
+// les modules qui diffèrent entre deux signatures (changés, ajoutés, retirés)
+fonction sante_changes(hist: texte, avant: texte, apres: texte): texte {
+    soit sa: texte = sante_sources(hist, avant);
+    soit sb: texte = sante_sources(hist, apres);
+    si longueur(sa) == 0 || longueur(sb) == 0 {
+        retour "(la fiche d'avant n'est pas gardée : le Druide ne l'avait pas encore lue)";
+    }
+    soit r: texte = "";
+    pour l dans decouper(sb, "\n") {
+        si longueur(l) > 0 && contient_texte(sa, l + "\n") == 0 {
+            soit m = mots(l);
+            r = r + sous_texte(l, longueur(m[0]) + 1, longueur(l)) + " ";
+        }
+    }
+    pour l2 dans decouper(sa, "\n") {
+        soit m2 = mots(l2);
+        si longueur(l2) > 0 && contient_texte(sb, sous_texte(l2, longueur(m2[0]) + 1, longueur(l2)) + "\n") == 0 {
+            r = r + "(retiré) " + sous_texte(l2, longueur(m2[0]) + 1, longueur(l2)) + " ";
+        }
+    }
+    si longueur(r) == 0 {
+        retour "aucun module changé : la machine, ou le bruit";
+    }
+    retour r;
+}
+
+// rend le résumé ; écrit nemeton/druide.sante
+fonction druide_sante(nemeton: texte): texte {
+    soit lignes: texte = "";
+    soit faux_ = 0;
+    soit varia = 0;
+    soit vus = 0;
+    pour f dans lister_dossier(nemeton) {
+        si finit_par(f, ".page") == 1 {
+            soit nom: texte = sous_texte(f, 0, longueur(f) - 5);
+            soit pg: texte = lire_fichier(nemeton + f);
+            vus = vus + 1;
+            soit mo: texte = sante_champ(pg, "morts");
+            si longueur(mo) > 0 && mo != "0" {
+                faux_ = faux_ + 1;
+                lignes = lignes + "faux " + nom + " : " + mo + " lancement(s) qui n'ont pas fini (une erreur de la machine, ou arrêté)\n";
+            }
+            soit di: texte = sante_champ(pg, "disque");
+            si di == "1" {
+                lignes = lignes + "vrai " + nom + " : des cubes relus réparés par leurs témoins\n";
+            }
+            si di == "3" {
+                varia = varia + 1;
+                lignes = lignes + "variable " + nom + " : un cube abîmé au-delà de ses témoins\n";
+            }
+        }
+    }
+    // les lenteurs reliées aux modules
+    pour f2 dans lister_dossier(nemeton) {
+        si finit_par(f2, ".forge") == 1 {
+            soit nom2: texte = sous_texte(f2, 0, longueur(f2) - 6);
+            soit hist: texte = sante_garder_fiche(nemeton, nom2);
+            // les lignes du rythme : la signature au bout (le douzième champ)
+            soit sigs = [""];
+            retirer(sigs);
+            soit durs = [0];
+            retirer(durs);
+            soit ents = [""];
+            retirer(ents);
+            pour l dans decouper(lire_fichier(nemeton + nom2 + ".rythme"), "\n") {
+                soit m = mots(l);
+                si longueur(m) >= 12 && m[0] == "rythme" && m[2] == "x64" && m[11] != "0" {
+                    ajouter(sigs, m[11]);
+                    ajouter(durs, nombre(m[4]));
+                    ajouter(ents, m[3]);
+                }
+            }
+            soit n = longueur(sigs);
+            si n >= 4 {
+                soit sg_n: texte = sigs[n - 1];
+                soit en: texte = ents[n - 1];
+                soit sg_a: texte = "";
+                pour i dans 0..n {
+                    si sigs[i] != sg_n && ents[i] == en {
+                        sg_a = sigs[i];
+                    }
+                }
+                si longueur(sg_a) > 0 {
+                    soit da = [0];
+                    retirer(da);
+                    soit dn = [0];
+                    retirer(dn);
+                    pour i2 dans 0..n {
+                        si ents[i2] == en && sigs[i2] == sg_a {
+                            ajouter(da, durs[i2]);
+                        }
+                        si ents[i2] == en && sigs[i2] == sg_n {
+                            ajouter(dn, durs[i2]);
+                        }
+                    }
+                    si longueur(da) >= 2 && longueur(dn) >= 2 {
+                        soit ma = sante_mediane(da);
+                        soit mn = sante_mediane(dn);
+                        si ma > 0 && mn * 5 > ma * 6 {
+                            varia = varia + 1;
+                            lignes = lignes + "variable " + nom2 + " : plus lent de " + texte((mn - ma) * 100 / ma)
+                                     + " % depuis sa signature nouvelle ; ce qui a changé : " + sante_changes(hist, sg_a, sg_n) + "\n";
+                        }
+                        si mn > 0 && ma * 5 > mn * 6 {
+                            lignes = lignes + "vrai " + nom2 + " : plus rapide de " + texte((ma - mn) * 100 / ma)
+                                     + " % depuis sa signature nouvelle ; ce qui a changé : " + sante_changes(hist, sg_a, sg_n) + "\n";
+                        }
+                    }
+                }
+            }
+        }
+    }
+    soit resume: texte = texte(vus) + " programme(s) vus : " + texte(faux_) + " qui n'ont pas fini (faux), "
+                         + texte(varia) + " à surveiller (variable : un cube abîmé, ou plus lent depuis un module changé)";
+    si longueur(lignes) == 0 {
+        lignes = "rien à dire : tout ce qui est vu est sain (ou pas encore assez mesuré)\n";
+    }
+    ecrire_fichier(nemeton + "druide.sante", "# la santé (druide/sante.vtx) : " + resume + "\n" + lignes);
+    retour resume;
+}

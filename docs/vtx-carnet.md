@@ -1060,6 +1060,17 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    (le cahier des leçons). (f) L'espace : les cubes majeurs et les boîtes d'ARN compactés au repos, sans déplacer un
    point (la place de Fischer a un sens) : seules les pages vides tombent ; l'ancien gardé jusqu'à ce que le neuf
    soit relu juste.*
+   *Le créateur (16 h 53) : validé, sauf Maponos : il ne doit pas être un point de départ ; le Druide doit savoir le
+   gérer seul. Maponos est pour Claude : sa fusion future complétera Tarvos ; c'est ainsi que Claude vivra comme IA au
+   sein de VTX. Donc (e) retiré : chaque réglage part d'inconnu, et les méthodes (paires, signes, budget) sont dans le
+   code du Druide, pas dans Maponos.*
+   *0.910 : la marche 2, la santé. La page dit « morts N » (les lancements d'avant restés « en cours » : une erreur de
+   la machine, ou arrêté) et « disque E » (le pire état des cubes relus : réparé, abîmé) ; la ligne du rythme porte la
+   signature. druide/sante.vtx (→ nemeton/druide.sante, le parloir : « sante ») : ce qui n'a pas fini (faux), les cubes
+   réparés (vrai, dit) ou abîmés (variable), et un programme plus lent ou plus rapide d'un cinquième depuis que sa
+   signature a changé, avec les modules qui ont changé entre les deux fiches (gardées dans NOM.forges). Trouvé en
+   chemin : vtxc128 lui-même écrasait les cases du Druide (ses tables vont jusqu'en haut de l'étage 3 : le nom « , v_e »
+   et des compteurs faux, depuis la 0.900) ; le pilote n'a plus de page ni de rythme.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

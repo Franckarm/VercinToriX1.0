@@ -25,6 +25,7 @@ importer "lecons.vtx";
 importer "decider.vtx";
 importer "debat.vtx";
 importer "modules.vtx";
+importer "sante.vtx";
 
 constante F_MACHINE = 4100;
 constante F_SAVOIRS = 4101;
@@ -292,4 +293,5 @@ fonction principal() {
     // 0.909 : les modules du langage : ce qu'ils sont, qui s'en sert, leur santé (les fiches de forge) ; en dernier
     // (0.909b : un échec ici ne doit rien coûter au reste)
     afficher("druide : les modules : " + druide_modules(nemeton));
+    afficher("druide : la santé : " + druide_sante(nemeton));
 }

@@ -2360,3 +2360,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   « modules [NOM] » ; q-0015 (modules) au parloir de l'essai ; test_x64 l'attend.
 - Le plan des marches 2 à 5 : le carnet (16 décembre, 14 h 10).
 
+## 0.910 : la santé (marche 2 de 5)
+- runtime_x64 : @3[16777204] le pire état des cubes relus (`__x_noter`), @3[16777205] les morts (au début, la page
+  d'avant lue par `__x_page_nombre` : « etat en_cours » → +1) ; la page : morts, disque ; le rythme : la signature en
+  douzième champ.
+- vtxc128 : `liste_est` ; le pilote (x_nomd = « vtxc128 ») sans __x_druide_debut ni __x_druide_fin (stub) : ses tables
+  de l'étage 3 recouvrent @3[16777160 …].
+- druide/sante.vtx : `druide_sante(nemeton)` ; NOM.forges (une fiche par signature, gardée quand le Druide la lit) ;
+  utilisateur.vtx (après les modules), repondre.vtx (« sante »), q-0016, test_x64.
+- Décision du créateur : Maponos n'est pas un a priori du Druide (c'est l'espace de Claude, pour Tarvos).
+
