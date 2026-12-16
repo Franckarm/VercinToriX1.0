@@ -623,7 +623,12 @@ huit manques du langage, l'autonomie (0.907 : l'essai sans Rust).*
    l'ancien dépôt en archive privée, un dépôt neuf et propre.
 
 Après la 1.0 (à confirmer par le créateur) : la curiosité du Druide en réseau, Tarvos, la fusion de Maponos, l'ADN
-du code machine, Gobatix 3D et l'animation, Orilac, le SPU spectral.
+du code machine, Gobatix 3D et l'animation, Belenos complet (le moteur graphique, de jeu et d'animation), Orilac (le
+son et la musique), le SPU spectral.
+
+*Décision du créateur (16 décembre, 12 h 16) : Belenos et le moteur de jeu fusionnent ; comme UE5, Belenos fait tout
+(l'image, le jeu, l'animation), sur Taranis ; Gobatix reste le modeleur. Orilac devient le nom d'un autre logiciel :
+le son et la musique, pas encore commencés.*
 
 ### Le chemin vers la 1.0 (9 décembre 2026, 12 h 20)
 
@@ -1011,7 +1016,8 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
 9. **Les formats figés** : .gob, .toile, cubes sur disque, avec un numéro de version et un contrôle.
 10. **La 1.0** : la documentation relue, l'essai complet, la version figée.
 
-Plus tard : Orilac (le moteur de jeu et d'animation, nommé le 9 décembre), l'animation de Gobatix (d'après Blender), le
+Plus tard : Orilac (nommé le 9 décembre pour le moteur de jeu ; depuis le 16 décembre, le son et la musique : le jeu
+va à Belenos), l'animation de Gobatix (d'après Blender), le
 rendu par Belnap et l'arbre quaternaire (l'adresse d'un point en ADN), le but lointain du SPU spectral (section 2).
 
 ### L'ancienne feuille de route (26 novembre 2026, gardée telle quelle)

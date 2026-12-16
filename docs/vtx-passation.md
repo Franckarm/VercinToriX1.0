@@ -2333,4 +2333,5 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   utilisateur, relatifs, taranis/sonde forgés aux mêmes octets que par Lugus.
 - Prochain : l'ADN dans le pilote (chimie/adn.vtx a déjà ranger, transcrire, relire), puis témoins, patrouille,
   souvenirs.
-
+- Décision du créateur (16 décembre, 12 h 16) : Belenos fait tout (l'image, le jeu, l'animation, comme UE5) ; Orilac
+  devient le logiciel du son et de la musique. Les pièces de l'anti-cube iront donc à Belenos.
