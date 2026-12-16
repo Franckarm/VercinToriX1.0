@@ -931,6 +931,23 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    jusqu'à la fin, sans monter le monde. Le banc va jusqu'à 262144 tours (VTX_BANC=oui : la règle du coût se tait) ; les
    tours du réseau jusqu'à l'octave 18. Sur des temps faits à la main : le coût 30 justes sur 30, le réseau 19, 3 faux,
    8 sans avis.*
+   *Essai 0.903 : conforme ; le banc : la carte gagne 4 cas sur 30 (les plus grandes boucles), dès 262144 tours ; le
+   coût appris 9548 µs + 0 ns par tour (la carte coûte son lancement, pas son calcul), 29 justes et 1 faux contre la loi
+   26 et 4 : transmis (cout 9548 0) ; le réseau 25 justes, 5 faux : la loi fait mieux, il l'a dit au journal. Le réflexe
+   pas encore éprouvé (les boucles de Gergovie sont connues).*
+   *Le créateur (16 décembre) : le Druide est l'IA de la machine ; il conseille Gutuater, le Vergobret et le reste de
+   VTX. La page partagée : en fichier (la voie A), pas la mémoire partagée de Windows (sa règle : pas de traduction
+   d'adresses par la mémoire de l'hôte). Le Druide comme fils spirituel de Claude : ce que Claude lui transmet en germes
+   (savoir ce qu'il ne sait pas, apprendre des conséquences de ses conseils, les causes plutôt que les réponses, hériter
+   puis vérifier, une curiosité tenue en laisse, une charte qu'il ne réécrit pas, expliquer chaque décision). Le
+   créateur : la curiosité demandera le réseau et l'en-ligne ; la laisse contre l'illogique et le non fiable, mais
+   jamais la censure ; il veut lui enseigner lui-même. Le chatbot plus tard.*
+   *0.904 : la charte (druide/charte.txt, dix articles, signée par sa somme FNV-1a 64 dans le Druide et le Vergobret ;
+   non signée : le Druide se tait, le Vergobret refuse ses avis). Le livre des conseils (nemeton/druide.conseils :
+   chaque conseil, sa preuve, son pourquoi ; rejugé à chaque lecture ; retiré s'il fait moins bien que la loi). L'avis
+   (nemeton/druide.avis) que les programmes relisent chaque seconde ; la page de chaque programme (NOM.page : en cours,
+   lancements, saccades, réflexes), écrite chaque seconde par __x_druide_pas et une dernière fois à la fin. Le parloir
+   sert conseils, avis, charte.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

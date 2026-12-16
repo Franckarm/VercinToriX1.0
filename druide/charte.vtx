@@ -1,0 +1,48 @@
+// machine : lugus
+// 0.904 : la charte du Druide (druide/charte.txt) : ce qu'il ne peut pas réécrire. Il la lit à chaque fois ; sa somme
+// (FNV-1a sur 64 bits, caractère par caractère) doit être celle que le créateur a signée, ici et dans le Vergobret
+// (vtxc/runtime_x64.vtx : X_CHARTE). Une somme qui diffère, ou une charte absente : le Druide se tait (il ne transmet
+// plus rien, et retire ce qu'il avait transmis), et le dit. Ce n'est pas un chiffre secret : c'est un sceau, contre un
+// changement fait par mégarde ou par le Druide lui-même (il n'a aucun code pour l'écrire).
+
+constante CHARTE_SOMME = 517490710310286826;
+
+fonction charte_somme(t: texte) {
+    soit h = 14695981039346656037;
+    pour i dans 0..longueur(t) {
+        h = ((h ^ car(t, i)) * 1099511628211) & 18446744073709551615;
+    }
+    retour h;
+}
+
+// le texte de la charte : depuis le dossier de vtx (le code machine), ou à côté du Druide (Lugus lit à côté du source)
+fonction charte_texte(chemin: texte): texte {
+    soit t: texte = lire_fichier(chemin);
+    si longueur(t) == 0 {
+        t = lire_fichier("charte.txt");
+    }
+    retour t;
+}
+
+// rend 1 si la charte est là et signée ; dit ce qu'il en est
+fonction charte_verifier(chemin: texte) {
+    soit t: texte = charte_texte(chemin);
+    si longueur(t) == 0 {
+        afficher("druide : la charte (" + chemin + ") : absente : je me tais (je ne transmets rien)");
+        retour 0;
+    }
+    soit s = charte_somme(t);
+    soit n = 0;
+    pour l dans decouper(t, "\n") {
+        si commence_par(l, "article ") == 1 {
+            n = n + 1;
+        }
+    }
+    si s != CHARTE_SOMME {
+        afficher("druide : la charte : changée (sa somme " + texte(s) + ", signée " + texte(CHARTE_SOMME)
+                 + ") : je me tais (je ne transmets rien) jusqu'à ce que le créateur la signe");
+        retour 0;
+    }
+    afficher("druide : la charte : signée, " + texte(n) + " articles ; je conseille, je ne décide pas");
+    retour 1;
+}

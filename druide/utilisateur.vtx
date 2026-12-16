@@ -165,6 +165,8 @@ fonction principal() {
             cf = gf[kg];
         }
     }
+    // 0.904 : la charte d'abord : non signée, il se tait (il ne transmet rien, retire ce qu'il avait transmis)
+    soit muet = 1 - charte_verifier("druide/charte.txt");
     soit journal: texte = druide_cahier(nemeton, chemin_m, cv, cf, "");
     druide_questions(chemin_m);
     @[cube_adresse(0, F_MACHINE, 0)] = programmes;
@@ -212,13 +214,13 @@ fonction principal() {
                         arn_neuf = arn_neuf + la + "\n";
                     }
                 }
-                si trans != "inconnu" {
+                si trans != "inconnu" && muet == 0 {
                     arn_neuf = arn_neuf + "carte 0 " + trans + "\n";
                 }
                 soit fa = ouvrir_ecriture(nom_arn);
                 ecrire_texte(fa, arn_neuf);
                 fermer(fa);
-                si trans != "inconnu" {
+                si trans != "inconnu" && muet == 0 {
                     afficher("druide : au Vergobret de Taranis : un noyau jamais mesuré sur cette machine, la carte : " + trans
                              + " d'abord (carte 0 " + trans + ", dans son ARN)");
                 }
@@ -241,7 +243,34 @@ fonction principal() {
     // 0.900 : le rythme de chaque programme (le code machine et Lugus), comparé à ses lancements d'avant
     journal = druide_rythmes(nemeton, journal);
     // 0.902 : il apprend à décider (le registre des expériences, le banc), jugé contre la loi de Gutuater
-    journal = druide_decider(nemeton, journal);
+    // 0.904 : les pages des programmes (écrites chaque seconde pendant qu'ils tournent, une dernière fois à la fin) :
+    // ce que le Druide en service lira en direct ; ici, le compte
+    soit pg_en = 0;
+    soit pg_fini = 0;
+    soit pg_refl = 0;
+    pour fp dans lister_dossier(nemeton) {
+        si finit_par(fp, ".page") == 1 {
+            pour lp dans decouper(lire_fichier(nemeton + fp), "\n") {
+                soit mp = mots(lp);
+                si longueur(mp) == 2 && mp[0] == "etat" {
+                    si mp[1] == "fini" {
+                        pg_fini = pg_fini + 1;
+                    } sinon {
+                        pg_en = pg_en + 1;
+                    }
+                }
+                si longueur(mp) == 2 && mp[0] == "reflexes" {
+                    pg_refl = pg_refl + nombre(mp[1]);
+                }
+            }
+        }
+    }
+    afficher("druide : les pages des programmes : " + texte(pg_en) + " en cours, " + texte(pg_fini)
+             + " finis ; le réflexe a gardé " + texte(pg_refl) + " boucle(s) au processeur");
+    journal = druide_decider(nemeton, journal, muet);
+    si muet == 1 {
+        journal = journal + "je me tais : la charte n'est pas signée (druide/charte.txt)\n";
+    }
     soit nj = druide_journal(nemeton, journal);
     afficher("druide : le journal pour Claude (" + nemeton + "druide.journal) : " + texte(nj) + " ligne(s) nouvelle(s)");
     soit pages = 0;

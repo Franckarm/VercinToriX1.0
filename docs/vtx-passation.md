@@ -2281,3 +2281,17 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   Le réseau : 19 octaves de tours, la case sur trois mots.
 - test_x64 : le banc fait à la main jusqu'à 262144 : « 434 µs + 9 ns par tour », 30 justes, la fiche par le parloir.
 
+## 0.904 : la charte, le livre des conseils, la page et l'avis en direct (la voie A : des fichiers)
+- `druide/charte.txt` (dix articles) ; `druide/charte.vtx` : CHARTE_SOMME (FNV-1a 64 caractère par caractère),
+  `charte_texte` (druide/charte.txt, sinon charte.txt : Lugus lit à côté du source, le code machine depuis le dossier
+  courant), `charte_verifier`. La même somme en dur dans `__x_druide_seconde` (runtime). Changer la charte : recalculer
+  la somme (test_x64 la recalcule et refuse si elle diffère) et la mettre aux deux endroits.
+- `druide/decider.vtx` : `druide_decider(nemeton, journal, muet)` ; le livre (« conseil N DATE HEURE vergobret cout A B
+  donne|retire ; preuve … ; pourquoi … », 100 lignes) ; le même conseil à 10 % près : gardé ; druide.avis (« avis 1 »,
+  « charte S », « cout A B » ; « muet »).
+- runtime : `__x_druide_nom`, `__x_druide_nemeton`, `__x_druide_page_ecrire(d, nom, depuis, fini)`,
+  `__x_druide_seconde(t)` (la page, puis l'avis : signé → cout pris, sinon __xk_vg(384) = 0) ; @3[16777182] la prochaine
+  seconde, @3[16777185] les réflexes. __x_druide_fin écrit la dernière page (fini).
+- utilisateur.vtx : la charte d'abord (muet), le compte des pages. Parloir : conseils, avis, charte (q-0010, q-0011).
+- taranis/vergobret_essai.vtx : « avis 1235 77 » (l'avis signé pris).
+

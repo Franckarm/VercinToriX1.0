@@ -183,7 +183,7 @@ for n in PROPRES:
         ecarts.append(n)
 # 0.881 : le pont natif (taranis/vulkan.vtx) : propre au code machine ; Lugus le dit absent. Puis le .exe de Windows de
 # la sonde importe vulkan-1.dll en clair (39 fonctions), et un programme sans carte ne l'importe pas.
-VERGOBRET = 'actif 1 arn 4 12345 2 1 3\nattend 999 1 attend 5 0\nentree 0 43 1\nfait 3 0\n'
+VERGOBRET = 'actif 1 arn 4 12345 2 1 3\nattend 999 1 attend 5 0\nentree 0 43 1\nfait 3 0\navis 1235 77\n'
 RESIDENCE = 'monter 0 1\ncacher 0 1\nmonter 1 1\ncacher 1 1\npages visibles 0\nlu 4242 196630 31\nsur la carte encore 0 redescentes 2 visibles 2\nsomme 7349969226\nmonter 256 1\ncacher 256 1\ngardée 77 5 1 0\n'
 PONT = "vulkan là : 0\n1234605616436508552 3735928559 65535 44 1146447479\nhors de l'ardoise : 0 -1 -1 3\nmain 2 0\nappel : 4294967295\nfonction hors de la liste : 1\nardoise trop grande : 1 ardoise vide : 1\nune période de 1.0 ns : 1000 de 0.52 ns : 519999\nrefus : 3\n"
 def pont():
@@ -236,10 +236,11 @@ def pont():
     os.makedirs(vd)
     open(os.path.join(vd, "vergobret.arn"), "w").write("# ARN\ncarte 12345 vrai\ncarte 777 faux\ncarte 5 variable\ncarte 0 faux\n")
     open(os.path.join(vd, "vergobret.mesures"), "w").write("temps carte 999 0 50\n")
+    open(os.path.join(vd, "druide.avis"), "w").write("avis 1\ncharte 517490710310286826\ncout 1234 77\n")
     vx = os.path.join(TMP, "vergobret_essai.x")
     subprocess.run([LUGUS, "forger", os.path.join(racine, "taranis", "vergobret_essai.vtx"), "--x64-linux", "--seul",
                     "-o", vx], capture_output=True, timeout=600)
-    vn = subprocess.run([vx], capture_output=True, text=True, timeout=120, env=dict(os.environ, VTX_VERGOBRET=vd)) if os.path.exists(vx) else None
+    vn = subprocess.run([vx], capture_output=True, text=True, timeout=120, env=dict(os.environ, VTX_VERGOBRET=vd, VTX_NEMETON=vd)) if os.path.exists(vx) else None
     vm = open(os.path.join(vd, "vergobret.mesures")).read()
     if vn is None or vn.stdout != VERGOBRET or vm != "temps carte 999 0 50\n":
         return "le Vergobret de Taranis : %r %r" % (vn.stdout[-300:] if vn else "pas forgé", vm)
@@ -264,9 +265,9 @@ def pont():
         subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd))
     subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd, VTX_DRUIDE="non"))
     rl = open(os.path.join(nd, "rythme_essai.rythme")).read().splitlines() if os.path.exists(os.path.join(nd, "rythme_essai.rythme")) else []
-    if len(rl) != 2 or any(not l.startswith("rythme 903 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
+    if len(rl) != 2 or any(not l.startswith("rythme 904 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
         return "le rythme du code machine : %r" % rl
-    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 903 x64 - 1000000 0 0 0 0 0 0\n")
+    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 904 x64 - 1000000 0 0 0 0 0 0\n")
     # 0.902 : un banc d'essai (des temps faits à la main : le léger jamais sur la carte, le moyen dès 2048 tours, le lourd
     # dès 128) : le Druide apprend à décider et se juge contre la loi de Gutuater
     for kb, (ob, w) in enumerate([(600, 0.02), (1500, 0.3), (3000, 5.0)]):
@@ -284,6 +285,8 @@ def pont():
                "druide : rythme de rythme_essai (x64, 3 lancement(s)) : variable, plus lent de ",
                "druide : le journal pour Claude (",
                "le réseau fait mieux (vrai)",
+               "druide : la charte : signée, 10 articles",
+               "druide : le livre des conseils : conseil 1 donné au Vergobret : la carte coûte 434 µs + 9 ns par tour",
                "le coût de la carte ici : 434 µs + 9 ns par tour ; jugé sur ce qu'il n'a pas vu : 30 juste(s), 0 faux"]
     if dn is None or any(a not in dn.stdout for a in attendu):
         return "le Druide (le cahier, le rythme, le journal) : %r" % (dn.stdout[-1500:] if dn else "pas forgé")
@@ -302,8 +305,18 @@ def pont():
             or "lecon carte petite_boucle maponos faux mesure faux verdict vrai" not in rep_(6)
             or "rythme de rythme_essai" not in rep_(7)
             or "avis noyau 2048 : 64=le processeur 128=la carte" not in rep_(8)
-            or "seuil noyau 1024 carte_des 2048" not in rep_(9) or "cout_carte 434 9" not in rep_(9)):
-        return "le parloir : journal, lecons, rythmes, decider, fiche : %r %r %r %r %r" % (rep_(5), rep_(6), rep_(7), rep_(8), rep_(9))
+            or "seuil noyau 1024 carte_des 2048" not in rep_(9) or "cout_carte 434 9" not in rep_(9)
+            or "vergobret cout 434 9 donne ; preuve : 30 justes" not in rep_(10)
+            or "etat vrai\nla charte : signée (517490710310286826)" not in rep_(11)):
+        return "le parloir : journal, lecons, rythmes, decider, fiche, conseils, charte : %r" % ([rep_(k) for k in range(5, 12)],)
+    # 0.904 : la charte signée : sa somme (FNV-1a 64, caractère par caractère) est celle du Druide et du Vergobret
+    ct = open(os.path.join(racine, "druide", "charte.txt"), encoding="utf-8").read()
+    hc = 14695981039346656037
+    for ch in ct:
+        hc = ((hc ^ ord(ch)) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    if ("CHARTE_SOMME = %d;" % hc) not in open(os.path.join(racine, "druide", "charte.vtx"), encoding="utf-8").read() \
+            or ("== %d" % hc) not in open(os.path.join(racine, "vtxc", "runtime_x64.vtx"), encoding="utf-8").read():
+        return "la charte n'est plus signée (sa somme : %d) : le créateur la signe dans druide/charte.vtx et le runtime" % hc
     # la boucle lourde : son noyau dans le .exe
     tl = os.path.join(racine, "exemples", "premiers", "taranis_lourd.vtx")
     e2 = os.path.join(TMP, "taranis_lourd.exe")

@@ -2203,6 +2203,7 @@ fonction __xk_vg_choix(lieu, n) {
                 soit tpm = flw >> 4;
                 si tpm * 100 < cprev * 110 {
                     @[__xk_vg(4 * ve + 2)] = flw | 8;
+                    @3[16777185] = @3[16777185] + 1;     // 0.904 : compté (la page le dit)
                     si @[__xk_s(33)] == 1 {
                         __xk_dire("vergobret : la boucle de la ligne ", lieu);
                         __xk_dire(" : le réflexe garde le processeur (mesuré ", tpm);
@@ -2242,6 +2243,13 @@ fonction __x_druide_pas(prep, t, lieu) {
     @3[16777180] = @3[16777180] + 1;
     @3[16777181] = @3[16777181] + prep;
     @3[16777183] = t + 1;
+    // 0.904 : une fois par seconde, la page du programme écrite, l'avis du Druide relu (@3[16777182] : la prochaine fois)
+    si t >= @3[16777182] {
+        si @3[16777182] != 0 {
+            __x_druide_seconde(t);
+        }
+        @3[16777182] = t + 1000000;
+    }
     soit kq = 3;
     pour kk dans 0..3 {
         si @3[16777193 + 2 * kk] == lieu + 1 {
@@ -2266,6 +2274,53 @@ fonction __x_druide_pas(prep, t, lieu) {
         b = b + 1;
     }
     @3[16777160 + b] = @3[16777160 + b] + 1;
+}
+
+// 0.904 : chaque seconde : la page, puis l'avis du Druide (nemeton/druide.avis). Le Vergobret ne prend l'avis que signé
+// par la charte (« charte 517490710310286826 », la somme de druide/charte.txt) ; « muet », ou une autre somme : il le
+// refuse, et oublie aussi le coût appris (la ligne « cout » de l'ARN). « cout A B » : le coût de la carte, pris tout de
+// suite (le réflexe s'en sert au lancement suivant)
+fonction __x_druide_seconde(t) {
+    si texte_egal(__x_env("VTX_DRUIDE"), "non") == 1 {
+        retour;
+    }
+    soit nom: texte = __x_druide_nom();
+    soit d: texte = __x_druide_nemeton();
+    si longueur(nom) == 0 || longueur(d) == 0 {
+        retour;
+    }
+    __x_druide_page_ecrire(d, nom, t, 0);
+    soit a: texte = __xk_lire(__texte_plus(d, "/druide.avis"));
+    si longueur(a) == 0 {
+        retour;                                      // pas d'avis : rien ne change
+    }
+    soit signe = 0;
+    soit ca = 0;
+    soit cb = 0;
+    soit i = 0;
+    soit n = longueur(a);
+    tantque i < n {
+        soit j = i;
+        tantque j < n && car(a, j) != 10 {
+            j = j + 1;
+        }
+        si __xk_vg_est(a, i, "charte ") == 1 && __xk_vg_nombre(a, i + 7) == 517490710310286826 {
+            signe = 1;
+        }
+        si __xk_vg_est(a, i, "cout ") == 1 {
+            ca = __xk_vg_nombre(a, i + 5);
+            cb = __xk_vg_nombre(a, @[__xk_s(124)]);
+        }
+        i = j + 1;
+    }
+    si signe == 0 {
+        @[__xk_vg(384)] = 0;                         // refusé : le réflexe ne s'en sert plus
+        retour;
+    }
+    si ca > 0 {
+        @[__xk_vg(384)] = ca + 1;
+        @[__xk_vg(385)] = cb;
+    }
 }
 
 // le 1 % des écarts entre lancements le plus lent : la borne haute de l'octave où il commence (0 : pas assez)
@@ -2312,15 +2367,9 @@ fonction __x_druide_debut(w0, w1, w2, w3, w4, ver) {
     @3[16777192] = w4;
 }
 
-fonction __x_druide_fin() {
-    si @3[16777187] == 0 {
-        retour;
-    }
-    soit duree = horloge_us() + 1 - @3[16777187];
-    @3[16777187] = 0;
-    si texte_egal(__x_env("VTX_DRUIDE"), "non") == 1 {
-        retour;
-    }
+// 0.904 : le nom du programme (les cinq mots de __x_druide_debut) et le nemeton (VTX_NEMETON, sinon
+// ~/.vercintorix/nemeton) ; "" : pas de Druide
+fonction __x_druide_nom(): texte {
     soit nom: texte = "";
     pour kw dans 0..5 {
         soit w = @3[16777188 + kw];
@@ -2331,9 +2380,10 @@ fonction __x_druide_fin() {
             }
         }
     }
-    si longueur(nom) == 0 {
-        retour;
-    }
+    retour nom;
+}
+
+fonction __x_druide_nemeton(): texte {
     soit d: texte = __x_env("VTX_NEMETON");
     si longueur(d) == 0 {
         soit m: texte = __x_env("USERPROFILE");
@@ -2341,10 +2391,60 @@ fonction __x_druide_fin() {
             m = __x_env("HOME");
         }
         si longueur(m) == 0 {
-            retour;
+            retour "";
         }
         d = __texte_plus(m, "/.vercintorix/nemeton");
     }
+    retour d;
+}
+
+// 0.904 : la page du programme (NOM.page, au nemeton) : ce que le Druide en service lira pendant qu'il tourne. Écrite
+// une fois par seconde (par __x_druide_pas, jamais à chaque lancement), et une dernière fois à la fin (fini 1)
+fonction __x_druide_page_ecrire(d: texte, nom: texte, depuis, fini) {
+    soit cr = ouvrir_ecriture(__texte_plus(__texte_plus(d, "/"), __texte_plus(nom, ".page")));
+    si cr == (0 - 1) {
+        retour;
+    }
+    ecrire_texte(cr, "page ");
+    ecrire_nombre(cr, @3[16777186]);
+    ecrire_car(cr, 32);
+    ecrire_texte(cr, nom);
+    si fini == 1 {
+        ecrire_texte(cr, "\netat fini");
+    } sinon {
+        ecrire_texte(cr, "\netat en_cours");
+    }
+    ecrire_texte(cr, "\ndepuis_us ");
+    ecrire_nombre(cr, depuis);
+    ecrire_texte(cr, "\nlancements ");
+    ecrire_nombre(cr, @3[16777180]);
+    ecrire_texte(cr, "\npreparer_us ");
+    ecrire_nombre(cr, @3[16777181]);
+    ecrire_texte(cr, "\nsaccade_us ");
+    ecrire_nombre(cr, __x_druide_p99());
+    ecrire_texte(cr, "\npire_us ");
+    ecrire_nombre(cr, @3[16777184]);
+    ecrire_texte(cr, "\nreflexes ");
+    ecrire_nombre(cr, @3[16777185]);
+    ecrire_car(cr, 10);
+    fermer(cr);
+}
+
+fonction __x_druide_fin() {
+    si @3[16777187] == 0 {
+        retour;
+    }
+    soit duree = horloge_us() + 1 - @3[16777187];
+    @3[16777187] = 0;
+    si texte_egal(__x_env("VTX_DRUIDE"), "non") == 1 {
+        retour;
+    }
+    soit nom: texte = __x_druide_nom();
+    soit d: texte = __x_druide_nemeton();
+    si longueur(nom) == 0 || longueur(d) == 0 {
+        retour;
+    }
+    __x_druide_page_ecrire(d, nom, duree, 1);       // 0.904 : la dernière page : fini
     soit chemin: texte = __texte_plus(__texte_plus(d, "/"), __texte_plus(nom, ".rythme"));
     soit av: texte = __xk_lire(chemin);
     // les 19 dernières lignes d'avant, puis la nouvelle

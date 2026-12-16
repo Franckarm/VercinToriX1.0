@@ -29,6 +29,13 @@
 // processeur, dès son deuxième lancement, une boucle que la carte ne battrait pas, sans la mesure coûteuse.
 
 importer "reseau.vtx";
+importer "charte.vtx";
+
+// 0.904 : le livre des conseils (nemeton/druide.conseils) : chaque conseil donné, sa preuve, son pourquoi ; à chaque
+// lecture, le conseil en cours est rejugé sur tout ce qui est mesuré ; s'il fait moins bien que la loi de Gutuater, il
+// est retiré (de l'ARN et de l'avis), et le journal le dit (la charte, articles 5 à 7). L'avis (nemeton/druide.avis) :
+// ce que les programmes en cours relisent chaque seconde (la page, __x_druide_page) : « charte SOMME » d'abord (sans
+// elle, le Vergobret refuse), puis « cout A B ».
 
 // les moindres carrés sur les temps de la carte (sauf l'exemple « sauf ») : rend A (µs) * 2^32 + B (ns par tour) ; 0 :
 // pas assez (moins de quatre temps, ou une seule taille)
@@ -202,7 +209,7 @@ fonction entrainer(en, eo, lab, sauf, case_): Reseau {
 }
 
 // le Druide décide : il apprend, se juge contre la loi de Gutuater, écrit son avis et la fiche. Rend le journal, complété.
-fonction druide_decider(nemeton: texte, journal: texte): texte {
+fonction druide_decider(nemeton: texte, journal: texte, muet): texte {
     soit j: texte = journal;
     soit eh = [0];
     soit en = [0];
@@ -366,13 +373,139 @@ fonction druide_decider(nemeton: texte, journal: texte): texte {
     soit dc = "druide : le coût de la carte ici : " + cout_dit + " ; jugé sur ce qu'il n'a pas vu : " + texte(cj)
               + " juste(s), " + texte(cfx) + " faux, " + texte(cs) + " sans avis (la loi de Gutuater : " + texte(gj)
               + ", " + texte(gf) + ", " + texte(gs) + ")";
-    si ab != 0 && cj > 0 && !(sc .< sg) {
+    si muet == 1 {
+        dc = dc + " : je me tais (la charte), rien transmis";
+    } sinon si ab != 0 && cj > 0 && !(sc .< sg) {
         transmis = 1;
         dc = dc + " : au moins aussi bon : transmis au Vergobret (cout, dans son ARN : le réflexe)";
     } sinon si ab != 0 {
         dc = dc + " : moins bon que la loi : gardé, pas transmis";
     }
     afficher(dc);
+    // 0.904 : le livre des conseils : le conseil en cours rejugé, retiré s'il fait moins bien que la loi
+    soit livre: texte = lire_fichier(nemeton + "druide.conseils");
+    soit nlivre = 0;
+    soit act = 0;
+    soit act_a = 0;
+    soit act_b = 0;
+    pour ll dans decouper(livre, "\n") {
+        soit ml = mots(ll);
+        // « conseil N DATE HEURE vergobret cout A B donne|retire … »
+        si longueur(ml) >= 9 && ml[0] == "conseil" {
+            nlivre = nombre(ml[1]);
+            si ml[5] == "cout" && ml[8] == "donne" {
+                act = nlivre;
+                act_a = nombre(ml[6]);
+                act_b = nombre(ml[7]);
+            } sinon si ml[5] == "cout" && ml[8] == "retire" {
+                act = 0;
+            }
+        }
+    }
+    soit quand = date_texte(maintenant());
+    soit neuf: texte = "";
+    si act != 0 {
+        // rejugé sur tout ce qui est mesuré aujourd'hui, contre la loi sur les mêmes paires
+        soit oj = 0;
+        soit ofx = 0;
+        pour io dans 0..longueur(lab) {
+            si lab[io] == 1 || lab[io] == 2 {
+                si reflexe((act_a << 32) | act_b, en[io], e0[io]) == lab[io] {
+                    oj = oj + 1;
+                } sinon {
+                    ofx = ofx + 1;
+                }
+            }
+        }
+        soit lg = loi_gutuater(nv, nf);
+        soit gj2 = 0;
+        soit gf2 = 0;
+        si lg == 2 {
+            gj2 = nv;
+            gf2 = nf;
+        } sinon si lg == 1 {
+            gj2 = nf;
+            gf2 = nv;
+        }
+        soit retirer_ = 0;
+        soit pq: texte = "";
+        si (oj - 2 * ofx) .< (gj2 - 2 * gf2) {
+            retirer_ = 1;
+            pq = "rejugé sur " + texte(oj + ofx) + " paires mesurées, il fait moins bien que la loi (" + texte(oj)
+                 + " justes, " + texte(ofx) + " faux ; la loi " + texte(gj2) + ", " + texte(gf2) + ")";
+        } sinon si transmis == 0 {
+            retirer_ = 1;
+            pq = "je ne le transmets plus (" + cout_dit + " : pas assez bon, ou je me tais)";
+        }
+        si retirer_ == 1 {
+            nlivre = nlivre + 1;
+            neuf = neuf + "conseil " + texte(nlivre) + " " + quand + " vergobret cout " + texte(act_a) + " " + texte(act_b)
+                   + " retire ; pourquoi : " + pq + "\n";
+            j = j + "le conseil " + texte(act) + " (la carte coûte " + texte(act_a) + " µs) est retiré : " + pq + "\n";
+            afficher("druide : le livre des conseils : le conseil " + texte(act) + " est retiré : " + pq);
+            act = 0;
+            si transmis == 1 && (oj - 2 * ofx) .< (gj2 - 2 * gf2) {
+                transmis = 0;                              // ce qui vient d'être retiré ne repart pas tel quel
+            }
+        }
+    }
+    si transmis == 1 {
+        soit pa = ab >> 32;
+        soit pb = ab & 4294967295;
+        // le même conseil (à 10 % près) : gardé, pas réécrit
+        soit pareil = 0;
+        si act != 0 && pa * 10 <= act_a * 11 && act_a * 10 <= pa * 11 && pb * 10 <= act_b * 11 + 10
+                && act_b * 10 <= pb * 11 + 10 {
+            pareil = 1;
+        }
+        si pareil == 0 {
+            nlivre = nlivre + 1;
+            soit rempl: texte = "";
+            si act != 0 {
+                rempl = " (remplace le conseil " + texte(act) + ")";
+            }
+            neuf = neuf + "conseil " + texte(nlivre) + " " + quand + " vergobret cout " + texte(pa) + " " + texte(pb)
+                   + " donne" + rempl + " ; preuve : " + texte(cj) + " justes, " + texte(cfx) + " faux, " + texte(cs)
+                   + " sans avis sur ce qu'il n'avait pas vu (la loi : " + texte(gj) + ", " + texte(gf) + ", " + texte(gs)
+                   + ") ; pourquoi : la carte coûte ici " + texte(pa) + " µs + " + texte(pb)
+                   + " ns par tour ; une boucle que le processeur fait plus vite reste au processeur\n";
+            afficher("druide : le livre des conseils : conseil " + texte(nlivre) + " donné au Vergobret : la carte coûte "
+                     + texte(pa) + " µs + " + texte(pb) + " ns par tour" + rempl);
+        } sinon {
+            afficher("druide : le livre des conseils : le conseil " + texte(act) + " tient (rejugé : toujours au moins aussi bon que la loi)");
+        }
+    }
+    si longueur(neuf) > 0 {
+        // les 100 dernières lignes
+        soit tout_l: texte = livre + neuf;
+        soit lignes_l = decouper(tout_l, "\n");
+        soit garde_l: texte = "";
+        soit nl0 = 0;
+        pour l3 dans lignes_l {
+            si longueur(l3) > 0 {
+                nl0 = nl0 + 1;
+            }
+        }
+        soit vu_l = 0;
+        pour l4 dans lignes_l {
+            si longueur(l4) > 0 {
+                si vu_l + 100 >= nl0 {
+                    garde_l = garde_l + l4 + "\n";
+                }
+                vu_l = vu_l + 1;
+            }
+        }
+        ecrire_fichier(nemeton + "druide.conseils", garde_l);
+    }
+    // l'avis que les programmes en cours relisent (la charte d'abord : sans elle, le Vergobret le refuse)
+    si muet == 1 {
+        ecrire_fichier(nemeton + "druide.avis", "avis 1\nmuet\n");
+    } sinon si transmis == 1 {
+        ecrire_fichier(nemeton + "druide.avis", "avis 1\ncharte " + texte(CHARTE_SOMME) + "\ncout " + texte(ab >> 32) + " "
+                       + texte(ab & 4294967295) + "\n");
+    } sinon {
+        ecrire_fichier(nemeton + "druide.avis", "avis 1\ncharte " + texte(CHARTE_SOMME) + "\n");
+    }
     // l'ARN du Vergobret de Taranis : la ligne « cout » remplacée (ou retirée, s'il n'est plus assez bon)
     soit nom_arn2 = nemeton + "taranis/vergobret.arn";
     soit arn2 = lire_fichier(nom_arn2);

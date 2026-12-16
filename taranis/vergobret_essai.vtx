@@ -24,4 +24,7 @@ fonction principal() {
     __xk_fin_cpu();
     // 0.903 : le mot des drapeaux garde aussi le temps du processeur (<< 4) : les drapeaux seuls
     afficher("fait", @[__xk_vg(2)] & 15, @[__xk_s(116)]);
+    // 0.904 : l'avis du Druide, relu chaque seconde (VTX_NEMETON : le même dossier) : pris s'il est signé par la charte
+    __x_druide_seconde(5);
+    afficher("avis", @[__xk_vg(384)], @[__xk_vg(385)]);
 }

@@ -17,11 +17,13 @@
 //   (0.898 : l'héritage de Claude, maponos/maponos.txt : tout, ou un genre, ou un domaine de savoirs) ; 0.901 :
 //   journal (ce que le Druide veut que Claude lise), lecons (son cahier : chaque leçon de Maponos jugée par ses
 //   mesures), rythmes (le rythme de chaque programme) ; 0.902 : decider (son avis appris, et comment il se juge),
-//   fiche (la fiche de la machine)
+//   fiche (la fiche de la machine) ; 0.904 : conseils (le livre des conseils : chaque conseil, sa preuve, son
+//   pourquoi, retiré ou non), avis (ce que les programmes en cours relisent), charte (sa charte, et si elle est signée)
 //
 // Il lit trois lignes : le nemeton, la boîte, les minutes d'accord (« --essai » à la place des minutes : répondre à ce
 // qui attend, une fois, sans attendre : pour l'essai).
 
+importer "charte.vtx";
 importer "reseau.vtx";
 importer "maponos.vtx";
 
@@ -192,6 +194,23 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     }
     si m[0] == "fiche" {
         retour rapport(tete, nemeton, "druide.fiche", "pas de fiche encore");
+    }
+    si m[0] == "conseils" {
+        retour rapport(tete, nemeton, "druide.conseils", "pas de conseil donné encore");
+    }
+    si m[0] == "avis" {
+        retour rapport(tete, nemeton, "druide.avis", "pas d'avis");
+    }
+    si m[0] == "charte" {
+        soit ct: texte = charte_texte("druide/charte.txt");
+        si longueur(ct) == 0 {
+            retour signe(tete + "etat inconnu\nla charte (druide/charte.txt) : absente\n");
+        }
+        si charte_somme(ct) != CHARTE_SOMME {
+            retour signe(tete + "etat faux\nla charte : changée (sa somme " + texte(charte_somme(ct)) + ", signée "
+                         + texte(CHARTE_SOMME) + ")\n" + ct);
+        }
+        retour signe(tete + "etat vrai\nla charte : signée (" + texte(CHARTE_SOMME) + ")\n" + ct);
     }
     si m[0] == "reseau" {
         retour signe(tete + "etat vrai\n" + lignes_reseau());
