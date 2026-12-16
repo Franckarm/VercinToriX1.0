@@ -1019,6 +1019,24 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    la garde telle quelle et la scelle. Le service voit commencer un programme qui repart (sa page d'avant était finie :
    c'était le défaut) ; la première page s'écrit au début de chaque programme, puis chaque seconde par presenter() pour
    un programme qui ne lance rien sur la carte.*
+   *Le créateur (16 décembre, 14 h 10) : le Druide supervise Gutuater et le Vergobret pour améliorer Taranis ; mais le
+   plus important : il doit gérer tous les modules du langage. Les quatre à la fois : les connaître (pas « ranger » :
+   le rangement moléculaire de Fischer fait son œuvre ; le Druide peut optimiser l'espace, comme une défragmentation),
+   surveiller leur santé, les régler quand aucun autre programme ne s'en charge (comme Gutuater et le Vergobret le font
+   pour les leurs : d'où l'idée d'une signature de programme), lire le code et conseiller. « Bientôt on pourra parler
+   d'un système d'exploitation ; ce n'est pas l'objectif pour l'instant. »*
+   *Le plan, par marches : (1) les connaître : la fiche de forge et la signature, le registre des modules (0.909) ;
+   (2) leur santé : erreurs, lenteurs (le rythme relié aux modules changés), fichiers et cubes abîmés ; (3) les
+   réglages : chaque module déclare les siens et qui les tient (Gutuater, le Vergobret, ou personne : alors le Druide) ;
+   il règle un réglage à la fois, mesure, garde ou défait ; il supervise Gutuater et le Vergobret ; (4) lire le code et
+   conseiller (jamais appliqué sans l'accord du créateur : la charte, article 4) ; (5) l'espace : les cubes sur disque
+   et le nemeton défragmentés, sans toucher au rangement de Fischer.*
+   *0.909 : la marche 1. vtx écrit à chaque forge la fiche du programme au nemeton (NOM.forge : chaque source lue et son
+   empreinte, sa signature) ; la signature entre dans l'exécutable et dans sa page. Le Druide tient le registre des
+   modules (druide/modules.vtx → nemeton/druide.modules) : chaque module, son rôle (sa première ligne de commentaire),
+   qui s'en sert, et sa santé de base (tel que forgé : vrai ; changé depuis : faux, à reforger ; deux versions chez ses
+   usagers : variable ; introuvable : inconnu) ; un exécutable dont la page n'a pas la signature de sa fiche : variable.
+   Le parloir et le chat : « modules », « modules NOM ».*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

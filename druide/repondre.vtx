@@ -6,6 +6,7 @@ importer "charte.vtx";
 importer "debat.vtx";
 importer "reseau.vtx";
 importer "maponos.vtx";
+importer "modules.vtx";
 
 fonction empreinte(t: texte) {
     soit h = 2166136261;
@@ -170,7 +171,7 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     }
     si m[0] == "aide" {
         retour signe(tete + "etat vrai\nce que je comprends :\n"
-                     + "  bonjour, journal, lecons, rythmes, decider, fiche, conseils, avis, charte, debat, createur, savoirs, genes, maponos [QUOI]\n"
+                     + "  bonjour, journal, lecons, rythmes, decider, fiche, conseils, avis, charte, debat, createur, savoirs, genes, maponos [QUOI],\n  modules [NOM] (le registre des modules : ce qu'ils sont, qui s'en sert, leur santé)\n"
                      + "  ta section (avec ta preuve) : savoir DOMAINE CLE vrai|faux|inconnu|variable | pourquoi ; retirer DOMAINE CLE ;\n"
                      + "  enseignement | texte ; decision | texte ; question | texte ; refaire ; reprendre (celle d'avant le sceau)\n"
                      + "  propose TEXTE (une hypothèse, à mesurer)\n"
@@ -205,6 +206,23 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     }
     si m[0] == "decider" {
         retour rapport(tete, nemeton, "druide.decider", "pas d'avis appris encore");
+    }
+    si m[0] == "modules" || m[0] == "module" {
+        // 0.909 : le registre des modules, refait à la demande ; « modules NOM » : les lignes qui le nomment
+        soit rmod: texte = druide_modules(nemeton);
+        si longueur(m) >= 2 {
+            soit sel: texte = "";
+            pour lmod dans decouper(lire_fichier(nemeton + "druide.modules"), "\n") {
+                si contient_texte(lmod, m[1]) == 1 && commence_par(lmod, "#") == 0 {
+                    sel = sel + lmod + "\n";
+                }
+            }
+            si longueur(sel) == 0 {
+                retour signe(tete + "etat inconnu\naucun module ne s'appelle ainsi dans les fiches de forge\n");
+            }
+            retour signe(tete + "etat vrai\n" + sel);
+        }
+        retour signe(tete + "etat vrai\n" + rmod + "\n" + lire_fichier(nemeton + "druide.modules"));
     }
     si m[0] == "fiche" {
         retour rapport(tete, nemeton, "druide.fiche", "pas de fiche encore");

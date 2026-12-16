@@ -24,6 +24,7 @@ importer "rythme.vtx";
 importer "lecons.vtx";
 importer "decider.vtx";
 importer "debat.vtx";
+importer "modules.vtx";
 
 constante F_MACHINE = 4100;
 constante F_SAVOIRS = 4101;
@@ -172,6 +173,8 @@ fonction principal() {
     druide_questions(chemin_m);
     // 0.905 : le débat de Maponos : Claude et le créateur (sa section, au nemeton)
     journal = druide_debat(nemeton, journal);
+    // 0.909 : les modules du langage : ce qu'ils sont, qui s'en sert, leur santé (les fiches de forge)
+    afficher("druide : les modules : " + druide_modules(nemeton));
     @[cube_adresse(0, F_MACHINE, 0)] = programmes;
     @[cube_adresse(0, F_MACHINE, 1)] = vrais;
     @[cube_adresse(0, F_MACHINE, 2)] = faux_;

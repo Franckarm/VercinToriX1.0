@@ -1,0 +1,148 @@
+// machine : lugus
+// 0.909 : le registre des modules du langage, tenu par le Druide (demande du créateur, 16 décembre : « le plus important
+// est qu'il doit gérer tous les modules du langage » : les connaître, surveiller leur santé, les régler quand aucun
+// autre ne s'en charge, lire le code et conseiller). Première marche : les connaître.
+//
+// vtx, quand il forge un programme, écrit sa fiche au nemeton (NOM.forge) : chaque source lue (le programme, puis ses
+// modules) avec son empreinte (FNV-1a de 64 bits), et la signature du programme (l'empreinte de ces empreintes). La page
+// du programme qui tourne (NOM.page) porte la même signature. Le Druide en tire :
+//   - chaque module, son rôle (sa première ligne de commentaire), qui s'en sert ;
+//   - sa santé : changé depuis la forge (un programme à reforger), introuvable (inconnu), ou tel qu'il a été forgé ;
+//   - un exécutable qui tourne avec une autre signature que sa fiche (variable : ce n'est pas celui qu'on croit).
+// Il écrit nemeton/druide.modules ; le parloir le lit (« modules », « module NOM »).
+
+fonction mod_champ(t: texte, champ: texte): texte {
+    pour l dans decouper(t, "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 2 && m[0] == champ {
+            retour m[1];
+        }
+    }
+    retour "";
+}
+
+// l'empreinte d'un fichier, comme vtx la calcule à la forge (FNV-1a de 64 bits, caractère par caractère)
+fonction mod_empreinte(t: texte) {
+    soit h = 14695981039346656037;
+    pour i dans 0..longueur(t) {
+        h = ((h ^ car(t, i)) * 1099511628211) & 18446744073709551615;
+    }
+    retour h;
+}
+
+// le rôle d'un module : sa première ligne de commentaire qui n'est pas « machine : »
+fonction mod_role(t: texte): texte {
+    pour l dans decouper(t, "\n") {
+        si commence_par(l, "//") == 1 && contient_texte(l, "machine :") == 0 {
+            soit r: texte = sous_texte(l, 2, longueur(l));
+            tantque commence_par(r, " ") == 1 {
+                r = sous_texte(r, 1, longueur(r));
+            }
+            si longueur(r) > 110 {
+                r = sous_texte(r, 0, 107) + "…";
+            }
+            retour r;
+        }
+        si longueur(l) > 0 && commence_par(l, "//") == 0 {
+            retour "";
+        }
+    }
+    retour "";
+}
+
+// le nom court d'un chemin (après le dernier / ou \)
+fonction mod_court(c: texte): texte {
+    soit d = 0;
+    pour i dans 0..longueur(c) {
+        si car(c, i) == 47 || car(c, i) == 92 {
+            d = i + 1;
+        }
+    }
+    retour sous_texte(c, d, longueur(c));
+}
+
+// rend le résumé (une ligne) ; écrit nemeton/druide.modules
+fonction druide_modules(nemeton: texte): texte {
+    soit chemins = [""];
+    retirer(chemins);
+    soit empreintes = [0];
+    retirer(empreintes);
+    soit usagers = [""];
+    retirer(usagers);
+    soit progs = 0;
+    soit sig_autres = 0;
+    soit rapport: texte = "";
+    pour f dans lister_dossier(nemeton) {
+        si finit_par(f, ".forge") == 1 {
+            soit nom: texte = sous_texte(f, 0, longueur(f) - 6);
+            soit fiche: texte = lire_fichier(nemeton + f);
+            progs = progs + 1;
+            // la page qui tourne (ou a tourné) : sa signature est-elle celle de la fiche ?
+            soit ps: texte = mod_champ(lire_fichier(nemeton + nom + ".page"), "signature");
+            soit fs: texte = mod_champ(fiche, "signature");
+            si longueur(ps) > 0 && ps != "0" && ps != fs {
+                sig_autres = sig_autres + 1;
+                rapport = rapport + "variable " + nom + " : l'exécutable qui a tourné n'a pas la signature de sa fiche (forgé ailleurs, ou avant)\n";
+            }
+            pour l dans decouper(fiche, "\n") {
+                soit m = mots(l);
+                si longueur(m) >= 3 && (m[0] == "source" || m[0] == "module") {
+                    soit ch: texte = sous_texte(l, longueur(m[0]) + longueur(m[1]) + 2, longueur(l));
+                    soit k = 0 - 1;
+                    pour i dans 0..longueur(chemins) {
+                        si chemins[i] == ch {
+                            k = i;
+                        }
+                    }
+                    si k == 0 - 1 {
+                        ajouter(chemins, ch);
+                        ajouter(empreintes, nombre(m[1]));
+                        ajouter(usagers, nom);
+                    } sinon {
+                        usagers[k] = usagers[k] + " " + nom;
+                        // deux fiches qui ne s'accordent pas sur ce module : la plus ancienne forge
+                        si empreintes[k] != nombre(m[1]) {
+                            empreintes[k] = 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    soit sains = 0;
+    soit changes = 0;
+    soit perdus = 0;
+    soit lignes: texte = "";
+    pour i dans 0..longueur(chemins) {
+        soit t: texte = lire_fichier(chemins[i]);
+        soit etat: texte = "vrai";
+        soit dit: texte = "tel qu'il a été forgé";
+        si longueur(t) == 0 {
+            etat = "inconnu";
+            dit = "introuvable d'ici";
+            perdus = perdus + 1;
+        } sinon si empreintes[i] == 0 {
+            etat = "variable";
+            dit = "ses usagers ont été forgés avec des versions différentes";
+            changes = changes + 1;
+        } sinon si mod_empreinte(t) != empreintes[i] {
+            etat = "faux";
+            dit = "changé depuis la forge : à reforger (" + usagers[i] + ")";
+            changes = changes + 1;
+        } sinon {
+            sains = sains + 1;
+        }
+        lignes = lignes + "module " + mod_court(chemins[i]) + " " + etat + " | " + chemins[i] + " | " + dit
+                 + " | servi à : " + usagers[i];
+        soit r: texte = mod_role(t);
+        si longueur(r) > 0 {
+            lignes = lignes + " | " + r;
+        }
+        lignes = lignes + "\n";
+    }
+    soit resume: texte = texte(longueur(chemins)) + " module(s) dans " + texte(progs) + " programme(s) forgé(s) : "
+                         + texte(sains) + " tels que forgés (vrai), " + texte(changes) + " changé(s) depuis (faux ou variable), "
+                         + texte(perdus) + " introuvable(s) (inconnu) ; " + texte(sig_autres) + " exécutable(s) d'une autre signature";
+    ecrire_fichier(nemeton + "druide.modules", "# le registre des modules (druide/modules.vtx) : " + resume + "\n" + rapport + lignes);
+    retour resume;
+}

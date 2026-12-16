@@ -2350,3 +2350,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   (repondre.vtx, avec la preuve) la scelle telle quelle ; debat et createur le disent.
 - druide-chat.bat (livré à part) : plus de minutes ; « toujours ».
 
+## 0.909 : le Druide connaît les modules du langage (marche 1 de 5)
+- vtxc128 : Ctx.x_fiche, x_fhash, x_sig ; `charger_source` note chaque source lue (chemin, FNV-1a 64 du texte lu) quand
+  x_fiche n'est pas nul (seul `forger_pilote` l'active : la forge par Lugus en Rust n'écrit pas de fiche) ;
+  `pilote_env` (le service 38) ; `pilote_fiche` écrit nemeton/NOM.forge (forge, exe, signature, source, module…) ;
+  la signature (FNV-1a des empreintes, octet par octet) est le septième argument de __x_druide_debut.
+- runtime_x64 : `__x_druide_debut(w0 … w4, ver, sig)` ; @3[16777203] = la signature ; la page écrit « signature ».
+- druide/modules.vtx : `druide_modules(nemeton)` → nemeton/druide.modules ; utilisateur.vtx le dit ; repondre.vtx :
+  « modules [NOM] » ; q-0015 (modules) au parloir de l'essai ; test_x64 l'attend.
+- Le plan des marches 2 à 5 : le carnet (16 décembre, 14 h 10).
+

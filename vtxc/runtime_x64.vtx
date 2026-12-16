@@ -2347,7 +2347,7 @@ fonction __x_druide_p99() {
     retour 2;
 }
 
-fonction __x_druide_debut(w0, w1, w2, w3, w4, ver) {
+fonction __x_druide_debut(w0, w1, w2, w3, w4, ver, sig) {
     pour kb dans 0..20 {
         @3[16777160 + kb] = 0;
     }
@@ -2367,6 +2367,7 @@ fonction __x_druide_debut(w0, w1, w2, w3, w4, ver) {
     @3[16777190] = w2;
     @3[16777191] = w3;
     @3[16777192] = w4;
+    @3[16777203] = sig;                                  // 0.909 : la signature (sa fiche : nemeton/NOM.forge)
     // 0.908 : la première page dès le début (un programme qui ne lance rien sur la carte se voit aussi en cours) ;
     // @3[16777182] n'est pas touché : le premier lancement sur la carte relit l'avis tout de suite, comme avant
     __x_druide_page_tic(0 - 1);
@@ -2453,6 +2454,8 @@ fonction __x_druide_page_ecrire(d: texte, nom: texte, depuis, fini) {
     ecrire_nombre(cr, @3[16777184]);
     ecrire_texte(cr, "\nreflexes ");
     ecrire_nombre(cr, @3[16777185]);
+    ecrire_texte(cr, "\nsignature ");
+    ecrire_nombre(cr, @3[16777203]);
     ecrire_car(cr, 10);
     fermer(cr);
 }
