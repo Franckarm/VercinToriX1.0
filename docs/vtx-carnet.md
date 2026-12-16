@@ -1042,6 +1042,24 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    vtxc128.vtx (1,8 million de caractères, sa fiche vient de « construire ») ; le cube du Druide s'arrêtait là.
    0.909b : chaque module lu caractère par caractère sans le garder (l'empreinte, et son rôle dans ses vingt premières
    lignes) ; le registre en dernier, pour qu'un échec n'y coûte rien au reste.*
+   *Essai 0.909b : 49 modules dans 25 programmes, 48 tels que forgés, 1 introuvable (gergovie2_proc.vtx, que l'essai
+   efface lui-même : juste). Le créateur (16 h 45) : la défragmentation compte pour les cubes majeurs qui structurent
+   VercinToriX et pour le rangement ARN (temporaire), quand des lignes de code ou de doc naissent ou disparaissent
+   d'un coup ; le Druide actif en amont de chaque programme ; un budget à l'installation d'un programme, révisé à la
+   lecture ; « tu me dis et offres au Druide le meilleur ; vois comment utiliser Maponos ».*
+   *Proposé par Claude (à valider) : (a) l'ordonnance : le Druide écrit d'avance NOM.ordonnance au nemeton ; le
+   programme la lit à son début (une lecture de fichier) ; sans Druide, les valeurs par défaut : le Druide est en
+   amont sans être un point de panne. (b) Le budget : à l'installation (une fiche de forge à signature nouvelle), un
+   nombre d'essais et un coût permis par essai ; révisé à chaque lecture de page (gains : il se recharge ; bruit :
+   des répétitions ; reforgé : remis en partie). (c) Contre le bruit de la machine : chaque essai par paires
+   (l'ancien réglage, le nouveau, alternés), gardé seulement s'il gagne nettement sur plusieurs paires (le test des
+   signes), sinon inconnu. (d) Chaque module déclare en tête ses réglages, bornes et qui les tient ; le Druide ne
+   règle que ceux de personne, et juge ceux de Gutuater et du Vergobret. (e) Maponos donne l'a priori : chaque
+   réglage part de ce que Claude en pense (une hypothèse au poids faible), les méthodes (paires, signes, budget) et
+   les pièges (le bruit bimodal de cette machine, la première mesure à froid) ; la mesure confirme ou contredit
+   (le cahier des leçons). (f) L'espace : les cubes majeurs et les boîtes d'ARN compactés au repos, sans déplacer un
+   point (la place de Fischer a un sens) : seules les pages vides tombent ; l'ancien gardé jusqu'à ce que le neuf
+   soit relu juste.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
