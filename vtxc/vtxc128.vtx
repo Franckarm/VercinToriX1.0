@@ -20151,7 +20151,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 906;         // 0.906 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 907;         // 0.907 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -28833,9 +28833,9 @@ fonction x_version_pe(c: Ctx): Liste {
     } sinon {
         x_version_chaine(t, "FileDescription", "Programme Vercintorix");
     }
-    x_version_chaine(t, "FileVersion", "0.906");
+    x_version_chaine(t, "FileVersion", "0.907");
     x_version_chaine(t, "ProductName", "Vercintorix");
-    x_version_chaine(t, "ProductVersion", "0.906");
+    x_version_chaine(t, "ProductVersion", "0.907");
     x_version_chaine(t, "Comments", "Écrit par vtx, le compilateur de Vercintorix");
     x_fin_bloc(t, p2);
     x_fin_bloc(t, p1);
@@ -32263,7 +32263,10 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
 fonction pilote() {
     soit cmd = pilote_arg(0);
     si egal(cmd, "version") {
-        ecrire_texte(1, "vtx 0.899 : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
+        // 0.907 : la version vient de X_VERSION (elle restait à 0.899)
+        ecrire_texte(1, "vtx 0.");
+        ecrire_nombre(1, X_VERSION);
+        ecrire_texte(1, " : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
         retour;
     }
     si egal(cmd, "forger") && pilote_nb() >= 2 {

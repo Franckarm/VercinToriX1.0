@@ -1,7 +1,7 @@
 """0.862 : le paquet livré, vtx-VERSION.zip, avec un seul dossier « vtx » : ce qui sert à construire, à programmer et à
 lire. Les tests, les mesures, les archives et les essais restent dans le dépôt.
 
-    python3 outils/paquet.py 0.862 -o DOSSIER"""
+    python3 outils/paquet.py 0.862 -o DOSSIER [--graine VTX.EXE]"""
 import os
 import subprocess
 import sys
@@ -24,4 +24,8 @@ with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         if not x.startswith(SANS) or (x.startswith("taranis/") and x.endswith(".vtx")):
             z.write(os.path.join(racine, x), "vtx/" + x)
             n += 1
+    # 0.907 : la graine (vtx forgé par vtx, hors du dépôt) : le père du premier essai, sans Rust
+    if "--graine" in sys.argv:
+        z.write(sys.argv[sys.argv.index("--graine") + 1], "vtx/graine/vtx_graine.exe")
+        n += 1
 print("%s : %d fichiers, %.1f Mo" % (f, n, os.path.getsize(f) / 1e6))

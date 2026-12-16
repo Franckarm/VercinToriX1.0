@@ -1,36 +1,28 @@
-# Commencer avec Vercintorix (0.845)
+# Commencer avec Vercintorix (0.907)
 
-Ce guide va de zéro à un premier programme sur **Lugus**, la machine de vtx (mots de 128 bits). Les commandes sont pour
-Windows (PowerShell) ; sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage :
-`docs\vtx-langage.md`.
+Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
+sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
 
-## 1. Construire la machine (une seule fois)
+## 1. vtx, sans Rust ni Python
 
-Il faut Rust (https://rustup.rs). Dans le dossier `vtx-rs` du paquet :
-
-```
-cd "C:\chemin\vers\vtx\vtx-rs"
-cargo build --release
-```
-
-Cela donne, dans `vtx-rs\target\release` : **`lugus.exe`** (la machine et son compilateur vtxc128, écrit en vtx),
-**`ogmios.exe`** (Ogmios), `vtx64.exe` (Dunon, la machine de 64 bits) et `vtx.exe` (les outils : la toile, la
-paillasse, les .exe). Python n'est pas nécessaire. `vtx installer` associe les fichiers `.vtx` à Ogmios et pose ses
-raccourcis (Bureau, menu Démarrer).
-
-**Si `cargo build` dit « linker `link.exe` not found »** alors que Visual Studio est installé : lancez la construction
-depuis l'« Invite de commandes développeur » de Visual Studio, ou mettez Rust à jour (`rustup update`).
+Le paquet porte une graine : `graine\vtx_graine.exe`, vtx forgé par vtx. L'essai (`essai-VERSION.bat`) la prend
+comme père la première fois, puis le vtx de l'essai précédent : le père reconstruit vtx depuis ses sources
+(`vtx_pere.exe construire .` : l'assembleur, le prélude, le runtime et Ogmios recopiés en vtx, puis le point fixe).
+Le nouveau est **`vtx_neuf.exe`**. Rien n'est construit par Rust ni par Python.
 
 ## 2. Lancer un programme
 
 ```
-lugus programme.vtx [ENTRÉES…]              compile (vtxc128) puis exécute
-lugus ranger programme.vtx                  l'ADN : le programme rangé avec ses trois témoins (programme.adn)
-lugus programme.adn                         vérifié, réparé si besoin, puis lancé
-vtx exe128 programme.vtx                    un exécutable Windows avec la machine et ses cubes, sans Rust chez l'utilisateur
-python forge\forge128.py programme.vtx -o programme.exe     la forge : le programme en code natif, par Rust (le plus rapide)
-vtx64 programme.vtx                         le même langage sur Dunon (64 bits)
+vtx_neuf.exe programme.vtx [ENTRÉES…]       forgé en code machine (programme.exe à côté), puis lancé
+vtx_neuf.exe forger programme.vtx -o p.exe  l'exécutable seulement
+vtx_neuf.exe graine vtxc\vtxc128.vtx         les mots du compilateur (un témoin)
+vtx_neuf.exe construire .                   vtx se reconstruit lui-même
+vtx_neuf.exe version
 ```
+
+Pas encore en vtx (0.907) : l'ADN (`ranger`, `transcrire`, le lancement d'un `.adn` vérifié et réparé), la
+patrouille, les témoins et les souvenirs ; ils viennent dans les versions suivantes. Jusque-là ils restent dans
+l'ancienne machine de Rust (`vtx-rs`), qui n'est plus construite par l'essai.
 
 Une erreur donne la ligne et ce qui ne va pas (`erreur ligne 3 : symbole attendu : « ; »`) ; un « ; » oublié est
 signalé à la ligne suivante.

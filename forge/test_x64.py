@@ -266,9 +266,9 @@ def pont():
         subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd))
     subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd, VTX_DRUIDE="non"))
     rl = open(os.path.join(nd, "rythme_essai.rythme")).read().splitlines() if os.path.exists(os.path.join(nd, "rythme_essai.rythme")) else []
-    if len(rl) != 2 or any(not l.startswith("rythme 906 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
+    if len(rl) != 2 or any(not l.startswith("rythme 907 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
         return "le rythme du code machine : %r" % rl
-    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 906 x64 - 1000000 0 0 0 0 0 0\n")
+    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 907 x64 - 1000000 0 0 0 0 0 0\n")
     # 0.902 : un banc d'essai (des temps faits à la main : le léger jamais sur la carte, le moyen dès 2048 tours, le lourd
     # dès 128) : le Druide apprend à décider et se juge contre la loi de Gutuater
     for kb, (ob, w) in enumerate([(600, 0.02), (1500, 0.3), (3000, 5.0)]):

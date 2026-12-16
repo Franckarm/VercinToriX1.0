@@ -2321,3 +2321,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - runtime : la première page au premier lancement. service : `registre_poids` (pas de réflexion sans neuf).
 - tests/test_ogmios.py : le chat (une phrase, aide : les questions signées, sans la phrase ; le parloir les accepte).
 
+## 0.907 : l'essai sans Rust
+- outils/essai_modele.bat : VTX=vtx_neuf.exe ; le père : vtx_neuf de l'essai précédent, sinon graine\vtx_graine.exe
+  (mis au paquet par `paquet.py … --graine FICHIER`, forgé ici : `lugus forger vtxc/vtxc128.vtx --x64-windows --seul`) ;
+  un père qui ne construit pas : la graine prend la suite ; plus de vtx_neuf : `:sansvtx`. Section 2 : plus de Rust.
+  La graine des mots comparée à vtx-rs/vtxc128.mots (témoin, plus copiée).
+- extra907 : `%LUGUS% forger X --x64 --seul -o Y` devient `%VTX% forger X -o Y` ; les lancements dans l'émulateur
+  et la sonde de Rust retirés.
+- `vtx version` : « vtx 0.X_VERSION ». COMMENCER.md : sections 1 et 2 réécrites (vtx sans Rust).
+- Vérifié : vtx_neuf (Linux) se construit en 4 s (point fixe), sa graine des mots est identique, druide/service,
+  utilisateur, relatifs, taranis/sonde forgés aux mêmes octets que par Lugus.
+- Prochain : l'ADN dans le pilote (chimie/adn.vtx a déjà ranger, transcrire, relire), puis témoins, patrouille,
+  souvenirs.
+

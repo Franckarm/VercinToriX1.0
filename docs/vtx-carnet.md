@@ -972,6 +972,15 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    refaire) portant sa preuve (l'empreinte de sa phrase, posée une fois par « phrase … » ; la phrase ne quitte jamais
    Ogmios) ; écrite à la main : altérée, plus lue. La première page dès le premier lancement ; le service ne réfléchit
    que si le registre a changé. druide-chat.bat : le Druide en service (le temps accordé), puis Ogmios.*
+   *Le créateur (16 décembre, 10 h 52) : Ogmios d'accord, on l'améliorera plus tard ; finir d'abord les premiers
+   chantiers (l'autonomie de vtx, le Druide). L'autonomie d'abord ; ce que fait encore l'émulateur de Rust (la coiffe
+   de l'ADN vérifiée et réparée avant le lancement, la patrouille, les témoins, les souvenirs) : le refaire en vtx.*
+   *0.907 : l'essai sans Rust : plus de cargo ; la graine du paquet (graine/vtx_graine.exe, vtx forgé par vtx) est le
+   père du premier essai, ensuite le vtx de l'essai précédent ; les 23 programmes de l'essai forgés par vtx_neuf.exe
+   (les mêmes octets que la forge passée par Lugus en Rust, vérifié ici sur quatre programmes) ; les dix lancements
+   dans l'émulateur retirés (les tests du dépôt gardent la comparaison) ; l'Ogmios et la sonde de Rust ne sont plus
+   construits. `vtx version` dit la vraie version. Restent en Rust seulement : l'ADN (ranger, transcrire, un .adn
+   vérifié puis lancé), la patrouille, les témoins, les souvenirs, l'ancien Ogmios.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
