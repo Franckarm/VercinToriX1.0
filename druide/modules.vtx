@@ -21,32 +21,56 @@ fonction mod_champ(t: texte, champ: texte): texte {
     retour "";
 }
 
-// l'empreinte d'un fichier, comme vtx la calcule à la forge (FNV-1a de 64 bits, caractère par caractère)
-fonction mod_empreinte(t: texte) {
-    soit h = 14695981039346656037;
-    pour i dans 0..longueur(t) {
-        h = ((h ^ car(t, i)) * 1099511628211) & 18446744073709551615;
+// l'empreinte d'un fichier, comme vtx la calcule à la forge (FNV-1a de 64 bits, caractère par caractère, les retours
+// chariot compris) ; lu caractère par caractère, sans le garder (0.909b : vtxc128.vtx, 1,8 million de caractères, lu
+// en entier, remplissait le tas) ; 0 : introuvable
+fonction mod_empreinte(chemin: texte) {
+    soit c = ouvrir_lecture(chemin);
+    si c == 0 - 1 {
+        retour 0;
     }
+    soit h = 14695981039346656037;
+    soit x = lire_car(c);
+    tantque x != 0 - 1 {
+        h = ((h ^ x) * 1099511628211) & 18446744073709551615;
+        x = lire_car(c);
+    }
+    fermer(c);
     retour h;
 }
 
-// le rôle d'un module : sa première ligne de commentaire qui n'est pas « machine : »
-fonction mod_role(t: texte): texte {
-    pour l dans decouper(t, "\n") {
-        si commence_par(l, "//") == 1 && contient_texte(l, "machine :") == 0 {
-            soit r: texte = sous_texte(l, 2, longueur(l));
-            tantque commence_par(r, " ") == 1 {
-                r = sous_texte(r, 1, longueur(r));
-            }
-            si longueur(r) > 110 {
-                r = sous_texte(r, 0, 107) + "…";
-            }
-            retour r;
-        }
-        si longueur(l) > 0 && commence_par(l, "//") == 0 {
-            retour "";
-        }
+// le rôle d'un module : sa première ligne de commentaire qui n'est pas « machine : » (seules les premières lignes sont
+// lues)
+fonction mod_role(chemin: texte): texte {
+    soit c = ouvrir_lecture(chemin);
+    si c == 0 - 1 {
+        retour "";
     }
+    soit l: texte = "";
+    soit lues = 0;
+    soit x = lire_car(c);
+    tantque x != 0 - 1 && lues < 20 {
+        si x == 10 {
+            lues = lues + 1;
+            si commence_par(l, "//") == 1 && contient_texte(l, "machine :") == 0 {
+                fermer(c);
+                soit r: texte = sous_texte(l, 2, longueur(l));
+                tantque commence_par(r, " ") == 1 {
+                    r = sous_texte(r, 1, longueur(r));
+                }
+                retour r;
+            }
+            si longueur(l) > 0 && commence_par(l, "//") == 0 {
+                fermer(c);
+                retour "";
+            }
+            l = "";
+        } sinon si x != 13 && longueur(l) < 110 {
+            l = l + car_texte(x);
+        }
+        x = lire_car(c);
+    }
+    fermer(c);
     retour "";
 }
 
@@ -114,10 +138,10 @@ fonction druide_modules(nemeton: texte): texte {
     soit perdus = 0;
     soit lignes: texte = "";
     pour i dans 0..longueur(chemins) {
-        soit t: texte = lire_fichier(chemins[i]);
+        soit hm = mod_empreinte(chemins[i]);
         soit etat: texte = "vrai";
         soit dit: texte = "tel qu'il a été forgé";
-        si longueur(t) == 0 {
+        si hm == 0 {
             etat = "inconnu";
             dit = "introuvable d'ici";
             perdus = perdus + 1;
@@ -125,7 +149,7 @@ fonction druide_modules(nemeton: texte): texte {
             etat = "variable";
             dit = "ses usagers ont été forgés avec des versions différentes";
             changes = changes + 1;
-        } sinon si mod_empreinte(t) != empreintes[i] {
+        } sinon si hm != empreintes[i] {
             etat = "faux";
             dit = "changé depuis la forge : à reforger (" + usagers[i] + ")";
             changes = changes + 1;
@@ -134,7 +158,7 @@ fonction druide_modules(nemeton: texte): texte {
         }
         lignes = lignes + "module " + mod_court(chemins[i]) + " " + etat + " | " + chemins[i] + " | " + dit
                  + " | servi à : " + usagers[i];
-        soit r: texte = mod_role(t);
+        soit r: texte = mod_role(chemins[i]);
         si longueur(r) > 0 {
             lignes = lignes + " | " + r;
         }

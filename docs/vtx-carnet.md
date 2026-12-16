@@ -1037,6 +1037,11 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    qui s'en sert, et sa santé de base (tel que forgé : vrai ; changé depuis : faux, à reforger ; deux versions chez ses
    usagers : variable ; introuvable : inconnu) ; un exécutable dont la page n'a pas la signature de sa fiche : variable.
    Le parloir et le chat : « modules », « modules NOM ».*
+   *Essai 0.909 : « vraiment rapide… dingue » ; Gergovie 2 jusqu'à 947 images par seconde (1 % bas 310). Le service a vu
+   commencer 5 programmes. Mais le registre des modules a rempli le tas : il lisait chaque module en entier, et
+   vtxc128.vtx (1,8 million de caractères, sa fiche vient de « construire ») ; le cube du Druide s'arrêtait là.
+   0.909b : chaque module lu caractère par caractère sans le garder (l'empreinte, et son rôle dans ses vingt premières
+   lignes) ; le registre en dernier, pour qu'un échec n'y coûte rien au reste.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
