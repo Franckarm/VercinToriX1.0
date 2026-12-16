@@ -605,6 +605,26 @@ passe souvent : on mesure le flux (le profil d'exécution) et on élargit le lit
 
 ## 11. Feuille de route
 
+### La liste pour la 1.0 (16 décembre 2026, midi)
+
+*Refaite à la demande du créateur, pour ne rien oublier. Fait : les étapes 1 à 6 ci-dessous, Taranis et Belenos, les
+huit manques du langage, l'autonomie (0.907 : l'essai sans Rust).*
+
+1. Les essais en attente chez le créateur : 0.906 (le chat du Druide) et 0.907 (sans Rust).
+2. Le Druide relié à tout (étape 7) : chaque pièce déclare ses réglages (cœurs, groupes, mémoire de la carte,
+   présentation) ; le Druide les règle par l'ARN, mesure, garde ou défait ; il supervise Gutuater ; le réflexe essayé
+   dans un vrai programme ; un réseau qui fait mieux que la loi.
+3. Gobatix, la partie 2D (le dessin des programmes, Gobatix compris).
+4. Ogmios en vtx aussi bon que l'Ogmios d'origine (la paillasse d'abord, le chat du Druide) ; alors l'Ogmios de Rust
+   et vtx-rs sortent du paquet.
+5. Les formats figés (.gob, .toile, les cubes sur disque, l'ADN) : un numéro de version et un contrôle.
+6. L'installation propre (vtx installer : la graine, Ogmios, les raccourcis, l'association des .vtx).
+7. La 1.0 : la documentation relue (COMMENCER, la référence du langage), l'essai complet, la version figée ; GitHub :
+   l'ancien dépôt en archive privée, un dépôt neuf et propre.
+
+Après la 1.0 (à confirmer par le créateur) : la curiosité du Druide en réseau, Tarvos, la fusion de Maponos, l'ADN
+du code machine, Gobatix 3D et l'animation, Orilac, le SPU spectral.
+
 ### Le chemin vers la 1.0 (9 décembre 2026, 12 h 20)
 
 *Décidé avec le créateur : un chantier à la fois, chacun fini (essai chez le créateur, livraison) avant d'ouvrir le
