@@ -960,6 +960,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    mesure dit qui elle soutient, sinon il garde les deux. Les réponses du parloir dans druide/repondre.vtx (le parloir et
    le service répondent de même) ; demandes debat et createur. L'essai : le service tourne pendant les vols de Gergovie
    2. Prochaine : 0.906, le chat administrateur dans Ogmios (vtx).*
+   *Essai 0.905 : le Druide en service a vu finir les 8 vols, réfléchi à chacun (le conseil 1 tient), répondu aux 9
+   questions ; Gergovie 2 à 1001 et 981 images par seconde pendant ce temps. Vu : il n'a jamais vu un vol « en cours »
+   (le vol sur la carte dure 0,25 s, la première page venait une seconde après le premier lancement) ; il réfléchissait
+   pour rien (8 fois le même calcul, rien de neuf au registre). Le créateur : le chat administrateur doit construire le
+   débat, au lieu d'un fichier créateur.txt écrit à la main : un chemin ouvert de moins ; la section sécurisée (« que
+   l'on ne s'amuse pas à écrire n'importe où quoi »).*
+   *0.906 : le chat du Druide dans Ogmios 0.5 (vtx) : l'onglet « Druide » ; chaque ligne devient une question du
+   parloir (« de createur ») ; la réponse du Druide en service s'y écrit. La section du créateur scellée
+   (druide/section.vtx) : le Druide seul l'écrit, sur ses demandes (savoir, enseignement, decision, question, retirer,
+   refaire) portant sa preuve (l'empreinte de sa phrase, posée une fois par « phrase … » ; la phrase ne quitte jamais
+   Ogmios) ; écrite à la main : altérée, plus lue. La première page dès le premier lancement ; le service ne réfléchit
+   que si le registre a changé. druide-chat.bat : le Druide en service (le temps accordé), puis Ogmios.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

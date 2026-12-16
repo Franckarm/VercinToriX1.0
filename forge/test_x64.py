@@ -266,9 +266,9 @@ def pont():
         subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd))
     subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd, VTX_DRUIDE="non"))
     rl = open(os.path.join(nd, "rythme_essai.rythme")).read().splitlines() if os.path.exists(os.path.join(nd, "rythme_essai.rythme")) else []
-    if len(rl) != 2 or any(not l.startswith("rythme 905 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
+    if len(rl) != 2 or any(not l.startswith("rythme 906 x64 - ") or not l.endswith(" 0 0 0 0 0 0") for l in rl):
         return "le rythme du code machine : %r" % rl
-    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 905 x64 - 1000000 0 0 0 0 0 0\n")
+    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 906 x64 - 1000000 0 0 0 0 0 0\n")
     # 0.902 : un banc d'essai (des temps faits à la main : le léger jamais sur la carte, le moyen dès 2048 tours, le lourd
     # dès 128) : le Druide apprend à décider et se juge contre la loi de Gutuater
     for kb, (ob, w) in enumerate([(600, 0.02), (1500, 0.3), (3000, 5.0)]):
@@ -310,7 +310,7 @@ def pont():
             or "seuil noyau 1024 carte_des 2048" not in rep_(9) or "cout_carte 434 9" not in rep_(9)
             or "vergobret cout 434 9 donne ; preuve : 30 justes" not in rep_(10)
             or "etat vrai\nla charte : signée (517490710310286826)" not in rep_(11)
-            or "# le débat de Maponos" not in rep_(12) or "# La section du créateur dans Maponos" not in rep_(13)):
+            or "# le débat de Maponos" not in rep_(12) or "ta section est vide : écris-y par le chat" not in rep_(13)):
         return "le parloir : journal … createur : %r" % ([rep_(k) for k in range(5, 14)],)
     # 0.905 : le Druide en service : une page qui finit (il réfléchit), une question du parloir, puis fermé au bout du temps
     os.makedirs(os.path.join(nd, "parloir"), exist_ok=True)
@@ -331,6 +331,9 @@ def pont():
             break
         time.sleep(0.1)
     time.sleep(1.5)
+    # du neuf au registre (sinon il ne réfléchit pas : 0.906), puis la page qui finit
+    os.makedirs(os.path.join(nd, "taranis"), exist_ok=True)
+    open(os.path.join(nd, "taranis", "druide.registre"), "a").write("experience 77 128 600 0 50\n")
     open(os.path.join(nd, "service_essai.page"), "w").write("page 905 service_essai\netat fini\nlancements 3\nsaccade_us 0\npire_us 0\nreflexes 0\n")
     so += sv.stdout.read()
     sv.wait(timeout=600)

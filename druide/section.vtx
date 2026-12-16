@@ -1,0 +1,143 @@
+// machine : lugus
+// 0.906 : la section du créateur dans Maponos, scellée (demande du créateur, 16 décembre : « que l'on ne s'amuse pas à
+// écrire n'importe où quoi »). Elle ne s'écrit plus à la main : seul le Druide l'écrit, sur ce que le créateur lui dit
+// par le chat administrateur d'Ogmios (le parloir, « de createur »).
+//
+//   nemeton/createur.cle      « cle H » : H, l'empreinte (FNV-1a 64) de la phrase du créateur ; posée une fois, par le
+//                             chat (la phrase elle-même ne quitte jamais Ogmios, ni n'est écrite nulle part)
+//   nemeton/createur.txt      ses lignes (savoir, enseignement, decision, question), puis « sceau N » : l'empreinte de
+//                             H et de tout ce qui précède. Un mot changé à la main : le sceau ne tient plus, la section est
+//                             « altérée » (variable) : le Druide ne la lit plus et le dit.
+//   une demande qui écrit     « preuve P » dans le message : P, l'empreinte de H, du numéro et de la demande ; sans elle,
+//                             ou fausse : refusée.
+//
+// Ce n'est pas un coffre : quelqu'un qui a tout le PC peut tout refaire. C'est un sceau : ni un programme, ni un
+// fichier posé par mégarde, ni le Druide lui-même ne la changent sans le créateur.
+
+importer "charte.vtx";
+
+fonction section_cle(nemeton: texte) {
+    pour l dans decouper(lire_fichier(nemeton + "createur.cle"), "\n") {
+        soit m = mots(l);
+        si longueur(m) == 2 && m[0] == "cle" {
+            retour nombre(m[1]);
+        }
+    }
+    retour 0;
+}
+
+// la preuve qu'une demande vient du créateur
+fonction section_preuve(cle, numero: texte, demande: texte) {
+    retour charte_somme(texte(cle) + "|" + numero + "|" + demande);
+}
+
+// le corps (les lignes avant « sceau ») et si le sceau tient : 0 rien d'écrit, 2 scellée, 3 altérée
+fonction section_etat(nemeton: texte) {
+    soit t: texte = lire_fichier(nemeton + "createur.txt");
+    soit corps: texte = "";
+    soit sceau: texte = "";
+    soit actives = 0;
+    pour l0 dans decouper(t, "\n") {
+        soit l = sans_retour_s(l0);
+        si commence_par(l, "sceau ") == 1 {
+            sceau = sous_texte(l, 6, longueur(l));
+        } sinon si longueur(l) > 0 {
+            corps = corps + l + "\n";
+            si commence_par(l, "#") == 0 {
+                actives = actives + 1;
+            }
+        }
+    }
+    si longueur(sceau) == 0 {
+        si actives == 0 {
+            retour 0;                                // le modèle de la 0.905, ou rien : vide
+        }
+        retour 3;
+    }
+    si sceau == texte(charte_somme(texte(section_cle(nemeton)) + "\n" + corps)) {
+        retour 2;
+    }
+    retour 3;
+}
+
+fonction sans_retour_s(l: texte): texte {
+    si finit_par(l, car_texte(13)) == 1 {
+        retour sous_texte(l, 0, longueur(l) - 1);
+    }
+    retour l;
+}
+
+// les lignes actives de la section, si elle est scellée ; "" sinon
+fonction section_lignes(nemeton: texte): texte {
+    si section_etat(nemeton) != 2 {
+        retour "";
+    }
+    soit r: texte = "";
+    pour l0 dans decouper(lire_fichier(nemeton + "createur.txt"), "\n") {
+        soit l = sans_retour_s(l0);
+        si longueur(l) > 0 && commence_par(l, "#") == 0 && commence_par(l, "sceau ") == 0 {
+            r = r + l + "\n";
+        }
+    }
+    retour r;
+}
+
+fonction section_ecrire(nemeton: texte, lignes: texte) {
+    soit corps: texte = "# La section du créateur dans Maponos : écrite par le Druide, sur ce que le créateur lui dit par le chat\n"
+                        + "# d'Ogmios. Scellée : une ligne changée à la main, et le Druide ne la lit plus.\n" + lignes;
+    ecrire_fichier(nemeton + "createur.txt", corps + "sceau "
+                   + texte(charte_somme(texte(section_cle(nemeton)) + "\n" + corps)) + "\n");
+}
+
+// une demande du créateur qui change sa section ; rend ce que le Druide répond (sans l'en-tête ni la somme)
+fonction section_changer(nemeton: texte, demande: texte): texte {
+    soit m = mots(demande);
+    soit e = section_etat(nemeton);
+    si e == 3 && m[0] != "refaire" {
+        retour "etat variable\nta section est altérée (écrite hors du chat) : je ne l'écris pas par-dessus ; à toi de dire si je la refais (demande : refaire)\n";
+    }
+    soit avant: texte = "";
+    si e == 2 {
+        avant = section_lignes(nemeton);
+    }
+    soit apres: texte = "";
+    soit dit: texte = "";
+    si m[0] == "retirer" && longueur(m) >= 3 {
+        soit trouve = 0;
+        pour l dans decouper(avant, "\n") {
+            soit ml = mots(l);
+            si longueur(ml) >= 3 && ml[0] == "savoir" && ml[1] == m[1] && ml[2] == m[2] {
+                trouve = 1;
+            } sinon si longueur(l) > 0 {
+                apres = apres + l + "\n";
+            }
+        }
+        si trouve == 0 {
+            retour "etat inconnu\nrien à retirer : pas de savoir " + m[1] + " " + m[2] + " dans ta section\n";
+        }
+        dit = "retiré : savoir " + m[1] + " " + m[2];
+    } sinon si m[0] == "savoir" {
+        si longueur(m) < 4 || (m[3] != "vrai" && m[3] != "faux" && m[3] != "inconnu" && m[3] != "variable") {
+            retour "etat inconnu\nun savoir s'écrit : savoir DOMAINE CLE vrai|faux|inconnu|variable | pourquoi\n";
+        }
+        // le même savoir remplacé
+        pour l2 dans decouper(avant, "\n") {
+            soit m2 = mots(l2);
+            si longueur(l2) > 0 && !(longueur(m2) >= 3 && m2[0] == "savoir" && m2[1] == m[1] && m2[2] == m[2]) {
+                apres = apres + l2 + "\n";
+            }
+        }
+        apres = apres + demande + "\n";
+        dit = "noté : " + demande;
+    } sinon si m[0] == "enseignement" || m[0] == "decision" || m[0] == "question" {
+        apres = avant + m[0] + " " + date_texte(maintenant()) + sous_texte(demande, longueur(m[0]), longueur(demande)) + "\n";
+        dit = "noté : " + demande;
+    } sinon si m[0] == "refaire" {
+        apres = "";
+        dit = "ta section est refaite, vide et scellée";
+    } sinon {
+        retour "etat inconnu\nje ne sais pas écrire « " + m[0] + " » dans ta section\n";
+    }
+    section_ecrire(nemeton, apres);
+    retour "etat vrai\n" + dit + " (ta section est scellée)\n";
+}

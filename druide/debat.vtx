@@ -1,6 +1,8 @@
 // machine : lugus
+// 0.906 : la section du créateur est scellée (druide/section.vtx) : écrite par le Druide sur ce que le créateur lui dit par
+// le chat d'Ogmios ; altérée à la main, elle n'est plus lue (et il le dit).
 // 0.905 : le débat de Maponos. Deux voix conseillent le Druide : Claude (maponos/maponos.txt) et le créateur (sa section,
-// nemeton/createur.txt, copiée une fois depuis maponos/createur_modele.txt ; Claude n'y touche jamais). Pour chaque
+// nemeton/createur.txt, scellée : druide/section.vtx ; Claude n'y touche jamais). Pour chaque
 // savoir (DOMAINE CLE) : le même état chez les deux, accord ; deux états différents, variable : deux témoins qui se
 // contredisent (Belnap) ; si le Druide l'a mesuré (son cahier des leçons, nemeton/druide.lecons), il dit qui la mesure
 // soutient ; sinon il garde les deux et le dit. Aucune voix ne gagne d'office. Les décisions du créateur ne se
@@ -20,10 +22,12 @@ fonction debat_nom(e): texte {
     retour "inconnu";
 }
 
-// les savoirs d'un fichier : « DOMAINE CLE ETAT » par ligne
-fonction debat_savoirs(chemin: texte): texte {
+importer "section.vtx";
+
+// les savoirs d'un texte : « DOMAINE CLE ETAT » par ligne
+fonction debat_savoirs(t: texte): texte {
     soit r: texte = "";
-    pour l dans decouper(lire_fichier(chemin), "\n") {
+    pour l dans decouper(t, "\n") {
         soit m = mots(l);
         si commence_par(l, "#") == 0 && longueur(m) >= 4 && m[0] == "savoir" {
             r = r + m[1] + " " + m[2] + " " + m[3] + "\n";
@@ -57,24 +61,20 @@ fonction debat_mesure(nemeton: texte, domaine: texte, cle: texte) {
     retour 0 - 1;
 }
 
-// la section du créateur : copiée du modèle au nemeton une seule fois (ensuite, c'est la sienne)
-fonction debat_section(nemeton: texte): texte {
-    soit chemin = nemeton + "createur.txt";
-    si longueur(lire_fichier(chemin)) == 0 {
-        soit modele: texte = lire_fichier("maponos/createur_modele.txt");
-        si longueur(modele) > 0 {
-            ecrire_fichier(chemin, modele);
-        }
-    }
-    retour chemin;
-}
-
 // le débat : l'écrit (nemeton/druide.debat), le dit ; rend le journal complété (les désaccords nouveaux)
 fonction druide_debat(nemeton: texte, journal: texte): texte {
     soit j: texte = journal;
-    soit cc = debat_section(nemeton);
-    soit sc: texte = debat_savoirs("maponos/maponos.txt");
-    soit sk: texte = debat_savoirs(cc);
+    soit cc = nemeton + "createur.txt";
+    soit es = section_etat(nemeton);
+    si es == 3 {
+        afficher("druide : la section du créateur est altérée (écrite hors du chat) : je ne la lis pas");
+        si contient_texte(lire_fichier(nemeton + "druide.journal"), "section du créateur altérée") == 0 {
+            j = j + "la section du créateur altérée (écrite hors du chat) : je ne la lis pas\n";
+        }
+    }
+    soit lk: texte = section_lignes(nemeton);
+    soit sc: texte = debat_savoirs(lire_fichier("maponos/maponos.txt"));
+    soit sk: texte = debat_savoirs(lk);
     soit acc = 0;
     soit des = 0;
     soit seul_c = 0;
@@ -120,7 +120,7 @@ fonction druide_debat(nemeton: texte, journal: texte): texte {
         }
     }
     soit ens = 0;
-    pour l3 dans decouper(lire_fichier(cc), "\n") {
+    pour l3 dans decouper(lk, "\n") {
         si commence_par(l3, "enseignement") == 1 {
             ens = ens + 1;
             clair = clair + l3 + "\n";

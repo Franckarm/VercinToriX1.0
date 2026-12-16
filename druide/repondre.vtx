@@ -3,6 +3,7 @@
 // service (druide/service.vtx) répondent de la même façon. Les demandes et le codage : voir druide/parloir.vtx.
 
 importer "charte.vtx";
+importer "debat.vtx";
 importer "reseau.vtx";
 importer "maponos.vtx";
 
@@ -117,6 +118,7 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     soit numero = "?";
     soit premiere = "";
     soit de = "";
+    soit preuve = "";
     pour l0 dans lignes {
         soit l = sans_retour(l0);
         si commence_par(l, "somme ") == 1 {
@@ -135,6 +137,9 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
             si commence_par(l, "demande ") == 1 {
                 demande = sous_texte(l, 8, longueur(l));
             }
+            si commence_par(l, "preuve ") == 1 {
+                preuve = sous_texte(l, 7, longueur(l));
+            }
         }
     }
     soit tete = "parloir 1\nde druide\nnumero " + numero + "\n";
@@ -144,6 +149,32 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     soit m = mots(demande);
     si longueur(m) == 0 {
         retour signe(tete + "etat inconnu\nrien n'est demandé\n");
+    }
+    // 0.906 : le chat administrateur (Ogmios, « de createur ») : la clé une fois, puis sa section, avec la preuve
+    si m[0] == "cle" && de == "createur" && longueur(m) == 2 {
+        si section_cle(nemeton) != 0 {
+            retour signe(tete + "etat faux\nta clé est déjà posée ; je n'en prends pas d'autre par le chat\n");
+        }
+        ecrire_fichier(nemeton + "createur.cle", "cle " + m[1] + "\n");
+        retour signe(tete + "etat vrai\nta clé est posée : ce que tu écris dans ta section portera ta preuve\n");
+    }
+    si m[0] == "savoir" || m[0] == "enseignement" || m[0] == "decision" || m[0] == "question" || m[0] == "retirer"
+            || m[0] == "refaire" {
+        soit cle = section_cle(nemeton);
+        si de != "createur" || cle == 0 || preuve != texte(section_preuve(cle, numero, demande)) {
+            retour signe(tete + "etat faux\nrefusé : seule la section du créateur s'écrit ainsi, par son chat, avec sa preuve\n");
+        }
+        soit rs: texte = section_changer(nemeton, demande);
+        druide_debat(nemeton, "");
+        retour signe(tete + rs + lire_fichier(nemeton + "druide.debat"));
+    }
+    si m[0] == "aide" {
+        retour signe(tete + "etat vrai\nce que je comprends :\n"
+                     + "  bonjour, journal, lecons, rythmes, decider, fiche, conseils, avis, charte, debat, createur, savoirs, genes, maponos [QUOI]\n"
+                     + "  ta section (avec ta preuve) : savoir DOMAINE CLE vrai|faux|inconnu|variable | pourquoi ; retirer DOMAINE CLE ;\n"
+                     + "  enseignement | texte ; decision | texte ; question | texte ; refaire\n"
+                     + "  propose TEXTE (une hypothèse, à mesurer)\n"
+                     + "le reste (parler librement) : ce sera Tarvos\n");
     }
     si m[0] == "bonjour" {
         retour signe(tete + "etat vrai\ndruide : je suis là, " + de + "\naccord encore " + texte(fin - maintenant())
@@ -178,7 +209,15 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
         retour rapport(tete, nemeton, "druide.debat", "pas de débat encore");
     }
     si m[0] == "createur" {
-        retour rapport(tete, nemeton, "createur.txt", "ta section est vide");
+        soit es = section_etat(nemeton);
+        si es == 3 {
+            retour signe(tete + "etat variable\nta section est altérée (écrite hors du chat) : je ne la lis pas\n");
+        }
+        soit sl: texte = section_lignes(nemeton);
+        si longueur(sl) == 0 {
+            retour signe(tete + "etat vrai\nnombre 0\nta section est vide : écris-y par le chat (aide)\n");
+        }
+        retour signe(tete + "etat vrai\nta section (scellée) :\n" + sl);
     }
     si m[0] == "conseils" {
         retour rapport(tete, nemeton, "druide.conseils", "pas de conseil donné encore");

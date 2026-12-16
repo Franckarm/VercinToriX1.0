@@ -2244,10 +2244,9 @@ fonction __x_druide_pas(prep, t, lieu) {
     @3[16777181] = @3[16777181] + prep;
     @3[16777183] = t + 1;
     // 0.904 : une fois par seconde, la page du programme écrite, l'avis du Druide relu (@3[16777182] : la prochaine fois)
+    // 0.906 : la première page dès le premier lancement (un vol plus court qu'une seconde se voit en cours)
     si t >= @3[16777182] {
-        si @3[16777182] != 0 {
-            __x_druide_seconde(t);
-        }
+        __x_druide_seconde(t);
         @3[16777182] = t + 1000000;
     }
     soit kq = 3;

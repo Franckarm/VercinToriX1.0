@@ -30,6 +30,17 @@ fonction page_champ(t: texte, champ: texte): texte {
     retour "";
 }
 
+// 0.906 : ce que le registre des expériences pèse (le Vergobret, les bancs) : il ne réfléchit que s'il a changé
+fonction registre_poids(nemeton: texte) {
+    soit p = longueur(lire_fichier(nemeton + "taranis/druide.registre"));
+    pour d dans lister_dossier(nemeton + "banc/") {
+        si finit_par(d, "/") == 1 {
+            p = p + longueur(lire_fichier(nemeton + "banc/" + d + "druide.registre"));
+        }
+    }
+    retour p;
+}
+
 fonction principal() {
     soit nemeton = avec_barre(sans_retour(lire_ligne()));
     soit secondes = nombre(sans_retour(lire_ligne()));
@@ -50,6 +61,7 @@ fonction principal() {
             ranger(vus, f0, empreinte(lire_fichier(nemeton + f0)));
         }
     }
+    soit poids = registre_poids(nemeton);
     soit programmes = 0;
     soit finis = 0;
     soit reflexions = 0;
@@ -89,7 +101,12 @@ fonction principal() {
                 }
             }
         }
+        si a_reflechir == 1 && registre_poids(nemeton) == poids {
+            service_noter(ronde, "rien de neuf au registre : pas de réflexion");
+            a_reflechir = 0;
+        }
         si a_reflechir == 1 {
+            poids = registre_poids(nemeton);
             // il réfléchit : ce qu'il vient d'apprendre change peut-être son avis
             reflexions = reflexions + 1;
             soit jr: texte = druide_decider(nemeton, "", muet);

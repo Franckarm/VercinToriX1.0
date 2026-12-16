@@ -197,7 +197,7 @@ static CUBE_LANCE: std::sync::Mutex<Option<crate::hote::CubeProgramme>> = std::s
 /// 0.900 : le rythme du programme pour le Druide : « rythme VERSION lugus ENTREES DUREE_US 0 0 0 EMPREINTE » au bout de
 /// nemeton/NOM.rythme (les 20 dernières lignes gardées) ; l'empreinte : FNV-1a de ce que le programme a sorti (ses
 /// sorties, puis son texte). VTX_DRUIDE=non : rien. Le nemeton qui n'existe pas : rien non plus.
-const VERSION_RYTHME: u32 = 905;
+const VERSION_RYTHME: u32 = 906;
 fn noter_rythme(fichier: &str, entrees: &[String], duree_us: u64, sorti: impl Iterator<Item = u128>) {
     if std::env::var("VTX_DRUIDE").map(|v| v == "non").unwrap_or(false) {
         return;

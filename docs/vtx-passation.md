@@ -2308,3 +2308,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - test_x64 : le débat (0 accord), le service forgé (une page qui finit, une question, « 1 fini(s), 1 réflexion(s) »).
 - Décision du créateur : le Rust doit disparaître ; Ogmios en vtx est l'outil, à finir ; le chat administrateur y va.
 
+## 0.906 : le chat du Druide dans Ogmios, la section du créateur scellée
+- `ogmios/ogmios.vtx` (0.5) : onglet 4 « Druide » ; états 92 … 98 (E_DCMD, E_NDRU, E_DNUM, E_DT0, E_DCLE, E_DNEM, E_DVU ;
+  piège : 80 … 85 sont E_MXS + k, les menus) ; DRU = 14000000 ; focus 6, commande 306 ; `druide_envoyer` (le nemeton
+  lu par la console : echo %USERPROFILE% / $HOME ; numéro : après les q-* ; « phrase X » → « cle F64(X) ») ;
+  `druide_regarder` (une fois par seconde ; 8 s sans réponse : le Druide n'est pas en service).
+- `druide/section.vtx` : nemeton/createur.cle (« cle H »), createur.txt scellé (« sceau F64(H \n corps) ») ; preuve =
+  F64(H|numero|demande) ; `section_changer`. `druide/debat.vtx` lit la section scellée (altérée : ignorée, dit au
+  journal) ; maponos/createur_modele.txt retiré.
+- `druide/repondre.vtx` : cle (une fois), savoir / enseignement / decision / question / retirer / refaire (de createur,
+  avec preuve), aide ; createur (la section, ou « altérée »).
+- runtime : la première page au premier lancement. service : `registre_poids` (pas de réflexion sans neuf).
+- tests/test_ogmios.py : le chat (une phrase, aide : les questions signées, sans la phrase ; le parloir les accepte).
+

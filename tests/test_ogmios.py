@@ -116,5 +116,63 @@ geste("poser une case (clic droit, la palette, Entrée)", clic(850, 560, 2) + cl
 geste("retirer une case (Suppr)", clic(740, 142) + [SUPPR], "    = 2 * h -> double\n", "")
 geste("éditer une case (double clic)", clic(740, 142) + clic(740, 142) + [ord("s"), 13], "-> double\n", "-> doubles\n")
 
+# 5. le chat du Druide (0.906) : l'onglet « Druide », la phrase (jamais écrite, son empreinte seule), une question ; les
+# questions sont posées dans le parloir du nemeton (~/.vercintorix/nemeton/parloir/), signées ; le Druide les accepte
+
+
+def f64(t):
+    h = 14695981039346656037
+    for c in t:
+        h = ((h ^ ord(c)) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def f32(t):
+    h = 2166136261
+    for c in t:
+        h = ((h ^ ord(c)) * 16777619) % 4294967296
+    return h
+
+
+maison = os.path.join(D, "maison")
+boite = os.path.join(maison, ".vercintorix", "nemeton", "parloir")
+os.makedirs(boite, exist_ok=True)
+for n in (1, 2):
+    corps = "parloir 1\nde druide\nnumero %d\netat vrai\nréponse %d du Druide\n" % (n, n)
+    open(os.path.join(boite, "r-%04d.txt" % n), "w", encoding="utf-8").write(corps + "somme %d\n" % f32(corps))
+g = clic(340, 644) + clic(100, 858) + [("touche", ord(c)) for c in "phrase x"] + [("touche", 13)]
+g += [("souris", 600 + k % 7, 400, 0) for k in range(90)]
+g += [("touche", ord(c)) for c in "aide"] + [("touche", 13)] + [("souris", 600 + k % 7, 400, 0) for k in range(90)]
+sc = os.path.join(D, "chat.scenario")
+with open(sc, "w", encoding="utf-8") as fsc:
+    for k, x in enumerate(g):
+        fsc.write(" ".join(str(v) for v in (k + 1,) + x) + "\n")
+im = os.path.join(D, "images_chat")
+r = subprocess.run([EXE, "toile128", OGMIOS, "--fichier", f, "--images", im, "--max", str(len(g) + 3), "--pas",
+                    str(len(g) + 3), "--scenario", sc], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                   cwd=D, env=dict(os.environ, HOME=maison, USERPROFILE=maison))
+q1 = open(os.path.join(boite, "q-0001.txt"), encoding="utf-8").read() if os.path.exists(os.path.join(boite, "q-0001.txt")) else ""
+q2 = open(os.path.join(boite, "q-0002.txt"), encoding="utf-8").read() if os.path.exists(os.path.join(boite, "q-0002.txt")) else ""
+H = f64("x")
+c1 = "parloir 1\nde createur\nnumero 1\ndemande cle %d\n" % H
+c1 += "preuve %d\n" % f64("%d|1|cle %d" % (H, H))
+c2 = "parloir 1\nde createur\nnumero 2\ndemande aide\npreuve %d\n" % f64("%d|2|aide" % H)
+verifier("le chat du Druide : la phrase devient sa seule empreinte, chaque question est signée et porte la preuve",
+         q1 == c1 + "somme %d\n" % f32(c1) and q2 == c2 + "somme %d\n" % f32(c2) and "phrase" not in q1 + q2,
+         repr(q1) + repr(q2) + r.stderr[-300:])
+# le Druide les accepte (le parloir, sur une copie sans les réponses)
+b2 = os.path.join(D, "boite2")
+os.makedirs(b2, exist_ok=True)
+for n in ("q-0001.txt", "q-0002.txt"):
+    if os.path.exists(os.path.join(boite, n)):
+        shutil.copy(os.path.join(boite, n), b2)
+nem2 = os.path.join(D, "nem2")
+os.makedirs(nem2, exist_ok=True)
+subprocess.run([LUGUS, os.path.join(racine, "druide", "parloir.vtx")], input=nem2 + "/\n" + b2 + "/\n--essai\n",
+               capture_output=True, text=True, timeout=600)
+ra = open(os.path.join(b2, "r-0001.txt"), encoding="utf-8").read() if os.path.exists(os.path.join(b2, "r-0001.txt")) else ""
+rb = open(os.path.join(b2, "r-0002.txt"), encoding="utf-8").read() if os.path.exists(os.path.join(b2, "r-0002.txt")) else ""
+verifier("le Druide accepte le chat : la clé posée, l'aide", "ta clé est posée" in ra and "ce que je comprends" in rb, ra + rb)
+
 print("Ogmios : " + ("tout est conforme" if not echecs else f"{len(echecs)} échec(s)"))
 sys.exit(1 if echecs else 0)

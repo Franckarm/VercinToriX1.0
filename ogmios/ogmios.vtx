@@ -110,6 +110,13 @@ constante E_CLICH = 77;
 constante E_CLICX = 78;
 constante E_CLICY = 79;
 constante E_MXS = 80;
+constante E_DCMD = 92;          // (80 … 85 : les menus, E_MXS + k) 0.906 : le chat du Druide (le créateur parle au Druide en service, par le parloir)
+constante E_NDRU = 93;
+constante E_DNUM = 94;          // la question qui attend sa réponse (0 : aucune)
+constante E_DT0 = 95;           // quand elle est partie (secondes)
+constante E_DCLE = 96;          // l'empreinte de la phrase du créateur (0 : pas encore dite) ; la phrase, jamais gardée
+constante E_DNEM = 97;          // le nemeton
+constante E_DVU = 98;           // la dernière seconde regardée
 constante E_DOS = 90;           // 0.866 : le dossier montré par « Ouvrir », et la première ligne visible
 constante E_DOSH = 91;
 constante BOUT = 100;           // les zones sensibles (x, y, l, h, la commande)
@@ -118,6 +125,7 @@ constante MAXTXT = 900000;
 constante LIG = 2000000;        // le début de chaque ligne
 constante RAP = 3000000;        // ce que dit le programme lancé
 constante TERM = 4000000;       // le terminal
+constante DRU = 14000000;       // 0.906 : le chat du Druide
 constante GIDX = 4500000;       // la police : où est chaque caractère
 constante POL0 = 4600000;       // (police.vtx)
 constante MOTS = 4700000;
@@ -2971,6 +2979,163 @@ fonction rap_dit(i, t: texte) {
     retour 1;
 }
 
+// ---------------------------------------------------------------------------------------------- le chat du Druide
+// 0.906 : le créateur parle au Druide en service (druide/service.vtx), par le parloir de son nemeton
+// (~/.vercintorix/nemeton/parloir/) : chaque ligne tapée devient une question q-NNNN.txt (« de createur », signée par sa
+// somme) ; la réponse r-NNNN.txt vient ici. Ce qui écrit sa section (savoir, enseignement, decision, question, retirer,
+// refaire) porte sa preuve : l'empreinte de sa phrase, du numéro et de la demande. La phrase elle-même n'est gardée nulle
+// part : Ogmios n'en garde que l'empreinte, le temps de la session ; le Druide, une fois, l'empreinte seule.
+
+fonction druide_dire(ch) {
+    soit n = etat(E_NDRU);
+    si n >= 400000 {
+        pour i dans 0..200000 {
+            @2[DRU + i] = @2[DRU + n - 200000 + i];
+        }
+        n = 200000;
+    }
+    @2[DRU + n] = ch;
+    poser(E_NDRU, n + 1);
+}
+
+fonction druide_ligne(t: texte) {
+    pour i dans 0..longueur(t) {
+        si car(t, i) != 13 { druide_dire(car(t, i)); }
+    }
+    druide_dire(10);
+}
+
+// ce que montre la case de saisie : la phrase cachée
+fonction druide_montre(t: texte): texte {
+    si commence_par(t, "phrase ") == 1 {
+        soit c = "phrase ";
+        pour i dans 7..longueur(t) { c = c + "•"; }
+        retour c;
+    }
+    retour t;
+}
+
+fonction druide_f64(t: texte) {
+    soit h = 14695981039346656037;
+    pour i dans 0..longueur(t) {
+        h = ((h ^ car(t, i)) * 1099511628211) & 18446744073709551615;
+    }
+    retour h;
+}
+
+fonction druide_f32(t: texte) {
+    soit h = 2166136261;
+    pour i dans 0..longueur(t) {
+        h = ((h ^ car(t, i)) * 16777619) % 4294967296;
+    }
+    retour h;
+}
+
+// le nemeton (une fois par session) : le dossier de l'utilisateur, lu par la console
+fonction druide_nemeton(): texte {
+    si longueur(tx(etat(E_DNEM))) > 0 {
+        retour tx(etat(E_DNEM));
+    }
+    si systeme() == 2 {
+        lancer("echo %USERPROFILE%> ogmios_nem.txt");
+    } sinon {
+        lancer("echo $HOME > ogmios_nem.txt");
+    }
+    soit d = "";
+    soit t = lire_fichier("ogmios_nem.txt");
+    pour i dans 0..longueur(t) {
+        si car(t, i) != 10 && car(t, i) != 13 { d = d + car_texte(car(t, i)); }
+    }
+    tantque finit_par(d, " ") == 1 {
+        d = sous_texte(d, 0, longueur(d) - 1);
+    }
+    si longueur(d) == 0 {
+        retour "";
+    }
+    d = d + "/.vercintorix/nemeton/";
+    si systeme() == 2 {
+        lancer("if not exist " + car_texte(34) + d + "parloir" + car_texte(34) + " mkdir " + car_texte(34) + d + "parloir" + car_texte(34));
+    } sinon {
+        lancer("mkdir -p " + car_texte(34) + d + "parloir" + car_texte(34));
+    }
+    poser(E_DNEM, d);
+    retour d;
+}
+
+fonction druide_numero_texte(n): texte {
+    soit t = texte(n);
+    tantque longueur(t) < 4 {
+        t = "0" + t;
+    }
+    retour t;
+}
+
+fonction druide_envoyer() {
+    soit t = tx(etat(E_DCMD));
+    poser(E_DCMD, "");
+    si longueur(t) == 0 {
+        retour;
+    }
+    druide_ligne("> " + druide_montre(t));
+    soit d = druide_nemeton();
+    si longueur(d) == 0 {
+        druide_ligne("(je ne trouve pas ton dossier : pas de nemeton)");
+        retour;
+    }
+    si etat(E_DNUM) != 0 {
+        druide_ligne("(une question attend encore sa réponse)");
+        retour;
+    }
+    soit dem = t;
+    si commence_par(t, "phrase ") == 1 {
+        soit h = druide_f64(sous_texte(t, 7, longueur(t)));
+        poser(E_DCLE, h);
+        dem = "cle " + texte(h);
+    }
+    // le numéro suivant : après ceux qui sont déjà dans la boîte
+    soit n = 1;
+    pour f dans lister_dossier(d + "parloir/") {
+        si commence_par(f, "q-") == 1 && longueur(f) >= 10 {
+            soit k = nombre(sous_texte(f, 2, 6));
+            si k >= n { n = k + 1; }
+        }
+    }
+    soit nl = car_texte(10);
+    soit corps = "parloir 1" + nl + "de createur" + nl + "numero " + texte(n) + nl + "demande " + dem + nl;
+    si etat(E_DCLE) != 0 {
+        corps = corps + "preuve " + texte(druide_f64(texte(etat(E_DCLE)) + "|" + texte(n) + "|" + dem)) + nl;
+    }
+    ecrire_fichier(d + "parloir/q-" + druide_numero_texte(n) + ".txt", corps + "somme " + texte(druide_f32(corps)) + nl);
+    poser(E_DNUM, n);
+    poser(E_DT0, maintenant());
+}
+
+// la réponse attendue est-elle arrivée ? (une fois par seconde) ; rend 1 s'il faut redessiner
+fonction druide_regarder() {
+    si etat(E_DNUM) == 0 || maintenant() == etat(E_DVU) {
+        retour 0;
+    }
+    poser(E_DVU, maintenant());
+    soit d = tx(etat(E_DNEM));
+    soit r = lire_fichier(d + "parloir/r-" + druide_numero_texte(etat(E_DNUM)) + ".txt");
+    si longueur(r) == 0 {
+        si maintenant() - etat(E_DT0) > 8 {
+            druide_ligne("(pas de réponse : le Druide n'est pas en service ? druide_service.exe, avec ton accord en secondes)");
+            poser(E_DNUM, 0);
+            retour 1;
+        }
+        retour 0;
+    }
+    pour l dans decouper(r, car_texte(10)) {
+        si longueur(l) > 0 && commence_par(l, "parloir ") == 0 && commence_par(l, "de ") == 0
+                && commence_par(l, "numero ") == 0 && commence_par(l, "somme ") == 0 {
+            druide_ligne("  " + l);
+        }
+    }
+    poser(E_DNUM, 0);
+    retour 1;
+}
+
 // ---------------------------------------------------------------------------------------------- le terminal
 fonction terminal_dire(ch) {
     soit n = etat(E_NTERM);
@@ -3056,9 +3221,9 @@ fonction dessiner_long(base, n, x, y, l, lignes, haut) {
 fonction dessiner_bas(k) {
     fond(0, Y_BAS - 4, L, H - Y_BAS + 4, 0x0E1014);
     fond(0, Y_BAS, X_CUBE - 4, 28, 0x20242C);
-    soit noms = ["Sortie", "Terminal", "Pas à pas", "Plan"];
+    soit noms = ["Sortie", "Terminal", "Pas à pas", "Plan", "Druide"];
     soit xo = 6;
-    pour i dans 0..4 {
+    pour i dans 0..5 {
         xo = onglet(xo, Y_BAS + 2, noms[i], 200 + i, etat(E_ONGLET) == i);
     }
     soit lt = X_CUBE - 8;
@@ -3080,8 +3245,14 @@ fonction dessiner_bas(k) {
         si etat(E_NTERM) == 0 { ecrire_px(10, Y_CONT + 4, "Une commande (vtx, dir…), puis Entrée.", NOTE, lt); }
     } sinon si etat(E_ONGLET) == 2 {
         dessiner_pas(lt);
-    } sinon {
+    } sinon si etat(E_ONGLET) == 3 {
         dessiner_plan(lt);
+    } sinon {
+        dessiner_long(DRU, etat(E_NDRU), 10, Y_CONT + 2, lt, NRAP - 2, 0);
+        saisie(8, H - BAS - 32, lt - 12, 28, druide_montre(tx(etat(E_DCMD))), 6, 306);
+        si etat(E_NDRU) == 0 {
+            ecrire_px(10, Y_CONT + 4, "Le Druide (en service) : ta phrase d'abord, « phrase … » (elle ne quitte pas Ogmios), puis « aide ».", NOTE, lt);
+        }
     }
     tout_voir();
     dessiner_explications(k);
@@ -3370,7 +3541,7 @@ fonction commander(cmd) {
         poser(E_ETAGE, cmd - 100);
     } sinon si cmd == 110 {
         poser(E_VUE, 1 - etat(E_VUE));
-    } sinon si cmd >= 200 && cmd < 204 {
+    } sinon si cmd >= 200 && cmd < 205 {
         poser(E_ONGLET, cmd - 200);
         si cmd == 201 { poser(E_FOCUS, 5); }
     } sinon si cmd == 300 || cmd == 301 {
@@ -3384,6 +3555,8 @@ fonction commander(cmd) {
         poser(E_GRAND, 1 - etat(E_GRAND));
     } sinon si cmd == 305 {
         poser(E_FOCUS, 5);
+    } sinon si cmd == 306 {
+        poser(E_FOCUS, 6);
     } sinon si cmd >= 400 && cmd < 400 + NPAL {
         poser_case(cmd - 400);
     } sinon si cmd >= 500 && cmd < 505 {
@@ -3447,6 +3620,7 @@ fonction touche_saisie(k) {
     si f == 2 { s = E_SAISIE; }
     si f == 4 { s = E_CHERCHE; }
     si f == 5 { s = E_TCMD; }
+    si f == 6 { s = E_DCMD; }
     soit t = tx(etat(s));
     si k == 27 {
         poser(E_FOCUS, 0);
@@ -3474,6 +3648,8 @@ fonction touche_saisie(k) {
             chercher();
         } sinon si f == 5 {
             terminal();
+        } sinon si f == 6 {
+            druide_envoyer();
         } sinon {
             poser(E_FOCUS, 0);
         }
@@ -3919,7 +4095,7 @@ fonction suivre() {
 }
 
 fonction lignes_visibles() { retour NV; }
-fonction version(): texte { retour "0.4"; }
+fonction version(): texte { retour "0.5"; }           // 0.5 (vtx 0.906) : le chat du Druide
 
 // ---------------------------------------------------------------------------------------------- Ogmios
 fonction principal() {
@@ -3937,6 +4113,8 @@ fonction principal() {
     poser(E_SAISIE, "");
     poser(E_CHERCHE, "");
     poser(E_TCMD, "");
+    poser(E_DCMD, "");
+    poser(E_DNEM, "");
     poser(E_BOITE, "");
     poser(E_DOS, "");
     soit nom = lire_nom();
@@ -3967,6 +4145,7 @@ fonction principal() {
                 k = touche();
             }
             si regarder_programme() == 1 { change = 1; }
+            si druide_regarder() == 1 { change = 1; }
             si fini == 0 && change != 0 {
                 dessiner();
                 neuf = 1;
