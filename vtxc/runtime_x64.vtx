@@ -936,6 +936,9 @@ fonction __x_charger_cube(e, f) {
 // fenêtre (Windows : io_fenetre, ouverte à la première image ; Linux : pas encore, rend 0 comme Lugus lu par un tube) ;
 // 1 quand la fenêtre a été fermée, (0 - 1) si le programme n'a pas préparé d'image
 fonction presenter() {
+    si @3[16777187] != 0 {
+        __x_druide_page_tic(horloge_us());           // 0.908 : la page du programme, une fois par seconde
+    }
     soit l = @3[14680058];
     soit h = @3[14680059];
     si l == 0 || h == 0 {
@@ -2364,6 +2367,31 @@ fonction __x_druide_debut(w0, w1, w2, w3, w4, ver) {
     @3[16777190] = w2;
     @3[16777191] = w3;
     @3[16777192] = w4;
+    // 0.908 : la première page dès le début (un programme qui ne lance rien sur la carte se voit aussi en cours) ;
+    // @3[16777182] n'est pas touché : le premier lancement sur la carte relit l'avis tout de suite, comme avant
+    __x_druide_page_tic(0 - 1);
+}
+
+// 0.908 : la page seule (pas l'avis : il est pour la carte) : au début (t = -1), puis une fois par seconde par
+// presenter, pour un programme qui ne lance rien sur la carte (sinon __x_druide_pas s'en charge)
+fonction __x_druide_page_tic(t) {
+    si t != (0 - 1) {
+        si @3[16777180] != 0 || t < @3[16777182] {
+            retour;
+        }
+        @3[16777182] = t + 1000000;
+    } sinon {
+        t = 0;
+    }
+    si texte_egal(__x_env("VTX_DRUIDE"), "non") == 1 {
+        retour;
+    }
+    soit nom: texte = __x_druide_nom();
+    soit d: texte = __x_druide_nemeton();
+    si longueur(nom) == 0 || longueur(d) == 0 {
+        retour;
+    }
+    __x_druide_page_ecrire(d, nom, t, 0);
 }
 
 // 0.904 : le nom du programme (les cinq mots de __x_druide_debut) et le nemeton (VTX_NEMETON, sinon

@@ -159,7 +159,7 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
         retour signe(tete + "etat vrai\nta clé est posée : ce que tu écris dans ta section portera ta preuve\n");
     }
     si m[0] == "savoir" || m[0] == "enseignement" || m[0] == "decision" || m[0] == "question" || m[0] == "retirer"
-            || m[0] == "refaire" {
+            || m[0] == "refaire" || m[0] == "reprendre" {
         soit cle = section_cle(nemeton);
         si de != "createur" || cle == 0 || preuve != texte(section_preuve(cle, numero, demande)) {
             retour signe(tete + "etat faux\nrefusé : seule la section du créateur s'écrit ainsi, par son chat, avec sa preuve\n");
@@ -172,11 +172,15 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
         retour signe(tete + "etat vrai\nce que je comprends :\n"
                      + "  bonjour, journal, lecons, rythmes, decider, fiche, conseils, avis, charte, debat, createur, savoirs, genes, maponos [QUOI]\n"
                      + "  ta section (avec ta preuve) : savoir DOMAINE CLE vrai|faux|inconnu|variable | pourquoi ; retirer DOMAINE CLE ;\n"
-                     + "  enseignement | texte ; decision | texte ; question | texte ; refaire\n"
+                     + "  enseignement | texte ; decision | texte ; question | texte ; refaire ; reprendre (celle d'avant le sceau)\n"
                      + "  propose TEXTE (une hypothèse, à mesurer)\n"
                      + "le reste (parler librement) : ce sera Tarvos\n");
     }
     si m[0] == "bonjour" {
+        // 0.908 : fin = 0 : en service sans minuterie (le créateur, 16 décembre)
+        si fin == 0 {
+            retour signe(tete + "etat vrai\ndruide : je suis là, " + de + "\nen service jusqu'à ce que tu me fermes\n");
+        }
         retour signe(tete + "etat vrai\ndruide : je suis là, " + de + "\naccord encore " + texte(fin - maintenant())
                      + " secondes\n");
     }
@@ -212,6 +216,9 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
         soit es = section_etat(nemeton);
         si es == 3 {
             retour signe(tete + "etat variable\nta section est altérée (écrite hors du chat) : je ne la lis pas\n");
+        }
+        si es == 1 {
+            retour signe(tete + "etat inconnu\nta section est d'avant le sceau (0.905) : je ne la lis pas ; « reprendre » la garde et la scelle\n");
         }
         soit sl: texte = section_lignes(nemeton);
         si longueur(sl) == 0 {

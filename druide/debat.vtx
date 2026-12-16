@@ -66,6 +66,9 @@ fonction druide_debat(nemeton: texte, journal: texte): texte {
     soit j: texte = journal;
     soit cc = nemeton + "createur.txt";
     soit es = section_etat(nemeton);
+    si es == 1 {
+        afficher("druide : la section du créateur est d'avant le sceau (0.905) : je ne la lis pas ; « reprendre » par le chat la scelle");
+    }
     si es == 3 {
         afficher("druide : la section du créateur est altérée (écrite hors du chat) : je ne la lis pas");
         si contient_texte(lire_fichier(nemeton + "druide.journal"), "section du créateur altérée") == 0 {

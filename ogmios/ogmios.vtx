@@ -2999,10 +2999,58 @@ fonction druide_dire(ch) {
 }
 
 fonction druide_ligne(t: texte) {
+    druide_ligne_en(6, t);
+}
+
+// 0.908 : chaque ligne porte sa sorte (un premier caractère caché) : 1 toi, 2 … 5 le Druide (vrai, faux, inconnu,
+// variable : sa couleur), 6 une note d'Ogmios. Demande du créateur : voir qui écrit, par la couleur.
+fonction druide_ligne_en(sorte, t: texte) {
+    druide_dire(sorte);
     pour i dans 0..longueur(t) {
         si car(t, i) != 13 { druide_dire(car(t, i)); }
     }
     druide_dire(10);
+}
+
+fonction druide_couleur(sorte) {
+    si sorte == 1 { retour MOT; }                    // toi : le bronze
+    si sorte == 2 { retour 0x8CD8A0; }               // le Druide, vrai : le vert
+    si sorte == 3 { retour 0xF08070; }               // faux : le rouge
+    si sorte == 4 { retour 0x88B8F0; }               // inconnu : le bleu
+    si sorte == 5 { retour 0xE070E0; }               // variable : le magenta
+    retour NOTE;                                     // une note d'Ogmios : la brume
+}
+
+// le chat : comme dessiner_long, la sorte de chaque ligne donne sa couleur (et ne s'écrit pas)
+fonction dessiner_chat(base, n, x, y, l, lignes) {
+    soit fin = n;
+    si fin > 0 && @2[base + fin - 1] == 10 { fin = fin - 1; }
+    soit debut = fin;
+    soit vues = 0;
+    tantque debut > 0 && vues < lignes {
+        debut = debut - 1;
+        si @2[base + debut] == 10 { vues = vues + 1; }
+    }
+    si vues == lignes { debut = debut + 1; }
+    soit lr = 0;
+    soit cx = 0;
+    soit c = pt(ENCRE);
+    soit tete = 1;
+    pour i dans debut..fin {
+        soit ch = @2[base + i];
+        si ch == 10 {
+            lr = lr + 1;
+            cx = 0;
+            tete = 1;
+        } sinon si tete == 1 && ch >= 1 && ch <= 6 {
+            c = pt(druide_couleur(ch));
+            tete = 0;
+        } sinon {
+            tete = 0;
+            si (cx + 2) * CL < l { lettre_v(x + cx * CL, y + lr * HL, ch, c); }
+            cx = cx + 1;
+        }
+    }
 }
 
 // ce que montre la case de saisie : la phrase cachée
@@ -3076,7 +3124,8 @@ fonction druide_envoyer() {
     si longueur(t) == 0 {
         retour;
     }
-    druide_ligne("> " + druide_montre(t));
+    si etat(E_NDRU) > 0 { druide_ligne_en(6, ""); }
+    druide_ligne_en(1, "toi : " + druide_montre(t));
     soit d = druide_nemeton();
     si longueur(d) == 0 {
         druide_ligne("(je ne trouve pas ton dossier : pas de nemeton)");
@@ -3120,16 +3169,27 @@ fonction druide_regarder() {
     soit r = lire_fichier(d + "parloir/r-" + druide_numero_texte(etat(E_DNUM)) + ".txt");
     si longueur(r) == 0 {
         si maintenant() - etat(E_DT0) > 8 {
-            druide_ligne("(pas de réponse : le Druide n'est pas en service ? druide_service.exe, avec ton accord en secondes)");
+            druide_ligne("(pas de réponse : le Druide n'est pas en service ? lance druide-chat.bat)");
             poser(E_DNUM, 0);
             retour 1;
         }
         retour 0;
     }
+    soit sorte = 2;
+    soit premiere = 1;
     pour l dans decouper(r, car_texte(10)) {
-        si longueur(l) > 0 && commence_par(l, "parloir ") == 0 && commence_par(l, "de ") == 0
-                && commence_par(l, "numero ") == 0 && commence_par(l, "somme ") == 0 {
-            druide_ligne("  " + l);
+        si commence_par(l, "etat ") == 1 {
+            si contient_texte(l, "faux") == 1 { sorte = 3; }
+            si contient_texte(l, "inconnu") == 1 { sorte = 4; }
+            si contient_texte(l, "variable") == 1 { sorte = 5; }
+        } sinon si longueur(l) > 0 && commence_par(l, "parloir ") == 0 && commence_par(l, "de ") == 0
+                && commence_par(l, "numero ") == 0 && commence_par(l, "somme ") == 0 && commence_par(l, "nombre ") == 0 {
+            si premiere == 1 {
+                druide_ligne_en(sorte, "Druide : " + l);
+                premiere = 0;
+            } sinon {
+                druide_ligne_en(sorte, "         " + l);
+            }
         }
     }
     poser(E_DNUM, 0);
@@ -3248,7 +3308,7 @@ fonction dessiner_bas(k) {
     } sinon si etat(E_ONGLET) == 3 {
         dessiner_plan(lt);
     } sinon {
-        dessiner_long(DRU, etat(E_NDRU), 10, Y_CONT + 2, lt, NRAP - 2, 0);
+        dessiner_chat(DRU, etat(E_NDRU), 10, Y_CONT + 2, lt, NRAP - 2);
         saisie(8, H - BAS - 32, lt - 12, 28, druide_montre(tx(etat(E_DCMD))), 6, 306);
         si etat(E_NDRU) == 0 {
             ecrire_px(10, Y_CONT + 4, "Le Druide (en service) : ta phrase d'abord, « phrase … » (elle ne quitte pas Ogmios), puis « aide ».", NOTE, lt);
@@ -4095,7 +4155,7 @@ fonction suivre() {
 }
 
 fonction lignes_visibles() { retour NV; }
-fonction version(): texte { retour "0.5"; }           // 0.5 (vtx 0.906) : le chat du Druide
+fonction version(): texte { retour "0.5.1"; }         // 0.5 (vtx 0.906) : le chat du Druide ; 0.5.1 (0.908) : ses couleurs
 
 // ---------------------------------------------------------------------------------------------- Ogmios
 fonction principal() {

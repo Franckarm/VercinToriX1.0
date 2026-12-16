@@ -1006,6 +1006,19 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    dans l'émulateur retirés (les tests du dépôt gardent la comparaison) ; l'Ogmios et la sonde de Rust ne sont plus
    construits. `vtx version` dit la vraie version. Restent en Rust seulement : l'ADN (ranger, transcrire, un .adn
    vérifié puis lancé), la patrouille, les témoins, les souvenirs, l'ancien Ogmios.*
+   *Essais 0.906 et 0.907 (16 décembre) : les mêmes résultats ; la 0.907 bien plus rapide (ni cargo, ni les lancements
+   dans l'émulateur). Le réflexe sert : 151 boucles gardées au processeur. Vus : la section du créateur dite
+   « altérée » (c'était celle de la 0.905, écrite à la main avant le sceau) ; le service ne voyait jamais un programme
+   « en cours ». Le créateur, après druide-chat : « pas mal », mais on ne voit pas qui écrit : une couleur pour lui, une
+   pour la réponse ; plus de minuterie pour le Druide ; maintenant, le relier à tout. « C'est incroyable que VercinToriX,
+   son langage, soit fonctionnel. »*
+   *0.908 : le chat en couleurs (Ogmios 0.5.1) : « toi : … » en bronze, « Druide : … » en vert (vrai), bleu (inconnu),
+   rouge (faux), magenta (variable) ; la ligne « etat » ne s'écrit plus. Le Druide en service sans minuterie
+   (« toujours » : il tourne jusqu'à ce qu'on ferme sa fenêtre, ou fermer.txt ; druide-chat.bat ne demande plus de
+   minutes). La section d'avant le sceau : « ancienne », pas « altérée » ; « reprendre » (par le chat, avec la preuve)
+   la garde telle quelle et la scelle. Le service voit commencer un programme qui repart (sa page d'avant était finie :
+   c'était le défaut) ; la première page s'écrit au début de chaque programme, puis chaque seconde par presenter() pour
+   un programme qui ne lance rien sur la carte.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -2335,3 +2335,18 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   souvenirs.
 - Décision du créateur (16 décembre, 12 h 16) : Belenos fait tout (l'image, le jeu, l'animation, comme UE5) ; Orilac
   devient le logiciel du son et de la musique. Les pièces de l'anti-cube iront donc à Belenos.
+
+## 0.908 : le chat en couleurs, le Druide sans minuterie, ce que le service ne voyait pas
+- ogmios/ogmios.vtx (0.5.1) : chaque ligne du chat porte sa sorte (premier caractère caché, 1 à 6 : toi, Druide
+  vrai/faux/inconnu/variable, note) ; `druide_ligne_en`, `druide_couleur`, `dessiner_chat`. La ligne « etat » et
+  « nombre » ne s'affichent plus.
+- druide/service.vtx : deuxième ligne « toujours » : sans fin (fermer.txt, ou la fenêtre fermée) ; repondre(…, fin = 0)
+  dit « en service jusqu'à ce que tu me fermes ». Le dico `etats` : un programme est « vu commencer » quand sa page
+  passe en cours (nouvelle, ou finie avant) ; c'était le défaut (les pages d'un essai précédent).
+- runtime_x64 : `__x_druide_page_tic` : la première page au début (__x_druide_debut, sans toucher @3[16777182] : le
+  premier lancement relit toujours l'avis tout de suite), puis une fois par seconde par presenter() tant que le
+  programme n'a rien lancé sur la carte.
+- druide/section.vtx : état 1 « ancienne » (sans sceau, avec des lignes : écrite à la main en 0.905) ; « reprendre »
+  (repondre.vtx, avec la preuve) la scelle telle quelle ; debat et createur le disent.
+- druide-chat.bat (livré à part) : plus de minutes ; « toujours ».
+

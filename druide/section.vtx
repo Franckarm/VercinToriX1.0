@@ -31,7 +31,8 @@ fonction section_preuve(cle, numero: texte, demande: texte) {
     retour charte_somme(texte(cle) + "|" + numero + "|" + demande);
 }
 
-// le corps (les lignes avant « sceau ») et si le sceau tient : 0 rien d'écrit, 2 scellée, 3 altérée
+// le corps (les lignes avant « sceau ») et si le sceau tient : 0 rien d'écrit, 1 ancienne (d'avant le sceau, sans
+// sceau), 2 scellée, 3 altérée
 fonction section_etat(nemeton: texte) {
     soit t: texte = lire_fichier(nemeton + "createur.txt");
     soit corps: texte = "";
@@ -52,7 +53,8 @@ fonction section_etat(nemeton: texte) {
         si actives == 0 {
             retour 0;                                // le modèle de la 0.905, ou rien : vide
         }
-        retour 3;
+        retour 1;                                    // 0.908 : écrite à la main avant le sceau (0.905) : ancienne
+
     }
     si sceau == texte(charte_somme(texte(section_cle(nemeton)) + "\n" + corps)) {
         retour 2;
@@ -67,9 +69,12 @@ fonction sans_retour_s(l: texte): texte {
     retour l;
 }
 
-// les lignes actives de la section, si elle est scellée ; "" sinon
+// les lignes actives de la section, si elle est scellée ; "" sinon (0.908 : ancienne = 1 : ses lignes, pour reprendre)
 fonction section_lignes(nemeton: texte): texte {
-    si section_etat(nemeton) != 2 {
+    retour section_lignes_de(nemeton, 2);
+}
+fonction section_lignes_de(nemeton: texte, etat_voulu): texte {
+    si section_etat(nemeton) != etat_voulu {
         retour "";
     }
     soit r: texte = "";
@@ -95,6 +100,9 @@ fonction section_changer(nemeton: texte, demande: texte): texte {
     soit e = section_etat(nemeton);
     si e == 3 && m[0] != "refaire" {
         retour "etat variable\nta section est altérée (écrite hors du chat) : je ne l'écris pas par-dessus ; à toi de dire si je la refais (demande : refaire)\n";
+    }
+    si e == 1 && m[0] != "refaire" && m[0] != "reprendre" {
+        retour "etat inconnu\nta section est d'avant le sceau (écrite à la main en 0.905) : « reprendre » la garde et la scelle, « refaire » la vide\n";
     }
     soit avant: texte = "";
     si e == 2 {
@@ -135,6 +143,13 @@ fonction section_changer(nemeton: texte, demande: texte): texte {
     } sinon si m[0] == "refaire" {
         apres = "";
         dit = "ta section est refaite, vide et scellée";
+    } sinon si m[0] == "reprendre" {
+        // 0.908 : la section d'avant le sceau (0.905, écrite à la main quand c'était la règle) : gardée telle quelle
+        si e != 1 {
+            retour "etat inconnu\nrien à reprendre : ta section n'est pas d'avant le sceau\n";
+        }
+        apres = section_lignes_de(nemeton, 1);
+        dit = "ta section d'avant le sceau est reprise telle quelle";
     } sinon {
         retour "etat inconnu\nje ne sais pas écrire « " + m[0] + " » dans ta section\n";
     }
