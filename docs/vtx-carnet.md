@@ -1164,6 +1164,16 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    l'ordre essai en vol de Gergovie 2, puis l'espace (marche 5), puis lire le code (marche 4) ; une adaptation non
    pérenne se fait sans accord, une pérenne est un réglage de l'utilisateur dans les options du programme ; le désir :
    un Druide IA qui adapte l'image en temps réel, mieux que le DLSS automatique.*
+   *0.916 : le régulateur de l'image (belenos/regulateur.vtx), dans Gergovie 2 : « gergovie2 IMAGES CADENCE ».
+   Mesuré d'abord : les pas du rayon (de 4000 à 32) ne changent presque pas le coût d'une image (le rayon saute les
+   blocs vides) ; ce qui coûte, c'est le nombre de rayons. Le régulateur lance une rangée sur f (f de 1 à 4) et refait
+   les autres en mêlant la rangée du dessus et celle du dessous ; passées les deux premières images (la chauffe), il
+   regarde le temps lissé tous les deux images : trop lent pour la cadence visée, f monte ; de la marge, f redescend.
+   Sans cadence, rien ne change (les empreintes de la carte et du processeur restent les mêmes). Au processeur ici,
+   20 images par seconde visées : f à 2, 3 puis 4 aux images 4, 6 et 8 ; de 3,5 à 7,6 images par seconde (×2,2, pas
+   ×4 : les points refaits, l'état de Belnap et la présentation coûtent encore). La cadence est déclarée « tenue par
+   l'utilisateur » : une option du programme, pas un essai du Druide. Le Druide : les pages au nom abîmé ne reçoivent
+   plus d'essai ; les réglages déclarés sont gardés tant que les fiches de forge ne changent pas.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

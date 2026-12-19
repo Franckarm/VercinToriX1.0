@@ -124,14 +124,52 @@ fonction reg_ordonner(nemeton: texte, nom: texte, valeur) {
 }
 
 // l'agent des réglages : rend le journal augmenté ; écrit druide.reglages et les ordonnances
-fonction druide_reglages(nemeton: texte, journal: texte, muet): texte {
+// 0.916 : un nom de programme sain (lettres, chiffres, _ - .) : les pages au nom abîmé d'avant 0.910 (« add(5 »,
+// « f2); »…) ne reçoivent ni essai ni ordonnance
+fonction reg_nom_sain(nom: texte) {
+    si longueur(nom) == 0 || longueur(nom) > 48 { retour 0; }
+    pour i dans 0..longueur(nom) {
+        soit c = car(nom, i);
+        soit bon = 0;
+        si c >= 48 && c <= 57 { bon = 1; }
+        si c >= 65 && c <= 90 { bon = 1; }
+        si c >= 97 && c <= 122 { bon = 1; }
+        si c == 95 || c == 45 || c == 46 { bon = 1; }
+        si bon == 0 { retour 0; }
+    }
+    retour 1;
+}
+
+// 0.916 : les réglages déclarés, gardés tant que les fiches de forge ne changent pas (essai 0.915b : relire tous les
+// modules à chaque ronde rendait le cube du Druide plus lent de 41 %) ; un module change, il est reforgé, sa fiche aussi
+fonction reg_declares_garde(nemeton: texte): texte {
+    soit cle = 1469598103934665603;
+    pour f dans lister_dossier(nemeton) {
+        si finit_par(f, ".forge") == 1 {
+            cle = (cle ^ aig_empreinte(f + "\n" + lire_fichier(nemeton + f))) * 1099511628211;
+        }
+    }
+    soit ch: texte = nemeton + "druide.reglages_declares";
+    soit vieux: texte = lire_fichier(ch);
+    si commence_par(vieux, "cle " + texte(cle) + "\n") == 1 {
+        retour sous_texte(vieux, longueur("cle " + texte(cle) + "\n"), longueur(vieux));
+    }
     soit dec: texte = reg_declares(nemeton);
+    ecrire_fichier(ch, "cle " + texte(cle) + "\n" + dec);
+    retour dec;
+}
+
+fonction druide_reglages(nemeton: texte, journal: texte, muet): texte {
+    soit dec: texte = reg_declares_garde(nemeton);
     soit rapport: texte = "# les réglages (druide/reglages.vtx)\n# déclarés (nom, défaut, min, max, tenu par | quoi) :\n" + dec;
     rapport = rapport + "# les essais du Druide (taranis.seuil, tenu par lui) :\n";
     soit def = 4096;
     pour f dans lister_dossier(nemeton) {
         si finit_par(f, ".page") == 1 {
             soit nom: texte = sous_texte(f, 0, longueur(f) - 5);
+            si reg_nom_sain(nom) == 0 {
+                continuer;
+            }
             soit pg: texte = lire_fichier(nemeton + f);
             si nombre(reg_champ(pg, "lancements")) > 0 {
                 si muet == 1 {

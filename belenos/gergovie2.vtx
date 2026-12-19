@@ -9,13 +9,17 @@
 //   3. le regard du Druide : un état de Belnap par point (le ciel inconnu, la matière vraie, un bord variable), teinté à
 //      l'écran par VTX_REGARD=druide ou la touche D.
 // Il dit les images par seconde (moyenne, 1 % bas, pire image), et l'empreinte de trois images et du film.
-//     vtx forger belenos/gergovie2.vtx --x64 --seul -o gergovie2 ; gergovie2 [IMAGES]   (depuis le dossier de vtx)
+//     vtx forger belenos/gergovie2.vtx --x64 --seul -o gergovie2 ; gergovie2 [IMAGES [CADENCE]]   (depuis le dossier de vtx)
+// 0.916 : CADENCE, les images par seconde visées : le régulateur de l'image (belenos/regulateur.vtx) ; sans elle, chaque
+// point est lancé (les empreintes de la carte et du processeur restent les mêmes)
 dunon;
 taranis_dire;
 importer "../gobatix/coeur.vtx";
 importer "cuisson.vtx";
+importer "regulateur.vtx";
 
 constante G2_B = 16777216;           // les états de Belnap des points : @1[G2_B + i]
+constante FC = 212 << 24;           // 0.916 : la couleur de chaque point lancé (le régulateur refait les autres)
 
 // un état par point : 0 inconnu (le ciel), 2 vrai (la matière), 3 variable (un bord : la profondeur saute)
 fonction g2_etat(i) {
@@ -49,6 +53,8 @@ fonction g2_empreinte(n) {
 fonction principal() {
     soit images = 240;
     si nombre_arguments() > 0 { images = max(1, nombre(argument(0))); }
+    soit cadence = 0;
+    si nombre_arguments() > 1 { cadence = nombre(argument(1)); }
     preparer();
     // 1. la création
     soit rec = lire_fichier("gobatix/recettes/auvergne.potion");
@@ -109,14 +115,43 @@ fonction principal() {
     // 0.897b, la première image du vol attendait encore 112 ms le premier noyau de la montée (1 342 pages montées)
     soit em = g2_empreinte(n);
     afficher("gergovie 2 : la montée sur la carte (le monde cuit, l'écran, les noyaux, la fenêtre) en " + texte((horloge_us() - tm) / 1000) + " ms");
+    regler_debut(cadence);
+    soit fin_n = 0;
+    soit fin_t = 0;
+    soit finesses: texte = "";
     soit k2 = 0;
     tantque k2 < images && fermee == 0 {
         soit ti = horloge_us();
         @2[E + E_LAC] = (lac0 + k2 * 1024 / images) & 1023;
         @2[E + E_TAN] = (tan0 + 24 - ((k2 * 96 / images) % 48)) & 1023;
         preparer_oeil();
-        pour p dans 0..n en segments {
-            @1[p] = g2_profond(point_cuit(p % VL, p / VL));
+        si @2[CU + 3] <= 1 {
+            pour p dans 0..n en segments {
+                @1[p] = g2_profond(point_cuit(p % VL, p / VL));
+            }
+        } sinon {
+            // 0.916 : une rangée sur f lancée ; les autres refaites de leurs voisines (la couleur, et où le rayon touche)
+            pour p2 dans 0..n en segments {
+                si (p2 / VL) % @2[CU + 3] == 0 {
+                    @2[FC + p2] = point_cuit(p2 % VL, p2 / VL);
+                }
+            }
+            pour p3 dans 0..n en segments {
+                soit f3 = @2[CU + 3];
+                soit r3 = (p3 / VL) % f3;
+                si r3 == 0 {
+                    @1[p3] = g2_profond(@2[FC + p3]);
+                } sinon {
+                    soit haut3 = p3 - r3 * VL;
+                    soit bas3 = haut3 + f3 * VL;
+                    si bas3 < n {
+                        @1[p3] = g2_profond(regler_melange(@2[FC + haut3], @2[FC + bas3], r3, f3));
+                    } sinon {
+                        @1[p3] = g2_profond(@2[FC + haut3]);
+                    }
+                    @2[(FT << 24) + p3] = @2[(FT << 24) + haut3];
+                }
+            }
         }
         pour q dans 0..n en segments {
             @1[G2_B + q] = g2_etat(q);
@@ -134,6 +169,16 @@ fonction principal() {
         tot = tot + d;
         si d > pire { pire = d; }
         ajouter(lents, d);
+        // 0.916 : le régulateur voit l'image (l'empreinte à part) et règle la suivante
+        soit fav = @2[CU + 3];
+        soit fap = regler_image(k2, d);
+        si fap != fav || k2 == 0 {
+            finesses = finesses + " " + texte(k2 + 1) + ":" + texte(fap);
+        }
+        si k2 >= images - images / 4 {
+            fin_n = fin_n + 1;
+            fin_t = fin_t + d;
+        }
         k2 = k2 + 1;
     }
     film = (((film ^ e0) * 1099511628211) ^ e1) * 1099511628211 ^ e2;
@@ -144,6 +189,9 @@ fonction principal() {
     pour b dans 0..max(1, bas) { lent = lent + lents[nb - 1 - b]; }
     lent = lent / max(1, bas);
     afficher("gergovie 2 : le vol, " + texte(nb) + " images, " + en_dixiemes(nb * 10000000 / max(1, tot)) + " images par seconde en moyenne, 1 % bas " + en_dixiemes(10000000 / max(1, lent)) + ", pire image " + texte(pire / 1000) + " ms (les trois empreintes, à part : " + texte(t_emp / 1000) + " ms)");
+    si cadence > 0 {
+        afficher("gergovie 2 : le régulateur : " + texte(cadence) + " images par seconde visées ; la finesse (image:une rangée sur f)" + finesses + " ; " + texte(@2[CU + 6]) + " changement(s) ; le dernier quart du vol à " + en_dixiemes(fin_n * 10000000 / max(1, fin_t)) + " images par seconde");
+    }
     afficher("gergovie 2 : empreintes : la première " + texte(e0) + ", celle du milieu " + texte(e1) + ", la dernière " + texte(e2) + " ; le film " + texte(film));
 }
 fonction en_dixiemes(v): texte {

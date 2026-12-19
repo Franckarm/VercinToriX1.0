@@ -2404,3 +2404,10 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   du rythme au début de l'essai) ; utilisateur.vtx (l'agent « reglages » de l'aiguilleur) ; repondre.vtx « reglages ».
 - test_x64 : le rythme a 13 champs.
 
+## 0.916 : le régulateur de l'image
+- belenos/regulateur.vtx : `regler_debut(cadence)`, `regler_image(k, d)`, `regler_melange(a, b, r, f)` ; l'état dans
+  @2[CU + 3..7] (CU + 2 : les pas du rayon, lus par point_cuit, 0 = 4000). belenos/gergovie2.vtx : 2e argument la
+  cadence ; FC = 212 << 24 (la couleur des points lancés) ; deux boucles en segments quand f > 1.
+- druide/reglages.vtx : `reg_nom_sain`, `reg_declares_garde` (nemeton/druide.reglages_declares, « cle K » en tête).
+- Version 916 (X_VERSION, VERSION_RYTHME, test_x64).
+

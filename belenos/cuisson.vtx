@@ -14,7 +14,7 @@
 
 constante CB = 209 << 24;
 constante CC = 210 << 24;
-constante CU = 211 << 24;            // 0 : briques cuites, 1 : côté (en blocs), 8 + i : le bloc de la brique i
+constante CU = 211 << 24;            // 0 : briques cuites, 1 : côté (en blocs), 2 : les pas du rayon (0.916), 8 + i : le bloc de la brique i
 
 fonction cu_plein_bloc(e) {
     soit q = e & 3;
@@ -218,7 +218,10 @@ fonction point_cuit(sx, sy) {
     soit t = ta + 2;
     soit mot = 0;
     soit pas = 0;
-    tantque dedans == 1 && t .< tb && mot == 0 && pas < 4000 {
+    // 0.916 : les pas du rayon, réglés par le régulateur de l'image (belenos/regulateur.vtx) ; 0 : 4000, le plein
+    soit pmax = @2[CU + 2];
+    si pmax == 0 { pmax = 4000; }
+    tantque dedans == 1 && t .< tb && mot == 0 && pas < pmax {
         pas = pas + 1;
         soit x = ox + ((dx * t) .>> 8);
         soit y = oy + ((dy * t) .>> 8);

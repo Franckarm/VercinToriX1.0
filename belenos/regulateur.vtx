@@ -1,0 +1,64 @@
+// 0.916 : le régulateur de l'image de Belenos (demande du créateur, 19 décembre : « un Druide qui adapte l'image en temps
+// réel, mieux que le DLSS automatique »). Ce n'est pas encore une IA : un régulateur. L'image se mesure à chaque fois ;
+// passées les deux premières (la chauffe), si elle est trop lente pour la cadence visée, une rangée sur deux (puis
+// deux sur trois, trois sur quatre) n'est plus lancée mais refaite des rangées voisines ; si elle a de la marge, la
+// finesse revient. Mesuré avant (essai du 19 décembre) : les pas du rayon ne coûtent presque rien (le rayon saute les
+// blocs vides) ; ce qui coûte, c'est le nombre de rayons : c'est donc lui que le régulateur règle.
+// La cadence visée est un réglage de l'utilisateur (une option du programme) : le régulateur ne garde rien d'un
+// lancement à l'autre ; ce qu'il a fait, il le dit à la fin.
+//   état : @2[CU + 3] la finesse (1 : chaque rangée lancée ; f : une sur f), 4 le temps lissé d'une image (µs),
+//          5 les images depuis le dernier changement, 6 les changements, 7 la cible (µs par image ; 0 : sans régulateur)
+// réglage belenos.cadence 0 0 2000 utilisateur | les images par seconde visées par le régulateur de l'image (0 : sans lui)
+
+constante RG_FMAX = 4;
+
+fonction regler_debut(cadence) {
+    @2[CU + 3] = 1;
+    @2[CU + 4] = 0;
+    @2[CU + 5] = 0;
+    @2[CU + 6] = 0;
+    @2[CU + 7] = 0;
+    si cadence > 0 {
+        @2[CU + 7] = 1000000 / cadence;
+    }
+}
+
+// après l'image k (sa durée d en µs) : la finesse de l'image suivante
+fonction regler_image(k, d) {
+    soit cible = @2[CU + 7];
+    si cible == 0 || k < 2 {
+        retour @2[CU + 3];
+    }
+    soit m = @2[CU + 4];
+    si m == 0 { m = d; } sinon { m = (m * 3 + d) / 4; }
+    @2[CU + 4] = m;
+    @2[CU + 5] = @2[CU + 5] + 1;
+    soit f = @2[CU + 3];
+    // deux images au moins entre deux changements : la mesure d'après doit voir le changement
+    si @2[CU + 5] >= 2 {
+        si m > cible + cible / 10 && f < RG_FMAX {
+            @2[CU + 3] = f + 1;
+            @2[CU + 5] = 0;
+            @2[CU + 6] = @2[CU + 6] + 1;
+            // le temps lissé suit la finesse nouvelle (à peu près : le coût suit les rayons)
+            @2[CU + 4] = m * f / (f + 1);
+        } sinon si f > 1 && m * f / (f - 1) < cible * 8 / 10 {
+            @2[CU + 3] = f - 1;
+            @2[CU + 5] = 0;
+            @2[CU + 6] = @2[CU + 6] + 1;
+            @2[CU + 4] = m * f / (f - 1);
+        }
+    }
+    retour @2[CU + 3];
+}
+
+// le mélange de deux couleurs 0xRRGGBB : a vers b, de r sur f
+fonction regler_melange(a, b, r, f) {
+    soit ra = (a >> 16) & 255;
+    soit va = (a >> 8) & 255;
+    soit ba = a & 255;
+    soit rr = ra + (((b >> 16) & 255) - ra) * r ./ f;
+    soit vv = va + (((b >> 8) & 255) - va) * r ./ f;
+    soit bb = ba + ((b & 255) - ba) * r ./ f;
+    retour (rr << 16) | (vv << 8) | bb;
+}
