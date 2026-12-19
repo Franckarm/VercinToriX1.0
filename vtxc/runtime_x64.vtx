@@ -1965,20 +1965,8 @@ fonction __xk_vg_dossier(): texte {
 }
 
 fonction __xk_lire(nom: texte): texte {
-    soit t: texte = "";
-    soit ca = ouvrir_lecture(nom);
-    si ca == (0 - 1) {
-        retour t;
-    }
-    soit ch = lire_car(ca);
-    tantque ch != (0 - 1) {
-        si ch != 13 {
-            t = __texte_plus(t, car_texte(ch));
-        }
-        ch = lire_car(ca);
-    }
-    fermer(ca);
-    retour t;
+    // 0.912 : d'un coup (le texte n'est plus rallongé caractère par caractère : le carré de sa longueur)
+    retour __x_druide_lire_texte(nom);
 }
 
 // l'ARN, une fois : les lignes « carte EMPREINTE ETAT »
@@ -2399,7 +2387,7 @@ fonction __x_druide_page_tic(t) {
     si t == (0 - 1) {
         // 0.910 : au début, la page d'avant : restée « en cours », ce lancement-là n'a pas fini (une erreur de la
         // machine, ou arrêté) ; le compte passe à la page nouvelle
-        soit av: texte = __xk_lire(__texte_plus(__texte_plus(d, "/"), __texte_plus(nom, ".page")));
+        soit av: texte = __x_druide_lire_texte(__texte_plus(__texte_plus(d, "/"), __texte_plus(nom, ".page")));
         soit m = __x_page_nombre(av, "morts");
         si __x_page_nombre(av, "en_cours") == 1 {
             m = m + 1;
@@ -2408,6 +2396,30 @@ fonction __x_druide_page_tic(t) {
         t = 0;
     }
     __x_druide_page_ecrire(d, nom, t, 0);
+}
+
+// 0.912 : un fichier en tableau de caractères (sans les retours chariot), lu une fois ; vide s'il manque
+fonction __x_druide_lire_car(nom: texte) {
+    soit t = tableau(0);
+    soit ca = ouvrir_lecture(nom);
+    si ca == (0 - 1) {
+        retour t;
+    }
+    soit ch = lire_car(ca);
+    tantque ch != (0 - 1) {
+        si ch != 13 {
+            ajouter(t, ch);
+        }
+        ch = lire_car(ca);
+    }
+    fermer(ca);
+    retour t;
+}
+
+// 0.912 : le même, en texte (fait d'un coup, pas caractère par caractère)
+fonction __x_druide_lire_texte(nom: texte): texte {
+    soit t = __x_druide_lire_car(nom);
+    retour texte_de_caracteres(t);
 }
 
 // 0.910 : un nombre d'une page (la ligne « cle N ») ; « en_cours » : 1 si la page dit « etat en_cours »
@@ -2526,12 +2538,13 @@ fonction __x_druide_fin() {
     }
     __x_druide_page_ecrire(d, nom, duree, 1);       // 0.904 : la dernière page : fini
     soit chemin: texte = __texte_plus(__texte_plus(d, "/"), __texte_plus(nom, ".rythme"));
-    soit av: texte = __xk_lire(chemin);
-    // les 19 dernières lignes d'avant, puis la nouvelle
+    // les 19 dernières lignes d'avant, puis la nouvelle. 0.912 : lues caractère par caractère, gardées dans un tableau
+    // de caractères (plus de texte rallongé à chaque caractère : 14 ms au démarrage et à la fin d'un petit programme)
+    soit av = __x_druide_lire_car(chemin);
     soit nl = 0;
     soit n = longueur(av);
     pour q dans 0..n {
-        si car(av, q) == 10 {
+        si av[q] == 10 {
             nl = nl + 1;
         }
     }
@@ -2546,9 +2559,9 @@ fonction __x_druide_fin() {
     soit vues = 0;
     pour q2 dans 0..n {
         si vues >= saut {
-            ecrire_car(cr, car(av, q2));
+            ecrire_car(cr, av[q2]);
         }
-        si car(av, q2) == 10 {
+        si av[q2] == 10 {
             vues = vues + 1;
         }
     }

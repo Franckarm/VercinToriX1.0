@@ -1,0 +1,94 @@
+// machine : lugus
+// 0.912 : l'aiguilleur du Druide (le principe du mélange d'experts, retenu avec le créateur le 19 décembre : un
+// aiguilleur ne réveille que les experts utiles, les autres dorment ; c'est ce qui allège son démarrage). Les agents
+// sont rudimentaires (Gutuater et le Vergobret en sont les deux aînés, dans les programmes eux-mêmes) : chacun tient un
+// domaine, lit ses entrées, et ne travaille que si elles ont changé depuis son dernier passage.
+//   - inconnu : l'aiguilleur ne l'a jamais vu passer : il le réveille ;
+//   - vrai : ses entrées ont changé : il le réveille ;
+//   - faux : rien de neuf : il dort (son dernier avis reste valable) ;
+//   - au plus une heure de sommeil pour les agents qui regardent le disque (un module peut changer sans forge).
+// Le Druide en dit la liste à chaque lecture (« réveillés … ; endormis … ») ; l'état est gardé au nemeton
+// (druide.aiguilleur : « agent EMPREINTE SECONDE »).
+
+fonction aig_empreinte(t: texte) {
+    soit h = 14695981039346656037;
+    pour i dans 0..longueur(t) {
+        h = ((h ^ car(t, i)) * 1099511628211) & 18446744073709551615;
+    }
+    retour h;
+}
+
+// l'empreinte de ce que lisent les fichiers d'un dossier qui finissent par fin (leurs noms et leurs contenus) ; ceux
+// du Druide lui-même (druide…) n'y entrent pas : sa propre page et son propre rythme changent à chaque lecture
+fonction aig_fichiers(dossier: texte, fin: texte) {
+    soit h = 14695981039346656037;
+    pour f dans lister_dossier(dossier) {
+        si finit_par(f, fin) == 1 && aig_du_druide(f) == 0 {
+            h = ((h ^ aig_empreinte(f)) * 1099511628211) & 18446744073709551615;
+            h = ((h ^ aig_empreinte(lire_fichier(dossier + f))) * 1099511628211) & 18446744073709551615;
+        }
+    }
+    retour h;
+}
+
+// les fichiers du Druide lui-même (ses carnets druide.*, et les pages, rythmes et fiches de ses programmes : le cube
+// de l'utilisateur, le service, le parloir) : ils changent à chaque lecture, ils n'éveillent personne
+fonction aig_du_druide(f: texte) {
+    si commence_par(f, "druide") == 1 || commence_par(f, "utilisateur.") == 1 || commence_par(f, "service.") == 1
+            || commence_par(f, "parloir.") == 1 {
+        retour 1;
+    }
+    retour 0;
+}
+
+// l'empreinte des registres du banc (nemeton/banc/*/druide.registre)
+fonction aig_banc(nemeton: texte) {
+    soit h = 14695981039346656037;
+    pour sd dans lister_dossier(nemeton + "banc/") {
+        soit ch: texte = nemeton + "banc/" + sd;
+        si finit_par(ch, "/") == 0 {
+            ch = ch + "/";
+        }
+        h = ((h ^ aig_empreinte(sd)) * 1099511628211) & 18446744073709551615;
+        h = ((h ^ aig_empreinte(lire_fichier(ch + "druide.registre"))) * 1099511628211) & 18446744073709551615;
+    }
+    retour h;
+}
+
+// l'état : deux dicos (dico() ne garde que des nombres) : agent → empreinte, agent → seconde ; rangés dans un tableau
+fonction aig_lire(nemeton: texte) {
+    soit e = dico();
+    soit q = dico();
+    pour l dans decouper(lire_fichier(nemeton + "druide.aiguilleur"), "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 4 && m[0] == "agent" {
+            ranger(e, m[1], nombre(m[2]));
+            ranger(q, m[1], nombre(m[3]));
+        }
+    }
+    retour [e, q];
+}
+
+// faut-il réveiller l'agent ? 1 oui, 0 il dort
+fonction aiguiller(etat, agent: texte, entree, garde_seconde) {
+    soit e = etat[0];
+    soit q = etat[1];
+    soit maint = maintenant();
+    si existe(e, agent) == 0 || trouver(e, agent) != entree || (garde_seconde > 0 && maint - trouver(q, agent) > garde_seconde) {
+        ranger(e, agent, entree);
+        ranger(q, agent, maint);
+        retour 1;
+    }
+    retour 0;
+}
+
+fonction aig_ecrire(nemeton: texte, etat, reveilles: texte, endormis: texte) {
+    soit e = etat[0];
+    soit q = etat[1];
+    soit t: texte = "# l'aiguilleur du Druide (druide/aiguilleur.vtx) : agent EMPREINTE SECONDE\n";
+    pour c dans cles(e) {
+        t = t + "agent " + c + " " + texte(trouver(e, c)) + " " + texte(trouver(q, c)) + "\n";
+    }
+    t = t + "# dernière lecture : réveillés : " + reveilles + "; endormis : " + endormis + "\n";
+    ecrire_fichier(nemeton + "druide.aiguilleur", t);
+}

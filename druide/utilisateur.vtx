@@ -26,6 +26,7 @@ importer "decider.vtx";
 importer "debat.vtx";
 importer "modules.vtx";
 importer "sante.vtx";
+importer "aiguilleur.vtx";
 
 constante F_MACHINE = 4100;
 constante F_SAVOIRS = 4101;
@@ -245,8 +246,17 @@ fonction principal() {
                      + " corrigée(s)");
         }
     }
+    // 0.912 : l'aiguilleur : chaque agent ne travaille que si ses entrées ont changé (le démarrage du Druide allégé)
+    soit aig = aig_lire(nemeton);
+    soit reveilles: texte = "";
+    soit endormis: texte = "";
     // 0.900 : le rythme de chaque programme (le code machine et Lugus), comparé à ses lancements d'avant
-    journal = druide_rythmes(nemeton, journal);
+    si aiguiller(aig, "rythmes", aig_fichiers(nemeton, ".rythme"), 0) == 1 {
+        journal = druide_rythmes(nemeton, journal);
+        reveilles = reveilles + "rythmes ";
+    } sinon {
+        endormis = endormis + "rythmes ";
+    }
     // 0.902 : il apprend à décider (le registre des expériences, le banc), jugé contre la loi de Gutuater
     // 0.904 : les pages des programmes (écrites chaque seconde pendant qu'ils tournent, une dernière fois à la fin) :
     // ce que le Druide en service lira en direct ; ici, le compte
@@ -272,26 +282,59 @@ fonction principal() {
     }
     afficher("druide : les pages des programmes : " + texte(pg_en) + " en cours, " + texte(pg_fini)
              + " finis ; le réflexe a gardé " + texte(pg_refl) + " boucle(s) au processeur");
-    journal = druide_decider(nemeton, journal, muet);
+    // l'agent qui apprend à décider : le registre du Vergobret et ceux du banc (le plus lourd : deux réseaux jugés)
+    soit e_dec = aig_empreinte(lire_fichier(nemeton + "taranis/druide.registre")) ^ (aig_banc(nemeton) * 3) ^ muet;
+    si aiguiller(aig, "decider", e_dec, 0) == 1 {
+        journal = druide_decider(nemeton, journal, muet);
+        reveilles = reveilles + "decider ";
+    } sinon {
+        endormis = endormis + "decider ";
+    }
     si muet == 1 {
         journal = journal + "je me tais : la charte n'est pas signée (druide/charte.txt)\n";
     }
     soit nj = druide_journal(nemeton, journal);
     afficher("druide : le journal pour Claude (" + nemeton + "druide.journal) : " + texte(nj) + " ligne(s) nouvelle(s)");
-    soit pages = 0;
-    pour etg dans 0..4 {
-        pages = pages + ranger_cube(etg, F_OMBRES);
+    // 0.912 : le rangement, l'agent le plus lourd (trois fichiers par cube, des mégaoctets) : seulement si ce qu'il a lu
+    // a changé (le nemeton, le dossier de Taranis, Maponos) ; sinon les cubes du disque sont déjà ceux qu'il écrirait
+    soit e_rang = aig_fichiers(nemeton, "") ^ (aig_fichiers(nemeton + "taranis/", "") * 11) ^ (aig_empreinte(lire_fichier(chemin_m)) * 13) ^ muet;
+    si aiguiller(aig, "rangement", e_rang, 0) == 1 {
+        soit pages = 0;
+        pour etg dans 0..4 {
+            pages = pages + ranger_cube(etg, F_OMBRES);
+        }
+        pour etg dans 0..4 {
+            pages = pages + ranger_cube(etg, F_LECONS);
+        }
+        pour etg dans 0..4 {
+            pages = pages + ranger_cube(etg, F_SAVOIRS) + ranger_cube(etg, F_GENES);
+        }
+        pages = pages + ranger_cube(0, F_MACHINE);
+        afficher("druide : rangé dans l'espace de l'utilisateur (cube128-druide, " + texte(pages) + " page(s))");
+        reveilles = reveilles + "rangement ";
+    } sinon {
+        afficher("druide : rien de neuf à ranger (les cubes de l'espace de l'utilisateur sont à jour)");
+        endormis = endormis + "rangement ";
     }
-    pour etg dans 0..4 {
-        pages = pages + ranger_cube(etg, F_LECONS);
-    }
-    pour etg dans 0..4 {
-        pages = pages + ranger_cube(etg, F_SAVOIRS) + ranger_cube(etg, F_GENES);
-    }
-    pages = pages + ranger_cube(0, F_MACHINE);
-    afficher("druide : rangé dans l'espace de l'utilisateur (cube128-druide, " + texte(pages) + " page(s))");
     // 0.909 : les modules du langage : ce qu'ils sont, qui s'en sert, leur santé (les fiches de forge) ; en dernier
     // (0.909b : un échec ici ne doit rien coûter au reste)
-    afficher("druide : les modules : " + druide_modules(nemeton));
-    afficher("druide : la santé : " + druide_sante(nemeton));
+    // les modules (les fiches de forge, et le disque au moins une fois l'heure : un module change sans forge) ; la santé
+    // (les pages, les fiches, les rythmes)
+    soit e_fiches = aig_fichiers(nemeton, ".forge");
+    si aiguiller(aig, "modules", e_fiches, 3600) == 1 {
+        afficher("druide : les modules : " + druide_modules(nemeton));
+        reveilles = reveilles + "modules ";
+    } sinon {
+        endormis = endormis + "modules ";
+    }
+    si aiguiller(aig, "sante", e_fiches ^ (aig_fichiers(nemeton, ".page") * 5) ^ (aig_fichiers(nemeton, ".rythme") * 7), 0) == 1 {
+        afficher("druide : la santé : " + druide_sante(nemeton));
+        reveilles = reveilles + "sante ";
+    } sinon {
+        endormis = endormis + "sante ";
+    }
+    si longueur(reveilles) == 0 { reveilles = "aucun "; }
+    si longueur(endormis) == 0 { endormis = "aucun "; }
+    aig_ecrire(nemeton, aig, reveilles, endormis);
+    afficher("druide : l'aiguilleur : réveillés : " + reveilles + "; endormis (rien de neuf) : " + endormis);
 }

@@ -2370,3 +2370,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   utilisateur.vtx (après les modules), repondre.vtx (« sante »), q-0016, test_x64.
 - Décision du créateur : Maponos n'est pas un a priori du Druide (c'est l'espace de Claude, pour Tarvos).
 
+## 0.911 : le banc officiel ; 0.912 : le banc seul, l'aiguilleur, le démarrage
+- mesures/benchmarks_game : nbody, spectralnorm, mandelbrot, fannkuch, binarytrees (.vtx .c .rs .py, java/*.java),
+  mesurer.py ; le paquet emporte les .vtx.
+- outils/banc_modele.bat, `faire_essai.py --banc V "titre" EXTRA -o D` → banc-V.bat (l'extra : /tmp/extra_banc.bat).
+- runtime_x64 : `__x_druide_lire_car` (un tableau de caractères), `__x_druide_lire_texte` ; `__xk_lire` passe par eux ;
+  le rythme relu en tableau.
+- druide/aiguilleur.vtx : `aig_empreinte`, `aig_fichiers(dossier, fin)` (sans les fichiers du Druide : druide*,
+  utilisateur., service., parloir.), `aig_banc`, `aig_lire` ([dico empreintes, dico secondes]), `aiguiller(etat,
+  agent, entree, garde)`, `aig_ecrire` ; utilisateur.vtx : rythmes, decider, rangement, modules (garde 3600 s), sante.
+

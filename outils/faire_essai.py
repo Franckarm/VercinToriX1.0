@@ -10,6 +10,10 @@ import sys
 
 ici = os.path.dirname(os.path.abspath(__file__))
 args = sys.argv[1:]
+# 0.912 : --banc : le banc seul (banc_modele.bat → banc-VERSION.bat), sans le reste de l'essai
+banc = "--banc" in args
+if banc:
+    args.remove("--banc")
 sortie = "."
 if "-o" in args:
     i = args.index("-o")
@@ -17,7 +21,7 @@ if "-o" in args:
     del args[i:i + 2]
 v, titre = args[0], args[1]
 extra = open(args[2], encoding="ascii").read() if len(args) > 2 else ""
-t = open(os.path.join(ici, "essai_modele.bat"), encoding="ascii").read()
+t = open(os.path.join(ici, "banc_modele.bat" if banc else "essai_modele.bat"), encoding="ascii").read()
 t = t.replace("@V@", v).replace("@TITRE@", titre).replace("@EXTRA@", extra.rstrip("\n"))
 t = t.replace("\r\n", "\n")
 erreurs = []
@@ -39,7 +43,7 @@ if "@" in t.replace("@echo off", "").replace("@(", ""):
 if erreurs:
     print("\n".join(erreurs))
     sys.exit(1)
-f = os.path.join(sortie, f"essai-{v}.bat")
+f = os.path.join(sortie, f"{'banc' if banc else 'essai'}-{v}.bat")
 open(f, "w", encoding="ascii", newline="\r\n").write(t)
 # 0.881b : chaque programme .vtx que l'essai nomme doit être dans le paquet (la 0.881 avait oublié taranis/)
 import re, zipfile

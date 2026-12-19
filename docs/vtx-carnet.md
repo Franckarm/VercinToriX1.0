@@ -1097,6 +1097,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    chaque opération en appelle des dizaines) ; sur les entiers et la mémoire, entre Python et Java. fannkuch avec ses
    trois petits tableaux posés au lieu du tas : 0,283 → 0,100 s (×4,8) : la cible de la 0.913 est juste. L'essai lance
    les cinq en vtx chez le créateur (section 20).*
+   *Essai 0.911 chez le créateur (Windows) : 2,98 / 1,46 / 1,06 / 0,57 / 0,53 s ; « les performances changent selon le
+   système ». Le créateur (19 décembre, 5 h) : l'aiguilleur, et des agents rudimentaires comme Gutuater et le
+   Vergobret ; le quaternaire en matériel aussi (trois niveaux : les instructions du processeur, la carte, un circuit) ;
+   les trois versions à la suite ; séparer le banc (le banc officiel et Gergovie 2) de l'essai complet.*
+   *0.912 : le banc seul (banc-VERSION.bat : vtx se reconstruit, le banc officiel, deux vols de Gergovie 2 sur la carte
+   et un au processeur ; faire_essai.py --banc) ; l'essai ne lance plus le banc officiel. L'aiguilleur du Druide
+   (druide/aiguilleur.vtx, nemeton/druide.aiguilleur) : cinq agents rudimentaires (les rythmes, decider, les modules,
+   la santé, le rangement) ; chacun ne travaille que si ses entrées ont changé (inconnu : jamais vu, il travaille ;
+   les modules au moins une fois l'heure). Le cube du Druide : 724 ms → 12 ms quand rien n'est neuf (le rangement seul
+   en prenait 682 : trois fichiers par cube, réécrits à chaque lecture). Le démarrage d'un petit programme, Druide
+   ouvert : 14 ms → 1,5 ms (0,5 sans le Druide) : le runtime rallongeait un texte caractère par caractère (__xk_lire,
+   et la relecture du rythme) ; il lit d'un coup. L'ordonnance et la fiche dans le dossier du programme : la 0.913.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
