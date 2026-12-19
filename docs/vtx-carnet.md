@@ -1121,6 +1121,17 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    Un tableau dont la taille n'est pas un nombre écrit (« soit n = … ; tableau t[n] ») reste sur le tas : l'ordonnance
    du Druide servira là. La fiche dans le dossier du programme demande au code machine le chemin de son exécutable :
    pas encore fait.*
+   *Essai 0.913 chez le créateur : fannkuch 0,574 → 0,292 s. « J'ai hâte que cela soit enfin machine. » Sur la carte
+   Lattice : un FPGA devient le circuit qu'on lui décrit ; trois usages : coprocesseur (USB, rentable par gros blocs),
+   Lugus décrit en circuit (le SPU : vtx écrit déjà ses mots ; recommandé), un signal à quatre niveaux (convertisseur,
+   ou le laser : recherche). Après la 1.0.*
+   *0.914 : le flottant quaternaire de 128 bits sur les unités du processeur. La division : la division longue en base
+   2^64 (Knuth, algorithme D, x_div4 dans forge/x64/qflot.s) au lieu de 256 tours bit à bit : 1 096 → 78 ms pour un
+   million. La racine : une estimation par sqrtsd, deux pas de Newton entiers (x_div4), la correction au plus près :
+   642 → 117 ms. Au bit près : 20 millions de divisions et de racines au hasard comparées à l'ancienne routine, aucun
+   écart ; les carrés exacts. Le banc : n-body 2,75 → 1,05 s ; spectral-norm 1,93 → 0,17 s (plus vite que Python) ;
+   mandelbrot inchangé (additions et multiplications : 12 à 15 ns chacune, l'appel et la sauvegarde des registres).
+   Restent : l'addition et la multiplication en ligne (sans appel), les tableaux de flottants du tas, Q32 et Q64.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

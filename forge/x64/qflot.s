@@ -1224,6 +1224,50 @@ x_mul:  GARDER
         jmp x_arr_m
 
 # la division : N = a << k (k = 120 + bits(b) - bits(a)), divisée bit à bit par b ; le reste collé
+# 0.914 : une étape de la division longue (Knuth D) : A:B:C les trois mots du haut du reste (A <= v1), v = r11:r10
+# normalisé ; le chiffre du quotient dans r8 ; A:B:C devient le reste ; rax, rcx, rdx, r9 changés
+        .macro DIVETAPE A, B, C
+        cmp \A, r11
+        jb 1f
+        mov r8, -1                      # q = b - 1, r = B + v1 (A = v1)
+        mov r9, \B
+        add r9, r11
+        jc 3f
+        jmp 2f
+1:      mov rdx, \A
+        mov rax, \B
+        div r11
+        mov r8, rax
+        mov r9, rdx
+2:      mov rax, r8                     # tant que q·v0 > r:C : q - 1, r + v1
+        mul r10
+        cmp rdx, r9
+        ja 21f
+        jb 3f
+        cmp rax, \C
+        jbe 3f
+21:     dec r8
+        add r9, r11
+        jnc 2b
+3:      mov rax, r8                     # A:B:C - q·v
+        mul r10
+        mov rcx, rax
+        mov r9, rdx
+        mov rax, r8
+        mul r11
+        add rax, r9
+        adc rdx, 0
+        sub \C, rcx
+        sbb \B, rax
+        sbb \A, rdx
+        jnc 4f
+        dec r8                          # une fois de trop : on rend v
+        add \C, r10
+        adc \B, r11
+        adc \A, 0
+4:
+        .endm
+
 x_div:  GARDER
         ETATS_X
         sub rsp, 64
@@ -1298,38 +1342,73 @@ x_div:  GARDER
         cmp rax, 2
         jae 6f
         mov [rbx + 16], rdx
-6:      # la division bit à bit : N (pile) devient le quotient, le reste dans rdx:rax
-        mov rsi, [rsp + 16]
-        mov rdi, [rsp + 24]
-        mov r8, [rsp + 32]
-        mov r9, [rsp + 40]
-        xor eax, eax
-        xor edx, edx
-        mov ecx, 256
-7:      shl rsi, 1
-        rcl rdi, 1
-        rcl r8, 1
-        rcl r9, 1
-        rcl rax, 1
-        rcl rdx, 1
-        cmp rdx, r11
-        jne 8f
-        cmp rax, r10
-8:      jb 9f
-        sub rax, r10
-        sbb rdx, r11
-        or rsi, 1
-9:      dec ecx
-        jnz 7b
-        xor r8d, r8d
-        or rax, rdx
-        setnz r8b
+6:      # 0.914 : la division longue en base 2^64 (x_div4, Knuth D) au lieu de 256 tours bit à bit : le même quotient
+        # (ses deux mots du bas) et le même reste (nul ou pas), au bit près
+        mov r8, [rsp + 16]              # N : n0 (le bas) … n3
+        mov r9, [rsp + 24]
+        mov rsi, [rsp + 32]
+        mov rdi, [rsp + 40]
+        call x_div4
         mov rax, rsi
         mov rdx, rdi
         mov rcx, [rsp]
         mov rbx, [rsp + 56]
         add rsp, 64
         jmp x_arr_c
+
+# 0.914 : N (n0 r8, n1 r9, n2 rsi, n3 rdi) divisé par d (r11:r10, non nul) : le quotient (ses deux mots du bas) dans
+# rdi:rsi, le reste nul (0) ou pas (1) dans r8 ; rax, rcx, rdx, r9, r10, r11 changés ; rbx, r12 à r15 gardés
+x_div4: push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        test r11, r11
+        jnz 61f
+        mov rcx, r10                    # un diviseur d'un mot : quatre div
+        xor edx, edx
+        mov rax, rdi
+        div rcx
+        mov rax, rsi
+        div rcx
+        mov rax, r9
+        div rcx
+        mov rdi, rax                    # q1
+        mov rax, r8
+        div rcx
+        mov rsi, rax                    # q0
+        xor r8d, r8d
+        test rdx, rdx
+        setnz r8b
+        jmp 69f
+61:     bsr rcx, r11                    # s = 63 - le bit du haut de d1 : le diviseur normalisé v = d << s
+        xor ecx, 63
+        shld r11, r10, cl
+        shl r10, cl
+        xor r15d, r15d                  # U = N << s : u4 r15, u3 r14, u2 r13, u1 r12, u0 rbx
+        shld r15, rdi, cl
+        mov r14, rdi
+        shld r14, rsi, cl
+        mov r13, rsi
+        shld r13, r9, cl
+        mov r12, r9
+        shld r12, r8, cl
+        mov rbx, r8
+        shl rbx, cl
+        DIVETAPE r15, r14, r13          # q2 (hors des deux mots gardés)
+        DIVETAPE r14, r13, r12
+        mov rdi, r8                     # q1
+        DIVETAPE r13, r12, rbx
+        mov rsi, r8                     # q0
+        xor r8d, r8d                    # le reste : r12:rbx (décalé : nul ou pas, pareil)
+        or r12, rbx
+        setnz r8b
+69:     pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
 
 # 0 égaux, 1 a < b, 2 a > b, 3 sans ordre
 x_cmp:  GARDER
@@ -1530,6 +1609,26 @@ x_round128:
 
 # la racine : chiffre par chiffre (base 4) sur n = m << 2j (n de 231 ou 232 bits) : n' = n << 24 = m << s (s pair),
 # dont les 128 bits du haut sont H = m << (s - 128) et le bas nul ; 116 paires de bits
+# 0.914 : r² (r : r15:r14) dans r11:r10:r9:r8 ; rax, rdx changés
+        .macro RACCARRE
+        mov rax, r14
+        mul r14
+        mov r8, rax
+        mov r9, rdx
+        mov rax, r15
+        mul r15
+        mov r10, rax
+        mov r11, rdx
+        mov rax, r14
+        mul r15
+        add r9, rax
+        adc r10, rdx
+        adc r11, 0
+        add r9, rax
+        adc r10, rdx
+        adc r11, 0
+        .endm
+
 x_racine:
         GARDER
         mov rbx, rdx
@@ -1571,34 +1670,120 @@ x_racine:
         xor eax, eax
 3:      mov r8, rax                     # H : r9:r8
         mov r9, rdx
-        xor eax, eax                    # le reste R : rdx:rax ; la racine r : rsi:rcx
+        # 0.914 : la racine entière de M = H << 104 (au lieu de 116 tours bit à bit) : une estimation par sqrtsd
+        # (53 bits), deux pas de Newton entiers (la division longue x_div4), puis la correction au plus près
+        # (r² <= M < (r + 1)²) ; la même racine et le même reste (nul ou pas), au bit près
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 32                     # M : m0 [rsp], m1, m2, m3 [rsp + 24]
+        xor eax, eax
+        mov [rsp], rax
+        mov rax, r8
+        shl rax, 40
+        mov [rsp + 8], rax
+        mov rax, r9
+        shld rax, r8, 40
+        mov [rsp + 16], rax
+        mov rax, r9
+        shr rax, 24
+        mov [rsp + 24], rax
+        mov rax, r9                     # l'estimation : sqrt(h1 / 4) · 2^85
+        shr rax, 2
+        cvtsi2sd xmm0, rax
+        sqrtsd xmm0, xmm0
+        movq rax, xmm0
+        mov rcx, rax
+        shr rcx, 52
+        movabs rdx, 4503599627370495
+        and rax, rdx
+        bts rax, 52
+        sub rcx, 990                    # r = mantisse << (e - 990)
         xor edx, edx
-        xor ecx, ecx
-        xor esi, esi
-        mov edi, 116
-4:      shld rdx, rax, 2                # R = R << 2 | les deux bits du haut de H
-        shl rax, 2
-        mov r10, r9
-        shr r10, 62
-        or rax, r10
-        shld r9, r8, 2
-        shl r8, 2
-        mov r10, rcx                    # t = r << 2 | 1
-        mov r11, rsi
-        shld r11, r10, 2
-        shl r10, 2
-        or r10, 1
-        shld rsi, rcx, 1                # r = r << 1
-        shl rcx, 1
-        cmp rdx, r11
-        jne 5f
-        cmp rax, r10
-5:      jb 6f
-        sub rax, r10
-        sbb rdx, r11
-        or rcx, 1
-6:      dec edi
-        jnz 4b
+        cmp rcx, 64
+        jae 31f
+        shld rdx, rax, cl
+        shl rax, cl
+        jmp 32f
+31:     mov rdx, rax
+        sub ecx, 64
+        shl rdx, cl
+        xor eax, eax
+32:     mov r14, rax                    # r : r15:r14
+        mov r15, rdx
+        mov r13d, 2                     # deux pas de Newton : r = (r + M / r) / 2
+33:     mov r8, [rsp]
+        mov r9, [rsp + 8]
+        mov rsi, [rsp + 16]
+        mov rdi, [rsp + 24]
+        mov r10, r14
+        mov r11, r15
+        call x_div4
+        add rsi, r14
+        adc rdi, r15
+        rcr rdi, 1
+        rcr rsi, 1
+        mov r14, rsi
+        mov r15, rdi
+        dec r13d
+        jnz 33b
+34:     RACCARRE                        # r² dans r11:r10:r9:r8
+        mov rax, [rsp + 24]             # r² > M : r - 1
+        cmp r11, rax
+        jne 35f
+        mov rax, [rsp + 16]
+        cmp r10, rax
+        jne 35f
+        mov rax, [rsp + 8]
+        cmp r9, rax
+        jne 35f
+        mov rax, [rsp]
+        cmp r8, rax
+35:     jbe 36f
+        sub r14, 1
+        sbb r15, 0
+        jmp 34b
+36:     mov r12, r8                     # le reste M - r² (gardé), puis (r + 1)² <= M ? r + 1
+        mov r13, r9
+        mov rsi, r10
+        mov rdi, r11
+        add r14, 1
+        adc r15, 0
+        RACCARRE
+        mov rax, [rsp + 24]
+        cmp r11, rax
+        jne 37f
+        mov rax, [rsp + 16]
+        cmp r10, rax
+        jne 37f
+        mov rax, [rsp + 8]
+        cmp r9, rax
+        jne 37f
+        mov rax, [rsp]
+        cmp r8, rax
+37:     jbe 34b                         # (r + 1)² <= M : r + 1 est encore trop petit ou juste : on recommence
+        sub r14, 1
+        sbb r15, 0
+        mov rax, [rsp]                  # le reste : M - r² (r² : rdi:rsi:r13:r12)
+        sub rax, r12
+        mov rdx, [rsp + 8]
+        sbb rdx, r13
+        mov r8, [rsp + 16]
+        sbb r8, rsi
+        mov r9, [rsp + 24]
+        sbb r9, rdi
+        or rax, rdx
+        or rax, r8
+        or rax, r9
+        mov rdx, rax
+        mov rcx, r14                    # la racine : rsi:rcx
+        mov rsi, r15
+        add rsp, 32
+        pop r15
+        pop r14
+        pop r13
+        pop r12
         pop rdi
         pop r10
         xor r8d, r8d

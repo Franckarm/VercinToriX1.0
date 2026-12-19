@@ -2387,3 +2387,10 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - L'essai : le banc officiel et Gergovie 2 de nouveau dedans (le banc à part n'est plus livré ; faire_essai --banc
   reste).
 
+## 0.914 : la division et la racine quaternaires sur les unités du processeur
+- forge/x64/qflot.s : macro DIVETAPE (une étape de Knuth D), sous-programme x_div4 (N en r8, r9, rsi, rdi ; d en
+  r11:r10 ; le quotient bas dans rdi:rsi ; le reste nul ou pas dans r8 ; rbx, r12 à r15 gardés) ; x_div l'appelle ;
+  x_racine : M = H << 104 sur la pile, l'estimation par sqrtsd, deux pas de Newton, RACCARRE (r²) et la correction.
+- Vérifié contre l'ancienne qflot.s (/tmp/qflot_ancien.s, assemblée à côté, symboles préfixés) : th.c / th2.c,
+  20 millions de paires au hasard, aucun écart. L'assembleur de vtx (forge/assembleur.vtx) les assemble (test_construire).
+
