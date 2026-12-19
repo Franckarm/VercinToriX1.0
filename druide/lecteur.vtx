@@ -1,0 +1,146 @@
+// machine : lugus
+// 0.919 : le Druide lit le code et conseille (la marche 4 de « gérer tous les modules du langage », décidée avec le
+// créateur le 16 décembre). Chaque module des fiches de forge est lu avec les yeux du conseiller (druide/
+// conseiller_yeux.vtx : selon, constantes, adresses, régions, bases, largeurs, comparaisons ; pas le code mort, qu'un
+// module lu seul ne peut pas juger), seul (sans ses
+// imports : chacun a sa propre lecture), et seulement s'il a changé depuis sa dernière lecture (son empreinte).
+// L'accord (le créateur, 19 décembre) : lire et conseiller ne demandent rien ; une potion (le code proposé) n'est jamais
+// appliquée par le Druide : elle attend l'accord du créateur (la charte, article 4). Une adaptation le temps d'un
+// lancement se fait sans accord ; une qui dure est un réglage de l'utilisateur, dans les options du programme.
+// Les modules trop grands pour ses yeux (plus de 200 000 caractères : le compilateur, le runtime) : inconnu, dit tel.
+// → nemeton/druide.lecture ; le parloir et le chat : « lecture », « lecture NOM ».
+importer "conseiller_yeux.vtx";
+importer "modules.vtx";
+
+constante LECT_MAX = 200000;
+
+// la taille d'un fichier en caractères, lue sans être gardée (au-delà de max : max + 1)
+fonction lect_taille(chemin: texte, max) {
+    soit c = ouvrir_lecture(chemin);
+    si c == 0 - 1 { retour 0; }
+    soit n = 0;
+    soit x = lire_car(c);
+    tantque x != 0 - 1 && n <= max {
+        n = n + 1;
+        x = lire_car(c);
+    }
+    fermer(c);
+    retour n;
+}
+
+// les conseils d'un module, une ligne chacun : « ÉTAT|LIGNE|LE TEXTE|LA POTION »
+fonction lect_module(chemin: texte): texte {
+    soit src: texte = lire_fichier(chemin);
+    si longueur(src) == 0 { retour ""; }
+    soit cs = Conseils { n: 0, dits: "", noms: tableau(0) };
+    ajouter(cs.noms, chemin);
+    soit j = decouper_jetons(src);
+    voir_constantes(j, cs);
+    voir_selon(j, cs);
+    voir_adresses(j, cs);
+    voir_regions(j, cs);
+    voir_bases(j, cs);
+    voir_largeurs(j, cs);
+    voir_comparaisons(j, cs);
+    // le code mort n'est pas jugé ici : un module lu seul ne voit pas qui l'appelle (les programmes qui l'importent)
+    soit r: texte = "";
+    pour l dans decouper(cs.dits, "\n") {
+        si commence_par(l, "conseil|") == 1 {
+            r = r + sous_texte(l, 8, longueur(l)) + "\n";
+        }
+    }
+    retour r;
+}
+
+fonction druide_lire_code(nemeton: texte): texte {
+    // l'ancienne lecture : « module CHEMIN EMPREINTE N » puis ses N conseils
+    soit vieux = decouper(lire_fichier(nemeton + "druide.lecture"), "\n");
+    soit chemins = [""];
+    retirer(chemins);
+    pour f dans lister_dossier(nemeton) {
+        si finit_par(f, ".forge") == 1 {
+            pour l dans decouper(lire_fichier(nemeton + f), "\n") {
+                soit m = mots(l);
+                si longueur(m) >= 3 && (m[0] == "source" || m[0] == "module") {
+                    soit ch: texte = sous_texte(l, longueur(m[0]) + longueur(m[1]) + 2, longueur(l));
+                    ch = remplacer(ch, "\\", "/");
+                    tantque commence_par(ch, "./") == 1 {
+                        ch = sous_texte(ch, 2, longueur(ch));
+                    }
+                    soit deja = 0;
+                    pour v dans chemins {
+                        soit vt: texte = v;
+                        si vt == ch { deja = 1; }
+                    }
+                    si deja == 0 { ajouter(chemins, ch); }
+                }
+            }
+        }
+    }
+    soit corps: texte = "";
+    soit nmod = 0;
+    soit nlus = 0;
+    soit ngardes = 0;
+    soit ngrands = 0;
+    soit ncons = 0;
+    soit nvrai = 0;
+    soit ninc = 0;
+    soit nvar = 0;
+    pour c dans chemins {
+        soit ct: texte = c;
+        soit taille = lect_taille(ct, LECT_MAX);
+        si taille == 0 {
+            continuer;
+        }
+        nmod = nmod + 1;
+        soit emp: texte = texte(mod_empreinte(ct));
+        // la lecture d'avant, si le module n'a pas changé
+        soit garde: texte = "";
+        soit trouve = 0;
+        soit i = 0;
+        tantque i < longueur(vieux) && trouve == 0 {
+            soit lv: texte = vieux[i];
+            soit mv = mots(lv);
+            si longueur(mv) >= 4 && mv[0] == "module" && mv[1] == ct && mv[2] == emp {
+                trouve = 1;
+                soit k = nombre(mv[3]);
+                pour q dans 1..k + 1 {
+                    si i + q < longueur(vieux) {
+                        soit lq: texte = vieux[i + q];
+                        garde = garde + lq + "\n";
+                    }
+                }
+            }
+            i = i + 1;
+        }
+        soit cons: texte = "";
+        si trouve == 1 {
+            cons = garde;
+            ngardes = ngardes + 1;
+        } sinon si taille > LECT_MAX {
+            cons = "inconnu|-|trop grand pour les yeux du Druide (plus de " + texte(LECT_MAX) + " caractères) : pas lu|\n";
+            ngrands = ngrands + 1;
+        } sinon {
+            cons = lect_module(ct);
+            nlus = nlus + 1;
+        }
+        soit n = 0;
+        pour lc dans decouper(cons, "\n") {
+            soit lct: texte = lc;
+            si longueur(lct) > 0 {
+                n = n + 1;
+                si commence_par(lct, "vrai|") == 1 { nvrai = nvrai + 1; }
+                si commence_par(lct, "inconnu|") == 1 { ninc = ninc + 1; }
+                si commence_par(lct, "variable|") == 1 { nvar = nvar + 1; }
+            }
+        }
+        si taille <= LECT_MAX { ncons = ncons + n; }
+        corps = corps + "module " + ct + " " + emp + " " + texte(n) + "\n" + cons;
+    }
+    soit tete: texte = texte(nmod) + " module(s) : " + texte(nlus) + " lu(s), " + texte(ngardes) + " gardé(s) (sans changement), "
+        + texte(ngrands) + " trop grand(s) ; " + texte(ncons) + " conseil(s) (" + texte(nvrai) + " sûrs, " + texte(nvar)
+        + " selon le cas, " + texte(ninc) + " à vérifier) ; rien n'est appliqué sans l'accord du créateur";
+    ecrire_fichier(nemeton + "druide.lecture", "# la lecture du code (druide/lecteur.vtx) : " + tete
+        + "\n# par module : « module CHEMIN EMPREINTE N », puis N conseils « ÉTAT|LIGNE|CE QU'IL VOIT|LA POTION PROPOSÉE »\n" + corps);
+    retour tete;
+}

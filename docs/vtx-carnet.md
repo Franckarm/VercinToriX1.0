@@ -1216,6 +1216,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    d'une version d'avant ; jamais relu, il ne se convertit pas). Le créateur trouve le journal « difficile à lire ».
    Son idée (19 décembre, 17 h 52) : les vagues, la mer (« la mère ») : le cube agissant comme un onduleur, quelques
    points pris au hasard créent une houle ; « il ne restera que les vagues ».*
+   *Le créateur (18 h 02) : les vagues, gardées pour Belenos ; pas de résumé en tête de l'essai ; la marche 4, lancée ;
+   lui travaille N-Body pour l'optimisation : un système de gravité natif au centre d'un cube, à l'intersection des
+   hex centraux (un côté pair n'a pas de point central : les quatre hex du milieu d'une page, les huit du cube, font le
+   point de gravité). Le Druide n'avait rien à changer pour le creux : c'est le runtime qui range.*
+   *0.919 : la marche 4, le Druide lit le code. druide/conseiller_yeux.vtx : les yeux du conseiller (0.846) mis à part ;
+   druide/conseiller.vtx les importe (ses mots embarqués refaits : outils/druide.sh ; tests/test_druide_conseiller.py
+   repasse). druide/lecteur.vtx : chaque module des fiches lu seul, avec ces yeux, seulement s'il a changé (son
+   empreinte) ; plus de 200 000 caractères : inconnu, pas lu (le compilateur, le runtime) ; le code mort n'y est pas
+   jugé (un module seul ne voit pas qui l'appelle). → nemeton/druide.lecture ; l'agent « lecture » de l'aiguilleur
+   (les fiches, une fois l'heure) ; le parloir et le chat : « lecture [NOM] ». Les potions ne sont jamais appliquées
+   par le Druide : l'accord du créateur. Ici : 31 modules, 33 conseils (5 sûrs, 1 selon le cas, 27 à vérifier) ; 2 s
+   la première lecture, 0,1 s ensuite.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

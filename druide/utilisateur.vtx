@@ -26,6 +26,7 @@ importer "decider.vtx";
 importer "debat.vtx";
 importer "modules.vtx";
 importer "espace.vtx";
+importer "lecteur.vtx";
 importer "sante.vtx";
 importer "aiguilleur.vtx";
 importer "reglages.vtx";
@@ -341,6 +342,13 @@ fonction principal() {
         reveilles = reveilles + "sante ";
     } sinon {
         endormis = endormis + "sante ";
+    }
+    // 0.919 : la lecture du code (la marche 4) : les modules changés relus, les autres gardés ; une fois l'heure au moins
+    si aiguiller(aig, "lecture", e_fiches, 3600) == 1 {
+        afficher("druide : la lecture du code : " + druide_lire_code(nemeton));
+        reveilles = reveilles + "lecture ";
+    } sinon {
+        endormis = endormis + "lecture ";
     }
     // 0.917 : l'espace (la marche 5) : les cubes rangés mesurés, sans rien y écrire ; réveillé quand la liste des
     // fichiers de cubes change, et au moins une fois l'heure (un cube se range sans changer de nom)

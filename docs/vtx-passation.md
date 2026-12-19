@@ -2428,3 +2428,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - druide/espace.vtx : `es_creux`, `es_taille`, `es_poids` ; creux ou plein par cube.
 - Version 918.
 
+## 0.919 : le Druide lit le code (marche 4)
+- druide/conseiller_yeux.vtx (les jetons et les regards du conseiller) ; druide/conseiller.vtx l'importe ; les mots
+  embarqués : outils/druide.sh.
+- druide/lecteur.vtx : `lect_taille`, `lect_module(chemin)`, `druide_lire_code(nemeton)` → nemeton/druide.lecture
+  (« module CHEMIN EMPREINTE N » puis N lignes « ÉTAT|LIGNE|TEXTE|POTION »). Agent « lecture » (utilisateur.vtx) ;
+  parloir « lecture [NOM] » (repondre.vtx).
+- Version 919.
+
