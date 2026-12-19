@@ -1174,6 +1174,14 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    ×4 : les points refaits, l'état de Belnap et la présentation coûtent encore). La cadence est déclarée « tenue par
    l'utilisateur » : une option du programme, pas un essai du Druide. Le Druide : les pages au nom abîmé ne reçoivent
    plus d'essai ; les réglages déclarés sont gardés tant que les fiches de forge ne changent pas.*
+   *Essai 0.916 chez le créateur : le régulateur s'adapte bien au bout de deux images (f à 2, 3, 4 aux images 4, 6, 8),
+   mais le vol tombe de 773-840 à 98-109 images par seconde (le dernier quart à 176, la pire image 1,1 s). Deux
+   raisons : sur cette machine la carte n'est pas le frein (la pleine image tient en 1,3 ms) ; et la boucle qui refait
+   les rangées lit un point voisin calculé (« 1 du dehors, promesse 0 ») : Taranis n'est plus en avance, il attend la
+   carte à chaque image (« la carte 3563 µs »), et les deux noyaux neufs se préparent en plein vol (166 ms). La leçon :
+   un régulateur doit juger son propre geste (plus rapide après, ou il revient), comme les paires du Druide. Le
+   créateur : « la suite logique est ce que j'espère », avec l'ordre décidé ; il a hâte de l'optimisation, « mais il y
+   a encore à faire ».*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
