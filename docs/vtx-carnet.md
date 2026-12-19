@@ -1210,6 +1210,12 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    creux) : tests/test_cubes_natif.py le veut (les mêmes fichiers des deux côtés) ; ses avaries se font sur le mot
    creux. Trouvé en route : relire le neuf vidait une page de travail mot par mot avant ses brins (un mot ADN ne
    s'écrit pas : la machine s'arrêtait) : les brins d'abord.*
+   *Essai 0.918 chez le créateur : 55,7 Mo → 8,2 Mo au premier passage (18 cubes creux sur 21) ; les deux cubes de la
+   mémoire étaient encore pleins à la mesure (le Druide mesure avant que memoire_vive tourne : ils se récrivent creux
+   juste après) ; reste plein un cube du Druide à une fréquence impossible (Đ-1099511631880, au-dessus des 24 bits :
+   d'une version d'avant ; jamais relu, il ne se convertit pas). Le créateur trouve le journal « difficile à lire ».
+   Son idée (19 décembre, 17 h 52) : les vagues, la mer (« la mère ») : le cube agissant comme un onduleur, quelques
+   points pris au hasard créent une houle ; « il ne restera que les vagues ».*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
