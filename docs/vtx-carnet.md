@@ -1157,6 +1157,13 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    pas le vol (ses boucles font 736000 tours, toujours sur la carte) ; le vol de 240 images dure un tiers de seconde,
    moins que la ronde du Druide (une seconde) : l'adaptation en vol doit être dans le programme, le Druide en donne
    le plan et le juge après.*
+   *Essai 0.915b chez le créateur : le tas ne déborde plus ; mais l'agent des réglages travaille aussi sur des pages au
+   nom abîmé (« add(5 », « f2); »… d'avant 0.910) et le cube du Druide est plus lent de 41 % (sa santé le dit
+   elle-même : reglages.vtx). Banc : nbody 1,50 s, spectral 0,39, mandelbrot 0,86, fannkuch 0,17, binarytrees 0,53
+   (rien n'y a changé depuis 0.914 : le bruit de la machine). Décisions du créateur (19 décembre, 11 h 22) :
+   l'ordre essai en vol de Gergovie 2, puis l'espace (marche 5), puis lire le code (marche 4) ; une adaptation non
+   pérenne se fait sans accord, une pérenne est un réglage de l'utilisateur dans les options du programme ; le désir :
+   un Druide IA qui adapte l'image en temps réel, mieux que le DLSS automatique.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
