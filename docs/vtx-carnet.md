@@ -1228,6 +1228,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    (les fiches, une fois l'heure) ; le parloir et le chat : « lecture [NOM] ». Les potions ne sont jamais appliquées
    par le Druide : l'accord du créateur. Ici : 31 modules, 33 conseils (5 sûrs, 1 selon le cas, 27 à vérifier) ; 2 s
    la première lecture, 0,1 s ensuite.*
+   *Essai 0.919 chez le créateur : 60 modules lus (1 trop grand), 38 conseils ; l'espace : 55,7 Mo → 2,0 Mo (20 cubes
+   creux sur 21 ; reste le cube à la fréquence impossible). Le créateur (19 h 35) : la suite, Barnes-Hut ; « commence
+   par voir si VercinToriX ne sort pas des éléments mathématiques ou physiques nouveaux ».*
+   *L'épreuve (mesures/barnes_hut/arbres.c, en C pour la vitesse de l'essai ; résultats.txt) : 4000 corps (une sphère de
+   Plummer dans le cube de 256), comparés à la somme directe (16 millions d'interactions). Deux arbres : le binaire
+   (8 enfants, chaque axe coupé en deux, 8 niveaux) et celui des quits (64 enfants, chaque axe coupé en quatre : un
+   quit par axe et par niveau, 4 niveaux, la forme naturelle de l'adresse #RRGGBB). Deux points de gravité : le centre
+   de masse, et le centre géométrique (le coin des cases du milieu). Mesuré : à erreur égale, le binaire coûte moins
+   (0,28 % d'erreur pour 17 % des interactions ; les quits : 0,20 % pour 32 %, 0,50 % pour 20 %) ; le centre
+   géométrique se trompe de 9 à 36 % (le centre de masse : 0,07 à 2 %). Rien de nouveau : la méthode classique gagne ;
+   l'adresse du cube garde un sens (elle EST l'arbre : chaque bit d'un axe choisit une moitié), mais le point de
+   gravité d'une case doit être son centre de masse, pas son centre.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -1,0 +1,17 @@
+N=4000, le direct : 15996000 interactions
+binaire (8 enfants), centre de masse, theta 0.3 : 5793498 interactions (36.2 % du direct), erreur moyenne 0.071 %, 5905 noeuds
+binaire (8 enfants), centre de masse, theta 0.5 : 2686858 interactions (16.8 % du direct), erreur moyenne 0.275 %, 5905 noeuds
+binaire (8 enfants), centre de masse, theta 0.7 : 1413258 interactions (8.8 % du direct), erreur moyenne 0.699 %, 5905 noeuds
+binaire (8 enfants), centre de masse, theta 1.0 : 729814 interactions (4.6 % du direct), erreur moyenne 2.027 %, 5905 noeuds
+binaire (8 enfants), centre géométrique, theta 0.3 : 5641689 interactions (35.3 % du direct), erreur moyenne 9.313 %, 5905 noeuds
+binaire (8 enfants), centre géométrique, theta 0.5 : 2422045 interactions (15.1 % du direct), erreur moyenne 11.096 %, 5905 noeuds
+binaire (8 enfants), centre géométrique, theta 0.7 : 1127269 interactions (7.0 % du direct), erreur moyenne 15.805 %, 5905 noeuds
+binaire (8 enfants), centre géométrique, theta 1.0 : 537219 interactions (3.4 % du direct), erreur moyenne 35.663 %, 5905 noeuds
+quits (64 enfants), centre de masse, theta 0.3 : 8604400 interactions (53.8 % du direct), erreur moyenne 0.050 %, 4984 noeuds
+quits (64 enfants), centre de masse, theta 0.5 : 5092571 interactions (31.8 % du direct), erreur moyenne 0.197 %, 4984 noeuds
+quits (64 enfants), centre de masse, theta 0.7 : 3240729 interactions (20.3 % du direct), erreur moyenne 0.503 %, 4984 noeuds
+quits (64 enfants), centre de masse, theta 1.0 : 2035814 interactions (12.7 % du direct), erreur moyenne 1.493 %, 4984 noeuds
+quits (64 enfants), centre géométrique, theta 0.3 : 8430445 interactions (52.7 % du direct), erreur moyenne 7.661 %, 4984 noeuds
+quits (64 enfants), centre géométrique, theta 0.5 : 4753133 interactions (29.7 % du direct), erreur moyenne 8.699 %, 4984 noeuds
+quits (64 enfants), centre géométrique, theta 0.7 : 2773629 interactions (17.3 % du direct), erreur moyenne 11.824 %, 4984 noeuds
+quits (64 enfants), centre géométrique, theta 1.0 : 1491460 interactions (9.3 % du direct), erreur moyenne 26.408 %, 4984 noeuds
