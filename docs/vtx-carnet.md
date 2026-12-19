@@ -1149,6 +1149,14 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    change (Linux : le dossier de l'exécutable ; Windows : le dossier où il est lancé, l'argv[0] n'y est pas encore lu) ;
    la page dit « exe ». Le parloir et le chat : « reglages ». Gutuater et le Vergobret : leurs réglages restent à eux
    (à déclarer) ; la supervision : la marche suivante.*
+   *0.915b : l'essai 0.915 chez le créateur : le cube du Druide « mémoire pleine », ligne 31 de reglages.vtx (les
+   réglages déclarés lus d'un bloc, vtxc128.vtx compris : la faute de 0.909 refaite). Lus car par car, une ligne gardée
+   seulement si elle commence par « // r » ; le même fichier sous deux écritures vu une fois. Le créateur (19 décembre) :
+   l'accord de la marche 4, à quel niveau ? la marche 5 (l'espace) peut-être avant ; et le Druide pourrait-il conseiller
+   Gutuater pendant le vol de Gergovie 2, pour qu'au bout de deux images il s'adapte ? Constat : taranis.seuil ne touche
+   pas le vol (ses boucles font 736000 tours, toujours sur la carte) ; le vol de 240 images dure un tiers de seconde,
+   moins que la ronde du Druide (une seconde) : l'adaptation en vol doit être dans le programme, le Druide en donne
+   le plan et le juge après.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

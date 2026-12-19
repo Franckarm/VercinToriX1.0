@@ -27,20 +27,58 @@ fonction reg_champ(t: texte, champ: texte): texte {
 
 // les réglages déclarés dans un fichier : « NOM DÉFAUT MIN MAX TENU | quoi » par ligne
 fonction reg_declares_de(chemin: texte): texte {
+    // 0.915b : lu car par car (vtxc128.vtx a 1,8 million de caractères : le lire d'un bloc remplissait le tas) ;
+    // une ligne n'est gardée que si elle commence, après ses blancs, par « // r »
     soit r: texte = "";
-    pour l dans decouper(lire_fichier(chemin), "\n") {
-        soit p = 0;
-        tantque p < longueur(l) && (car(l, p) == 32 || car(l, p) == 9) {
-            p = p + 1;
-        }
-        soit t: texte = sous_texte(l, p, longueur(l));
-        si commence_par(t, "// réglage ") == 1 {
-            soit m = mots(sous_texte(t, 11, longueur(t)));
-            si longueur(m) >= 5 {
-                r = r + sous_texte(t, 11, longueur(t)) + " (" + chemin + ")\n";
+    soit c = ouvrir_lecture(chemin);
+    si c == 0 - 1 {
+        retour r;
+    }
+    soit l: texte = "";
+    soit debut = 1;          // encore dans les blancs du début de la ligne
+    soit pris = 0;           // caractères du préfixe « // r » déjà reconnus
+    soit garde = 0;          // la ligne est gardée (le préfixe y est)
+    soit rate = 0;           // la ligne est laissée (le préfixe n'y est pas)
+    soit x = lire_car(c);
+    tantque x != 0 - 1 {
+        si x == 10 {
+            si garde == 1 && commence_par(l, "// réglage ") == 1 {
+                soit t: texte = sous_texte(l, 11, longueur(l));
+                si longueur(mots(t)) >= 5 {
+                    r = r + t + " (" + chemin + ")\n";
+                }
+            }
+            l = "";
+            debut = 1;
+            pris = 0;
+            garde = 0;
+            rate = 0;
+        } sinon si x != 13 && rate == 0 {
+            si debut == 1 && (x == 32 || x == 9) {
+                pris = 0;
+            } sinon si garde == 1 {
+                si longueur(l) < 400 {
+                    l = l + car_texte(x);
+                }
+            } sinon {
+                debut = 0;
+                soit attendu = 47;
+                si pris == 2 { attendu = 32; }
+                si pris == 3 { attendu = 114; }
+                si x == attendu {
+                    pris = pris + 1;
+                    si pris == 4 {
+                        garde = 1;
+                        l = "// r";
+                    }
+                } sinon {
+                    rate = 1;
+                }
             }
         }
+        x = lire_car(c);
     }
+    fermer(c);
     retour r;
 }
 
@@ -55,7 +93,13 @@ fonction reg_declares(nemeton: texte): texte {
                 soit m = mots(l);
                 si longueur(m) >= 3 && (m[0] == "source" || m[0] == "module") {
                     soit ch: texte = sous_texte(l, longueur(m[0]) + longueur(m[1]) + 2, longueur(l));
+                    // le même fichier sous deux écritures (« ./vtxc/… » et « vtxc/… », / et \) : vu une fois
+                    ch = remplacer(ch, "\\", "/");
+                    tantque commence_par(ch, "./") == 1 {
+                        ch = sous_texte(ch, 2, longueur(ch));
+                    }
                     soit deja = 0;
+                    si ch == "vtxc/runtime_x64.vtx" { deja = 1; }
                     pour v dans vus {
                         si v == ch { deja = 1; }
                     }
