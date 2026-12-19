@@ -21,7 +21,9 @@ n = 0
 with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for x in subprocess.check_output(["git", "-c", "core.quotepath=off", "ls-files"], cwd=racine, text=True).splitlines():
         # 0.881b : les programmes de Taranis écrits en vtx (vulkan.vtx, sonde.vtx…) partent ; ses outils Python restent
-        if not x.startswith(SANS) or (x.startswith("taranis/") and x.endswith(".vtx")):
+        # 0.911 : le banc officiel en vtx part aussi (l'essai le lance) ; ses versions C, Rust, Java, Python restent
+        if (not x.startswith(SANS) or (x.startswith("taranis/") and x.endswith(".vtx"))
+                or (x.startswith("mesures/benchmarks_game/") and x.endswith(".vtx"))):
             z.write(os.path.join(racine, x), "vtx/" + x)
             n += 1
     # 0.907 : la graine (vtx forgé par vtx, hors du dépôt) : le père du premier essai, sans Rust

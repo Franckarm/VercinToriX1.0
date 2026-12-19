@@ -1,0 +1,34 @@
+// machine : lugus
+// Benchmarks Game : binary-trees (profondeur max 14) : des arbres binaires créés, parcourus, laissés au ramasse-miettes
+constante PROF = 14;
+structure Noeud { g: Noeud, d: Noeud }
+fonction arbre(p): Noeud {
+    si p == 0 {
+        retour Noeud { g: nul, d: nul };
+    }
+    retour Noeud { g: arbre(p - 1), d: arbre(p - 1) };
+}
+fonction compter(n: Noeud) {
+    si n.g == nul {
+        retour 1;
+    }
+    retour 1 + compter(n.g) + compter(n.d);
+}
+fonction principal() {
+    soit maxp = PROF;
+    soit etire: Noeud = arbre(maxp + 1);
+    afficher("stretch tree of depth", maxp + 1, "check:", compter(etire));
+    etire = nul;
+    soit long: Noeud = arbre(maxp);
+    soit p = 4;
+    tantque p <= maxp {
+        soit iter = 1 << (maxp - p + 4);
+        soit ctl = 0;
+        pour i dans 0..iter {
+            ctl = ctl + compter(arbre(p));
+        }
+        afficher(iter, "trees of depth", p, "check:", ctl);
+        p = p + 2;
+    }
+    afficher("long lived tree of depth", maxp, "check:", compter(long));
+}

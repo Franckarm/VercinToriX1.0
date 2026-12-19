@@ -1078,6 +1078,25 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    propre à chaque programme, posé à l'installation ou à la première lecture, retiré à la désinstallation. Le banc
    des langages (C 0,063 s ; Rust 0,072 ; vtx en code machine 0,196, ×3,1 ; Java 1,04 ; Python 1,13 ; entiers de
    128 bits : crible, fib(27), brassage ; mêmes résultats partout).*
+   *18-19 décembre : le créateur veut le rangement serré (tableaux) avant de finir le Druide (son démarrage, son
+   rangement) ; Rust peut partir. L'« empilement technique » : l'architecture MoE (mélange d'experts, Grok) : un
+   aiguilleur ne réveille que les experts utiles ; retenu pour le Druide (l'aiguilleur, ses experts : Gutuater, le
+   Vergobret, la santé, le rythme, les modules ; inconnu : un deuxième expert ; variable : débat). Le tri par
+   rangement façon Fischer (des casiers : un tri par base) mérite un essai ; les tableaux du tas : rangés serrés sur
+   l'ordonnance du Druide, avec un filet (une valeur qui ne tient pas : le mot entier). Ordre validé : 0.911 le banc
+   officiel, 0.912 le Druide aiguilleur à experts (l'ordonnance, la fiche à la première ouverture, un démarrage léger),
+   0.913 les tableaux du tas serrés et le tri par rangement.*
+   *Les cinq programmes de l'époque (fib, crible, mandel, tri, adn), code machine de vtx : ×3,0 ; ×1,1 ; ×57 ; ×1,7 ;
+   ×0,7 du C (le rangement serré existe déjà depuis 0.858b pour les tableaux posés ; le crible du banc de mardi était
+   sur le tas).*
+   *0.911 : le banc officiel (mesures/benchmarks_game : n-body, spectral-norm, mandelbrot, fannkuch-redux,
+   binary-trees ; le même algorithme simple en C, Rust, Java, Python et vtx ; tailles réduites ; mêmes sorties partout).
+   Chez Claude (médianes) : C 0,009 / 0,004 / 0,012 / 0,021 / 0,045 s ; vtx 2,75 / 1,93 / 0,69 / 0,28 / 0,42 s, soit
+   ×313, ×543, ×58, ×13,5, ×9,3 du C ; Python 0,80 / 0,21 / 0,84 / 0,59 / 0,27 s ; Java 0,09 / 0,09 / 0,05 / 0,08 / 0,11 s.
+   Franchement : sur les flottants vtx est plus lent que Python (le flottant quaternaire de 128 bits en logiciel :
+   chaque opération en appelle des dizaines) ; sur les entiers et la mémoire, entre Python et Java. fannkuch avec ses
+   trois petits tableaux posés au lieu du tas : 0,283 → 0,100 s (×4,8) : la cible de la 0.913 est juste. L'essai lance
+   les cinq en vtx chez le créateur (section 20).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

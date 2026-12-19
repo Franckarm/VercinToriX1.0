@@ -1,0 +1,26 @@
+// machine : lugus
+// Benchmarks Game : mandelbrot (N × N, 50 itérations, |z| > 2) ; au lieu de l'image, le nombre de points dans l'ensemble
+constante N = 400;
+fonction principal() {
+    soit dedans = 0;
+    pour py dans 0..N {
+        soit ci = 2.0 * flottant(py) / flottant(N) - 1.0;
+        pour px dans 0..N {
+            soit cr = 2.0 * flottant(px) / flottant(N) - 1.5;
+            soit zr = 0.0;
+            soit zi = 0.0;
+            soit tr = 0.0;
+            soit ti = 0.0;
+            soit k = 0;
+            tantque k < 50 && tr + ti <= 4.0 {
+                zi = 2.0 * zr * zi + ci;
+                zr = tr - ti + cr;
+                tr = zr * zr;
+                ti = zi * zi;
+                k = k + 1;
+            }
+            si tr + ti <= 4.0 { dedans = dedans + 1; }
+        }
+    }
+    afficher(dedans);
+}

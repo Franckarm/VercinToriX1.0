@@ -1,0 +1,46 @@
+// machine : lugus
+// Benchmarks Game : spectral-norm (la norme spectrale de la matrice infinie A), en flottants de vtx ; N = 200
+constante N = 200;
+fonction a(i, j): flottant {
+    retour 1.0 / flottant((i + j) * (i + j + 1) / 2 + i + 1);
+}
+fonction mul_av(v: flottant[], av: flottant[]) {
+    pour i dans 0..N {
+        soit s = 0.0;
+        pour j dans 0..N { s = s + a(i, j) * v[j]; }
+        av[i] = s;
+    }
+}
+fonction mul_atv(v: flottant[], atv: flottant[]) {
+    pour i dans 0..N {
+        soit s = 0.0;
+        pour j dans 0..N { s = s + a(j, i) * v[j]; }
+        atv[i] = s;
+    }
+}
+fonction mul_atav(v: flottant[], out: flottant[], tmp: flottant[]) {
+    mul_av(v, tmp);
+    mul_atv(tmp, out);
+}
+fonction principal() {
+    soit u: flottant[] = tableau(0);
+    soit v: flottant[] = tableau(0);
+    soit tmp: flottant[] = tableau(0);
+    pour i dans 0..N {
+        ajouter(u, 1.0);
+        ajouter(v, 0.0);
+        ajouter(tmp, 0.0);
+    }
+    pour k dans 0..10 {
+        mul_atav(u, v, tmp);
+        mul_atav(v, u, tmp);
+    }
+    soit vbv = 0.0;
+    soit vv = 0.0;
+    pour i dans 0..N {
+        vbv = vbv + u[i] * v[i];
+        vv = vv + v[i] * v[i];
+    }
+    ecrire_flottant(1, racine(vbv / vv), 9);
+    afficher("");
+}

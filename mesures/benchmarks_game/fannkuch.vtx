@@ -1,0 +1,58 @@
+// machine : lugus
+// Benchmarks Game : fannkuch-redux (n = 9) : la somme de contrôle et le plus grand nombre de retournements
+constante N = 9;
+fonction principal() {
+    tableau perm[16];
+    tableau perm1[16];
+    tableau compte[16];
+    soit maxflips = 0;
+    soit somme_ctl: relatif = 0;
+    soit nperm = 0;
+    pour q0 dans 0..N { perm1[q0] = q0; }
+    soit r = N;
+    soit fini = 0;
+    tantque fini == 0 {
+        tantque r != 1 {
+            compte[r - 1] = r;
+            r = r - 1;
+        }
+        pour q1 dans 0..N { perm[q1] = perm1[q1]; }
+        soit flips = 0;
+        soit k = perm[0];
+        tantque k != 0 {
+            soit a = 0;
+            soit b = k;
+            tantque a < b {
+                soit t = perm[a];
+                perm[a] = perm[b];
+                perm[b] = t;
+                a = a + 1;
+                b = b - 1;
+            }
+            flips = flips + 1;
+            k = perm[0];
+        }
+        si flips > maxflips { maxflips = flips; }
+        si nperm % 2 == 0 { somme_ctl = somme_ctl + flips; } sinon { somme_ctl = somme_ctl - flips; }
+        // la permutation suivante
+        soit encore = 1;
+        tantque encore == 1 {
+            si r == N {
+                fini = 1;
+                encore = 0;
+            } sinon {
+                soit p0 = perm1[0];
+                pour q dans 0..r { perm1[q] = perm1[q + 1]; }
+                perm1[r] = p0;
+                compte[r] = compte[r] - 1;
+                si compte[r] > 0 {
+                    encore = 0;
+                } sinon {
+                    r = r + 1;
+                }
+            }
+        }
+        nperm = nperm + 1;
+    }
+    afficher(somme_ctl, maxflips);
+}
