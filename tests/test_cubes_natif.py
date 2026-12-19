@@ -4,6 +4,7 @@
 2. Les cubes : rangés par Lugus ou par le code machine, relus par l'autre, après les treize avaries de test_miroir.py :
    le même état de Belnap, les mêmes valeurs, les mêmes fichiers ensuite ; les brins ; une page qui n'a pas été touchée
    n'est pas perdue quand on range à nouveau ; un cube mère, et celui de l'utilisateur (« ~NOM »).
+0.918 : les deux écrivent le format creux (les seuls mots non nuls, chacun à sa place) ; les avaries sont les mêmes.
 
     python3 tests/test_cubes_natif.py"""
 import os
@@ -173,6 +174,31 @@ for nom, src in (("ecrire", ECRIRE), ("lire", LIRE), ("ailleurs", AILLEURS), ("m
 
 def changer(chemin, j, masque=0x10):
     b = bytearray(open(chemin, "rb").read())
+    if bytes(b[:8]) in (b"VTXCR128", b"VTXAR128", b"VTXOR128"):
+        # 0.918 : le format creux : la même avarie que dans le plein (l'octet bas du mot rangé à la place j de la
+        # première page du fichier, changé par le masque), faite sur le mot creux (ajouté s'il était nul, retiré s'il le
+        # devient) ; l'anti-cube est complémenté après l'en-tête
+        cpl = bytes(b[:8]) == b"VTXAR128"
+        c = bytes(x ^ 255 for x in b[8:]) if cpl else bytes(b[8:])
+        n = int.from_bytes(c[4:8], "little")
+        mots = {}
+        i = 8
+        for _ in range(n):
+            mots[int.from_bytes(c[i:i + 2], "little")] = int.from_bytes(c[i + 2:i + 18], "little")
+            i += 18
+        v = mots.get(j, 0) ^ masque
+        if v:
+            mots[j] = v
+        else:
+            mots.pop(j, None)
+        neuf = bytearray(c[:4]) + len(mots).to_bytes(4, "little")
+        for k in sorted(mots):
+            neuf += k.to_bytes(2, "little") + mots[k].to_bytes(16, "little")
+        neuf += c[i:]
+        if cpl:
+            neuf = bytes(x ^ 255 for x in neuf)
+        open(chemin, "wb").write(bytes(b[:8]) + bytes(neuf))
+        return
     b[12 + j * 16] ^= masque
     open(chemin, "wb").write(bytes(b))
 

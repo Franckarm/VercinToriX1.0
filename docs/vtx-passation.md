@@ -2419,3 +2419,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Piège : un élément de lister_dossier comparé sans « soit x: texte = … » se compare en nombre (le pointeur).
 - Version 917.
 
+## 0.918 : le format creux
+- runtime_x64 : `__x_entete` quoi 3/4/5 (VTXCR128 4049353244346438742, VTXAR128 4049353244312884310, VTXOR128
+  4049353244547765334) ; `__x_page_creuse(w, a, sens)`, `__x_ombre_creuse`, `__x_ecrire_double` (creux) et
+  `__x_ecrire_double_plein` (l'ancien, pour revenir) ; `__x_lire_creuse(c, a, sens)`, `__x_lire_ombre_creuse`,
+  `__x_relu_juste` ; `__x_anti`/`__x_anti_brin` lisent droit si @[brouillon + 902] = 1 ; `__x_points` lit le creux ;
+  `__x_charger_cube` : un plein relu est récrit creux puis relu (sinon le plein revient).
+- druide/espace.vtx : `es_creux`, `es_taille`, `es_poids` ; creux ou plein par cube.
+- Version 918.
+

@@ -61,10 +61,17 @@ fonction __x_entete(w, quoi) {
         __x_octet(w, 65);
         __x_octet(w, 78);
         __x_octet(w, 83);
-    } sinon {
+    } sinon si quoi == 2 {
         __x_octet(w, 79);
         __x_octet(w, 77);
         __x_octet(w, 66);
+    } sinon {
+        // 0.918 : le format creux : « VTXCR128 » (le cube), « VTXAR128 » (l'anti-cube), « VTXOR128 » (l'ombre)
+        si quoi == 3 { __x_octet(w, 67); }
+        si quoi == 4 { __x_octet(w, 65); }
+        si quoi == 5 { __x_octet(w, 79); }
+        __x_octet(w, 82);
+        __x_octet(w, 49);
     }
     __x_octet(w, 50);
     __x_octet(w, 56);
@@ -178,7 +185,7 @@ fonction __x_ombre_de(nom: texte): texte {
 
 // le cube, son anti-cube et son ombre (comme miroir::ecrire_double) ; les pages : leurs clés (u32) et l'adresse de leur
 // premier mot ; rend l'empreinte FNV-1a du fichier du cube, ou -1
-fonction __x_ecrire_double(nom: texte, cles, adrs) {
+fonction __x_ecrire_double_plein(nom: texte, cles, adrs) {
     soit np = longueur(cles);
     soit dos: texte = __x_dossier();
     soit c = ouvrir_ecriture(__texte_plus(__texte_plus("octets:", dos), nom));
@@ -225,6 +232,219 @@ fonction __x_ecrire_double(nom: texte, cles, adrs) {
         retour 0 - 1;
     }
     retour h;
+}
+
+// 0.918 : le format creux (la marche 5, l'espace, décidée avec le créateur le 19 décembre). Une page rangée pleine fait
+// 1 Mo (65 536 mots de 16 octets et leurs brins), même pour un seul point : chez le créateur, 193 points tenaient 55,7 Mo.
+// Le creux ne garde que les mots non nuls, chacun avec sa place (rien ne bouge : la place de Fischer a un sens) :
+//   le cube : la clé (4 octets) ; le nombre N (4) ; N fois la place (2) et le mot (16), les places croissantes ; le nombre
+//     M (4) ; M fois la place (2) et le brin (1), les brins non nuls ;
+//   l'anti-cube : les mêmes, la place retournée (65 535 - j), dans l'ordre retourné, tout complémenté (l'écrivain) ;
+//   l'ombre : la clé ; le nombre N ; N fois la place (2, de 0 à 2 303) et le mot (16), les seuls non nuls.
+// Les fichiers d'avant (pleins) se lisent toujours ; relus, ils sont récrits creux, puis relus : s'ils ne redonnent pas
+// les mêmes pages, l'ancien format est récrit (l'ancien gardé tant que le neuf n'est pas relu juste)
+fonction __x_page_creuse(w, a, sens) {
+    soit n = 0;
+    soit m = 0;
+    pour j dans 0..65536 {
+        si @[a + j] != 0 { n = n + 1; }
+        si brin(a + j) != 0 { m = m + 1; }
+    }
+    __x_mot(w, n, 4);
+    pour j2 dans 0..65536 {
+        soit q = j2;
+        si sens == 1 { q = 65535 - j2; }
+        soit v = @[a + q];
+        si v != 0 {
+            __x_mot(w, j2, 2);
+            __x_mot(w, v, 16);
+        }
+    }
+    __x_mot(w, m, 4);
+    pour j3 dans 0..65536 {
+        soit q3 = j3;
+        si sens == 1 { q3 = 65535 - j3; }
+        soit b = brin(a + q3);
+        si b != 0 {
+            __x_mot(w, j3, 2);
+            __x_mot(w, b, 1);
+        }
+    }
+}
+
+fonction __x_ombre_creuse(w, a) {
+    soit vals = tableau(2304);
+    soit n = 0;
+    pour gg dans 0..256 {
+        soit c0 = 0;
+        soit cs = tableau(8);
+        pour bb dans 0..256 {
+            soit v = @[a + gg * 256 + bb];
+            si v != 0 {
+                c0 = c0 ^ v;
+                pour k dans 0..8 {
+                    si (bb >> k) & 1 == 1 {
+                        cs[k] = cs[k] ^ v;
+                    }
+                }
+            }
+        }
+        vals[gg * 9] = c0;
+        pour k2 dans 0..8 {
+            vals[gg * 9 + 1 + k2] = cs[k2];
+        }
+    }
+    pour i dans 0..2304 {
+        si vals[i] != 0 { n = n + 1; }
+    }
+    __x_mot(w, n, 4);
+    pour i2 dans 0..2304 {
+        si vals[i2] != 0 {
+            __x_mot(w, i2, 2);
+            __x_mot(w, vals[i2], 16);
+        }
+    }
+}
+
+// le cube, son anti-cube et son ombre, creux ; rend l'empreinte FNV-1a du fichier du cube, ou -1
+fonction __x_ecrire_double(nom: texte, cles, adrs) {
+    soit np = longueur(cles);
+    soit dos: texte = __x_dossier();
+    soit c = ouvrir_ecriture(__texte_plus(__texte_plus("octets:", dos), nom));
+    si c == (0 - 1) {
+        retour 0 - 1;
+    }
+    soit w = __x_ecrivain(c, 0);
+    __x_entete(w, 3);
+    pour i dans 0..np {
+        __x_mot(w, cles[i], 4);
+        __x_page_creuse(w, adrs[i], 0);
+    }
+    si fermer(c) != 0 {
+        retour 0 - 1;
+    }
+    soit h = w[1];
+    soit ca = ouvrir_ecriture(__texte_plus(__texte_plus(__texte_plus("octets:", dos), "anti"), nom));
+    si ca == (0 - 1) {
+        retour 0 - 1;
+    }
+    soit wa = __x_ecrivain(ca, 1);
+    __x_entete(wa, 4);
+    soit i2 = np;
+    tantque i2 > 0 {
+        i2 = i2 - 1;
+        soit k = cles[i2];
+        __x_mot(wa, (k - (k & 255)) | (255 - (k & 255)), 4);
+        __x_page_creuse(wa, adrs[i2], 1);
+    }
+    si fermer(ca) != 0 {
+        retour 0 - 1;
+    }
+    soit co = ouvrir_ecriture(__texte_plus(__texte_plus("octets:", dos), __x_ombre_de(nom)));
+    si co == (0 - 1) {
+        retour 0 - 1;
+    }
+    soit wo = __x_ecrivain(co, 0);
+    __x_entete(wo, 5);
+    pour i3 dans 0..np {
+        __x_mot(wo, cles[i3], 4);
+        __x_ombre_creuse(wo, adrs[i3]);
+    }
+    si fermer(co) != 0 {
+        retour 0 - 1;
+    }
+    retour h;
+}
+
+// une page creuse lue (après sa clé) dans la page en a, rangée droite (sens 1 : l'anti-cube, remis droit : ses mots et
+// ses brins à leur place, sans complément ; __x_anti le sait) ; la page en a est vide avant. 1, ou 0 si le fichier
+// finit avant
+fonction __x_lire_creuse(c, a, sens) {
+    soit n = __x_lire(c, 4);
+    si n == (0 - 1) { retour 0; }
+    si sens == 1 { n = n ^ 4294967295; }
+    pour i dans 0..n {
+        soit j = __x_lire(c, 2);
+        soit lo = __x_lire(c, 8);
+        soit hi = __x_lire(c, 8);
+        si j == (0 - 1) || lo == (0 - 1) || hi == (0 - 1) { retour 0; }
+        si sens == 1 {
+            j = 65535 - (j ^ 65535);
+            lo = lo ^ 18446744073709551615;
+            hi = hi ^ 18446744073709551615;
+        }
+        @[a + j] = (hi << 64) | lo;
+    }
+    soit m = __x_lire(c, 4);
+    si m == (0 - 1) { retour 0; }
+    si sens == 1 { m = m ^ 4294967295; }
+    pour i2 dans 0..m {
+        soit j2 = __x_lire(c, 2);
+        soit b = __x_lire(c, 1);
+        si j2 == (0 - 1) || b == (0 - 1) { retour 0; }
+        si sens == 1 {
+            j2 = 65535 - (j2 ^ 65535);
+            b = b ^ 255;
+        }
+        __x_marquer(a + j2, b & 3);
+    }
+    retour 1;
+}
+
+// l'ombre creuse d'une page lue (après sa clé) en o (2 304 mots, remis à zéro) ; 1, ou 0
+fonction __x_lire_ombre_creuse(c, o) {
+    pour z dans 0..2304 {
+        @[o + z] = 0;
+    }
+    soit n = __x_lire(c, 4);
+    si n == (0 - 1) { retour 0; }
+    pour i dans 0..n {
+        soit j = __x_lire(c, 2);
+        soit lo = __x_lire(c, 8);
+        soit hi = __x_lire(c, 8);
+        si j == (0 - 1) || lo == (0 - 1) || hi == (0 - 1) { retour 0; }
+        si j < 2304 {
+            @[o + j] = (hi << 64) | lo;
+        }
+    }
+    retour 1;
+}
+
+// le cube creux qu'on vient d'écrire, relu (dans la page de travail t, vide) et comparé aux pages rangées ; 1 : le même
+fonction __x_relu_juste(nom: texte, cles, adrs, t) {
+    soit c = ouvrir_lecture(__texte_plus(__texte_plus("octets:", __x_dossier()), nom));
+    si c == (0 - 1) {
+        retour 0;
+    }
+    si __x_lire(c, 8) != 4049353244346438742 {
+        fermer(c);
+        retour 0;
+    }
+    soit juste = 1;
+    pour i dans 0..longueur(cles) {
+        si juste == 1 {
+            soit k = __x_lire(c, 4);
+            si k != cles[i] || __x_lire_creuse(c, t, 0) == 0 {
+                juste = 0;
+            } sinon {
+                pour j dans 0..65536 {
+                    si @[t + j] != @[adrs[i] + j] || brin(t + j) != brin(adrs[i] + j) {
+                        juste = 0;
+                    }
+                }
+                // les brins d'abord (un mot ADN ne s'écrit pas), puis les mots : la page de travail vide pour la suivante
+                liberer_brin(t, 65536);
+                pour j2 dans 0..65536 {
+                    @[t + j2] = 0;
+                }
+            }
+        }
+    }
+    si __x_lire(c, 4) != (0 - 1) {
+        juste = 0;
+    }
+    fermer(c);
+    retour juste;
 }
 
 // une page utile : présente (le service 41 du code machine), avec un mot ou un brin non nul
@@ -584,7 +804,41 @@ fonction __x_points(chemin: texte, pk, pv) {
     si c == (0 - 1) {
         retour;
     }
-    si __x_lire(c, 8) == 4049353257231340630 {
+    soit mag = __x_lire(c, 8);
+    si mag == 4049353244346438742 {
+        // 0.918 : creux : les points se lisent tels quels, sans page
+        soit fin2 = 0;
+        tantque fin2 == 0 {
+            soit hq = __x_lire(c, 4);
+            soit nq = 0;
+            si hq != (0 - 1) { nq = __x_lire(c, 4); }
+            si hq == (0 - 1) || nq == (0 - 1) {
+                fin2 = 1;
+            } sinon {
+                soit base2 = (((hq >> 8) & 3) << 24) | ((hq & 255) << 16);
+                pour iq dans 0..nq {
+                    soit jq = __x_lire(c, 2);
+                    soit lq = __x_lire(c, 8);
+                    soit gq = __x_lire(c, 8);
+                    si jq == (0 - 1) || lq == (0 - 1) || gq == (0 - 1) {
+                        fin2 = 1;
+                    } sinon si fin2 == 0 {
+                        ajouter(pk, base2 | jq);
+                        ajouter(pv, (gq << 64) | lq);
+                    }
+                }
+                soit mq = __x_lire(c, 4);
+                si mq == (0 - 1) {
+                    fin2 = 1;
+                } sinon {
+                    pour iq2 dans 0..mq {
+                        si __x_lire(c, 3) == (0 - 1) { fin2 = 1; }
+                    }
+                }
+            }
+        }
+    }
+    si mag == 4049353257231340630 {
         soit fini = 0;
         tantque fini == 0 {
             soit hp = __x_lire(c, 4);
@@ -652,9 +906,16 @@ fonction __x_gravite(e) {
 
 // le mot j et le brin j d'une page de l'anti-cube (lue telle quelle en y) : complémentés, à la place opposée
 fonction __x_anti(y, j) {
+    // 0.918 : un anti-cube creux est rangé droit à sa lecture (@[brouillon + 902] = 1)
+    si @[__x_brouillon() + 902] == 1 {
+        retour @[y + j];
+    }
     retour @[y + 65535 - j] ^ (0 - 1);
 }
 fonction __x_anti_brin(y, j) {
+    si @[__x_brouillon() + 902] == 1 {
+        retour brin(y + j);
+    }
     retour 3 - brin(y + 65535 - j);
 }
 
@@ -800,9 +1061,26 @@ fonction __x_charger_cube(e, f) {
     soit va = 0;
     soit vo = 0;
     soit fini = 0;
+    soit plein = 0;                              // 0.918 : un fichier d'avant (plein) : récrit creux, puis relu
+    @[__x_brouillon() + 902] = 0;
     si c != (0 - 1) {
-        si __x_lire(c, 8) == 4049353257231340630 {
+        soit mc = __x_lire(c, 8);
+        si mc == 4049353244346438742 {
             vp = 1;
+            tantque fini == 0 {
+                soit hc = __x_lire(c, 4);
+                si hc == (0 - 1) {
+                    fini = 1;
+                } sinon si __x_lire_creuse(c, s0 + ((hc & 255) << 16), 0) == 0 {
+                    fini = 1;
+                } sinon {
+                    pp[hc & 255] = 1;
+                }
+            }
+        }
+        si mc == 4049353257231340630 {
+            vp = 1;
+            plein = 1;
             tantque fini == 0 {
                 soit hp = __x_lire(c, 4);
                 si hp == (0 - 1) {
@@ -817,7 +1095,27 @@ fonction __x_charger_cube(e, f) {
         fermer(c);
     }
     si ca != (0 - 1) {
-        si __x_lire(ca, 8) == 4049390610528359510 {
+        soit mca = __x_lire(ca, 8);
+        si mca == 4049353244312884310 {
+            // 0.918 : l'anti-cube creux, rangé droit (__x_anti le sait)
+            va = 1;
+            @[__x_brouillon() + 902] = 1;
+            fini = 0;
+            soit na = 0;
+            tantque fini == 0 && na < 256 {
+                soit hca = __x_lire(ca, 4);
+                si hca == (0 - 1) {
+                    fini = 1;
+                } sinon si __x_lire_creuse(ca, s1 + (na << 16), 1) == 0 {
+                    fini = 1;
+                } sinon {
+                    pa[255 - ((hca & 255) ^ 255)] = na + 1;
+                    na = na + 1;
+                }
+            }
+        }
+        si mca == 4049390610528359510 {
+            plein = 1;
             va = 1;
             fini = 0;
             soit n = 0;
@@ -840,7 +1138,22 @@ fonction __x_charger_cube(e, f) {
     }
     soit co = ouvrir_lecture(__texte_plus(dos, __x_ombre_de(nom)));
     si co != (0 - 1) {
-        si __x_lire(co, 8) == 4049371914770601046 {
+        soit mco = __x_lire(co, 8);
+        si mco == 4049353244547765334 {
+            vo = 1;
+            fini = 0;
+            tantque fini == 0 {
+                soit hco = __x_lire(co, 4);
+                si hco == (0 - 1) {
+                    fini = 1;
+                } sinon si __x_lire_ombre_creuse(co, s2 + ((hco & 255) << 12)) == 0 {
+                    fini = 1;
+                } sinon {
+                    po[hco & 255] = 1;
+                }
+            }
+        }
+        si mco == 4049371914770601046 {
             vo = 1;
             fini = 0;
             tantque fini == 0 {
@@ -927,9 +1240,15 @@ fonction __x_charger_cube(e, f) {
     si etat == 2 && ombre_fausse && vo == 1 {
         etat = 1;
     }
-    si etat == 1 || (etat == 2 && ombre_fausse) {
+    si etat == 1 || (etat == 2 && ombre_fausse) || (plein == 1 && etat != 3) {
         __x_ecrire_double(nom, cles, adrs);
+        // 0.918 : le neuf relu (dans la page de l'anti-cube, vidée) ; s'il ne redonne pas les mêmes pages, le plein revient
+        jeter_cube(3, 16777101);
+        si __x_relu_juste(nom, cles, adrs, s1) == 0 {
+            __x_ecrire_double_plein(nom, cles, adrs);
+        }
     }
+    @[__x_brouillon() + 902] = 0;
     __x_noter(etat);
     jeter_cube(3, 16777100);
     jeter_cube(3, 16777101);

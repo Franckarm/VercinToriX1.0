@@ -462,7 +462,8 @@ pub fn mere_mettre_a_jour(dossier: &std::path::Path, tete: &str, nom: &str, e: u
     points.remove(&0xFF_FFFE);
     points.remove(&0xFF_FFFF);
     let indicatif = fnv64_texte(nom) as u128;
-    let lo = (0x200 | (pages & 0x1FF)) | ((fnv64_octets(fichier) & ((1u64 << 54) - 1)) << 10);
+    // 0.918 : l'empreinte du fichier tel qu'il est écrit (creux pour Lugus)
+    let lo = (0x200 | (pages & 0x1FF)) | ((fnv64_octets(&crate::miroir::fichier_du_cube(fichier)) & ((1u64 << 54) - 1)) << 10);
     points.insert(((e as u64) << 24) | f, if large { (indicatif << 64) | lo as u128 } else { lo as u128 });
     points.insert(0xFF_FFFD, MARQUE_MERE as u128);
     let (mut somme, mut ou) = (0u64, 0u64);

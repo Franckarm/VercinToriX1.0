@@ -1194,6 +1194,22 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    cube (le format creux) : une décision du créateur, à prendre avant « les formats figés ». L'obstacle repéré : la
    lecture rapide d'une page (io_lire_page, en assembleur) et les brins de l'anti-cube (la valeur 3, qu'aucune
    fonction de vtx ne pose) : le creux se lit dans le code machine même.*
+   *Essai 0.917 chez le créateur : 21 cubes, 27 pages, 193 points, 55,7 Mo sur le disque (densité 0,0109 %) ; aucun
+   orphelin, aucun incomplet. Le créateur (19 décembre, 14 h 34) : « comme tu le sens ; il me semble logique de passer
+   à ce format creux ».*
+   *0.918 : le format creux des cubes (vtxc/runtime_x64.vtx). Le cube « VTXCR128 » : par page, sa clé, le nombre de mots
+   non nuls puis chacun (sa place sur 2 octets, sa valeur sur 16), le nombre de brins non nuls puis chacun (sa place,
+   son octet) ; l'anti-cube « VTXAR128 » : les mêmes, places retournées, ordre retourné, tout complémenté ; l'ombre
+   « VTXOR128 » : ses seuls mots non nuls. Rien ne bouge d'une place. L'obstacle de la valeur de brin 3 levé autrement :
+   l'anti-cube creux se range droit à sa lecture, et __x_anti le sait (le drapeau du brouillon + 902). Les cubes pleins
+   d'avant se lisent toujours ; relus par leur programme, ils sont récrits creux puis relus : s'ils ne redonnent pas
+   les mêmes pages, le plein revient. Essayé ici : le cube de la mémoire passe de 6,2 Mo à 594 octets (le cube, son
+   anti-cube, son ombre) ; celui du Druide, 40 Mo → 244 Ko ; les réparations comme avant (le cube effacé, un octet
+   changé, l'anti-cube effacé ou abîmé, l'ombre effacée : réparés). Le Druide dit de chaque cube s'il est creux ou
+   plein. Lugus en Rust aussi (miroir.rs : le même creux octet pour octet ; le cube mère garde l'empreinte du fichier
+   creux) : tests/test_cubes_natif.py le veut (les mêmes fichiers des deux côtés) ; ses avaries se font sur le mot
+   creux. Trouvé en route : relire le neuf vidait une page de travail mot par mot avant ses brins (un mot ADN ne
+   s'écrit pas : la machine s'arrêtait) : les brins d'abord.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

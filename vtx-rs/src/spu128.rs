@@ -1281,7 +1281,9 @@ impl Spu128 {
         };
         // 0.864 : les pages du cube encore sur le disque, jamais lues, sont relues d'abord : ranger un cube ne les perd plus
         if let Ok(l) = std::fs::metadata(d.join(self.nom_fichier_cube(e, f as u64))) {
-            let au_plus = (l.len().saturating_sub(8) as usize) / (4 + PAGE * 16 + PAGE / 4);
+            // 0.918 : un cube creux dit lui-même son nombre de pages
+            let au_plus = crate::miroir::pages_creuses(&d.join(self.nom_fichier_cube(e, f as u64)))
+                .unwrap_or((l.len().saturating_sub(8) as usize) / (4 + PAGE * 16 + PAGE / 4));
             let mut reste = au_plus;
             for p in 0..256u128 {
                 if reste == 0 {

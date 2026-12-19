@@ -166,6 +166,133 @@ fn pages_de(corps: &[u8], f: Format) -> BTreeMap<u32, Vec<u8>> {
     m
 }
 
+// 0.918 : le format creux de Lugus (le SPU-128), le même que celui du code machine (vtxc/runtime_x64.vtx) : les seuls mots
+// non nuls, chacun à sa place ; un fichier plein d'avant se lit toujours et se récrit creux.
+//   le cube « VTXCR128 » : par page, la clé (4), N (4), N fois la place (2) et le mot (16), M (4), M fois la place (2) et
+//     le brin (1) ; l'anti-cube « VTXAR128 » : les mêmes, pages et places retournées, tout complémenté après l'en-tête ;
+//     l'ombre « VTXOR128 » : la clé, N, N fois la place (2, de 0 à 2 303) et le mot (16).
+fn creux_page(sortie: &mut Vec<u8>, p: &[u8], f: Format, retourne: bool) {
+    let mut mots: Vec<(u16, u128)> = Vec::new();
+    let mut brins: Vec<(u16, u8)> = Vec::new();
+    for j in 0..MOTS {
+        let q = if retourne { MOTS - 1 - j } else { j };
+        let v = f.lire_mot(p, q);
+        if v != 0 {
+            mots.push((j as u16, v));
+        }
+    }
+    let b = MOTS * f.mot;
+    for j in 0..MOTS {
+        let q = if retourne { MOTS - 1 - j } else { j };
+        let x = (p[b + q / 4] >> (2 * (q % 4))) & 3;
+        if x != 0 {
+            brins.push((j as u16, x));
+        }
+    }
+    sortie.extend_from_slice(&(mots.len() as u32).to_le_bytes());
+    for (j, v) in mots {
+        sortie.extend_from_slice(&j.to_le_bytes());
+        sortie.extend_from_slice(&v.to_le_bytes());
+    }
+    sortie.extend_from_slice(&(brins.len() as u32).to_le_bytes());
+    for (j, x) in brins {
+        sortie.extend_from_slice(&j.to_le_bytes());
+        sortie.push(x);
+    }
+}
+
+/// Lit une page creuse (après sa clé) en page pleine ; rend (la page, la position après), ou None si le fichier finit avant.
+fn page_de_creux(b: &[u8], mut i: usize, f: Format, retourne: bool) -> Option<(Vec<u8>, usize)> {
+    let mut p = vec![0u8; f.page()];
+    let lire32 = |b: &[u8], i: usize| -> Option<u32> { b.get(i..i + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]])) };
+    let n = lire32(b, i)? as usize;
+    i += 4;
+    for _ in 0..n {
+        let x = b.get(i..i + 18)?;
+        let j = u16::from_le_bytes([x[0], x[1]]) as usize;
+        let mut v = [0u8; 16];
+        v.copy_from_slice(&x[2..18]);
+        let q = if retourne { MOTS - 1 - j } else { j };
+        f.ecrire_mot(&mut p, q, u128::from_le_bytes(v));
+        i += 18;
+    }
+    let m = lire32(b, i)? as usize;
+    i += 4;
+    let base = MOTS * f.mot;
+    for _ in 0..m {
+        let x = b.get(i..i + 3)?;
+        let j = u16::from_le_bytes([x[0], x[1]]) as usize;
+        let q = if retourne { MOTS - 1 - j } else { j };
+        p[base + q / 4] |= (x[2] & 3) << (2 * (q % 4));
+        i += 3;
+    }
+    Some((p, i))
+}
+
+/// 0.918 : le nombre de pages d'un cube creux (None : ce n'est pas un cube creux)
+pub fn pages_creuses(chemin: &Path) -> Option<usize> {
+    let b = std::fs::read(chemin).ok()?;
+    if b.len() < 8 || &b[..8] != b"VTXCR128" {
+        return None;
+    }
+    let f = format_de(b"VTXCU128");
+    let (mut n, mut i) = (0, 8);
+    while i + 4 <= b.len() {
+        match page_de_creux(&b, i + 4, f, false) {
+            Some((_, j)) => {
+                n += 1;
+                i = j;
+            }
+            None => break,
+        }
+    }
+    Some(n)
+}
+
+/// 0.918 : les octets du fichier du cube tel qu'ecrire_double l'écrit (creux pour Lugus) : l'empreinte que garde le cube mère
+pub fn fichier_du_cube(octets: &[u8]) -> Vec<u8> {
+    let entete = &octets[..8.min(octets.len())];
+    if entete != b"VTXCU128" {
+        return octets.to_vec();
+    }
+    let f = format_de(entete);
+    let mut c = b"VTXCR128".to_vec();
+    for (k, p) in pages_de(&octets[8..], f) {
+        c.extend_from_slice(&k.to_le_bytes());
+        creux_page(&mut c, &p, f, false);
+    }
+    c
+}
+
+fn ecrire_creux(chemin: &Path, pages: &BTreeMap<u32, Vec<u8>>, f: Format) -> std::io::Result<()> {
+    let mut c = b"VTXCR128".to_vec();
+    for (k, p) in pages {
+        c.extend_from_slice(&k.to_le_bytes());
+        creux_page(&mut c, p, f, false);
+    }
+    std::fs::write(chemin, c)?;
+    let mut corps: Vec<u8> = Vec::new();
+    for (k, p) in pages.iter().rev() {
+        corps.extend_from_slice(&((*k & !255) | (255 - (*k & 255))).to_le_bytes());
+        creux_page(&mut corps, p, f, true);
+    }
+    let mut a = b"VTXAR128".to_vec();
+    a.extend(corps.iter().map(|b| !b));
+    std::fs::write(chemin_anti(chemin), a)?;
+    let mut o = b"VTXOR128".to_vec();
+    for (k, p) in pages {
+        o.extend_from_slice(&k.to_le_bytes());
+        let om = ombre_page(p, f);
+        let nz: Vec<(usize, u128)> = om.iter().copied().enumerate().filter(|(_, v)| *v != 0).collect();
+        o.extend_from_slice(&(nz.len() as u32).to_le_bytes());
+        for (i, v) in nz {
+            o.extend_from_slice(&(i as u16).to_le_bytes());
+            o.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    std::fs::write(chemin_ombre(chemin), o)
+}
+
 /// L'ombre d'une page : pour chaque colonne GG, les neuf mots o0, o1…o8 (voir plus haut).
 fn ombre_page(p: &[u8], f: Format) -> Vec<u128> {
     let mut o = vec![0u128; 256 * 9];
@@ -216,9 +343,12 @@ fn juger(calc: &[u128], lue: &[u128]) -> Colonne {
 
 /// Écrit le cube (en-tête de 8 octets, puis les pages), son anti-cube et son ombre.
 pub fn ecrire_double(chemin: &Path, octets: &[u8]) -> std::io::Result<()> {
-    std::fs::write(chemin, octets)?;
     let entete = &octets[..8.min(octets.len())];
     let f = format_de(entete);
+    if entete == b"VTXCU128" {
+        return ecrire_creux(chemin, &pages_de(&octets[8..], f), f);
+    }
+    std::fs::write(chemin, octets)?;
     // l'anti-cube : chaque page à sa place opposée (255 - k), chaque mot à la sienne (#FFFF - GGBB), le tout complémenté
     let mut corps_anti: Vec<u8> = Vec::new();
     let pages = pages_de(&octets[8.min(octets.len())..], f);
@@ -244,15 +374,100 @@ pub fn ecrire_double(chemin: &Path, octets: &[u8]) -> std::io::Result<()> {
 /// le contenu retenu (en-tête compris), ou None ; ce qui a été réparé est réécrit.
 pub fn lire_double(chemin: &Path, entete: &[u8]) -> Option<Vec<u8>> {
     let f = format_de(entete);
-    let p = std::fs::read(chemin).ok().filter(|b| b.len() >= 8 && &b[..8] == entete);
+    let large = entete == b"VTXCU128";
+    // 0.918 : les fichiers creux (le SPU-128) : relus en pages pleines ; un fichier plein relu sera récrit creux
+    let mut plein = false;
+    let brut = std::fs::read(chemin).ok();
+    let mut pp_creux: Option<BTreeMap<u32, Vec<u8>>> = None;
+    let p = if large && brut.as_ref().map_or(false, |b| b.len() >= 8 && &b[..8] == b"VTXCR128") {
+        let b = brut.unwrap();
+        let mut m = BTreeMap::new();
+        let mut i = 8;
+        while i + 4 <= b.len() {
+            let k = u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+            match page_de_creux(&b, i + 4, f, false) {
+                Some((pg, j)) => {
+                    m.insert(k, pg);
+                    i = j;
+                }
+                None => break,
+            }
+        }
+        pp_creux = Some(m);
+        Some(entete.to_vec())
+    } else {
+        let x = brut.filter(|b| b.len() >= 8 && &b[..8] == entete);
+        if x.is_some() && large {
+            plein = true;
+        }
+        x
+    };
     let ea = entete_avec(entete, b"ANS");
-    let a = std::fs::read(chemin_anti(chemin)).ok().filter(|b| b.len() >= 8 && b[..8] == ea[..]);
+    let brut_a = std::fs::read(chemin_anti(chemin)).ok();
+    let mut pa_creux: Option<BTreeMap<u32, Vec<u8>>> = None;
+    let a = if large && brut_a.as_ref().map_or(false, |b| b.len() >= 8 && &b[..8] == b"VTXAR128") {
+        let b: Vec<u8> = brut_a.unwrap()[8..].iter().map(|x| !x).collect();
+        let mut m = BTreeMap::new();
+        let mut i = 0;
+        while i + 4 <= b.len() {
+            let kk = u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+            match page_de_creux(&b, i + 4, f, true) {
+                Some((pg, j)) => {
+                    m.insert((kk & !255) | (255 - (kk & 255)), pg);
+                    i = j;
+                }
+                None => break,
+            }
+        }
+        pa_creux = Some(m);
+        Some(ea.clone())
+    } else {
+        let x = brut_a.filter(|b| b.len() >= 8 && b[..8] == ea[..]);
+        if x.is_some() && large {
+            plein = true;
+        }
+        x
+    };
     if p.is_none() && a.is_none() {
         noter(INCONNU);
         return None;
     }
     let eo = entete_avec(entete, b"OMB");
-    let ombres: Option<BTreeMap<u32, Vec<u128>>> = std::fs::read(chemin_ombre(chemin)).ok()
+    let brut_o = std::fs::read(chemin_ombre(chemin)).ok();
+    let ombres: Option<BTreeMap<u32, Vec<u128>>> = if large && brut_o.as_ref().map_or(false, |b| b.len() >= 8 && &b[..8] == b"VTXOR128") {
+        let b = brut_o.unwrap();
+        let mut m = BTreeMap::new();
+        let mut i = 8;
+        while i + 8 <= b.len() {
+            let k = u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+            let n = u32::from_le_bytes([b[i + 4], b[i + 5], b[i + 6], b[i + 7]]) as usize;
+            i += 8;
+            let mut v = vec![0u128; 256 * 9];
+            let mut ok = true;
+            for _ in 0..n {
+                match b.get(i..i + 18) {
+                    Some(x) => {
+                        let j = u16::from_le_bytes([x[0], x[1]]) as usize;
+                        let mut w = [0u8; 16];
+                        w.copy_from_slice(&x[2..18]);
+                        if j < 256 * 9 {
+                            v[j] = u128::from_le_bytes(w);
+                        }
+                        i += 18;
+                    }
+                    None => {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            if !ok {
+                break;
+            }
+            m.insert(k, v);
+        }
+        Some(m)
+    } else { brut_o
         .filter(|b| b.len() >= 8 && b[..8] == eo[..])
         .map(|b| {
             let mut m = BTreeMap::new();
@@ -270,13 +485,19 @@ pub fn lire_double(chemin: &Path, entete: &[u8]) -> Option<Vec<u8>> {
                 i += t;
             }
             m
-        });
-    let pp = p.as_ref().map(|b| pages_de(&b[8..], f)).unwrap_or_default();
+        }) };
+    let pp = match pp_creux {
+        Some(m) => m,
+        None => p.as_ref().map(|b| pages_de(&b[8..], f)).unwrap_or_default(),
+    };
     // l'anti-cube relu : complémenté, puis chaque page et chaque mot remis à leur place (l'opposée de l'opposée)
-    let pa: BTreeMap<u32, Vec<u8>> = a.as_ref()
-        .map(|b| pages_de(&b[8..].iter().map(|x| !x).collect::<Vec<u8>>(), f).into_iter()
-            .map(|(k, p)| ((k & !255) | (255 - (k & 255)), retourner(&p, f))).collect())
-        .unwrap_or_default();
+    let pa: BTreeMap<u32, Vec<u8>> = match pa_creux {
+        Some(m) => m,
+        None => a.as_ref()
+            .map(|b| pages_de(&b[8..].iter().map(|x| !x).collect::<Vec<u8>>(), f).into_iter()
+                .map(|(k, p)| ((k & !255) | (255 - (k & 255)), retourner(&p, f))).collect())
+            .unwrap_or_default(),
+    };
     let mut etat = VRAI;
     let mut ombre_fausse = ombres.is_none() && p.is_some() && a.is_some();
     let mut numeros: Vec<u32> = pp.keys().chain(pa.keys()).copied().collect();
@@ -356,7 +577,7 @@ pub fn lire_double(chemin: &Path, entete: &[u8]) -> Option<Vec<u8>> {
     }
     // ce qui a été réparé est réécrit : les trois fichiers redeviennent d'accord (une ombre absente est ajoutée) ; une
     // contradiction que rien n'a tranchée est laissée sur le disque, telle quelle, pour qu'on puisse l'examiner
-    if etat == FAUX || (etat == VRAI && ombre_fausse) {
+    if etat == FAUX || (etat == VRAI && ombre_fausse) || (plein && etat != VARIABLE) {
         let _ = ecrire_double(chemin, &corps);
     }
     noter(etat);

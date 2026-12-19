@@ -9,9 +9,18 @@
 //   - ses pages, ses points (ADN, ARN), la place sur le disque, la densité ; et ce qu'un format creux garderait (les
 //     seuls points non nuls, chacun à sa place : rien ne bouge).
 // → nemeton/druide.espace ; le parloir et le chat : « espace ».
+// 0.918 : le format creux (vtxc/runtime_x64.vtx) : le Druide dit de chaque cube s'il est creux ou plein ; un cube plein
+// devient creux à sa prochaine lecture par son programme (le neuf relu juste, sinon le plein revient).
 
 constante ES_PAGE = 1064964;          // une page rangée : 65 536 mots de 16 octets, puis 16 384 octets de brins
-constante ES_OMBRE = 36868;           // une page de l'ombre : sa clé, 2 304 mots de 16 octets
+
+// des octets dits en Ko sous le Mo, sinon en Mo au dixième
+fonction es_poids(o): texte {
+    si o < 1048576 {
+        retour texte((o + 1023) / 1024) + " Ko";
+    }
+    retour es_mo(o) + " Mo";
+}
 
 // des octets en Mo, au dixième
 fonction es_mo(o): texte {
@@ -19,9 +28,63 @@ fonction es_mo(o): texte {
     retour texte(d / 10) + "," + texte(d % 10);
 }
 
-// un cube rangé lu sans être gardé : [pages, points, adn, arn, octets du fichier] ; pages -1 : ce n'est pas un cube
+// la taille d'un fichier (ses octets lus, sans être gardés) ; 0 s'il manque
+fonction es_taille(chemin: texte) {
+    soit c = ouvrir_lecture("octets:" + chemin);
+    si c == 0 - 1 { retour 0; }
+    soit n = 0;
+    soit x = lire_car(c);
+    tantque x != 0 - 1 {
+        n = n + 1;
+        x = lire_car(c);
+    }
+    fermer(c);
+    retour n;
+}
+
+fonction es_lire(c, n) {
+    soit v = 0;
+    pour i dans 0..n {
+        soit o = lire_car(c);
+        si o == 0 - 1 { retour 0 - 1; }
+        v = v | (o << (8 * i));
+    }
+    retour v;
+}
+
+// 0.918 : un cube creux : ses pages, points, brins (après l'entête)
+fonction es_creux(c, r) {
+    soit fini = 0;
+    tantque fini == 0 {
+        soit k = es_lire(c, 4);
+        soit n = 0;
+        si k != 0 - 1 { n = es_lire(c, 4); }
+        si k == 0 - 1 || n == 0 - 1 {
+            fini = 1;
+        } sinon {
+            pour i dans 0..n {
+                si es_lire(c, 18) == 0 - 1 { fini = 1; }
+            }
+            soit m = es_lire(c, 4);
+            si m == 0 - 1 { fini = 1; }
+            si fini == 0 {
+                pour i2 dans 0..m {
+                    es_lire(c, 2);
+                    soit b = es_lire(c, 1);
+                    si b == 1 { r[2] = r[2] + 1; }
+                    si b == 2 { r[3] = r[3] + 1; }
+                }
+                r[0] = r[0] + 1;
+                r[1] = r[1] + n;
+            }
+        }
+    }
+}
+
+// un cube rangé lu sans être gardé : [pages, points, adn, arn, octets du fichier, creux (1) ou plein (0)] ; pages -1 :
+// ce n'est pas un cube
 fonction es_mesurer(chemin: texte) {
-    soit r = [0, 0, 0, 0, 0];
+    soit r = [0, 0, 0, 0, 0, 0];
     soit c = ouvrir_lecture("octets:" + chemin);
     si c == 0 - 1 {
         r[0] = 0 - 1;
@@ -38,6 +101,13 @@ fonction es_mesurer(chemin: texte) {
         m = m | (o << (8 * i));
     }
     r[4] = 8;
+    si m == 4049353244346438742 {
+        es_creux(c, r);
+        fermer(c);
+        r[4] = es_taille(chemin);
+        r[5] = 1;
+        retour r;
+    }
     si m != 4049353257231340630 {
         fermer(c);
         r[0] = 0 - 1;
@@ -144,14 +214,21 @@ fonction es_dossier(dossier: texte, titre: texte, t) {
                     etat = "variable";
                     t[9] = t[9] + 1;
                 }
-                // sur le disque : le cube, son anti-cube (le même poids), son ombre
-                soit disque = m[4] + m[4] * a_anti + (8 + m[0] * ES_OMBRE) * a_ombre;
+                // sur le disque : le cube, son anti-cube, son ombre (leurs tailles lues)
+                soit disque = m[4] + es_taille(dossier + "anti" + f) + es_taille(dossier + "ombre128-" + reste + ".cub");
                 // le creux : par page, sa clé et deux nombres ; par point, sa place (2 octets) et sa valeur (16) ; par
-                // brin non nul, sa place et son octet (3) ; trois fois (le cube, l'anti-cube) et l'ombre telle quelle
-                soit creux = 2 * (8 + m[0] * 12 + m[1] * 18 + (m[2] + m[3]) * 3) + 8 + m[0] * ES_OMBRE;
-                r = r + etat + " " + f + " (" + es_famille(reste) + ") | " + texte(m[0]) + " page(s), " + texte(m[1])
-                    + " point(s), ADN " + texte(m[2]) + ", ARN " + texte(m[3]) + " | " + es_mo(disque) + " Mo sur le disque ; creux : "
-                    + texte(creux / 1024) + " Ko\n";
+                // brin non nul, sa place et son octet (3) ; deux fois (le cube, l'anti-cube) ; l'ombre : au plus neuf
+                // mots non nuls par point ; un cube déjà creux : sa place même
+                soit creux = 2 * (8 + m[0] * 12 + m[1] * 18 + (m[2] + m[3]) * 3) + 8 + m[0] * 8 + m[1] * 9 * 18;
+                si m[5] == 1 { creux = disque; }
+                soit fmt: texte = "plein";
+                si m[5] == 1 {
+                    fmt = "creux";
+                    t[10] = t[10] + 1;
+                }
+                r = r + etat + " " + f + " (" + es_famille(reste) + ", " + fmt + ") | " + texte(m[0]) + " page(s), " + texte(m[1])
+                    + " point(s), ADN " + texte(m[2]) + ", ARN " + texte(m[3]) + " | " + es_poids(disque) + " sur le disque ; creux : "
+                    + es_poids(creux) + "\n";
                 t[0] = t[0] + 1;
                 t[1] = t[1] + m[0];
                 t[2] = t[2] + m[1];
@@ -186,7 +263,7 @@ fonction es_dossier(dossier: texte, titre: texte, t) {
 }
 
 fonction druide_espace(nemeton: texte): texte {
-    soit t = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    soit t = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     soit c1: texte = es_dossier(nemeton + "../cubes/", "l'espace de l'utilisateur", t);
     soit c2: texte = es_dossier("", "le dossier de vtx", t);
     soit corps: texte = c1 + c2;
@@ -196,9 +273,9 @@ fonction druide_espace(nemeton: texte): texte {
         soit dm = t[2] * 1000000 / (t[1] * 65536);
         dens = texte(dm / 10000) + "," + texte((dm / 1000) % 10) + texte((dm / 100) % 10) + texte((dm / 10) % 10) + texte(dm % 10);
     }
-    soit tete: texte = texte(t[0]) + " cube(s) rangé(s) : " + texte(t[1]) + " page(s), " + texte(t[2]) + " point(s) (ADN "
-        + texte(t[3]) + ", ARN " + texte(t[4]) + "), " + es_mo(t[5]) + " Mo sur le disque ; densité " + dens
-        + " % ; le format creux : " + texte(t[6] / 1024) + " Ko ; " + texte(t[7]) + " vide(s), " + texte(t[9])
+    soit tete: texte = texte(t[0]) + " cube(s) rangé(s) (" + texte(t[10]) + " creux) : " + texte(t[1]) + " page(s), " + texte(t[2]) + " point(s) (ADN "
+        + texte(t[3]) + ", ARN " + texte(t[4]) + "), " + es_poids(t[5]) + " sur le disque ; densité " + dens
+        + " % ; tout creux : " + es_poids(t[6]) + " ; " + texte(t[7]) + " vide(s), " + texte(t[9])
         + " incomplet(s) (variable), " + texte(t[8]) + " orphelin(s) (faux)";
     ecrire_fichier(nemeton + "druide.espace", "# l'espace (druide/espace.vtx) : " + tete
         + "\n# rien n'est écrit dans les cubes : mesuré seulement (la place de chaque point ne bouge pas)\n" + corps);
