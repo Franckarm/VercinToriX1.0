@@ -2411,3 +2411,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - druide/reglages.vtx : `reg_nom_sain`, `reg_declares_garde` (nemeton/druide.reglages_declares, « cle K » en tête).
 - Version 916 (X_VERSION, VERSION_RYTHME, test_x64).
 
+## 0.917 : l'espace (marche 5, la mesure)
+- druide/espace.vtx : `es_mesurer(chemin)` → [pages, points, adn, arn, octets] (lu octet par octet, « octets: ») ;
+  `es_dossier(dossier, titre, t)` ; `druide_espace(nemeton)` → nemeton/druide.espace. Les cubes de l'utilisateur :
+  nemeton + "../cubes/" ; ceux du dossier de vtx : lister_dossier(""). Une page rangée : 1 064 964 octets ; l'ombre :
+  36 868 par page. Agent « espace » (utilisateur.vtx, 3600 s) ; parloir « espace » (repondre.vtx).
+- Piège : un élément de lister_dossier comparé sans « soit x: texte = … » se compare en nombre (le pointeur).
+- Version 917.
+

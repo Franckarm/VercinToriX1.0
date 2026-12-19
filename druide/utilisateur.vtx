@@ -25,6 +25,7 @@ importer "lecons.vtx";
 importer "decider.vtx";
 importer "debat.vtx";
 importer "modules.vtx";
+importer "espace.vtx";
 importer "sante.vtx";
 importer "aiguilleur.vtx";
 importer "reglages.vtx";
@@ -340,6 +341,23 @@ fonction principal() {
         reveilles = reveilles + "sante ";
     } sinon {
         endormis = endormis + "sante ";
+    }
+    // 0.917 : l'espace (la marche 5) : les cubes rangés mesurés, sans rien y écrire ; réveillé quand la liste des
+    // fichiers de cubes change, et au moins une fois l'heure (un cube se range sans changer de nom)
+    soit noms_cubes: texte = "";
+    pour fc dans lister_dossier(nemeton + "../cubes/") {
+        noms_cubes = noms_cubes + fc + "\n";
+    }
+    pour fc2 dans lister_dossier("") {
+        si finit_par(fc2, ".cub") == 1 {
+            noms_cubes = noms_cubes + fc2 + "\n";
+        }
+    }
+    si aiguiller(aig, "espace", aig_empreinte(noms_cubes), 3600) == 1 {
+        afficher("druide : l'espace : " + druide_espace(nemeton));
+        reveilles = reveilles + "espace ";
+    } sinon {
+        endormis = endormis + "espace ";
     }
     si longueur(reveilles) == 0 { reveilles = "aucun "; }
     si longueur(endormis) == 0 { endormis = "aucun "; }

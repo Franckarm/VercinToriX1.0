@@ -1182,6 +1182,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    un régulateur doit juger son propre geste (plus rapide après, ou il revient), comme les paires du Druide. Le
    créateur : « la suite logique est ce que j'espère », avec l'ordre décidé ; il a hâte de l'optimisation, « mais il y
    a encore à faire ».*
+   *0.917 : la marche 5, l'espace (« on suit le cours »). D'abord mesurer : druide/espace.vtx lit chaque cube rangé de
+   l'espace de l'utilisateur et du dossier de vtx, sans rien y écrire (→ nemeton/druide.espace ; le parloir et le chat :
+   « espace » ; un agent de l'aiguilleur, réveillé quand la liste des cubes change, et une fois l'heure) : vrai (le
+   cube, son anti-cube, son ombre), variable (l'un manque), faux (un orphelin), inconnu (pas un cube) ; ses pages, ses
+   points (ADN, ARN), sa place sur le disque, la densité, et ce qu'un format creux garderait. Mesuré ici : 72 points
+   tiennent 41 Mo (20 pages, densité 0,0054 %) : une page rangée fait toujours 1 Mo (65 536 mots de 16 octets), et son
+   anti-cube autant, même pour un seul point ; le creux (chaque point non nul à sa place, rien ne bouge) : 723 Ko, presque
+   tout l'ombre (36 Ko par page), quelques Ko sans elle. La défragmentation au sens de Windows n'a rien à faire ici :
+   les pages vides ne sont déjà pas rangées ; le vide est dans les pages. Le gain est donc un changement de format du
+   cube (le format creux) : une décision du créateur, à prendre avant « les formats figés ». L'obstacle repéré : la
+   lecture rapide d'une page (io_lire_page, en assembleur) et les brins de l'anti-cube (la valeur 3, qu'aucune
+   fonction de vtx ne pose) : le creux se lit dans le code machine même.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
