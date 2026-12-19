@@ -8,6 +8,7 @@ importer "reseau.vtx";
 importer "maponos.vtx";
 importer "modules.vtx";
 importer "sante.vtx";
+importer "reglages.vtx";
 
 fonction empreinte(t: texte) {
     soit h = 2166136261;
@@ -172,7 +173,7 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     }
     si m[0] == "aide" {
         retour signe(tete + "etat vrai\nce que je comprends :\n"
-                     + "  bonjour, journal, lecons, rythmes, decider, fiche, conseils, avis, charte, debat, createur, savoirs, genes, maponos [QUOI],\n  modules [NOM] (le registre des modules : ce qu'ils sont, qui s'en sert), sante (ce qui n'a pas fini, les cubes abîmés, les lenteurs)\n"
+                     + "  bonjour, journal, lecons, rythmes, decider, fiche, conseils, avis, charte, debat, createur, savoirs, genes, maponos [QUOI],\n  modules [NOM] (le registre des modules : ce qu'ils sont, qui s'en sert), sante (ce qui n'a pas fini, les cubes abîmés, les lenteurs),\n  reglages (ce que les modules déclarent, ce que le Druide essaie)\n"
                      + "  ta section (avec ta preuve) : savoir DOMAINE CLE vrai|faux|inconnu|variable | pourquoi ; retirer DOMAINE CLE ;\n"
                      + "  enseignement | texte ; decision | texte ; question | texte ; refaire ; reprendre (celle d'avant le sceau)\n"
                      + "  propose TEXTE (une hypothèse, à mesurer)\n"
@@ -207,6 +208,14 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     }
     si m[0] == "decider" {
         retour rapport(tete, nemeton, "druide.decider", "pas d'avis appris encore");
+    }
+    si m[0] == "reglages" || m[0] == "réglages" {
+        // 0.915 : le dernier état des réglages (refait par le cube du Druide ; ici lu, sans rien changer)
+        soit rreg: texte = lire_fichier(nemeton + "druide.reglages");
+        si longueur(rreg) == 0 {
+            retour signe(tete + "etat inconnu\npas encore de réglages : le cube du Druide ne les a pas encore lus\n");
+        }
+        retour signe(tete + "etat vrai\n" + rreg);
     }
     si m[0] == "sante" || m[0] == "santé" {
         // 0.910 : la santé, refaite à la demande

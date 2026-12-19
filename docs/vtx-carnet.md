@@ -1132,6 +1132,23 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    écart ; les carrés exacts. Le banc : n-body 2,75 → 1,05 s ; spectral-norm 1,93 → 0,17 s (plus vite que Python) ;
    mandelbrot inchangé (additions et multiplications : 12 à 15 ns chacune, l'appel et la sauvegarde des registres).
    Restent : l'addition et la multiplication en ligne (sans appel), les tableaux de flottants du tas, Q32 et Q64.*
+   *Essai 0.914 chez le créateur : n-body 2,96 → 1,61 s, spectral-norm 1,47 → 0,47 s ; fannkuch 0,38 et Gergovie 2
+   640-780 images/s (rien n'y a touché : le bruit, à surveiller). Le créateur (19 décembre, 9 h 20) : l'optimisation
+   sera un travail scientifique, à développer juste avant de sortir de VTX pour s'attaquer aux programmes : elle
+   devient un chantier rangé avant la 1.0 (les flottants en ligne, les tableaux de flottants, binary-trees, Q32/Q64).
+   On reprend le Druide à la marche 3, les réglages : « go ».*
+   *0.915 : la marche 3. Chaque module déclare ses réglages (« // réglage NOM DÉFAUT MIN MAX TENU_PAR | quoi ») ; le
+   premier : taranis.seuil (la règle du coût, 4096, de 64 à 262144, tenu par le Druide), dans le runtime.
+   druide/reglages.vtx (l'agent des réglages, réveillé par l'aiguilleur) : par programme qui lance sur la carte, un
+   essai A contre B (le double, puis la moitié ; jamais deux fois la même valeur), les lancements alternés par
+   l'ordonnance (nemeton/NOM.ordonnance, lue par le programme à l'ouverture du Vergobret), les paires jugées par le test
+   des signes (5 sur 6 : gardé ou défait ; 8 sans décision : inconnu), un budget de 3 essais par signature (un essai
+   gagné en rend un). Le rythme porte la valeur appliquée (treizième champ). Essayé ici sur un programme simulé où
+   8192 vaut mieux : trouvé en 10 lancements, 16384 essayé et défait, puis il s'arrête. La fiche du programme dans son
+   dossier (NOM.druide : nom, version, signature, première durée), posée à sa première fin, refaite si la signature
+   change (Linux : le dossier de l'exécutable ; Windows : le dossier où il est lancé, l'argv[0] n'y est pas encore lu) ;
+   la page dit « exe ». Le parloir et le chat : « reglages ». Gutuater et le Vergobret : leurs réglages restent à eux
+   (à déclarer) ; la supervision : la marche suivante.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

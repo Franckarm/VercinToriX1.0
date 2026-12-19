@@ -27,6 +27,7 @@ importer "debat.vtx";
 importer "modules.vtx";
 importer "sante.vtx";
 importer "aiguilleur.vtx";
+importer "reglages.vtx";
 
 constante F_MACHINE = 4100;
 constante F_SAVOIRS = 4101;
@@ -256,6 +257,13 @@ fonction principal() {
         reveilles = reveilles + "rythmes ";
     } sinon {
         endormis = endormis + "rythmes ";
+    }
+    // 0.915 : l'agent des réglages (les rythmes et les pages : ce que chaque valeur essayée a donné)
+    si aiguiller(aig, "reglages", aig_fichiers(nemeton, ".rythme") ^ (aig_fichiers(nemeton, ".page") * 3) ^ muet, 0) == 1 {
+        journal = druide_reglages(nemeton, journal, muet);
+        reveilles = reveilles + "reglages ";
+    } sinon {
+        endormis = endormis + "reglages ";
     }
     // 0.902 : il apprend à décider (le registre des expériences, le banc), jugé contre la loi de Gutuater
     // 0.904 : les pages des programmes (écrites chaque seconde pendant qu'ils tournent, une dernière fois à la fin) :

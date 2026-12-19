@@ -1,0 +1,242 @@
+// machine : lugus
+// 0.915 : les réglages (la marche 3 de « gérer tous les modules du langage »). Chaque module déclare les siens dans son
+// texte, sur une ligne « // réglage NOM DÉFAUT MIN MAX TENU_PAR | ce qu'il règle » ; TENU_PAR dit qui le règle :
+// gutuater, vergobret (ils règlent les leurs, le Druide les juge), ou druide (personne d'autre : le Druide le règle).
+// Le Druide règle ceux qu'il tient, un seul à la fois et par programme, par une ordonnance (nemeton/NOM.ordonnance) que
+// le programme lit à son ouverture :
+//   - un essai : l'ancienne valeur A contre une nouvelle B (le double, puis la moitié), dans les bornes ;
+//   - les lancements alternent A et B ; chaque paire (le i-ème de A, le i-ème de B, mêmes entrées) a un gagnant (la
+//     durée la plus courte) : le test des signes, sans moyenne, que le bruit de la machine ne trompe pas ;
+//   - B gagne 5 paires sur 6 : gardé (vrai) ; A gagne 5 sur 6 : défait (faux) ; 8 paires sans décision : inconnu, A
+//     reste ;
+//   - un budget d'essais par programme et par signature (3 à la première lecture ; un essai gagné en rend un) ;
+//     une signature nouvelle (le programme reforgé) : le budget revient, la valeur gardée reste.
+// Muet (la charte non signée), il retire ses ordonnances. Il écrit nemeton/druide.reglages ; le parloir : « reglages ».
+
+importer "aiguilleur.vtx";
+
+fonction reg_champ(t: texte, champ: texte): texte {
+    pour l dans decouper(t, "\n") {
+        soit m = mots(l);
+        si longueur(m) >= 2 && m[0] == champ {
+            retour m[1];
+        }
+    }
+    retour "";
+}
+
+// les réglages déclarés dans un fichier : « NOM DÉFAUT MIN MAX TENU | quoi » par ligne
+fonction reg_declares_de(chemin: texte): texte {
+    soit r: texte = "";
+    pour l dans decouper(lire_fichier(chemin), "\n") {
+        soit p = 0;
+        tantque p < longueur(l) && (car(l, p) == 32 || car(l, p) == 9) {
+            p = p + 1;
+        }
+        soit t: texte = sous_texte(l, p, longueur(l));
+        si commence_par(t, "// réglage ") == 1 {
+            soit m = mots(sous_texte(t, 11, longueur(t)));
+            si longueur(m) >= 5 {
+                r = r + sous_texte(t, 11, longueur(t)) + " (" + chemin + ")\n";
+            }
+        }
+    }
+    retour r;
+}
+
+// tous les réglages déclarés : le runtime du code machine, puis les modules des fiches de forge
+fonction reg_declares(nemeton: texte): texte {
+    soit r: texte = reg_declares_de("vtxc/runtime_x64.vtx");
+    soit vus = [""];
+    retirer(vus);
+    pour f dans lister_dossier(nemeton) {
+        si finit_par(f, ".forge") == 1 {
+            pour l dans decouper(lire_fichier(nemeton + f), "\n") {
+                soit m = mots(l);
+                si longueur(m) >= 3 && (m[0] == "source" || m[0] == "module") {
+                    soit ch: texte = sous_texte(l, longueur(m[0]) + longueur(m[1]) + 2, longueur(l));
+                    soit deja = 0;
+                    pour v dans vus {
+                        si v == ch { deja = 1; }
+                    }
+                    si deja == 0 {
+                        ajouter(vus, ch);
+                        r = r + reg_declares_de(ch);
+                    }
+                }
+            }
+        }
+    }
+    retour r;
+}
+
+// l'ordonnance d'un programme (vide : retirée)
+fonction reg_ordonner(nemeton: texte, nom: texte, valeur) {
+    si valeur == 0 {
+        ecrire_fichier(nemeton + nom + ".ordonnance", "");
+        retour;
+    }
+    ecrire_fichier(nemeton + nom + ".ordonnance", "druide ordonnance\nreglage taranis.seuil " + texte(valeur) + "\n");
+}
+
+// l'agent des réglages : rend le journal augmenté ; écrit druide.reglages et les ordonnances
+fonction druide_reglages(nemeton: texte, journal: texte, muet): texte {
+    soit dec: texte = reg_declares(nemeton);
+    soit rapport: texte = "# les réglages (druide/reglages.vtx)\n# déclarés (nom, défaut, min, max, tenu par | quoi) :\n" + dec;
+    rapport = rapport + "# les essais du Druide (taranis.seuil, tenu par lui) :\n";
+    soit def = 4096;
+    pour f dans lister_dossier(nemeton) {
+        si finit_par(f, ".page") == 1 {
+            soit nom: texte = sous_texte(f, 0, longueur(f) - 5);
+            soit pg: texte = lire_fichier(nemeton + f);
+            si nombre(reg_champ(pg, "lancements")) > 0 {
+                si muet == 1 {
+                    reg_ordonner(nemeton, nom, 0);
+                    continuer;
+                }
+                soit sig: texte = reg_champ(pg, "signature");
+                // l'état : « garde V », « essai A B », « budget N », « signature S »
+                soit etr: texte = lire_fichier(nemeton + nom + ".reglages");
+                soit garde = nombre(reg_champ(etr, "garde"));
+                si garde == 0 { garde = def; }
+                soit budget = 3;
+                si longueur(reg_champ(etr, "budget")) > 0 { budget = nombre(reg_champ(etr, "budget")); }
+                si reg_champ(etr, "signature") != sig {
+                    budget = 3;                     // installé, ou reforgé : le budget revient
+                }
+                soit ea = 0;
+                soit eb = 0;
+                soit depuis = 0;
+                pour l dans decouper(etr, "\n") {
+                    soit m = mots(l);
+                    si longueur(m) >= 4 && m[0] == "essai" {
+                        ea = nombre(m[1]);
+                        eb = nombre(m[2]);
+                        depuis = nombre(m[3]);
+                    }
+                }
+                // les valeurs déjà essayées pour cette signature (« essayes V V … ») : jamais deux fois
+                soit essayes: texte = " ";
+                si reg_champ(etr, "signature") == sig {
+                    pour l0 dans decouper(etr, "\n") {
+                        si commence_par(l0, "essayes ") == 1 {
+                            essayes = sous_texte(l0, 7, longueur(l0)) + " ";
+                        }
+                    }
+                }
+                // les durées de A et de B (mêmes entrées : les plus fréquentes), dans l'ordre
+                soit da = [0];
+                retirer(da);
+                soit db = [0];
+                retirer(db);
+                si eb > 0 {
+                    soit ent: texte = "";
+                    soit lignes = decouper(lire_fichier(nemeton + nom + ".rythme"), "\n");
+                    pour l2 dans lignes {
+                        soit m2 = mots(l2);
+                        si longueur(m2) >= 13 && m2[0] == "rythme" && m2[2] == "x64" && m2[11] == sig {
+                            ent = m2[3];
+                        }
+                    }
+                    // seulement les lancements faits depuis le début de l'essai (le rythme garde ses 20 dernières lignes :
+                    // le compte se fait sur la somme de contrôle des lignes, pas sur leur rang)
+                    soit vue = 0;
+                    pour l3 dans lignes {
+                        soit m3 = mots(l3);
+                        si longueur(m3) >= 13 && m3[0] == "rythme" && aig_empreinte(l3) == depuis {
+                            vue = 1;
+                            continuer;
+                        }
+                        si depuis != 0 && vue == 0 {
+                            continuer;
+                        }
+                        si longueur(m3) >= 13 && m3[0] == "rythme" && m3[2] == "x64" && m3[11] == sig && m3[3] == ent {
+                            soit v = nombre(m3[12]);
+                            si v == 0 { v = def; }
+                            si v == ea { ajouter(da, nombre(m3[4])); }
+                            si v == eb { ajouter(db, nombre(m3[4])); }
+                        }
+                    }
+                }
+                soit np = longueur(da);
+                si longueur(db) < np { np = longueur(db); }
+                soit gb = 0;
+                soit ga = 0;
+                pour i dans 0..np {
+                    si db[i] < da[i] { gb = gb + 1; }
+                    si da[i] < db[i] { ga = ga + 1; }
+                }
+                soit dit: texte = "";
+                si eb > 0 && gb >= 5 {
+                    dit = "vrai : " + texte(eb) + " gardé (" + texte(gb) + " paires sur " + texte(np) + ")";
+                    garde = eb;
+                    budget = budget + 1;
+                    eb = 0;
+                } sinon si eb > 0 && ga >= 5 {
+                    dit = "faux : " + texte(eb) + " défait, " + texte(ea) + " reste (" + texte(ga) + " paires sur " + texte(np) + ")";
+                    eb = 0;
+                } sinon si eb > 0 && np >= 8 {
+                    dit = "inconnu : " + texte(ea) + " contre " + texte(eb) + " sans décision en " + texte(np) + " paires ; " + texte(ea) + " reste";
+                    eb = 0;
+                }
+                // un essai nouveau, s'il reste du budget : le double, puis la moitié (dans les bornes)
+                si eb == 0 && budget > 0 {
+                    soit essais_faits = nombre(reg_champ(etr, "faits"));
+                    soit cand = garde * 2;
+                    si cand > 262144 || contient_texte(essayes, " " + texte(cand) + " ") == 1 {
+                        cand = garde / 2;
+                    }
+                    si cand < 64 || contient_texte(essayes, " " + texte(cand) + " ") == 1 {
+                        cand = 0;
+                    }
+                    si cand >= 64 && cand <= 262144 && cand != garde {
+                        ea = garde;
+                        eb = cand;
+                        budget = budget - 1;
+                        etr = "faits " + texte(essais_faits + 1) + "\n";
+                        essayes = essayes + texte(garde) + " " + texte(cand) + " ";
+                        // le début de l'essai : la dernière ligne du rythme (son empreinte)
+                        depuis = 0;
+                        pour l4 dans decouper(lire_fichier(nemeton + nom + ".rythme"), "\n") {
+                            si commence_par(l4, "rythme ") == 1 {
+                                depuis = aig_empreinte(l4);
+                            }
+                        }
+                    }
+                }
+                // la prochaine valeur : celle qui a le moins de lancements dans l'essai (l'alternance)
+                soit prochaine = garde;
+                si eb > 0 {
+                    prochaine = ea;
+                    si longueur(db) < longueur(da) {
+                        prochaine = eb;
+                    }
+                }
+                si prochaine == def {
+                    reg_ordonner(nemeton, nom, 0);
+                } sinon {
+                    reg_ordonner(nemeton, nom, prochaine);
+                }
+                soit etat_n: texte = "garde " + texte(garde) + "\nbudget " + texte(budget) + "\nsignature " + sig
+                                     + "\nfaits " + texte(nombre(reg_champ(etr, "faits"))) + "\n";
+                etat_n = etat_n + "essayes" + essayes + "\n";
+                si eb > 0 {
+                    etat_n = etat_n + "essai " + texte(ea) + " " + texte(eb) + " " + texte(depuis) + "\n";
+                }
+                ecrire_fichier(nemeton + nom + ".reglages", etat_n);
+                soit ligne: texte = nom + " : taranis.seuil gardé " + texte(garde) + ", budget " + texte(budget);
+                si eb > 0 {
+                    ligne = ligne + ", essai " + texte(ea) + " contre " + texte(eb) + " (" + texte(longueur(da)) + " et "
+                            + texte(longueur(db)) + " lancements ; paires : " + texte(gb) + " pour, " + texte(ga) + " contre)";
+                }
+                si longueur(dit) > 0 {
+                    ligne = ligne + " ; " + dit;
+                    journal = journal + "réglage de " + nom + " : " + dit + "\n";
+                }
+                rapport = rapport + ligne + " ; ordonnance : " + texte(prochaine) + "\n";
+            }
+        }
+    }
+    ecrire_fichier(nemeton + "druide.reglages", rapport);
+    retour journal;
+}

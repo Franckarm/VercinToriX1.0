@@ -2394,3 +2394,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Vérifié contre l'ancienne qflot.s (/tmp/qflot_ancien.s, assemblée à côté, symboles préfixés) : th.c / th2.c,
   20 millions de paires au hasard, aucun écart. L'assembleur de vtx (forge/assembleur.vtx) les assemble (test_construire).
 
+## 0.915 : les réglages (marche 3)
+- runtime_x64 : la déclaration « // réglage taranis.seuil 4096 64 262144 druide | … » ; dans __xk_vg_ouvrir, l'ordonnance
+  (« druide ordonnance », « reglage taranis.seuil V ») → @[__xk_s(110)] et @3[16777206] ; `__x_ordonnance_valeur` ; le
+  rythme : 13 champs (le seuil appliqué) ; `__x_druide_fiche` (NOM.druide à côté de l'exécutable) et `__x_exe_dossier`
+  (le service 38, rang -1 : argv[0] sous Linux) ; la page : « exe ».
+- druide/reglages.vtx : `reg_declares` (le runtime et les modules des fiches), `druide_reglages(nemeton, journal,
+  muet)` : NOM.reglages (garde, budget, signature, faits, essayes, essai A B DEPUIS : l'empreinte de la dernière ligne
+  du rythme au début de l'essai) ; utilisateur.vtx (l'agent « reglages » de l'aiguilleur) ; repondre.vtx « reglages ».
+- test_x64 : le rythme a 13 champs.
+

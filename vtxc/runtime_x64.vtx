@@ -1982,6 +1982,24 @@ fonction __xk_vg_ouvrir() {
     si texte_egal(__x_env("VTX_BANC"), "oui") == 1 {
         @[__xk_s(110)] = 1099511627776;
     }
+    // 0.915 : l'ordonnance du Druide (nemeton/NOM.ordonnance, « reglage taranis.seuil V ») : la règle du coût prend son
+    // seuil ; hors des bornes déclarées, ou sans la tête « druide ordonnance », elle est ignorée. Le banc la tait.
+    // réglage taranis.seuil 4096 64 262144 druide | la règle du coût : moins de tours, la boucle hésite (le Vergobret)
+    @3[16777206] = 0;
+    si texte_egal(__x_env("VTX_BANC"), "oui") == 0 && texte_egal(__x_env("VTX_DRUIDE"), "non") == 0 {
+        soit nom_o: texte = __x_druide_nom();
+        soit d_o: texte = __x_druide_nemeton();
+        si longueur(nom_o) > 0 && longueur(d_o) > 0 {
+            soit o: texte = __x_druide_lire_texte(__texte_plus(__texte_plus(d_o, "/"), __texte_plus(nom_o, ".ordonnance")));
+            si __xk_vg_est(o, 0, "druide ordonnance") == 1 {
+                soit vo = __x_ordonnance_valeur(o, "reglage taranis.seuil ");
+                si vo >= 64 && vo <= 262144 {
+                    @[__xk_s(110)] = vo;
+                    @3[16777206] = vo;
+                }
+            }
+        }
+    }
     soit d: texte = __xk_vg_dossier();
     @[__xk_s(117)] = 0;
     si longueur(d) == 0 {
@@ -2398,6 +2416,29 @@ fonction __x_druide_page_tic(t) {
     __x_druide_page_ecrire(d, nom, t, 0);
 }
 
+// 0.915 : la valeur d'une ligne d'ordonnance (« cle V ») ; 0 si elle manque
+fonction __x_ordonnance_valeur(t: texte, cle: texte) {
+    soit n = longueur(t);
+    soit k = longueur(cle);
+    soit i = 0;
+    tantque i < n {
+        si i + k <= n && texte_egal(sous_texte(t, i, i + k), cle) == 1 {
+            soit v = 0;
+            soit j = i + k;
+            tantque j < n && car(t, j) >= 48 && car(t, j) <= 57 {
+                v = v * 10 + car(t, j) - 48;
+                j = j + 1;
+            }
+            retour v;
+        }
+        tantque i < n && car(t, i) != 10 {
+            i = i + 1;
+        }
+        i = i + 1;
+    }
+    retour 0;
+}
+
 // 0.912 : un fichier en tableau de caractères (sans les retours chariot), lu une fois ; vide s'il manque
 fonction __x_druide_lire_car(nom: texte) {
     soit t = tableau(0);
@@ -2514,6 +2555,9 @@ fonction __x_druide_page_ecrire(d: texte, nom: texte, depuis, fini) {
     ecrire_nombre(cr, @3[16777185]);
     ecrire_texte(cr, "\nsignature ");
     ecrire_nombre(cr, @3[16777203]);
+    ecrire_texte(cr, "\nexe ");
+    ecrire_texte(cr, __x_exe_dossier());
+    ecrire_texte(cr, nom);
     ecrire_texte(cr, "\nmorts ");
     ecrire_nombre(cr, @3[16777205]);
     ecrire_texte(cr, "\ndisque ");
@@ -2603,8 +2647,61 @@ fonction __x_druide_fin() {
     ecrire_nombre(cr, @3[16777184]);
     ecrire_car(cr, 32);
     ecrire_nombre(cr, @3[16777203]);                    // 0.910 : la signature (les lenteurs reliées aux modules)
+    ecrire_car(cr, 32);
+    ecrire_nombre(cr, @3[16777206]);                    // 0.915 : le seuil de l'ordonnance appliqué (0 : le défaut)
     ecrire_car(cr, 10);
     fermer(cr);
+    __x_druide_fiche(nom, duree);
+}
+
+// 0.915 : la fiche du programme, dans son propre dossier (à côté de l'exécutable : NOM.druide), posée à sa première
+// fin et refaite quand sa signature change (décision du créateur, 19 décembre : elle part avec le programme quand on le
+// désinstalle) : son nom, sa signature, sa version, sa première durée ; le Druide la retrouve par la page (« exe »)
+fonction __x_druide_fiche(nom: texte, duree) {
+    soit chemin: texte = __texte_plus(__texte_plus(__x_exe_dossier(), nom), ".druide");
+    soit av: texte = __x_druide_lire_texte(chemin);
+    si longueur(av) > 0 && __x_ordonnance_valeur(av, "signature ") == @3[16777203] {
+        retour;
+    }
+    soit f = ouvrir_ecriture(chemin);
+    si f == (0 - 1) {
+        retour;
+    }
+    ecrire_texte(f, "druide fiche\nnom ");
+    ecrire_texte(f, nom);
+    ecrire_texte(f, "\nversion ");
+    ecrire_nombre(f, @3[16777186]);
+    ecrire_texte(f, "\nsignature ");
+    ecrire_nombre(f, @3[16777203]);
+    ecrire_texte(f, "\npremiere_duree_us ");
+    ecrire_nombre(f, duree);
+    ecrire_texte(f, "\n");
+    fermer(f);
+}
+
+// 0.915 : le dossier de l'exécutable (argv[0], le rang -1 du service 38, jusqu'au dernier / ou \) ; vide : le dossier
+// courant (Windows ne le donne pas encore : la fiche va dans le dossier où le programme est lancé)
+fonction __x_exe_dossier(): texte {
+    soit l = tableau(0);
+    soit k = 0;
+    soit base = 4294967295 << 32;
+    soit x = __service(38, base | k);
+    tantque x != (0 - 1) && k < 1000 {
+        ajouter(l, x);
+        k = k + 1;
+        x = __service(38, base | k);
+    }
+    soit d = 0 - 1;
+    pour i dans 0..longueur(l) {
+        si l[i] == 47 || l[i] == 92 {
+            d = i;
+        }
+    }
+    soit r = tableau(0);
+    pour i2 dans 0..(d + 1) {
+        ajouter(r, l[i2]);
+    }
+    retour texte_de_caracteres(r);
 }
 
 // ---- 0.899 : le Vergobret tient son carnet dans le programme même (le tandem avec Taranis). Le programme fini, ses
