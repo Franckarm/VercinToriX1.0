@@ -2436,3 +2436,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   parloir « lecture [NOM] » (repondre.vtx).
 - Version 919.
 
+## 0.920 : la gravité (Barnes-Hut sur l'arbre linéaire)
+- bibliotheque/gravite.vtx : structure Arbre { ordre, codes, deb, fin, enf, nenf, niv, pre, cle, n } ; code_morton,
+  cle_case (k << 24 | #RRGGBB masqué), texte_case, gravite_batir, gravite_case, gravite_juger (logique),
+  gravite_forces, gravite_directe, gravite_pas. GR_FEUILLE 8, GR_DOUX 1.0.
+- exemples/gravite.vtx [N] ; essai section 21 (2000 corps). mesures/barnes_hut : l'épreuve en C.
+- Pièges : dico() confond les clés au-delà de 24 bits ; un tableau(n) de flottants vaut « inconnu » partout.
+- Version 920.
+

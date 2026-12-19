@@ -1,0 +1,103 @@
+// machine : lugus
+// 0.920 : un amas de corps attirés les uns par les autres, calculé deux fois : la somme directe (exacte, n²) et la
+// méthode de Barnes-Hut sur l'arbre linéaire du cube (bibliotheque/gravite.vtx, n log n). Il dit l'erreur, le nombre
+// d'interactions et le temps ; puis quelques cases de l'arbre (#RRGGBB (niveau)) et ce qu'elles portent.
+//     vtx forger exemples/gravite.vtx -o gravite ; gravite [N]
+importer "../bibliotheque/gravite.vtx";
+
+fonction en_milliemes(v): texte {
+    soit t: texte = texte(v / 1000) + ",";
+    soit r = v % 1000;
+    si r < 100 { t = t + "0"; }
+    si r < 10 { t = t + "0"; }
+    retour t + texte(r);
+}
+
+fonction principal() {
+    soit n = 1000;
+    si nombre_arguments() > 0 { n = max(16, min(60000, nombre(argument(0)))); }
+    graine(7);
+    soit x: flottant[] = tableau(n);
+    soit y: flottant[] = tableau(n);
+    soit z: flottant[] = tableau(n);
+    soit m: flottant[] = tableau(n);
+    // un amas serré au centre, plus lâche au bord (le rayon tiré au carré), dans le cube de 256
+    pour i dans 0..n {
+        soit u = hasard_flottant();
+        soit r = 110.0 * u * u;
+        soit c = 2.0 * hasard_flottant() - 1.0;
+        soit ph = 2.0 * pi() * hasard_flottant();
+        soit s = racine(1.0 - c * c);
+        x[i] = 128.0 + r * s * cosinus(ph);
+        y[i] = 128.0 + r * s * sinus(ph);
+        z[i] = 128.0 + r * c;
+        m[i] = 1.0 / flottant(n);
+    }
+    soit gx: flottant[] = tableau(n);
+    soit gy: flottant[] = tableau(n);
+    soit gz: flottant[] = tableau(n);
+    soit t0 = horloge_us();
+    soit ndir = gravite_directe(x, y, z, m, n, gx, gy, gz);
+    soit tdir = horloge_us() - t0;
+    afficher("gravité : " + texte(n) + " corps ; la somme directe : " + texte(ndir) + " interactions en " + texte(tdir / 1000) + " ms");
+    soit t1 = horloge_us();
+    soit cx: flottant[] = tableau(0);
+    soit cy: flottant[] = tableau(0);
+    soit cz: flottant[] = tableau(0);
+    soit cm: flottant[] = tableau(0);
+    soit a = gravite_batir(x, y, z, m, n, cx, cy, cz, cm);
+    soit tarbre = horloge_us() - t1;
+    afficher("l'arbre linéaire : " + texte(longueur(a.deb)) + " cases, bâti en " + texte(tarbre / 1000) + " ms ; la masse de la racine "
+             + texte(entier(cm[0] * 1000.0)) + " millièmes");
+    soit ax: flottant[] = tableau(n);
+    soit ay: flottant[] = tableau(n);
+    soit az: flottant[] = tableau(n);
+    pour th dans [3, 5, 7, 10] {
+        soit theta = flottant(th) / 10.0;
+        soit t2 = horloge_us();
+        soit nbh = gravite_forces(a, x, y, z, m, n, cx, cy, cz, cm, theta, ax, ay, az);
+        soit tbh = horloge_us() - t2;
+        // l'erreur relative moyenne, en cent-millièmes
+        soit somme = 0.0;
+        pour i2 dans 0..n {
+            soit ex = ax[i2] - gx[i2];
+            soit ey = ay[i2] - gy[i2];
+            soit ez = az[i2] - gz[i2];
+            soit g2 = gx[i2] * gx[i2] + gy[i2] * gy[i2] + gz[i2] * gz[i2];
+            somme = somme + racine((ex * ex + ey * ey + ez * ez) / g2);
+        }
+        soit err = entier(somme / flottant(n) * 100000.0);
+        afficher("Barnes-Hut, theta " + texte(th / 10) + "," + texte(th % 10) + " : " + texte(nbh) + " interactions ("
+                 + texte(nbh * 1000 / max(1, ndir) / 10) + "," + texte(nbh * 1000 / max(1, ndir) % 10) + " % de la somme directe), en "
+                 + texte(tbh / 1000) + " ms ; l'erreur moyenne " + en_milliemes(err) + " %");
+    }
+    // quelques cases, par leur adresse : celles du premier corps, du niveau 1 au niveau 4
+    pour k dans 1..5 {
+        soit cle = cle_case(x[0], y[0], z[0], k);
+        soit q = gravite_case(a, cle);
+        si q >= 0 {
+            afficher(texte_case(cle) + " : " + texte(a.fin[q] - a.deb[q]) + " corps, son centre de masse #"
+                     + gr_hex2(gr_place(cx[q])) + gr_hex2(gr_place(cy[q])) + gr_hex2(gr_place(cz[q])));
+        } sinon {
+            afficher(texte_case(cle) + " : pas divisée (une feuille au-dessus)");
+        }
+    }
+    // dix pas de temps (le saut de grenouille, l'arbre rebâti à chaque pas), l'amas au repos au départ
+    soit vx: flottant[] = tableau(n);
+    soit vy: flottant[] = tableau(n);
+    soit vz: flottant[] = tableau(n);
+    // (un tableau de flottants neuf n'est pas à zéro : ses mots nuls sont « inconnu » en quaternaire)
+    pour i4 dans 0..n {
+        vx[i4] = 0.0;
+        vy[i4] = 0.0;
+        vz[i4] = 0.0;
+    }
+    gravite_forces(a, x, y, z, m, n, cx, cy, cz, cm, 0.5, ax, ay, az);
+    soit t3 = horloge_us();
+    soit total = 0;
+    pour pas dans 0..10 {
+        total = total + gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, 0.5, 20.0);
+    }
+    afficher("dix pas de temps (theta 0,5) : " + texte(total) + " interactions en " + texte((horloge_us() - t3) / 1000)
+             + " ms ; le premier corps en #" + gr_hex2(gr_place(x[0])) + gr_hex2(gr_place(y[0])) + gr_hex2(gr_place(z[0])));
+}

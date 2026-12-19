@@ -1,0 +1,320 @@
+// machine : lugus
+// 0.920 : la gravité de VercinToriX (demande du créateur, 19 décembre : « un système natif de gravité au centre d'un
+// cube » ; puis « on fait tout ça : bibliothèque, méthode Barnes-Hut, arbre linéaire »).
+//
+// L'arbre est l'adresse du cube. Un corps à la place (x, y, z) du cube de 256 a l'adresse #RRGGBB (R = x, G = y,
+// B = z, chacun sur 8 bits). Chaque bit d'un axe choisit une moitié : le premier bit de R, de G et de B choisit l'un
+// des huit cubes de 128, le deuxième l'un des huit de 64… Une case de l'arbre s'écrit donc avec son niveau :
+//     #808080 (1)   le huitième du cube où R, G et B passent 127 ;
+//     #C04080 (2)   une case de 64 de côté ;   #C04080 (8)   une seule place.
+// Pour trouver la case d'un corps à un niveau, on masque son adresse : rien à parcourir (l'arbre linéaire).
+// Les corps sont rangés par leur code de Morton (les bits de R, G et B entrelacés, du plus fort au plus faible) :
+// chaque case est alors une suite de corps qui se touchent dans ce rangement.
+//
+// Chaque case porte sa masse et son centre de masse (pas son centre géométrique : mesuré le 19 décembre, mesures/
+// barnes_hut, le centre de la case se trompe de 9 à 36 %, le centre de masse de 0,07 à 2 %).
+//
+// La méthode de Barnes-Hut : un corps voit une case lointaine comme un seul point (son centre de masse). La case est
+// jugée en quatre valeurs (gravite_juger) :
+//     vrai      assez loin (sa taille sur sa distance sous theta) : un seul point ;
+//     faux      trop près : elle s'ouvre (ses huit enfants), ou, feuille, chacun de ses corps ;
+//     inconnu   vide : rien ;
+//     variable  le corps lui-même est dedans : elle s'ouvre toujours (un corps ne s'attire pas lui-même).
+// Le coût passe de n² à n log n ; theta règle l'échange entre l'erreur et le temps (0,5 : de l'ordre de 0,3 %).
+//
+//   soit a = gravite_batir(x, y, z, m, n, cx, cy, cz, cm);       // l'arbre (cx…cm : les centres et les masses)
+//   gravite_forces(a, x, y, z, m, n, cx, cy, cz, cm, 0.5, ax, ay, az);   // les accélérations (G = 1)
+//   gravite_case(a, cle_case(x[i], y[i], z[i], 3))                // la case d'un niveau : son numéro dans l'arbre
+//   texte_case(cle)                                               // « #C04080 (2) »
+
+constante GR_FEUILLE = 8;           // au plus tant de corps dans une feuille (sous elle, l'arbre ne se divise plus)
+constante GR_DOUX = 1.0;            // l'adoucissement : une place au carré ajoutée à la distance (deux corps confondus restent finis)
+
+// l'arbre : ses cases dans l'ordre où elles naissent (les enfants d'une case se suivent)
+structure Arbre { ordre, codes, deb, fin, enf, nenf, niv, pre, cle, n }
+
+// une coordonnée du cube : l'entier de 0 à 255
+fonction gr_place(v: flottant) {
+    si v < 0.0 { retour 0; }
+    si v >= 255.0 { retour 255; }
+    retour entier(v);
+}
+
+// le code de Morton de l'adresse #RRGGBB : à chaque bit (du plus fort), R puis G puis B
+fonction code_morton(r, g, b) {
+    soit c = 0;
+    soit k = 7;
+    pour i dans 0..8 {
+        c = c * 8 + ((r >> k) & 1) * 4 + ((g >> k) & 1) * 2 + ((b >> k) & 1);
+        k = k - 1;
+    }
+    retour c;
+}
+
+// la case du niveau k (0 : tout le cube ; 8 : une place) d'un point : (k << 24) | #RRGGBB masqué
+fonction cle_case(x: flottant, y: flottant, z: flottant, k) {
+    soit masque = (255 << (8 - k)) & 255;
+    retour (k << 24) | ((gr_place(x) & masque) << 16) | ((gr_place(y) & masque) << 8) | (gr_place(z) & masque);
+}
+
+fonction gr_hex2(v): texte {
+    soit c: texte = "0123456789ABCDEF";
+    retour sous_texte(c, (v >> 4) & 15, ((v >> 4) & 15) + 1) + sous_texte(c, v & 15, (v & 15) + 1);
+}
+
+// « #RRGGBB (k) »
+fonction texte_case(cle): texte {
+    retour "#" + gr_hex2((cle >> 16) & 255) + gr_hex2((cle >> 8) & 255) + gr_hex2(cle & 255) + " (" + texte(cle >> 24) + ")";
+}
+
+// l'arbre bâti sur n corps ; cx, cy, cz, cm (des tableaux de flottants vides) reçoivent les centres de masse et les
+// masses de ses cases
+fonction gravite_batir(x: flottant[], y: flottant[], z: flottant[], m: flottant[], n, cx: flottant[], cy: flottant[],
+                       cz: flottant[], cm: flottant[]): Arbre {
+    soit a = Arbre { ordre: tableau(n), codes: tableau(n), deb: tableau(0), fin: tableau(0), enf: tableau(0),
+                     nenf: tableau(0), niv: tableau(0), pre: tableau(0), cle: tableau(0), n: n };
+    // les corps rangés par leur code (le code et le numéro dans un seul nombre : n < 65 536)
+    soit cles = tableau(n);
+    pour i dans 0..n {
+        cles[i] = code_morton(gr_place(x[i]), gr_place(y[i]), gr_place(z[i])) * 65536 + i;
+    }
+    trier(cles);
+    pour j dans 0..n {
+        a.ordre[j] = cles[j] % 65536;
+        a.codes[j] = cles[j] / 65536;
+    }
+    // la racine, puis chaque case dans l'ordre (ses enfants à la suite)
+    ajouter(a.deb, 0);
+    ajouter(a.fin, n);
+    ajouter(a.enf, 0);
+    ajouter(a.nenf, 0);
+    ajouter(a.niv, 0);
+    ajouter(a.pre, 0);
+    ajouter(a.cle, 0);
+    soit q = 0;
+    tantque q < longueur(a.deb) {
+        soit k = a.niv[q];
+        si k < 8 && a.fin[q] - a.deb[q] > GR_FEUILLE {
+            soit dec = 3 * (7 - k);
+            a.enf[q] = longueur(a.deb);
+            soit jj = a.deb[q];
+            tantque jj < a.fin[q] {
+                soit o = (a.codes[jj] >> dec) & 7;
+                soit j2 = jj;
+                tantque j2 < a.fin[q] && ((a.codes[j2] >> dec) & 7) == o {
+                    j2 = j2 + 1;
+                }
+                soit b = a.ordre[jj];
+                ajouter(a.deb, jj);
+                ajouter(a.fin, j2);
+                ajouter(a.enf, 0);
+                ajouter(a.nenf, 0);
+                ajouter(a.niv, k + 1);
+                ajouter(a.pre, a.codes[jj] >> dec);
+                ajouter(a.cle, cle_case(x[b], y[b], z[b], k + 1));
+                a.nenf[q] = a.nenf[q] + 1;
+                jj = j2;
+            }
+        }
+        q = q + 1;
+    }
+    // les masses et les centres, des feuilles vers la racine
+    soit nc = longueur(a.deb);
+    pour i2 dans 0..nc {
+        ajouter(cx, 0.0);
+        ajouter(cy, 0.0);
+        ajouter(cz, 0.0);
+        ajouter(cm, 0.0);
+    }
+    soit p = nc;
+    tantque p > 0 {
+        p = p - 1;
+        soit sm = 0.0;
+        soit sx = 0.0;
+        soit sy = 0.0;
+        soit sz = 0.0;
+        si a.nenf[p] == 0 {
+            pour j3 dans a.deb[p]..a.fin[p] {
+                soit b3 = a.ordre[j3];
+                sm = sm + m[b3];
+                sx = sx + m[b3] * x[b3];
+                sy = sy + m[b3] * y[b3];
+                sz = sz + m[b3] * z[b3];
+            }
+        } sinon {
+            pour e dans a.enf[p]..(a.enf[p] + a.nenf[p]) {
+                sm = sm + cm[e];
+                sx = sx + cm[e] * cx[e];
+                sy = sy + cm[e] * cy[e];
+                sz = sz + cm[e] * cz[e];
+            }
+        }
+        cm[p] = sm;
+        si sm > 0.0 {
+            cx[p] = sx / sm;
+            cy[p] = sy / sm;
+            cz[p] = sz / sm;
+        }
+    }
+    retour a;
+}
+
+// la case de clé cle (cle_case) : son numéro dans l'arbre, ou -1 (aucun corps n'y est, ou elle n'a pas été divisée).
+// Le chemin se lit dans l'adresse : à chaque niveau, l'enfant dont le préfixe est celui de l'adresse (huit pas au plus)
+fonction gravite_case(a: Arbre, cle) {
+    soit k = cle >> 24;
+    soit c = code_morton((cle >> 16) & 255, (cle >> 8) & 255, cle & 255);
+    soit q = 0;
+    soit niveau = 0;
+    tantque niveau < k {
+        si a.nenf[q] == 0 {
+            retour 0 - 1;
+        }
+        soit voulu = c >> (3 * (7 - niveau));
+        soit suivant = 0 - 1;
+        pour e dans a.enf[q]..(a.enf[q] + a.nenf[q]) {
+            si a.pre[e] == voulu { suivant = e; }
+        }
+        si suivant == 0 - 1 {
+            retour 0 - 1;
+        }
+        q = suivant;
+        niveau = niveau + 1;
+    }
+    retour q;
+}
+
+// la case q vue du corps i (de code c) : vrai (un seul point), faux (s'ouvrir), inconnu (vide), variable (le corps y est)
+fonction gravite_juger(a: Arbre, q, c, d2: flottant, cm: flottant[], theta: flottant): logique {
+    si cm[q] <= 0.0 {
+        retour inconnu;
+    }
+    soit k = a.niv[q];
+    si (c >> (3 * (8 - k))) == a.pre[q] {
+        retour variable;
+    }
+    soit t = 256.0 / flottant(1 << k);
+    si t * t < theta * theta * d2 {
+        retour vrai;
+    }
+    retour faux;
+}
+
+// les accélérations de tous les corps (G = 1) ; rend le nombre d'interactions calculées
+fonction gravite_forces(a: Arbre, x: flottant[], y: flottant[], z: flottant[], m: flottant[], n, cx: flottant[],
+                        cy: flottant[], cz: flottant[], cm: flottant[], theta: flottant, ax: flottant[], ay: flottant[],
+                        az: flottant[]) {
+    soit inter = 0;
+    soit pile = tableau(0);
+    pour j dans 0..n {
+        soit i = a.ordre[j];
+        soit c = a.codes[j];
+        soit fx = 0.0;
+        soit fy = 0.0;
+        soit fz = 0.0;
+        vider(pile);
+        ajouter(pile, 0);
+        tantque longueur(pile) > 0 {
+            soit q = pile[longueur(pile) - 1];
+            retirer(pile);
+            soit dx = cx[q] - x[i];
+            soit dy = cy[q] - y[i];
+            soit dz = cz[q] - z[i];
+            soit d2 = dx * dx + dy * dy + dz * dz + GR_DOUX;
+            soit ouvrir = 0;
+            selon gravite_juger(a, q, c, d2, cm, theta) {
+                vrai {
+                    soit s = cm[q] / (d2 * racine(d2));
+                    fx = fx + dx * s;
+                    fy = fy + dy * s;
+                    fz = fz + dz * s;
+                    inter = inter + 1;
+                }
+                faux { ouvrir = 1; }
+                inconnu { }
+                variable { ouvrir = 1; }
+            }
+            si ouvrir == 1 {
+                si a.nenf[q] > 0 {
+                    pour e dans a.enf[q]..(a.enf[q] + a.nenf[q]) {
+                        ajouter(pile, e);
+                    }
+                } sinon {
+                    // une feuille : chacun de ses corps
+                    pour j2 dans a.deb[q]..a.fin[q] {
+                        soit b = a.ordre[j2];
+                        si b != i {
+                            soit ex = x[b] - x[i];
+                            soit ey = y[b] - y[i];
+                            soit ez = z[b] - z[i];
+                            soit e2 = ex * ex + ey * ey + ez * ez + GR_DOUX;
+                            soit s2 = m[b] / (e2 * racine(e2));
+                            fx = fx + ex * s2;
+                            fy = fy + ey * s2;
+                            fz = fz + ez * s2;
+                            inter = inter + 1;
+                        }
+                    }
+                }
+            }
+        }
+        ax[i] = fx;
+        ay[i] = fy;
+        az[i] = fz;
+    }
+    retour inter;
+}
+
+// la somme directe (n², exacte : la référence)
+fonction gravite_directe(x: flottant[], y: flottant[], z: flottant[], m: flottant[], n, ax: flottant[], ay: flottant[],
+                         az: flottant[]) {
+    pour i dans 0..n {
+        soit fx = 0.0;
+        soit fy = 0.0;
+        soit fz = 0.0;
+        pour j dans 0..n {
+            si j != i {
+                soit dx = x[j] - x[i];
+                soit dy = y[j] - y[i];
+                soit dz = z[j] - z[i];
+                soit d2 = dx * dx + dy * dy + dz * dz + GR_DOUX;
+                soit s = m[j] / (d2 * racine(d2));
+                fx = fx + dx * s;
+                fy = fy + dy * s;
+                fz = fz + dz * s;
+            }
+        }
+        ax[i] = fx;
+        ay[i] = fy;
+        az[i] = fz;
+    }
+    retour n * (n - 1);
+}
+
+// (vx, vy, vz : posés à 0.0 au départ : un tableau de flottants neuf n'est pas à zéro, ses mots nuls sont « inconnu »)
+// un pas de temps dt (le saut de grenouille : demi-vitesse, position, l'arbre rebâti, demi-vitesse) ; rend le nombre
+// d'interactions. ax, ay, az : les accélérations du pas d'avant (gravite_forces une fois au départ)
+fonction gravite_pas(x: flottant[], y: flottant[], z: flottant[], vx: flottant[], vy: flottant[], vz: flottant[],
+                     m: flottant[], n, ax: flottant[], ay: flottant[], az: flottant[], theta: flottant, dt: flottant) {
+    soit h: flottant = dt * 0.5;
+    pour i dans 0..n {
+        vx[i] = vx[i] + h * ax[i];
+        vy[i] = vy[i] + h * ay[i];
+        vz[i] = vz[i] + h * az[i];
+        x[i] = x[i] + dt * vx[i];
+        y[i] = y[i] + dt * vy[i];
+        z[i] = z[i] + dt * vz[i];
+    }
+    soit cx: flottant[] = tableau(0);
+    soit cy: flottant[] = tableau(0);
+    soit cz: flottant[] = tableau(0);
+    soit cm: flottant[] = tableau(0);
+    soit a = gravite_batir(x, y, z, m, n, cx, cy, cz, cm);
+    soit inter = gravite_forces(a, x, y, z, m, n, cx, cy, cz, cm, theta, ax, ay, az);
+    pour i2 dans 0..n {
+        vx[i2] = vx[i2] + h * ax[i2];
+        vy[i2] = vy[i2] + h * ay[i2];
+        vz[i2] = vz[i2] + h * az[i2];
+    }
+    retour inter;
+}

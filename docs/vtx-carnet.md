@@ -1240,6 +1240,31 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    géométrique se trompe de 9 à 36 % (le centre de masse : 0,07 à 2 %). Rien de nouveau : la méthode classique gagne ;
    l'adresse du cube garde un sens (elle EST l'arbre : chaque bit d'un axe choisit une moitié), mais le point de
    gravité d'une case doit être son centre de masse, pas son centre.*
+   *Le créateur (19 h 43) : un code qui renvoie au RGB et au hex, pour des repères plus rapides : « #…… (……) ». Retenu :
+   « #RRGGBB (niveau) » désigne une case de l'arbre (l'adresse masquée : #808080 (1), #C04080 (2), une place au niveau
+   8) ; la case porte sa masse et son centre de masse. (19 h 46) : « on fait tout ça : bibliothèque, Barnes-Hut, arbre
+   linéaire ».*
+   *0.920 : bibliotheque/gravite.vtx. Les corps rangés par leur code de Morton (les bits de R, G, B entrelacés) ; chaque
+   case, une suite de corps voisins dans ce rangement ; l'arbre bâti par niveaux (les enfants d'une case se suivent),
+   les masses et les centres des feuilles vers la racine ; cle_case(x, y, z, k), texte_case (« #C04080 (2) »),
+   gravite_case (le chemin lu dans l'adresse, huit pas au plus) ; gravite_juger en quatre valeurs (vrai : un seul
+   point ; faux : s'ouvrir ; inconnu : vide ; variable : le corps y est) ; gravite_forces (une pile, sans récursion) ;
+   gravite_directe (la référence) ; gravite_pas (le saut de grenouille, l'arbre rebâti). exemples/gravite.vtx ; l'essai,
+   section 21. Ici, 2000 corps :
+     gravité : 2000 corps ; la somme directe : 3998000 interactions en 1888 ms
+     l'arbre linéaire : 798 cases, bâti en 2 ms ; la masse de la racine 999 millièmes
+     Barnes-Hut, theta 0,3 : 2215625 interactions (55,4 % de la somme directe), en 1496 ms ; l'erreur moyenne 0,069 %
+     Barnes-Hut, theta 0,5 : 1218439 interactions (30,4 % de la somme directe), en 822 ms ; l'erreur moyenne 0,363 %
+     Barnes-Hut, theta 0,7 : 675056 interactions (16,8 % de la somme directe), en 471 ms ; l'erreur moyenne 1,434 %
+     Barnes-Hut, theta 1,0 : 383695 interactions (9,5 % de la somme directe), en 262 ms ; l'erreur moyenne 7,749 %
+     #808080 (1) : 234 corps, son centre de masse #919091
+     #808080 (2) : 202 corps, son centre de masse #8D8B8D
+     #808080 (3) : 148 corps, son centre de masse #878687
+     #808080 (4) : 104 corps, son centre de masse #838283
+     dix pas de temps (theta 0,5) : 11454945 interactions en 7902 ms ; le premier corps en #496D7C
+   Trouvé en route : une clé de dico au-delà de 24 bits se confond avec une autre (le repère par dico abandonné : le
+   chemin se lit dans l'adresse) ; un tableau de flottants neuf n'est pas à zéro (ses mots nuls sont « inconnu » en
+   quaternaire : les vitesses posées à 0.0).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
