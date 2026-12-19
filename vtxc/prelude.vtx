@@ -3877,6 +3877,21 @@ fonction __hache(t) {
     }
     retour h;
 }
+// 0.921 : la clé nombre (dico_nombres) : les seize octets du mot, de 0 à 128 bits (une clé de 0 compte)
+fonction __hache_n(v) {
+    soit h = 14695981039346656037;
+    pour i dans 0..16 {
+        h = ((h ^ ((v >> (8 * i)) & 255)) * 1099511628211) & 18446744073709551615;
+    }
+    retour h;
+}
+// une case prise : la clé n'est pas nulle (les textes), ou son état n'est pas nul (les nombres : 0 est une clé)
+fonction __prise(p, i) {
+    si (@3[p + 5] & 2) != 0 {
+        retour @3[@3[p + 4] + i] != 0;
+    }
+    retour @3[@3[p + 2] + i] != 0;
+}
 fonction __dico(ouvert) {
     soit h = __verifier(nouveau(6));
     soit p = h & 16777215;
@@ -3893,10 +3908,27 @@ fonction dico() {
 fonction dico_ouvert() {
     retour __dico(1);
 }
+// 0.921 : un dico dont les clés sont des nombres (jusqu'à 128 bits, 0 compris) : comparées en nombres, pas en textes.
+// dico() range des textes : un nombre y était lu comme l'adresse d'un texte (au-delà de 24 bits, deux clés s'y
+// confondaient)
+fonction dico_nombres() {
+    retour __dico(2);
+}
+fonction dico_nombres_ouvert() {
+    retour __dico(3);
+}
 fonction __place(d, cle) {
     soit p = d & 16777215;
     soit cap = @3[p + 1];
     soit ks = @3[p + 2];
+    si (@3[p + 5] & 2) != 0 {
+        soit qs = @3[p + 4];
+        soit j = __hache_n(cle) & (cap - 1);
+        tantque @3[qs + j] != 0 && @3[ks + j] != cle {
+            j = (j + 1) & (cap - 1);
+        }
+        retour j;
+    }
     soit i = __hache(cle) & (cap - 1);
     tantque @3[ks + i] != 0 && texte_egal(@3[ks + i], cle) == 0 {
         i = (i + 1) & (cap - 1);
@@ -3906,7 +3938,7 @@ fonction __place(d, cle) {
 fonction __remettre(d, cle, v, q) {
     soit p = d & 16777215;
     soit i = __place(d, cle);
-    si @3[@3[p + 2] + i] == 0 {
+    si __prise(p, i) == 0 {
         @3[@3[p + 2] + i] = cle;
         @3[p] = @3[p] + 1;
     }
@@ -3926,7 +3958,11 @@ fonction __case(d, cle) {
         @3[p + 3] = __verifier(nouveau(2 * cap)) & 16777215;
         @3[p + 4] = __verifier(nouveau(2 * cap)) & 16777215;
         pour k dans 0..cap {
-            si @3[ks + k] != 0 {
+            soit prise = @3[ks + k] != 0;
+            si (@3[p + 5] & 2) != 0 {
+                prise = @3[qs + k] != 0;
+            }
+            si prise {
                 __remettre(d, @3[ks + k], @3[vs + k], @3[qs + k]);
             }
         }
@@ -3935,9 +3971,13 @@ fonction __case(d, cle) {
         liberer(0xC000000000000000 + qs);
     }
     soit i = __place(d, cle);
-    si @3[@3[p + 2] + i] == 0 {
+    si __prise(p, i) == 0 {
         @3[@3[p + 2] + i] = cle;
         @3[p] = @3[p] + 1;
+        // une clé nombre neuve : sa case marquée prise (l'appelant y pose l'état juste après)
+        si (@3[p + 5] & 2) != 0 {
+            @3[@3[p + 4] + i] = 2;
+        }
     }
     retour i;
 }
@@ -3979,7 +4019,7 @@ fonction trouver(d, cle) {
 }
 fonction existe(d, cle) {
     soit p = d & 16777215;
-    retour @3[@3[p + 2] + __place(d, cle)] != 0;
+    retour __prise(p, __place(d, cle));
 }
 fonction savoir(d, cle): logique {
     si d == 0 {
@@ -3987,8 +4027,8 @@ fonction savoir(d, cle): logique {
     }
     soit p = d & 16777215;
     soit i = __place(d, cle);
-    si @3[@3[p + 2] + i] == 0 {
-        si @3[p + 5] == 1 {
+    si __prise(p, i) == 0 {
+        si (@3[p + 5] & 1) == 1 {
             retour inconnu;
         }
         retour faux;
@@ -4003,7 +4043,7 @@ fonction cles(d) {
     soit r = tableau(0);
     soit ks = @3[p + 2];
     pour k dans 0..@3[p + 1] {
-        si @3[ks + k] != 0 {
+        si __prise(p, k) {
             __ajouter(r, @3[ks + k]);
         }
     }
@@ -4366,6 +4406,17 @@ fonction borne(x, a, b) {
     }
     retour x;
 }
+// ---- 0.921 : les tableaux de flottants neufs à zéro : « soit t: flottant[] = tableau(n) » devient __tableau_z(n, ZÉRO)
+// (vtxc128, soits_textes) : n fois 0.0 (des mots nuls y étaient « inconnu », le zéro quaternaire n'étant pas le mot nul)
+fonction __tableau_z(n, z) {
+    // z : le mot du zéro flottant de cette machine (mis par le compilateur)
+    soit t = tableau(n);
+    pour i dans 0..n {
+        t[i] = z;
+    }
+    retour t;
+}
+
 // ---- le vocabulaire de 0.5zr : tableaux, hasard, textes, entiers (inclus seulement s'ils sont appelés)
 fonction maximum(t) {
     si longueur(t) == 0 {

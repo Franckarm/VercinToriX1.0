@@ -1,7 +1,8 @@
 // machine : lugus
 // 0.920 : un amas de corps attirés les uns par les autres, calculé deux fois : la somme directe (exacte, n²) et la
-// méthode de Barnes-Hut sur l'arbre linéaire du cube (bibliotheque/gravite.vtx, n log n). Il dit l'erreur, le nombre
-// d'interactions et le temps ; puis quelques cases de l'arbre (#RRGGBB (niveau)) et ce qu'elles portent.
+// méthode de Barnes-Hut sur l'arbre linéaire du cube (n log n). Il dit l'erreur, le nombre d'interactions et le temps ;
+// puis quelques cases de l'arbre (#RRGGBB (niveau)) et ce qu'elles portent.
+// 0.921 : gravite(…) en un appel ; un tableau de flottants neuf est à zéro ; dico_nombres.
 //     vtx forger exemples/gravite.vtx -o gravite ; gravite [N]
 importer "../bibliotheque/gravite.vtx";
 
@@ -76,8 +77,8 @@ fonction principal() {
         soit cle = cle_case(x[0], y[0], z[0], k);
         soit q = gravite_case(a, cle);
         si q >= 0 {
-            afficher(texte_case(cle) + " : " + texte(a.fin[q] - a.deb[q]) + " corps, son centre de masse #"
-                     + gr_hex2(gr_place(cx[q])) + gr_hex2(gr_place(cy[q])) + gr_hex2(gr_place(cz[q])));
+            afficher(texte_case(cle) + " : " + texte(a.fin[q] - a.deb[q]) + " corps, son centre de masse "
+                     + texte_point(cx[q], cy[q], cz[q]));
         } sinon {
             afficher(texte_case(cle) + " : pas divisée (une feuille au-dessus)");
         }
@@ -86,12 +87,6 @@ fonction principal() {
     soit vx: flottant[] = tableau(n);
     soit vy: flottant[] = tableau(n);
     soit vz: flottant[] = tableau(n);
-    // (un tableau de flottants neuf n'est pas à zéro : ses mots nuls sont « inconnu » en quaternaire)
-    pour i4 dans 0..n {
-        vx[i4] = 0.0;
-        vy[i4] = 0.0;
-        vz[i4] = 0.0;
-    }
     gravite_forces(a, x, y, z, m, n, cx, cy, cz, cm, 0.5, ax, ay, az);
     soit t3 = horloge_us();
     soit total = 0;
@@ -99,5 +94,19 @@ fonction principal() {
         total = total + gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, 0.5, 20.0);
     }
     afficher("dix pas de temps (theta 0,5) : " + texte(total) + " interactions en " + texte((horloge_us() - t3) / 1000)
-             + " ms ; le premier corps en #" + gr_hex2(gr_place(x[0])) + gr_hex2(gr_place(y[0])) + gr_hex2(gr_place(z[0])));
+             + " ms ; le premier corps en " + texte_point(x[0], y[0], z[0]));
+    // le mot seul : gravite(…) bâtit l'arbre et rend les accélérations ; une case écrite par son adresse
+    soit nw = gravite(x, y, z, m, n, ax, ay, az, 0.5);
+    soit c2 = case_hex(0xC04080, 2);
+    afficher("gravite(…) : " + texte(nw) + " interactions ; " + texte_case(c2) + " : la case " + texte(gravite_case(a, c2))
+             + " de l'arbre du départ");
+    // un dico de nombres : des clés au-delà de 64 bits, et 0
+    soit d = dico_nombres();
+    ranger(d, (1 << 100) | 5, 1);
+    ranger(d, (1 << 24) | 5, 2);
+    ranger(d, 5, 3);
+    ranger(d, 0, 4);
+    afficher("dico_nombres : " + texte(trouver(d, (1 << 100) | 5)) + " " + texte(trouver(d, (1 << 24) | 5)) + " "
+             + texte(trouver(d, 5)) + " " + texte(trouver(d, 0)) + " ; " + texte(longueur(cles(d))) + " clés ; 7 : "
+             + texte(existe(d, 7)));
 }

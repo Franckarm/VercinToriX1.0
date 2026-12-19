@@ -1265,6 +1265,17 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    Trouvé en route : une clé de dico au-delà de 24 bits se confond avec une autre (le repère par dico abandonné : le
    chemin se lit dans l'adresse) ; un tableau de flottants neuf n'est pas à zéro (ses mots nuls sont « inconnu » en
    quaternaire : les vitesses posées à 0.0).*
+   *Le créateur (21 h 01) : oui au mot natif ; corriger les deux pièges ; le dico doit tenir des clés au-delà de 64 bits.
+   0.921 : `dico_nombres()` et `dico_nombres_ouvert()` (prélude) : la clé est un nombre, de 128 bits entiers, comparé par
+   ==, haché sur 16 octets ; `dico()` reste celui des textes (un texte écrit est une petite adresse : à l'exécution, rien
+   ne distingue un texte d'un nombre, d'où deux mots). `soit t: flottant[] = tableau(n)` est à 0.0 : la forge écrit
+   `__tableau_z(n, ZÉRO)` (les bits du zéro quaternaire). La gravité : `gravite(x, y, z, m, n, ax, ay, az, theta)` en un
+   appel, `case_hex(0xC04080, 2)`, `texte_point(x, y, z)`. Le mot natif reste dans `bibliotheque/gravite.vtx` (un
+   `importer`) : dans le prélude, les fonctions à paramètres `flottant` appelées par un programme sont refusées
+   (« conversion implicite impossible ») ; corriger le typage du prélude est un chantier à part, non fait ici.
+   Banc N-Body : ces deux corrections ne l'accélèrent pas. Idée : un 1/√x natif fait de multiplications (Newton), qui
+   remplacerait par paire une division et une racine ; la plus grosse part reste l'addition et la multiplication
+   flottantes en ligne (le chantier Optimisation).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

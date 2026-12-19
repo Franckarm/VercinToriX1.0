@@ -291,7 +291,6 @@ fonction gravite_directe(x: flottant[], y: flottant[], z: flottant[], m: flottan
     retour n * (n - 1);
 }
 
-// (vx, vy, vz : posés à 0.0 au départ : un tableau de flottants neuf n'est pas à zéro, ses mots nuls sont « inconnu »)
 // un pas de temps dt (le saut de grenouille : demi-vitesse, position, l'arbre rebâti, demi-vitesse) ; rend le nombre
 // d'interactions. ax, ay, az : les accélérations du pas d'avant (gravite_forces une fois au départ)
 fonction gravite_pas(x: flottant[], y: flottant[], z: flottant[], vx: flottant[], vy: flottant[], vz: flottant[],
@@ -317,4 +316,31 @@ fonction gravite_pas(x: flottant[], y: flottant[], z: flottant[], vx: flottant[]
         vz[i2] = vz[i2] + h * az[i2];
     }
     retour inter;
+}
+
+// 0.921 : le mot d'un seul appel : l'arbre bâti, puis les accélérations (G = 1) ; rend le nombre d'interactions
+fonction gravite(x: flottant[], y: flottant[], z: flottant[], m: flottant[], n, ax: flottant[], ay: flottant[], az: flottant[],
+                 theta: flottant) {
+    soit cx: flottant[] = tableau(0);
+    soit cy: flottant[] = tableau(0);
+    soit cz: flottant[] = tableau(0);
+    soit cm: flottant[] = tableau(0);
+    soit a = gravite_batir(x, y, z, m, n, cx, cy, cz, cm);
+    retour gravite_forces(a, x, y, z, m, n, cx, cy, cz, cm, theta, ax, ay, az);
+}
+
+// la case #RRGGBB (k) écrite par son adresse : case_hex(0xC04080, 2) (un #C04080 écrit est un point : son octet haut
+// de chaque voie est pris)
+fonction case_hex(rgb0, k) {
+    soit rgb = rgb0;
+    si rgb0 > 16777215 {
+        rgb = (((rgb0 >> 56) & 255) << 16) | (((rgb0 >> 40) & 255) << 8) | ((rgb0 >> 24) & 255);
+    }
+    soit masque = (255 << (8 - k)) & 255;
+    retour (k << 24) | ((((rgb >> 16) & 255) & masque) << 16) | ((((rgb >> 8) & 255) & masque) << 8) | ((rgb & 255) & masque);
+}
+
+// « #RRGGBB » d'un point du cube
+fonction texte_point(x: flottant, y: flottant, z: flottant): texte {
+    retour "#" + gr_hex2(gr_place(x)) + gr_hex2(gr_place(y)) + gr_hex2(gr_place(z));
 }

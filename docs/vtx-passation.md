@@ -2444,3 +2444,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Pièges : dico() confond les clés au-delà de 24 bits ; un tableau(n) de flottants vaut « inconnu » partout.
 - Version 920.
 
+
+## 0.921 : les deux pièges corrigés, la gravité en un appel
+- vtxc/prelude.vtx : `dico_nombres()`, `dico_nombres_ouvert()` (drapeau 2 dans @3[p + 5] ; `__hache_n` sur 16 octets ;
+  `__prise` lit l'occupation dans le tableau q pour un dico de nombres) ; `__tableau_z(n, z)`.
+- vtxc128 : `soits_textes` réécrit `soit t: flottant[] = tableau(n)` en `__tableau_z(n, ZÉRO)` ; `prelude_utile` amène
+  `__tableau_z` dès que le jeton « tableau » paraît.
+- bibliotheque/gravite.vtx : `gravite(…)`, `case_hex(rgb, k)` (un #RRGGBB approfondi en point est replié), `texte_point`.
+  Pas dans le prélude : ses paramètres `flottant` y sont refusés à l'appel (à corriger un jour dans conv/le prélude).
+- Version 921.
