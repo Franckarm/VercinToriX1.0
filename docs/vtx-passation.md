@@ -2380,3 +2380,10 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   utilisateur., service., parloir.), `aig_banc`, `aig_lire` ([dico empreintes, dico secondes]), `aiguiller(etat,
   agent, entree, garde)`, `aig_ecrire` ; utilisateur.vtx : rythmes, decider, rangement, modules (garde 3600 s), sante.
 
+## 0.913 : les tableaux de principal posés d'office
+- vtxc128 : Ctx.tab_auto, tab_auto_base ; `tableaux_poses(c)` (avant le corps de principal : les jetons, « tableau NOM [ »
+  au premier niveau, NOM toujours suivi de « [ », une seule déclaration) ; la déclaration : un Tableau à l'étage 1
+  (base 2^44, pas de 65 536) au lieu de « soit NOM = tableau(N) » ; c.tableaux est rendu tel qu'avant après principal.
+- L'essai : le banc officiel et Gergovie 2 de nouveau dedans (le banc à part n'est plus livré ; faire_essai --banc
+  reste).
+

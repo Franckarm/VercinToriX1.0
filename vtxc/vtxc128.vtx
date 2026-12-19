@@ -298,6 +298,7 @@ structure Ctx {
     x_sortie,           // 0.859o : le nom de l'exécutable écrit (« octets:… ») ; 0 : code.x64
     x_nomd: Liste,      // 0.900 : le nom du programme pour le Druide (son rythme : nemeton/NOM.rythme) ; nul : sans rythme
     x_fiche: Liste, x_fhash: Liste, x_sig,   // 0.909 : la fiche de forge (chaque source lue, son empreinte) et la signature
+    tab_auto: Liste, tab_auto_base,    // 0.913 : les tableaux de principal posés d'office (pas sur le tas)
     xc: Liste, x_ok, x_manq: Liste, x_labs: Liste, x_jp: Liste, x_jl: Liste, x_ap: Liste, x_as: Liste, x_av: Liste,
     x_fnoms: Liste, x_flabs: Liste, x_data: Liste, x_pile: Liste, x_vnoms: Liste, x_np,   // 0.859 : le code machine
     x_hors, x_rsortie, x_rfin, x_recrire, x_rquitter, x_idt, x_idt_n, x_iat, x_iat_n,             // 0.859 : ses routines, l'IAT
@@ -5289,9 +5290,32 @@ fonction instruction(c: Ctx): Noeud {
         soit st = noeud(N_SOIT, l);
         st.nom = nom_variable(c);
         attendre(c, "[");
-        st.a = appel1("tableau", expr(c, 0), l);
+        soit taille_e = expr(c, 0);
+        st.a = appel1("tableau", taille_e, l);
         attendre(c, "]");
         fin_instr(c);
+        soit poser = 0;
+        si c.tab_auto != nul {
+            si dans_liste(c.tab_auto, st.nom) && taille_e.genre == N_NOMBRE {
+                si taille_e.val > 0 && taille_e.val <= 16777216 {
+                    poser = 1;
+                }
+            }
+        }
+        si poser == 1 {
+            // 0.913 : posé d'office (voir tableaux_poses) : à l'étage 1, bien au-dessus de ce qu'un programme pose
+            soit tp = Tableau { nom: st.nom };
+            tp.taille = taille_e.val;
+            tp.etage = 1;
+            si c.tab_auto_base == 0 {
+                c.tab_auto_base = 17592186044416;
+            }
+            tp.base = c.tab_auto_base;
+            c.tab_auto_base = c.tab_auto_base + ((taille_e.val + 65535) / 65536) * 65536;
+            tp.suivant = c.tableaux;
+            c.tableaux = tp;
+            retour Noeud { genre: N_BLOC, ligne: l };
+        }
         retour st;
     }
     si est_op(c, "@") {
@@ -9766,6 +9790,70 @@ fonction un_tableau(c: Ctx) {
     c.tableaux = t;
 }
 
+// 0.913 : les tableaux de principal à poser d'office : « tableau NOM [ » au premier niveau de son corps, et NOM ensuite
+// toujours suivi de « [ » (ses cases seulement : ni passé à une fonction, ni rendu, ni longueur(NOM), ni redéclaré).
+// Le jeton courant est l'accolade du corps ; rien n'est consommé.
+fonction tableaux_poses(c: Ctx): Liste {
+    soit r = liste();
+    soit j = c.tok;
+    si j == nul || j.genre != 4 || !egal(j.texte, "{") {
+        retour r;
+    }
+    soit cand = liste();
+    soit prof = 0;
+    soit k = j;
+    tantque k != nul {
+        si k.genre == 4 && egal(k.texte, "{") {
+            prof = prof + 1;
+        } sinon si k.genre == 4 && egal(k.texte, "}") {
+            prof = prof - 1;
+            si prof == 0 {
+                k = nul;
+                continuer;
+            }
+        } sinon si prof == 1 && k.genre == 1 && egal(k.texte, "tableau") && k.suivant != nul && k.suivant.genre == 1
+                && k.suivant.suivant != nul && k.suivant.suivant.genre == 4 && egal(k.suivant.suivant.texte, "[") {
+            ajouter_texte(cand, k.suivant.texte);
+            ajouter(cand, 10);
+        }
+        k = k.suivant;
+    }
+    // chaque candidat : toutes ses apparitions suivies de « [ » (sa déclaration comprise), une seule déclaration
+    soit debut = 0;
+    pour q dans 0..cand.n {
+        si elem(cand, q) == 10 {
+            soit nom = texte_de(cand, debut, q);
+            debut = q + 1;
+            soit ok = 1;
+            soit decl = 0;
+            soit p2 = 0;
+            soit k2 = j;
+            tantque k2 != nul && ok == 1 {
+                si k2.genre == 4 && egal(k2.texte, "{") {
+                    p2 = p2 + 1;
+                } sinon si k2.genre == 4 && egal(k2.texte, "}") {
+                    p2 = p2 - 1;
+                    si p2 == 0 {
+                        k2 = nul;
+                        continuer;
+                    }
+                } sinon si k2.genre == 1 && egal(k2.texte, nom) {
+                    si k2.suivant == nul || k2.suivant.genre != 4 || !egal(k2.suivant.texte, "[") {
+                        ok = 0;
+                    }
+                } sinon si k2.genre == 1 && egal(k2.texte, "tableau") && k2.suivant != nul && egal(k2.suivant.texte, nom) {
+                    decl = decl + 1;
+                }
+                k2 = k2.suivant;
+            }
+            si ok == 1 && decl == 1 {
+                ajouter(r, nom);
+            }
+        }
+    }
+    retour r;
+}
+
 // 0.833 : la valeur v ramenée à l'entier du programme (64 bits avec « dunon; »)
 fonction masque(c: Ctx, v) {
     si c.dunon == 1 {
@@ -10005,7 +10093,19 @@ fonction programme(c: Ctx) {
             }
             c.b_fnom = f.nom;
             c.b_vars = liste();
+            // 0.913 : dans principal (lancée une fois), un « tableau t[N]; » de premier niveau dont le nom ne sert qu'à
+            // ses cases (t[…]) est posé d'office dans la mémoire du programme au lieu du tas : ses cases se lisent sans
+            // appel, et les grands deviennent des tableaux serrés (les zones). Les autres restent sur le tas.
+            soit tableaux_avant = c.tableaux;
+            c.tab_auto = nul;
+            si egal(f.nom, "principal") && !c.en_prelude {
+                c.tab_auto = tableaux_poses(c);
+            }
             soit corps_f = bloc(c);
+            si c.tab_auto != nul {
+                c.tableaux = tableaux_avant;      // ils ne valent que dans principal
+                c.tab_auto = nul;
+            }
             c.b_fnom = 0;
             si c.f_etat == 1 {
                 corps_f = Noeud { genre: N_ECRIRE, val: 3, b: nombre(ETAT_RESULTAT, l), c: nombre(0, l), ligne: l,
@@ -20152,7 +20252,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 912;         // 0.912 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 913;         // 0.913 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -28843,9 +28943,9 @@ fonction x_version_pe(c: Ctx): Liste {
     } sinon {
         x_version_chaine(t, "FileDescription", "Programme Vercintorix");
     }
-    x_version_chaine(t, "FileVersion", "0.912");
+    x_version_chaine(t, "FileVersion", "0.913");
     x_version_chaine(t, "ProductName", "Vercintorix");
-    x_version_chaine(t, "ProductVersion", "0.912");
+    x_version_chaine(t, "ProductVersion", "0.913");
     x_version_chaine(t, "Comments", "Écrit par vtx, le compilateur de Vercintorix");
     x_fin_bloc(t, p2);
     x_fin_bloc(t, p1);

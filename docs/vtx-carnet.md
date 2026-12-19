@@ -1109,6 +1109,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    en prenait 682 : trois fichiers par cube, réécrits à chaque lecture). Le démarrage d'un petit programme, Druide
    ouvert : 14 ms → 1,5 ms (0,5 sans le Druide) : le runtime rallongeait un texte caractère par caractère (__xk_lire,
    et la relecture du rythme) ; il lit d'un coup. L'ordonnance et la fiche dans le dossier du programme : la 0.913.*
+   *Banc 0.912 chez le créateur : rien de changé au banc (attendu). Le créateur : le banc à part fait des fichiers pour
+   rien : Gergovie 2 et le banc reviennent dans l'essai. « Tout doit passer en machine au final » : le chemin donné
+   (le flottant quaternaire sur les unités du processeur, les tableaux natifs, les boucles sur la carte, puis un
+   circuit, le FPGA, hors 1.0) ; le composant n'est pas nécessaire pour la plupart des PC : les étapes 1 à 3 marchent
+   sur tous.*
+   *0.913 : dans principal, un « tableau t[N]; » de premier niveau dont le nom ne sert qu'à ses cases est posé d'office
+   dans la mémoire du programme (étage 1, au-dessus de 2^44) au lieu du tas : plus d'appel par case, et les grands
+   deviennent des tableaux serrés. fannkuch 0,283 → 0,109 s (×13,5 → ×5,2 du C ; Java 0,081) ; la boucle d'essai de
+   cases 1,68 → 0,58 s. binary-trees ne bouge pas (la création des structures, le ramasse-miettes : un autre chantier).
+   Un tableau dont la taille n'est pas un nombre écrit (« soit n = … ; tableau t[n] ») reste sur le tas : l'ordonnance
+   du Druide servira là. La fiche dans le dossier du programme demande au code machine le chemin de son exécutable :
+   pas encore fait.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
