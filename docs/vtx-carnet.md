@@ -1362,6 +1362,12 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    JPEG (un encodeur JPEG écrit en vtx, vérifié : 50 dB contre le PNG) ; le modèle en glTF binaire (.glb), STL binaire,
    PLY en couleurs, OBJ (vérifiés en Python : bornes, normales, faces). Le FBX est un format fermé : à faire après, et
    à vérifier dans Blender. Cinq pointes : griffe, cheveux, paille, cuir, tissu.*
+   *Le créateur (20 décembre, 17 h 23) : une toile plus grande, du 2K, du 4K ; pas de Taranis pour l'instant ; privilégier
+   OBJ, STL et un format à nous, pour Gobatix et Belenos.
+   0.929 : la toile de 1K, 2K (au départ) ou 4K ; la molette approche et éloigne, le bouton du milieu ou de droite
+   déplace ; annuler par tuiles de 64 x 64 (seize gestes) ; le pinceau de la toile va de 1 à 500 points. Mesuré ici
+   (deux cœurs) sur 4K : un coup de rayon 200 en 20 ms, la vue entière en 160 ms (16 ms pendant qu'elle bouge), le PNG
+   en 1,2 s, le JPEG en 6,5 s (la DCT sur tous les cœurs).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

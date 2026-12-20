@@ -174,14 +174,17 @@ fonction principal() {
                 }
                 @2[E + E_MESH] = 0;
             }
-            si tenu == 2 {
+            si (tenu == 2 || tenu == 3) && toile2d() == 1 {
+                toile_glisser(sx - bx, sy - by);
+            }
+            si tenu == 2 && toile2d() == 0 {
                 @2[E + E_LAC] = (@2[E + E_LAC] - ((sx - bx) * 3 ./ 4)) & 1023;
                 soit tg = @2[E + E_TAN] - ((sy - by) * 3 ./ 4);
                 soit q = (tg + 512) & 1023;
                 si q > 264 && q < 760 { @2[E + E_TAN] = tg & 1023; }
                 @2[E + E_VUE] = 1;
             }
-            si tenu == 3 {
+            si tenu == 3 && toile2d() == 0 {
                 soit e = @2[E + E_DIS] * 65536 / FOY;
                 pour k dans 0..3 {
                     @2[E + E_CX + k] = @2[E + E_CX + k] - ((@2[E + 26 + k] * (sx - bx) - @2[E + 29 + k] * (sy - by)) ./ 65536) * e;
@@ -191,6 +194,12 @@ fonction principal() {
             si tenu >= 100 { glisser(tenu, sx, sy); }
         }
         soit mo = molette();
+        soit zoome = 0;
+        si mo != 0 && dans_vue && toile2d() == 1 {
+            toile_zoom(sx - VX, sy - VY, mo .> 0);
+            zoome = 1;
+            mo = 0;
+        }
         si mo != 0 && dans_vue {
             soit di = @2[E + E_DIS];
             si mo .> 0 { di = di * 9 / 10; } sinon { di = di * 10 / 9 + 1; }
@@ -220,8 +229,10 @@ fonction principal() {
         tantque kt != 0 {
             si kt >= 49 && kt <= 57 { commander(kt - 48, 0, 0); }
             si kt == 48 { commander(10, 0, 0); }
-            si kt == 43 || kt == 61 { @2[E + E_RAY] = min(48, @2[E + E_RAY] + 2); @2[E + E_UI] = 1; }
-            si kt == 45 { @2[E + E_RAY] = max(4, @2[E + E_RAY]) - 2; @2[E + E_UI] = 1; }
+            si (kt == 43 || kt == 61) && toile2d() == 0 { @2[E + E_RAY] = min(48, @2[E + E_RAY] + 2); @2[E + E_UI] = 1; }
+            si kt == 45 && toile2d() == 0 { @2[E + E_RAY] = max(4, @2[E + E_RAY]) - 2; @2[E + E_UI] = 1; }
+            si (kt == 43 || kt == 61) && toile2d() == 1 { @2[E + E_RAY] = min(500, @2[E + E_RAY] * 5 / 4 + 1); @2[E + E_UI] = 1; }
+            si kt == 45 && toile2d() == 1 { @2[E + E_RAY] = max(1, @2[E + E_RAY] * 4 / 5); @2[E + E_UI] = 1; }
             si kt == 26 { commander(106, 0, 0); }
             si kt == 25 { commander(107, 0, 0); }
             si kt == 19 { @2[E + 61] = 1; }
@@ -247,7 +258,7 @@ fonction principal() {
             // la finesse pendant le geste : le Druide de séance la règle, et mesure chaque image
             soit pv = druide_vue();
             si toile2d() == 1 {
-                dessiner_toile();
+                si b != 0 || zoome == 1 { dessiner_toile_k(1); } sinon { dessiner_toile(); }
             } sinon {
                 soit ti0 = horloge_us();
                 rendre(pv);
@@ -258,6 +269,13 @@ fonction principal() {
             bouge = 1;
             calme = 0;
             rendre_sali();
+        } sinon si toile2d() == 1 && @2[E + E_TGROS] == 1 {
+            calme = calme + 1;
+            si calme > 3 {
+                dessiner_toile();
+                a_poser(0, 0, VL, VH);
+                bouge = 1;
+            }
         } sinon si @2[E + E_FIN] < VH {
             calme = calme + 1;
             si calme > 3 {
@@ -291,7 +309,7 @@ fonction principal() {
             soit np = nom + ".png";
             soit ok = 0;
             si toile2d() == 1 {
-                ok = png(np, TO, TW, TW);
+                ok = png(np, TO, tw(), tw());
             } sinon {
                 rendre(1);
                 ok = png(np, VUE, VL, VH);
@@ -373,7 +391,7 @@ fonction principal() {
             soit bul = @2[E + E_MODE] == 1 && longueur(dit) > 0;
             si bul { a_poser(0, 0, VL, VH); }
             soit rr = max(3, @2[E + E_RAY] * FOY / @2[E + E_DIS]);
-            si toile2d() == 1 { rr = max(2, @2[E + E_RAY]); }
+            si toile2d() == 1 { rr = max(2, @2[E + E_RAY] * @2[E + E_TZ] / 256); }
             soit hb = dessus_bas();
             soit haut = @2[E + E_POSE + 2] > 470 && @2[E + E_POSE + 1] < hb;
             si dans_vue && sx - VX + rr + 4 > 470 && sy - VY .< hb + 4 + rr { haut = 1; }

@@ -349,11 +349,38 @@ fonction essai_maison(dossier: texte) {
     commander(171, 0, 0);
     commander(173, 0, 0);
     toile_neuve();
-    pour jt dans 0..TW { pour it dans 0..TW { @2[TO + jt * TW + it] = su_couleur((it * 3 + jt) % 1536, 200, 120 + (jt * 135) / TW); } }
+    pour jt dans 0..tw() { pour it dans 0..tw() { @2[TO + jt * tw() + it] = su_couleur((it * 3 + jt) % 1536, 200, 120 + (jt * 135) / tw()); } }
     soit tj = horloge_us();
-    soit jp = jpeg(dossier + "export.jpg", TO, TW, TW, 92);
+    soit jp = jpeg(dossier + "export.jpg", TO, tw(), tw(), 92);
     tj = horloge_us() - tj;
-    soit pn = png(dossier + "export.png", TO, TW, TW);
+    soit pn = png(dossier + "export.png", TO, tw(), tw());
+    // 0.929 : la toile de 4096 : un coup de pinceau, annuler, refaire, et ses exports mesurés
+    toile_taille(4096);
+    @2[E + E_RAY] = 200;
+    @2[E + E_OUTIL2] = 1;
+    @2[E + E_FORME] = 0;
+    choisir_couleur(0xC04020);
+    soit t4 = horloge_us();
+    toile_souris(VL / 2, VH / 2, 1);
+    pour k4 dans 1..10 { toile_souris(VL / 2 + 6 * k4, VH / 2 + 3 * k4, 0); }
+    soit tcoup = horloge_us() - t4;
+    soit cx4 = toile_x(VL / 2);
+    soit cy4 = toile_y(VH / 2);
+    soit peint4 = @2[TO + cy4 * 4096 + cx4] != 0xFFFFFF;
+    soit an4 = toile_annuler() == 1 && @2[TO + cy4 * 4096 + cx4] == 0xFFFFFF;
+    soit re4 = toile_refaire() == 1 && @2[TO + cy4 * 4096 + cx4] != 0xFFFFFF;
+    pour jq dans 0..4096 en bandes { pour iq dans 0..4096 { @2[TO + jq * 4096 + iq] = su_couleur((iq / 3 + jq / 5) % 1536, 180, 140 + (jq * 100) / 4096); } }
+    soit tv4 = horloge_us();
+    dessiner_toile();
+    tv4 = horloge_us() - tv4;
+    soit tj4 = horloge_us();
+    soit jp4 = jpeg(dossier + "export4k.jpg", TO, 4096, 4096, 92);
+    tj4 = horloge_us() - tj4;
+    soit tp4 = horloge_us();
+    soit pn4 = png(dossier + "export4k.png", TO, 4096, 4096);
+    tp4 = horloge_us() - tp4;
+    afficher("gobatix : la toile de 4096 : peinte " + texte(peint4) + ", annulée " + texte(an4) + ", refaite " + texte(re4) + " ; dix coups de rayon 200 en " + texte(tcoup / 1000) + " ms ; la vue entière en " + texte(tv4 / 1000) + " ms ; le JPEG " + texte(jp4) + " en " + texte(tj4 / 1000) + " ms, le PNG " + texte(pn4) + " en " + texte(tp4 / 1000) + " ms");
+    toile_taille(512);
     toile_neuve();
     commander(172, 0, 0);
     afficher("gobatix : les exports : glb " + texte(ng > 0) + ", stl " + texte(nst > 0) + ", ply " + texte(npl > 0) + " (" + texte(ng) + " triangles) ; la toile en jpeg " + texte(jp) + " (" + texte(tj / 1000) + " ms), en png " + texte(pn));

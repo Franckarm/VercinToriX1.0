@@ -2521,3 +2521,17 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   bouton « Exporter » (105) ouvre le menu (115 à 119, E_EXPO 337 ; la boucle : E + 61 = 2, E + 62 le format).
 - La toile : pointes Griffe, Cheveux, Paille, Cuir, Tissu (formes 16 à 20, NFORMES2 21), deux rangées d'aperçus.
 - Version 928.
+
+## 0.929 : la toile de 1K, 2K, 4K
+- gobatix/toile.vtx : le côté est une valeur (tw(), E_TW 345 : 512 pour l'essai, 2048 au départ, 1024/2048/4096 par
+  les boutons 195 à 197, l'image refaite à la nouvelle taille) ; la vue : E_TZ 347 (points de la vue par point de la
+  toile, en 1/256), E_TOX 348-349 (le coin, en 1/256) ; toile_x, toile_y, toile_zoom (la molette), toile_glisser (le
+  bouton du milieu ou de droite), toile_montrer (le morceau refait après un coup), dessiner_toile_k (un échantillon
+  pendant que la vue bouge, quatre sur quatre au calme : E_TGROS 352).
+- Annuler par tuiles de 64 x 64 : TU (cubes 131-132) et TR (136-137), 8 188 tuiles chacune, 16 gestes ; TFL, TFE
+  (31980000, 31985000) ; toile_point garde la tuile au premier point touché du geste ; toile_sauver_tout avant le
+  dégradé et Effacer ; toile_avant (le tampon).
+- Le rayon de la toile (1 à 500 points) et celui de la sculpture s'échangent en changeant de salle (E_RAYS 346).
+- Le .toile garde son côté (512 à 4096). Le JPEG : la DCT pliée, sur tous les cœurs, par bandes de 16 rangées de blocs
+  (JCF, JTM : cubes 138, 139). Le menu des exports : OBJ, STL d'abord.
+- Version 929.

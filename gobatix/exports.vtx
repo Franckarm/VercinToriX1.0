@@ -274,37 +274,69 @@ fonction jp_taille(v) {
 fonction jp_valeur(v, n) {
     si v .< 0 { jp_bits_ecrire(v - 1, n); } sinon { jp_bits_ecrire(v, n); }
 }
-// un bloc (64 valeurs de -128 à 127 en JBK) : sa DCT, quantifiée (table q : 0 la lumière, 1 la couleur), codée ; rend le
-// coefficient continu (le prochain se code par sa différence)
-fonction jp_bloc(t, zz, q, avant) {
-    // la DCT en deux passes : les rangées, puis les colonnes (T en 1/4096)
+// 0.929 : la DCT et la quantification d'un bloc (composante comp : 0 la lumière, 1 et 2 les couleurs), lues dans l'image,
+// rangées en JCF (64 coefficients, l'ordre naturel) ; sans tas : elle tourne sur tous les cœurs (en bandes)
+constante JCF = 138 << 24;          // les coefficients d'une bande de blocs
+constante JTM = 139 << 24;          // le calcul en cours de chaque bloc
+constante JTT = 31960400;           // la table de la DCT (64), en 1/4096
+fonction jp_dct(k, comp, bx, by, p, l, h, t) {
+    soit tm = JTM + k * 128;
+    // le bloc, converti une fois (YCbCr, centré sur 0)
     pour y dans 0..8 {
+        soit yy = min(h - 1, by * 8 + y);
+        pour x dans 0..8 {
+            soit px = @2[p + yy * l + min(l - 1, bx * 8 + x)];
+            soit r = (px >> 16) & 255;
+            soit g = (px >> 8) & 255;
+            soit bb = px & 255;
+            soit val = 0;
+            si comp == 0 { val = ((77 * r + 150 * g + 29 * bb + 128) >> 8) - 128; }
+            si comp == 1 { val = ((128 * bb - 43 * r - 85 * g + 128) .>> 8); }
+            si comp == 2 { val = ((128 * r - 107 * g - 21 * bb + 128) .>> 8); }
+            @2[tm + 64 + y * 8 + x] = val;
+        }
+    }
+    // les rangées : la DCT de 8 points, pliée (les sommes pour les fréquences paires, les différences pour les impaires)
+    pour y2 dans 0..8 {
+        soit e = tm + 64 + y2 * 8;
         pour u dans 0..8 {
             soit s = 0;
-            pour x dans 0..8 { s = s + t[u * 8 + x] * @2[JBK + y * 8 + x]; }
-            @2[JBK + 64 + y * 8 + u] = s;
+            pour x2 dans 0..4 {
+                soit w = @2[e + x2] + @2[e + 7 - x2];
+                si (u & 1) == 1 { w = @2[e + x2] - @2[e + 7 - x2]; }
+                s = s + @2[JTT + u * 8 + x2] * w;
+            }
+            @2[tm + y2 * 8 + u] = s;
         }
     }
-    soit coef = tableau(64);
-    pour u2 dans 0..8 {
-        pour v2 dans 0..8 {
-            soit s2 = 0;
-            pour y2 dans 0..8 { s2 = s2 + t[v2 * 8 + y2] * @2[JBK + 64 + y2 * 8 + u2]; }
-            // la quantification, arrondie au plus près
-            soit qq = @2[JQ + q * 64 + v2 * 8 + u2] << 24;
-            soit r = 0;
-            si s2 .< 0 { r = 0 - (((0 - s2) + qq / 2) / qq); } sinon { r = (s2 + qq / 2) / qq; }
-            coef[v2 * 8 + u2] = r;
+    soit q = (comp > 0) * 64;
+    soit cf = JCF + k * 64;
+    pour u3 dans 0..8 {
+        pour v3 dans 0..8 {
+            soit s3 = 0;
+            pour y3 dans 0..4 {
+                soit w3 = @2[tm + y3 * 8 + u3] + @2[tm + (7 - y3) * 8 + u3];
+                si (v3 & 1) == 1 { w3 = @2[tm + y3 * 8 + u3] - @2[tm + (7 - y3) * 8 + u3]; }
+                s3 = s3 + @2[JTT + v3 * 8 + y3] * w3;
+            }
+            soit qq = @2[JQ + q + v3 * 8 + u3] << 24;
+            soit r3 = 0;
+            si s3 .< 0 { r3 = 0 - (((0 - s3) + qq / 2) / qq); } sinon { r3 = (s3 + qq / 2) / qq; }
+            @2[cf + v3 * 8 + u3] = r3;
         }
     }
-    soit dc = coef[0];
+}
+// un bloc rangé (k) codé : ses coefficients (table q : 0 la lumière, 1 la couleur) ; rend le coefficient continu
+fonction jp_coder(k, zz, q, avant) {
+    soit cf = JCF + k * 64;
+    soit dc = @2[cf];
     soit diff = dc - avant;
     soit n = jp_taille(diff);
     jp_code(q * 2, n);
     si n > 0 { jp_valeur(diff, n); }
     soit course = 0;
-    pour k dans 1..64 {
-        soit a = coef[zz[k]];
+    pour i dans 1..64 {
+        soit a = @2[cf + zz[i]];
         si a == 0 {
             course = course + 1;
         } sinon {
@@ -344,7 +376,7 @@ fonction jpeg(nom: texte, p, l, h, qualite) {
     }
     soit zz = jp_zz();
     soit t = jp_t();
-    soit m2 = marquer_tas();
+    pour it dans 0..64 { @2[JTT + it] = t[it]; }
     // SOI, APP0 (JFIF 1.1)
     o16b(c, 0xFFD8);
     o16b(c, 0xFFE0);
@@ -393,30 +425,19 @@ fonction jpeg(nom: texte, p, l, h, qualite) {
     soit ay = 0;
     soit acb = 0;
     soit acr = 0;
-    pour by dans 0..((h + 7) / 8) {
-        pour bx dans 0..((l + 7) / 8) {
-            pour comp dans 0..3 {
-                pour j dans 0..8 {
-                    pour i5 dans 0..8 {
-                        soit x = min(l - 1, bx * 8 + i5);
-                        soit y = min(h - 1, by * 8 + j);
-                        soit px = @2[p + y * l + x];
-                        soit r = (px >> 16) & 255;
-                        soit g = (px >> 8) & 255;
-                        soit bb = px & 255;
-                        soit val = 0;
-                        si comp == 0 { val = ((77 * r + 150 * g + 29 * bb + 128) >> 8) - 128; }
-                        si comp == 1 { val = ((128 * bb - 43 * r - 85 * g + 128) .>> 8); }
-                        si comp == 2 { val = ((128 * r - 107 * g - 21 * bb + 128) .>> 8); }
-                        @2[JBK + j * 8 + i5] = val;
-                    }
-                }
-                si comp == 0 { ay = jp_bloc(t, zz, 0, ay); }
-                si comp == 1 { acb = jp_bloc(t, zz, 1, acb); }
-                si comp == 2 { acr = jp_bloc(t, zz, 1, acr); }
-            }
-            rendre_tas(m2);
+    soit nbx = (l + 7) / 8;
+    soit nby = (h + 7) / 8;
+    // par bandes de 16 rangées de blocs : la DCT sur tous les cœurs, puis le codage, dans l'ordre
+    soit by0 = 0;
+    tantque by0 < nby {
+        soit nb = min(16, nby - by0) * nbx;
+        pour kb dans 0..(nb * 3) en bandes { jp_dct(kb, kb % 3, (kb / 3) % nbx, by0 + (kb / 3) / nbx, p, l, h, t); }
+        pour kc dans 0..nb {
+            ay = jp_coder(kc * 3, zz, 0, ay);
+            acb = jp_coder(kc * 3 + 1, zz, 1, acb);
+            acr = jp_coder(kc * 3 + 2, zz, 1, acr);
         }
+        by0 = by0 + 16;
     }
     // les derniers bits, complétés de 1
     si @2[E + E_JN] > 0 { jp_bits_ecrire(127, 8 - @2[E + E_JN]); }
@@ -433,7 +454,7 @@ fonction nom_export(k): texte {
         si k == 0 { retour "PNG (.png), sans perte"; }
         retour "JPEG (.jpg), qualité 92";
     }
-    soit t = ["OBJ (.obj), le maillage fin", "OBJ (.obj), les polygones", "glTF binaire (.glb)", "STL binaire (.stl)", "PLY (.ply), couleurs"];
+    soit t = ["OBJ (.obj), le maillage fin", "OBJ (.obj), les polygones", "STL binaire (.stl)", "glTF binaire (.glb)", "PLY (.ply), couleurs"];
     retour t[k];
 }
 fonction nb_exports() {
@@ -454,10 +475,10 @@ fonction exporter_choix(nom: texte, k): texte {
         soit b = nom;
         si finit_par(b, ".toile") == 1 { b = sous_texte(b, 0, longueur(b) - 6); }
         si k == 0 {
-            si png(b + ".png", TO, TW, TW) == 1 { retour "exporté : " + b + ".png"; }
+            si png(b + ".png", TO, tw(), tw()) == 1 { retour "exporté : " + b + ".png"; }
             retour "impossible d'écrire " + b + ".png";
         }
-        si jpeg(b + ".jpg", TO, TW, TW, 92) == 1 { retour "exporté : " + b + ".jpg"; }
+        si jpeg(b + ".jpg", TO, tw(), tw(), 92) == 1 { retour "exporté : " + b + ".jpg"; }
         retour "impossible d'écrire " + b + ".jpg";
     }
     soit b2 = nom;
@@ -473,12 +494,12 @@ fonction exporter_choix(nom: texte, k): texte {
         n = exporter_polygones(f);
     }
     si k == 2 {
-        f = b2 + ".glb";
-        n = exporter_glb(f);
-    }
-    si k == 3 {
         f = b2 + ".stl";
         n = exporter_stl(f);
+    }
+    si k == 3 {
+        f = b2 + ".glb";
+        n = exporter_glb(f);
     }
     si k == 4 {
         f = b2 + ".ply";
