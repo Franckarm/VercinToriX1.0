@@ -7680,6 +7680,10 @@ def typer_textes(fs, types_champs):
         if (isinstance(x, tuple) and x and x[0] == "soit" and len(x) > 4 and x[4] == "F" and isinstance(x[2], tuple)
                 and x[2][0] == "appel" and x[2][1] == "__remplir" and "__remplir" in du_prelude):
             x = x[:2] + (en_bits_litteral(x[2]),) + x[3:]
+        if (isinstance(x, tuple) and x and x[0] == "soit" and len(x) > 4 and x[4] == "F" and isinstance(x[2], tuple)
+                and x[2][0] == "appel" and x[2][1] == "tableau" and len(x[2][2]) == 1 and "tableau" in du_prelude):
+            # 0.921 (vtxc128 : soits_textes) : « soit t: flottant[] = tableau(n) » : n fois 0.0 (un mot nul est inconnu)
+            x = x[:2] + (("appel", "__tableau_z", [x[2][2][0], en_bits(("nombre", 0))], x[2][3]),) + x[3:]
         if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir" and literal_flottant(x):
             # un littéral de flottants : chaque valeur rangée par ses bits (les entiers écrits deviennent des flottants)
             x = en_bits_litteral(x)

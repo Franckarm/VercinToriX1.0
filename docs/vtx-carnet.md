@@ -1276,6 +1276,28 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    Banc N-Body : ces deux corrections ne l'accélèrent pas. Idée : un 1/√x natif fait de multiplications (Newton), qui
    remplacerait par paire une division et une racine ; la plus grosse part reste l'addition et la multiplication
    flottantes en ligne (le chantier Optimisation).*
+   *Le créateur (20 décembre, 5 h 54) : à l'origine, l'adressage hex suffisait à placer les points ; sans centre, il
+   avait imaginé une marge en hex neutre (sans couleur ni lumière) sur un côté et en bas, pour un nombre impair : elle
+   est devenue « l'ombre du cube ». Il propose une priorité cube et ombre sur les repères x, y, z pour certains calculs,
+   « l'ombre nulle » à distinguer de l'ombre active (le binaire) ; il pense que cette idée a cloisonné le prélude.
+   Newton : d'accord. « Rectifie, modifie comme tu le sens. »
+   0.922, ce qui a été trouvé : le prélude n'est pas cloisonné par l'ombre, il l'est par la largeur. Il est écrit dans le
+   dialecte de Dunon (« flottant » y vaut 64 bits) ; un programme de Lugus écrit « flottant » pour 128 bits
+   (flottant_petuar). Le vocabulaire étendu de la 0.61 s'en sort déjà (le flottant principal écrit flottant_petuar,
+   1.0Q, les tableaux lus par leurs bits, des variantes __mot_f et __mot_s) : la gravité est écrite ainsi, dans le
+   prélude, et bibliotheque/gravite.vtx est retirée. Mots : gravite, gravite_arbre, gravite_forces, gravite_directe,
+   gravite_pas, gravite_case, gravite_cases, gravite_corps, gravite_centre_masse, cle_case, case_hex, texte_case,
+   texte_point, code_morton ; l'arbre est un tableau de treize tableaux (plus de structure). Mêmes nombres qu'en 0.921
+   (interactions, erreurs, cases), même temps.
+   L'ombre nulle : la 257e place de chaque axe (256), neutre, inconnu, jamais écrite (le format creux ne la range pas).
+   Le côté devient impair et #808080 est une place, le centre exact, à 128 de chaque bord. `depuis_centre(v)` (de -128 à
+   128) et `gravite_centre(…, masse)` (une masse posée au centre : la demande d'origine). L'arbre de Barnes-Hut reste sur
+   256 (il coupe en deux, il lui faut une puissance de deux) : l'ombre nulle est le repère, pas une case.
+   Newton, mesuré : nbody avec 1/racine par Newton (départ chaud, deux pas, sans division ni racine) est 10 % plus lent
+   (1 041 ms contre 1 137 ms chez Claude) : une multiplication de vtx coûte 18 ns, une division 34, une racine 71 ; deux
+   pas de Newton coûtent plus qu'une division et une racine. Gardée au banc (nbody_newton.vtx) pour la mesure chez
+   toi, pas dans la langue. Trouvé en route : vtx128.py n'avait pas la 0.921 des tableaux de flottants à zéro (vtxc128
+   seul) : ajoutée.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -2453,3 +2453,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - bibliotheque/gravite.vtx : `gravite(…)`, `case_hex(rgb, k)` (un #RRGGBB approfondi en point est replié), `texte_point`.
   Pas dans le prélude : ses paramètres `flottant` y sont refusés à l'appel (à corriger un jour dans conv/le prélude).
 - Version 921.
+
+## 0.922 : la gravité dans la langue, l'ombre nulle
+- vtxc/prelude.vtx, après le vocabulaire étendu : le bloc « 0.922 : la gravité » écrit comme le vocabulaire
+  (flottant_petuar, 1.0Q, __vt_lire/__vt_ecrire) ; ses variantes __mot_f, __mot_s tirées de vtxc/vocabulaire.py
+  (variantes()). bibliotheque/gravite.vtx retirée. L'arbre : tableau de 13 tableaux (gravite_arbre).
+- L'ombre nulle : depuis_centre(v) = v - 128 ; gravite_centre(x, y, z, n, ax, ay, az, masse).
+- vtx128.py : la réécriture de « soit t: flottant[] = tableau(n) » en __tableau_z (comme soits_textes de vtxc128).
+- mesures/benchmarks_game/nbody_newton.vtx : Newton mesuré, 10 % plus lent ; essai section 20.
+- Version 922.

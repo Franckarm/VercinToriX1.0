@@ -6438,6 +6438,444 @@ fonction __lineaire_vers_srgb_s(c: flottant_32): flottant_32 { retour flottant_3
 fonction __luminance_f(r: flottant, g: flottant, b: flottant): flottant { retour flottant_64(luminance(flottant_petuar(r), flottant_petuar(g), flottant_petuar(b))); }
 fonction __luminance_s(r: flottant_32, g: flottant_32, b: flottant_32): flottant_32 { retour flottant_32(luminance(flottant_petuar(r), flottant_petuar(g), flottant_petuar(b))); }
 // ---- fin du vocabulaire étendu
+
+// ---- 0.922 : la gravité, un mot de la langue (demande du créateur, 19 et 20 décembre). Écrite comme le vocabulaire
+// étendu : le flottant principal de Lugus (flottant_petuar, 1.0Q), les tableaux de flottants lus et écrits par leurs
+// bits (__vt_lire, __vt_ecrire) ; les variantes __mot_f et __mot_s suivent. C'est ce qui manquait en 0.921 : le prélude
+// lit « flottant » sur 64 bits (le dialecte de Dunon), un programme de Lugus sur 128 : un mot du prélude écrit avec
+// « flottant » refusait les nombres du programme.
+//
+// L'arbre est l'adresse du cube : un corps en (x, y, z) a l'adresse #RRGGBB ; chaque bit d'un axe choisit une moitié ;
+// une case s'écrit « #RRGGBB (niveau) », sa clé (niveau << 24) | #RRGGBB masqué. Les corps rangés par leur code de
+// Morton ; chaque case porte sa masse et son centre de masse ; Barnes-Hut juge chaque case en quatre valeurs (vrai :
+// un seul point ; faux : s'ouvrir ; inconnu : vide ; variable : le corps y est).
+//
+// L'ombre nulle (le créateur, 20 décembre) : la marge neutre du cube, la 257e place de chaque axe (256, #100), sans
+// matière ni lumière : inconnu, jamais écrite (le format creux ne la range pas). Elle rend le côté impair : 257 places,
+// et le centre #808080 (128, 128, 128) est une place, à 128 de chaque bord (l'ombre comprise). À ne pas confondre avec
+// l'ombre active (l'ombre du cube rangée à côté de lui, la parité qui le répare : le binaire). Les calculs qui ont
+// besoin d'un repère (la gravité au centre, une symétrie) se font depuis ce centre : depuis_centre(v), de -128 à 128.
+//
+// L'arbre (gravite_arbre) est un tableau de treize tableaux : 0 l'ordre des corps, 1 leurs codes, 2 et 3 le début et la
+// fin de chaque case, 4 et 5 ses enfants (le premier, leur nombre), 6 son niveau, 7 son préfixe, 8 sa clé, 9 à 12 son
+// centre de masse (x, y, z) et sa masse.
+
+// une coordonnée du cube : l'entier de 0 à 255 (la matière ; 256 est l'ombre nulle)
+fonction __gr_place(v: flottant_petuar) {
+    si v < 0.0Q { retour 0; }
+    si v >= 255.0Q { retour 255; }
+    retour entier(v);
+}
+
+// code_morton : l'adresse #RRGGBB, ses bits entrelacés (à chaque bit, du plus fort : R, G, B)
+fonction code_morton(r, g, b) {
+    soit c = 0;
+    soit k = 7;
+    pour i dans 0..8 {
+        c = c * 8 + ((r >> k) & 1) * 4 + ((g >> k) & 1) * 2 + ((b >> k) & 1);
+        k = k - 1;
+    }
+    retour c;
+}
+
+fonction __gr_cle(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar, k) {
+    soit masque = (255 << (8 - k)) & 255;
+    retour (k << 24) | ((__gr_place(x) & masque) << 16) | ((__gr_place(y) & masque) << 8) | (__gr_place(z) & masque);
+}
+
+// cle_case, case_hex : la case du niveau k (0 : tout le cube ; 8 : une place) d'un point, ou d'une adresse écrite
+// (case_hex(0xC04080, 2) ; un #C04080 écrit est un point profond : l'octet haut de chaque voie est pris)
+fonction cle_case(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar, k) {
+    retour __gr_cle(x, y, z, k);
+}
+fonction case_hex(rgb0, k) {
+    soit rgb = rgb0;
+    si rgb0 > 16777215 {
+        rgb = (((rgb0 >> 56) & 255) << 16) | (((rgb0 >> 40) & 255) << 8) | ((rgb0 >> 24) & 255);
+    }
+    soit masque = (255 << (8 - k)) & 255;
+    retour (k << 24) | ((((rgb >> 16) & 255) & masque) << 16) | ((((rgb >> 8) & 255) & masque) << 8) | ((rgb & 255) & masque);
+}
+
+// deux chiffres hexadécimaux de v posés dans t à la place p
+fonction __gr_hex2(t: texte, p, v) {
+    soit h = (v >> 4) & 15;
+    soit b = v & 15;
+    si h < 10 { changer_car(t, p, 48 + h); } sinon { changer_car(t, p, 55 + h); }
+    si b < 10 { changer_car(t, p + 1, 48 + b); } sinon { changer_car(t, p + 1, 55 + b); }
+}
+
+fonction __gr_point(r, g, b): texte {
+    soit t = texte_neuf(7);
+    changer_car(t, 0, 35);
+    __gr_hex2(t, 1, r);
+    __gr_hex2(t, 3, g);
+    __gr_hex2(t, 5, b);
+    retour t;
+}
+
+// texte_case, texte_point : « #C04080 (2) », « #C04080 »
+fonction texte_case(cle): texte {
+    soit k = cle >> 24;
+    soit t = texte_neuf(11);
+    changer_car(t, 0, 35);
+    __gr_hex2(t, 1, (cle >> 16) & 255);
+    __gr_hex2(t, 3, (cle >> 8) & 255);
+    __gr_hex2(t, 5, cle & 255);
+    changer_car(t, 7, 32);
+    changer_car(t, 8, 40);
+    changer_car(t, 9, 48 + (k % 10));
+    changer_car(t, 10, 41);
+    retour t;
+}
+fonction texte_point(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar): texte {
+    retour __gr_point(__gr_place(x), __gr_place(y), __gr_place(z));
+}
+
+// depuis_centre : une coordonnée vue du centre du cube (#80, la place 128 : l'ombre nulle rend le côté impair, 257
+// places) : de -128 (le bord 0) à 128 (l'ombre nulle)
+fonction depuis_centre(v: flottant_petuar): flottant_petuar {
+    retour v - 128.0Q;
+}
+
+// gravite_arbre : l'arbre bâti sur n corps, avec la masse et le centre de masse de chaque case
+fonction gravite_arbre(x, y, z, m, n) {
+    soit ordre = tableau(n);
+    soit codes = tableau(n);
+    soit deb = tableau(0);
+    soit fin = tableau(0);
+    soit enf = tableau(0);
+    soit nenf = tableau(0);
+    soit niv = tableau(0);
+    soit pre = tableau(0);
+    soit cle = tableau(0);
+    // les corps rangés par leur code (le code et le numéro dans un seul nombre)
+    soit cles = tableau(n);
+    pour i dans 0..n {
+        soit bx = __gr_place(__vt_lire(x, i));
+        soit by = __gr_place(__vt_lire(y, i));
+        soit bz = __gr_place(__vt_lire(z, i));
+        cles[i] = (code_morton(bx, by, bz) << 32) | i;
+    }
+    trier(cles);
+    pour j dans 0..n {
+        ordre[j] = cles[j] & 4294967295;
+        codes[j] = cles[j] >> 32;
+    }
+    ajouter(deb, 0);
+    ajouter(fin, n);
+    ajouter(enf, 0);
+    ajouter(nenf, 0);
+    ajouter(niv, 0);
+    ajouter(pre, 0);
+    ajouter(cle, 0);
+    soit q = 0;
+    tantque q < longueur(deb) {
+        soit k = niv[q];
+        si k < 8 && fin[q] - deb[q] > 8 {
+            soit dec = 3 * (7 - k);
+            enf[q] = longueur(deb);
+            soit jj = deb[q];
+            tantque jj < fin[q] {
+                soit o = (codes[jj] >> dec) & 7;
+                soit j2 = jj;
+                tantque j2 < fin[q] && ((codes[j2] >> dec) & 7) == o {
+                    j2 = j2 + 1;
+                }
+                soit b = ordre[jj];
+                ajouter(deb, jj);
+                ajouter(fin, j2);
+                ajouter(enf, 0);
+                ajouter(nenf, 0);
+                ajouter(niv, k + 1);
+                ajouter(pre, codes[jj] >> dec);
+                ajouter(cle, __gr_cle(__vt_lire(x, b), __vt_lire(y, b), __vt_lire(z, b), k + 1));
+                nenf[q] = nenf[q] + 1;
+                jj = j2;
+            }
+        }
+        q = q + 1;
+    }
+    // les masses et les centres, des feuilles vers la racine
+    soit nc = longueur(deb);
+    soit cx = tableau(nc);
+    soit cy = tableau(nc);
+    soit cz = tableau(nc);
+    soit cm = tableau(nc);
+    soit p = nc;
+    tantque p > 0 {
+        p = p - 1;
+        soit sm: flottant_petuar = 0.0Q;
+        soit sx: flottant_petuar = 0.0Q;
+        soit sy: flottant_petuar = 0.0Q;
+        soit sz: flottant_petuar = 0.0Q;
+        si nenf[p] == 0 {
+            pour j3 dans deb[p]..fin[p] {
+                soit b3 = ordre[j3];
+                soit mb: flottant_petuar = __vt_lire(m, b3);
+                sm = sm + mb;
+                sx = sx + mb * __vt_lire(x, b3);
+                sy = sy + mb * __vt_lire(y, b3);
+                sz = sz + mb * __vt_lire(z, b3);
+            }
+        } sinon {
+            pour e dans enf[p]..(enf[p] + nenf[p]) {
+                soit me: flottant_petuar = __vt_lire(cm, e);
+                sm = sm + me;
+                sx = sx + me * __vt_lire(cx, e);
+                sy = sy + me * __vt_lire(cy, e);
+                sz = sz + me * __vt_lire(cz, e);
+            }
+        }
+        __vt_ecrire(cm, p, sm);
+        si sm > 0.0Q {
+            __vt_ecrire(cx, p, sx / sm);
+            __vt_ecrire(cy, p, sy / sm);
+            __vt_ecrire(cz, p, sz / sm);
+        } sinon {
+            __vt_ecrire(cx, p, 0.0Q);
+            __vt_ecrire(cy, p, 0.0Q);
+            __vt_ecrire(cz, p, 0.0Q);
+        }
+    }
+    soit a = tableau(13);
+    a[0] = ordre;
+    a[1] = codes;
+    a[2] = deb;
+    a[3] = fin;
+    a[4] = enf;
+    a[5] = nenf;
+    a[6] = niv;
+    a[7] = pre;
+    a[8] = cle;
+    a[9] = cx;
+    a[10] = cy;
+    a[11] = cz;
+    a[12] = cm;
+    retour a;
+}
+
+// gravite_cases, gravite_case, gravite_corps, gravite_centre_masse : le nombre de cases de l'arbre ; la case de clé
+// cle (son numéro, ou -1 : vide, ou pas divisée ; le chemin se lit dans l'adresse, huit pas au plus) ; ses corps ; son
+// centre de masse (« #RRGGBB »)
+fonction gravite_cases(a) {
+    retour longueur(a[2]);
+}
+fonction gravite_case(a, cle) {
+    soit enf = a[4];
+    soit nenf = a[5];
+    soit pre = a[7];
+    soit k = cle >> 24;
+    soit c = code_morton((cle >> 16) & 255, (cle >> 8) & 255, cle & 255);
+    soit q = 0;
+    soit niveau = 0;
+    tantque niveau < k {
+        si nenf[q] == 0 {
+            retour 0 - 1;
+        }
+        soit voulu = c >> (3 * (7 - niveau));
+        soit suivant = 0 - 1;
+        pour e dans enf[q]..(enf[q] + nenf[q]) {
+            si pre[e] == voulu { suivant = e; }
+        }
+        si suivant == 0 - 1 {
+            retour 0 - 1;
+        }
+        q = suivant;
+        niveau = niveau + 1;
+    }
+    retour q;
+}
+fonction gravite_corps(a, q) {
+    soit deb = a[2];
+    soit fin = a[3];
+    retour fin[q] - deb[q];
+}
+fonction gravite_centre_masse(a, q): texte {
+    retour __gr_point(__gr_place(__vt_lire(a[9], q)), __gr_place(__vt_lire(a[10], q)), __gr_place(__vt_lire(a[11], q)));
+}
+
+// la case q vue du corps de code c : vrai (un seul point), faux (s'ouvrir), inconnu (vide), variable (le corps y est)
+fonction __gr_juger(niv, pre, cm, q, c, d2: flottant_petuar, theta: flottant_petuar): logique {
+    si __vt_lire(cm, q) <= 0.0Q {
+        retour inconnu;
+    }
+    soit k = niv[q];
+    si (c >> (3 * (8 - k))) == pre[q] {
+        retour variable;
+    }
+    soit t: flottant_petuar = flottant_petuar(256 >> k);
+    si t * t < theta * theta * d2 {
+        retour vrai;
+    }
+    retour faux;
+}
+
+fonction __gr_forces(a, x, y, z, m, n, theta: flottant_petuar, ax, ay, az) {
+    soit ordre = a[0];
+    soit codes = a[1];
+    soit deb = a[2];
+    soit fin = a[3];
+    soit enf = a[4];
+    soit nenf = a[5];
+    soit niv = a[6];
+    soit pre = a[7];
+    soit cx = a[9];
+    soit cy = a[10];
+    soit cz = a[11];
+    soit cm = a[12];
+    soit inter = 0;
+    soit pile = tableau(0);
+    pour j dans 0..n {
+        soit i = ordre[j];
+        soit c = codes[j];
+        soit xi: flottant_petuar = __vt_lire(x, i);
+        soit yi: flottant_petuar = __vt_lire(y, i);
+        soit zi: flottant_petuar = __vt_lire(z, i);
+        soit fx: flottant_petuar = 0.0Q;
+        soit fy: flottant_petuar = 0.0Q;
+        soit fz: flottant_petuar = 0.0Q;
+        vider(pile);
+        ajouter(pile, 0);
+        tantque longueur(pile) > 0 {
+            soit q = pile[longueur(pile) - 1];
+            retirer(pile);
+            soit dx: flottant_petuar = __vt_lire(cx, q) - xi;
+            soit dy: flottant_petuar = __vt_lire(cy, q) - yi;
+            soit dz: flottant_petuar = __vt_lire(cz, q) - zi;
+            soit d2: flottant_petuar = dx * dx + dy * dy + dz * dz + 1.0Q;
+            soit ouvrir = 0;
+            selon __gr_juger(niv, pre, cm, q, c, d2, theta) {
+                vrai {
+                    soit s: flottant_petuar = __vt_lire(cm, q) / (d2 * racine(d2));
+                    fx = fx + dx * s;
+                    fy = fy + dy * s;
+                    fz = fz + dz * s;
+                    inter = inter + 1;
+                }
+                faux { ouvrir = 1; }
+                inconnu { }
+                variable { ouvrir = 1; }
+            }
+            si ouvrir == 1 {
+                si nenf[q] > 0 {
+                    pour e dans enf[q]..(enf[q] + nenf[q]) {
+                        ajouter(pile, e);
+                    }
+                } sinon {
+                    pour j2 dans deb[q]..fin[q] {
+                        soit b = ordre[j2];
+                        si b != i {
+                            soit ex: flottant_petuar = __vt_lire(x, b) - xi;
+                            soit ey: flottant_petuar = __vt_lire(y, b) - yi;
+                            soit ez: flottant_petuar = __vt_lire(z, b) - zi;
+                            soit e2: flottant_petuar = ex * ex + ey * ey + ez * ez + 1.0Q;
+                            soit s2: flottant_petuar = __vt_lire(m, b) / (e2 * racine(e2));
+                            fx = fx + ex * s2;
+                            fy = fy + ey * s2;
+                            fz = fz + ez * s2;
+                            inter = inter + 1;
+                        }
+                    }
+                }
+            }
+        }
+        __vt_ecrire(ax, i, fx);
+        __vt_ecrire(ay, i, fy);
+        __vt_ecrire(az, i, fz);
+    }
+    retour inter;
+}
+
+// gravite_forces, gravite : les accélérations de tous les corps (G = 1, l'adoucissement : une place au carré), par
+// Barnes-Hut sur l'arbre a, ou en un seul appel (l'arbre bâti puis jeté) ; rendent le nombre d'interactions
+fonction gravite_forces(a, x, y, z, m, n, theta: flottant_petuar, ax, ay, az) {
+    retour __gr_forces(a, x, y, z, m, n, theta, ax, ay, az);
+}
+fonction gravite(x, y, z, m, n, ax, ay, az, theta: flottant_petuar) {
+    retour __gr_forces(gravite_arbre(x, y, z, m, n), x, y, z, m, n, theta, ax, ay, az);
+}
+
+// gravite_directe : la somme directe (n², exacte : la référence)
+fonction gravite_directe(x, y, z, m, n, ax, ay, az) {
+    pour i dans 0..n {
+        soit xi: flottant_petuar = __vt_lire(x, i);
+        soit yi: flottant_petuar = __vt_lire(y, i);
+        soit zi: flottant_petuar = __vt_lire(z, i);
+        soit fx: flottant_petuar = 0.0Q;
+        soit fy: flottant_petuar = 0.0Q;
+        soit fz: flottant_petuar = 0.0Q;
+        pour j dans 0..n {
+            si j != i {
+                soit dx: flottant_petuar = __vt_lire(x, j) - xi;
+                soit dy: flottant_petuar = __vt_lire(y, j) - yi;
+                soit dz: flottant_petuar = __vt_lire(z, j) - zi;
+                soit d2: flottant_petuar = dx * dx + dy * dy + dz * dz + 1.0Q;
+                soit s: flottant_petuar = __vt_lire(m, j) / (d2 * racine(d2));
+                fx = fx + dx * s;
+                fy = fy + dy * s;
+                fz = fz + dz * s;
+            }
+        }
+        __vt_ecrire(ax, i, fx);
+        __vt_ecrire(ay, i, fy);
+        __vt_ecrire(az, i, fz);
+    }
+    retour n * (n - 1);
+}
+
+// gravite_centre : ajoute aux accélérations l'attraction d'une masse posée au centre exact du cube (#808080, une place
+// grâce à l'ombre nulle) ; la demande d'origine : « un système natif de gravité au centre d'un cube »
+fonction gravite_centre(x, y, z, n, ax, ay, az, masse: flottant_petuar) {
+    pour i dans 0..n {
+        soit dx: flottant_petuar = 0.0Q - depuis_centre(__vt_lire(x, i));
+        soit dy: flottant_petuar = 0.0Q - depuis_centre(__vt_lire(y, i));
+        soit dz: flottant_petuar = 0.0Q - depuis_centre(__vt_lire(z, i));
+        soit d2: flottant_petuar = dx * dx + dy * dy + dz * dz + 1.0Q;
+        soit s: flottant_petuar = masse / (d2 * racine(d2));
+        __vt_ecrire(ax, i, __vt_lire(ax, i) + dx * s);
+        __vt_ecrire(ay, i, __vt_lire(ay, i) + dy * s);
+        __vt_ecrire(az, i, __vt_lire(az, i) + dz * s);
+    }
+}
+
+// gravite_pas : un pas de temps dt (le saut de grenouille : demi-vitesse, position, l'arbre rebâti, demi-vitesse) ;
+// ax, ay, az : les accélérations du pas d'avant (gravite une fois au départ) ; rend le nombre d'interactions
+fonction gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_petuar, dt: flottant_petuar) {
+    soit h: flottant_petuar = dt * 0.5Q;
+    pour i dans 0..n {
+        __vt_ecrire(vx, i, __vt_lire(vx, i) + h * __vt_lire(ax, i));
+        __vt_ecrire(vy, i, __vt_lire(vy, i) + h * __vt_lire(ay, i));
+        __vt_ecrire(vz, i, __vt_lire(vz, i) + h * __vt_lire(az, i));
+        __vt_ecrire(x, i, __vt_lire(x, i) + dt * __vt_lire(vx, i));
+        __vt_ecrire(y, i, __vt_lire(y, i) + dt * __vt_lire(vy, i));
+        __vt_ecrire(z, i, __vt_lire(z, i) + dt * __vt_lire(vz, i));
+    }
+    soit inter = __gr_forces(gravite_arbre(x, y, z, m, n), x, y, z, m, n, theta, ax, ay, az);
+    pour i2 dans 0..n {
+        __vt_ecrire(vx, i2, __vt_lire(vx, i2) + h * __vt_lire(ax, i2));
+        __vt_ecrire(vy, i2, __vt_lire(vy, i2) + h * __vt_lire(ay, i2));
+        __vt_ecrire(vz, i2, __vt_lire(vz, i2) + h * __vt_lire(az, i2));
+    }
+    retour inter;
+}
+// les variantes de la gravité pour le flottant de 64 et de 32 bits
+fonction __cle_case_f(x: flottant, y: flottant, z: flottant, k) { retour cle_case(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k); }
+fonction __cle_case_s(x: flottant_32, y: flottant_32, z: flottant_32, k) { retour cle_case(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k); }
+fonction __texte_point_f(x: flottant, y: flottant, z: flottant): texte { retour texte_point(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
+fonction __texte_point_s(x: flottant_32, y: flottant_32, z: flottant_32): texte { retour texte_point(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
+fonction __depuis_centre_f(v: flottant): flottant { retour flottant_64(depuis_centre(flottant_petuar(v))); }
+fonction __depuis_centre_s(v: flottant_32): flottant_32 { retour flottant_32(depuis_centre(flottant_petuar(v))); }
+fonction __gravite_forces_f(a, x, y, z, m, n, theta: flottant, ax, ay, az) { retour gravite_forces(a, x, y, z, m, n, flottant_petuar(theta), ax, ay, az); }
+fonction __gravite_forces_s(a, x, y, z, m, n, theta: flottant_32, ax, ay, az) { retour gravite_forces(a, x, y, z, m, n, flottant_petuar(theta), ax, ay, az); }
+fonction __gravite_f(x, y, z, m, n, ax, ay, az, theta: flottant) { retour gravite(x, y, z, m, n, ax, ay, az, flottant_petuar(theta)); }
+fonction __gravite_s(x, y, z, m, n, ax, ay, az, theta: flottant_32) { retour gravite(x, y, z, m, n, ax, ay, az, flottant_petuar(theta)); }
+fonction __gravite_centre_f(x, y, z, n, ax, ay, az, masse: flottant) { retour gravite_centre(x, y, z, n, ax, ay, az, flottant_petuar(masse)); }
+fonction __gravite_centre_s(x, y, z, n, ax, ay, az, masse: flottant_32) { retour gravite_centre(x, y, z, n, ax, ay, az, flottant_petuar(masse)); }
+fonction __gravite_pas_f(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant, dt: flottant) { retour gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt)); }
+fonction __gravite_pas_s(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_32, dt: flottant_32) { retour gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt)); }
+// ---- fin de la gravité
+
 // la dernière fonction du prélude : vtxc128 lit chaque fonction jusqu'à la suivante ; celle-ci n'est jamais appelée
 fonction __fin_du_prelude() {
 }

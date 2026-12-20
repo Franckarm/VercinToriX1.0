@@ -3,8 +3,8 @@
 // méthode de Barnes-Hut sur l'arbre linéaire du cube (n log n). Il dit l'erreur, le nombre d'interactions et le temps ;
 // puis quelques cases de l'arbre (#RRGGBB (niveau)) et ce qu'elles portent.
 // 0.921 : gravite(…) en un appel ; un tableau de flottants neuf est à zéro ; dico_nombres.
+// 0.922 : la gravité est un mot de la langue (rien à importer) ; l'ombre nulle et le centre exact (gravite_centre).
 //     vtx forger exemples/gravite.vtx -o gravite ; gravite [N]
-importer "../bibliotheque/gravite.vtx";
 
 fonction en_milliemes(v): texte {
     soit t: texte = texte(v / 1000) + ",";
@@ -42,21 +42,17 @@ fonction principal() {
     soit tdir = horloge_us() - t0;
     afficher("gravité : " + texte(n) + " corps ; la somme directe : " + texte(ndir) + " interactions en " + texte(tdir / 1000) + " ms");
     soit t1 = horloge_us();
-    soit cx: flottant[] = tableau(0);
-    soit cy: flottant[] = tableau(0);
-    soit cz: flottant[] = tableau(0);
-    soit cm: flottant[] = tableau(0);
-    soit a = gravite_batir(x, y, z, m, n, cx, cy, cz, cm);
+    soit a = gravite_arbre(x, y, z, m, n);
     soit tarbre = horloge_us() - t1;
-    afficher("l'arbre linéaire : " + texte(longueur(a.deb)) + " cases, bâti en " + texte(tarbre / 1000) + " ms ; la masse de la racine "
-             + texte(entier(cm[0] * 1000.0)) + " millièmes");
+    afficher("l'arbre linéaire : " + texte(gravite_cases(a)) + " cases, bâti en " + texte(tarbre / 1000) + " ms ; ses corps "
+             + texte(gravite_corps(a, 0)) + ", leur centre de masse " + gravite_centre_masse(a, 0));
     soit ax: flottant[] = tableau(n);
     soit ay: flottant[] = tableau(n);
     soit az: flottant[] = tableau(n);
     pour th dans [3, 5, 7, 10] {
         soit theta = flottant(th) / 10.0;
         soit t2 = horloge_us();
-        soit nbh = gravite_forces(a, x, y, z, m, n, cx, cy, cz, cm, theta, ax, ay, az);
+        soit nbh = gravite_forces(a, x, y, z, m, n, theta, ax, ay, az);
         soit tbh = horloge_us() - t2;
         // l'erreur relative moyenne, en cent-millièmes
         soit somme = 0.0;
@@ -76,9 +72,9 @@ fonction principal() {
     pour k dans 1..5 {
         soit cle = cle_case(x[0], y[0], z[0], k);
         soit q = gravite_case(a, cle);
-        si q >= 0 {
-            afficher(texte_case(cle) + " : " + texte(a.fin[q] - a.deb[q]) + " corps, son centre de masse "
-                     + texte_point(cx[q], cy[q], cz[q]));
+        si q != 0 - 1 {
+            afficher(texte_case(cle) + " : " + texte(gravite_corps(a, q)) + " corps, son centre de masse "
+                     + gravite_centre_masse(a, q));
         } sinon {
             afficher(texte_case(cle) + " : pas divisée (une feuille au-dessus)");
         }
@@ -87,7 +83,7 @@ fonction principal() {
     soit vx: flottant[] = tableau(n);
     soit vy: flottant[] = tableau(n);
     soit vz: flottant[] = tableau(n);
-    gravite_forces(a, x, y, z, m, n, cx, cy, cz, cm, 0.5, ax, ay, az);
+    gravite_forces(a, x, y, z, m, n, 0.5, ax, ay, az);
     soit t3 = horloge_us();
     soit total = 0;
     pour pas dans 0..10 {
@@ -100,6 +96,18 @@ fonction principal() {
     soit c2 = case_hex(0xC04080, 2);
     afficher("gravite(…) : " + texte(nw) + " interactions ; " + texte_case(c2) + " : la case " + texte(gravite_case(a, c2))
              + " de l'arbre du départ");
+    // l'ombre nulle rend le côté impair : le centre #808080 est une place ; une masse y est posée (gravite_centre)
+    soit ox: flottant[] = tableau(n);
+    soit oy: flottant[] = tableau(n);
+    soit oz: flottant[] = tableau(n);
+    gravite_centre(x, y, z, n, ox, oy, oz, 1.0);
+    soit vers = 0;
+    pour i4 dans 0..n {
+        si ox[i4] * depuis_centre(x[i4]) + oy[i4] * depuis_centre(y[i4]) + oz[i4] * depuis_centre(z[i4]) <= 0.0 { vers = vers + 1; }
+    }
+    afficher("le centre exact (l'ombre nulle) : " + texte_point(128.0, 128.0, 128.0) + " ; depuis lui, le bord 0 est à "
+             + texte(entier(0.0 - depuis_centre(0.0))) + ", l'ombre nulle à " + texte(entier(depuis_centre(256.0)))
+             + " ; gravite_centre : " + texte(vers) + " corps sur " + texte(n) + " tirés vers lui");
     // un dico de nombres : des clés au-delà de 64 bits, et 0
     soit d = dico_nombres();
     ranger(d, (1 << 100) | 5, 1);

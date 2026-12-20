@@ -1,0 +1,81 @@
+// machine : lugus
+// Benchmarks Game : n-body (5 corps, le système solaire), en flottants de vtx ; N pas de 0,01
+// 0.922 : la même, avec 1/racine par la méthode de Newton (demande du créateur, 20 décembre) : départ chaud (la valeur du
+// pas d'avant, les distances bougent peu), deux pas de Newton y(1,5 - 0,5 d² y²), sans division ni racine dans la boucle.
+// Mesurée chez Claude : 10 % plus lente que nbody.vtx (une multiplication de vtx coûte la moitié d'une division).
+constante N = 100000;
+fonction energie(x: flottant[], y: flottant[], z: flottant[], vx: flottant[], vy: flottant[], vz: flottant[], m: flottant[]): flottant {
+    soit e = 0.0;
+    pour i dans 0..5 {
+        e = e + 0.5 * m[i] * (vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
+        pour j dans (i + 1)..5 {
+            soit dx = x[i] - x[j];
+            soit dy = y[i] - y[j];
+            soit dz = z[i] - z[j];
+            e = e - m[i] * m[j] / racine(dx * dx + dy * dy + dz * dz);
+        }
+    }
+    retour e;
+}
+fonction principal() {
+    soit pi4 = 4.0 * pi() * pi();
+    soit an = 365.24;
+    soit x: flottant[] = [0.0, 4.84143144246472090, 8.34336671824457987, 12.8943695621391310, 15.3796971148509165];
+    soit y: flottant[] = [0.0, -1.16032004402742839, 4.12479856412430479, -15.1111514016986312, -25.9193146099879641];
+    soit z: flottant[] = [0.0, -0.103622044471123109, -0.403523417114321381, -0.223307578892655734, 0.179258772950371181];
+    soit vx: flottant[] = [0.0, 0.00166007664274403694 * an, -0.00276742510726862411 * an, 0.00296460137564761618 * an, 0.00268067772490389322 * an];
+    soit vy: flottant[] = [0.0, 0.00769901118419740425 * an, 0.00499852801234917238 * an, 0.00237847173959480950 * an, 0.00162824170038242295 * an];
+    soit vz: flottant[] = [0.0, -0.0000690460016972063023 * an, 0.0000230417297573763929 * an, -0.0000296589568540237556 * an, -0.0000951592254519715870 * an];
+    soit m: flottant[] = [pi4, 0.000954791938424326609 * pi4, 0.000285885980666130812 * pi4, 0.0000436624404335156298 * pi4, 0.0000515138902046611451 * pi4];
+    soit px = 0.0;
+    soit py = 0.0;
+    soit pz = 0.0;
+    pour i dans 0..5 {
+        px = px + vx[i] * m[i];
+        py = py + vy[i] * m[i];
+        pz = pz + vz[i] * m[i];
+    }
+    vx[0] = 0.0 - px / pi4;
+    vy[0] = 0.0 - py / pi4;
+    vz[0] = 0.0 - pz / pi4;
+    ecrire_flottant(1, energie(x, y, z, vx, vy, vz, m), 9);
+    afficher("");
+    soit dt = 0.01;
+    soit r: flottant[] = tableau(25);
+    pour i dans 0..5 {
+        pour j dans (i + 1)..5 {
+            soit ex = x[i] - x[j];
+            soit ey = y[i] - y[j];
+            soit ez = z[i] - z[j];
+            r[i * 5 + j] = 1.0 / racine(ex * ex + ey * ey + ez * ez);
+        }
+    }
+    pour pas dans 0..N {
+        pour i dans 0..5 {
+            pour j dans (i + 1)..5 {
+                soit dx = x[i] - x[j];
+                soit dy = y[i] - y[j];
+                soit dz = z[i] - z[j];
+                soit d2 = dx * dx + dy * dy + dz * dz;
+                soit q = r[i * 5 + j];
+                q = q * (1.5 - 0.5 * d2 * q * q);
+                q = q * (1.5 - 0.5 * d2 * q * q);
+                r[i * 5 + j] = q;
+                soit mag = dt * q * q * q;
+                vx[i] = vx[i] - dx * m[j] * mag;
+                vy[i] = vy[i] - dy * m[j] * mag;
+                vz[i] = vz[i] - dz * m[j] * mag;
+                vx[j] = vx[j] + dx * m[i] * mag;
+                vy[j] = vy[j] + dy * m[i] * mag;
+                vz[j] = vz[j] + dz * m[i] * mag;
+            }
+        }
+        pour i dans 0..5 {
+            x[i] = x[i] + dt * vx[i];
+            y[i] = y[i] + dt * vy[i];
+            z[i] = z[i] + dt * vz[i];
+        }
+    }
+    ecrire_flottant(1, energie(x, y, z, vx, vy, vz, m), 9);
+    afficher("");
+}
