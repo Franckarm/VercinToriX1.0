@@ -651,3 +651,72 @@ fonction ior_commun(k): flottant_petuar {
     si k == 10 { retour 1.4Q; }
     retour __vn_inconnu();
 }
+
+// -- famille « bruits et courbes en entiers » (0.926 : pour les images, les pinceaux, la toile : en entiers, chaque
+// opération est une instruction du processeur ; les flottants de vtx, quaternaires, sont calculés par le programme, dix
+// fois plus lents. Les mêmes formes que bruit_perlin, bruit_voronoi, attenuation)
+// attenuation_entier : la courbe d'un outil, t de 0 (le centre) à 256 (le bord) ; rend de 256 à 0 ; les formes
+// d'attenuation (0 lisse, 1 sphère, 2 racine, 3 pointe, 4 linéaire, 5 constante, 6 carré inverse)
+fonction attenuation_entier(t, forme) {
+    si t .>= 256 { retour 0; }
+    si t .< 0 { t = 0; }
+    soit u = 256 - t;
+    si forme == 1 { retour racine_entiere(65536 - t * t); }
+    si forme == 2 { retour racine_entiere(u * 256); }
+    si forme == 3 { retour u * u >> 8; }
+    si forme == 4 { retour u; }
+    si forme == 5 { retour 256; }
+    si forme == 6 { retour 256 - (t * t >> 8); }
+    retour 256 - (t * t * (768 - 2 * t) >> 16);
+}
+fonction __pe_hache(i, j) {
+    soit h = ((i * 73856093) ^ (j * 19349663)) & 4294967295;
+    h = ((h ^ (h >> 16)) * 2246822507) & 4294967295;
+    retour (h ^ (h >> 13)) & 4294967295;
+}
+fonction __pe_fondu(f) { retour f * f * f * (f * (f * 6 - 3840) + 655360) >> 32; }
+fonction __pe_grad(h, x, y) {
+    soit g = h & 7;
+    si g == 0 { retour x + y; }
+    si g == 1 { retour x - y; }
+    si g == 2 { retour y - x; }
+    si g == 3 { retour 0 - x - y; }
+    si g == 4 { retour x * 2; }
+    si g == 5 { retour 0 - x * 2; }
+    si g == 6 { retour y * 2; }
+    retour 0 - y * 2;
+}
+// bruit_perlin_entier : le bruit de Perlin en deux dimensions, x et y en 1/256 de case (positifs) ; rend de -256 à 256
+// environ (un entier lu signé) ; bruit_voronoi_entier : la distance au plus proche point semé, en 1/256 de case
+fonction bruit_perlin_entier(x, y) {
+    soit i = x >> 8;
+    soit j = y >> 8;
+    soit fx = x & 255;
+    soit fy = y & 255;
+    soit u = __pe_fondu(fx);
+    soit v = __pe_fondu(fy);
+    soit a0 = __pe_grad(__pe_hache(i, j), fx, fy);
+    soit a1 = __pe_grad(__pe_hache(i + 1, j), fx - 256, fy);
+    soit b0 = __pe_grad(__pe_hache(i, j + 1), fx, fy - 256);
+    soit b1 = __pe_grad(__pe_hache(i + 1, j + 1), fx - 256, fy - 256);
+    soit l0 = a0 + ((a1 - a0) * u) ./ 256;
+    soit l1 = b0 + ((b1 - b0) * u) ./ 256;
+    retour (l0 + ((l1 - l0) * v) ./ 256) ./ 2;
+}
+fonction bruit_voronoi_entier(x, y) {
+    soit i = x >> 8;
+    soit j = y >> 8;
+    soit meilleur = 1 << 40;
+    pour di dans 0..3 {
+        pour dj dans 0..3 {
+            soit ci = i + di - 1;
+            soit cj = j + dj - 1;
+            soit h = __pe_hache(ci, cj);
+            soit qx = ci * 256 + (h & 255) - x;
+            soit qy = cj * 256 + ((h >> 8) & 255) - y;
+            soit d2 = qx * qx + qy * qy;
+            si d2 .< meilleur { meilleur = d2; }
+        }
+    }
+    retour racine_entiere(meilleur);
+}

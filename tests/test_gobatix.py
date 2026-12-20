@@ -31,7 +31,7 @@ r = subprocess.run([exe, "--essai", T + os.sep], capture_output=True, text=True,
 s = r.stdout + r.stderr
 for t in ("annuler change la vue : 1 ; refaire la rend : 1", "enregistrer : 1", "rendre l'antimatière change la vue : 1",
           "relu : 1 ; la même vue : 1", "affiné : 1, 1024 points de côté", "loin de la vue entière : 0 points", "il grandit : 1 ; la vue d'ici revenue : 1",
-          "les formes du pinceau : 6 sur 6", "les outils de la toile : dureté 1 ; espacement 1 ; gigue 1 ; symétrie 1 ; dégradé 1 ; flou 1 ; doigt 1 ; tampon 1 ; éclaircir et assombrir 1 ; pochoirs 1 ; atténuations 7 sur 7", "au fond du plein : 0 ; relue, la même vue : 1", "la gomme : 1 ; annuler : 1 ; remplir dedans : 1, dehors : 1 ; la pipette : 1 ; les formes : 6 sur 6 ; enregistrée et relue : 1", "tout effacé : 1 ; annulé, loin de la vue d'avant : 0 points",
+          "les formes du pinceau : 6 sur 6", "les outils de la toile : dureté 1 ; espacement 1 ; gigue 1 ; symétrie 1 ; dégradé 1 ; flou 1 ; doigt 1 ; tampon 1 ; éclaircir et assombrir 1 ; pochoirs 1 ; atténuations 7 sur 7 ; pointes et motifs 8 sur 8", "au fond du plein : 0 ; relue, la même vue : 1", "la gomme : 1 ; annuler : 1 ; remplir dedans : 1, dehors : 1 ; la pipette : 1 ; les formes : 6 sur 6 ; enregistrée et relue : 1", "tout effacé : 1 ; annulé, loin de la vue d'avant : 0 points",
           "la finesse revient : 1 (512) ; la même vue en haut : 1 ; en bas après un coup : 1", "effacer un fichier : 0110"):
     dire(t in s, t, s)
 m = re.search(r"les pinceaux :((?: \d)+)", s)

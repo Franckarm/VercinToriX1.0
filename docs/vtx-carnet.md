@@ -1329,6 +1329,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    (plancher_128) : les mots du vocabulaire du rendu ne s'y forgent pas ; la toile a donc ses courbes et ses bruits en
    entiers (plus rapides aussi). Un coup de rayon 24 : 89 µs (pochoir Perlin : 184 à 370 µs). L'essai de Gobatix
    l'écrit (« les outils de la toile ») et laisse travail\toile-salle.png, la salle telle qu'on la voit.*
+   *Le créateur (20 décembre, 12 h 34) : plus besoin des essais de Gergovie 2 et de la carte pour l'instant, mais les
+   sortir en exécutables ; le Druide doit faire son travail dans Gobatix ; régler le flottant trouvé, effacer les
+   doublons ; « comment ça plus rapide ? » ; des pointes (brushs) et des briques ; repenser Gobatix à la manière de vtx,
+   le réécrire s'il le faut ; que fait Sucellos ?
+   0.926 : l'essai sans les sections 13 à 18 (la carte, Gergovie 2) : gergovie2.exe et taranis_fenetre.exe forgés, leurs
+   raccourcis sur le Bureau. Le flottant : sous « dunon; », un mot gardé qui prend ou rend un flottant_petuar fait
+   passer le code machine en 128 bits pour tout le programme (x_signature_128, avant la première fonction) ; et
+   __vt_lire, __vt_ecrire lisent et écrivent les tableaux d'un programme en dunon en 64 bits (nb_bits(0 - 1) vaut 64) :
+   lumiere_pbr y rend 0,295392, comme sur Lugus. Les doublons de la toile sont partis dans le vocabulaire :
+   attenuation_entier, bruit_perlin_entier, bruit_voronoi_entier (une instruction du processeur par opération, contre
+   12 à 70 ns pour un flottant de vtx, calculé par le programme). Les pointes : herbe, éclaboussure, craie, éponge,
+   étincelle ; les motifs : briques, pavés, écailles (posés sur la toile, comme les pochoirs).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

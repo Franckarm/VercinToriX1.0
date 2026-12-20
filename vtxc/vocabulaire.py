@@ -35,8 +35,15 @@ fonction __vn_infini(v: flottant_petuar) { retour __pq_ef(bits(v)) == 16383; }
 fonction __vn_inconnu(): flottant_petuar { retour comme_flottant_petuar(0LL); }
 fonction __vn_variable(): flottant_petuar { retour variable_petuar(); }
 fonction __vn_hasard(): flottant_petuar { retour flottant_petuar(hasard_flottant()); }
-fonction __vt_lire(t, i): flottant_petuar { retour comme_flottant_petuar(entier_petuar(@3[@3[(t & 16777215) + 2] + i])); }
-fonction __vt_ecrire(t, i, v: flottant_petuar) { @3[@3[(t & 16777215) + 2] + i] = bits(v); }
+// 0.926 : sous « dunon; » (les entiers de 64 bits : nb_bits(0 - 1) vaut 64), les tableaux de flottants du programme
+// tiennent des flottants de 64 bits : lus et écrits comme tels
+fonction __vt_lire(t, i): flottant_petuar {
+    si nb_bits(0 - 1) == 64 { retour flottant_petuar(comme_flottant(@3[@3[(t & 16777215) + 2] + i])); }
+    retour comme_flottant_petuar(entier_petuar(@3[@3[(t & 16777215) + 2] + i]));
+}
+fonction __vt_ecrire(t, i, v: flottant_petuar) {
+    si nb_bits(0 - 1) == 64 { @3[@3[(t & 16777215) + 2] + i] = bits(flottant_64(v)); } sinon { @3[@3[(t & 16777215) + 2] + i] = bits(v); }
+}
 fonction __vn_reste(a: flottant_petuar, b: flottant_petuar): flottant_petuar {
     // le reste exact (0.61b) : la division longue des mantisses, quit par quit (sept à la fois), en entiers
     soit x: entier_128 = bits(a);

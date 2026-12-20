@@ -2485,3 +2485,11 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   essai_outils_toile (travail/toile-salle.png). tests/test_gobatix.py attend la ligne « les outils de la toile ».
 - Suite : marche 3 (sélections, masques, geler, texte), puis 1, puis 4.
 - Version 925.
+
+## 0.926 : le flottant de 128 bits sous dunon, pointes et motifs, l'essai allégé
+- vtxc128 : x_signature_128 ; c.x_w = 1 avant fonction_code quand un mot gardé a un flottant_petuar, un entier_128 ou
+  un point dans sa signature (« dunon; »). Le prélude : __vt_lire, __vt_ecrire selon nb_bits(0 - 1).
+- Le vocabulaire : attenuation_entier, bruit_perlin_entier, bruit_voronoi_entier (outils/rendu_chimie.vtx).
+- gobatix/toile.vtx : toile_pointe (formes 8 à 15), E_GRAIN 313 ; coeur.vtx : la rangée « Pointes et motifs ».
+- L'essai : sections 13 à 18 remplacées par la forge de gergovie2.exe et taranis_fenetre.exe (raccourcis).
+- Version 926.

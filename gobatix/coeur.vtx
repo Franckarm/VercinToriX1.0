@@ -1098,7 +1098,7 @@ fonction reglages_toile() {
         si @2[E + E_ATT] == ka { su_cadre(xa, 568, 34, 34, 6, C_BRONZE, C_CASE); } sinon si su_survol(180 + ka) { su_carton(xa, 568, 34, 34, 6, C_CASE); }
         // la courbe, dessinée
         pour kx dans 0..26 {
-            soit hy = att_entier(kx * 256 / 26, ka) * 24 >> 8;
+            soit hy = attenuation_entier(kx * 256 / 26, ka) * 24 >> 8;
             su_fond(xa + 4 + kx, 598 - hy, 1, max(1, hy), C_LIN);
         }
         su_zone(xa, 568, 34, 34, 180 + ka);
@@ -1106,12 +1106,25 @@ fonction reglages_toile() {
     su_texte(PX, 620, "La symétrie", C_LIN, 1);
     su_bouton(PX, 646, 122, 32, "Gauche-droite", 187, @2[E + E_SYMX]);
     su_bouton(PX + 130, 646, 122, 32, "Haut-bas", 188, @2[E + E_SYMX + 1]);
-    si @2[E + E_OUTIL2] == 9 {
-        soit tt = "Tampon : posez la source";
-        si @2[E + E_CLON] == 1 { tt = "Tampon : la source est posée"; }
-        si @2[E + E_CLON] == 2 { tt = "Tampon : décalage " + texte_signe(@2[E + E_CLON + 3]) + ", " + texte_signe(@2[E + E_CLON + 4]); }
-        su_texte(PX, 696, tt, C_BRUME, 0);
+    // 0.926 : les pointes et les motifs (des aperçus : la pointe elle-même, en petit)
+    su_texte(PX, 694, "Pointes et motifs", C_LIN, 1);
+    pour kp dans 8..NFORMES2 {
+        soit xp = PX + (kp - 8) * 32;
+        si @2[E + E_FORME] == kp { su_cadre(xp, 718, 30, 30, 6, C_BRONZE, C_CASE); } sinon si su_survol(140 + kp) { su_carton(xp, 718, 30, 30, 6, C_CASE); }
+        toile_profil(11, kp);
+        pour jy dans 0..24 {
+            pour ix dans 0..24 {
+                soit ap = toile_part(kp, ix - 12, jy - 12, 11, 300 + ix, 300 + jy);
+                si ap > 0 { @2[SU_I + (721 + jy) * L + xp + 3 + ix] = su_meler(C_CASE, C_LIN, min(255, ap)); }
+            }
+        }
+        su_zone(xp, 718, 30, 30, 140 + kp);
     }
+}
+fonction dit_tampon(): texte {
+    si @2[E + E_CLON] == 1 { retour "  (la source est posée)"; }
+    si @2[E + E_CLON] == 2 { retour "  (décalage " + texte_signe(@2[E + E_CLON + 3]) + ", " + texte_signe(@2[E + E_CLON + 4]) + ")"; }
+    retour "";
 }
 fonction texte_signe(v): texte {
     si v .< 0 { retour "-" + texte(0 - v); }
@@ -1283,7 +1296,8 @@ fonction dessiner_ui(nom: texte, dit: texte) {
     soit bas = dit;
     si longueur(bas) == 0 { bas = aide_outil(@2[E + E_OUTIL]) + "  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
     si longueur(dit) == 0 && @2[E + E_SALLE] == 1 {
-        bas = aide_outil2(@2[E + E_OUTIL2]) + "  (pinceau : " + nom_forme2(@2[E + E_FORME]) + ")";
+        bas = nom_outil2(@2[E + E_OUTIL2]) + " — " + aide_outil2(@2[E + E_OUTIL2]) + "  (pointe : " + nom_forme2(@2[E + E_FORME]) + ")";
+        si @2[E + E_OUTIL2] == 9 { bas = bas + dit_tampon(); }
         si @2[E + E_P2D] == 0 && @2[E + E_OUTIL2] == 1 { bas = "Pinceau sur le modèle : la couleur et le matériau choisis, posés sur la peau.  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
     }
     si @2[E + E_MODE] != 0 {
@@ -1906,6 +1920,15 @@ fonction essai_outils_toile(dossier: texte) {
     toile_souris(TOX + 100, TOY + 100, 1);
     soit voronoi = toile_peints();
     soit pochoirs = perlin > 0 && perlin < plein && voronoi > 0 && voronoi < plein;
+    // 0.926 : les pointes et les motifs : chacun pose quelque chose, et moins que le coup plein
+    soit pointes = 0;
+    pour kq dans 8..NFORMES2 {
+        @2[E + E_FORME] = kq;
+        toile_neuve();
+        toile_souris(TOX + 100, TOY + 100, 1);
+        soit nq = toile_peints();
+        pointes = pointes + (nq > 0 && nq < plein);
+    }
     // les sept atténuations : sept coups différents
     @2[E + E_FORME] = 0;
     @2[E + E_DUR] = 0;
@@ -1944,7 +1967,7 @@ fonction essai_outils_toile(dossier: texte) {
     toile_lacher();
     choisir_couleur(0xC04020);
     @2[E + E_OUTIL2] = 1;
-    @2[E + E_FORME] = 7;
+    @2[E + E_FORME] = 13;
     @2[E + E_RAY] = 30;
     @2[E + E_SYMX] = 1;
     toile_souris(TOX + 60, TOY + 120, 1);
@@ -1964,7 +1987,7 @@ fonction essai_outils_toile(dossier: texte) {
     afficher("gobatix : les outils de la toile : dureté " + texte(durete) + " ; espacement " + texte(espacement) + " ; gigue " + texte(gigue)
              + " ; symétrie " + texte(sym) + " ; dégradé " + texte(degrade) + " ; flou " + texte(flou) + " ; doigt " + texte(doigt)
              + " ; tampon " + texte(tampon) + " ; éclaircir et assombrir " + texte(clair) + " ; pochoirs " + texte(pochoirs)
-             + " ; atténuations " + texte(diff) + " sur 7");
+             + " ; atténuations " + texte(diff) + " sur 7 ; pointes et motifs " + texte(pointes) + " sur 8");
     afficher("gobatix : un coup de rayon 24 : " + texte(td) + " us ; en pochoir Perlin : " + texte(tpn) + " us");
 }
 fonction empreinte_toile() {
@@ -2058,7 +2081,7 @@ fonction commander(cmd, sx, sy) {
         @2[E + E_SYMX + cmd - 187] = 1 - @2[E + E_SYMX + cmd - 187];
         @2[E + E_UI] = 1;
     }
-    si cmd >= 140 && (cmd < 146 || (cmd < 148 && toile2d() == 1)) {
+    si cmd >= 140 && (cmd < 146 || (cmd < 140 + NFORMES2 && toile2d() == 1)) {
         @2[E + E_FORME] = cmd - 140;
         @2[E + E_UI] = 1;
     }

@@ -21,6 +21,8 @@ constante E_GIG = 302;              // la gigue (en % du rayon : chaque coup dé
 constante E_ATT = 303;              // la courbe d'atténuation (0 lisse … 6 carré inverse)
 constante E_SYMX = 304;             // la symétrie : 304 gauche-droite, 305 haut-bas
 constante E_DOIGT = 311;            // 311, 312 : le coup d'avant du doigt
+constante E_GRAIN = 313;            // le numéro du coup (le hasard des éclaboussures)
+constante NFORMES2 = 16;            // les pointes de la toile : 8 formes, 5 pointes, 3 motifs
 constante E_CLON = 306;             // le tampon : 0 sans source, 1 la source posée (307, 308), 2 le décalage pris (309, 310)
 constante TOX = (VL - TW) / 2;      // sa place sur la vue
 constante TOY = (VH - TW) / 2;
@@ -123,71 +125,6 @@ fonction part_forme(f, dx, dy, r) {
     si dd <= (r - 1) * 16 { retour 256; }
     retour plus0(256 - (dd - (r - 1) * 16) * 16);
 }
-// les courbes d'atténuation en entiers (Gobatix est en « dunon; » : le code machine n'a pas encore le flottant de 128
-// bits qu'emploie le vocabulaire ; les mêmes courbes que attenuation) : t de 0 (le centre) à 256 (le bord), rend 256 à 0
-fonction att_entier(t, forme) {
-    si t >= 256 { retour 0; }
-    si t .< 0 { t = 0; }
-    soit u = 256 - t;
-    si forme == 1 { retour su_racine(65536 - t * t); }
-    si forme == 2 { retour su_racine(u * 256); }
-    si forme == 3 { retour u * u >> 8; }
-    si forme == 4 { retour u; }
-    si forme == 5 { retour 256; }
-    si forme == 6 { retour 256 - (t * t >> 8); }
-    retour 256 - (t * t * (768 - 2 * t) >> 16);
-}
-// les pochoirs : le bruit de Perlin (2D, en entiers : x et y en 1/256 de case ; rend de -128 à 128 environ) et celui de
-// Voronoi (la distance au plus proche point semé, en 1/256 de case)
-fonction __pe_hache(i, j) {
-    soit h = ((i * 73856093) ^ (j * 19349663)) & 4294967295;
-    h = ((h ^ (h >> 16)) * 2246822507) & 4294967295;
-    retour (h ^ (h >> 13)) & 4294967295;
-}
-fonction __pe_fondu(f) { retour f * f * f * (f * (f * 6 - 3840) + 655360) >> 32; }
-fonction __pe_grad(h, x, y) {
-    soit g = h & 7;
-    si g == 0 { retour x + y; }
-    si g == 1 { retour x - y; }
-    si g == 2 { retour y - x; }
-    si g == 3 { retour 0 - x - y; }
-    si g == 4 { retour x * 2; }
-    si g == 5 { retour 0 - x * 2; }
-    si g == 6 { retour y * 2; }
-    retour 0 - y * 2;
-}
-fonction perlin_entier(x, y) {
-    soit i = x >> 8;
-    soit j = y >> 8;
-    soit fx = x & 255;
-    soit fy = y & 255;
-    soit u = __pe_fondu(fx);
-    soit v = __pe_fondu(fy);
-    soit a0 = __pe_grad(__pe_hache(i, j), fx, fy);
-    soit a1 = __pe_grad(__pe_hache(i + 1, j), fx - 256, fy);
-    soit b0 = __pe_grad(__pe_hache(i, j + 1), fx, fy - 256);
-    soit b1 = __pe_grad(__pe_hache(i + 1, j + 1), fx - 256, fy - 256);
-    soit l0 = a0 + ((a1 - a0) * u) ./ 256;
-    soit l1 = b0 + ((b1 - b0) * u) ./ 256;
-    retour (l0 + ((l1 - l0) * v) ./ 256) ./ 2;
-}
-fonction voronoi_entier(x, y) {
-    soit i = x >> 8;
-    soit j = y >> 8;
-    soit meilleur = 1 << 40;
-    pour di dans 0..3 {
-        pour dj dans 0..3 {
-            soit ci = i + di - 1;
-            soit cj = j + dj - 1;
-            soit h = __pe_hache(ci, cj);
-            soit qx = ci * 256 + (h & 255) - x;
-            soit qy = cj * 256 + ((h >> 8) & 255) - y;
-            soit d2 = qx * qx + qy * qy;
-            si d2 < meilleur { meilleur = d2; }
-        }
-    }
-    retour su_racine(meilleur);
-}
 // le profil du coup (formes rondes : doux, dur, les pochoirs) : à plein jusqu'à la dureté, puis la courbe choisie
 fonction toile_profil(r, f) {
     soit dur = @2[E + E_DUR];
@@ -200,27 +137,107 @@ fonction toile_profil(r, f) {
         } sinon si i >= 4 * r + 2 {
             @2[TPR + i] = 0;
         } sinon {
-            @2[TPR + i] = att_entier((i - rh) * 256 / max(1, 4 * r + 2 - rh), @2[E + E_ATT]);
+            @2[TPR + i] = attenuation_entier((i - rh) * 256 / max(1, 4 * r + 2 - rh), @2[E + E_ATT]);
         }
     }
 }
 // la part d'un point (dx, dy) du centre, de 0 à 256 (le profil, et le pochoir à la place (px, py) de la toile)
 fonction toile_part(f, dx, dy, r, px, py) {
+    si f >= 8 {
+        soit d8 = su_racine((dx * dx + dy * dy) * 16);
+        si d8 > 4 * r + 4 { retour 0; }
+        retour toile_pointe(f, dx, dy, r, px, py, @2[TPR + d8]);
+    }
     si f == 0 || f == 2 || f == 6 || f == 7 {
         soit d4 = su_racine((dx * dx + dy * dy) * 16);
         si d4 > 4 * r + 4 { retour 0; }
         soit a = @2[TPR + d4];
         si f == 6 {
-            soit m = min(256, plus0(perlin_entier(px * 23, py * 23) * 3 + 128));
+            soit m = min(256, plus0(bruit_perlin_entier(px * 23, py * 23) * 3 + 128));
             retour a * m >> 8;
         }
         si f == 7 {
-            soit m2 = min(256, plus0(voronoi_entier(px * 18, py * 18) * 5 / 2 - 154));
+            soit m2 = min(256, plus0(bruit_voronoi_entier(px * 18, py * 18) * 5 / 2 - 154));
             retour a * m2 >> 8;
         }
         retour a;
     }
     retour part_forme(f, dx, dy, r);
+}
+// 0.926 : les pointes (le créateur : « des brushs pour les pinceaux, et bricks ») : 8 herbe, 9 éclaboussure, 10 craie,
+// 11 éponge, 12 étincelle ; et les motifs posés sur la toile (comme les pochoirs, ils tiennent à la place, pas au coup) :
+// 13 briques, 14 pavés, 15 écailles. a : la part du profil (la dureté, l'atténuation) au point
+fonction toile_pointe(f, dx, dy, r, px, py, a) {
+    si f == 8 {
+        // l'herbe : sept brins qui montent du bas du coup, penchés, plus fins vers le haut
+        soit g = 0;
+        pour k dans 0..7 {
+            soit h = __pe_hache(k, 77);
+            soit bx = (h % (2 * r + 1)) - r;
+            soit haut = r / 2 + (h >> 8) % (r + 1);
+            soit pente = ((h >> 16) % 5) - 2;
+            soit depuis = r - dy;
+            si depuis .>= 0 && depuis .<= haut {
+                soit cx = bx + pente * depuis / 4;
+                soit l = 1 + (r / 8) * (haut - depuis) / max(1, haut);
+                si absolu(dx - cx) <= l { g = 256; }
+            }
+        }
+        retour g;
+    }
+    si f == 9 {
+        // l'éclaboussure : des gouttes au hasard (un autre tirage à chaque coup), plus grosses au centre
+        soit graine = @2[E + E_GRAIN];
+        pour k9 dans 0..14 {
+            soit h9 = __pe_hache(graine, k9);
+            soit gx = (h9 % (2 * r + 1)) - r;
+            soit gy = ((h9 >> 10) % (2 * r + 1)) - r;
+            soit gr = 1 + (h9 >> 20) % max(1, r / 4);
+            si (dx - gx) * (dx - gx) + (dy - gy) * (dy - gy) <= gr * gr { retour 256; }
+        }
+        retour 0;
+    }
+    si f == 10 {
+        // la craie : le profil, piqué de grain (chaque point de la toile a le sien)
+        si (__pe_hache(px, py) & 255) < 110 { retour 0; }
+        retour a;
+    }
+    si f == 11 {
+        // l'éponge : des trous de Voronoi serrés
+        si bruit_voronoi_entier(px * 64 + 100000, py * 64 + 100000) < 70 { retour 0; }
+        retour a;
+    }
+    si f == 12 {
+        // l'étincelle : une croix fine et un cœur rond
+        soit ax = absolu(dx);
+        soit ay = absolu(dy);
+        si ax * ax + ay * ay <= r * r / 16 { retour 256; }
+        si (ax <= 1 + (r - ay) / 8 && ay <= r) || (ay <= 1 + (r - ax) / 8 && ax <= r) { retour 256; }
+        retour 0;
+    }
+    si f == 13 {
+        // les briques : 32 sur 14, les rangées décalées d'une demi-brique, deux points de joint
+        soit rang = py / 16;
+        soit dec = (rang & 1) * 16;
+        si py % 16 < 2 || (px + dec) % 32 < 2 { retour 0; }
+        retour a;
+    }
+    si f == 14 {
+        // les pavés : 24 sur 24, deux points de joint
+        si px % 24 < 2 || py % 24 < 2 { retour 0; }
+        retour a;
+    }
+    si f == 15 {
+        // les écailles : des demi-disques de rayon 10, les rangées décalées
+        soit rg = py / 8;
+        soit cx2 = (px + (rg & 1) * 10) / 20 * 20 - (rg & 1) * 10 + 10;
+        soit cy2 = rg * 8;
+        soit ex = px - cx2;
+        soit ey = py - cy2;
+        si ex * ex + ey * ey <= 100 && ex * ex + ey * ey >= 64 { retour 0; }
+        retour a;
+    }
+    retour a;
 }
 // ce que l'outil fait d'un point : sa couleur v, la part a (0 à 256), le coup au centre (x, y), le décalage du doigt
 fonction toile_teinte(o, v, a, i, j, c, x0, y0, l, dx, dy) {
@@ -282,6 +299,7 @@ fonction toile_coup1(x, y) {
     soit o = @2[E + E_OUTIL2];
     soit c = couleur();
     soit force = @2[E + E_FORCE] + 1;
+    @2[E + E_GRAIN] = @2[E + E_GRAIN] + 1;
     toile_profil(r, f);
     soit x0 = max(0, x - r - 1);
     soit x1 = min(TW - 1, x + r + 1);
@@ -450,7 +468,8 @@ fonction nom_outil2(k): texte {
     retour t[k];
 }
 fonction nom_forme2(k): texte {
-    soit t = ["Doux", "Carré", "Dur", "Plume", "Cercle", "Bombe", "Pochoir Perlin", "Pochoir Voronoi"];
+    soit t = ["Doux", "Carré", "Dur", "Plume", "Cercle", "Bombe", "Pochoir Perlin", "Pochoir Voronoi", "Herbe", "Éclaboussure",
+              "Craie", "Éponge", "Étincelle", "Briques", "Pavés", "Écailles"];
     retour t[k];
 }
 fonction aide_outil2(k): texte {
