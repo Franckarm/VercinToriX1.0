@@ -1341,6 +1341,15 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    attenuation_entier, bruit_perlin_entier, bruit_voronoi_entier (une instruction du processeur par opération, contre
    12 à 70 ns pour un flottant de vtx, calculé par le programme). Les pointes : herbe, éclaboussure, craie, éponge,
    étincelle ; les motifs : briques, pavés, écailles (posés sur la toile, comme les pochoirs).*
+   *0.927 : la maison de Gobatix, façon vtx. Trois salles : la Forge (sculpter), l'Atelier (peindre sur le modèle ou la
+   toile), le Chaudron (les matériaux, les métaux de la chimie à leur couleur vraie, la couleur du feu par le corps noir,
+   les potions du Druide en boutons, jouées puis jugées). En bas, le bandeau du Druide de séance : sa voix, la boussole
+   du cube (le point sous la souris : #RRGGBB, sa fréquence, sa place depuis le centre, ou l'ombre nulle) et ses mesures,
+   chacune avec son état de Belnap (inconnu, faux, vrai, variable : un losange de couleur, les mêmes partout). Le Druide
+   y fait son travail : il mesure chaque pas du pinceau et chaque image pendant le geste, règle la finesse de la vue
+   pour tenir 33 ms (pour la séance seulement : sans accord, sans rien écrire), hésite et attend s'il change trois fois
+   d'avis en quatre secondes, et conseille ce qu'il ne règle pas (un pinceau trop lourd, un modèle trop fin). Sucellos y
+   gagne les onglets, les panneaux repliables et les losanges de Belnap.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

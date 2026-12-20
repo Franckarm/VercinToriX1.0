@@ -61,6 +61,7 @@ constante E_DERNX = 41;            // 41 à 43 : le dernier coup de pinceau
 importer "pinceaux.vtx";
 importer "polygones.vtx";
 importer "toile.vtx";
+importer "maison.vtx";
 
 // ---- les sinus (1024 par tour, 65536 pour 1)
 fonction preparer_sinus() {
@@ -1172,10 +1173,12 @@ fonction dessiner_ui(nom: texte, dit: texte) {
     su_fond(0, 0, L, VY, C_PANNEAU);
     su_fond(0, VY, VX, H - VY, C_PANNEAU);
     su_fond(VX + VL, VY, L - VX - VL, H - VY, C_PANNEAU);
-    su_fond(VX, VY + VH, VL, H - VY - VH, C_NUIT);
     // la barre du haut
-    su_texte(16, 16, "Gobatix", C_BRONZE, 1);
-    si @2[E + E_SALLE] == 1 {
+    su_texte(10, 16, "Gobatix", C_BRONZE, 1);
+    si @2[E + E_SALLE] == 2 {
+        su_texte(VX + 14, 16, "Le Chaudron : versez la matière sur le modèle", C_BRUME, 0);
+        su_curseur(VX + 662, 4, 226, "Taille du pinceau", texte(@2[E + E_RAY]), @2[E + E_RAY] - 2, 46, 212);
+    } sinon si @2[E + E_SALLE] == 1 {
         su_bouton(VX + 6, 10, 110, 32, "Sur le modèle", 172, @2[E + E_P2D] == 0);
         su_bouton(VX + 120, 10, 78, 32, "Toile 2D", 173, @2[E + E_P2D] == 1);
     } sinon {
@@ -1183,14 +1186,16 @@ fonction dessiner_ui(nom: texte, dit: texte) {
         su_bouton(VX + 70, 10, 54, 32, "Bloc", 102, 0);
         su_bouton(VX + 128, 10, 70, 32, "Effacer", 111, 0);
     }
-    su_bouton(VX + 210, 10, 66, 32, "Ouvrir", 103, @2[E + E_LISTE]);
-    su_bouton(VX + 280, 10, 98, 32, "Enregistrer", 104, 0);
-    si toile2d() == 0 { su_bouton(VX + 382, 10, 100, 32, "Maillage .obj", 105, 0); }
+    si @2[E + E_SALLE] != 2 {
+        su_bouton(VX + 210, 10, 66, 32, "Ouvrir", 103, @2[E + E_LISTE]);
+        su_bouton(VX + 280, 10, 98, 32, "Enregistrer", 104, 0);
+        si toile2d() == 0 { su_bouton(VX + 382, 10, 100, 32, "Maillage .obj", 105, 0); }
+    }
     su_bouton(VX + 494, 10, 70, 32, "Annuler", 106, 0);
     su_bouton(VX + 568, 10, 70, 32, "Refaire", 107, 0);
     si toile2d() == 1 {
         su_bouton(VX + 642, 10, 82, 32, "Effacer", 111, 0);
-    } sinon {
+    } sinon si @2[E + E_SALLE] != 2 {
         su_bouton(VX + 642, 10, 82, 32, "Symétrie", 108, @2[E + E_SYM]);
         su_bouton(VX + 736, 10, 28, 32, "-", 112, 0);
         soit tf = "Finesse " + texte(@2[E + E_N]);
@@ -1198,14 +1203,47 @@ fonction dessiner_ui(nom: texte, dit: texte) {
         su_bouton(VX + 868, 10, 28, 32, "+", 109, 0);
     }
     su_bouton(VX + 908, 10, 60, 32, "Photo", 110, 0);
-    // les salles (comme celles de 3DCoat) : la sculpture, la peinture
-    su_bouton(PX, 10, 122, 32, "Sculpture", 170, @2[E + E_SALLE] == 0);
-    su_bouton(PX + 130, 10, 122, 32, "Peinture", 171, @2[E + E_SALLE] == 1);
-    si @2[E + E_SALLE] == 1 {
+    // 0.927 : les trois salles : la Forge, l'Atelier, le Chaudron
+    su_onglet(PX - 4, 8, 84, 36, "Forge", 170, @2[E + E_SALLE] == 0);
+    su_onglet(PX + 82, 8, 84, 36, "Atelier", 171, @2[E + E_SALLE] == 1);
+    su_onglet(PX + 168, 8, 88, 36, "Chaudron", 174, @2[E + E_SALLE] == 2);
+    si @2[E + E_SALLE] >= 1 {
         dessiner_outils2();
     } sinon {
         dessiner_outils();
     }
+    si @2[E + E_SALLE] == 2 {
+        dessiner_chaudron();
+    } sinon {
+        dessiner_pinceau_couleur();
+    }
+    // le Druide
+    soit yd = VY + 6 + 10 * 62;
+    si @2[E + E_MODE] == 1 {
+        su_cadre(6, yd, 64, 58, 8, C_VERT, C_CASE);
+    } sinon si su_survol(20) {
+        su_carton(6, yd, 64, 58, 8, C_CASE);
+    }
+    su_disque(38, yd + 13, 7, C_VERT);
+    su_disque(31, yd + 21, 5, C_VERT);
+    su_disque(45, yd + 21, 5, C_VERT);
+    su_fond(37, yd + 18, 3, 14, C_BRONZE);
+    su_texte(38 - su_largeur("Druide", 0) / 2, yd + 34, "Druide", C_VERT, 0);
+    su_zone(6, yd, 64, 58, 20);
+    // les vues (dessinées sur la vue : dessus_vue)
+    pour kv dans 0..5 { su_zone(VX + VL - 520 + 102 * kv, VY + 10, 98, 28, 120 + kv); }
+    soit bas = dit;
+    si longueur(bas) == 0 && druide_conseil() == "" { bas = aide_outil(@2[E + E_OUTIL]) + "  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
+    si longueur(dit) == 0 && @2[E + E_SALLE] >= 1 && druide_conseil() == "" {
+        bas = nom_outil2(@2[E + E_OUTIL2]) + " — " + aide_outil2(@2[E + E_OUTIL2]) + "  (pointe : " + nom_forme2(@2[E + E_FORME]) + ")";
+        si @2[E + E_OUTIL2] == 9 { bas = bas + dit_tampon(); }
+        si @2[E + E_P2D] == 0 && @2[E + E_OUTIL2] == 1 { bas = "Pinceau sur le modèle : la couleur et le matériau choisis, posés sur la peau.  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
+        si @2[E + E_SALLE] == 2 && @2[E + E_OUTIL2] == 1 { bas = "Verser : la matière du Chaudron, posée sur la peau du modèle.  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
+    }
+    bandeau(bas);
+}
+// la Forge et l'Atelier : le pinceau, la couleur, puis leurs réglages
+fonction dessiner_pinceau_couleur() {
     // le pinceau
     su_texte(PX, 58, "Le pinceau", C_LIN, 1);
     soit nf = 6;
@@ -1262,55 +1300,19 @@ fonction dessiner_ui(nom: texte, dit: texte) {
     }
     si toile2d() == 1 {
         reglages_toile();
-    } sinon {
+    } sinon si @2[E + E_SALLE] == 1 {
         su_curseur(PX, 408, PL, "Brillance", texte(@2[E + E_BRI] * 100 / 255) + " %", @2[E + E_BRI], 255, 205);
         su_curseur(PX, 450, PL, "Métal", texte(@2[E + E_MET] * 100 / 255) + " %", @2[E + E_MET], 255, 206);
-        su_curseur(PX, 492, PL, "Profondeur du relief", texte(@2[E + E_PROF] * 100 / 255) + " %", @2[E + E_PROF], 255, 207);
-        // les matériaux
-        su_texte(PX, 542, "Les matériaux", C_LIN, 1);
-        su_texte(PX + PL - su_largeur(nom_materiau(@2[E + E_MATID]), 0), 542, nom_materiau(@2[E + E_MATID]), C_BRONZE, 0);
-        pour km dans 0..NMAT {
-            soit xm = PX + (km % 5) * 50;
-            soit ym = 568 + (km / 5) * 50;
-            si km == @2[E + E_MATID] { su_carton(xm, ym, 48, 48, 8, C_BRONZE); } sinon si su_survol(240 + km) { su_carton(xm, ym, 48, 48, 8, C_BORD); }
-            si km == @2[E + E_MATID] || su_survol(240 + km) { su_carton(xm + 2, ym + 2, 44, 44, 7, C_PANNEAU); }
-            montrer_rond(km, xm + 2, ym + 2);
-            su_zone(xm, ym, 48, 48, 240 + km);
-        }
-    }
-    // le Druide
-    soit yd = VY + 6 + 10 * 62;
-    si @2[E + E_MODE] == 1 {
-        su_cadre(6, yd, 64, 58, 8, C_VERT, C_CASE);
-    } sinon si su_survol(20) {
-        su_carton(6, yd, 64, 58, 8, C_CASE);
-    }
-    su_disque(38, yd + 13, 7, C_VERT);
-    su_disque(31, yd + 21, 5, C_VERT);
-    su_disque(45, yd + 21, 5, C_VERT);
-    su_fond(37, yd + 18, 3, 14, C_BRONZE);
-    su_texte(38 - su_largeur("Druide", 0) / 2, yd + 34, "Druide", C_VERT, 0);
-    su_zone(6, yd, 64, 58, 20);
-    // les vues (dessinées sur la vue : dessus_vue)
-    pour kv dans 0..5 { su_zone(VX + VL - 520 + 102 * kv, VY + 10, 98, 28, 120 + kv); }
-    soit bas = dit;
-    si longueur(bas) == 0 { bas = aide_outil(@2[E + E_OUTIL]) + "  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
-    si longueur(dit) == 0 && @2[E + E_SALLE] == 1 {
-        bas = nom_outil2(@2[E + E_OUTIL2]) + " — " + aide_outil2(@2[E + E_OUTIL2]) + "  (pointe : " + nom_forme2(@2[E + E_FORME]) + ")";
-        si @2[E + E_OUTIL2] == 9 { bas = bas + dit_tampon(); }
-        si @2[E + E_P2D] == 0 && @2[E + E_OUTIL2] == 1 { bas = "Pinceau sur le modèle : la couleur et le matériau choisis, posés sur la peau.  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
-    }
-    si @2[E + E_MODE] != 0 {
-        su_cadre(VX + 8, VY + VH + 2, VL - 16, 26, 6, C_VERT, C_CASE);
-        soit t0 = "Druide, crée : ";
-        si @2[E + E_MODE] == 2 { t0 = "Enregistrer sous : "; }
-        soit xt = su_texte(VX + 20, VY + VH + 5, t0, C_VERT, 1);
-        pour ks dans 0..@2[E + E_NSAI] { xt = xt + su_lettre(xt, VY + VH + 5, @2[SAI + ks], C_LIN, 0); }
-        su_fond(xt + 1, VY + VH + 7, 2, 16, C_LIN);
+        su_texte(PX, 500, "La matière", C_LIN, 1);
+        su_texte(PX + PL - su_largeur(nom_materiau(@2[E + E_MATID]), 0), 500, nom_materiau(@2[E + E_MATID]), C_BRONZE, 0);
+        montrer_rond(@2[E + E_MATID], PX, 526);
+        su_texte(PX + 56, 538, "ses matériaux : au Chaudron", C_BRUME, 0);
     } sinon {
-        su_couper(VX, 0, VX + VL, H);
-        su_texte(VX + 12, VY + VH + 6, bas, C_BRUME, 0);
-        su_couper(0, 0, L, H);
+        su_curseur(PX, 408, PL, "Profondeur du relief", texte(@2[E + E_PROF] * 100 / 255) + " %", @2[E + E_PROF], 255, 207);
+        su_texte(PX, 458, "La matière", C_LIN, 1);
+        su_texte(PX + PL - su_largeur(nom_materiau(@2[E + E_MATID]), 0), 458, nom_materiau(@2[E + E_MATID]), C_BRONZE, 0);
+        montrer_rond(@2[E + E_MATID], PX, 484);
+        su_texte(PX + 56, 496, "ses matériaux : au Chaudron", C_BRUME, 0);
     }
 }
 fonction montrer_rond(id, x, y) {
@@ -1472,6 +1474,7 @@ fonction preparer() {
     @2[E + E_QUOTA] = quota_de(16);
     @2[E + E_CREUX] = 1;
     @2[E + E_DEBIT] = 3000;
+    @2[E + E_FEU] = 1900;
     preparer_materiaux();
     choisir_couleur(0xC9A27C);
     modele_neuf(0);
@@ -1803,6 +1806,7 @@ fonction essai(dossier: texte) {
              + " ; remplir dedans : " + texte(dedans > 18000) + ", dehors : " + texte(dehors == 0) + " ; la pipette : " + texte(pipette)
              + " ; les formes : " + texte(formes) + " sur 6 ; enregistrée et relue : " + texte(ecrit & relu));
     essai_outils_toile(dossier);
+    essai_maison(dossier);
 }
 // 0.925 : les outils complets de la toile (pinceau réglé, dégradé, flou, doigt, tampon, éclaircir, assombrir, pochoirs)
 fonction toile_compter(c) {
@@ -2054,12 +2058,16 @@ fonction commander(cmd, sx, sy) {
         si @2[E + E_MODEV] == 4 { @2[E + E_MODEV] = 5; } sinon { @2[E + E_MODEV] = 4; }
         @2[E + E_VUE] = 1;
     }
-    si cmd >= 170 && cmd <= 173 {
+    si (cmd >= 170 && cmd <= 174) {
+        // l'outil de la Forge est gardé pendant les autres salles
+        si @2[E + E_SALLE] == 0 && cmd != 170 && cmd != 172 && cmd != 173 { @2[E + E_OUTF] = @2[E + E_OUTIL]; }
+        si cmd == 170 && @2[E + E_SALLE] != 0 && @2[E + E_OUTF] != 0 { @2[E + E_OUTIL] = @2[E + E_OUTF]; }
         si cmd == 170 { @2[E + E_SALLE] = 0; }
         si cmd == 171 { @2[E + E_SALLE] = 1; }
+        si cmd == 174 { @2[E + E_SALLE] = 2; }
         si cmd == 172 { @2[E + E_P2D] = 0; }
         si cmd == 173 { @2[E + E_P2D] = 1; }
-        si @2[E + E_SALLE] == 1 && @2[E + E_P2D] == 0 {
+        si @2[E + E_SALLE] >= 1 && toile2d() == 0 {
             si @2[E + E_OUTIL2] != 3 { @2[E + E_OUTIL2] = 1; }
             @2[E + E_OUTIL] = 4;
         }
@@ -2106,6 +2114,8 @@ fonction commander(cmd, sx, sy) {
         @2[E + E_VUE] = 1;
     }
     si cmd >= 220 && cmd < 234 { choisir_couleur(nuance(cmd - 220)); }
+    si cmd >= 160 && cmd <= 163 { @2[E + E_PLI + cmd - 160] = 1 - @2[E + E_PLI + cmd - 160]; }
+    si cmd >= 256 && cmd < 267 { choisir_metal(cmd - 256); }
     @2[E + E_UI] = 1;
 }
 // un curseur tenu par la souris
@@ -2124,6 +2134,8 @@ fonction glisser(cmd, sx, sy) {
     si cmd == 208 { @2[E + E_DUR] = su_valeur(PX, PL, sx, 100); }
     si cmd == 209 { @2[E + E_ESP] = 5 + su_valeur(PX, PL, sx, 395); }
     si cmd == 210 { @2[E + E_GIG] = su_valeur(PX, PL, sx, 100); }
+    si cmd == 212 { @2[E + E_RAY] = 2 + su_valeur(VX + 662, 226, sx, 46); }
+    si cmd == 211 { choisir_feu(1700 + su_valeur(PX - 8, PL + 16, sx, 103) * 100); }
     si cmd == 126 {
         @2[E + E_QV] = su_valeur(RX + 12, 266, sx, 36);
         @2[E + E_QUOTA] = quota_de(@2[E + E_QV]);

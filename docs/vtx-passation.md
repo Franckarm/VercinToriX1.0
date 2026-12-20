@@ -2493,3 +2493,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - gobatix/toile.vtx : toile_pointe (formes 8 à 15), E_GRAIN 313 ; coeur.vtx : la rangée « Pointes et motifs ».
 - L'essai : sections 13 à 18 remplacées par la forge de gergovie2.exe et taranis_fenetre.exe (raccourcis).
 - Version 926.
+
+## 0.927 : la maison de Gobatix (trois salles, le bandeau du Druide de séance, la boussole du cube)
+- gobatix/maison.vtx (neuf) : la Forge, l'Atelier, le Chaudron (E_SALLE 0, 1, 2 ; commandes 170, 171, 174) ; l'outil de
+  la Forge gardé (E_OUTF 320). Le Druide de séance (E 321 à 329) : druide_image (chaque image rendue pendant le geste),
+  druide_pas (chaque pas du pinceau), druide_vue (la finesse : 2 ou 4), etat_vue, etat_pas (Belnap), druide_conseil ;
+  budgets 33 ms et 16 ms ; trois changements en 4 s : il hésite (variable) et garde la finesse 6 s. Rien au nemeton.
+- La boussole : boussole_texte (#RRGGBB, la fréquence, la place depuis le centre du modèle, ou l'ombre nulle).
+- Le Chaudron : les matériaux, Brillance et Métal (panneaux repliables 160 à 163, E_PLI 330), les métaux (256 à 266,
+  metal_f0), le feu (corps_noir, 211, E_FEU 335), les potions (280 à 299, jouées et jugées dans la boucle), la taille
+  du pinceau (212, dans la barre du haut).
+- Sucellos : su_belnap, su_c_belnap (C_FAUX, C_VARIABLE), su_onglet, su_panneau.
+- L'essai de Gobatix : « la maison : … » et travail/maison-forge.png, maison-atelier.png, maison-chaudron.png.
+- Version 927.

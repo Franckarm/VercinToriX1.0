@@ -1,6 +1,7 @@
 // machine : lugus
-// Gobatix 0.8 (vtx 0.873) : sculpter et peindre la matière (gobatix/matiere.vtx), et le Druide qui lit des recettes
-// (gobatix/druide.vtx, gobatix/recettes).
+// Gobatix 0.9 (vtx 0.927) : la maison façon vtx (gobatix/maison.vtx) : la Forge sculpte la matière (gobatix/matiere.vtx),
+// l'Atelier peint (sur le modèle, ou la toile : gobatix/toile.vtx), le Chaudron fait les matières et joue les potions du
+// Druide (gobatix/druide.vtx, gobatix/recettes) ; en bas, le bandeau du Druide de séance, ses mesures et la boussole du cube.
 //
 //     vtx gobatix/gobatix.vtx [MODELE.gob]
 //     gobatix --potion RECETTE.potion SORTIE      sans fenêtre : SORTIE.gob, SORTIE.png, et le jugement du Druide (pour une IA)
@@ -82,9 +83,27 @@ fonction principal() {
                 @2[E + 61] = 6;
             } sinon si cmd == 110 {
                 @2[E + 61] = 3;
-            } sinon si (cmd >= 201 && cmd <= 210) || cmd == 126 {
+            } sinon si (cmd >= 201 && cmd <= 212) || cmd == 126 {
                 tenu = cmd;
                 glisser(cmd, sx, sy);
+            } sinon si cmd >= 280 && cmd < 300 {
+                // une potion du Chaudron : le Druide la joue, puis la juge
+                soit rs = recettes(dossier_recettes());
+                si cmd - 280 < longueur(rs) {
+                    soit qr: texte = rs[cmd - 280];
+                    dit = druide_phrase(qr, dossier_recettes());
+                    si commence_par(dit, "voici") == 1 {
+                        soit jr = druide_juger();
+                        cadrer();
+                        pour kj2 dans 0..min(3, longueur(jr)) {
+                            soit lj2: texte = jr[kj2];
+                            dit = dit + " ; " + lj2;
+                        }
+                    }
+                }
+                @2[E + E_MESH] = 0;
+                @2[E + E_VUE] = 1;
+                @2[E + E_UI] = 1;
             } sinon si cmd != 0 {
                 commander(cmd, sx, sy);
             } sinon si dans_vue {
@@ -95,7 +114,7 @@ fonction principal() {
                     toile_souris(sx - VX, sy - VY, 1);
                     @2[E + E_MODIF] = 1;
                     @2[E + E_UI] = 1;
-                } sinon si @2[E + E_SALLE] == 1 && @2[E + E_OUTIL2] == 3 {
+                } sinon si @2[E + E_SALLE] >= 1 && @2[E + E_OUTIL2] == 3 {
                     // la pipette sur le modèle : la couleur, la brillance, le métal et le matériau du point touché
                     preparer_oeil();
                     soit tp = rayon(@2[E + E_OX], @2[E + E_OX + 1], @2[E + E_OX + 2], vise(sx - VX, sy - VY, 0), vise(sx - VX, sy - VY, 1), vise(sx - VX, sy - VY, 2));
@@ -121,7 +140,11 @@ fonction principal() {
                             pour kt2 dans 0..3 { @2[E + E_TIRX + kt2] = place(sx - VX, sy - VY, tt, kt2); }
                             @2[E + E_TIRX + 3] = tt;
                         }
-                    } sinon si toucher(sx - VX, sy - VY, 1) == 0 { @2[E + E_NGES] = @2[E + E_NGES] - 1; }
+                    } sinon {
+                        soit tq0 = horloge_us();
+                        si toucher(sx - VX, sy - VY, 1) == 0 { @2[E + E_NGES] = @2[E + E_NGES] - 1; }
+                        druide_pas(horloge_us() - tq0);
+                    }
                     @2[E + E_UI] = 1;
                 }
             }
@@ -132,6 +155,7 @@ fonction principal() {
         }
         si b == 0 && tenu == 5 { toile_lacher(); }
         si b == 0 && tenu == 1 { si peindre_attente() == 1 { @2[E + E_UI] = 1; } }
+        si b == 0 && tenu == 1 { @2[E + E_UI] = 1; }
         si b == 0 { tenu = 0; }
         si sx != bx || sy != by {
             si tenu == 5 { toile_souris(sx - VX, sy - VY, 0); }
@@ -142,7 +166,9 @@ fonction principal() {
                 soit pas = max(2, @2[E + E_RAY] * FOY / @2[E + E_DIS] / 8);
                 soit nb = min(40, su_racine(mx * mx + my * my) / pas + 1);
                 si @2[E + E_OUTIL] == 3 || @2[E + E_OUTIL] >= 6 { nb = min(nb, 4); }
+                soit tq1 = horloge_us();
                 pour kp dans 1..(nb + 1) { toucher(bx - VX + (mx * kp) ./ nb, by - VY + (my * kp) ./ nb, 0); }
+                druide_pas(horloge_us() - tq1);
             }
             si tenu == 4 {
                 // la souris emmène la matière : d'autant que le point pris est loin
@@ -233,9 +259,15 @@ fonction principal() {
                 @2[E + E_MESH] = 1;
                 @2[E + 76] = 1;
             }
-            soit pv = 2;
-            si VL * VH / 4 > @2[E + E_DEBIT] * 40 { pv = 4; }
-            si toile2d() == 1 { dessiner_toile(); } sinon { rendre(pv); }
+            // la finesse pendant le geste : le Druide de séance la règle, et mesure chaque image
+            soit pv = druide_vue();
+            si toile2d() == 1 {
+                dessiner_toile();
+            } sinon {
+                soit ti0 = horloge_us();
+                rendre(pv);
+                druide_image(horloge_us() - ti0, pv);
+            }
             a_poser(0, 0, VL, VH);
         } sinon si @2[E + E_SALE] == 1 {
             bouge = 1;
@@ -372,18 +404,9 @@ fonction principal() {
             si haut { dessus_vue(); }
             si bul { bulle(dit); }
         }
-        si dans_vue && (sx != bx || sy != by) && @2[E + E_MODE] == 0 {
-            // où l'on est : la fréquence du cube, et le hex du point
-            soit pt = @2[E + E_PASF];
-            soit th = @2[(FT << 24) + ((sy - VY) / pt * pt + pt / 2) * VL + (sx - VX) / pt * pt + pt / 2];
-            su_fond(VX + VL - 190, VY + VH + 2, 190, 26, C_NUIT);
-            si th != 0 {
-                soit hx = place(sx - VX, sy - VY, th, 0) >> 16;
-                soit hy = place(sx - VX, sy - VY, th, 1) >> 16;
-                soit hz = place(sx - VX, sy - VY, th, 2) >> 16;
-                su_texte(VX + VL - 186, VY + VH + 6, "fréquence " + texte(((hx >> 8) << 4) + ((hy >> 8) << 2) + (hz >> 8)) + "   #" + su_hexa(((hx & 255) << 16) | ((hy & 255) << 8) | (hz & 255), 6), C_BRONZE, 0);
-            }
-            su_salir(VX + VL - 190, VY + VH, 190, 28);
+        si (sx != bx || sy != by) && @2[E + E_MODE] == 0 && toile2d() == 0 {
+            // la boussole du cube : le point sous la souris, son adresse, sa place depuis le centre ; ou l'ombre nulle
+            boussole(sx - VX, sy - VY);
         }
         rendre_tas(tas2);
         bx = sx;

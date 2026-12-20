@@ -1,0 +1,323 @@
+// machine : lugus
+// 0.927 : la maison de Gobatix, façon vtx. Trois salles : la Forge (sculpter la matière), l'Atelier (peindre, sur le
+// modèle ou sur la toile), le Chaudron (les matières : les matériaux, les métaux de la chimie, la couleur du feu, les
+// potions du Druide). En bas, le bandeau du Druide : sa voix, la boussole du cube (le point sous la souris, son adresse
+// #RRGGBB, sa place depuis le centre exact, ou l'ombre nulle), et ses mesures. Chaque mesure porte son état, les quatre
+// valeurs de vtx : inconnu (pas encore mesuré), vrai (dans le budget), faux (au-delà), variable (il hésite).
+//
+// Le Druide de séance fait ici son travail : il mesure chaque pas du pinceau et chaque image de la vue, et règle la
+// finesse de la vue pendant le geste (pleine, ou une sur deux) pour tenir une image en 33 ms. Ce réglage ne dure que la
+// séance (la règle des accords : une adaptation d'un lancement ne demande pas d'accord) ; rien n'est écrit au nemeton.
+// S'il change d'avis trois fois en quatre secondes, il hésite (variable) : il garde la finesse six secondes, le temps
+// que la machine se calme. Ce qu'il ne peut pas régler, il le conseille.
+
+constante E_OUTF = 320;             // l'outil de la Forge, gardé pendant les autres salles (0 : aucun)
+constante E_DRI = 321;              // le Druide : la durée d'une image de la vue (us, moyenne glissante)
+constante E_DRN = 322;              //   les images mesurées depuis le dernier changement
+constante E_DRC = 323;              //   la durée d'un pas du pinceau (us, moyenne glissante)
+constante E_DRCN = 324;             //   les pas mesurés
+constante E_DRPV = 325;             //   la finesse de la vue pendant un geste : 2 pleine (un rayon sur deux), 4 une sur deux ; 0 pas encore
+constante E_DRCH = 326;             //   les changements récents
+constante E_DRT = 327;              //   l'heure du dernier changement (ms)
+constante E_DRV = 328;              //   il hésite jusqu'à cette heure (ms)
+constante E_DRX = 329;              //   les changements de la séance
+constante E_PLI = 330;              // 330 à 333 : les panneaux du Chaudron repliés (1)
+constante E_FEU = 335;              // la couleur du feu, en kelvins
+constante BUDGET_IMAGE = 33000;     // us : une image pendant le geste
+constante BUDGET_PAS = 16000;       // us : un pas du pinceau
+constante YB = 788;                 // le bandeau (VY + VH)
+
+fonction maintenant_ms() { retour horloge_us() / 1000; }
+
+// ---- le Druide de séance
+fonction druide_vue() {
+    si @2[E + E_DRPV] == 0 {
+        // sa première idée : le débit mesuré au départ
+        @2[E + E_DRPV] = 2;
+        si VL * VH / 4 > @2[E + E_DEBIT] * 40 { @2[E + E_DRPV] = 4; }
+    }
+    retour @2[E + E_DRPV];
+}
+fonction druide_image(us, pv) {
+    soit n = @2[E + E_DRN] + 1;
+    @2[E + E_DRN] = n;
+    si n == 1 { @2[E + E_DRI] = us; } sinon { @2[E + E_DRI] = (@2[E + E_DRI] * 3 + us) / 4; }
+    soit ici = maintenant_ms();
+    si n < 3 || ici < @2[E + E_DRV] { retour 0; }
+    soit neuf = pv;
+    si pv == 2 && @2[E + E_DRI] > BUDGET_IMAGE { neuf = 4; }
+    // une sur deux coûte le quart : revenir à la pleine si elle tiendrait avec de la marge
+    si pv == 4 && @2[E + E_DRI] * 4 < BUDGET_IMAGE * 3 / 4 { neuf = 2; }
+    si neuf == pv { retour 0; }
+    @2[E + E_DRPV] = neuf;
+    @2[E + E_DRN] = 0;
+    @2[E + E_DRX] = @2[E + E_DRX] + 1;
+    si ici - @2[E + E_DRT] < 4000 { @2[E + E_DRCH] = @2[E + E_DRCH] + 1; } sinon { @2[E + E_DRCH] = 1; }
+    @2[E + E_DRT] = ici;
+    si @2[E + E_DRCH] >= 3 {
+        @2[E + E_DRV] = ici + 6000;
+        @2[E + E_DRCH] = 0;
+    }
+    @2[E + E_UI] = 1;
+    retour 1;
+}
+fonction druide_pas(us) {
+    soit n = @2[E + E_DRCN] + 1;
+    @2[E + E_DRCN] = n;
+    si n == 1 { @2[E + E_DRC] = us; } sinon { @2[E + E_DRC] = (@2[E + E_DRC] * 7 + us) / 8; }
+}
+// l'état de la vue : 0 inconnu, 1 faux, 2 vrai, 3 variable
+fonction etat_vue() {
+    si maintenant_ms() < @2[E + E_DRV] { retour 3; }
+    si @2[E + E_DRN] == 0 { retour 0; }
+    si @2[E + E_DRI] > BUDGET_IMAGE && druide_vue() == 4 { retour 1; }
+    retour 2;
+}
+fonction etat_pas() {
+    si @2[E + E_DRCN] == 0 { retour 0; }
+    si @2[E + E_DRC] > BUDGET_PAS { retour 1; }
+    retour 2;
+}
+// des microsecondes en millisecondes, un chiffre après la virgule
+fonction en_ms(us): texte { retour texte(us / 1000) + "," + texte((us / 100) % 10) + " ms"; }
+// ce que le Druide conseille (vide : rien à dire)
+fonction druide_conseil(): texte {
+    si etat_vue() == 3 { retour "Le Druide hésite entre deux finesses de la vue : il garde celle-ci le temps que la machine se calme."; }
+    si etat_pas() == 1 { retour "Le Druide : le pinceau pèse " + en_ms(@2[E + E_DRC]) + " par pas ; baisse sa taille (touche -) ou la finesse du modèle."; }
+    si etat_vue() == 1 { retour "Le Druide : même une sur deux, la vue prend " + en_ms(@2[E + E_DRI]) + " ; baisse la finesse du modèle."; }
+    retour "";
+}
+
+// ---- la boussole du cube : le point sous la souris (vide : la souris n'est pas sur la vue)
+fonction boussole_texte(x, y): texte {
+    si x < 0 || y < 0 || x >= VL || y >= VH { retour ""; }
+    soit pt = max(1, @2[E + E_PASF]);
+    soit th = @2[(FT << 24) + min(VH - 1, y / pt * pt + pt / 2) * VL + min(VL - 1, x / pt * pt + pt / 2)];
+    si th == 0 { retour "l'ombre nulle : ni matière ni lumière"; }
+    soit hx = place(x, y, th, 0) >> 16;
+    soit hy = place(x, y, th, 1) >> 16;
+    soit hz = place(x, y, th, 2) >> 16;
+    soit m = @2[E + E_N] / 2;
+    retour "#" + su_hexa(((hx & 255) << 16) | ((hy & 255) << 8) | (hz & 255), 6) + "  fréquence " + texte(((hx >> 8) << 4) + ((hy >> 8) << 2) + (hz >> 8))
+           + "  centre " + signe_plus(hx - m) + " " + signe_plus(hy - m) + " " + signe_plus(hz - m);
+}
+fonction signe_plus(v): texte {
+    si v .< 0 { retour "-" + texte(0 - v); }
+    retour "+" + texte(v);
+}
+fonction boussole(x, y) {
+    soit bx0 = VX + VL - 360;
+    su_fond(bx0, YB + 1, 360, H - YB - 1, C_NUIT);
+    soit t = boussole_texte(x, y);
+    si longueur(t) > 0 {
+        soit e = 2;
+        soit c = C_BRONZE;
+        si commence_par(t, "l'ombre") == 1 {
+            e = 0;
+            c = C_BRUME;
+        }
+        su_belnap(bx0 + 10, YB + 16, 5, e);
+        su_couper(bx0, YB, VX + VL, H);
+        su_texte(bx0 + 22, YB + 6, t, c, 0);
+        su_couper(0, 0, L, H);
+    }
+    su_salir(bx0, YB, 360, H - YB);
+}
+
+// ---- le bandeau du Druide : sa voix (ou la ligne écrite), la boussole, ses mesures
+fonction bandeau(voix: texte) {
+    su_fond(0, YB, L, H - YB, C_NUIT);
+    su_fond(0, YB, L, 1, C_BORD);
+    // le gui
+    su_fond(19, YB + 12, 2, 14, C_BRONZE);
+    su_disque(15, YB + 12, 5, C_VERT);
+    su_disque(25, YB + 12, 5, C_VERT);
+    su_disque(20, YB + 7, 3, 0xF2EDE4);
+    si @2[E + E_MODE] != 0 {
+        su_cadre(36, YB + 3, VX + VL - 400, 26, 6, C_VERT, C_CASE);
+        soit t0 = "Druide, crée : ";
+        si @2[E + E_MODE] == 2 { t0 = "Enregistrer sous : "; }
+        soit xt = su_texte(48, YB + 6, t0, C_VERT, 1);
+        pour ks dans 0..@2[E + E_NSAI] { xt = xt + su_lettre(xt, YB + 6, @2[SAI + ks], C_LIN, 0); }
+        su_fond(xt + 1, YB + 8, 2, 16, C_LIN);
+    } sinon {
+        soit v = voix;
+        soit c = C_BRUME;
+        si longueur(v) == 0 {
+            v = druide_conseil();
+            c = C_VERT;
+        }
+        su_couper(36, YB, VX + VL - 370, H);
+        su_texte(40, YB + 6, v, c, 0);
+        su_couper(0, 0, L, H);
+    }
+    // les mesures du Druide
+    soit xm = PX - 6;
+    su_belnap(xm + 6, YB + 16, 5, etat_pas());
+    soit tp = "pas ?";
+    si @2[E + E_DRCN] > 0 { tp = "pas " + en_ms(@2[E + E_DRC]); }
+    xm = su_texte(xm + 16, YB + 6, tp, C_LIN, 0) + 14;
+    su_belnap(xm + 6, YB + 16, 5, etat_vue());
+    soit tv = "vue ?";
+    si @2[E + E_DRN] > 0 || @2[E + E_DRX] > 0 { tv = "vue " + en_ms(@2[E + E_DRI]); }
+    si druide_vue() == 4 { tv = tv + " (1/2)"; }
+    su_texte(xm + 16, YB + 6, tv, C_LIN, 0);
+}
+
+// ---- le Chaudron : les matières
+fonction metal_z(k) {
+    soit z = [26, 29, 79, 47, 13, 22, 28, 30, 78, 24, 27];
+    retour z[k];
+}
+// la couleur montrée d'un métal : sa part renvoyée de face (linéaire), mise à l'écran (racine : le gamma 2)
+fonction metal_couleur(z) {
+    soit c = 0;
+    pour v dans 0..3 {
+        soit a = entier(flottant(metal_f0(z, v)) * 1000.0);
+        c = (c << 8) | min(255, su_racine(a * 65025 / 1000));
+    }
+    retour c;
+}
+// la couleur d'un feu (d'un corps noir) à k kelvins
+fonction feu_couleur(k) {
+    soit r = corps_noir(flottant_petuar(flottant(k)));
+    soit c = 0;
+    pour v dans 0..3 {
+        soit a = entier(flottant(__vt_lire(r, v)) * 65025.0);
+        c = (c << 8) | min(255, su_racine(a));
+    }
+    retour c;
+}
+fonction ouvert(k) { retour 1 - @2[E + E_PLI + k]; }
+fonction dessiner_chaudron() {
+    soit y = 58;
+    // les matériaux
+    si su_panneau(PX, y, PL, "Les matériaux", nom_materiau(@2[E + E_MATID]), 160, ouvert(0)) == 1 {
+        y = y + 34;
+        pour km dans 0..NMAT {
+            soit xm = PX + (km % 5) * 50;
+            soit ym = y + (km / 5) * 50;
+            si km == @2[E + E_MATID] { su_carton(xm, ym, 48, 48, 8, C_BRONZE); } sinon si su_survol(240 + km) { su_carton(xm, ym, 48, 48, 8, C_BORD); }
+            si km == @2[E + E_MATID] || su_survol(240 + km) { su_carton(xm + 2, ym + 2, 44, 44, 7, C_PANNEAU); }
+            montrer_rond(km, xm + 2, ym + 2);
+            su_zone(xm, ym, 48, 48, 240 + km);
+        }
+        y = y + ((NMAT + 4) / 5) * 50 + 4;
+        su_curseur(PX, y, PL, "Brillance", texte(@2[E + E_BRI] * 100 / 255) + " %", @2[E + E_BRI], 255, 205);
+        su_curseur(PX, y + 42, PL, "Métal", texte(@2[E + E_MET] * 100 / 255) + " %", @2[E + E_MET], 255, 206);
+        y = y + 88;
+    } sinon { y = y + 32; }
+    // les métaux de la chimie : leur couleur vraie (Real-Time Rendering, par le vocabulaire : metal_f0)
+    si su_panneau(PX, y, PL, "Les métaux", "", 161, ouvert(1)) == 1 {
+        y = y + 34;
+        pour k dans 0..11 {
+            soit z = metal_z(k);
+            soit xk = PX + (k % 6) * 42;
+            soit yk = y + (k / 6) * 42;
+            soit c = metal_couleur(z);
+            si su_survol(256 + k) { su_carton(xk - 2, yk - 2, 42, 42, 8, C_BRONZE); }
+            su_carton(xk, yk, 38, 38, 7, c);
+            soit s = element_symbole(z);
+            soit cs = C_NUIT;
+            si lum(c) < 300 { cs = C_LIN; }
+            su_texte(xk + 19 - su_largeur(s, 1) / 2, yk + 9, s, cs, 1);
+            su_zone(xk, yk, 38, 38, 256 + k);
+        }
+        y = y + 90;
+    } sinon { y = y + 32; }
+    // la couleur du feu : le corps noir
+    si su_panneau(PX, y, PL, "Le feu", texte(@2[E + E_FEU]) + " K", 162, ouvert(2)) == 1 {
+        y = y + 32;
+        pour i dans 0..PL {
+            soit cf = feu_couleur(1700 + i * 10300 / PL);
+            pour j dans 0..10 { @2[SU_I + (y + j) * L + PX + i] = cf; }
+        }
+        soit xf = PX + (@2[E + E_FEU] - 1700) * PL / 10300;
+        su_fond(min(PX + PL - 3, xf), y - 3, 3, 16, C_LIN);
+        su_zone(PX, y - 4, PL, 20, 211);
+        y = y + 22;
+    } sinon { y = y + 32; }
+    // les potions du Druide
+    soit rs = recettes(dossier_recettes());
+    si su_panneau(PX, y, PL, "Les potions", texte(longueur(rs)), 163, ouvert(3)) == 1 {
+        y = y + 34;
+        pour kr dans 0..min(20, longueur(rs)) {
+            soit nr: texte = rs[kr];
+            su_bouton(PX + (kr % 3) * 85, y + (kr / 3) * 30, 82, 26, nr, 280 + kr, 0);
+        }
+    }
+}
+fonction choisir_metal(k) {
+    choisir_couleur(metal_couleur(metal_z(k)));
+    @2[E + E_MET] = 255;
+    @2[E + E_BRI] = 210;
+    @2[E + E_MATID] = 0;
+}
+fonction choisir_feu(k) {
+    @2[E + E_FEU] = k;
+    choisir_couleur(feu_couleur(k));
+}
+
+// ---- l'essai de la maison
+fonction essai_maison(dossier: texte) {
+    // les trois salles : chacune son panneau
+    soit h = tableau(3);
+    pour s dans 0..3 {
+        soit cm = 170 + s;
+        si s == 2 { cm = 174; }
+        commander(cm, 0, 0);
+        dessiner_ui("", "");
+        rendre(2);
+        pour jv dans 0..VH { pour iv dans 0..VL { @2[SU_I + (VY + jv) * L + VX + iv] = @2[VUE + jv * VL + iv]; } }
+        soit e = 14695981039346656037;
+        pour j dans 0..H { pour i dans PX..L { e = (e ^ @2[SU_I + j * L + i]) * 1099511628211; } }
+        h[s] = e;
+        soit noms = ["forge", "atelier", "chaudron"];
+        soit nm: texte = noms[s];
+        png(dossier + "maison-" + nm + ".png", SU_I, L, H);
+    }
+    soit salles = h[0] != h[1] && h[1] != h[2] && h[0] != h[2];
+    // le Druide de séance : trop lent, il grossit ; rapide, il affine ; trois changements en quatre secondes : il hésite
+    @2[E + E_DRPV] = 2;
+    @2[E + E_DRN] = 0;
+    @2[E + E_DRV] = 0;
+    @2[E + E_DRT] = 0;
+    soit e0 = etat_vue();
+    pour k dans 0..3 { druide_image(60000, druide_vue()); }
+    soit grossit = druide_vue() == 4 && etat_vue() == 0;
+    pour k2 dans 0..3 { druide_image(4000, druide_vue()); }
+    soit affine = druide_vue() == 2;
+    pour k3 dans 0..3 { druide_image(60000, druide_vue()); }
+    soit hesite = etat_vue() == 3 && druide_vue() == 4;
+    pour k4 dans 0..3 { druide_image(4000, druide_vue()); }
+    soit attend = druide_vue() == 4;
+    @2[E + E_DRV] = 0;
+    soit p0 = etat_pas();
+    druide_pas(40000);
+    soit lourd = etat_pas() == 1 && commence_par(druide_conseil(), "Le Druide : le pinceau") == 1;
+    @2[E + E_DRCN] = 0;
+    // la boussole : la matière au milieu, l'ombre nulle dans un coin
+    rendre(1);
+    soit bm = boussole_texte(VL / 2, VH / 2);
+    soit bo = boussole_texte(2, 2);
+    soit boussole_ok = commence_par(bm, "#") == 1 && longueur(bm) > 30 && commence_par(bo, "l'ombre nulle") == 1;
+    // les quatre valeurs : quatre couleurs
+    soit q = su_c_belnap(0) != su_c_belnap(1) && su_c_belnap(1) != su_c_belnap(2) && su_c_belnap(2) != su_c_belnap(3) && su_c_belnap(0) != su_c_belnap(3);
+    // le Chaudron : le fer, le cuivre, l'or ; le feu à 1900 K est orangé, à 10000 K bleuté
+    choisir_metal(1);
+    soit cu = couleur();
+    soit cuivre = @2[E + E_MET] == 255 && ((cu >> 16) & 255) > (cu & 255);
+    choisir_metal(2);
+    soit au = couleur();
+    soit or_ = ((au >> 16) & 255) > (au & 255) && au != cu;
+    soit braise = feu_couleur(1900);
+    soit ciel = feu_couleur(10000);
+    soit feu = ((braise >> 16) & 255) > (braise & 255) + 100 && (ciel & 255) > ((ciel >> 16) & 255);
+    soit np = longueur(recettes(dossier_recettes()));
+    commander(170, 0, 0);
+    afficher("gobatix : la maison : trois salles " + texte(salles) + " ; le Druide d'abord inconnu " + texte(e0 == 0 && p0 == 0)
+             + ", il grossit la vue " + texte(grossit) + ", l'affine " + texte(affine) + ", hésite " + texte(hesite) + " puis attend " + texte(attend)
+             + ", conseille un pinceau lourd " + texte(lourd) + " ; la boussole " + texte(boussole_ok) + " ; les quatre valeurs " + texte(q)
+             + " ; le cuivre " + texte(cuivre) + ", l'or " + texte(or_) + ", le feu " + texte(feu) + " ; les potions " + texte(np));
+    afficher("gobatix : la boussole au milieu : " + bm + " ; dans le coin : " + bo);
+}

@@ -245,6 +245,59 @@ fonction su_bouton(x, y, l, h, t: texte, cmd, actif) {
     su_texte(x + (l - su_largeur(t, actif)) / 2, y + (h - 20) / 2, t, e, actif);
     su_zone(x, y, l, h, cmd);
 }
+// 0.927 : les quatre valeurs, des couleurs à elles (partout pareilles) : inconnu la brume, faux la braise, vrai le vert du
+// gui, variable le violet de la bruyère
+constante C_FAUX = 0xD0604A;
+constante C_VARIABLE = 0xB080E0;
+fonction su_c_belnap(etat) {
+    si etat == 1 { retour C_FAUX; }
+    si etat == 2 { retour C_VERT; }
+    si etat == 3 { retour C_VARIABLE; }
+    retour C_BRUME;
+}
+// un état de Belnap montré : un losange (0 inconnu, 1 faux, 2 vrai, 3 variable)
+fonction su_belnap(cx, cy, r, etat) {
+    soit c = su_c_belnap(etat);
+    pour j dans 0..(2 * r + 1) {
+        soit d = absolu_su(j - r);
+        su_fond(cx - (r - d), cy - r + j, 2 * (r - d) + 1, 1, c);
+    }
+}
+fonction absolu_su(v) {
+    si v .< 0 { retour 0 - v; }
+    retour v;
+}
+// un onglet (une salle) : le nom, et le trait de bronze dessous quand il est choisi
+fonction su_onglet(x, y, l, h, t: texte, cmd, actif) {
+    soit c = C_PANNEAU;
+    soit e = C_BRUME;
+    si actif == 1 {
+        c = C_CASE;
+        e = C_BRONZE;
+    } sinon si su_survol(cmd) {
+        c = C_CASE;
+        e = C_LIN;
+    }
+    su_carton(x, y, l, h, 8, c);
+    su_texte(x + (l - su_largeur(t, 1)) / 2, y + (h - 20) / 2, t, e, 1);
+    si actif == 1 { su_fond(x + 10, y + h - 3, l - 20, 3, C_BRONZE); }
+    su_zone(x, y, l, h, cmd);
+}
+// un panneau qui se replie : sa tête (le titre, à droite un mot, et le chevron) ; rend 1 s'il est ouvert
+fonction su_panneau(x, y, l, titre: texte, dit: texte, cmd, ouvert) {
+    soit c = C_PANNEAU;
+    si su_survol(cmd) { c = C_CASE; }
+    su_carton(x - 4, y, l + 8, 26, 6, c);
+    su_fond(x - 4, y + 25, l + 8, 1, C_BORD);
+    su_texte(x + 16, y + 3, titre, C_LIN, 1);
+    si longueur(dit) > 0 { su_texte(x + l - su_largeur(dit, 0), y + 3, dit, C_BRONZE, 0); }
+    // le chevron : vers le bas ouvert, vers la droite replié
+    pour k dans 0..5 {
+        si ouvert == 1 { su_fond(x + 2 + k, y + 10 + k, 9 - 2 * k, 1, C_BRUME); } sinon { su_fond(x + 3 + k, y + 8 + k, 1, 9 - 2 * k, C_BRUME); }
+    }
+    su_zone(x - 4, y, l + 8, 26, cmd);
+    retour ouvert;
+}
 // un curseur : v entre 0 et vmax
 fonction su_curseur(x, y, l, nom: texte, dit: texte, v, vmax, cmd) {
     su_texte(x, y, nom, C_BRUME, 0);
