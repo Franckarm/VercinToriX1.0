@@ -63,6 +63,7 @@ importer "polygones.vtx";
 importer "toile.vtx";
 importer "maison.vtx";
 importer "exports.vtx";
+importer "selection.vtx";
 
 // ---- les sinus (1024 par tour, 65536 pour 1)
 fonction preparer_sinus() {
@@ -1011,14 +1012,18 @@ fonction png(nom: texte, p, l, h) {
 
 // ---- l'habillage
 fonction nom_outil(k): texte {
-    soit t = ["", "Poser", "Creuser", "Lisser", "Peindre", "Rendre", "Gonfler", "Aplatir", "Tirer", "Relief", "Graver"];
+    soit t = ["", "Poser", "Creuser", "Lisser", "Peindre", "Rendre", "Gonfler", "Aplatir", "Tirer", "Relief", "Graver", "Fenêtre", "Objet", "Déplacer", "Remplir"];
     retour t[k];
 }
 fonction aide_outil(k): texte {
     soit t = ["", "Poser : ajoute de la matière sous la souris.", "Creuser : pose de l'antimatière. Rien n'est perdu : « Rendre » fait revenir la forme.",
               "Lisser : adoucit la peau.", "Peindre : change la couleur et le matériau, pas la forme.", "Rendre : retire l'antimatière ; ce qui a été creusé revient.",
               "Gonfler : la peau enfle.", "Aplatir : rabote les bosses, comble les creux.", "Tirer : prend la matière et l'emmène avec la souris.",
-              "Relief : sculpte pour de bon le dessin du matériau choisi (briques, écailles, écorce…).", "Graver : un trait fin, à l'antimatière."];
+              "Relief : sculpte pour de bon le dessin du matériau choisi (briques, écailles, écorce…).", "Graver : un trait fin, à l'antimatière.",
+              "Fenêtre : tirez un rectangle ; la matière qui y tombe est sélectionnée. Échap l'oublie.",
+              "Objet : un clic sélectionne le morceau de matière d'un seul tenant.",
+              "Déplacer : la sélection suit la souris, dans le plan de la vue ; posée au lâcher (Annuler la remet).",
+              "Remplir : tout le morceau touché prend la matière choisie (couleur, brillance, métal, matériau)."];
     retour t[k];
 }
 fonction dessin_outil(k, x, y, c) {
@@ -1069,20 +1074,50 @@ fonction dessin_outil(k, x, y, c) {
     }
 }
 fonction dessiner_outils() {
-    pour k dans 1..11 {
-        soit y = VY + 6 + (k - 1) * 62;
-        soit act = @2[E + E_OUTIL] == k;
+    // 0.930 : quatorze outils, sur deux colonnes (leur nom dans la ligne du bas)
+    pour k dans 1..15 {
+        soit x = 4 + ((k - 1) % 2) * 36;
+        soit y = VY + 6 + ((k - 1) / 2) * 48;
         soit c = C_LIN;
-        si act {
-            su_cadre(6, y, 64, 58, 8, C_BRONZE, C_CASE);
+        si @2[E + E_OUTIL] == k {
+            su_cadre(x, y, 34, 44, 6, C_BRONZE, C_CASE);
             c = C_BRONZE;
         } sinon si su_survol(k) {
-            su_carton(6, y, 64, 58, 8, C_CASE);
+            su_carton(x, y, 34, 44, 6, C_CASE);
         }
-        dessin_outil(k, 25, y + 6, c);
-        soit t = nom_outil(k);
-        su_texte(38 - su_largeur(t, 0) / 2, y + 34, t, c, 0);
-        su_zone(6, y, 64, 58, k);
+        si k <= 10 { dessin_outil(k, x + 4, y + 9, c); } sinon { dessin_outil_sel(k - 11, x + 4, y + 9, c); }
+        su_zone(x, y, 34, 44, k);
+    }
+}
+// les icônes de la sélection : 0 Fenêtre, 1 Objet, 2 Déplacer, 3 Remplir
+fonction dessin_outil_sel(k, x, y, c) {
+    si k == 0 {
+        pour i dans 0..20 {
+            si ((i >> 1) & 1) == 0 {
+                su_fond(x + 3 + i, y + 4, 1, 1, c);
+                su_fond(x + 3 + i, y + 21, 1, 1, c);
+                su_fond(x + 3, y + 3 + i, 1, 1, c);
+                su_fond(x + 22, y + 3 + i, 1, 1, c);
+            }
+        }
+    } sinon si k == 1 {
+        su_disque(x + 12, y + 13, 8, c);
+        su_disque(x + 12, y + 13, 5, C_PANNEAU);
+        su_fond(x + 18, y + 18, 6, 2, c);
+        su_fond(x + 20, y + 16, 2, 6, c);
+    } sinon si k == 2 {
+        su_fond(x + 12, y + 2, 2, 22, c);
+        su_fond(x + 2, y + 12, 22, 2, c);
+        pour j dans 0..4 {
+            su_fond(x + 12 - j, y + 2 + j, 2 + 2 * j, 1, c);
+            su_fond(x + 12 - j, y + 23 - j, 2 + 2 * j, 1, c);
+            su_fond(x + 2 + j, y + 12 - j, 1, 2 + 2 * j, c);
+            su_fond(x + 23 - j, y + 12 - j, 1, 2 + 2 * j, c);
+        }
+    } sinon {
+        su_carton(x + 4, y + 8, 14, 12, 2, c);
+        su_disque(x + 21, y + 18, 3, c);
+        su_fond(x + 10, y + 3, 2, 6, c);
     }
 }
 // la peinture : sur le modèle, le pinceau et la pipette ; sur la toile, les onze (0.925), sur deux colonnes, leur nom
@@ -1819,6 +1854,7 @@ fonction essai(dossier: texte) {
              + " ; les formes : " + texte(formes) + " sur 6 ; enregistrée et relue : " + texte(ecrit & relu));
     essai_outils_toile(dossier);
     essai_maison(dossier);
+    essai_selection(dossier);
 }
 // 0.925 : les outils complets de la toile (pinceau réglé, dégradé, flou, doigt, tampon, éclaircir, assombrir, pochoirs)
 fonction toile_compter(c) {
@@ -2044,7 +2080,7 @@ fonction empreinte_vue() {
 }
 
 fonction commander(cmd, sx, sy) {
-    si cmd >= 1 && cmd <= 10 { @2[E + E_OUTIL] = cmd; }
+    si cmd >= 1 && cmd <= 14 { @2[E + E_OUTIL] = cmd; }
     si cmd == 101 || cmd == 102 { modele_neuf(cmd - 101); }
     @2[E + E_SUR] = 0;
     si cmd == 103 { @2[E + E_LISTE] = 1 - @2[E + E_LISTE]; @2[E + E_EXPO] = 0; si @2[E + E_LISTE] == 0 { @2[E + E_VUE] = 1; } }

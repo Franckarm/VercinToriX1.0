@@ -1,0 +1,526 @@
+// machine : lugus
+// 0.930 : la sélection, le déplacement, le remplissage, et le pointeur qui épouse la peau (demande du créateur, 20
+// décembre : « un outil de remplissage et des outils de sélection fenêtre, de sélection d'objet avec possibilité de
+// déplacement, le standard » ; « que le pinceau ou le pointeur s'adapte à la surface de l'élément, l'angle et la
+// position »).
+//   le modèle (la Forge) : Fenêtre (un rectangle sur la vue : les blocs de matière qui y tombent), Objet (le morceau de
+//     matière d'un seul tenant sous la souris), Déplacer (la sélection suit la souris, dans le plan de la vue ; posée
+//     au lâcher, annulable), Remplir (tout le morceau touché prend la matière choisie) ;
+//   la toile (l'Atelier) : Fenêtre (un rectangle ; le pinceau, la gomme, remplir n'agissent plus que dedans),
+//     Déplacer (ce qui est dedans suit la souris, le blanc reste derrière) ; Suppr la vide, Échap l'oublie ;
+//   le pointeur sur le modèle : un cercle couché sur la peau (dans son plan, à la taille vraie du pinceau) et la
+//     normale, au lieu d'un rond plat.
+
+constante SEL = 141 << 24;          // par bloc : le numéro de la sélection qui le tient
+constante SLL = 142 << 24;          // les blocs sélectionnés
+constante SBUF = 143 << 24;         // ce que la sélection emporte : 512 mots par bloc (cubes 143 à 147)
+constante SMAX = 150000;            // les blocs d'une sélection, au plus
+constante E_SSER = 360;             // le numéro de la sélection
+constante E_SN = 361;               // ses blocs
+constante E_SBOX = 362;             // 362 à 367 : sa boîte, en blocs
+constante E_SRECT = 368;            // 1 : un rectangle se tire ; 369, 370 : où il commence (la vue)
+constante E_SMOV = 371;             // 1 : la sélection se déplace ; 372 à 374 : de combien (en points) ; 375, 376 : d'où
+constante E_TSEL = 380;             // la toile : 1 une sélection ; 381 à 384 : x0 y0 x1 y1 (exclus)
+constante E_TMOV = 385;             // la toile : 1 la sélection se déplace ; 386, 387 : d'où (la toile) ; 388, 389 : de combien
+constante TBUF = 149 << 24;         // la toile : ce que la sélection emporte
+constante E_SURV = 390;             // 1 : des traits de sélection sont sur la vue (à effacer)
+
+// ---------------------------------------------------------------- le modèle
+// un point du monde (en 1/65536 de point) sur la vue : x (k 0) ou y (k 1) ; 1 << 40 s'il est derrière l'œil
+fonction projeter(px, py, pz, k) {
+    soit rx = px - @2[E + E_OX];
+    soit ry = py - @2[E + E_OX + 1];
+    soit rz = pz - @2[E + E_OX + 2];
+    soit d = (rx * @2[E + 23] + ry * @2[E + 24] + rz * @2[E + 25]) .>> 16;
+    si d .< 65536 { retour 1 << 40; }
+    si k == 0 {
+        soit a = (rx * @2[E + 26] + ry * @2[E + 27] + rz * @2[E + 28]) .>> 16;
+        retour VL / 2 + (a * FOY) ./ d;
+    }
+    soit b = (rx * @2[E + 29] + ry * @2[E + 30] + rz * @2[E + 31]) .>> 16;
+    retour VH / 2 - (b * FOY) ./ d;
+}
+fonction bloc_plein(b) {
+    soit q = @2[TB + b] & 3;
+    retour q == 2 || q == 3;
+}
+fonction sel_vider() {
+    @2[E + E_SSER] = @2[E + E_SSER] + 1;
+    @2[E + E_SN] = 0;
+}
+fonction sel_ajouter(b) {
+    si @2[SEL + b] == @2[E + E_SSER] || @2[E + E_SN] >= SMAX { retour 0; }
+    @2[SEL + b] = @2[E + E_SSER];
+    @2[SLL + @2[E + E_SN]] = b;
+    @2[E + E_SN] = @2[E + E_SN] + 1;
+    retour 1;
+}
+fonction sel_boite() {
+    pour k dans 0..3 {
+        @2[E + E_SBOX + k] = 1 << 20;
+        @2[E + E_SBOX + 3 + k] = 0;
+    }
+    pour i dans 0..@2[E + E_SN] {
+        soit b = @2[SLL + i];
+        soit c = [b >> 14, (b >> 7) & 127, b & 127];
+        pour k2 dans 0..3 {
+            @2[E + E_SBOX + k2] = min(@2[E + E_SBOX + k2], c[k2]);
+            @2[E + E_SBOX + 3 + k2] = max(@2[E + E_SBOX + 3 + k2], c[k2]);
+        }
+    }
+}
+// Fenêtre : les blocs de matière dont le milieu tombe dans le rectangle (x0, y0) - (x1, y1) de la vue
+fonction sel_fenetre(x0, y0, x1, y1) {
+    sel_vider();
+    preparer_oeil();
+    soit nb = @2[E + E_N] >> 3;
+    soit ax = min(x0, x1);
+    soit bx2 = max(x0, x1);
+    soit ay = min(y0, y1);
+    soit by2 = max(y0, y1);
+    pour x dans 0..nb {
+        pour y dans 0..nb {
+            pour z dans 0..nb {
+                soit b = (x << 14) + (y << 7) + z;
+                si bloc_plein(b) {
+                    soit px = (x * 8 + 4) * UN;
+                    soit py = (y * 8 + 4) * UN;
+                    soit pz = (z * 8 + 4) * UN;
+                    soit vx = projeter(px, py, pz, 0);
+                    soit vy = projeter(px, py, pz, 1);
+                    si vx != (1 << 40) && vx .>= ax && vx .<= bx2 && vy .>= ay && vy .<= by2 { sel_ajouter(b); }
+                }
+            }
+        }
+    }
+    sel_boite();
+    retour @2[E + E_SN];
+}
+// Objet : le morceau d'un seul tenant (les blocs de matière voisins par une face) qui tient le bloc b
+fonction sel_objet(b0) {
+    sel_vider();
+    si bloc_plein(b0) == 0 { retour 0; }
+    sel_ajouter(b0);
+    soit i = 0;
+    soit nb = @2[E + E_N] >> 3;
+    tantque i < @2[E + E_SN] {
+        soit b = @2[SLL + i];
+        soit x = b >> 14;
+        soit y = (b >> 7) & 127;
+        soit z = b & 127;
+        si x > 0 && bloc_plein(b - 16384) { sel_ajouter(b - 16384); }
+        si x + 1 < nb && bloc_plein(b + 16384) { sel_ajouter(b + 16384); }
+        si y > 0 && bloc_plein(b - 128) { sel_ajouter(b - 128); }
+        si y + 1 < nb && bloc_plein(b + 128) { sel_ajouter(b + 128); }
+        si z > 0 && bloc_plein(b - 1) { sel_ajouter(b - 1); }
+        si z + 1 < nb && bloc_plein(b + 1) { sel_ajouter(b + 1); }
+        i = i + 1;
+    }
+    sel_boite();
+    retour @2[E + E_SN];
+}
+// le bloc touché par le rayon du point (sx, sy) de la vue ; 1 << 40 : rien
+fonction bloc_sous(sx, sy) {
+    preparer_oeil();
+    soit t = rayon(@2[E + E_OX], @2[E + E_OX + 1], @2[E + E_OX + 2], vise(sx, sy, 0), vise(sx, sy, 1), vise(sx, sy, 2));
+    si t == 0 { retour 1 << 40; }
+    // un peu plus loin que la peau : dans la matière
+    soit t2 = t + 2 * 256;
+    soit x = place(sx, sy, t2, 0) >> 16;
+    soit y = place(sx, sy, t2, 1) >> 16;
+    soit z = place(sx, sy, t2, 2) >> 16;
+    si x >= @2[E + E_N] || y >= @2[E + E_N] || z >= @2[E + E_N] { retour 1 << 40; }
+    soit b = bloc_de(x, y, z);
+    si bloc_plein(b) == 0 { b = bloc_de(place(sx, sy, t, 0) >> 16, place(sx, sy, t, 1) >> 16, place(sx, sy, t, 2) >> 16); }
+    retour b;
+}
+// le déplacement de la souris (dx, dy points de la vue) en points du monde, dans le plan de la vue, à la profondeur de
+// la sélection
+fonction sel_offset(dx, dy) {
+    preparer_oeil();
+    soit cx = (@2[E + E_SBOX] + @2[E + E_SBOX + 3] + 1) * 4 * UN;
+    soit cy = (@2[E + E_SBOX + 1] + @2[E + E_SBOX + 4] + 1) * 4 * UN;
+    soit cz = (@2[E + E_SBOX + 2] + @2[E + E_SBOX + 5] + 1) * 4 * UN;
+    soit d = ((cx - @2[E + E_OX]) * @2[E + 23] + (cy - @2[E + E_OX + 1]) * @2[E + 24] + (cz - @2[E + E_OX + 2]) * @2[E + 25]) .>> 16;
+    d = max(UN, d);
+    pour k dans 0..3 {
+        soit w = (@2[E + 26 + k] * dx - @2[E + 29 + k] * dy) ./ FOY;
+        @2[E + E_SMOV + 1 + k] = (w * d) ./ 4294967296;
+    }
+}
+// la matière d'un point posée en (x, y, z) : seulement si elle y est plus pleine que ce qui y est
+fonction poser_pt(x, y, z, w) {
+    soit n = @2[E + E_N];
+    si x .< 0 || y .< 0 || z .< 0 || x .>= n || y .>= n || z .>= n { retour 0; }
+    si ((w >> 24) & 255) <= ((lire(x, y, z) >> 24) & 255) { retour 0; }
+    retour ecrire_pt(x, y, z, w);
+}
+// Déplacer : la sélection posée ailleurs (ox, oy, oz points) ; annulable d'un coup
+fonction sel_deplacer(ox, oy, oz) {
+    soit ns = @2[E + E_SN];
+    si ns == 0 || (ox == 0 && oy == 0 && oz == 0) { retour 0; }
+    ouvrir_geste();
+    // emporter
+    pour i dans 0..ns {
+        soit b = @2[SLL + i];
+        soit e = @2[TB + b];
+        soit dst = SBUF + i * 512;
+        si (e & 3) == 3 {
+            soit src = PO + (e >> 2) * 512;
+            pour j dans 0..512 { @2[dst + j] = @2[src + j]; }
+        } sinon {
+            soit u = uniforme(e);
+            pour j2 dans 0..512 { @2[dst + j2] = u; }
+        }
+    }
+    // vider la place d'avant
+    pour i2 dans 0..ns { changer(TB + @2[SLL + i2], 0); }
+    // poser : un bloc entier quand le pas tombe juste et la place est vide ; sinon point par point
+    soit aligne = (ox & 7) == 0 && (oy & 7) == 0 && (oz & 7) == 0;
+    soit nb = @2[E + E_N] >> 3;
+    pour i3 dans 0..ns {
+        soit b2 = @2[SLL + i3];
+        soit bx = b2 >> 14;
+        soit by = (b2 >> 7) & 127;
+        soit bz = b2 & 127;
+        soit src2 = SBUF + i3 * 512;
+        soit uni = 1;
+        pour j3 dans 1..512 { si @2[src2 + j3] != @2[src2] { uni = 0; } }
+        soit fait = 0;
+        si aligne && uni == 1 {
+            soit tx = bx + (ox .>> 3);
+            soit ty = by + (oy .>> 3);
+            soit tz = bz + (oz .>> 3);
+            si tx .>= 0 && ty .>= 0 && tz .>= 0 && tx .< nb && ty .< nb && tz .< nb {
+                soit tb = (tx << 14) + (ty << 7) + tz;
+                si @2[TB + tb] == 0 && ((@2[src2] >> 24) & 255) == 255 && (@2[src2] >> 56) == 0 {
+                    changer(TB + tb, (@2[src2] << 2) | 2);
+                    fait = 1;
+                }
+            }
+        }
+        si fait == 0 {
+            pour j4 dans 0..512 {
+                soit w = @2[src2 + j4];
+                si w != 0 { poser_pt(bx * 8 + (j4 >> 6) + ox, by * 8 + ((j4 >> 3) & 7) + oy, bz * 8 + (j4 & 7) + oz, w); }
+            }
+        }
+    }
+    // la sélection suit
+    soit vieux = @2[E + E_SN];
+    pour i4 dans 0..vieux { @2[SLL + SMAX + i4] = @2[SLL + i4]; }
+    sel_vider();
+    pour i5 dans 0..vieux {
+        soit b3 = @2[SLL + SMAX + i5];
+        soit qx = (b3 >> 14) * 8 + ox;
+        soit qy = ((b3 >> 7) & 127) * 8 + oy;
+        soit qz = (b3 & 127) * 8 + oz;
+        pour c dans 0..8 {
+            soit rx = qx + (c & 1) * 7;
+            soit ry = qy + ((c >> 1) & 1) * 7;
+            soit rz = qz + (c >> 2) * 7;
+            si rx .>= 0 && ry .>= 0 && rz .>= 0 && rx .< nb * 8 && ry .< nb * 8 && rz .< nb * 8 {
+                soit bb = bloc_de(rx, ry, rz);
+                si bloc_plein(bb) { sel_ajouter(bb); }
+            }
+        }
+    }
+    sel_boite();
+    @2[E + E_LOIN] = 1;
+    toutes_distances();
+    @2[E + E_MESH] = 0;
+    @2[E + E_VUE] = 1;
+    retour 1;
+}
+// Remplir : tout le morceau sous la souris prend la matière choisie (la couleur, la brillance, le métal, le matériau)
+fonction remplir_objet(sx, sy) {
+    soit b0 = bloc_sous(sx, sy);
+    si b0 == (1 << 40) { retour 0; }
+    si sel_objet(b0) == 0 { retour 0; }
+    ouvrir_geste();
+    soit mat = la_matiere();
+    pour i dans 0..@2[E + E_SN] {
+        soit b = @2[SLL + i];
+        soit e = @2[TB + b];
+        si (e & 3) == 3 {
+            soit p = PO + (e >> 2) * 512;
+            pour j dans 0..512 {
+                soit w = @2[p + j];
+                si ((w >> 24) & 255) != 0 { changer(p + j, (w & SANS_MAT) | mat); }
+            }
+        } sinon si (e & 3) == 2 {
+            changer(TB + b, ((((e >> 2) & SANS_MAT) | mat) << 2) | 2);
+        }
+    }
+    @2[E + E_MESH] = 0;
+    @2[E + E_VUE] = 1;
+    retour @2[E + E_SN];
+}
+
+// ---- ce qui se dessine sur la vue : la boîte de la sélection, le rectangle qui se tire, le pointeur
+fonction ligne_vue(x0, y0, x1, y1, c, k) {
+    soit dx = x1 - x0;
+    soit dy = y1 - y0;
+    soit n = max(absolu(dx), absolu(dy));
+    si n .> 4000 { retour 0; }
+    pour i dans 0..(n + 1) {
+        soit x = x0 + (dx * i) ./ max(1, n);
+        soit y = y0 + (dy * i) ./ max(1, n);
+        si x .>= 0 && y .>= 0 && x .< VL && y .< VH { su_point(VX + x, VY + y, c, k); }
+    }
+    retour 1;
+}
+fonction sel_dessiner() {
+    si @2[E + E_SRECT] == 1 {
+        soit x0 = @2[E + E_SRECT + 1];
+        soit y0 = @2[E + E_SRECT + 2];
+        soit x1 = @2[E + E_SRECT + 3];
+        soit y1 = @2[E + E_SRECT + 4];
+        ligne_vue(x0, y0, x1, y0, C_BRONZE, 255);
+        ligne_vue(x1, y0, x1, y1, C_BRONZE, 255);
+        ligne_vue(x1, y1, x0, y1, C_BRONZE, 255);
+        ligne_vue(x0, y1, x0, y0, C_BRONZE, 255);
+    }
+    si @2[E + E_SN] == 0 || toile2d() == 1 { retour 0; }
+    preparer_oeil();
+    soit ox = 0;
+    soit oy = 0;
+    soit oz = 0;
+    si @2[E + E_SMOV] == 1 {
+        ox = @2[E + E_SMOV + 1];
+        oy = @2[E + E_SMOV + 2];
+        oz = @2[E + E_SMOV + 3];
+    }
+    soit cx = tableau(8);
+    soit cy = tableau(8);
+    pour c dans 0..8 {
+        soit px = ((@2[E + E_SBOX + 3 * (c & 1)]) * 8 + (c & 1) * 8 + ox) * UN;
+        soit py = ((@2[E + E_SBOX + 1 + 3 * ((c >> 1) & 1)]) * 8 + ((c >> 1) & 1) * 8 + oy) * UN;
+        soit pz = ((@2[E + E_SBOX + 2 + 3 * (c >> 2)]) * 8 + (c >> 2) * 8 + oz) * UN;
+        cx[c] = projeter(px, py, pz, 0);
+        cy[c] = projeter(px, py, pz, 1);
+        si cx[c] == (1 << 40) { retour 0; }
+    }
+    soit ar = [0, 1, 2, 3, 0, 2, 1, 3, 4, 5, 6, 7, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
+    pour a dans 0..12 { ligne_vue(cx[ar[2 * a]], cy[ar[2 * a]], cx[ar[2 * a + 1]], cy[ar[2 * a + 1]], C_BRONZE, 220); }
+    retour 1;
+}
+// le pointeur couché sur la peau, au point (x, y) de la vue : le cercle du pinceau dans le plan de la peau, et la
+// normale ; rend son rayon sur la vue (0 : pas de peau là, le rond plat reste)
+fonction pointeur_peau(x, y) {
+    si x < 3 || y < 3 || x + 4 >= VL || y + 4 >= VH { retour 0; }
+    soit pt = max(1, @2[E + E_PASF]);
+    soit th = @2[(FT << 24) + (y / pt * pt + pt / 2) * VL + x / pt * pt + pt / 2];
+    si th == 0 { retour 0; }
+    soit ta = @2[(FT << 24) + (y / pt * pt + pt / 2) * VL + min(VL - 1, (x + 3 * pt) / pt * pt + pt / 2)];
+    soit tb = @2[(FT << 24) + min(VH - 1, (y + 3 * pt) / pt * pt + pt / 2) * VL + x / pt * pt + pt / 2];
+    si ta == 0 || tb == 0 { retour 0; }
+    preparer_oeil();
+    soit p = [place(x, y, th, 0), place(x, y, th, 1), place(x, y, th, 2)];
+    soit ax = (place(x + 3 * pt, y, ta, 0) - p[0]) .>> 8;
+    soit ay = (place(x + 3 * pt, y, ta, 1) - p[1]) .>> 8;
+    soit az = (place(x + 3 * pt, y, ta, 2) - p[2]) .>> 8;
+    soit bx = (place(x, y + 3 * pt, tb, 0) - p[0]) .>> 8;
+    soit by = (place(x, y + 3 * pt, tb, 1) - p[1]) .>> 8;
+    soit bz = (place(x, y + 3 * pt, tb, 2) - p[2]) .>> 8;
+    soit n = [(by * az - bz * ay) .>> 8, (bz * ax - bx * az) .>> 8, (bx * ay - by * ax) .>> 8];
+    si n[0] * @2[E + 23] + n[1] * @2[E + 24] + n[2] * @2[E + 25] .> 0 { pour k dans 0..3 { n[k] = 0 - n[k]; } }
+    soit l = su_racine(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    si l == 0 { retour 0; }
+    pour k2 dans 0..3 { n[k2] = (n[k2] * UN) ./ l; }
+    // deux directions dans le plan de la peau : la droite de l'écran ôtée de la normale, puis n x t
+    soit t = [@2[E + 26], @2[E + 27], @2[E + 28]];
+    soit d = (t[0] * n[0] + t[1] * n[1] + t[2] * n[2]) .>> 16;
+    pour k3 dans 0..3 { t[k3] = t[k3] - ((d * n[k3]) .>> 16); }
+    soit lt = su_racine(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+    si lt == 0 { retour 0; }
+    pour k4 dans 0..3 { t[k4] = (t[k4] * UN) ./ lt; }
+    soit w = [(n[1] * t[2] - n[2] * t[1]) .>> 16, (n[2] * t[0] - n[0] * t[2]) .>> 16, (n[0] * t[1] - n[1] * t[0]) .>> 16];
+    soit r = @2[E + E_RAY] * (@2[E + E_N] >> 8);
+    soit c = 0xFFFFFF;
+    soit vx0 = 0;
+    soit vy0 = 0;
+    soit vxp = 0;
+    soit vyp = 0;
+    soit grand = 0;
+    pour a dans 0..41 {
+        soit an = (a * 1024 / 40) & 1023;
+        soit co = cos_(an);
+        soit si_ = sin_(an);
+        soit qx = p[0] + ((co * t[0] + si_ * w[0]) .>> 16) * r;
+        soit qy = p[1] + ((co * t[1] + si_ * w[1]) .>> 16) * r;
+        soit qz = p[2] + ((co * t[2] + si_ * w[2]) .>> 16) * r;
+        soit vx = projeter(qx, qy, qz, 0);
+        soit vy = projeter(qx, qy, qz, 1);
+        si vx == (1 << 40) { retour 0; }
+        si a > 0 { ligne_vue(vxp, vyp, vx, vy, c, 170); } sinon {
+            vx0 = vx;
+            vy0 = vy;
+        }
+        grand = max(grand, max(absolu(vx - x), absolu(vy - y)));
+        vxp = vx;
+        vyp = vy;
+    }
+    // la normale : un trait de la moitié du rayon
+    soit nx = projeter(p[0] + ((n[0] * r) .>> 1), p[1] + ((n[1] * r) .>> 1), p[2] + ((n[2] * r) .>> 1), 0);
+    soit ny = projeter(p[0] + ((n[0] * r) .>> 1), p[1] + ((n[1] * r) .>> 1), p[2] + ((n[2] * r) .>> 1), 1);
+    si nx != (1 << 40) {
+        ligne_vue(x, y, nx, ny, C_BRONZE, 230);
+        grand = max(grand, max(absolu(nx - x), absolu(ny - y)));
+    }
+    su_disque(VX + x, VY + y, 2, c);
+    retour min(grand + 2, 600);
+}
+
+// ---------------------------------------------------------------- la toile
+fonction dans_tsel(x, y) {
+    si @2[E + E_TSEL] == 0 { retour 1; }
+    retour x .>= @2[E + E_TSEL + 1] && y .>= @2[E + E_TSEL + 2] && x .< @2[E + E_TSEL + 3] && y .< @2[E + E_TSEL + 4];
+}
+fonction tsel_poser(x0, y0, x1, y1) {
+    soit w = tw();
+    soit ax = max(0, min(x0, x1));
+    soit ay = max(0, min(y0, y1));
+    soit bx = min(w, max(x0, x1) + 1);
+    soit by = min(w, max(y0, y1) + 1);
+    si bx .<= ax + 1 || by .<= ay + 1 {
+        @2[E + E_TSEL] = 0;
+        retour 0;
+    }
+    @2[E + E_TSEL] = 1;
+    @2[E + E_TSEL + 1] = ax;
+    @2[E + E_TSEL + 2] = ay;
+    @2[E + E_TSEL + 3] = bx;
+    @2[E + E_TSEL + 4] = by;
+    retour 1;
+}
+// Suppr : la sélection devient blanche
+fonction tsel_vider() {
+    si @2[E + E_TSEL] == 0 { retour 0; }
+    toile_garder();
+    pour j dans @2[E + E_TSEL + 2]..@2[E + E_TSEL + 4] {
+        pour i dans @2[E + E_TSEL + 1]..@2[E + E_TSEL + 3] { toile_point(i, j, 0xFFFFFF); }
+    }
+    @2[E + E_VUE] = 1;
+    retour 1;
+}
+// Déplacer : ce qui est dans la sélection, emporté puis posé (dx, dy) plus loin ; le blanc derrière
+fonction tsel_deplacer(dx, dy) {
+    si @2[E + E_TSEL] == 0 || (dx == 0 && dy == 0) { retour 0; }
+    soit x0 = @2[E + E_TSEL + 1];
+    soit y0 = @2[E + E_TSEL + 2];
+    soit l = @2[E + E_TSEL + 3] - x0;
+    soit h = @2[E + E_TSEL + 4] - y0;
+    soit w = tw();
+    toile_garder();
+    pour j dans 0..h { pour i dans 0..l { @2[TBUF + j * l + i] = @2[TO + (y0 + j) * w + x0 + i]; } }
+    pour j2 dans 0..h { pour i2 dans 0..l { toile_point(x0 + i2, y0 + j2, 0xFFFFFF); } }
+    @2[E + E_TSEL] = 0;
+    pour j3 dans 0..h {
+        pour i3 dans 0..l {
+            soit x = x0 + i3 + dx;
+            soit y = y0 + j3 + dy;
+            si x .>= 0 && y .>= 0 && x .< w && y .< w { toile_point(x, y, @2[TBUF + j3 * l + i3]); }
+        }
+    }
+    tsel_poser(x0 + dx, y0 + dy, x0 + dx + l - 1, y0 + dy + h - 1);
+    @2[E + E_VUE] = 1;
+    retour 1;
+}
+// le cadre de la sélection de la toile sur la vue (pendant un déplacement : là où il va)
+fonction tsel_dessiner() {
+    si @2[E + E_TSEL] == 0 { retour 0; }
+    soit z = @2[E + E_TZ];
+    soit dx = 0;
+    soit dy = 0;
+    si @2[E + E_TMOV] == 1 {
+        dx = @2[E + E_TMOV + 3];
+        dy = @2[E + E_TMOV + 4];
+    }
+    soit x0 = (@2[E + E_TOX] + (@2[E + E_TSEL + 1] + dx) * z) .>> 8;
+    soit y0 = (@2[E + E_TOX + 1] + (@2[E + E_TSEL + 2] + dy) * z) .>> 8;
+    soit x1 = (@2[E + E_TOX] + (@2[E + E_TSEL + 3] + dx) * z) .>> 8;
+    soit y1 = (@2[E + E_TOX + 1] + (@2[E + E_TSEL + 4] + dy) * z) .>> 8;
+    // des tirets, noir et blanc
+    pour k dans 0..2 {
+        soit c = 0xFFFFFF;
+        si k == 1 { c = 0x000000; }
+        tirets(x0, y0, x1, y0, c, k);
+        tirets(x1, y0, x1, y1, c, k);
+        tirets(x0, y1, x1, y1, c, k);
+        tirets(x0, y0, x0, y1, c, k);
+    }
+    retour 1;
+}
+fonction tirets(x0, y0, x1, y1, c, k) {
+    soit n = max(absolu(x1 - x0), absolu(y1 - y0));
+    si n .> 6000 { retour 0; }
+    pour i dans 0..(n + 1) {
+        si ((i >> 2) & 1) == k {
+            soit x = x0 + ((x1 - x0) * i) ./ max(1, n);
+            soit y = y0 + ((y1 - y0) * i) ./ max(1, n);
+            si x .>= 0 && y .>= 0 && x .< VL && y .< VH { su_point(VX + x, VY + y, c, 255); }
+        }
+    }
+    retour 1;
+}
+
+// ---- l'essai
+fonction essai_selection(dossier: texte) {
+    commander(170, 0, 0);
+    modele_neuf(0);
+    @2[E + E_DIS] = 300;
+    rendre(1);
+    // le pointeur couché sur la peau, au milieu de la boule
+    pour jv dans 0..VH { pour iv dans 0..VL { @2[SU_I + (VY + jv) * L + VX + iv] = @2[VUE + jv * VL + iv]; } }
+    @2[E + E_RAY] = 16;
+    soit rp = pointeur_peau(VL / 2 + 150, VH / 2 - 60);
+    png(dossier + "pointeur.png", SU_I, L, H);
+    soit rplat = pointeur_peau(5, 5);
+    // Objet : la boule entière ; Fenêtre : un coin de la vue (rien), puis toute la vue
+    soit b0 = bloc_sous(VL / 2, VH / 2);
+    soit nobj = sel_objet(b0);
+    soit nvide = sel_fenetre(0, 0, 20, 20);
+    soit ntout = sel_fenetre(0, 0, VL - 1, VH - 1);
+    // Déplacer de 40 points en x : le centre d'avant se vide à gauche, la matière arrive à droite ; Annuler la remet
+    sel_objet(b0);
+    soit n = @2[E + E_N];
+    soit c = n / 2;
+    soit gauche = c - 140;
+    soit avant = ((lire(gauche, c, c) >> 24) & 255) > 0;
+    soit avant_d = (lire(c + 160, c, c) >> 24) & 255;
+    soit t0 = horloge_us();
+    sel_deplacer(40, 0, 0);
+    soit tdep = horloge_us() - t0;
+    soit apres = ((lire(gauche, c, c) >> 24) & 255) == 0 && ((lire(c + 160, c, c) >> 24) & 255) > 0 && ((avant_d) == 0);
+    defaire();
+    soit remis = ((lire(gauche, c, c) >> 24) & 255) > 0;
+    // Remplir : toute la boule prend la couleur
+    rendre(1);
+    choisir_couleur(0x2060E0);
+    soit nr = remplir_objet(VL / 2, VH / 2);
+    soit w = lire(c, c, c + 60);
+    soit bleu = nr > 0 && (w & 0xFFFFFF) == couleur();
+    // la toile : la fenêtre borne le pinceau ; Déplacer emporte ce qui est dedans
+    commander(171, 0, 0);
+    commander(173, 0, 0);
+    toile_taille(512);
+    tsel_poser(100, 100, 199, 199);
+    @2[E + E_OUTIL2] = 1;
+    @2[E + E_FORME] = 1;
+    @2[E + E_RAY] = 30;
+    @2[E + E_FORCE] = 255;
+    choisir_couleur(0x000000);
+    toile_souris(tox() + 100, toy() + 150, 1);
+    soit dedans = @2[TO + 150 * 512 + 110] == 0;
+    soit dehors = @2[TO + 150 * 512 + 90] == 0xFFFFFF;
+    tsel_deplacer(200, 0);
+    soit parti = @2[TO + 150 * 512 + 110] == 0xFFFFFF && @2[TO + 150 * 512 + 310] == 0 && @2[E + E_TSEL + 1] == 300;
+    @2[E + E_TSEL] = 0;
+    toile_neuve();
+    commander(172, 0, 0);
+    commander(170, 0, 0);
+    afficher("gobatix : la sélection : le pointeur sur la peau " + texte(rp > 0 && rplat == 0) + " ; Objet " + texte(nobj > 0) + ", Fenêtre " + texte(nvide == 0 && ntout >= nobj)
+             + " ; Déplacer " + texte(avant && apres) + " (" + texte(tdep / 1000) + " ms), annulé " + texte(remis) + " ; Remplir " + texte(bleu)
+             + " ; la toile : la fenêtre borne le pinceau " + texte(dedans && dehors) + ", Déplacer " + texte(parti));
+}

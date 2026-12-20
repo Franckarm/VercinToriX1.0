@@ -1368,6 +1368,14 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    déplace ; annuler par tuiles de 64 x 64 (seize gestes) ; le pinceau de la toile va de 1 à 500 points. Mesuré ici
    (deux cœurs) sur 4K : un coup de rayon 200 en 20 ms, la vue entière en 160 ms (16 ms pendant qu'elle bouge), le PNG
    en 1,2 s, le JPEG en 6,5 s (la DCT sur tous les cœurs).*
+   *Le créateur (20 décembre, 18 h 50) : il ne voit ni les boutons de taille ni les pointes ; ne plus passer par l'essai,
+   lui envoyer Gobatix seul ; ensuite, adapter Gobatix à la carte graphique (Taranis), comme 3DCoat ; que le pointeur
+   épouse la surface (l'angle, la position) ; d'accord pour la 0.930.
+   0.930 (Gobatix 0.10, vtx inchangé) : la Forge a quatorze outils sur deux colonnes : Fenêtre (un rectangle), Objet (le
+   morceau d'un seul tenant), Déplacer (dans le plan de la vue, annulable), Remplir (tout le morceau prend la matière) ;
+   la toile : Fenêtre (les outils n'agissent que dedans ; Suppr, Échap) et Déplacer ; le pointeur sur le modèle est un
+   cercle couché dans le plan de la peau, à la taille vraie du pinceau, avec la normale. Gobatix livré seul :
+   gobatix.exe et ses recettes (forgé pour Windows par vtxc128).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -1,4 +1,5 @@
 // machine : lugus
+// Gobatix 0.10 (vtx 0.930) : la sélection (Fenêtre, Objet, Déplacer, Remplir), le pointeur couché sur la peau, la toile 4K ;
 // Gobatix 0.9 (vtx 0.927) : la maison façon vtx (gobatix/maison.vtx) : la Forge sculpte la matière (gobatix/matiere.vtx),
 // l'Atelier peint (sur le modèle, ou la toile : gobatix/toile.vtx), le Chaudron fait les matières et joue les potions du
 // Druide (gobatix/druide.vtx, gobatix/recettes) ; en bas, le bandeau du Druide de séance, ses mesures et la boussole du cube.
@@ -94,6 +95,52 @@ fonction principal() {
                     commander(105, 0, 0);
                 } sinon si @2[E + E_LISTE] == 1 {
                     commander(103, 0, 0);
+                } sinon si toile2d() == 1 && @2[E + E_OUTIL2] == 12 {
+                    // la toile : Fenêtre
+                    tenu = 9;
+                    @2[E + E_SRECT] = 1;
+                    @2[E + E_SRECT + 1] = sx - VX;
+                    @2[E + E_SRECT + 2] = sy - VY;
+                    @2[E + E_SRECT + 3] = sx - VX;
+                    @2[E + E_SRECT + 4] = sy - VY;
+                } sinon si toile2d() == 1 && @2[E + E_OUTIL2] == 13 {
+                    // la toile : Déplacer (si l'on prend dans la sélection)
+                    si @2[E + E_TSEL] == 1 && dans_tsel(toile_x(sx - VX), toile_y(sy - VY)) == 1 {
+                        tenu = 10;
+                        @2[E + E_TMOV] = 1;
+                        @2[E + E_TMOV + 1] = toile_x(sx - VX);
+                        @2[E + E_TMOV + 2] = toile_y(sy - VY);
+                        @2[E + E_TMOV + 3] = 0;
+                        @2[E + E_TMOV + 4] = 0;
+                    }
+                } sinon si toile2d() == 0 && @2[E + E_SALLE] == 0 && @2[E + E_OUTIL] >= 11 {
+                    // la Forge : Fenêtre, Objet, Déplacer, Remplir
+                    soit oq = @2[E + E_OUTIL];
+                    si oq == 11 {
+                        tenu = 7;
+                        @2[E + E_SRECT] = 1;
+                        @2[E + E_SRECT + 1] = sx - VX;
+                        @2[E + E_SRECT + 2] = sy - VY;
+                        @2[E + E_SRECT + 3] = sx - VX;
+                        @2[E + E_SRECT + 4] = sy - VY;
+                    }
+                    si oq == 12 {
+                        soit bq = bloc_sous(sx - VX, sy - VY);
+                        si bq == (1 << 40) { sel_vider(); } sinon { sel_objet(bq); }
+                        dit = "sélection : " + texte(@2[E + E_SN]) + " blocs de matière";
+                    }
+                    si oq == 13 && @2[E + E_SN] > 0 {
+                        tenu = 8;
+                        @2[E + E_SMOV] = 1;
+                        @2[E + E_SMOV + 4] = sx;
+                        @2[E + E_SMOV + 5] = sy;
+                        pour kq dans 1..4 { @2[E + E_SMOV + kq] = 0; }
+                    }
+                    si oq == 14 {
+                        soit nq = remplir_objet(sx - VX, sy - VY);
+                        si nq > 0 { dit = "rempli : " + texte(nq) + " blocs"; }
+                    }
+                    @2[E + E_UI] = 1;
                 } sinon si toile2d() == 1 {
                     tenu = 5;
                     toile_souris(sx - VX, sy - VY, 1);
@@ -139,11 +186,40 @@ fonction principal() {
             tenu = 3;
         }
         si b == 0 && tenu == 5 { toile_lacher(); }
+        si b == 0 && (tenu == 7 || tenu == 9) {
+            @2[E + E_SRECT] = 0;
+            si tenu == 7 {
+                sel_fenetre(@2[E + E_SRECT + 1], @2[E + E_SRECT + 2], @2[E + E_SRECT + 3], @2[E + E_SRECT + 4]);
+                dit = "sélection : " + texte(@2[E + E_SN]) + " blocs de matière";
+            } sinon {
+                tsel_poser(toile_x(@2[E + E_SRECT + 1]), toile_y(@2[E + E_SRECT + 2]), toile_x(@2[E + E_SRECT + 3]), toile_y(@2[E + E_SRECT + 4]));
+            }
+            @2[E + E_UI] = 1;
+        }
+        si b == 0 && tenu == 8 {
+            @2[E + E_SMOV] = 0;
+            sel_deplacer(@2[E + E_SMOV + 1], @2[E + E_SMOV + 2], @2[E + E_SMOV + 3]);
+            @2[E + E_UI] = 1;
+        }
+        si b == 0 && tenu == 10 {
+            @2[E + E_TMOV] = 0;
+            tsel_deplacer(@2[E + E_TMOV + 3], @2[E + E_TMOV + 4]);
+            @2[E + E_UI] = 1;
+        }
         si b == 0 && tenu == 1 { si peindre_attente() == 1 { @2[E + E_UI] = 1; } }
         si b == 0 && tenu == 1 { @2[E + E_UI] = 1; }
         si b == 0 { tenu = 0; }
         si sx != bx || sy != by {
             si tenu == 5 { toile_souris(sx - VX, sy - VY, 0); }
+            si tenu == 7 || tenu == 9 {
+                @2[E + E_SRECT + 3] = sx - VX;
+                @2[E + E_SRECT + 4] = sy - VY;
+            }
+            si tenu == 8 { sel_offset(sx - @2[E + E_SMOV + 4], sy - @2[E + E_SMOV + 5]); }
+            si tenu == 10 {
+                @2[E + E_TMOV + 3] = toile_x(sx - VX) - @2[E + E_TMOV + 1];
+                @2[E + E_TMOV + 4] = toile_y(sy - VY) - @2[E + E_TMOV + 2];
+            }
             si tenu == 1 && dans_vue {
                 // une souris rapide : des coups réguliers entre ses deux places
                 soit mx = sx - bx;
@@ -227,7 +303,12 @@ fonction principal() {
             kt = touche();
         }
         tantque kt != 0 {
-            si kt >= 49 && kt <= 57 { commander(kt - 48, 0, 0); }
+            si kt == 27 {
+                @2[E + E_TSEL] = 0;
+                sel_vider();
+                @2[E + E_UI] = 1;
+            }
+            si (kt == 127 || kt == 8) && toile2d() == 1 { tsel_vider(); }
             si kt == 48 { commander(10, 0, 0); }
             si (kt == 43 || kt == 61) && toile2d() == 0 { @2[E + E_RAY] = min(48, @2[E + E_RAY] + 2); @2[E + E_UI] = 1; }
             si kt == 45 && toile2d() == 0 { @2[E + E_RAY] = max(4, @2[E + E_RAY]) - 2; @2[E + E_UI] = 1; }
@@ -396,10 +477,22 @@ fonction principal() {
             soit haut = @2[E + E_POSE + 2] > 470 && @2[E + E_POSE + 1] < hb;
             si dans_vue && sx - VX + rr + 4 > 470 && sy - VY .< hb + 4 + rr { haut = 1; }
             si haut { a_poser(470, 0, VL, hb); }
+            // la sélection et le rectangle qui se tire : redessinés sur la vue propre
+            soit sur = @2[E + E_SRECT] == 1 || (@2[E + E_SN] > 0 && toile2d() == 0) || (@2[E + E_TSEL] == 1 && toile2d() == 1);
+            si sur || @2[E + E_SURV] == 1 { a_poser(0, 0, VL, VH); }
+            @2[E + E_SURV] = sur;
             poser_vue();
+            si sur {
+                sel_dessiner();
+                si toile2d() == 1 { tsel_dessiner(); }
+                su_salir(VX, VY, VL, VH);
+            }
             si dans_vue {
                 su_couper(VX, VY, VX + VL, VY + VH);
-                su_anneau(sx, sy, rr, 0xFFFFFF, 150);
+                // le pointeur couché sur la peau (la Forge, l'Atelier sur le modèle, le Chaudron)
+                soit rp = 0;
+                si toile2d() == 0 && (@2[E + E_SALLE] != 0 || @2[E + E_OUTIL] <= 10) && tenu != 2 && tenu != 3 { rp = pointeur_peau(sx - VX, sy - VY); }
+                si rp == 0 { su_anneau(sx, sy, rr, 0xFFFFFF, 150); } sinon { rr = rp; }
                 su_couper(0, 0, L, H);
                 anx = sx - VX;
                 any = sy - VY;

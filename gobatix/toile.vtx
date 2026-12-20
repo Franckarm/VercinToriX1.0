@@ -29,7 +29,7 @@ constante E_TGROS = 352;            // la vue de la toile est grossière (elle b
 constante TP = 133 << 24;           // la pile du remplissage
 constante TPR = 134 << 24;          // le profil du coup : sa part (0 à 256) par quart de point du centre
 constante TCO = 135 << 24;          // le morceau de toile sous le coup, gardé (le flou, le doigt)
-constante NOUT2 = 11;               // les outils de la peinture
+constante NOUT2 = 13;               // les outils de la peinture ; 0.930 : 12 Fenêtre, 13 Déplacer
 constante E_DUR = 300;              // la dureté (0 à 100 : la part du rayon peinte à plein)
 constante E_ESP = 301;              // l'espacement des coups (en % du rayon)
 constante E_GIG = 302;              // la gigue (en % du rayon : chaque coup déplacé au hasard)
@@ -273,6 +273,7 @@ fonction toile_montrer(x0, y0, x1, y1) {
 }
 // un point peint : sa tuile gardée d'abord (annuler)
 fonction toile_point(x, y, c) {
+    si dans_tsel(x, y) == 0 { retour; }
     soit t = (y >> 6) * (tw() >> 6) + (x >> 6);
     si @2[TFL + t] != @2[E + E_TSER] { toile_sauver(t); }
     @2[TO + y * tw() + x] = c;
@@ -664,7 +665,7 @@ fonction toile_remplir(x, y) {
             soit qy = py + (k == 2) - (k == 3);
             si qx < tw() && qy < tw() {
                 soit w = @2[TO + qy * tw() + qx];
-                si w != c && proches(w, c0) == 1 {
+                si w != c && proches(w, c0) == 1 && dans_tsel(qx, qy) == 1 {
                     toile_point(qx, qy, c);
                     @2[TP + h] = qy * tw() + qx;
                     h = h + 1;
@@ -732,7 +733,7 @@ fonction toile_lacher() {
     si @2[E + E_OUTIL2] == 6 { toile_degrade(@2[E + E_TX], @2[E + E_TX + 1], @2[E + E_TX + 2], @2[E + E_TX + 3]); }
 }
 fonction nom_outil2(k): texte {
-    soit t = ["", "Pinceau", "Gomme", "Pipette", "Remplir", "Trait", "Dégradé", "Flou", "Doigt", "Tampon", "Éclaircir", "Assombrir"];
+    soit t = ["", "Pinceau", "Gomme", "Pipette", "Remplir", "Trait", "Dégradé", "Flou", "Doigt", "Tampon", "Éclaircir", "Assombrir", "Fenêtre", "Déplacer"];
     retour t[k];
 }
 fonction nom_forme2(k): texte {
@@ -747,7 +748,9 @@ fonction aide_outil2(k): texte {
               "Dégradé : de la couleur pleine (l'appui) à rien (le lâcher), sur toute la toile.",
               "Flou : chaque point prend la moyenne de ses voisins.", "Doigt : étale la peinture dans le sens du geste.",
               "Tampon : le premier appui pose la source ; ensuite, peint ce qui est là-bas (reprendre l'outil : une source neuve).",
-              "Éclaircir : vers le blanc, doucement.", "Assombrir : vers le noir, doucement."];
+              "Éclaircir : vers le blanc, doucement.", "Assombrir : vers le noir, doucement.",
+              "Fenêtre : tirez un rectangle ; les outils n'agissent plus que dedans. Suppr le vide, Échap l'oublie.",
+              "Déplacer : prenez dans la sélection et emmenez-la ; le blanc reste derrière."];
     retour t[k];
 }
 fonction dessin_outil2(k, x, y, c) {
@@ -785,9 +788,11 @@ fonction dessin_outil2(k, x, y, c) {
         su_fond(x + 12, y + 22, 2, 3, c);
         su_fond(x + 1, y + 12, 3, 2, c);
         su_fond(x + 22, y + 12, 3, 2, c);
-    } sinon {
+    } sinon si k == 11 {
         su_disque(x + 13, y + 13, 8, c);
         su_disque(x + 16, y + 10, 7, C_PANNEAU);
+    } sinon {
+        si k == 12 { dessin_outil_sel(0, x, y, c); } sinon { dessin_outil_sel(2, x, y, c); }
     }
 }
 // .toile : « TOILEVTX », le côté, puis chaque point en trois octets ; et la même image en .png

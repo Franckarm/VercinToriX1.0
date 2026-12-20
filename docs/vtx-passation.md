@@ -2535,3 +2535,12 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Le .toile garde son côté (512 à 4096). Le JPEG : la DCT pliée, sur tous les cœurs, par bandes de 16 rangées de blocs
   (JCF, JTM : cubes 138, 139). Le menu des exports : OBJ, STL d'abord.
 - Version 929.
+
+## 0.930 : Gobatix 0.10 (la sélection, le pointeur sur la peau), livré seul
+- gobatix/selection.vtx (neuf) : projeter, sel_fenetre, sel_objet, bloc_sous, sel_offset, sel_deplacer (annulable,
+  blocs entiers quand le pas tombe juste), remplir_objet, pointeur_peau, la sélection de la toile (dans_tsel,
+  tsel_poser, tsel_vider, tsel_deplacer, tsel_dessiner) ; E 360 à 390 ; cubes 141 à 149.
+- La Forge : outils 11 à 14 (commandes 11 à 14), deux colonnes ; la toile : outils 12 et 13 (NOUT2 13). La boucle :
+  tenu 7 (rectangle du modèle), 8 (déplacer le modèle), 9 (rectangle de la toile), 10 (déplacer la toile) ; Échap,
+  Suppr (127, 8).
+- Livraison : lugus forger gobatix/gobatix.vtx --x64-windows --seul -o gobatix.exe, avec gobatix/recettes.
