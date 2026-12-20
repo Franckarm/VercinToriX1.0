@@ -2462,3 +2462,10 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - vtx128.py : la réécriture de « soit t: flottant[] = tableau(n) » en __tableau_z (comme soits_textes de vtxc128).
 - mesures/benchmarks_game/nbody_newton.vtx : Newton mesuré, 10 % plus lent ; essai section 20.
 - Version 922.
+
+## 0.923 : le vocabulaire du rendu et de la chimie
+- outils/rendu_chimie.py écrit le bloc (après « fin de la gravité ») depuis outils/rendu_chimie.vtx et ses tables
+  (ELEMENTS : symbole, masse, Pauling) ; variantes par vocabulaire.variantes(). Relancer après toute retouche.
+- exemples/rendu_chimie.vtx (essai section 22) ; forge/test_x64.py : « le rendu et la chimie (0.923) » et « tableau de
+  flottants à zéro (0.921) ». docs/vtx-vocabulaire.md : la table des mots.
+- Version 923.

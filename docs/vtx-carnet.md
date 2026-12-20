@@ -1298,6 +1298,17 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    pas de Newton coûtent plus qu'une division et une racine. Gardée au banc (nbody_newton.vtx) pour la mesure chez
    toi, pas dans la langue. Trouvé en route : vtx128.py n'avait pas la 0.921 des tableaux de flottants à zéro (vtxc128
    seul) : ajoutée.*
+   *Le créateur (20 décembre, 6 h 49) : on se lance dans les programmes faits avec VTX ; le vocabulaire étendu est-il
+   bien rempli ? Gobatix aura besoin d'un langage précis (PBR, matériaux, outils de déplacement) ; préférence pour le
+   photoréalisme, et l'optimisation des angles durs comme lissés. Constat de Claude : non (des maths, pas une langue du
+   rendu). (6 h 51) : « vocabulaire étendu, et va aussi dans le domaine de la chimie ».
+   0.923 : 64 mots, dans docs/vtx-vocabulaire.md (« Le rendu et la chimie ») ; le bloc du prélude écrit par
+   outils/rendu_chimie.py. Les angles durs et lissés : un seuil d'angle comme Blender, en quatre valeurs (arete_vive :
+   vrai vive, faux lissée, inconnu une normale nulle, variable sur le seuil) ; la normale d'un voxel par ses six
+   voisins (lisse sans maillage). La chimie donne au rendu la couleur des métaux par leur élément (metal_f0), la lumière
+   d'un corps chaud (corps_noir) et l'absorption (beer_lambert). exemples/rendu_chimie.vtx : chaque valeur vérifiée
+   (H2O 18,015 ; Ca(OH)2 74,092 ; GGX 5,093 ; Planck à 500 nm, 5 800 K, 2,69 e13) ; le code machine rend les mêmes
+   lignes que vtx128.py (forge/test_x64.py le vérifie).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

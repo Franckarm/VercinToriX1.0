@@ -1,0 +1,653 @@
+// Le rendu : ce qu'il faut à Gobatix et à Belenos pour une image photoréaliste (les mots du PBR de Blender et d'UE5 :
+// le matériau « principled », la lumière qu'il renvoie, l'exposition) ; les bruits d'où vient la matière (Perlin,
+// Voronoi) ; la géométrie des angles durs et lissés ; les outils de déplacement ; la 2D (Bézier, les calques). La
+// chimie : les éléments, la masse molaire d'une formule, la nature d'une liaison en quatre valeurs, la physico-chimie,
+// et le pont vers le rendu (la couleur d'un métal par son élément, la lumière d'un corps chaud, l'absorption).
+// Les couleurs du rendu sont linéaires (srgb_vers_lineaire pour y entrer, lineaire_vers_srgb pour en sortir).
+
+// -- famille « matériau PBR » (Blender Principled BSDF, UE5 : Base Color, Metallic, Roughness, IOR…)
+// materiau : un matériau (un tableau de 16 flottants) : la couleur de base (r, v, b linéaires, de 0 à 1), le métal (0
+// diélectrique, 1 métal), la rugosité (0 miroir, 1 mat) ; l'IOR 1,5, le reste à 0, l'occlusion à 1. Ses places : 0 à 2
+// la couleur, 3 le métal, 4 la rugosité, 5 l'IOR, 6 la transmission, 7 la diffusion sous la surface, 8 le vernis, 9 sa
+// rugosité, 10 l'anisotropie, 11 à 13 l'émission, 14 sa force, 15 l'occlusion
+fonction materiau(r: flottant_petuar, v: flottant_petuar, b: flottant_petuar, metal: flottant_petuar, rugosite: flottant_petuar): flottant[] {
+    soit m = tableau(16);
+    pour k dans 0..16 { __vt_ecrire(m, k, 0.0Q); }
+    __vt_ecrire(m, 0, r);
+    __vt_ecrire(m, 1, v);
+    __vt_ecrire(m, 2, b);
+    __vt_ecrire(m, 3, metal);
+    __vt_ecrire(m, 4, rugosite);
+    __vt_ecrire(m, 5, 1.5Q);
+    __vt_ecrire(m, 9, 0.03Q);
+    __vt_ecrire(m, 15, 1.0Q);
+    retour m;
+}
+// materiau_valeur, materiau_changer : lire, écrire la place k d'un matériau
+fonction materiau_valeur(m, k): flottant_petuar { retour __vt_lire(m, k); }
+fonction materiau_changer(m, k, v: flottant_petuar) { __vt_ecrire(m, k, v); retour m; }
+// materiau_ior, materiau_transmission, materiau_sous_surface, materiau_anisotropie, materiau_occlusion : Blender IOR,
+// Transmission, Subsurface Weight, Anisotropic, Ambient Occlusion (rendent le matériau)
+fonction materiau_ior(m, n: flottant_petuar) { __vt_ecrire(m, 5, n); retour m; }
+fonction materiau_transmission(m, t: flottant_petuar) { __vt_ecrire(m, 6, t); retour m; }
+fonction materiau_sous_surface(m, s: flottant_petuar) { __vt_ecrire(m, 7, s); retour m; }
+fonction materiau_anisotropie(m, a: flottant_petuar) { __vt_ecrire(m, 10, a); retour m; }
+fonction materiau_occlusion(m, o: flottant_petuar) { __vt_ecrire(m, 15, o); retour m; }
+// materiau_vernis : Blender Coat (une couche claire par-dessus : sa force, sa rugosité)
+fonction materiau_vernis(m, k: flottant_petuar, rugosite: flottant_petuar) {
+    __vt_ecrire(m, 8, k);
+    __vt_ecrire(m, 9, rugosite);
+    retour m;
+}
+// materiau_emission : Blender Emission Color, Strength ; emission_materiau : la lumière qu'il donne (r, v, b)
+fonction materiau_emission(m, r: flottant_petuar, v: flottant_petuar, b: flottant_petuar, force: flottant_petuar) {
+    __vt_ecrire(m, 11, r);
+    __vt_ecrire(m, 12, v);
+    __vt_ecrire(m, 13, b);
+    __vt_ecrire(m, 14, force);
+    retour m;
+}
+fonction emission_materiau(m): flottant[] {
+    soit r = tableau(3);
+    pour k dans 0..3 { __vt_ecrire(r, k, __vt_lire(m, 11 + k) * __vt_lire(m, 14)); }
+    retour r;
+}
+
+// -- famille « lumière PBR » (UE5 et Filament : GGX de Trowbridge-Reitz, Smith-Schlick, Fresnel de Schlick)
+// f0_depuis_ior : la part renvoyée de face par un diélectrique, ((n - 1) / (n + 1))² (le verre : 0,04)
+fonction f0_depuis_ior(n: flottant_petuar): flottant_petuar {
+    soit q: flottant_petuar = (n - 1.0Q) / (n + 1.0Q);
+    retour q * q;
+}
+// fresnel_schlick : la part renvoyée sous l'angle (cos_t : le cosinus entre la vue et la normale) ; F0 + (1 - F0)(1 - c)⁵
+fonction fresnel_schlick(cos_t: flottant_petuar, f0: flottant_petuar): flottant_petuar {
+    soit c: flottant_petuar = 1.0Q - __vn_borne01(cos_t);
+    soit c2: flottant_petuar = c * c;
+    retour f0 + (1.0Q - f0) * c2 * c2 * c;
+}
+fonction __vn_borne01(x: flottant_petuar): flottant_petuar {
+    si x < 0.0Q { retour 0.0Q; }
+    si x > 1.0Q { retour 1.0Q; }
+    retour x;
+}
+// ggx : la distribution des micro-facettes (Trowbridge-Reitz), alpha = rugosité²
+fonction ggx(n_h: flottant_petuar, rugosite: flottant_petuar): flottant_petuar {
+    soit a: flottant_petuar = rugosite * rugosite;
+    soit a2: flottant_petuar = a * a;
+    soit d: flottant_petuar = n_h * n_h * (a2 - 1.0Q) + 1.0Q;
+    retour a2 / (pi_128() * d * d);
+}
+// smith_ggx : l'ombre des micro-facettes, vue et lumière (Schlick-GGX, k = (rugosité + 1)² / 8, comme UE)
+fonction smith_ggx(n_v: flottant_petuar, n_l: flottant_petuar, rugosite: flottant_petuar): flottant_petuar {
+    soit k: flottant_petuar = (rugosite + 1.0Q) * (rugosite + 1.0Q) / 8.0Q;
+    retour (n_v / (n_v * (1.0Q - k) + k)) * (n_l / (n_l * (1.0Q - k) + k));
+}
+fonction __vn_scal(a, b): flottant_petuar {
+    retour __vt_lire(a, 0) * __vt_lire(b, 0) + __vt_lire(a, 1) * __vt_lire(b, 1) + __vt_lire(a, 2) * __vt_lire(b, 2);
+}
+// lumiere_pbr : ce que le matériau m renvoie vers l'œil (r, v, b, déjà multiplié par n·l) pour une lumière de force 1 ;
+// n la normale, v vers l'œil, l vers la lumière (des vecteurs unitaires). La diffusion de Lambert (moins ce que le
+// métal, le Fresnel et la transmission prennent), la réflexion GGX, et le vernis par-dessus. Multiplier par la couleur
+// de la lumière. (La diffusion sous la surface et l'anisotropie sont rangées dans le matériau, pour Belenos : ce mot ne
+// les calcule pas encore.)
+fonction lumiere_pbr(m, n, v, l): flottant[] {
+    soit r = tableau(3);
+    soit nl: flottant_petuar = __vn_scal(n, l);
+    soit nv: flottant_petuar = __vn_scal(n, v);
+    si nl <= 0.0Q || nv <= 0.0Q {
+        pour k0 dans 0..3 { __vt_ecrire(r, k0, 0.0Q); }
+        retour r;
+    }
+    soit hx: flottant_petuar = __vt_lire(v, 0) + __vt_lire(l, 0);
+    soit hy: flottant_petuar = __vt_lire(v, 1) + __vt_lire(l, 1);
+    soit hz: flottant_petuar = __vt_lire(v, 2) + __vt_lire(l, 2);
+    soit hn: flottant_petuar = racine(hx * hx + hy * hy + hz * hz);
+    soit nh: flottant_petuar = __vn_borne01((__vt_lire(n, 0) * hx + __vt_lire(n, 1) * hy + __vt_lire(n, 2) * hz) / hn);
+    soit vh: flottant_petuar = __vn_borne01((__vt_lire(v, 0) * hx + __vt_lire(v, 1) * hy + __vt_lire(v, 2) * hz) / hn);
+    soit rug: flottant_petuar = __vt_lire(m, 4);
+    si rug < 0.045Q { rug = 0.045Q; }
+    soit metal: flottant_petuar = __vt_lire(m, 3);
+    soit d: flottant_petuar = ggx(nh, rug);
+    soit g: flottant_petuar = smith_ggx(nv, nl, rug);
+    soit f0d: flottant_petuar = f0_depuis_ior(__vt_lire(m, 5));
+    // le vernis : une seconde couche (IOR 1,5), qui prend sa part avant la couche du dessous
+    soit vk: flottant_petuar = __vt_lire(m, 8);
+    soit vr: flottant_petuar = __vt_lire(m, 9);
+    si vr < 0.045Q { vr = 0.045Q; }
+    soit fv: flottant_petuar = fresnel_schlick(vh, 0.04Q) * vk;
+    soit sv: flottant_petuar = fv * ggx(nh, vr) * smith_ggx(nv, nl, vr) / (4.0Q * nv * nl);
+    pour k dans 0..3 {
+        soit base: flottant_petuar = __vt_lire(m, k);
+        soit f0: flottant_petuar = f0d + (base - f0d) * metal;
+        soit f: flottant_petuar = fresnel_schlick(vh, f0);
+        soit spec: flottant_petuar = d * g * f / (4.0Q * nv * nl);
+        soit diff: flottant_petuar = (1.0Q - f) * (1.0Q - metal) * (1.0Q - __vt_lire(m, 6)) * base / pi_128();
+        __vt_ecrire(r, k, ((diff + spec) * (1.0Q - fv) + sv) * nl * __vt_lire(m, 15));
+    }
+    retour r;
+}
+// exposition : x * 2^ev (Blender Exposure) ; tonemap_aces : la courbe filmique d'ACES (l'ajustement de Narkowicz),
+// tonemap_reinhard : x / (1 + x) ; toutes deux rendent de 0 à 1, à passer ensuite par lineaire_vers_srgb
+fonction exposition(x: flottant_petuar, ev: flottant_petuar): flottant_petuar { retour x * exp2_128(ev); }
+fonction tonemap_aces(x: flottant_petuar): flottant_petuar {
+    retour __vn_borne01((x * (2.51Q * x + 0.03Q)) / (x * (2.43Q * x + 0.59Q) + 0.14Q));
+}
+fonction tonemap_reinhard(x: flottant_petuar): flottant_petuar { retour x / (1.0Q + x); }
+
+// -- famille « bruits » (Perlin 2002, Worley 1996 ; Blender Noise, Voronoi Texture ; UE Noise)
+// le hasard d'une case entière (i, j, k) : un entier de 32 bits, toujours le même
+fonction __br_hache(i, j, k) {
+    soit h = ((i * 73856093) ^ (j * 19349663) ^ (k * 83492791)) & 4294967295;
+    h = ((h ^ (h >> 16)) * 2246822507) & 4294967295;
+    h = ((h ^ (h >> 13)) * 3266489909) & 4294967295;
+    retour h ^ (h >> 16);
+}
+fonction __br_case(x: flottant_petuar) { retour entier(plancher_128(x + 1048576.0Q)); }
+fonction __br_fondu(t: flottant_petuar): flottant_petuar { retour t * t * t * (t * (t * 6.0Q - 15.0Q) + 10.0Q); }
+fonction __br_grad(h, x: flottant_petuar, y: flottant_petuar, z: flottant_petuar): flottant_petuar {
+    soit g = h & 15;
+    soit u: flottant_petuar = y;
+    si g < 8 { u = x; }
+    soit w: flottant_petuar = z;
+    si g < 4 { w = y; } sinon si g == 12 || g == 14 { w = x; }
+    si (g & 1) != 0 { u = 0.0Q - u; }
+    si (g & 2) != 0 { w = 0.0Q - w; }
+    retour u + w;
+}
+fonction __br_lerp(a: flottant_petuar, b: flottant_petuar, t: flottant_petuar): flottant_petuar { retour a + (b - a) * t; }
+// bruit_perlin : le bruit de Perlin (amélioré, 2002) en (x, y, z) : de -1 à 1 environ, lisse, 0 sur chaque case entière
+fonction bruit_perlin(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar): flottant_petuar {
+    soit i = __br_case(x);
+    soit j = __br_case(y);
+    soit k = __br_case(z);
+    soit fx: flottant_petuar = x + 1048576.0Q - flottant_petuar(i);
+    soit fy: flottant_petuar = y + 1048576.0Q - flottant_petuar(j);
+    soit fz: flottant_petuar = z + 1048576.0Q - flottant_petuar(k);
+    soit u: flottant_petuar = __br_fondu(fx);
+    soit v: flottant_petuar = __br_fondu(fy);
+    soit w: flottant_petuar = __br_fondu(fz);
+    soit a0: flottant_petuar = __br_lerp(__br_grad(__br_hache(i, j, k), fx, fy, fz), __br_grad(__br_hache(i + 1, j, k), fx - 1.0Q, fy, fz), u);
+    soit a1: flottant_petuar = __br_lerp(__br_grad(__br_hache(i, j + 1, k), fx, fy - 1.0Q, fz), __br_grad(__br_hache(i + 1, j + 1, k), fx - 1.0Q, fy - 1.0Q, fz), u);
+    soit b0: flottant_petuar = __br_lerp(__br_grad(__br_hache(i, j, k + 1), fx, fy, fz - 1.0Q), __br_grad(__br_hache(i + 1, j, k + 1), fx - 1.0Q, fy, fz - 1.0Q), u);
+    soit b1: flottant_petuar = __br_lerp(__br_grad(__br_hache(i, j + 1, k + 1), fx, fy - 1.0Q, fz - 1.0Q), __br_grad(__br_hache(i + 1, j + 1, k + 1), fx - 1.0Q, fy - 1.0Q, fz - 1.0Q), u);
+    retour __br_lerp(__br_lerp(a0, a1, v), __br_lerp(b0, b1, v), w);
+}
+// bruit_fbm, bruit_turbulence : plusieurs octaves de Perlin (la fréquence double, l'amplitude fois persistance),
+// ramenées de -1 à 1 ; la turbulence prend la valeur absolue de chacune (de 0 à 1 : les flammes, le marbre)
+fonction bruit_fbm(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar, octaves, persistance: flottant_petuar): flottant_petuar {
+    soit s: flottant_petuar = 0.0Q;
+    soit a: flottant_petuar = 1.0Q;
+    soit tot: flottant_petuar = 0.0Q;
+    soit f: flottant_petuar = 1.0Q;
+    pour o dans 0..octaves {
+        s = s + a * bruit_perlin(x * f, y * f, z * f);
+        tot = tot + a;
+        a = a * persistance;
+        f = f * 2.0Q;
+    }
+    retour s / tot;
+}
+fonction bruit_turbulence(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar, octaves, persistance: flottant_petuar): flottant_petuar {
+    soit s: flottant_petuar = 0.0Q;
+    soit a: flottant_petuar = 1.0Q;
+    soit tot: flottant_petuar = 0.0Q;
+    soit f: flottant_petuar = 1.0Q;
+    pour o dans 0..octaves {
+        soit p: flottant_petuar = bruit_perlin(x * f, y * f, z * f);
+        si p < 0.0Q { p = 0.0Q - p; }
+        s = s + a * p;
+        tot = tot + a;
+        a = a * persistance;
+        f = f * 2.0Q;
+    }
+    retour s / tot;
+}
+// bruit_voronoi : la distance au plus proche des points semés (un par case entière, au hasard dans la case) : les
+// cellules, les écailles, la pierre craquelée (Worley F1)
+fonction bruit_voronoi(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar): flottant_petuar {
+    soit i = __br_case(x);
+    soit j = __br_case(y);
+    soit k = __br_case(z);
+    soit px: flottant_petuar = x + 1048576.0Q;
+    soit py: flottant_petuar = y + 1048576.0Q;
+    soit pz: flottant_petuar = z + 1048576.0Q;
+    soit meilleur: flottant_petuar = 100.0Q;
+    pour di dans 0..3 {
+        pour dj dans 0..3 {
+            pour dk dans 0..3 {
+                soit ci = i + di - 1;
+                soit cj = j + dj - 1;
+                soit ck = k + dk - 1;
+                soit h = __br_hache(ci, cj, ck);
+                soit h2 = __br_hache(h, ck, 7);
+                soit qx: flottant_petuar = flottant_petuar(ci) + flottant_petuar(h & 65535) / 65536.0Q - px;
+                soit qy: flottant_petuar = flottant_petuar(cj) + flottant_petuar(h >> 16) / 65536.0Q - py;
+                soit qz: flottant_petuar = flottant_petuar(ck) + flottant_petuar(h2 & 65535) / 65536.0Q - pz;
+                soit d2: flottant_petuar = qx * qx + qy * qy + qz * qz;
+                si d2 < meilleur { meilleur = d2; }
+            }
+        }
+    }
+    retour racine(meilleur);
+}
+
+// -- famille « angles durs et lissés » (Blender Auto Smooth, Sharp Edges, Weighted Normal)
+// normale_face : la normale du triangle (a, b, c), unitaire (l'ordre des sommets dit le dehors)
+fonction normale_face(a, b, c): flottant[] {
+    retour normaliser(produit_vectoriel(vecteur_difference(b, a), vecteur_difference(c, a)));
+}
+// arete_vive : l'arête entre deux faces de normales n1, n2 : vrai (vive : l'angle passe le seuil, en degrés), faux
+// (lissée), inconnu (une normale nulle : rien à juger), variable (l'angle tombe sur le seuil, à un millionième près :
+// les deux lectures tiennent ; à la marque de la matière de trancher)
+fonction arete_vive(n1, n2, seuil: flottant_petuar): logique {
+    soit l1: flottant_petuar = racine(__vn_scal(n1, n1));
+    soit l2: flottant_petuar = racine(__vn_scal(n2, n2));
+    si l1 == 0.0Q || l2 == 0.0Q {
+        retour inconnu;
+    }
+    soit c: flottant_petuar = __vn_scal(n1, n2) / (l1 * l2);
+    si c > 1.0Q { c = 1.0Q; }
+    si c < 0.0Q - 1.0Q { c = 0.0Q - 1.0Q; }
+    soit deg: flottant_petuar = arccosinus_128(c) * 180.0Q / pi_128();
+    soit e: flottant_petuar = deg - seuil;
+    si e < 0.000001Q && e > 0.0Q - 0.000001Q {
+        retour variable;
+    }
+    si deg > seuil {
+        retour vrai;
+    }
+    retour faux;
+}
+// normale_voxel : la normale d'un point de matière par ses six voisins (les densités à -x, +x, -y, +y, -z, +z) : elle
+// sort de la matière, vers où la densité baisse (lisse, sans maillage)
+fonction normale_voxel(xm: flottant_petuar, xp: flottant_petuar, ym: flottant_petuar, yp: flottant_petuar, zm: flottant_petuar, zp: flottant_petuar): flottant[] {
+    soit r = tableau(3);
+    __vt_ecrire(r, 0, xm - xp);
+    __vt_ecrire(r, 1, ym - yp);
+    __vt_ecrire(r, 2, zm - zp);
+    si __vn_scal(r, r) == 0.0Q {
+        pour k dans 0..3 { __vt_ecrire(r, k, __vn_inconnu()); }
+        retour r;
+    }
+    retour normaliser(r);
+}
+// normale_moyenne : la normale lissée d'un sommet : ns, ses faces à la suite (x, y, z, x, y, z…), k faces ; des normales
+// non unitaires pèsent selon leur longueur (l'aire de la face : Blender Weighted Normal, « Face Area »)
+fonction normale_moyenne(ns, k): flottant[] {
+    soit r = tableau(3);
+    pour c dans 0..3 {
+        soit s: flottant_petuar = 0.0Q;
+        pour i dans 0..k { s = s + __vt_lire(ns, 3 * i + c); }
+        __vt_ecrire(r, c, s);
+    }
+    retour normaliser(r);
+}
+
+// -- famille « outils de déplacement » (Blender Proportional Editing, ses atténuations ; Snap ; Mirror)
+// attenuation : la force d'un outil à la distance d d'un centre, dans un rayon : 1 au centre, 0 au bord ; la forme
+// 0 lisse, 1 sphère, 2 racine, 3 pointe, 4 linéaire, 5 constante, 6 carré inverse
+fonction attenuation(d: flottant_petuar, rayon: flottant_petuar, forme): flottant_petuar {
+    si rayon <= 0.0Q || d >= rayon { retour 0.0Q; }
+    soit t: flottant_petuar = d / rayon;
+    si t < 0.0Q { t = 0.0Q - t; }
+    soit u: flottant_petuar = 1.0Q - t;
+    si forme == 1 { retour racine(1.0Q - t * t); }
+    si forme == 2 { retour racine(u); }
+    si forme == 3 { retour u * u; }
+    si forme == 4 { retour u; }
+    si forme == 5 { retour 1.0Q; }
+    si forme == 6 { retour 1.0Q - t * t; }
+    retour 1.0Q - t * t * (3.0Q - 2.0Q * t);
+}
+// deplacer_point : le point p poussé selon dir, de force * attenuation(sa distance au centre, rayon, forme)
+fonction deplacer_point(p, dir, force: flottant_petuar, centre, rayon: flottant_petuar, forme): flottant[] {
+    soit k: flottant_petuar = force * attenuation(distance(p, centre), rayon, forme);
+    retour vecteur_somme(p, vecteur_echelle(dir, k));
+}
+// echelle_point, tourner_point : autour d'un centre (tourner : l'axe unitaire, l'angle en radians)
+fonction echelle_point(p, centre, k: flottant_petuar): flottant[] {
+    retour vecteur_somme(centre, vecteur_echelle(vecteur_difference(p, centre), k));
+}
+fonction tourner_point(p, centre, axe, angle: flottant_petuar): flottant[] {
+    retour vecteur_somme(centre, tourner_vecteur(vecteur_difference(p, centre), axe, angle));
+}
+// symetrie_centre : la place de l'autre côté du centre exact du cube (128 : l'ombre nulle et 0 s'échangent) ; pour la
+// grille, aimanter (déjà là, famille « interpolation »)
+fonction symetrie_centre(v: flottant_petuar): flottant_petuar { retour 256.0Q - v; }
+
+// -- famille « 2D : courbes et calques » (SVG, Inkscape, Photoshop, Krita)
+// bezier2, bezier3 : une coordonnée sur la courbe de Bézier quadratique, cubique, en t (de 0 à 1)
+fonction bezier2(a: flottant_petuar, b: flottant_petuar, c: flottant_petuar, t: flottant_petuar): flottant_petuar {
+    soit u: flottant_petuar = 1.0Q - t;
+    retour u * u * a + 2.0Q * u * t * b + t * t * c;
+}
+fonction bezier3(a: flottant_petuar, b: flottant_petuar, c: flottant_petuar, d: flottant_petuar, t: flottant_petuar): flottant_petuar {
+    soit u: flottant_petuar = 1.0Q - t;
+    retour u * u * u * a + 3.0Q * u * u * t * b + 3.0Q * u * t * t * c + t * t * t * d;
+}
+// fusion_calques : une voie du calque b posé sur a (de 0 à 1) selon le mode : 0 normal, 1 produit, 2 écran,
+// 3 incrustation, 4 lumière douce (W3C), 5 addition, 6 différence, 7 éclaircir, 8 obscurcir
+fonction fusion_calques(a: flottant_petuar, b: flottant_petuar, mode): flottant_petuar {
+    si mode == 1 { retour a * b; }
+    si mode == 2 { retour a + b - a * b; }
+    si mode == 3 {
+        si a <= 0.5Q { retour 2.0Q * a * b; }
+        retour 1.0Q - 2.0Q * (1.0Q - a) * (1.0Q - b);
+    }
+    si mode == 4 {
+        si b <= 0.5Q { retour a - (1.0Q - 2.0Q * b) * a * (1.0Q - a); }
+        soit g: flottant_petuar = racine(a);
+        si a <= 0.25Q { g = ((16.0Q * a - 12.0Q) * a + 4.0Q) * a; }
+        retour a + (2.0Q * b - 1.0Q) * (g - a);
+    }
+    si mode == 5 { retour __vn_borne01(a + b); }
+    si mode == 6 {
+        si a > b { retour a - b; }
+        retour b - a;
+    }
+    si mode == 7 {
+        si a > b { retour a; }
+        retour b;
+    }
+    si mode == 8 {
+        si a < b { retour a; }
+        retour b;
+    }
+    retour b;
+}
+// alpha_sur, alpha_sur_alpha : une voie de la couleur b (d'alpha ab) posée sur a (d'alpha aa) ; l'alpha qui en sort
+// (Porter et Duff, « over »)
+fonction alpha_sur(a: flottant_petuar, aa: flottant_petuar, b: flottant_petuar, ab: flottant_petuar): flottant_petuar {
+    soit ao: flottant_petuar = ab + aa * (1.0Q - ab);
+    si ao <= 0.0Q { retour 0.0Q; }
+    retour (b * ab + a * aa * (1.0Q - ab)) / ao;
+}
+fonction alpha_sur_alpha(aa: flottant_petuar, ab: flottant_petuar): flottant_petuar { retour ab + aa * (1.0Q - ab); }
+
+// -- famille « chimie : les éléments » (IUPAC, Pauling)
+// element_symbole : le symbole de l'élément de numéro atomique z (de 1 à 118) ; element_numero : le numéro d'un
+// symbole (0 s'il n'existe pas)
+fonction element_symbole(z): texte {
+    si z < 1 || z > 118 { retour texte_neuf(0); }
+    soit t = __ch_symboles();
+    soit c = t[z];
+    si (c & 255) == 0 {
+        soit u = texte_neuf(1);
+        changer_car(u, 0, c >> 8);
+        retour u;
+    }
+    soit d = texte_neuf(2);
+    changer_car(d, 0, c >> 8);
+    changer_car(d, 1, c & 255);
+    retour d;
+}
+fonction __ch_numero_code(c) {
+    soit t = __ch_symboles();
+    pour z dans 1..119 {
+        si t[z] == c { retour z; }
+    }
+    retour 0;
+}
+fonction element_numero(s: texte) {
+    soit n = longueur(s);
+    si n == 1 { retour __ch_numero_code(car(s, 0) * 256); }
+    si n == 2 { retour __ch_numero_code(car(s, 0) * 256 + car(s, 1)); }
+    retour 0;
+}
+// element_masse : la masse atomique (g/mol) ; element_radioactif : vrai si l'élément n'a pas de poids standard (sa
+// masse est alors le nombre de masse de son isotope le plus stable)
+fonction element_masse(z): flottant_petuar {
+    si z < 1 || z > 118 { retour __vn_inconnu(); }
+    soit t = __ch_masses();
+    retour flottant_petuar(t[z]) / 10000.0Q;
+}
+fonction element_radioactif(z): logique {
+    si z < 1 || z > 118 { retour inconnu; }
+    si z == 43 || z == 61 || z >= 84 { si z == 90 || z == 91 || z == 92 { retour faux; } retour vrai; }
+    retour faux;
+}
+// electronegativite : celle de Pauling ; inconnu pour un élément qui n'en a pas (l'hélium, le néon, l'argon, les plus
+// lourds) : on ne la devine pas
+fonction electronegativite(z): flottant_petuar {
+    si z < 1 || z > 118 { retour __vn_inconnu(); }
+    soit t = __ch_pauling();
+    si t[z] == 0 { retour __vn_inconnu(); }
+    retour flottant_petuar(t[z]) / 100.0Q;
+}
+// element_periode, element_groupe : la ligne et la colonne du tableau périodique (groupe 0 : les lanthanides et les
+// actinides, du cérium au lutécium, du thorium au lawrencium, hors des 18 colonnes)
+fonction element_periode(z) {
+    si z < 1 || z > 118 { retour 0; }
+    si z <= 2 { retour 1; }
+    si z <= 10 { retour 2; }
+    si z <= 18 { retour 3; }
+    si z <= 36 { retour 4; }
+    si z <= 54 { retour 5; }
+    si z <= 86 { retour 6; }
+    retour 7;
+}
+fonction element_groupe(z) {
+    si z < 1 || z > 118 { retour 0; }
+    si z == 1 { retour 1; }
+    si z == 2 { retour 18; }
+    soit p = element_periode(z);
+    soit debut = 0;
+    si p == 2 { debut = 2; }
+    si p == 3 { debut = 10; }
+    si p == 4 { debut = 18; }
+    si p == 5 { debut = 36; }
+    si p == 6 { debut = 54; }
+    si p == 7 { debut = 86; }
+    soit i = z - debut;
+    si p <= 3 {
+        si i <= 2 { retour i; }
+        retour i + 10;
+    }
+    si p <= 5 { retour i; }
+    // les périodes 6 et 7 : 2 éléments, le lanthane (ou l'actinium), 14 hors du tableau, puis les groupes 4 à 18
+    si i <= 3 { retour i; }
+    si i <= 17 { retour 0; }
+    retour i - 14;
+}
+
+// -- famille « chimie : les formules et les liaisons »
+// masse_molaire : la masse d'une formule (g/mol) : « H2O », « Ca(OH)2 », « K4[Fe(CN)6] », « CuSO4.5H2O » (un point,
+// ou ·, puis un nombre : l'eau de cristallisation) ; variable si la formule est fausse (un symbole inconnu, une
+// parenthèse sans sa sœur) ; inconnu si elle est vide
+fonction masse_molaire(f: texte): flottant_petuar {
+    soit n = longueur(f);
+    si n == 0 { retour __vn_inconnu(); }
+    soit masses = __ch_masses();
+    soit pile = tableau(0);
+    soit total = 0;
+    soit s = 0;
+    soit coef = 1;
+    soit i = 0;
+    tantque i < n {
+        soit c = car(f, i);
+        si c >= 65 && c <= 90 {
+            soit code = c * 256;
+            i = i + 1;
+            si i < n && car(f, i) >= 97 && car(f, i) <= 122 {
+                code = code + car(f, i);
+                i = i + 1;
+            }
+            soit z = __ch_numero_code(code);
+            si z == 0 { retour __vn_variable(); }
+            soit k = 0;
+            tantque i < n && car(f, i) >= 48 && car(f, i) <= 57 {
+                k = k * 10 + car(f, i) - 48;
+                i = i + 1;
+            }
+            si k == 0 { k = 1; }
+            s = s + masses[z] * k;
+        } sinon si c == 40 || c == 91 {
+            ajouter(pile, s);
+            s = 0;
+            i = i + 1;
+        } sinon si c == 41 || c == 93 {
+            si longueur(pile) == 0 { retour __vn_variable(); }
+            i = i + 1;
+            soit k2 = 0;
+            tantque i < n && car(f, i) >= 48 && car(f, i) <= 57 {
+                k2 = k2 * 10 + car(f, i) - 48;
+                i = i + 1;
+            }
+            si k2 == 0 { k2 = 1; }
+            soit av = pile[longueur(pile) - 1];
+            retirer(pile);
+            s = av + s * k2;
+        } sinon si c == 46 || c == 183 || c == 42 {
+            si longueur(pile) != 0 { retour __vn_variable(); }
+            total = total + s * coef;
+            s = 0;
+            i = i + 1;
+            coef = 0;
+            tantque i < n && car(f, i) >= 48 && car(f, i) <= 57 {
+                coef = coef * 10 + car(f, i) - 48;
+                i = i + 1;
+            }
+            si coef == 0 { coef = 1; }
+        } sinon si c == 32 {
+            i = i + 1;
+        } sinon {
+            retour __vn_variable();
+        }
+    }
+    si longueur(pile) != 0 { retour __vn_variable(); }
+    total = total + s * coef;
+    retour flottant_petuar(total) / 10000.0Q;
+}
+// nature_liaison : la liaison entre deux éléments, par l'écart de leurs électronégativités : faux (covalente apolaire,
+// moins de 0,4), variable (covalente polaire : les deux natures à la fois), vrai (ionique, 1,7 ou plus), inconnu (un
+// des deux n'a pas d'électronégativité)
+fonction nature_liaison(z1, z2): logique {
+    soit a: flottant_petuar = electronegativite(z1);
+    soit b: flottant_petuar = electronegativite(z2);
+    si __vn_etat(a) == 0 || __vn_etat(b) == 0 { retour inconnu; }
+    soit d: flottant_petuar = a - b;
+    si d < 0.0Q { d = 0.0Q - d; }
+    si d < 0.4Q { retour faux; }
+    si d >= 1.7Q { retour vrai; }
+    retour variable;
+}
+
+// -- famille « physico-chimie » (CODATA 2018 : les constantes sont exactes depuis la redéfinition du SI, sauf G)
+// constante_avogadro, constante_gaz, constante_boltzmann, constante_planck, vitesse_lumiere, constante_faraday
+fonction constante_avogadro(): flottant_petuar { retour 6.02214076e23Q; }
+fonction constante_gaz(): flottant_petuar { retour 8.31446261815324Q; }
+fonction constante_boltzmann(): flottant_petuar { retour 1.380649e-23Q; }
+fonction constante_planck(): flottant_petuar { retour 6.62607015e-34Q; }
+fonction vitesse_lumiere(): flottant_petuar { retour 299792458.0Q; }
+fonction constante_faraday(): flottant_petuar { retour 96485.33212331Q; }
+// gaz_parfait_pression : p = nRT / V (Pa ; n en moles, T en kelvins, V en m³) ; arrhenius : la vitesse k = A e^(-Ea/RT)
+// (Ea en J/mol) ; ph_depuis : -log10 de la concentration en ions H+ (mol/L)
+fonction gaz_parfait_pression(n: flottant_petuar, t: flottant_petuar, v: flottant_petuar): flottant_petuar {
+    retour n * constante_gaz() * t / v;
+}
+fonction arrhenius(a: flottant_petuar, ea: flottant_petuar, t: flottant_petuar): flottant_petuar {
+    retour a * exponentielle_128(0.0Q - ea / (constante_gaz() * t));
+}
+fonction ph_depuis(c: flottant_petuar): flottant_petuar {
+    retour 0.0Q - logarithme_128(c) / logarithme_128(10.0Q);
+}
+// beer_lambert : la part de lumière qui traverse (10^(-ε l c) : ε le coefficient d'absorption molaire, l la longueur,
+// c la concentration) : la couleur d'un liquide, d'un verre teinté, selon son épaisseur
+fonction beer_lambert(epsilon: flottant_petuar, l: flottant_petuar, c: flottant_petuar): flottant_petuar {
+    retour exp2_128(0.0Q - epsilon * l * c * 3.3219280948873623478703194294893901758648Q);
+}
+// planck : la luminance spectrale d'un corps noir (W·sr⁻¹·m⁻³) à la longueur d'onde lambda (en nanomètres) et à la
+// température t (K)
+fonction planck(lambda_nm: flottant_petuar, t: flottant_petuar): flottant_petuar {
+    soit l: flottant_petuar = lambda_nm * 1.0e-9Q;
+    soit h: flottant_petuar = constante_planck();
+    soit c: flottant_petuar = vitesse_lumiere();
+    soit l5: flottant_petuar = l * l * l * l * l;
+    retour 2.0Q * h * c * c / (l5 * (exponentielle_128(h * c / (l * constante_boltzmann() * t)) - 1.0Q));
+}
+
+// -- famille « chimie et lumière : le pont vers le rendu »
+// corps_noir : la couleur (r, v, b linéaires, la plus forte à 1) d'un corps chauffé à t kelvins (une bougie 1 900, une
+// lampe 2 700, le soleil 5 800, le ciel 10 000), par la courbe de Kang (2002) puis CIE XYZ vers sRGB ; inconnu hors de
+// 1 667 à 25 000 K
+fonction corps_noir(t: flottant_petuar): flottant[] {
+    soit r = tableau(3);
+    si t < 1667.0Q || t > 25000.0Q {
+        pour k dans 0..3 { __vt_ecrire(r, k, __vn_inconnu()); }
+        retour r;
+    }
+    soit u: flottant_petuar = 1000.0Q / t;
+    soit x: flottant_petuar = 0.0Q;
+    si t <= 4000.0Q {
+        x = ((0.0Q - 0.2661239Q) * u * u * u) - 0.2343589Q * u * u + 0.8776956Q * u + 0.179910Q;
+    } sinon {
+        x = ((0.0Q - 3.0258469Q) * u * u * u) + 2.1070379Q * u * u + 0.2226347Q * u + 0.240390Q;
+    }
+    soit y: flottant_petuar = 0.0Q;
+    si t <= 2222.0Q {
+        y = ((0.0Q - 1.1063814Q) * x * x * x) - 1.34811020Q * x * x + 2.18555832Q * x - 0.20219683Q;
+    } sinon si t <= 4000.0Q {
+        y = ((0.0Q - 0.9549476Q) * x * x * x) - 1.37418593Q * x * x + 2.09137015Q * x - 0.16748867Q;
+    } sinon {
+        y = 3.0817580Q * x * x * x - 5.87338670Q * x * x + 3.75112997Q * x - 0.37001483Q;
+    }
+    soit cx: flottant_petuar = x / y;
+    soit cz: flottant_petuar = (1.0Q - x - y) / y;
+    soit rr: flottant_petuar = 3.2404542Q * cx - 1.5371385Q - 0.4985314Q * cz;
+    soit vv: flottant_petuar = (0.0Q - 0.9692660Q) * cx + 1.8760108Q + 0.0415560Q * cz;
+    soit bb: flottant_petuar = 0.0556434Q * cx - 0.2040259Q + 1.0572252Q * cz;
+    si rr < 0.0Q { rr = 0.0Q; }
+    si vv < 0.0Q { vv = 0.0Q; }
+    si bb < 0.0Q { bb = 0.0Q; }
+    soit mx: flottant_petuar = rr;
+    si vv > mx { mx = vv; }
+    si bb > mx { mx = bb; }
+    __vt_ecrire(r, 0, rr / mx);
+    __vt_ecrire(r, 1, vv / mx);
+    __vt_ecrire(r, 2, bb / mx);
+    retour r;
+}
+// metal_f0 : la couleur d'un métal pur (sa part renvoyée de face, linéaire) par son numéro atomique, la voie 0, 1 ou 2 :
+// l'aluminium, le titane, le chrome, le fer, le cobalt, le nickel, le cuivre, le zinc, l'argent, le platine, l'or
+// (Real-Time Rendering, 4e édition, table 9.2) ; inconnu pour un autre élément
+fonction metal_f0(z, voie): flottant_petuar {
+    soit a = 0;
+    soit b = 0;
+    soit c = 0;
+    si z == 13 { a = 912; b = 914; c = 920; }
+    si z == 22 { a = 542; b = 497; c = 449; }
+    si z == 24 { a = 549; b = 556; c = 554; }
+    si z == 26 { a = 562; b = 565; c = 578; }
+    si z == 27 { a = 662; b = 655; c = 634; }
+    si z == 28 { a = 660; b = 609; c = 526; }
+    si z == 29 { a = 955; b = 638; c = 538; }
+    si z == 30 { a = 664; b = 824; c = 850; }
+    si z == 47 { a = 972; b = 960; c = 915; }
+    si z == 78 { a = 673; b = 637; c = 585; }
+    si z == 79 { a = 1000; b = 766; c = 336; }
+    si a == 0 { retour __vn_inconnu(); }
+    si voie == 0 { retour flottant_petuar(a) / 1000.0Q; }
+    si voie == 1 { retour flottant_petuar(b) / 1000.0Q; }
+    retour flottant_petuar(c) / 1000.0Q;
+}
+// materiau_metal : le matériau d'un métal pur (sa couleur par metal_f0, métal 1) de rugosité donnée ; un élément sans
+// couleur connue donne un matériau aux couleurs inconnues
+fonction materiau_metal(z, rugosite: flottant_petuar): flottant[] {
+    retour materiau(metal_f0(z, 0), metal_f0(z, 1), metal_f0(z, 2), 1.0Q, rugosite);
+}
+// ior_commun : l'indice de réfraction d'une matière courante : 0 le vide, 1 l'air, 2 l'eau, 3 la glace, 4 le verre,
+// 5 le quartz, 6 l'ambre, 7 le saphir, 8 le diamant, 9 l'huile d'olive, 10 la peau ; inconnu sinon
+fonction ior_commun(k): flottant_petuar {
+    si k == 0 { retour 1.0Q; }
+    si k == 1 { retour 1.000293Q; }
+    si k == 2 { retour 1.333Q; }
+    si k == 3 { retour 1.309Q; }
+    si k == 4 { retour 1.52Q; }
+    si k == 5 { retour 1.544Q; }
+    si k == 6 { retour 1.55Q; }
+    si k == 7 { retour 1.77Q; }
+    si k == 8 { retour 2.417Q; }
+    si k == 9 { retour 1.47Q; }
+    si k == 10 { retour 1.4Q; }
+    retour __vn_inconnu();
+}

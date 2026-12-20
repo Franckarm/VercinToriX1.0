@@ -118,6 +118,9 @@ PROPRES += [
     ("flottants : afficher, ecrire_car", "dunon; " + 'fonction principal() { soit x = 2.0; afficher(racine(x)); afficher(1.0 / 3.0); afficher(x * 1e30); sortie(7); ecrire_car(1, 233); ecrire_car(1, 0x1F600); ecrire_car(1, 10); }'),
     ("flottants : ecrire_flottant (une fonction de plus de 11 variables)", "dunon; " + 'fonction principal() { soit x = 2.0; __afficher_f(x); ecrire_flottant(1, x, 0 - 1); ecrire_car(1, 10); }'),
 ]
+# 0.921, 0.923 : les tableaux de flottants neufs à zéro ; le vocabulaire du rendu et de la chimie
+PROPRES += [("tableau de flottants à zéro (0.921)", 'fonction principal() { soit t: flottant[] = tableau(3); ecrire_flottant(1, t[1] + 1.5, 3); afficher(""); }'),
+            ("le rendu et la chimie (0.923)", open(os.path.join(racine, "exemples", "rendu_chimie.vtx"), encoding="utf-8").read())]
 cas = [(n, s) for n, s in PROPRES]
 for nom, src, entrees, _ in vtx128.TESTS + vtx128.TESTS_128:
     if entrees:
@@ -267,10 +270,10 @@ def pont():
     subprocess.run([rx2], capture_output=True, timeout=60, env=dict(os.environ, VTX_NEMETON=nd, VTX_DRUIDE="non"))
     rl = open(os.path.join(nd, "rythme_essai.rythme")).read().splitlines() if os.path.exists(os.path.join(nd, "rythme_essai.rythme")) else []
     # 0.910 : la signature au bout (non nulle : vtxc128 l'écrit par Lugus comme par le pilote)
-    if len(rl) != 2 or any(not l.startswith("rythme 922 x64 - ") or l.split()[5:11] != ["0"] * 6
+    if len(rl) != 2 or any(not l.startswith("rythme 923 x64 - ") or l.split()[5:11] != ["0"] * 6
                            or l.split()[11] == "0" or len(l.split()) != 13 for l in rl):
         return "le rythme du code machine : %r" % rl
-    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 922 x64 - 1000000 0 0 0 0 0 0\n")
+    open(os.path.join(nd, "rythme_essai.rythme"), "a").write("rythme 923 x64 - 1000000 0 0 0 0 0 0\n")
     # 0.902 : un banc d'essai (des temps faits à la main : le léger jamais sur la carte, le moyen dès 2048 tours, le lourd
     # dès 128) : le Druide apprend à décider et se juge contre la loi de Gutuater
     for kb, (ob, w) in enumerate([(600, 0.02), (1500, 0.3), (3000, 5.0)]):

@@ -220,3 +220,26 @@ arrondi à n décimales), qu'il n'avait pas.*
   encore les fonctions passées en valeur).
 - **les tableaux de flottants ou de textes** pour `premier`, `dernier`, `moyenne`… : ces mots lisent des
   entiers (`t[0]` lit toujours bien un flottant ou un texte).
+
+## Le rendu et la chimie (0.923)
+
+*Écrit par `outils/rendu_chimie.py` (le texte : `outils/rendu_chimie.vtx`, les tables des éléments dans le programme)
+dans vtxc/prelude.vtx. Demande du créateur, 20 décembre : un langage précis pour Gobatix (PBR, matériaux, outils de
+déplacement, photoréalisme, angles durs et lissés) et la chimie. Machines : Lugus (et ses variantes de 64 et 32 bits).
+Les couleurs du rendu sont linéaires. L'essai : exemples/rendu_chimie.vtx (chaque ligne avec sa valeur attendue).*
+
+| Famille | Mots |
+|---|---|
+| Matériau PBR (Blender Principled, UE5) | `materiau`, `materiau_valeur`, `materiau_changer`, `materiau_ior`, `materiau_transmission`, `materiau_sous_surface`, `materiau_anisotropie`, `materiau_occlusion`, `materiau_vernis`, `materiau_emission`, `emission_materiau` |
+| Lumière PBR (GGX, Smith, Schlick) | `f0_depuis_ior`, `fresnel_schlick`, `ggx`, `smith_ggx`, `lumiere_pbr`, `exposition`, `tonemap_aces`, `tonemap_reinhard` |
+| Bruits | `bruit_perlin`, `bruit_fbm`, `bruit_turbulence`, `bruit_voronoi` |
+| Angles durs et lissés | `normale_face`, `arete_vive` (vrai vive, faux lissée, inconnu une normale nulle, variable sur le seuil), `normale_voxel`, `normale_moyenne` |
+| Outils de déplacement | `attenuation` (7 formes : lisse, sphère, racine, pointe, linéaire, constante, carré inverse), `deplacer_point`, `echelle_point`, `tourner_point`, `symetrie_centre` ; `aimanter` (déjà là) |
+| 2D | `bezier2`, `bezier3`, `fusion_calques` (9 modes), `alpha_sur`, `alpha_sur_alpha` |
+| Chimie : les éléments | `element_symbole`, `element_numero`, `element_masse`, `element_radioactif`, `electronegativite` (inconnu sans valeur), `element_periode`, `element_groupe` |
+| Chimie : formules et liaisons | `masse_molaire` (« Ca(OH)2 », « K4[Fe(CN)6] », « CuSO4.5H2O » ; variable si fausse), `nature_liaison` (faux apolaire, variable polaire, vrai ionique, inconnu) |
+| Physico-chimie (CODATA 2018) | `constante_avogadro`, `constante_gaz`, `constante_boltzmann`, `constante_planck`, `vitesse_lumiere`, `constante_faraday`, `gaz_parfait_pression`, `arrhenius`, `ph_depuis`, `beer_lambert`, `planck` |
+| Le pont vers le rendu | `corps_noir` (Kang 2002, CIE vers sRGB ; inconnu hors de 1 667 à 25 000 K), `metal_f0` (11 métaux, Real-Time Rendering 4e éd. table 9.2), `materiau_metal`, `ior_commun` (11 matières) |
+
+Pas encore : la diffusion sous la surface et l'anisotropie dans `lumiere_pbr` (rangées dans le matériau, pour
+Belenos) ; la subdivision et le chanfrein (il leur faut un maillage) ; AgX ; un modèle spectral.
