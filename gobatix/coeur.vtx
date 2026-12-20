@@ -62,6 +62,7 @@ importer "pinceaux.vtx";
 importer "polygones.vtx";
 importer "toile.vtx";
 importer "maison.vtx";
+importer "exports.vtx";
 
 // ---- les sinus (1024 par tour, 65536 pour 1)
 fonction preparer_sinus() {
@@ -1110,16 +1111,17 @@ fonction reglages_toile() {
     // 0.926 : les pointes et les motifs (des aperçus : la pointe elle-même, en petit)
     su_texte(PX, 694, "Pointes et motifs", C_LIN, 1);
     pour kp dans 8..NFORMES2 {
-        soit xp = PX + (kp - 8) * 32;
-        si @2[E + E_FORME] == kp { su_cadre(xp, 718, 30, 30, 6, C_BRONZE, C_CASE); } sinon si su_survol(140 + kp) { su_carton(xp, 718, 30, 30, 6, C_CASE); }
-        toile_profil(11, kp);
-        pour jy dans 0..24 {
-            pour ix dans 0..24 {
-                soit ap = toile_part(kp, ix - 12, jy - 12, 11, 300 + ix, 300 + jy);
-                si ap > 0 { @2[SU_I + (721 + jy) * L + xp + 3 + ix] = su_meler(C_CASE, C_LIN, min(255, ap)); }
+        soit xp = PX + ((kp - 8) % 8) * 32;
+        soit yp = 716 + ((kp - 8) / 8) * 23;
+        si @2[E + E_FORME] == kp { su_cadre(xp, yp, 30, 22, 5, C_BRONZE, C_CASE); } sinon si su_survol(140 + kp) { su_carton(xp, yp, 30, 22, 5, C_CASE); }
+        toile_profil(9, kp);
+        pour jy dans 0..18 {
+            pour ix dans 0..18 {
+                soit ap = toile_part(kp, ix - 9, jy - 9, 9, 300 + ix, 300 + jy);
+                si ap > 0 { @2[SU_I + (yp + 2 + jy) * L + xp + 6 + ix] = su_meler(C_CASE, C_LIN, min(255, ap)); }
             }
         }
-        su_zone(xp, 718, 30, 30, 140 + kp);
+        su_zone(xp, yp, 30, 22, 140 + kp);
     }
 }
 fonction dit_tampon(): texte {
@@ -1176,8 +1178,7 @@ fonction dessiner_ui(nom: texte, dit: texte) {
     // la barre du haut
     su_texte(10, 16, "Gobatix", C_BRONZE, 1);
     si @2[E + E_SALLE] == 2 {
-        su_texte(VX + 14, 16, "Le Chaudron : versez la matière sur le modèle", C_BRUME, 0);
-        su_curseur(VX + 662, 4, 226, "Taille du pinceau", texte(@2[E + E_RAY]), @2[E + E_RAY] - 2, 46, 212);
+        su_curseur(VX + 662, 4, 226, "Taille", texte(@2[E + E_RAY]), @2[E + E_RAY] - 2, 46, 212);
     } sinon si @2[E + E_SALLE] == 1 {
         su_bouton(VX + 6, 10, 110, 32, "Sur le modèle", 172, @2[E + E_P2D] == 0);
         su_bouton(VX + 120, 10, 78, 32, "Toile 2D", 173, @2[E + E_P2D] == 1);
@@ -1189,7 +1190,7 @@ fonction dessiner_ui(nom: texte, dit: texte) {
     si @2[E + E_SALLE] != 2 {
         su_bouton(VX + 210, 10, 66, 32, "Ouvrir", 103, @2[E + E_LISTE]);
         su_bouton(VX + 280, 10, 98, 32, "Enregistrer", 104, 0);
-        si toile2d() == 0 { su_bouton(VX + 382, 10, 100, 32, "Maillage .obj", 105, 0); }
+        su_bouton(VX + 382, 10, 100, 32, "Exporter", 105, @2[E + E_EXPO]);
     }
     su_bouton(VX + 494, 10, 70, 32, "Annuler", 106, 0);
     su_bouton(VX + 568, 10, 70, 32, "Refaire", 107, 0);
@@ -1238,7 +1239,7 @@ fonction dessiner_ui(nom: texte, dit: texte) {
         bas = nom_outil2(@2[E + E_OUTIL2]) + " — " + aide_outil2(@2[E + E_OUTIL2]) + "  (pointe : " + nom_forme2(@2[E + E_FORME]) + ")";
         si @2[E + E_OUTIL2] == 9 { bas = bas + dit_tampon(); }
         si @2[E + E_P2D] == 0 && @2[E + E_OUTIL2] == 1 { bas = "Pinceau sur le modèle : la couleur et le matériau choisis, posés sur la peau.  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
-        si @2[E + E_SALLE] == 2 && @2[E + E_OUTIL2] == 1 { bas = "Verser : la matière du Chaudron, posée sur la peau du modèle.  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
+        si @2[E + E_SALLE] == 2 && @2[E + E_OUTIL2] == 1 { bas = "Appliquer la matière : la matière du Chaudron, posée sur la surface du modèle.  (pinceau : " + nom_forme(@2[E + E_FORME]) + ")"; }
     }
     bandeau(bas);
 }
@@ -1932,6 +1933,7 @@ fonction essai_outils_toile(dossier: texte) {
         toile_souris(TOX + 100, TOY + 100, 1);
         soit nq = toile_peints();
         pointes = pointes + (nq > 0 && nq < plein);
+        si nq == 0 || nq >= plein { afficher("gobatix : la pointe " + nom_forme2(kq) + " : " + texte(nq) + " points (plein : " + texte(plein) + ")"); }
     }
     // les sept atténuations : sept coups différents
     @2[E + E_FORME] = 0;
@@ -1991,7 +1993,7 @@ fonction essai_outils_toile(dossier: texte) {
     afficher("gobatix : les outils de la toile : dureté " + texte(durete) + " ; espacement " + texte(espacement) + " ; gigue " + texte(gigue)
              + " ; symétrie " + texte(sym) + " ; dégradé " + texte(degrade) + " ; flou " + texte(flou) + " ; doigt " + texte(doigt)
              + " ; tampon " + texte(tampon) + " ; éclaircir et assombrir " + texte(clair) + " ; pochoirs " + texte(pochoirs)
-             + " ; atténuations " + texte(diff) + " sur 7 ; pointes et motifs " + texte(pointes) + " sur 8");
+             + " ; atténuations " + texte(diff) + " sur 7 ; pointes et motifs " + texte(pointes) + " sur " + texte(NFORMES2 - 8));
     afficher("gobatix : un coup de rayon 24 : " + texte(td) + " us ; en pochoir Perlin : " + texte(tpn) + " us");
 }
 fonction empreinte_toile() {
@@ -2033,7 +2035,8 @@ fonction commander(cmd, sx, sy) {
     si cmd >= 1 && cmd <= 10 { @2[E + E_OUTIL] = cmd; }
     si cmd == 101 || cmd == 102 { modele_neuf(cmd - 101); }
     @2[E + E_SUR] = 0;
-    si cmd == 103 { @2[E + E_LISTE] = 1 - @2[E + E_LISTE]; si @2[E + E_LISTE] == 0 { @2[E + E_VUE] = 1; } }
+    si cmd == 103 { @2[E + E_LISTE] = 1 - @2[E + E_LISTE]; @2[E + E_EXPO] = 0; si @2[E + E_LISTE] == 0 { @2[E + E_VUE] = 1; } }
+    si cmd == 105 { @2[E + E_EXPO] = 1 - @2[E + E_EXPO]; @2[E + E_LISTE] = 0; si @2[E + E_EXPO] == 0 { @2[E + E_VUE] = 1; } }
     si (cmd == 106 || cmd == 107 || cmd == 111) && toile2d() == 1 {
         si cmd == 106 { toile_annuler(); }
         si cmd == 107 { toile_refaire(); }
@@ -2114,7 +2117,7 @@ fonction commander(cmd, sx, sy) {
         @2[E + E_VUE] = 1;
     }
     si cmd >= 220 && cmd < 234 { choisir_couleur(nuance(cmd - 220)); }
-    si cmd >= 160 && cmd <= 163 { @2[E + E_PLI + cmd - 160] = 1 - @2[E + E_PLI + cmd - 160]; }
+    si cmd >= 190 && cmd <= 194 { @2[E + E_PLI + cmd - 190] = 1 - @2[E + E_PLI + cmd - 190]; }
     si cmd >= 256 && cmd < 267 { choisir_metal(cmd - 256); }
     @2[E + E_UI] = 1;
 }
@@ -2134,6 +2137,7 @@ fonction glisser(cmd, sx, sy) {
     si cmd == 208 { @2[E + E_DUR] = su_valeur(PX, PL, sx, 100); }
     si cmd == 209 { @2[E + E_ESP] = 5 + su_valeur(PX, PL, sx, 395); }
     si cmd == 210 { @2[E + E_GIG] = su_valeur(PX, PL, sx, 100); }
+    si cmd == 213 { @2[E + E_BRI] = 255 - su_valeur(PX, PL, sx, 255); }
     si cmd == 212 { @2[E + E_RAY] = 2 + su_valeur(VX + 662, 226, sx, 46); }
     si cmd == 211 { choisir_feu(1700 + su_valeur(PX - 8, PL + 16, sx, 103) * 100); }
     si cmd == 126 {

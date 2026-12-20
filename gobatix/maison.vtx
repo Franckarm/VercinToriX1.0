@@ -22,7 +22,12 @@ constante E_DRT = 327;              //   l'heure du dernier changement (ms)
 constante E_DRV = 328;              //   il hésite jusqu'à cette heure (ms)
 constante E_DRX = 329;              //   les changements de la séance
 constante E_PLI = 330;              // 330 à 333 : les panneaux du Chaudron repliés (1)
-constante E_FEU = 335;              // la couleur du feu, en kelvins
+constante E_FEU = 335;
+constante FEUX = 31940000;          // la bande des températures (252 couleurs)              // la couleur du feu, en kelvins
+constante PRS = 31900000;           // l'image du présentoir, PRL x PRH
+constante PRL = 252;
+constante PRH = 150;
+constante E_PRSIG = 336;            // la matière du présentoir rendu (sa signature)
 constante BUDGET_IMAGE = 33000;     // us : une image pendant le geste
 constante BUDGET_PAS = 16000;       // us : un pas du pinceau
 constante YB = 788;                 // le bandeau (VY + VH)
@@ -190,62 +195,74 @@ fonction feu_couleur(k) {
 }
 fonction ouvert(k) { retour 1 - @2[E + E_PLI + k]; }
 fonction dessiner_chaudron() {
-    soit y = 58;
+    // le présentoir : la sphère et le cube de la matière
+    montrer_presentoir(PX, 54);
+    su_texte(PX + 8, 58, "Aperçu", C_BRUME, 0);
+    soit y = 212;
     // les matériaux
-    si su_panneau(PX, y, PL, "Les matériaux", nom_materiau(@2[E + E_MATID]), 160, ouvert(0)) == 1 {
-        y = y + 34;
+    si su_panneau(PX, y, PL, "Matériaux", nom_materiau(@2[E + E_MATID]), 190, ouvert(0)) == 1 {
+        y = y + 32;
         pour km dans 0..NMAT {
-            soit xm = PX + (km % 5) * 50;
-            soit ym = y + (km / 5) * 50;
-            si km == @2[E + E_MATID] { su_carton(xm, ym, 48, 48, 8, C_BRONZE); } sinon si su_survol(240 + km) { su_carton(xm, ym, 48, 48, 8, C_BORD); }
-            si km == @2[E + E_MATID] || su_survol(240 + km) { su_carton(xm + 2, ym + 2, 44, 44, 7, C_PANNEAU); }
-            montrer_rond(km, xm + 2, ym + 2);
-            su_zone(xm, ym, 48, 48, 240 + km);
+            soit xm = PX + (km % 8) * 32 - 2;
+            soit ym = y + (km / 8) * 32;
+            si km == @2[E + E_MATID] { su_carton(xm - 1, ym - 1, 32, 32, 7, C_BRONZE); } sinon si su_survol(240 + km) { su_carton(xm - 1, ym - 1, 32, 32, 7, C_BORD); }
+            montrer_rond_petit(km, xm, ym);
+            su_zone(xm, ym, 30, 30, 240 + km);
         }
-        y = y + ((NMAT + 4) / 5) * 50 + 4;
-        su_curseur(PX, y, PL, "Brillance", texte(@2[E + E_BRI] * 100 / 255) + " %", @2[E + E_BRI], 255, 205);
-        su_curseur(PX, y + 42, PL, "Métal", texte(@2[E + E_MET] * 100 / 255) + " %", @2[E + E_MET], 255, 206);
-        y = y + 88;
-    } sinon { y = y + 32; }
-    // les métaux de la chimie : leur couleur vraie (Real-Time Rendering, par le vocabulaire : metal_f0)
-    si su_panneau(PX, y, PL, "Les métaux", "", 161, ouvert(1)) == 1 {
-        y = y + 34;
+        y = y + 70;
+    } sinon { y = y + 30; }
+    // la surface : les canaux PBR
+    si su_panneau(PX, y, PL, "Surface", "", 191, ouvert(1)) == 1 {
+        y = y + 32;
+        su_texte(PX, y, "Couleur de base", C_BRUME, 0);
+        su_carton(PX + PL - 104, y + 2, 22, 16, 4, couleur());
+        su_texte(PX + PL - 76, y, "#" + su_hexa(couleur(), 6), C_LIN, 0);
+        y = y + 24;
+        pour kn dans 0..14 {
+            soit xn = PX + kn * 18;
+            su_carton(xn, y, 16, 16, 4, nuance(kn));
+            su_zone(xn, y, 16, 16, 220 + kn);
+        }
+        y = y + 22;
+        su_curseur(PX, y, PL, "Rugosité", texte((255 - @2[E + E_BRI]) * 100 / 255) + " %", 255 - @2[E + E_BRI], 255, 213);
+        su_curseur(PX, y + 42, PL, "Métallique", texte(@2[E + E_MET] * 100 / 255) + " %", @2[E + E_MET], 255, 206);
+        su_curseur(PX, y + 84, PL, "Hauteur du relief", texte(@2[E + E_PROF] * 100 / 255) + " %", @2[E + E_PROF], 255, 207);
+        y = y + 130;
+    } sinon { y = y + 30; }
+    // les métaux purs : leur couleur mesurée (Real-Time Rendering, par le vocabulaire : metal_f0)
+    si su_panneau(PX, y, PL, "Métaux purs", "F0 mesuré", 192, ouvert(2)) == 1 {
+        y = y + 32;
         pour k dans 0..11 {
             soit z = metal_z(k);
             soit xk = PX + (k % 6) * 42;
-            soit yk = y + (k / 6) * 42;
+            soit yk = y + (k / 6) * 34;
             soit c = metal_couleur(z);
-            si su_survol(256 + k) { su_carton(xk - 2, yk - 2, 42, 42, 8, C_BRONZE); }
-            su_carton(xk, yk, 38, 38, 7, c);
-            soit s = element_symbole(z);
+            si su_survol(256 + k) { su_carton(xk - 2, yk - 2, 42, 34, 7, C_BRONZE); }
+            su_carton(xk, yk, 38, 30, 6, c);
+            soit sy = element_symbole(z);
             soit cs = C_NUIT;
             si lum(c) < 300 { cs = C_LIN; }
-            su_texte(xk + 19 - su_largeur(s, 1) / 2, yk + 9, s, cs, 1);
-            su_zone(xk, yk, 38, 38, 256 + k);
+            su_texte(xk + 19 - su_largeur(sy, 1) / 2, yk + 5, sy, cs, 1);
+            su_zone(xk, yk, 38, 30, 256 + k);
         }
-        y = y + 90;
-    } sinon { y = y + 32; }
-    // la couleur du feu : le corps noir
-    si su_panneau(PX, y, PL, "Le feu", texte(@2[E + E_FEU]) + " K", 162, ouvert(2)) == 1 {
-        y = y + 32;
+        y = y + 72;
+    } sinon { y = y + 30; }
+    // la température de couleur (le corps noir, en kelvins)
+    si su_panneau(PX, y, PL, "Température de couleur", texte(@2[E + E_FEU]) + " K", 193, ouvert(3)) == 1 {
+        y = y + 34;
+        si @2[FEUX] == 0 { preparer_feux(); }
         pour i dans 0..PL {
-            soit cf = feu_couleur(1700 + i * 10300 / PL);
+            soit cf = @2[FEUX + i];
             pour j dans 0..10 { @2[SU_I + (y + j) * L + PX + i] = cf; }
         }
         soit xf = PX + (@2[E + E_FEU] - 1700) * PL / 10300;
         su_fond(min(PX + PL - 3, xf), y - 3, 3, 16, C_LIN);
         su_zone(PX, y - 4, PL, 20, 211);
-        y = y + 22;
-    } sinon { y = y + 32; }
-    // les potions du Druide
-    soit rs = recettes(dossier_recettes());
-    si su_panneau(PX, y, PL, "Les potions", texte(longueur(rs)), 163, ouvert(3)) == 1 {
-        y = y + 34;
-        pour kr dans 0..min(20, longueur(rs)) {
-            soit nr: texte = rs[kr];
-            su_bouton(PX + (kr % 3) * 85, y + (kr / 3) * 30, 82, 26, nr, 280 + kr, 0);
-        }
     }
+}
+// la bande des températures, calculée une fois (le corps noir coûte cher en flottants de vtx)
+fonction preparer_feux() {
+    pour i dans 0..PL { @2[FEUX + i] = feu_couleur(1700 + i * 10300 / PL); }
 }
 fonction choisir_metal(k) {
     choisir_couleur(metal_couleur(metal_z(k)));
@@ -313,11 +330,201 @@ fonction essai_maison(dossier: texte) {
     soit braise = feu_couleur(1900);
     soit ciel = feu_couleur(10000);
     soit feu = ((braise >> 16) & 255) > (braise & 255) + 100 && (ciel & 255) > ((ciel >> 16) & 255);
-    soit np = longueur(recettes(dossier_recettes()));
+    // le présentoir : la sphère et le cube changent avec la matière
+    presentoir_rendre();
+    soit hp1 = 0;
+    pour ip dans 0..(PRL * PRH) { hp1 = (hp1 ^ @2[PRS + ip]) * 1099511628211; }
+    choisir_metal(0);
+    presentoir_rendre();
+    soit hp2 = 0;
+    pour ip2 dans 0..(PRL * PRH) { hp2 = (hp2 ^ @2[PRS + ip2]) * 1099511628211; }
+    soit milieu = @2[PRS + 70 * PRL + 66];
+    soit coin = @2[PRS + 2 * PRL + 2];
+    soit present = hp1 != hp2 && milieu != coin && @2[PRS + 76 * PRL + 186] != coin;
+    // 0.928 : les exports : le modèle en glb, stl, ply ; la toile en png et en jpeg
+    @2[E + E_MESH] = 0;
+    soit ng = exporter_glb(dossier + "export.glb");
+    soit nst = exporter_stl(dossier + "export.stl");
+    soit npl = exporter_ply(dossier + "export.ply");
+    commander(171, 0, 0);
+    commander(173, 0, 0);
+    toile_neuve();
+    pour jt dans 0..TW { pour it dans 0..TW { @2[TO + jt * TW + it] = su_couleur((it * 3 + jt) % 1536, 200, 120 + (jt * 135) / TW); } }
+    soit tj = horloge_us();
+    soit jp = jpeg(dossier + "export.jpg", TO, TW, TW, 92);
+    tj = horloge_us() - tj;
+    soit pn = png(dossier + "export.png", TO, TW, TW);
+    toile_neuve();
+    commander(172, 0, 0);
+    afficher("gobatix : les exports : glb " + texte(ng > 0) + ", stl " + texte(nst > 0) + ", ply " + texte(npl > 0) + " (" + texte(ng) + " triangles) ; la toile en jpeg " + texte(jp) + " (" + texte(tj / 1000) + " ms), en png " + texte(pn));
     commander(170, 0, 0);
     afficher("gobatix : la maison : trois salles " + texte(salles) + " ; le Druide d'abord inconnu " + texte(e0 == 0 && p0 == 0)
              + ", il grossit la vue " + texte(grossit) + ", l'affine " + texte(affine) + ", hésite " + texte(hesite) + " puis attend " + texte(attend)
              + ", conseille un pinceau lourd " + texte(lourd) + " ; la boussole " + texte(boussole_ok) + " ; les quatre valeurs " + texte(q)
-             + " ; le cuivre " + texte(cuivre) + ", l'or " + texte(or_) + ", le feu " + texte(feu) + " ; les potions " + texte(np));
+             + " ; le cuivre " + texte(cuivre) + ", l'or " + texte(or_) + ", le feu " + texte(feu) + " ; le présentoir " + texte(present));
     afficher("gobatix : la boussole au milieu : " + bm + " ; dans le coin : " + bo);
+}
+
+// ---- 0.928 : le présentoir du Chaudron : une sphère et un cube, de la matière choisie, éclairés comme une matière PBR
+// (la couleur de base, la rugosité, le métal ; le reflet du ciel et du sol pour les métaux). En entiers (1/1024), deux
+// échantillons sur deux par point (les bords lisses), refait seulement quand la matière change.
+fonction presentoir_signature() {
+    retour couleur() ^ (@2[E + E_MATID] << 24) ^ (@2[E + E_BRI] << 32) ^ (@2[E + E_MET] << 40) ^ (1 << 50);
+}
+// x à la puissance p, x de 0 à 1024 (1/1024)
+fonction puiss_1024(x, p) {
+    soit r = 1024;
+    soit b = x;
+    soit e = p;
+    tantque e > 0 {
+        si (e & 1) == 1 { r = r * b >> 10; }
+        b = b * b >> 10;
+        e = e >> 1;
+    }
+    retour r;
+}
+fonction plus0s(v) {
+    si v .< 0 { retour 0; }
+    retour v;
+}
+// le ciel et le sol que reflète la matière, selon la hauteur de la direction (-1024 à 1024)
+fonction environnement(ry) {
+    si ry .> 0 { retour su_meler(0x5C6675, 0xC4D0DE, min(255, ry * 255 / 1024)); }
+    retour su_meler(0x5C6675, 0x2A2622, min(255, (0 - ry) * 400 / 1024));
+}
+// la couleur d'un point de la matière : la normale n (1/1024, du monde), le dessin k
+fonction ombrer(nx, ny, nz, k) {
+    soit id = @2[E + E_MATID];
+    soit a = couleur();
+    si id > 0 { a = teindre(id, couleur(), k); }
+    soit bri = @2[E + E_BRI];
+    soit met = @2[E + E_MET];
+    soit rel = 0;
+    si id > 0 { rel = (k - 128) * @2[MT + 8 * id + 5] ./ 3; }
+    soit ndl = plus0s((nx * (0 - 458) + ny * 733 + nz * 550) ./ 1024 + rel ./ 8);
+    soit ndh = plus0s((nx * 65 + ny * 727 + nz * 718) ./ 1024);
+    soit ndv = plus0s((nx * 570 + ny * 512 + nz * 679) ./ 1024);
+    // le reflet : la direction de l'œil renvoyée par la normale
+    soit ry = (2 * ndv * ny ./ 1024) - 512;
+    soit env = environnement(ry);
+    soit p = 2 + bri * bri / 220;
+    soit sp = puiss_1024(min(1024, ndh), p) * (p + 8) / 40;
+    soit fr = puiss_1024(1024 - min(1024, ndv), 5);
+    soit c = 0;
+    pour v dans 0..3 {
+        soit dec = 16 - 8 * v;
+        soit b = (a >> dec) & 255;
+        soit f0 = (10 * (255 - met) + b * met) / 255;
+        soit diff = b * (255 - met) / 255 * (ndl * 820 / 1024 + 150) / 1024;
+        // le reflet du ciel : plein pour un métal poli, flou (sa moyenne) pour un rugueux
+        soit e = (env >> dec) & 255;
+        soit em = (e * bri + 110 * (255 - bri)) / 255;
+        soit refl = em * (f0 + (255 - f0) * fr / 1024 * bri / 255) / 255;
+        soit spec = min(255, sp) * (f0 + 30) / 285 * bri / 255;
+        c = (c << 8) | min(255, diff + refl + spec);
+    }
+    retour c;
+}
+// un rayon de l'œil (orthographique) par le point (u, v) du présentoir (1/1024 de point), autour du centre ; rend la
+// couleur, ou 1 << 40 s'il ne touche rien
+fonction presentoir_point(u, v, sorte) {
+    si sorte == 0 {
+        // la sphère, de rayon 54 points
+        soit r = 54 * 1024;
+        soit d2 = (u * u + v * v) >> 10;
+        si d2 >= (r * r >> 10) { retour 1 << 40; }
+        soit w = su_racine(((r * r >> 10) - d2) << 10);
+        soit nx = (u * 784 + v * (0 - 329) + w * 570) ./ r;
+        soit ny = (v * 887 + w * 512) ./ r;
+        soit nz = (u * (0 - 658) + v * (0 - 392) + w * 679) ./ r;
+        soit k = dessin(@2[MT + 8 * @2[E + E_MATID] + 4], 30000 + nx * 8, 30000 + ny * 8, 30000 + nz * 8);
+        retour ombrer(nx, ny, nz, k);
+    }
+    // le cube, de demi-côté 34 points, vu de biais : les trois plans de chaque axe (la méthode des tranches). Sans
+    // tableau : ce calcul tourne sur plusieurs cœurs à la fois (en bandes), le tas n'y sert pas
+    soit s = 34 * 1024;
+    soit o0 = (u * 784 + v * (0 - 329)) ./ 1024 + 200 * 570;
+    soit o1 = (v * 887) ./ 1024 + 200 * 512;
+    soit o2 = (u * (0 - 658) + v * (0 - 392)) ./ 1024 + 200 * 679;
+    // les rayons descendent dans les trois axes : on entre par les faces +x, +y, +z
+    soit t0 = (s - o0) * 1024 ./ (0 - 570);
+    soit t1 = (s - o1) * 1024 ./ (0 - 512);
+    soit t2 = (s - o2) * 1024 ./ (0 - 679);
+    soit u0 = ((0 - s) - o0) * 1024 ./ (0 - 570);
+    soit u1 = ((0 - s) - o1) * 1024 ./ (0 - 512);
+    soit u2 = ((0 - s) - o2) * 1024 ./ (0 - 679);
+    soit tmin = t0;
+    soit face = 0;
+    si t1 .> tmin { tmin = t1; face = 1; }
+    si t2 .> tmin { tmin = t2; face = 2; }
+    soit tmax = u0;
+    si u1 .< tmax { tmax = u1; }
+    si u2 .< tmax { tmax = u2; }
+    si tmin .> tmax { retour 1 << 40; }
+    soit p0 = o0 + (tmin * (0 - 570)) ./ 1024;
+    soit p1 = o1 + (tmin * (0 - 512)) ./ 1024;
+    soit p2 = o2 + (tmin * (0 - 679)) ./ 1024;
+    // la normale de la face, penchée vers les bords proches (l'arête adoucie)
+    soit n0 = arete(p0, s);
+    soit n1 = arete(p1, s);
+    soit n2 = arete(p2, s);
+    si face == 0 { n0 = 1024; }
+    si face == 1 { n1 = 1024; }
+    si face == 2 { n2 = 1024; }
+    soit nn = max(1, su_racine(n0 * n0 + n1 * n1 + n2 * n2));
+    soit kc = dessin(@2[MT + 8 * @2[E + E_MATID] + 4], 30000 + p0 * 8 ./ 34, 30000 + p1 * 8 ./ 34, 30000 + p2 * 8 ./ 34);
+    retour ombrer(n0 * 1024 ./ nn, n1 * 1024 ./ nn, n2 * 1024 ./ nn, kc);
+}
+// la pente d'une normale près d'un bord du cube (0 loin des bords)
+fonction arete(pa, s) {
+    soit ab = pa;
+    si ab .< 0 { ab = 0 - ab; }
+    soit bord = s - ab;
+    si bord .>= 3 * 1024 { retour 0; }
+    soit pen = (3 * 1024 - plus0s(bord)) * 700 / 3072;
+    si pa .< 0 { retour 0 - pen; }
+    retour pen;
+}
+fonction presentoir_rendre() {
+    @2[E + E_PRSIG] = presentoir_signature();
+    pour j dans 0..PRH en bandes {
+        pour i dans 0..PRL {
+            // le fond : un studio, plus clair au milieu ; l'ombre douce sous chaque objet
+            soit fond = su_meler(0x101317, 0x2B313A, 255 - min(255, absolu_(j - 60) * 3));
+            soit so = (i - 66) * (i - 66) * 4 + (j - 132) * (j - 132) * 36;
+            soit sc = (i - 186) * (i - 186) * 3 + (j - 132) * (j - 132) * 30;
+            si so < 14000 { fond = su_meler(fond, 0x07080A, 160 - so * 160 / 14000); }
+            si sc < 14000 { fond = su_meler(fond, 0x07080A, 160 - sc * 160 / 14000); }
+            soit r = 0;
+            soit g = 0;
+            soit b = 0;
+            pour q dans 0..4 {
+                soit ex = (i * 1024 + 256 + (q & 1) * 512);
+                soit ey = (j * 1024 + 256 + (q >> 1) * 512);
+                soit c = presentoir_point(ex - 66 * 1024, 70 * 1024 - ey, 0);
+                si c == (1 << 40) { c = presentoir_point(ex - 186 * 1024, 76 * 1024 - ey, 1); }
+                si c == (1 << 40) { c = fond; }
+                r = r + (c >> 16);
+                g = g + ((c >> 8) & 255);
+                b = b + (c & 255);
+            }
+            @2[PRS + j * PRL + i] = ((r >> 2) << 16) | ((g >> 2) << 8) | (b >> 2);
+        }
+    }
+}
+fonction montrer_presentoir(x, y) {
+    si @2[E + E_PRSIG] != presentoir_signature() { presentoir_rendre(); }
+    pour j dans 0..PRH {
+        pour i dans 0..PRL { @2[SU_I + (y + j) * L + x + i] = @2[PRS + j * PRL + i]; }
+    }
+}
+// un aperçu de matériau en petit (30 points), pris dans le grand (44)
+fonction montrer_rond_petit(id, x, y) {
+    pour j dans 0..30 {
+        pour i dans 0..30 {
+            soit dx = i * 2 - 29;
+            soit dy = j * 2 - 29;
+            si dx * dx + dy * dy .< 841 { @2[SU_I + (y + j) * L + x + i] = @2[MPV + id * 1936 + (j * 44 / 30) * 44 + i * 44 / 30]; }
+        }
+    }
 }

@@ -2506,3 +2506,18 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Sucellos : su_belnap, su_c_belnap (C_FAUX, C_VARIABLE), su_onglet, su_panneau.
 - L'essai de Gobatix : « la maison : … » et travail/maison-forge.png, maison-atelier.png, maison-chaudron.png.
 - Version 927.
+
+## 0.928 : le Chaudron professionnel, les exports, cinq pointes, l'essai sans Gergovie 2 ni Taranis
+- L'essai : plus de tests de Gergovie 2, de la toile de Taranis, du pont natif ni de la sonde (demande du créateur) ;
+  gergovie2.exe et taranis_fenetre.exe sont forgés en silence pour leurs raccourcis. tests/test_gobatix.py ne joue
+  plus Gergovie 2.
+- Le Chaudron : le présentoir (gobatix/maison.vtx : une sphère et un cube de la matière, en entiers, quatre
+  échantillons par point, en bandes, sans tas ; refait quand la signature de la matière change, E_PRSIG 336, PRS
+  31900000) ; les panneaux Matériaux, Surface (couleur de base, rugosité, métallique, hauteur du relief), Métaux purs,
+  Température de couleur (commandes 190 à 193 ; la rugosité 213 ; la bande FEUX 31940000, calculée une fois). Les
+  potions ne sont plus dans le Chaudron (le bouton Druide les joue toujours).
+- gobatix/exports.vtx (neuf) : JPEG de base (DCT en entiers, tables de la norme, qualité 92), glTF binaire .glb, STL
+  binaire, PLY ; f32_bits écrit les bits d'un flottant de 32 bits d'un fichier depuis une fraction d'entiers. Le
+  bouton « Exporter » (105) ouvre le menu (115 à 119, E_EXPO 337 ; la boucle : E + 61 = 2, E + 62 le format).
+- La toile : pointes Griffe, Cheveux, Paille, Cuir, Tissu (formes 16 à 20, NFORMES2 21), deux rangées d'aperçus.
+- Version 928.

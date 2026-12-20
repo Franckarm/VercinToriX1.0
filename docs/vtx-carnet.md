@@ -1350,6 +1350,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    pour tenir 33 ms (pour la séance seulement : sans accord, sans rien écrire), hésite et attend s'il change trois fois
    d'avis en quatre secondes, et conseille ce qu'il ne règle pas (un pinceau trop lourd, un modèle trop fin). Sucellos y
    gagne les onglets, les panneaux repliables et les losanges de Belnap.*
+   *Le créateur (20 décembre, 15 h 50) : retirer définitivement les tests de Gergovie 2 et de Taranis (il a les
+   raccourcis) ; Gobatix manque de qualité et de performance ; le Chaudron doit montrer une sphère et un cube de
+   présentation, faire professionnel (sans les potions, sans texte familier, sans « Le feu ») ; exporter la toile en
+   JPEG ou PNG, le modèle en FBX ou d'autres formats ; remplir, sélection par fenêtre, sélection d'objet et déplacement ;
+   des pointes comme griffe, cheveux, paille, cuir, tissu ; plus de finesse, plus de performance ; le Druide à
+   l'installation peut-il aider ?
+   0.928 : l'essai sans Gergovie 2, Taranis, le pont ni la sonde. Le Chaudron : un présentoir (sphère et cube de la
+   matière, éclairés en PBR : rugosité, métal, reflet du ciel et du sol), les panneaux Matériaux, Surface (couleur de
+   base, rugosité, métallique, hauteur du relief), Métaux purs, Température de couleur. Les exports : la toile en PNG et
+   JPEG (un encodeur JPEG écrit en vtx, vérifié : 50 dB contre le PNG) ; le modèle en glTF binaire (.glb), STL binaire,
+   PLY en couleurs, OBJ (vérifiés en Python : bornes, normales, faces). Le FBX est un format fermé : à faire après, et
+   à vérifier dans Blender. Cinq pointes : griffe, cheveux, paille, cuir, tissu.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -75,39 +75,24 @@ fonction principal() {
                 }
             } sinon si cmd == 104 {
                 @2[E + 61] = 1;
-            } sinon si cmd == 105 {
+            } sinon si cmd >= 115 && cmd < 120 {
                 @2[E + 61] = 2;
+                @2[E + 62] = cmd - 115;
             } sinon si cmd == 109 {
                 @2[E + 61] = 4;
             } sinon si cmd == 112 {
                 @2[E + 61] = 6;
             } sinon si cmd == 110 {
                 @2[E + 61] = 3;
-            } sinon si (cmd >= 201 && cmd <= 212) || cmd == 126 {
+            } sinon si (cmd >= 201 && cmd <= 213) || cmd == 126 {
                 tenu = cmd;
                 glisser(cmd, sx, sy);
-            } sinon si cmd >= 280 && cmd < 300 {
-                // une potion du Chaudron : le Druide la joue, puis la juge
-                soit rs = recettes(dossier_recettes());
-                si cmd - 280 < longueur(rs) {
-                    soit qr: texte = rs[cmd - 280];
-                    dit = druide_phrase(qr, dossier_recettes());
-                    si commence_par(dit, "voici") == 1 {
-                        soit jr = druide_juger();
-                        cadrer();
-                        pour kj2 dans 0..min(3, longueur(jr)) {
-                            soit lj2: texte = jr[kj2];
-                            dit = dit + " ; " + lj2;
-                        }
-                    }
-                }
-                @2[E + E_MESH] = 0;
-                @2[E + E_VUE] = 1;
-                @2[E + E_UI] = 1;
             } sinon si cmd != 0 {
                 commander(cmd, sx, sy);
             } sinon si dans_vue {
-                si @2[E + E_LISTE] == 1 {
+                si @2[E + E_EXPO] == 1 {
+                    commander(105, 0, 0);
+                } sinon si @2[E + E_LISTE] == 1 {
                     commander(103, 0, 0);
                 } sinon si toile2d() == 1 {
                     tenu = 5;
@@ -360,9 +345,9 @@ fonction principal() {
             @2[E + E_UI] = 1;
         }
         si @2[E + 61] == 2 {
-            soit nf = 0;
-            si @2[E + E_MODEV] == 2 { nf = exporter_polygones(nom + ".obj"); } sinon { nf = exporter(nom + ".obj"); }
-            si nf > 0 { dit = "maillage écrit : " + nom + ".obj (" + texte(nf) + " faces)"; } sinon { dit = "impossible d'écrire le maillage"; }
+            dit = exporter_choix(nom, @2[E + 62]);
+            @2[E + E_EXPO] = 0;
+            @2[E + E_VUE] = 1;
             @2[E + E_UI] = 1;
         }
         @2[E + 61] = 0;
@@ -375,10 +360,14 @@ fonction principal() {
                 poser_vue();
                 dessiner_liste();
             }
+            si @2[E + E_EXPO] == 1 {
+                poser_vue();
+                dessiner_exports();
+            }
             bouge = 1;
         }
         // l'anneau du pinceau : seuls sa place d'avant et sa place changent
-        si (sx != bx || sy != by || bouge == 1) && @2[E + E_LISTE] == 0 {
+        si (sx != bx || sy != by || bouge == 1) && @2[E + E_LISTE] == 0 && @2[E + E_EXPO] == 0 {
             si anr > 0 { a_poser(plus0(anx - anr), plus0(any - anr), anx + anr, any + anr); }
             anr = 0;
             soit bul = @2[E + E_MODE] == 1 && longueur(dit) > 0;

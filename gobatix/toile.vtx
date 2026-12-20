@@ -22,7 +22,7 @@ constante E_ATT = 303;              // la courbe d'atténuation (0 lisse … 6 c
 constante E_SYMX = 304;             // la symétrie : 304 gauche-droite, 305 haut-bas
 constante E_DOIGT = 311;            // 311, 312 : le coup d'avant du doigt
 constante E_GRAIN = 313;            // le numéro du coup (le hasard des éclaboussures)
-constante NFORMES2 = 16;            // les pointes de la toile : 8 formes, 5 pointes, 3 motifs
+constante NFORMES2 = 21;            // les pointes de la toile : 8 formes, 5 pointes, 3 motifs ; 0.928 : griffe, cheveux, paille, cuir, tissu
 constante E_CLON = 306;             // le tampon : 0 sans source, 1 la source posée (307, 308), 2 le décalage pris (309, 310)
 constante TOX = (VL - TW) / 2;      // sa place sur la vue
 constante TOY = (VH - TW) / 2;
@@ -225,6 +225,72 @@ fonction toile_pointe(f, dx, dy, r, px, py, a) {
     si f == 14 {
         // les pavés : 24 sur 24, deux points de joint
         si px % 24 < 2 || py % 24 < 2 { retour 0; }
+        retour a;
+    }
+    si f == 16 {
+        // 0.928 : la griffe : quatre entailles parallèles, en biais, effilées aux deux bouts
+        pour k16 dans 0..4 {
+            soit u_g = dx + dy - (k16 * 2 - 3) * max(2, r / 4);
+            soit v_g = dy - dx;
+            si absolu(v_g) <= r {
+                soit ep_g = 1 + (r - absolu(v_g)) * max(1, r / 10) / max(1, r);
+                si absolu(u_g) <= ep_g / 2 + 1 { retour 256 - absolu(v_g) * 128 / max(1, r); }
+            }
+        }
+        retour 0;
+    }
+    si f == 17 {
+        // les cheveux : une mèche de brins fins, ondulés, chacun sa nuance
+        soit g17 = 0;
+        pour k17 dans 0..12 {
+            soit h17 = __pe_hache(k17, 171);
+            soit x0_c = (h17 % (2 * r + 1)) - r;
+            soit onde_c = ((dy + r + (h17 >> 12) % 16) % 16);
+            si onde_c > 8 { onde_c = 16 - onde_c; }
+            soit cx_c = x0_c + (onde_c - 4) * r / 32 + dy / 5;
+            si absolu(dx - cx_c) <= r / 24 && absolu(dy) <= r - (h17 >> 20) % max(1, r / 3) {
+                g17 = max(g17, 140 + ((h17 >> 8) & 115));
+            }
+        }
+        retour g17;
+    }
+    si f == 18 {
+        // la paille : des tiges longues, droites, à des angles au hasard, qui se croisent
+        soit g18 = 0;
+        pour k18 dans 0..6 {
+            soit h18 = __pe_hache(@2[E + E_GRAIN] + k18, 181);
+            soit ax_p = ((h18 & 255) - 128);
+            soit ay_p = (((h18 >> 8) & 255) - 128);
+            soit n18 = max(1, su_racine(ax_p * ax_p + ay_p * ay_p));
+            soit ox_p = ((h18 >> 16) % max(1, r)) - r / 2;
+            // la distance du point à la tige (le_p produit vectoriel), et sa place le_p long d'elle
+            soit dd_p = absolu((dx - ox_p) * ay_p - dy * ax_p) / n18;
+            soit le_p = absolu((dx - ox_p) * ax_p + dy * ay_p) / n18;
+            si dd_p <= max(1, r / 14) && le_p <= r { g18 = max(g18, 256 - dd_p * 60); }
+            si dd_p == max(1, r / 14) + 1 && le_p <= r { g18 = max(g18, 90); }
+        }
+        retour g18;
+    }
+    si f == 19 {
+        // le cuir : un grain de pores (Voronoi) et des plis plus sombres entre eux
+        soit c19 = bruit_voronoi_entier(px * 40 + 50000, py * 40 + 50000);
+        si c19 < 22 { retour 0; }
+        si c19 < 34 { retour a / 3; }
+        si (__pe_hache(px / 2, py / 2) & 63) == 0 { retour a / 2; }
+        retour a;
+    }
+    si f == 20 {
+        // le tissu : la toile tissée, la trame passe dessus puis dessous, chaque fil ombré sur ses bords
+        soit cx20 = px / 6;
+        soit cy20 = py / 6;
+        soit u20 = px % 6;
+        soit v20 = py % 6;
+        si u20 == 0 && v20 == 0 { retour 0; }
+        si ((cx20 + cy20) & 1) == 0 {
+            si v20 == 0 || v20 == 5 { retour a / 2; }
+        } sinon {
+            si u20 == 0 || u20 == 5 { retour a / 2; }
+        }
         retour a;
     }
     si f == 15 {
@@ -469,7 +535,7 @@ fonction nom_outil2(k): texte {
 }
 fonction nom_forme2(k): texte {
     soit t = ["Doux", "Carré", "Dur", "Plume", "Cercle", "Bombe", "Pochoir Perlin", "Pochoir Voronoi", "Herbe", "Éclaboussure",
-              "Craie", "Éponge", "Étincelle", "Briques", "Pavés", "Écailles"];
+              "Craie", "Éponge", "Étincelle", "Briques", "Pavés", "Écailles", "Griffe", "Cheveux", "Paille", "Cuir", "Tissu"];
     retour t[k];
 }
 fonction aide_outil2(k): texte {
