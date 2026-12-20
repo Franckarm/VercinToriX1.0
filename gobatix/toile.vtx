@@ -2,17 +2,32 @@
 //   « Sur le modèle » : le pinceau et la pipette sur l'objet en 3D ;
 //   « Toile 2D »      : une image de 512 points de côté, pour dessiner ce dont Ogmios et les autres programmes ont besoin
 //                       (icônes, fonds, boutons) : pinceau, gomme, pipette, remplir, trait ; enregistrée en .toile et en .png.
-// Les formes du pinceau (E_FORME) y deviennent : doux, carré, dur, plat (une plume penchée), cercle, bombe.
+// Les formes du pinceau (E_FORME) y deviennent : doux, carré, dur, plat (une plume penchée), cercle, bombe ; 0.925 : et
+// deux pochoirs, Perlin et Voronoi (le pinceau ne pose que là où le bruit le laisse).
+// 0.925 (le créateur, 20 décembre : « une section spéciale comme dans 3DCoat Paint, outils complets ») : le pinceau a sa
+// dureté, son espacement, sa gigue, sa courbe d'atténuation (les sept du vocabulaire : attenuation), la symétrie ; les
+// outils : pinceau, gomme, pipette, remplir, trait, dégradé, flou, doigt, tampon, éclaircir, assombrir.
 constante TW = 512;
 constante TO = 130 << 24;           // la toile : un point par mot (0xRRGGBB)
 constante TU = 131 << 24;           // huit toiles d'avant (annuler)
 constante TR = 132 << 24;           // huit toiles défaites (refaire)
 constante TP = 133 << 24;           // la pile du remplissage
+constante TPR = 134 << 24;          // le profil du coup : sa part (0 à 256) par quart de point du centre
+constante TCO = 135 << 24;          // le morceau de toile sous le coup, gardé (le flou, le doigt)
+constante NOUT2 = 11;               // les outils de la peinture
+constante E_DUR = 300;              // la dureté (0 à 100 : la part du rayon peinte à plein)
+constante E_ESP = 301;              // l'espacement des coups (en % du rayon)
+constante E_GIG = 302;              // la gigue (en % du rayon : chaque coup déplacé au hasard)
+constante E_ATT = 303;              // la courbe d'atténuation (0 lisse … 6 carré inverse)
+constante E_SYMX = 304;             // la symétrie : 304 gauche-droite, 305 haut-bas
+constante E_DOIGT = 311;            // 311, 312 : le coup d'avant du doigt
+constante E_CLON = 306;             // le tampon : 0 sans source, 1 la source posée (307, 308), 2 le décalage pris (309, 310)
 constante TOX = (VL - TW) / 2;      // sa place sur la vue
 constante TOY = (VH - TW) / 2;
 constante E_SALLE = 153;            // 0 la sculpture, 1 la peinture
 constante E_P2D = 154;              // dans la peinture : 0 sur le modèle, 1 la toile 2D
-constante E_OUTIL2 = 155;           // l'outil de la peinture : 1 pinceau, 2 gomme, 3 pipette, 4 remplir, 5 trait
+constante E_OUTIL2 = 155;           // l'outil de la peinture : 1 pinceau, 2 gomme, 3 pipette, 4 remplir, 5 trait, 6 dégradé,
+                                    // 7 flou, 8 doigt, 9 tampon, 10 éclaircir, 11 assombrir
 constante E_TU = 156;               // 156 : les toiles d'avant gardées ; 157 : la prochaine place ; 158 : les défaites
 constante E_TX = 159;               // 159, 160 : où le trait commence ; 161, 162 : le dernier coup
 
@@ -108,39 +123,238 @@ fonction part_forme(f, dx, dy, r) {
     si dd <= (r - 1) * 16 { retour 256; }
     retour plus0(256 - (dd - (r - 1) * 16) * 16);
 }
-// un coup du pinceau (ou de la gomme) au point (x, y) de la toile
+// les courbes d'atténuation en entiers (Gobatix est en « dunon; » : le code machine n'a pas encore le flottant de 128
+// bits qu'emploie le vocabulaire ; les mêmes courbes que attenuation) : t de 0 (le centre) à 256 (le bord), rend 256 à 0
+fonction att_entier(t, forme) {
+    si t >= 256 { retour 0; }
+    si t .< 0 { t = 0; }
+    soit u = 256 - t;
+    si forme == 1 { retour su_racine(65536 - t * t); }
+    si forme == 2 { retour su_racine(u * 256); }
+    si forme == 3 { retour u * u >> 8; }
+    si forme == 4 { retour u; }
+    si forme == 5 { retour 256; }
+    si forme == 6 { retour 256 - (t * t >> 8); }
+    retour 256 - (t * t * (768 - 2 * t) >> 16);
+}
+// les pochoirs : le bruit de Perlin (2D, en entiers : x et y en 1/256 de case ; rend de -128 à 128 environ) et celui de
+// Voronoi (la distance au plus proche point semé, en 1/256 de case)
+fonction __pe_hache(i, j) {
+    soit h = ((i * 73856093) ^ (j * 19349663)) & 4294967295;
+    h = ((h ^ (h >> 16)) * 2246822507) & 4294967295;
+    retour (h ^ (h >> 13)) & 4294967295;
+}
+fonction __pe_fondu(f) { retour f * f * f * (f * (f * 6 - 3840) + 655360) >> 32; }
+fonction __pe_grad(h, x, y) {
+    soit g = h & 7;
+    si g == 0 { retour x + y; }
+    si g == 1 { retour x - y; }
+    si g == 2 { retour y - x; }
+    si g == 3 { retour 0 - x - y; }
+    si g == 4 { retour x * 2; }
+    si g == 5 { retour 0 - x * 2; }
+    si g == 6 { retour y * 2; }
+    retour 0 - y * 2;
+}
+fonction perlin_entier(x, y) {
+    soit i = x >> 8;
+    soit j = y >> 8;
+    soit fx = x & 255;
+    soit fy = y & 255;
+    soit u = __pe_fondu(fx);
+    soit v = __pe_fondu(fy);
+    soit a0 = __pe_grad(__pe_hache(i, j), fx, fy);
+    soit a1 = __pe_grad(__pe_hache(i + 1, j), fx - 256, fy);
+    soit b0 = __pe_grad(__pe_hache(i, j + 1), fx, fy - 256);
+    soit b1 = __pe_grad(__pe_hache(i + 1, j + 1), fx - 256, fy - 256);
+    soit l0 = a0 + ((a1 - a0) * u) ./ 256;
+    soit l1 = b0 + ((b1 - b0) * u) ./ 256;
+    retour (l0 + ((l1 - l0) * v) ./ 256) ./ 2;
+}
+fonction voronoi_entier(x, y) {
+    soit i = x >> 8;
+    soit j = y >> 8;
+    soit meilleur = 1 << 40;
+    pour di dans 0..3 {
+        pour dj dans 0..3 {
+            soit ci = i + di - 1;
+            soit cj = j + dj - 1;
+            soit h = __pe_hache(ci, cj);
+            soit qx = ci * 256 + (h & 255) - x;
+            soit qy = cj * 256 + ((h >> 8) & 255) - y;
+            soit d2 = qx * qx + qy * qy;
+            si d2 < meilleur { meilleur = d2; }
+        }
+    }
+    retour su_racine(meilleur);
+}
+// le profil du coup (formes rondes : doux, dur, les pochoirs) : à plein jusqu'à la dureté, puis la courbe choisie
+fonction toile_profil(r, f) {
+    soit dur = @2[E + E_DUR];
+    si f == 2 { dur = max(dur, 90); }
+    soit n = 4 * r + 4;
+    soit rh = r * dur * 4 / 100;
+    pour i dans 0..(n + 1) {
+        si i <= rh {
+            @2[TPR + i] = 256;
+        } sinon si i >= 4 * r + 2 {
+            @2[TPR + i] = 0;
+        } sinon {
+            @2[TPR + i] = att_entier((i - rh) * 256 / max(1, 4 * r + 2 - rh), @2[E + E_ATT]);
+        }
+    }
+}
+// la part d'un point (dx, dy) du centre, de 0 à 256 (le profil, et le pochoir à la place (px, py) de la toile)
+fonction toile_part(f, dx, dy, r, px, py) {
+    si f == 0 || f == 2 || f == 6 || f == 7 {
+        soit d4 = su_racine((dx * dx + dy * dy) * 16);
+        si d4 > 4 * r + 4 { retour 0; }
+        soit a = @2[TPR + d4];
+        si f == 6 {
+            soit m = min(256, plus0(perlin_entier(px * 23, py * 23) * 3 + 128));
+            retour a * m >> 8;
+        }
+        si f == 7 {
+            soit m2 = min(256, plus0(voronoi_entier(px * 18, py * 18) * 5 / 2 - 154));
+            retour a * m2 >> 8;
+        }
+        retour a;
+    }
+    retour part_forme(f, dx, dy, r);
+}
+// ce que l'outil fait d'un point : sa couleur v, la part a (0 à 256), le coup au centre (x, y), le décalage du doigt
+fonction toile_teinte(o, v, a, i, j, c, x0, y0, l, dx, dy) {
+    si o == 2 {
+        si a >= 256 { retour 0xFFFFFF; }
+        retour su_meler(v, 0xFFFFFF, a * 255 >> 8);
+    }
+    si o == 7 {
+        // le flou : la moyenne des voisins (le morceau gardé avant le coup)
+        soit sr = 0;
+        soit sv = 0;
+        soit sb = 0;
+        soit n = 0;
+        pour v2 dans 0..9 {
+            soit qi = i + v2 % 3 - 1;
+            soit qj = j + v2 / 3 - 1;
+            si qi >= x0 && qj >= y0 && qi < x0 + l && qj < y0 + l {
+                soit w = @2[TCO + (qj - y0) * l + qi - x0];
+                sr = sr + ((w >> 16) & 255);
+                sv = sv + ((w >> 8) & 255);
+                sb = sb + (w & 255);
+                n = n + 1;
+            }
+        }
+        soit moy = ((sr / n) << 16) | ((sv / n) << 8) | (sb / n);
+        retour su_meler(v, moy, a * 255 >> 8);
+    }
+    si o == 8 {
+        // le doigt : la couleur d'où l'on vient
+        soit si_ = i - dx;
+        soit sj = j - dy;
+        soit w8 = v;
+        si si_ >= 0 && sj >= 0 && si_ < TW && sj < TW { w8 = @2[TCO + sj * TW + si_]; }
+        retour su_meler(v, w8, (a * 255 >> 8) * 3 / 4);
+    }
+    si o == 9 {
+        // le tampon : la toile d'avant le trait, prise au décalage
+        soit ci = i + @2[E + E_CLON + 3];
+        soit cj = j + @2[E + E_CLON + 4];
+        si ci .< 0 || cj .< 0 || ci >= TW || cj >= TW { retour v; }
+        retour su_meler(v, @2[TU + ((@2[E + E_TU + 1] - 1) & 7) * TW * TW + cj * TW + ci], a * 255 >> 8);
+    }
+    si o == 10 { retour su_meler(v, 0xFFFFFF, a * 255 >> 10); }
+    si o == 11 { retour su_meler(v, 0x000000, a * 255 >> 10); }
+    si a >= 256 { retour c; }
+    retour su_meler(v, c, a * 255 >> 8);
+}
+// un coup du pinceau (ou d'un autre outil) au point (x, y) de la toile, et ses reflets par la symétrie
 fonction toile_coup(x, y) {
+    soit n = toile_coup1(x, y);
+    si @2[E + E_SYMX] == 1 { n = n + toile_coup1(TW - 1 - x, y); }
+    si @2[E + E_SYMX + 1] == 1 { n = n + toile_coup1(x, TW - 1 - y); }
+    si @2[E + E_SYMX] == 1 && @2[E + E_SYMX + 1] == 1 { n = n + toile_coup1(TW - 1 - x, TW - 1 - y); }
+    retour min(1, n);
+}
+fonction toile_coup1(x, y) {
     soit r = max(1, @2[E + E_RAY]);
     soit f = @2[E + E_FORME];
+    soit o = @2[E + E_OUTIL2];
     soit c = couleur();
-    si @2[E + E_OUTIL2] == 2 { c = 0xFFFFFF; }
     soit force = @2[E + E_FORCE] + 1;
-    soit x0 = max(0, x - r);
-    soit x1 = min(TW - 1, x + r);
-    soit y0 = max(0, y - r);
-    soit y1 = min(TW - 1, y + r);
+    toile_profil(r, f);
+    soit x0 = max(0, x - r - 1);
+    soit x1 = min(TW - 1, x + r + 1);
+    soit y0 = max(0, y - r - 1);
+    soit y1 = min(TW - 1, y + r + 1);
     si x0 > x1 || y0 > y1 { retour 0; }
+    soit l = 2 * r + 3;
+    si o == 7 {
+        pour j0 dans y0..(y1 + 1) { pour i0 dans x0..(x1 + 1) { @2[TCO + (j0 - y0) * l + i0 - x0] = @2[TO + j0 * TW + i0]; } }
+    }
+    soit dx = 0;
+    soit dy = 0;
+    si o == 8 {
+        // le doigt : la toile entière d'avant ce coup, et d'où il vient
+        dx = x - @2[E + E_DOIGT];
+        dy = y - @2[E + E_DOIGT + 1];
+        pour j8 dans y0..(y1 + 1) {
+            pour i8 dans max(0, x0 - absolu(dx))..min(TW, x1 + 1 + absolu(dx)) {
+                si j8 - dy >= 0 && j8 - dy < TW { @2[TCO + (j8 - dy) * TW + i8] = @2[TO + (j8 - dy) * TW + i8]; }
+            }
+        }
+        @2[E + E_DOIGT] = x;
+        @2[E + E_DOIGT + 1] = y;
+    }
     pour j dans y0..(y1 + 1) {
         pour i dans x0..(x1 + 1) {
-            soit a = part_forme(f, i - x, j - y, r) * force >> 8;
-            si a >= 256 {
-                toile_point(i, j, c);
-            } sinon si a > 0 {
-                toile_point(i, j, su_meler(@2[TO + j * TW + i], c, a * 255 >> 8));
+            soit a = toile_part(f, i - x, j - y, r, i, j) * force >> 8;
+            si a > 0 {
+                toile_point(i, j, toile_teinte(o, @2[TO + j * TW + i], a, i, j, c, x0, y0, l, dx, dy));
             }
         }
     }
     a_poser(TOX + x0, TOY + y0, TOX + x1 + 1, TOY + y1 + 1);
     retour 1;
 }
-// des coups réguliers de (x0, y0) à (x1, y1)
+// des coups réguliers de (x0, y0) à (x1, y1) : l'espacement (en % du rayon), la gigue
 fonction toile_trait(x0, y0, x1, y1) {
     soit dx = x1 - x0;
     soit dy = y1 - y0;
-    soit pas = max(1, @2[E + E_RAY] / 4);
+    soit r = max(1, @2[E + E_RAY]);
+    soit pas = max(1, r * @2[E + E_ESP] / 100);
     si @2[E + E_FORME] == 5 { pas = 1; }
     soit n = su_racine(dx * dx + dy * dy) / pas + 1;
-    pour k dans 1..(n + 1) { toile_coup(x0 + (dx * k) ./ n, y0 + (dy * k) ./ n); }
+    soit g = r * @2[E + E_GIG] / 100;
+    pour k dans 1..(n + 1) {
+        soit gx = 0;
+        soit gy = 0;
+        si g > 0 {
+            gx = hasard(2 * g + 1) - g;
+            gy = hasard(2 * g + 1) - g;
+        }
+        toile_coup(x0 + (dx * k) ./ n + gx, y0 + (dy * k) ./ n + gy);
+    }
+}
+// le dégradé : de la couleur pleine en (x0, y0) à rien en (x1, y1), sur toute la toile (la force en est le plafond)
+fonction toile_degrade(x0, y0, x1, y1) {
+    soit c = couleur();
+    soit dx = x1 - x0;
+    soit dy = y1 - y0;
+    soit l2 = max(1, dx * dx + dy * dy);
+    soit force = @2[E + E_FORCE] + 1;
+    pour j dans 0..TW en bandes {
+        pour i dans 0..TW {
+            soit t = ((i - x0) * dx + (j - y0) * dy) * 256 ./ l2;
+            si t .< 0 { t = 0; }
+            si t > 256 { t = 256; }
+            soit a = (256 - t) * force >> 8;
+            si a > 0 { @2[TO + j * TW + i] = su_meler(@2[TO + j * TW + i], c, a * 255 >> 8); }
+        }
+    }
+    @2[E + E_VUE] = 1;
+    a_poser(TOX, TOY, TOX + TW, TOY + TW);
+    retour 1;
 }
 fonction prendre_couleur(c) {
     choisir_couleur(c);
@@ -192,21 +406,35 @@ fonction toile_souris(vx, vy, commence) {
             prendre_couleur(@2[TO + y * TW + x]);
             retour 1;
         }
+        si o == 9 && @2[E + E_CLON] == 0 {
+            // le tampon : le premier appui pose la source
+            @2[E + E_CLON] = 1;
+            @2[E + E_CLON + 1] = x;
+            @2[E + E_CLON + 2] = y;
+            retour 1;
+        }
+        si o == 9 && @2[E + E_CLON] == 1 {
+            @2[E + E_CLON] = 2;
+            @2[E + E_CLON + 3] = @2[E + E_CLON + 1] - x;
+            @2[E + E_CLON + 4] = @2[E + E_CLON + 2] - y;
+        }
         toile_garder();
         si o == 4 { retour toile_remplir(x, y); }
+        @2[E + E_DOIGT] = x;
+        @2[E + E_DOIGT + 1] = y;
         @2[E + E_TX] = x;
         @2[E + E_TX + 1] = y;
         @2[E + E_TX + 2] = x;
         @2[E + E_TX + 3] = y;
-        si o != 5 { toile_coup(x, y); }
+        si o != 5 && o != 6 { toile_coup(x, y); }
         retour 1;
     }
-    si o == 1 || o == 2 {
+    si o == 1 || o == 2 || o >= 7 {
         toile_trait(@2[E + E_TX + 2], @2[E + E_TX + 3], x, y);
         @2[E + E_TX + 2] = x;
         @2[E + E_TX + 3] = y;
     }
-    si o == 5 {
+    si o == 5 || o == 6 {
         @2[E + E_TX + 2] = x;
         @2[E + E_TX + 3] = y;
     }
@@ -215,19 +443,24 @@ fonction toile_souris(vx, vy, commence) {
 // la souris lâchée : le trait droit se pose
 fonction toile_lacher() {
     si @2[E + E_OUTIL2] == 5 { toile_trait(@2[E + E_TX], @2[E + E_TX + 1], @2[E + E_TX + 2], @2[E + E_TX + 3]); }
+    si @2[E + E_OUTIL2] == 6 { toile_degrade(@2[E + E_TX], @2[E + E_TX + 1], @2[E + E_TX + 2], @2[E + E_TX + 3]); }
 }
 fonction nom_outil2(k): texte {
-    soit t = ["", "Pinceau", "Gomme", "Pipette", "Remplir", "Trait"];
+    soit t = ["", "Pinceau", "Gomme", "Pipette", "Remplir", "Trait", "Dégradé", "Flou", "Doigt", "Tampon", "Éclaircir", "Assombrir"];
     retour t[k];
 }
 fonction nom_forme2(k): texte {
-    soit t = ["Doux", "Carré", "Dur", "Plume", "Cercle", "Bombe"];
+    soit t = ["Doux", "Carré", "Dur", "Plume", "Cercle", "Bombe", "Pochoir Perlin", "Pochoir Voronoi"];
     retour t[k];
 }
 fonction aide_outil2(k): texte {
     soit t = ["", "Pinceau : la couleur choisie ; la forme se choisit à côté de « Le pinceau ».", "Gomme : rend le blanc.",
               "Pipette : prend la couleur du point touché.", "Remplir : la tache touchée prend la couleur.",
-              "Trait : une ligne droite, de l'appui au lâcher."];
+              "Trait : une ligne droite, de l'appui au lâcher.",
+              "Dégradé : de la couleur pleine (l'appui) à rien (le lâcher), sur toute la toile.",
+              "Flou : chaque point prend la moyenne de ses voisins.", "Doigt : étale la peinture dans le sens du geste.",
+              "Tampon : le premier appui pose la source ; ensuite, peint ce qui est là-bas (reprendre l'outil : une source neuve).",
+              "Éclaircir : vers le blanc, doucement.", "Assombrir : vers le noir, doucement."];
     retour t[k];
 }
 fonction dessin_outil2(k, x, y, c) {
@@ -244,8 +477,30 @@ fonction dessin_outil2(k, x, y, c) {
     } sinon si k == 4 {
         su_carton(x + 4, y + 8, 14, 12, 2, c);
         su_disque(x + 21, y + 18, 3, c);
-    } sinon {
+    } sinon si k == 5 {
         pour j dans 0..18 { su_fond(x + 4 + j, y + 20 - j, 2, 2, c); }
+    } sinon si k == 6 {
+        pour j dans 0..18 { su_fond(x + 3 + j, y + 6, 1, 14, su_meler(c, C_PANNEAU, j * 13)); }
+    } sinon si k == 7 {
+        su_disque(x + 13, y + 13, 8, su_meler(c, C_PANNEAU, 120));
+        su_disque(x + 13, y + 13, 5, su_meler(c, C_PANNEAU, 60));
+        su_disque(x + 13, y + 13, 2, c);
+    } sinon si k == 8 {
+        su_disque(x + 9, y + 15, 5, c);
+        pour j dans 0..10 { su_fond(x + 12 + j, y + 13 - j / 2, 2, 4, su_meler(c, C_PANNEAU, j * 20)); }
+    } sinon si k == 9 {
+        su_carton(x + 6, y + 14, 14, 7, 2, c);
+        su_fond(x + 11, y + 4, 4, 10, c);
+        su_disque(x + 13, y + 4, 3, c);
+    } sinon si k == 10 {
+        su_disque(x + 13, y + 13, 6, c);
+        su_fond(x + 12, y + 1, 2, 3, c);
+        su_fond(x + 12, y + 22, 2, 3, c);
+        su_fond(x + 1, y + 12, 3, 2, c);
+        su_fond(x + 22, y + 12, 3, 2, c);
+    } sinon {
+        su_disque(x + 13, y + 13, 8, c);
+        su_disque(x + 16, y + 10, 7, C_PANNEAU);
     }
 }
 // .toile : « TOILEVTX », le côté, puis chaque point en trois octets ; et la même image en .png

@@ -1083,8 +1083,57 @@ fonction dessiner_outils() {
         su_zone(6, y, 64, 58, k);
     }
 }
-// la peinture : sur le modèle, le pinceau et la pipette ; sur la toile, les cinq
+// la peinture : sur le modèle, le pinceau et la pipette ; sur la toile, les onze (0.925), sur deux colonnes, leur nom
+// dans la ligne du bas
+// 0.925 : les réglages du pinceau de la toile (là où sont, pour le modèle, la brillance, le métal et les matériaux)
+fonction reglages_toile() {
+    su_curseur(PX, 408, PL, "Dureté", texte(@2[E + E_DUR]) + " %", @2[E + E_DUR], 100, 208);
+    su_curseur(PX, 450, PL, "Espacement", texte(@2[E + E_ESP]) + " % du rayon", @2[E + E_ESP] - 5, 395, 209);
+    su_curseur(PX, 492, PL, "Gigue", texte(@2[E + E_GIG]) + " % du rayon", @2[E + E_GIG], 100, 210);
+    su_texte(PX, 542, "L'atténuation", C_LIN, 1);
+    soit noms = ["Lisse", "Sphère", "Racine", "Pointe", "Linéaire", "Constante", "Carré inv."];
+    su_texte(PX + PL - su_largeur(noms[@2[E + E_ATT]], 0), 542, noms[@2[E + E_ATT]], C_BRONZE, 0);
+    pour ka dans 0..7 {
+        soit xa = PX + ka * 36;
+        si @2[E + E_ATT] == ka { su_cadre(xa, 568, 34, 34, 6, C_BRONZE, C_CASE); } sinon si su_survol(180 + ka) { su_carton(xa, 568, 34, 34, 6, C_CASE); }
+        // la courbe, dessinée
+        pour kx dans 0..26 {
+            soit hy = att_entier(kx * 256 / 26, ka) * 24 >> 8;
+            su_fond(xa + 4 + kx, 598 - hy, 1, max(1, hy), C_LIN);
+        }
+        su_zone(xa, 568, 34, 34, 180 + ka);
+    }
+    su_texte(PX, 620, "La symétrie", C_LIN, 1);
+    su_bouton(PX, 646, 122, 32, "Gauche-droite", 187, @2[E + E_SYMX]);
+    su_bouton(PX + 130, 646, 122, 32, "Haut-bas", 188, @2[E + E_SYMX + 1]);
+    si @2[E + E_OUTIL2] == 9 {
+        soit tt = "Tampon : posez la source";
+        si @2[E + E_CLON] == 1 { tt = "Tampon : la source est posée"; }
+        si @2[E + E_CLON] == 2 { tt = "Tampon : décalage " + texte_signe(@2[E + E_CLON + 3]) + ", " + texte_signe(@2[E + E_CLON + 4]); }
+        su_texte(PX, 696, tt, C_BRUME, 0);
+    }
+}
+fonction texte_signe(v): texte {
+    si v .< 0 { retour "-" + texte(0 - v); }
+    retour texte(v);
+}
 fonction dessiner_outils2() {
+    si toile2d() == 1 {
+        pour k2 dans 1..(NOUT2 + 1) {
+            soit xg = 4 + ((k2 - 1) % 2) * 36;
+            soit yg = VY + 6 + ((k2 - 1) / 2) * 48;
+            soit cg = C_LIN;
+            si @2[E + E_OUTIL2] == k2 {
+                su_cadre(xg, yg, 34, 44, 6, C_BRONZE, C_CASE);
+                cg = C_BRONZE;
+            } sinon si su_survol(30 + k2) {
+                su_carton(xg, yg, 34, 44, 6, C_CASE);
+            }
+            dessin_outil2(k2, xg + 4, yg + 9, cg);
+            su_zone(xg, yg, 34, 44, 30 + k2);
+        }
+        retour;
+    }
     soit n = 0;
     pour k dans 1..6 {
         si toile2d() == 1 || k == 1 || k == 3 {
@@ -1146,17 +1195,28 @@ fonction dessiner_ui(nom: texte, dit: texte) {
     }
     // le pinceau
     su_texte(PX, 58, "Le pinceau", C_LIN, 1);
-    pour kf dans 0..6 {
-        soit xf = PX + PL - 6 * 26 + 26 * kf;
+    soit nf = 6;
+    soit lf = 26;
+    si toile2d() == 1 {
+        nf = 8;
+        lf = 22;
+    }
+    pour kf dans 0..nf {
+        soit xf = PX + PL - nf * lf + lf * kf;
         soit cf = C_LIN;
         si @2[E + E_FORME] == kf {
-            su_cadre(xf, 54, 24, 22, 5, C_BRONZE, C_CASE);
+            su_cadre(xf, 54, lf - 2, 22, 5, C_BRONZE, C_CASE);
             cf = C_BRONZE;
         } sinon si su_survol(140 + kf) {
-            su_carton(xf, 54, 24, 22, 5, C_CASE);
+            su_carton(xf, 54, lf - 2, 22, 5, C_CASE);
         }
-        dessin_forme(kf, xf, 54, cf);
-        su_zone(xf, 54, 24, 22, 140 + kf);
+        si kf >= 6 {
+            // les pochoirs : des taches
+            pour kp dans 0..5 { su_disque(xf + 4 + (kp * 7) % 13 + (kf - 6) * 2, 58 + (kp * 5) % 13, 2 + (kp + kf) % 2, cf); }
+        } sinon {
+            dessin_forme(kf, xf, 54, cf);
+        }
+        su_zone(xf, 54, lf - 2, 22, 140 + kf);
     }
     su_curseur(PX, 80, PL, "Taille", texte(@2[E + E_RAY]), @2[E + E_RAY] - 2, 46, 201);
     su_curseur(PX, 122, PL, "Force", texte(@2[E + E_FORCE] * 100 / 255) + " %", @2[E + E_FORCE], 255, 202);
@@ -1187,19 +1247,23 @@ fonction dessiner_ui(nom: texte, dit: texte) {
         su_carton(xq, yq, 30, 22, 5, nuance(k2));
         su_zone(xq, yq, 30, 22, 220 + k2);
     }
-    su_curseur(PX, 408, PL, "Brillance", texte(@2[E + E_BRI] * 100 / 255) + " %", @2[E + E_BRI], 255, 205);
-    su_curseur(PX, 450, PL, "Métal", texte(@2[E + E_MET] * 100 / 255) + " %", @2[E + E_MET], 255, 206);
-    su_curseur(PX, 492, PL, "Profondeur du relief", texte(@2[E + E_PROF] * 100 / 255) + " %", @2[E + E_PROF], 255, 207);
-    // les matériaux
-    su_texte(PX, 542, "Les matériaux", C_LIN, 1);
-    su_texte(PX + PL - su_largeur(nom_materiau(@2[E + E_MATID]), 0), 542, nom_materiau(@2[E + E_MATID]), C_BRONZE, 0);
-    pour km dans 0..NMAT {
-        soit xm = PX + (km % 5) * 50;
-        soit ym = 568 + (km / 5) * 50;
-        si km == @2[E + E_MATID] { su_carton(xm, ym, 48, 48, 8, C_BRONZE); } sinon si su_survol(240 + km) { su_carton(xm, ym, 48, 48, 8, C_BORD); }
-        si km == @2[E + E_MATID] || su_survol(240 + km) { su_carton(xm + 2, ym + 2, 44, 44, 7, C_PANNEAU); }
-        montrer_rond(km, xm + 2, ym + 2);
-        su_zone(xm, ym, 48, 48, 240 + km);
+    si toile2d() == 1 {
+        reglages_toile();
+    } sinon {
+        su_curseur(PX, 408, PL, "Brillance", texte(@2[E + E_BRI] * 100 / 255) + " %", @2[E + E_BRI], 255, 205);
+        su_curseur(PX, 450, PL, "Métal", texte(@2[E + E_MET] * 100 / 255) + " %", @2[E + E_MET], 255, 206);
+        su_curseur(PX, 492, PL, "Profondeur du relief", texte(@2[E + E_PROF] * 100 / 255) + " %", @2[E + E_PROF], 255, 207);
+        // les matériaux
+        su_texte(PX, 542, "Les matériaux", C_LIN, 1);
+        su_texte(PX + PL - su_largeur(nom_materiau(@2[E + E_MATID]), 0), 542, nom_materiau(@2[E + E_MATID]), C_BRONZE, 0);
+        pour km dans 0..NMAT {
+            soit xm = PX + (km % 5) * 50;
+            soit ym = 568 + (km / 5) * 50;
+            si km == @2[E + E_MATID] { su_carton(xm, ym, 48, 48, 8, C_BRONZE); } sinon si su_survol(240 + km) { su_carton(xm, ym, 48, 48, 8, C_BORD); }
+            si km == @2[E + E_MATID] || su_survol(240 + km) { su_carton(xm + 2, ym + 2, 44, 44, 7, C_PANNEAU); }
+            montrer_rond(km, xm + 2, ym + 2);
+            su_zone(xm, ym, 48, 48, 240 + km);
+        }
     }
     // le Druide
     soit yd = VY + 6 + 10 * 62;
@@ -1398,6 +1462,13 @@ fonction preparer() {
     choisir_couleur(0xC9A27C);
     modele_neuf(0);
     @2[E + E_OUTIL2] = 1;
+    @2[E + E_DUR] = 0;
+    @2[E + E_ESP] = 25;
+    @2[E + E_GIG] = 0;
+    @2[E + E_ATT] = 0;
+    @2[E + E_SYMX] = 0;
+    @2[E + E_SYMX + 1] = 0;
+    @2[E + E_CLON] = 0;
     toile_neuve();
 }
 
@@ -1717,6 +1788,184 @@ fonction essai(dossier: texte) {
     afficher("gobatix : la toile : un trait de " + texte(peint) + " points ; la gomme : " + texte(gomme) + " ; annuler : " + texte(retour_)
              + " ; remplir dedans : " + texte(dedans > 18000) + ", dehors : " + texte(dehors == 0) + " ; la pipette : " + texte(pipette)
              + " ; les formes : " + texte(formes) + " sur 6 ; enregistrée et relue : " + texte(ecrit & relu));
+    essai_outils_toile(dossier);
+}
+// 0.925 : les outils complets de la toile (pinceau réglé, dégradé, flou, doigt, tampon, éclaircir, assombrir, pochoirs)
+fonction toile_compter(c) {
+    soit n = 0;
+    pour i dans 0..(TW * TW) { n = n + (@2[TO + i] == c); }
+    retour n;
+}
+fonction toile_peints() {
+    soit n = 0;
+    pour i dans 0..(TW * TW) { n = n + (@2[TO + i] != 0xFFFFFF); }
+    retour n;
+}
+fonction toile_remplir_tout(c) { pour i dans 0..(TW * TW) { @2[TO + i] = c; } }
+fonction lum(c) { retour ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255); }
+fonction tp(x, y) { retour @2[TO + y * TW + x]; }
+fonction essai_outils_toile(dossier: texte) {
+    @2[E + E_SALLE] = 1;
+    @2[E + E_P2D] = 1;
+    choisir_couleur(0x2050C0);
+    soit c = couleur();
+    @2[E + E_FORCE] = 255;
+    @2[E + E_RAY] = 20;
+    @2[E + E_FORME] = 0;
+    @2[E + E_OUTIL2] = 1;
+    // la dureté : 0, puis 100
+    toile_neuve();
+    @2[E + E_DUR] = 0;
+    toile_souris(TOX + 100, TOY + 100, 1);
+    soit p0 = toile_compter(c);
+    toile_neuve();
+    @2[E + E_DUR] = 100;
+    toile_souris(TOX + 100, TOY + 100, 1);
+    soit p100 = toile_compter(c);
+    soit durete = p100 > 1000 && p0 < p100 / 10;
+    @2[E + E_DUR] = 0;
+    // l'espacement : un trait serré, un trait lâche (des trous)
+    @2[E + E_RAY] = 6;
+    toile_neuve();
+    @2[E + E_ESP] = 10;
+    toile_souris(TOX + 20, TOY + 200, 1);
+    toile_souris(TOX + 480, TOY + 200, 0);
+    soit serre = toile_peints();
+    toile_neuve();
+    @2[E + E_ESP] = 400;
+    toile_souris(TOX + 20, TOY + 200, 1);
+    toile_souris(TOX + 480, TOY + 200, 0);
+    soit lache = toile_peints();
+    soit espacement = lache < serre * 3 / 4;
+    @2[E + E_ESP] = 25;
+    // la gigue : le même trait, plus large
+    toile_neuve();
+    @2[E + E_GIG] = 100;
+    toile_souris(TOX + 20, TOY + 200, 1);
+    toile_souris(TOX + 480, TOY + 200, 0);
+    soit hors = 0;
+    pour i2 dans 0..TW { hors = hors + (tp(i2, 190) != 0xFFFFFF) + (tp(i2, 210) != 0xFFFFFF); }
+    soit gigue = hors > 0;
+    @2[E + E_GIG] = 0;
+    // la symétrie
+    toile_neuve();
+    @2[E + E_SYMX] = 1;
+    toile_souris(TOX + 50, TOY + 60, 1);
+    soit sym = tp(TW - 1 - 50, 60) != 0xFFFFFF;
+    @2[E + E_SYMX] = 0;
+    // le dégradé, de gauche à droite
+    toile_neuve();
+    @2[E + E_OUTIL2] = 6;
+    toile_souris(TOX + 0, TOY + 256, 1);
+    toile_souris(TOX + 511, TOY + 256, 0);
+    toile_lacher();
+    soit degrade = proches(tp(0, 100), c) && tp(511, 400) == 0xFFFFFF && lum(tp(256, 300)) > lum(tp(100, 300)) && lum(tp(256, 300)) < lum(tp(400, 300));
+    // le flou, sur une frontière noir et blanc
+    pour j dans 0..TW { pour i dans 0..TW { si i < 256 { @2[TO + j * TW + i] = 0; } sinon { @2[TO + j * TW + i] = 0xFFFFFF; } } }
+    @2[E + E_OUTIL2] = 7;
+    @2[E + E_RAY] = 10;
+    toile_souris(TOX + 256, TOY + 256, 1);
+    soit flou = lum(tp(256, 256)) > 0 && lum(tp(256, 256)) < 765 && lum(tp(255, 256)) > 0;
+    // le doigt : le rouge de gauche étalé vers la droite
+    pour j3 dans 0..TW { pour i3 dans 0..TW { si i3 < 256 { @2[TO + j3 * TW + i3] = 0xE02020; } sinon { @2[TO + j3 * TW + i3] = 0xFFFFFF; } } }
+    @2[E + E_OUTIL2] = 8;
+    toile_souris(TOX + 240, TOY + 100, 1);
+    toile_souris(TOX + 300, TOY + 100, 0);
+    soit doigt = tp(285, 100) != 0xFFFFFF && ((tp(285, 100) >> 16) & 255) > (tp(285, 100) & 255);
+    // le tampon : la source sur un carré rouge, recopié ailleurs
+    toile_neuve();
+    pour j4 dans 50..80 { pour i4 dans 50..80 { @2[TO + j4 * TW + i4] = 0xE02020; } }
+    @2[E + E_OUTIL2] = 9;
+    @2[E + E_CLON] = 0;
+    @2[E + E_DUR] = 100;
+    toile_souris(TOX + 65, TOY + 65, 1);
+    toile_souris(TOX + 300, TOY + 300, 1);
+    toile_souris(TOX + 302, TOY + 302, 0);
+    soit tampon = proches(tp(300, 300), 0xE02020) && tp(330, 330) == 0xFFFFFF;
+    @2[E + E_DUR] = 0;
+    // éclaircir, assombrir, sur du gris
+    toile_remplir_tout(0x808080);
+    @2[E + E_OUTIL2] = 10;
+    toile_souris(TOX + 100, TOY + 100, 1);
+    @2[E + E_OUTIL2] = 11;
+    toile_souris(TOX + 300, TOY + 100, 1);
+    soit clair = lum(tp(100, 100)) > 384 && lum(tp(300, 100)) < 384;
+    // les pochoirs : des trous dans le coup
+    @2[E + E_OUTIL2] = 1;
+    @2[E + E_RAY] = 24;
+    @2[E + E_DUR] = 100;
+    toile_neuve();
+    toile_souris(TOX + 100, TOY + 100, 1);
+    soit plein = toile_peints();
+    toile_neuve();
+    @2[E + E_FORME] = 6;
+    toile_souris(TOX + 100, TOY + 100, 1);
+    soit perlin = toile_peints();
+    toile_neuve();
+    @2[E + E_FORME] = 7;
+    toile_souris(TOX + 100, TOY + 100, 1);
+    soit voronoi = toile_peints();
+    soit pochoirs = perlin > 0 && perlin < plein && voronoi > 0 && voronoi < plein;
+    // les sept atténuations : sept coups différents
+    @2[E + E_FORME] = 0;
+    @2[E + E_DUR] = 0;
+    soit sommes = tableau(7);
+    pour ka dans 0..7 {
+        @2[E + E_ATT] = ka;
+        toile_neuve();
+        toile_souris(TOX + 100, TOY + 100, 1);
+        soit sl = 0;
+        pour j5 dans 70..131 { pour i5 dans 70..131 { sl = sl + lum(tp(i5, j5)); } }
+        sommes[ka] = sl;
+    }
+    soit diff = 0;
+    pour ka2 dans 0..7 {
+        soit seul = 1;
+        pour kb dans 0..ka2 { si sommes[kb] == sommes[ka2] { seul = 0; } }
+        diff = diff + seul;
+    }
+    @2[E + E_ATT] = 0;
+    // le temps d'un coup (rayon 24) : doux, et pochoir Perlin
+    toile_neuve();
+    soit t0 = horloge_us();
+    pour kt dans 0..20 { toile_coup(100 + kt * 10, 300); }
+    soit td = (horloge_us() - t0) / 20;
+    @2[E + E_FORME] = 6;
+    soit t1 = horloge_us();
+    pour kt2 dans 0..20 { toile_coup(100 + kt2 * 10, 400); }
+    soit tpn = (horloge_us() - t1) / 20;
+    @2[E + E_FORME] = 0;
+    // la salle telle qu'on la voit : un dégradé, un trait en pochoir, la symétrie ; l'outil tampon choisi
+    toile_neuve();
+    choisir_couleur(0x3070D0);
+    @2[E + E_OUTIL2] = 6;
+    toile_souris(TOX + 0, TOY + 0, 1);
+    toile_souris(TOX + 0, TOY + 511, 0);
+    toile_lacher();
+    choisir_couleur(0xC04020);
+    @2[E + E_OUTIL2] = 1;
+    @2[E + E_FORME] = 7;
+    @2[E + E_RAY] = 30;
+    @2[E + E_SYMX] = 1;
+    toile_souris(TOX + 60, TOY + 120, 1);
+    toile_souris(TOX + 200, TOY + 380, 0);
+    @2[E + E_SYMX] = 0;
+    @2[E + E_FORME] = 0;
+    @2[E + E_OUTIL2] = 9;
+    dessiner_toile();
+    dessiner_ui("", "");
+    pour jv dans 0..VH { pour iv dans 0..VL { @2[SU_I + (VY + jv) * L + VX + iv] = @2[VUE + jv * VL + iv]; } }
+    png(dossier + "toile-salle.png", SU_I, L, H);
+    @2[E + E_OUTIL2] = 1;
+    @2[E + E_RAY] = 10;
+    toile_neuve();
+    @2[E + E_SALLE] = 0;
+    @2[E + E_P2D] = 0;
+    afficher("gobatix : les outils de la toile : dureté " + texte(durete) + " ; espacement " + texte(espacement) + " ; gigue " + texte(gigue)
+             + " ; symétrie " + texte(sym) + " ; dégradé " + texte(degrade) + " ; flou " + texte(flou) + " ; doigt " + texte(doigt)
+             + " ; tampon " + texte(tampon) + " ; éclaircir et assombrir " + texte(clair) + " ; pochoirs " + texte(pochoirs)
+             + " ; atténuations " + texte(diff) + " sur 7");
+    afficher("gobatix : un coup de rayon 24 : " + texte(td) + " us ; en pochoir Perlin : " + texte(tpn) + " us");
 }
 fonction empreinte_toile() {
     soit h = 14695981039346656037;
@@ -1795,12 +2044,21 @@ fonction commander(cmd, sx, sy) {
         @2[E + E_VUE] = 1;
         @2[E + E_UI] = 1;
     }
-    si cmd >= 31 && cmd <= 35 {
+    si cmd >= 31 && cmd <= 30 + NOUT2 {
         @2[E + E_OUTIL2] = cmd - 30;
+        si cmd == 39 { @2[E + E_CLON] = 0; }
         si cmd == 31 && toile2d() == 0 { @2[E + E_OUTIL] = 4; }
         @2[E + E_UI] = 1;
     }
-    si cmd >= 140 && cmd < 146 {
+    si cmd >= 180 && cmd <= 186 {
+        @2[E + E_ATT] = cmd - 180;
+        @2[E + E_UI] = 1;
+    }
+    si cmd == 187 || cmd == 188 {
+        @2[E + E_SYMX + cmd - 187] = 1 - @2[E + E_SYMX + cmd - 187];
+        @2[E + E_UI] = 1;
+    }
+    si cmd >= 140 && (cmd < 146 || (cmd < 148 && toile2d() == 1)) {
         @2[E + E_FORME] = cmd - 140;
         @2[E + E_UI] = 1;
     }
@@ -1840,6 +2098,9 @@ fonction glisser(cmd, sx, sy) {
     si cmd == 204 { @2[E + E_TEI] = su_valeur(PX - 8, PL + 16, sx, 1535); }
     si cmd == 205 { @2[E + E_BRI] = su_valeur(PX, PL, sx, 255); }
     si cmd == 206 { @2[E + E_MET] = su_valeur(PX, PL, sx, 255); }
+    si cmd == 208 { @2[E + E_DUR] = su_valeur(PX, PL, sx, 100); }
+    si cmd == 209 { @2[E + E_ESP] = 5 + su_valeur(PX, PL, sx, 395); }
+    si cmd == 210 { @2[E + E_GIG] = su_valeur(PX, PL, sx, 100); }
     si cmd == 126 {
         @2[E + E_QV] = su_valeur(RX + 12, 266, sx, 36);
         @2[E + E_QUOTA] = quota_de(@2[E + E_QV]);

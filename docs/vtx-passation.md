@@ -2475,3 +2475,13 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - La gravité : __gr_arbre(…, nb), __gr_pas(…, nb), __gr_juger(…, nb) ; l'arbre a 14 tableaux (13 : nb) ; les clés des
   grands cubes : (1 << 60) | (nb << 52) | (niveau << 40) | X << 26 | Y << 13 | Z. Les mots *_cote.
 - Version 924.
+
+## 0.925 : la salle de peinture, marche 2 (pinceaux et outils)
+- gobatix/toile.vtx : toile_profil (TPR, 134 << 24), toile_part, toile_teinte (les outils 7 à 11), toile_coup /
+  toile_coup1 (la symétrie), toile_trait (espacement, gigue), toile_degrade ; att_entier, perlin_entier,
+  voronoi_entier (Gobatix est en dunon : pas de flottant de 128 bits en code machine). E_DUR 300 … E_DOIGT 311 (les
+  places 168 à 173 sont prises par peindre_attente).
+- gobatix/coeur.vtx : dessiner_outils2 (deux colonnes), reglages_toile (cmd 208 à 210 glissés, 180 à 186, 187, 188),
+  essai_outils_toile (travail/toile-salle.png). tests/test_gobatix.py attend la ligne « les outils de la toile ».
+- Suite : marche 3 (sélections, masques, geler, texte), puis 1, puis 4.
+- Version 925.

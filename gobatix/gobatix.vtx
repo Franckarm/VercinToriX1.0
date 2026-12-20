@@ -82,7 +82,7 @@ fonction principal() {
                 @2[E + 61] = 6;
             } sinon si cmd == 110 {
                 @2[E + 61] = 3;
-            } sinon si (cmd >= 201 && cmd <= 207) || cmd == 126 {
+            } sinon si (cmd >= 201 && cmd <= 210) || cmd == 126 {
                 tenu = cmd;
                 glisser(cmd, sx, sy);
             } sinon si cmd != 0 {

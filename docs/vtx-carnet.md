@@ -1318,6 +1318,17 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    à la place cote, le centre à cote / 2). Le cube de 1 024 de l'essai : le même amas, les places fois quatre, 0,355 %
    d'erreur à theta 0,5. Ce qui existait déjà pour l'ADN : la famille « codes » (l'ADN dans un entier) et les brins de
    la machine (fixer, copier_arn, est_fixe, gene).*
+   *Le créateur (20 décembre, 10 h 55 et 10 h 58) : il en manque encore, des mots, il en est sûr ; Gobatix 2D : une
+   section spéciale comme 3DCoat Paint, des outils complets ; un logiciel façon GIMP plus tard. L'ordre : la marche 2
+   (pinceaux et outils), puis 3 (sélections et masques), puis 1 (calques et canaux PBR), puis 4 (matériaux
+   intelligents).
+   0.925, la marche 2 : la toile a onze outils (pinceau, gomme, pipette, remplir, trait, dégradé, flou, doigt, tampon,
+   éclaircir, assombrir) sur deux colonnes ; le pinceau a sa dureté, son espacement (jusqu'à 400 % du rayon), sa gigue,
+   sa courbe d'atténuation (les sept du vocabulaire, en entiers), la symétrie gauche-droite et haut-bas ; deux pochoirs
+   (Perlin, Voronoi). Trouvé : Gobatix est en « dunon; » et le code machine n'y sait pas encore le flottant de 128 bits
+   (plancher_128) : les mots du vocabulaire du rendu ne s'y forgent pas ; la toile a donc ses courbes et ses bruits en
+   entiers (plus rapides aussi). Un coup de rayon 24 : 89 µs (pochoir Perlin : 184 à 370 µs). L'essai de Gobatix
+   l'écrit (« les outils de la toile ») et laisse travail\toile-salle.png, la salle telle qu'on la voit.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
