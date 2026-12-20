@@ -798,6 +798,8 @@ fonction unite16(p) {
     retour 1;
 }
 fonction nom_forme(k): texte {
+    // 0.931 : une pointe de la toile n'est pas une forme de la sculpture (c'était le plantage de « Pointes et motifs »)
+    si k >= 6 { retour nom_forme2(k); }
     soit t = ["Boule", "Cube", "Cylindre", "Disque", "Anneau", "Pointe"];
     retour t[k];
 }
@@ -2129,6 +2131,10 @@ fonction commander(cmd, sx, sy) {
             soit rg = @2[E + E_RAY];
             @2[E + E_RAY] = @2[E + E_RAYS];
             @2[E + E_RAYS] = rg;
+            // la forme aussi : les pointes de la toile n'existent pas en sculpture
+            soit fg = @2[E + E_FORME];
+            @2[E + E_FORME] = @2[E + E_FORMES];
+            @2[E + E_FORMES] = fg;
         }
         @2[E + E_LISTE] = 0;
         @2[E + E_VUE] = 1;

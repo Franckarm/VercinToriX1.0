@@ -23,6 +23,7 @@ constante E_SMOV = 371;             // 1 : la sélection se déplace ; 372 à 37
 constante E_TSEL = 380;             // la toile : 1 une sélection ; 381 à 384 : x0 y0 x1 y1 (exclus)
 constante E_TMOV = 385;             // la toile : 1 la sélection se déplace ; 386, 387 : d'où (la toile) ; 388, 389 : de combien
 constante TBUF = 149 << 24;         // la toile : ce que la sélection emporte
+constante E_FORMES = 391;           // la forme de l'autre salle (la toile a ses pointes)
 constante E_SURV = 390;             // 1 : des traits de sélection sont sur la vue (à effacer)
 
 // ---------------------------------------------------------------- le modèle
@@ -517,10 +518,21 @@ fonction essai_selection(dossier: texte) {
     tsel_deplacer(200, 0);
     soit parti = @2[TO + 150 * 512 + 110] == 0xFFFFFF && @2[TO + 150 * 512 + 310] == 0 && @2[E + E_TSEL + 1] == 300;
     @2[E + E_TSEL] = 0;
+    // 0.931 : le .gob enrichi garde la toile, la matière choisie, la vue
+    choisir_couleur(0x30A050);
+    soit cav = couleur();
+    @2[E + E_MATID] = 3;
+    soit eg = enregistrer(dossier + "riche.gob");
+    toile_neuve();
+    @2[E + E_MATID] = 0;
+    choisir_couleur(0xFFFFFF);
+    soit cg = charger(dossier + "riche.gob");
+    soit riche = eg == 1 && cg == 1 && @2[TO + 150 * 512 + 310] == 0 && @2[E + E_MATID] == 3 && couleur() == cav;
+    si riche == 0 { afficher("gobatix : le .gob enrichi : " + texte(eg) + texte(cg) + " " + texte(@2[TO + 150 * 512 + 310]) + " " + texte(@2[E + E_MATID]) + " " + su_hexa(couleur(), 6)); }
     toile_neuve();
     commander(172, 0, 0);
     commander(170, 0, 0);
     afficher("gobatix : la sélection : le pointeur sur la peau " + texte(rp > 0 && rplat == 0) + " ; Objet " + texte(nobj > 0) + ", Fenêtre " + texte(nvide == 0 && ntout >= nobj)
              + " ; Déplacer " + texte(avant && apres) + " (" + texte(tdep / 1000) + " ms), annulé " + texte(remis) + " ; Remplir " + texte(bleu)
-             + " ; la toile : la fenêtre borne le pinceau " + texte(dedans && dehors) + ", Déplacer " + texte(parti));
+             + " ; la toile : la fenêtre borne le pinceau " + texte(dedans && dehors) + ", Déplacer " + texte(parti) + " ; le .gob enrichi " + texte(riche));
 }

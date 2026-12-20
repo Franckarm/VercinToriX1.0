@@ -972,6 +972,8 @@ fonction enregistrer(nom: texte) {
         }
     }
     octets(c, 0xFFFFFFFF, 4);
+    // 0.931 : le .gob enrichi : des sections nommées après la peau (un ancien Gobatix s'arrête avant)
+    gob_sections_ecrire(c);
     @2[E + E_MODIF] = 0;
     retour fermer(c) == 0;
 }
@@ -1024,6 +1026,7 @@ fonction charger(nom: texte) {
         }
         b2 = lire_octets(c, 4);
     }
+    gob_sections_lire(c);
     toutes_distances();
     fermer(c);
     @2[E + E_MODIF] = 0;

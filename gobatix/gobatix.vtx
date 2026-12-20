@@ -78,7 +78,7 @@ fonction principal() {
                 @2[E + 61] = 1;
             } sinon si cmd >= 115 && cmd < 120 {
                 @2[E + 61] = 2;
-                @2[E + 62] = cmd - 115;
+                @2[E + E_EXFMT] = cmd - 115;
             } sinon si cmd == 109 {
                 @2[E + 61] = 4;
             } sinon si cmd == 112 {
@@ -444,7 +444,7 @@ fonction principal() {
             @2[E + E_UI] = 1;
         }
         si @2[E + 61] == 2 {
-            dit = exporter_choix(nom, @2[E + 62]);
+            dit = exporter_choix(nom, @2[E + E_EXFMT]);
             @2[E + E_EXPO] = 0;
             @2[E + E_VUE] = 1;
             @2[E + E_UI] = 1;

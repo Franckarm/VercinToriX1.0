@@ -2544,3 +2544,9 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   tenu 7 (rectangle du modèle), 8 (déplacer le modèle), 9 (rectangle de la toile), 10 (déplacer la toile) ; Échap,
   Suppr (127, 8).
 - Livraison : lugus forger gobatix/gobatix.vtx --x64-windows --seul -o gobatix.exe, avec gobatix/recettes.
+
+## 0.931 : Gobatix 0.11 (le plantage des pointes, le .gob enrichi)
+- nom_forme(k) rend le nom d'une pointe pour k >= 6 ; la forme s'échange avec la salle (E_FORMES 391), comme le rayon.
+- Le format d'export : E_EXFMT 392 (il écrasait E + 62, le matériau choisi).
+- Le .gob : après la peau, des sections (nom de 4 lettres, longueur de 8 octets) : MATI, VUEC, TOIL (le côté, puis des
+  suites), FINS ; gob_sections_ecrire, gob_sections_lire (gobatix/exports.vtx).

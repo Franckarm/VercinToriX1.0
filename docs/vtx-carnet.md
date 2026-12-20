@@ -1376,6 +1376,14 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    la toile : Fenêtre (les outils n'agissent que dedans ; Suppr, Échap) et Déplacer ; le pointeur sur le modèle est un
    cercle couché dans le plan de la peau, à la taille vraie du pinceau, avec la normale. Gobatix livré seul :
    gobatix.exe et ses recettes (forgé pour Windows par vtxc128).*
+   *Le créateur (20 décembre, 20 h 25) : le .gob actuel est bien, il suffit de l'enrichir (pas de Bibracte) ; « Pointes
+   et motifs » fait planter Gobatix ; la 2D est bonne : peut-elle servir à dessiner le design des programmes et
+   d'Ogmios ?
+   0.931 (Gobatix 0.11) : le plantage venait du texte du bas, qui cherchait le nom d'une pointe de la toile parmi les six
+   formes de la sculpture ; corrigé, et la forme s'échange avec la salle comme le rayon (une pointe ne passe plus en
+   sculpture). Un autre défaut trouvé : le format d'export choisi s'écrivait sur la place du matériau (E + 62). Le .gob
+   enrichi : des sections nommées après la matière et la peau (MATI, VUEC, TOIL, FINS), les inconnues sautées ; un
+   ancien Gobatix lit toujours la matière.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

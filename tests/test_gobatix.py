@@ -35,7 +35,7 @@ for t in ("annuler change la vue : 1 ; refaire la rend : 1", "enregistrer : 1", 
           "la finesse revient : 1 (512) ; la même vue en haut : 1 ; en bas après un coup : 1", "effacer un fichier : 0110",
           "la maison : trois salles 1 ; le Druide d'abord inconnu 1, il grossit la vue 1, l'affine 1, hésite 1 puis attend 1, conseille un pinceau lourd 1 ; la boussole 1 ; les quatre valeurs 1 ; le cuivre 1, l'or 1, le feu 1 ; le présentoir 1",
           "les exports : glb 1, stl 1, ply 1", "la toile en jpeg 1", "la toile de 4096 : peinte 1, annulée 1, refaite 1",
-          "la sélection : le pointeur sur la peau 1 ; Objet 1, Fenêtre 1 ; Déplacer 1", "annulé 1 ; Remplir 1 ; la toile : la fenêtre borne le pinceau 1, Déplacer 1"):
+          "la sélection : le pointeur sur la peau 1 ; Objet 1, Fenêtre 1 ; Déplacer 1", "annulé 1 ; Remplir 1 ; la toile : la fenêtre borne le pinceau 1, Déplacer 1 ; le .gob enrichi 1"):
     dire(t in s, t, s)
 m = re.search(r"les pinceaux :((?: \d)+)", s)
 dire(bool(m) and all(x in "23" for x in m.group(1).split()) and len(m.group(1).split()) == 10, "les dix pinceaux changent la matière", s)

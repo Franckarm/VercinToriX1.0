@@ -508,3 +508,95 @@ fonction exporter_choix(nom: texte, k): texte {
     si n > 0 { retour "exporté : " + f + " (" + texte(n) + " faces)"; }
     retour "impossible d'écrire " + f;
 }
+
+// ---- 0.931 : le .gob enrichi (le créateur, 20 décembre : « le .gob actuel est bien, il suffit de l'enrichir »).
+// Après la matière et la peau, des sections : un nom de 4 lettres, sa longueur (8 octets), ses octets. Une section
+// inconnue se saute : un Gobatix plus ancien lit ce qu'il connaît, un plus récent ajoute les siennes.
+//   MATI : la matière choisie (teinte, saturation, clarté, brillance, métal, matériau, relief : 7 x 8 octets)
+//   VUEC : la vue (les angles, la distance, ce que l'œil regarde : 6 x 8 octets)
+//   TOIL : la toile, si elle n'est pas blanche : son côté (4), puis des suites de points égaux, leur nombre (4) et leur
+//          couleur (3)
+//   FINS : la fin
+constante E_EXFMT = 392;            // le format d'export choisi
+fonction gob_nom(t: texte) {
+    soit v = 0;
+    pour i dans 0..4 { v = v | ((car(t, i) & 255) << (8 * i)); }
+    retour v;
+}
+fonction gob_sections_ecrire(c) {
+    octets(c, gob_nom("MATI"), 4);
+    octets(c, 56, 8);
+    pour k dans [E_TEI, E_SAT, E_CLA, E_BRI, E_MET, E_MATID, E_PROF] { octets(c, @2[E + k], 8); }
+    octets(c, gob_nom("VUEC"), 4);
+    octets(c, 48, 8);
+    pour k2 dans 0..6 { octets(c, @2[E + k2], 8); }
+    // la toile : seulement si l'on y a peint
+    soit w = tw();
+    soit blanche = 1;
+    pour i dans 0..(w * w) { si @2[TO + i] != 0xFFFFFF { blanche = 0; } }
+    si blanche == 0 {
+        // la longueur d'abord : compter les suites
+        soit ns = 0;
+        soit j = 0;
+        tantque j < w * w {
+            soit k3 = j + 1;
+            tantque k3 < w * w && @2[TO + k3] == @2[TO + j] { k3 = k3 + 1; }
+            ns = ns + 1;
+            j = k3;
+        }
+        octets(c, gob_nom("TOIL"), 4);
+        octets(c, 4 + 7 * ns, 8);
+        octets(c, w, 4);
+        soit j2 = 0;
+        tantque j2 < w * w {
+            soit k4 = j2 + 1;
+            tantque k4 < w * w && @2[TO + k4] == @2[TO + j2] { k4 = k4 + 1; }
+            octets(c, k4 - j2, 4);
+            octets(c, @2[TO + j2], 3);
+            j2 = k4;
+        }
+    }
+    octets(c, gob_nom("FINS"), 4);
+    octets(c, 0, 8);
+}
+fonction gob_sections_lire(c) {
+    soit nm = lire_octets(c, 4);
+    soit tours = 0;
+    tantque nm != gob_nom("FINS") && nm != 0xFFFFFFFF && tours < 64 {
+        soit l = lire_octets(c, 8);
+        si nm == gob_nom("MATI") && l == 56 {
+            pour k dans [E_TEI, E_SAT, E_CLA, E_BRI, E_MET, E_MATID, E_PROF] { @2[E + k] = lire_octets(c, 8); }
+        } sinon si nm == gob_nom("VUEC") && l == 48 {
+            pour k2 dans 0..6 { @2[E + k2] = lire_octets(c, 8); }
+        } sinon si nm == gob_nom("TOIL") {
+            soit w = lire_octets(c, 4);
+            si w == 512 || w == 1024 || w == 2048 || w == 4096 {
+                @2[E + E_TW] = w;
+                soit j = 0;
+                tantque j < w * w {
+                    soit n = lire_octets(c, 4);
+                    soit col = lire_octets(c, 3);
+                    si n == 0 || n > w * w - j { n = w * w - j; }
+                    pour i dans j..(j + n) { @2[TO + i] = col; }
+                    j = j + n;
+                }
+                toile_neuve_sans_effacer();
+            } sinon {
+                pour q dans 4..l { lire_car(c); }
+            }
+        } sinon {
+            // une section inconnue : sautée
+            pour q2 dans 0..l { lire_car(c); }
+        }
+        nm = lire_octets(c, 4);
+        tours = tours + 1;
+    }
+}
+fonction toile_neuve_sans_effacer() {
+    @2[E + E_TU] = 0;
+    @2[E + E_TU + 1] = 0;
+    @2[E + E_TU + 2] = 0;
+    @2[E + E_TRN] = 0;
+    @2[E + E_TSER] = @2[E + E_TSER] + 1;
+    toile_cadrer();
+}
