@@ -6467,6 +6467,54 @@ fonction __gr_place(v: flottant_petuar) {
     retour entier(v);
 }
 
+// 0.924 : les cubes de 512 et 1 024 (et jusqu'à 4 096) de côté, comme la matière de Gobatix : nb bits par axe (8 pour
+// 256) ; l'ombre nulle est alors la place cote (512, 1 024), le centre exact cote / 2
+fonction __gr_bits(cote) {
+    soit nb = 8;
+    tantque nb < 12 && (1 << nb) < cote { nb = nb + 1; }
+    retour nb;
+}
+fonction __gr_place_b(v: flottant_petuar, nb) {
+    si nb == 8 { retour __gr_place(v); }
+    soit hautb = (1 << nb) - 1;
+    si v < 0.0Q { retour 0; }
+    si v >= flottant_petuar(hautb) { retour hautb; }
+    retour entier(v);
+}
+fonction __gr_morton_b(r, g, b, nb) {
+    soit c = 0;
+    soit k = nb - 1;
+    pour i dans 0..nb {
+        c = c * 8 + ((r >> k) & 1) * 4 + ((g >> k) & 1) * 2 + ((b >> k) & 1);
+        k = k - 1;
+    }
+    retour c;
+}
+// la clé d'une case d'un grand cube : (1 << 60) | (nb << 52) | (niveau << 40) | (X << 26) | (Y << 13) | Z
+fonction __gr_cle_b(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar, k, nb) {
+    si nb == 8 { retour __gr_cle(x, y, z, k); }
+    soit masque = (((1 << nb) - 1) >> (nb - k)) << (nb - k);
+    retour (1 << 60) | (nb << 52) | (k << 40) | ((__gr_place_b(x, nb) & masque) << 26) | ((__gr_place_b(y, nb) & masque) << 13)
+           | (__gr_place_b(z, nb) & masque);
+}
+// trois chiffres hexadécimaux
+fonction __gr_hex3(t: texte, p, v) {
+    __gr_hex2(t, p + 1, v & 255);
+    soit h = (v >> 8) & 15;
+    si h < 10 { changer_car(t, p, 48 + h); } sinon { changer_car(t, p, 55 + h); }
+}
+// « #XXX.YYY.ZZZ » : un point d'un grand cube (trois chiffres hexadécimaux par axe)
+fonction __gr_point_grand(r, g, b): texte {
+    soit t = texte_neuf(12);
+    changer_car(t, 0, 35);
+    __gr_hex3(t, 1, r);
+    changer_car(t, 4, 46);
+    __gr_hex3(t, 5, g);
+    changer_car(t, 8, 46);
+    __gr_hex3(t, 9, b);
+    retour t;
+}
+
 // code_morton : l'adresse #RRGGBB, ses bits entrelacés (à chaque bit, du plus fort : R, G, B)
 fonction code_morton(r, g, b) {
     soit c = 0;
@@ -6516,6 +6564,20 @@ fonction __gr_point(r, g, b): texte {
 
 // texte_case, texte_point : « #C04080 (2) », « #C04080 »
 fonction texte_case(cle): texte {
+    si ((cle >> 60) & 1) == 1 {
+        soit kg = (cle >> 40) & 255;
+        soit deux = 0;
+        si kg >= 10 { deux = 1; }
+        soit tg = texte_neuf(16 + deux);
+        soit pg = __gr_point_grand((cle >> 26) & 8191, (cle >> 13) & 8191, cle & 8191);
+        pour ig dans 0..12 { changer_car(tg, ig, car(pg, ig)); }
+        changer_car(tg, 12, 32);
+        changer_car(tg, 13, 40);
+        si deux == 1 { changer_car(tg, 14, 48 + kg / 10); }
+        changer_car(tg, 14 + deux, 48 + kg % 10);
+        changer_car(tg, 15 + deux, 41);
+        retour tg;
+    }
     soit k = cle >> 24;
     soit t = texte_neuf(11);
     changer_car(t, 0, 35);
@@ -6538,8 +6600,11 @@ fonction depuis_centre(v: flottant_petuar): flottant_petuar {
     retour v - 128.0Q;
 }
 
-// gravite_arbre : l'arbre bâti sur n corps, avec la masse et le centre de masse de chaque case
+// gravite_arbre : l'arbre bâti sur n corps, avec la masse et le centre de masse de chaque case (le cube de 256)
 fonction gravite_arbre(x, y, z, m, n) {
+    retour __gr_arbre(x, y, z, m, n, 8);
+}
+fonction __gr_arbre(x, y, z, m, n, nb) {
     soit ordre = tableau(n);
     soit codes = tableau(n);
     soit deb = tableau(0);
@@ -6552,10 +6617,10 @@ fonction gravite_arbre(x, y, z, m, n) {
     // les corps rangés par leur code (le code et le numéro dans un seul nombre)
     soit cles = tableau(n);
     pour i dans 0..n {
-        soit bx = __gr_place(__vt_lire(x, i));
-        soit by = __gr_place(__vt_lire(y, i));
-        soit bz = __gr_place(__vt_lire(z, i));
-        cles[i] = (code_morton(bx, by, bz) << 32) | i;
+        soit bx = __gr_place_b(__vt_lire(x, i), nb);
+        soit by = __gr_place_b(__vt_lire(y, i), nb);
+        soit bz = __gr_place_b(__vt_lire(z, i), nb);
+        cles[i] = (__gr_morton_b(bx, by, bz, nb) << 32) | i;
     }
     trier(cles);
     pour j dans 0..n {
@@ -6572,8 +6637,8 @@ fonction gravite_arbre(x, y, z, m, n) {
     soit q = 0;
     tantque q < longueur(deb) {
         soit k = niv[q];
-        si k < 8 && fin[q] - deb[q] > 8 {
-            soit dec = 3 * (7 - k);
+        si k < nb && fin[q] - deb[q] > 8 {
+            soit dec = 3 * (nb - 1 - k);
             enf[q] = longueur(deb);
             soit jj = deb[q];
             tantque jj < fin[q] {
@@ -6589,7 +6654,7 @@ fonction gravite_arbre(x, y, z, m, n) {
                 ajouter(nenf, 0);
                 ajouter(niv, k + 1);
                 ajouter(pre, codes[jj] >> dec);
-                ajouter(cle, __gr_cle(__vt_lire(x, b), __vt_lire(y, b), __vt_lire(z, b), k + 1));
+                ajouter(cle, __gr_cle_b(__vt_lire(x, b), __vt_lire(y, b), __vt_lire(z, b), k + 1, nb));
                 nenf[q] = nenf[q] + 1;
                 jj = j2;
             }
@@ -6638,7 +6703,7 @@ fonction gravite_arbre(x, y, z, m, n) {
             __vt_ecrire(cz, p, 0.0Q);
         }
     }
-    soit a = tableau(13);
+    soit a = tableau(14);
     a[0] = ordre;
     a[1] = codes;
     a[2] = deb;
@@ -6652,6 +6717,7 @@ fonction gravite_arbre(x, y, z, m, n) {
     a[10] = cy;
     a[11] = cz;
     a[12] = cm;
+    a[13] = nb;
     retour a;
 }
 
@@ -6665,15 +6731,23 @@ fonction gravite_case(a, cle) {
     soit enf = a[4];
     soit nenf = a[5];
     soit pre = a[7];
+    soit nb = a[13];
     soit k = cle >> 24;
     soit c = code_morton((cle >> 16) & 255, (cle >> 8) & 255, cle & 255);
+    si ((cle >> 60) & 1) == 1 {
+        si ((cle >> 52) & 255) != nb { retour 0 - 1; }
+        k = (cle >> 40) & 255;
+        c = __gr_morton_b((cle >> 26) & 8191, (cle >> 13) & 8191, cle & 8191, nb);
+    } sinon si nb != 8 {
+        retour 0 - 1;
+    }
     soit q = 0;
     soit niveau = 0;
     tantque niveau < k {
         si nenf[q] == 0 {
             retour 0 - 1;
         }
-        soit voulu = c >> (3 * (7 - niveau));
+        soit voulu = c >> (3 * (nb - 1 - niveau));
         soit suivant = 0 - 1;
         pour e dans enf[q]..(enf[q] + nenf[q]) {
             si pre[e] == voulu { suivant = e; }
@@ -6692,19 +6766,23 @@ fonction gravite_corps(a, q) {
     retour fin[q] - deb[q];
 }
 fonction gravite_centre_masse(a, q): texte {
+    soit nb = a[13];
+    si nb != 8 {
+        retour __gr_point_grand(__gr_place_b(__vt_lire(a[9], q), nb), __gr_place_b(__vt_lire(a[10], q), nb), __gr_place_b(__vt_lire(a[11], q), nb));
+    }
     retour __gr_point(__gr_place(__vt_lire(a[9], q)), __gr_place(__vt_lire(a[10], q)), __gr_place(__vt_lire(a[11], q)));
 }
 
 // la case q vue du corps de code c : vrai (un seul point), faux (s'ouvrir), inconnu (vide), variable (le corps y est)
-fonction __gr_juger(niv, pre, cm, q, c, d2: flottant_petuar, theta: flottant_petuar): logique {
+fonction __gr_juger(niv, pre, cm, q, c, d2: flottant_petuar, theta: flottant_petuar, nb): logique {
     si __vt_lire(cm, q) <= 0.0Q {
         retour inconnu;
     }
     soit k = niv[q];
-    si (c >> (3 * (8 - k))) == pre[q] {
+    si (c >> (3 * (nb - k))) == pre[q] {
         retour variable;
     }
-    soit t: flottant_petuar = flottant_petuar(256 >> k);
+    soit t: flottant_petuar = flottant_petuar((1 << nb) >> k);
     si t * t < theta * theta * d2 {
         retour vrai;
     }
@@ -6724,6 +6802,7 @@ fonction __gr_forces(a, x, y, z, m, n, theta: flottant_petuar, ax, ay, az) {
     soit cy = a[10];
     soit cz = a[11];
     soit cm = a[12];
+    soit nb = a[13];
     soit inter = 0;
     soit pile = tableau(0);
     pour j dans 0..n {
@@ -6745,7 +6824,7 @@ fonction __gr_forces(a, x, y, z, m, n, theta: flottant_petuar, ax, ay, az) {
             soit dz: flottant_petuar = __vt_lire(cz, q) - zi;
             soit d2: flottant_petuar = dx * dx + dy * dy + dz * dz + 1.0Q;
             soit ouvrir = 0;
-            selon __gr_juger(niv, pre, cm, q, c, d2, theta) {
+            selon __gr_juger(niv, pre, cm, q, c, d2, theta, nb) {
                 vrai {
                     soit s: flottant_petuar = __vt_lire(cm, q) / (d2 * racine(d2));
                     fx = fx + dx * s;
@@ -6842,6 +6921,9 @@ fonction gravite_centre(x, y, z, n, ax, ay, az, masse: flottant_petuar) {
 // gravite_pas : un pas de temps dt (le saut de grenouille : demi-vitesse, position, l'arbre rebâti, demi-vitesse) ;
 // ax, ay, az : les accélérations du pas d'avant (gravite une fois au départ) ; rend le nombre d'interactions
 fonction gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_petuar, dt: flottant_petuar) {
+    retour __gr_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta, dt, 8);
+}
+fonction __gr_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_petuar, dt: flottant_petuar, nb) {
     soit h: flottant_petuar = dt * 0.5Q;
     pour i dans 0..n {
         __vt_ecrire(vx, i, __vt_lire(vx, i) + h * __vt_lire(ax, i));
@@ -6851,7 +6933,7 @@ fonction gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_petu
         __vt_ecrire(y, i, __vt_lire(y, i) + dt * __vt_lire(vy, i));
         __vt_ecrire(z, i, __vt_lire(z, i) + dt * __vt_lire(vz, i));
     }
-    soit inter = __gr_forces(gravite_arbre(x, y, z, m, n), x, y, z, m, n, theta, ax, ay, az);
+    soit inter = __gr_forces(__gr_arbre(x, y, z, m, n, nb), x, y, z, m, n, theta, ax, ay, az);
     pour i2 dans 0..n {
         __vt_ecrire(vx, i2, __vt_lire(vx, i2) + h * __vt_lire(ax, i2));
         __vt_ecrire(vy, i2, __vt_lire(vy, i2) + h * __vt_lire(ay, i2));
@@ -6859,6 +6941,45 @@ fonction gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_petu
     }
     retour inter;
 }
+
+// -- les grands cubes (0.924) : cote 256, 512, 1 024… (arrondi à la puissance de deux au-dessus, 4 096 au plus)
+// gravite_arbre_cote, gravite_cote, gravite_pas_cote : les mêmes que pour 256, dans un cube de côté cote
+fonction gravite_arbre_cote(x, y, z, m, n, cote) {
+    retour __gr_arbre(x, y, z, m, n, __gr_bits(cote));
+}
+fonction gravite_cote(x, y, z, m, n, ax, ay, az, theta: flottant_petuar, cote) {
+    retour __gr_forces(__gr_arbre(x, y, z, m, n, __gr_bits(cote)), x, y, z, m, n, theta, ax, ay, az);
+}
+fonction gravite_pas_cote(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_petuar, dt: flottant_petuar, cote) {
+    retour __gr_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta, dt, __gr_bits(cote));
+}
+// cle_case_cote, texte_point_cote : la case du niveau k d'un point d'un grand cube (« #200.200.200 (1) » par
+// texte_case) ; son point « #XXX.YYY.ZZZ »
+fonction cle_case_cote(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar, k, cote) {
+    retour __gr_cle_b(x, y, z, k, __gr_bits(cote));
+}
+fonction texte_point_cote(x: flottant_petuar, y: flottant_petuar, z: flottant_petuar, cote): texte {
+    soit nb = __gr_bits(cote);
+    si nb == 8 { retour texte_point(x, y, z); }
+    retour __gr_point_grand(__gr_place_b(x, nb), __gr_place_b(y, nb), __gr_place_b(z, nb));
+}
+// depuis_centre_cote, gravite_centre_cote : le centre exact d'un grand cube (cote / 2 ; l'ombre nulle à la place cote)
+fonction depuis_centre_cote(v: flottant_petuar, cote): flottant_petuar {
+    retour v - flottant_petuar(1 << (__gr_bits(cote) - 1));
+}
+fonction gravite_centre_cote(x, y, z, n, ax, ay, az, masse: flottant_petuar, cote) {
+    pour i dans 0..n {
+        soit dx: flottant_petuar = 0.0Q - depuis_centre_cote(__vt_lire(x, i), cote);
+        soit dy: flottant_petuar = 0.0Q - depuis_centre_cote(__vt_lire(y, i), cote);
+        soit dz: flottant_petuar = 0.0Q - depuis_centre_cote(__vt_lire(z, i), cote);
+        soit d2: flottant_petuar = dx * dx + dy * dy + dz * dz + 1.0Q;
+        soit sg: flottant_petuar = masse / (d2 * racine(d2));
+        __vt_ecrire(ax, i, __vt_lire(ax, i) + dx * sg);
+        __vt_ecrire(ay, i, __vt_lire(ay, i) + dy * sg);
+        __vt_ecrire(az, i, __vt_lire(az, i) + dz * sg);
+    }
+}
+
 // les variantes de la gravité pour le flottant de 64 et de 32 bits
 fonction __cle_case_f(x: flottant, y: flottant, z: flottant, k) { retour cle_case(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k); }
 fonction __cle_case_s(x: flottant_32, y: flottant_32, z: flottant_32, k) { retour cle_case(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k); }
@@ -6874,6 +6995,18 @@ fonction __gravite_centre_f(x, y, z, n, ax, ay, az, masse: flottant) { retour gr
 fonction __gravite_centre_s(x, y, z, n, ax, ay, az, masse: flottant_32) { retour gravite_centre(x, y, z, n, ax, ay, az, flottant_petuar(masse)); }
 fonction __gravite_pas_f(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant, dt: flottant) { retour gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt)); }
 fonction __gravite_pas_s(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_32, dt: flottant_32) { retour gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt)); }
+fonction __gravite_cote_f(x, y, z, m, n, ax, ay, az, theta: flottant, cote) { retour gravite_cote(x, y, z, m, n, ax, ay, az, flottant_petuar(theta), cote); }
+fonction __gravite_cote_s(x, y, z, m, n, ax, ay, az, theta: flottant_32, cote) { retour gravite_cote(x, y, z, m, n, ax, ay, az, flottant_petuar(theta), cote); }
+fonction __gravite_pas_cote_f(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant, dt: flottant, cote) { retour gravite_pas_cote(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt), cote); }
+fonction __gravite_pas_cote_s(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_32, dt: flottant_32, cote) { retour gravite_pas_cote(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt), cote); }
+fonction __cle_case_cote_f(x: flottant, y: flottant, z: flottant, k, cote) { retour cle_case_cote(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k, cote); }
+fonction __cle_case_cote_s(x: flottant_32, y: flottant_32, z: flottant_32, k, cote) { retour cle_case_cote(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k, cote); }
+fonction __texte_point_cote_f(x: flottant, y: flottant, z: flottant, cote): texte { retour texte_point_cote(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), cote); }
+fonction __texte_point_cote_s(x: flottant_32, y: flottant_32, z: flottant_32, cote): texte { retour texte_point_cote(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), cote); }
+fonction __depuis_centre_cote_f(v: flottant, cote): flottant { retour flottant_64(depuis_centre_cote(flottant_petuar(v), cote)); }
+fonction __depuis_centre_cote_s(v: flottant_32, cote): flottant_32 { retour flottant_32(depuis_centre_cote(flottant_petuar(v), cote)); }
+fonction __gravite_centre_cote_f(x, y, z, n, ax, ay, az, masse: flottant, cote) { retour gravite_centre_cote(x, y, z, n, ax, ay, az, flottant_petuar(masse), cote); }
+fonction __gravite_centre_cote_s(x, y, z, n, ax, ay, az, masse: flottant_32, cote) { retour gravite_centre_cote(x, y, z, n, ax, ay, az, flottant_petuar(masse), cote); }
 // ---- fin de la gravité
 
 // ---- 0.923 : le vocabulaire du rendu et de la chimie (écrit par outils/rendu_chimie.py)
@@ -7531,6 +7664,267 @@ fonction ior_commun(k): flottant_petuar {
     retour __vn_inconnu();
 }
 
+// -- famille « le vivant : ADN, ARN, protéines » (0.924 ; Biopython Seq, transcribe, translate, gc_fraction, MeltingTemp,
+// molecular_weight, ProtParam). Une séquence est un texte : « ATGGCC… » (ADN), « AUGGCC… » (ARN), « MA… » (une protéine,
+// une lettre par acide aminé). Majuscules ou minuscules. Les mots de la famille « codes » (complement_adn…) travaillent,
+// eux, sur l'ADN rangé dans un entier, deux bits par base.
+
+// le code d'une base : A 0, C 1, G 2, T ou U 3 ; 4 sinon (N, une lettre inconnue)
+fonction __vi_base(c) {
+    si c >= 97 && c <= 122 { c = c - 32; }
+    si c == 65 { retour 0; }
+    si c == 67 { retour 1; }
+    si c == 71 { retour 2; }
+    si c == 84 || c == 85 { retour 3; }
+    retour 4;
+}
+fonction __vi_copie(s: texte): texte {
+    soit n = longueur(s);
+    soit r = texte_neuf(n);
+    pour i dans 0..n { changer_car(r, i, car(s, i)); }
+    retour r;
+}
+// transcrire, retro_transcrire : l'ADN en ARN (T devient U), l'ARN en ADN (U devient T)
+fonction transcrire(s: texte): texte {
+    soit r = __vi_copie(s);
+    pour i dans 0..longueur(r) {
+        si car(r, i) == 84 { changer_car(r, i, 85); }
+        si car(r, i) == 116 { changer_car(r, i, 117); }
+    }
+    retour r;
+}
+fonction retro_transcrire(s: texte): texte {
+    soit r = __vi_copie(s);
+    pour i dans 0..longueur(r) {
+        si car(r, i) == 85 { changer_car(r, i, 84); }
+        si car(r, i) == 117 { changer_car(r, i, 116); }
+    }
+    retour r;
+}
+// brin_complementaire, brin_oppose : chaque base remplacée par sa partenaire (A-T ou A-U, C-G ; l'ARN reste de l'ARN) ;
+// le brin d'en face, lu dans son sens (le complémentaire à l'envers, de 5' en 3')
+fonction __vi_partenaire(c, arn) {
+    soit b = __vi_base(c);
+    soit bas = 0;
+    si c >= 97 { bas = 32; }
+    si b == 0 {
+        si arn == 1 { retour 85 + bas; }
+        retour 84 + bas;
+    }
+    si b == 1 { retour 71 + bas; }
+    si b == 2 { retour 67 + bas; }
+    si b == 3 { retour 65 + bas; }
+    retour c;
+}
+fonction __vi_est_arn(s: texte) {
+    pour i dans 0..longueur(s) {
+        si car(s, i) == 85 || car(s, i) == 117 { retour 1; }
+    }
+    retour 0;
+}
+fonction brin_complementaire(s: texte): texte {
+    soit arn = __vi_est_arn(s);
+    soit r = __vi_copie(s);
+    pour i dans 0..longueur(r) { changer_car(r, i, __vi_partenaire(car(s, i), arn)); }
+    retour r;
+}
+fonction brin_oppose(s: texte): texte {
+    soit arn = __vi_est_arn(s);
+    soit n = longueur(s);
+    soit r = texte_neuf(n);
+    pour i dans 0..n { changer_car(r, n - 1 - i, __vi_partenaire(car(s, i), arn)); }
+    retour r;
+}
+// appariement : deux bases face à face : vrai (Watson-Crick : A-T, A-U, C-G), variable (le « wobble » G-U de l'ARN :
+// appariées et pas tout à fait), faux (elles ne s'apparient pas), inconnu (une base inconnue)
+fonction appariement(a, b): logique {
+    soit x = __vi_base(a);
+    soit y = __vi_base(b);
+    si x == 4 || y == 4 { retour inconnu; }
+    si x + y == 3 { retour vrai; }
+    si (x == 2 && y == 3 && (b == 85 || b == 117)) || (y == 2 && x == 3 && (a == 85 || a == 117)) { retour variable; }
+    retour faux;
+}
+// teneur_gc_sequence : la part de G et de C (de 0 à 1 ; les bases inconnues ne comptent pas)
+fonction teneur_gc_sequence(s: texte): flottant_petuar {
+    soit gc = 0;
+    soit tout = 0;
+    pour i dans 0..longueur(s) {
+        soit b = __vi_base(car(s, i));
+        si b != 4 {
+            tout = tout + 1;
+            si b == 1 || b == 2 { gc = gc + 1; }
+        }
+    }
+    si tout == 0 { retour __vn_inconnu(); }
+    retour flottant_petuar(gc) / flottant_petuar(tout);
+}
+// temperature_fusion : la température de fusion d'un brin court (°C) : la règle de Wallace sous 14 bases, 2 (A + T)
+// + 4 (G + C), puis celle de Marmur et Doty, 64,9 + 41 (G + C - 16,4) / N
+fonction temperature_fusion(s: texte): flottant_petuar {
+    soit at = 0;
+    soit gc = 0;
+    pour i dans 0..longueur(s) {
+        soit b = __vi_base(car(s, i));
+        si b == 0 || b == 3 { at = at + 1; }
+        si b == 1 || b == 2 { gc = gc + 1; }
+    }
+    soit n = at + gc;
+    si n == 0 { retour __vn_inconnu(); }
+    si n < 14 { retour flottant_petuar(2 * at + 4 * gc); }
+    retour 64.9Q + 41.0Q * (flottant_petuar(gc) - 16.4Q) / flottant_petuar(n);
+}
+// masse_brin : la masse d'un brin simple (g/mol) : l'ADN, (A × 313,21) + (T × 304,2) + (C × 289,18) + (G × 329,21)
+// - 61,96 ; l'ARN, (A × 329,21) + (U × 306,17) + (C × 305,18) + (G × 345,21) + 159
+fonction masse_brin(s: texte): flottant_petuar {
+    soit arn = __vi_est_arn(s);
+    soit m: flottant_petuar = 0.0Q;
+    pour i dans 0..longueur(s) {
+        soit b = __vi_base(car(s, i));
+        si arn == 1 {
+            si b == 0 { m = m + 329.21Q; }
+            si b == 1 { m = m + 305.18Q; }
+            si b == 2 { m = m + 345.21Q; }
+            si b == 3 { m = m + 306.17Q; }
+        } sinon {
+            si b == 0 { m = m + 313.21Q; }
+            si b == 1 { m = m + 289.18Q; }
+            si b == 2 { m = m + 329.21Q; }
+            si b == 3 { m = m + 304.2Q; }
+        }
+    }
+    si arn == 1 { retour m + 159.0Q; }
+    retour m - 61.96Q;
+}
+// acide_amine : la lettre de l'acide aminé d'un codon (trois bases, ADN ou ARN ; le code génétique standard) ; « * »
+// pour un codon stop, « X » si une base est inconnue
+fonction acide_amine(b1, b2, b3) {
+    soit x = __vi_base(b1);
+    soit y = __vi_base(b2);
+    soit z = __vi_base(b3);
+    si x == 4 || y == 4 || z == 4 { retour 88; }
+    // le code est rangé dans l'ordre T C A G : l'ordre A C G T (0 1 2 3) devient 2 1 3 0
+    soit o = __vi_ordre_tcag();
+    soit t = __vi_code_genetique();
+    retour t[16 * o[x] + 4 * o[y] + o[z]];
+}
+fonction __vi_ordre_tcag() {
+    soit o = tableau(0);
+    ajouter(o, 2); ajouter(o, 1); ajouter(o, 3); ajouter(o, 0);
+    retour o;
+}
+// traduire : la protéine d'une séquence (ADN ou ARN), codon par codon depuis le début, jusqu'au premier stop (exclu) ;
+// les bases qui restent (moins de trois) sont laissées
+fonction traduire(s: texte): texte {
+    soit n = longueur(s) / 3;
+    soit k = 0;
+    tantque k < n && acide_amine(car(s, 3 * k), car(s, 3 * k + 1), car(s, 3 * k + 2)) != 42 { k = k + 1; }
+    soit r = texte_neuf(k);
+    pour i dans 0..k { changer_car(r, i, acide_amine(car(s, 3 * i), car(s, 3 * i + 1), car(s, 3 * i + 2))); }
+    retour r;
+}
+// premier_cadre : la protéine du premier cadre ouvert (le premier ATG ou AUG, lu jusqu'au stop) ; vide s'il n'y en a pas
+fonction premier_cadre(s: texte): texte {
+    soit n = longueur(s);
+    pour i dans 0..n {
+        si i + 2 < n && __vi_base(car(s, i)) == 0 && __vi_base(car(s, i + 1)) == 3 && __vi_base(car(s, i + 2)) == 2 {
+            soit reste = texte_neuf(n - i);
+            pour j dans i..n { changer_car(reste, j - i, car(s, j)); }
+            retour traduire(reste);
+        }
+    }
+    retour texte_neuf(0);
+}
+// muter : la séquence, la base de la place i remplacée par la lettre b (une copie ; la séquence ne change pas) ;
+// ecart_sequences : les places où deux séquences diffèrent (Hamming ; la plus longue compte ce qui dépasse)
+fonction muter(s: texte, i, b): texte {
+    soit r = __vi_copie(s);
+    si i < longueur(r) { changer_car(r, i, b); }
+    retour r;
+}
+fonction ecart_sequences(a: texte, b: texte) {
+    soit na = longueur(a);
+    soit nb = longueur(b);
+    soit n = min(na, nb);
+    soit d = max(na, nb) - n;
+    pour i dans 0..n {
+        si __vi_base(car(a, i)) != __vi_base(car(b, i)) || __vi_base(car(a, i)) == 4 && car(a, i) != car(b, i) { d = d + 1; }
+    }
+    retour d;
+}
+fonction __vi_acide(c) {
+    si c >= 97 && c <= 122 { c = c - 32; }
+    soit t = __vi_lettres();
+    pour i dans 0..20 {
+        si t[i] == c { retour i; }
+    }
+    retour 20;
+}
+// masse_proteine : la masse moyenne d'une protéine (g/mol : la somme des résidus, plus une eau, 18,0153) ; variable si
+// une lettre n'est pas un acide aminé ; hydrophobie : celle d'un acide aminé (Kyte et Doolittle, de -4,5 à 4,5 ;
+// inconnu sinon) ; indice_gravy : la moyenne sur la protéine (positive : elle fuit l'eau)
+fonction masse_proteine(p: texte): flottant_petuar {
+    soit t = __vi_masses_residus();
+    soit m = 0;
+    pour i dans 0..longueur(p) {
+        soit k = __vi_acide(car(p, i));
+        si k == 20 { retour __vn_variable(); }
+        m = m + t[k];
+    }
+    retour flottant_petuar(m + 180153) / 10000.0Q;
+}
+fonction hydrophobie(c): flottant_petuar {
+    soit k = __vi_acide(c);
+    si k == 20 { retour __vn_inconnu(); }
+    soit t = __vi_kyte();
+    retour flottant_petuar(t[k] - 100) / 10.0Q;
+}
+fonction indice_gravy(p: texte): flottant_petuar {
+    soit n = longueur(p);
+    si n == 0 { retour __vn_inconnu(); }
+    soit t = __vi_kyte();
+    soit s = 0;
+    pour i dans 0..n {
+        soit k = __vi_acide(car(p, i));
+        si k == 20 { retour __vn_variable(); }
+        s = s + t[k];
+    }
+    retour (flottant_petuar(s) / flottant_petuar(n) - 100.0Q) / 10.0Q;
+}
+
+// le code génétique standard (64 codons, l'ordre T C A G ; 42 : « * », le stop)
+fonction __vi_code_genetique() {
+    soit t = tableau(0);
+    ajouter(t, 70); ajouter(t, 70); ajouter(t, 76); ajouter(t, 76); ajouter(t, 83); ajouter(t, 83); ajouter(t, 83); ajouter(t, 83); ajouter(t, 89); ajouter(t, 89);
+    ajouter(t, 42); ajouter(t, 42); ajouter(t, 67); ajouter(t, 67); ajouter(t, 42); ajouter(t, 87); ajouter(t, 76); ajouter(t, 76); ajouter(t, 76); ajouter(t, 76);
+    ajouter(t, 80); ajouter(t, 80); ajouter(t, 80); ajouter(t, 80); ajouter(t, 72); ajouter(t, 72); ajouter(t, 81); ajouter(t, 81); ajouter(t, 82); ajouter(t, 82);
+    ajouter(t, 82); ajouter(t, 82); ajouter(t, 73); ajouter(t, 73); ajouter(t, 73); ajouter(t, 77); ajouter(t, 84); ajouter(t, 84); ajouter(t, 84); ajouter(t, 84);
+    ajouter(t, 78); ajouter(t, 78); ajouter(t, 75); ajouter(t, 75); ajouter(t, 83); ajouter(t, 83); ajouter(t, 82); ajouter(t, 82); ajouter(t, 86); ajouter(t, 86);
+    ajouter(t, 86); ajouter(t, 86); ajouter(t, 65); ajouter(t, 65); ajouter(t, 65); ajouter(t, 65); ajouter(t, 68); ajouter(t, 68); ajouter(t, 69); ajouter(t, 69);
+    ajouter(t, 71); ajouter(t, 71); ajouter(t, 71); ajouter(t, 71);
+    retour t;
+}
+// les vingt acides aminés (une lettre)
+fonction __vi_lettres() {
+    soit t = tableau(0);
+    ajouter(t, 65); ajouter(t, 82); ajouter(t, 78); ajouter(t, 68); ajouter(t, 67); ajouter(t, 81); ajouter(t, 69); ajouter(t, 71); ajouter(t, 72); ajouter(t, 73);
+    ajouter(t, 76); ajouter(t, 75); ajouter(t, 77); ajouter(t, 70); ajouter(t, 80); ajouter(t, 83); ajouter(t, 84); ajouter(t, 87); ajouter(t, 89); ajouter(t, 86);
+    retour t;
+}
+// leurs masses moyennes de résidu, en dix-millièmes de g/mol
+fonction __vi_masses_residus() {
+    soit t = tableau(0);
+    ajouter(t, 710788); ajouter(t, 1561875); ajouter(t, 1141038); ajouter(t, 1150886); ajouter(t, 1031388); ajouter(t, 1281307); ajouter(t, 1291155); ajouter(t, 570519); ajouter(t, 1371411); ajouter(t, 1131594);
+    ajouter(t, 1131594); ajouter(t, 1281741); ajouter(t, 1311926); ajouter(t, 1471766); ajouter(t, 971167); ajouter(t, 870782); ajouter(t, 1011051); ajouter(t, 1862132); ajouter(t, 1631760); ajouter(t, 991326);
+    retour t;
+}
+// leur hydrophobie (Kyte et Doolittle), en dixièmes, plus 100
+fonction __vi_kyte() {
+    soit t = tableau(0);
+    ajouter(t, 118); ajouter(t, 55); ajouter(t, 65); ajouter(t, 65); ajouter(t, 125); ajouter(t, 65); ajouter(t, 65); ajouter(t, 96); ajouter(t, 68); ajouter(t, 145);
+    ajouter(t, 138); ajouter(t, 61); ajouter(t, 119); ajouter(t, 128); ajouter(t, 84); ajouter(t, 92); ajouter(t, 93); ajouter(t, 91); ajouter(t, 87); ajouter(t, 142);
+    retour t;
+}
 // les symboles (deux lettres : la première * 256 + la seconde, 0 s'il n'y en a qu'une), par numéro atomique
 fonction __ch_symboles() {
     soit t = tableau(0);
@@ -7665,6 +8059,7 @@ fonction __corps_noir_s(t: flottant_32): flottant[] { retour corps_noir(flottant
 fonction __materiau_metal_f(z, rugosite: flottant): flottant[] { retour materiau_metal(z, flottant_petuar(rugosite)); }
 fonction __materiau_metal_s(z, rugosite: flottant_32): flottant[] { retour materiau_metal(z, flottant_petuar(rugosite)); }
 // ---- fin du vocabulaire du rendu et de la chimie
+
 
 
 // la dernière fonction du prélude : vtxc128 lit chaque fonction jusqu'à la suivante ; celle-ci n'est jamais appelée

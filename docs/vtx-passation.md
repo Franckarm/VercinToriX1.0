@@ -2469,3 +2469,9 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - exemples/rendu_chimie.vtx (essai section 22) ; forge/test_x64.py : « le rendu et la chimie (0.923) » et « tableau de
   flottants à zéro (0.921) ». docs/vtx-vocabulaire.md : la table des mots.
 - Version 923.
+
+## 0.924 : le vivant, la gravité des grands cubes
+- outils/vivant.vtx, posé avec le rendu et la chimie par outils/rendu_chimie.py (tables __vi_*).
+- La gravité : __gr_arbre(…, nb), __gr_pas(…, nb), __gr_juger(…, nb) ; l'arbre a 14 tableaux (13 : nb) ; les clés des
+  grands cubes : (1 << 60) | (nb << 52) | (niveau << 40) | X << 26 | Y << 13 | Z. Les mots *_cote.
+- Version 924.

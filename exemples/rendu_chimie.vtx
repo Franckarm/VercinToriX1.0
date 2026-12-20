@@ -2,6 +2,7 @@
 // 0.923 : le vocabulaire du rendu et de la chimie (demande du créateur, 20 décembre : Gobatix aura besoin d'un langage
 // précis, PBR, matériaux, outils de déplacement, photoréalisme, angles durs et lissés ; « et va aussi dans le domaine de
 // la chimie »). Chaque ligne se vérifie à la main ou dans une table (les valeurs attendues entre crochets).
+// 0.924 : le vivant (ADN, ARN, protéines).
 //     vtx forger exemples/rendu_chimie.vtx -o rendu_chimie ; rendu_chimie
 
 fonction f4(x: flottant): texte {
@@ -104,4 +105,15 @@ fonction principal() {
     afficher("calques (0,6 sous 0,3) : produit " + f4(fusion_calques(0.6, 0.3, 1)) + ", écran " + f4(fusion_calques(0.6, 0.3, 2))
              + ", incrustation " + f4(fusion_calques(0.6, 0.3, 3)) + ", lumière douce " + f4(fusion_calques(0.6, 0.3, 4)) + ", différence "
              + f4(fusion_calques(0.6, 0.3, 6)) + " ; alpha : " + f4(alpha_sur(1.0, 1.0, 0.0, 0.5)) + " " + f4(alpha_sur_alpha(0.5, 0.5)));
+    afficher("-- le vivant");
+    soit adn = "ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG";
+    afficher("transcrit : " + transcrire(adn) + " ; traduit : " + traduire(adn) + " [MAIVMGR] ; le brin d'en face de ATGC : "
+             + brin_oppose("ATGC") + " [GCAT] ; d'AUGC : " + brin_complementaire("AUGC") + " [UACG]");
+    afficher("appariements : A-T ", appariement(65, 84), ", G-U ", appariement(71, 85), " (wobble), A-C ", appariement(65, 67), ", N-A ",
+             appariement(78, 65));
+    afficher("G+C : " + f4(teneur_gc_sequence(adn)) + " [0,5641] ; fusion d'ATGCATGC : " + f4(temperature_fusion("ATGCATGC"))
+             + " °C [24] ; masse d'ATGC : " + f4(masse_brin("ATGC")) + " [1173,84] ; premier cadre de CCATGTTTTAA : " + premier_cadre("CCATGTTTTAA") + " [MF]");
+    afficher("la protéine MAIVMGR : " + f4(masse_proteine("MAIVMGR")) + " g/mol [777,01] ; GRAVY " + f4(indice_gravy("MAIVMGR"))
+             + " [1,3429] ; « MZ » : " + texte(etat(masse_proteine("MZ"))) + " ; écart ATGC / ATCCA : " + texte(ecart_sequences("ATGC", "ATCCA"))
+             + " [2] ; muter ATGC en 2 : " + muter("ATGC", 2, 84));
 }

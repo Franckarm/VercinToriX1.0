@@ -4,6 +4,7 @@
 // puis quelques cases de l'arbre (#RRGGBB (niveau)) et ce qu'elles portent.
 // 0.921 : gravite(…) en un appel ; un tableau de flottants neuf est à zéro ; dico_nombres.
 // 0.922 : la gravité est un mot de la langue (rien à importer) ; l'ombre nulle et le centre exact (gravite_centre).
+// 0.924 : les grands cubes (512, 1 024 : gravite_cote, cle_case_cote, depuis_centre_cote).
 //     vtx forger exemples/gravite.vtx -o gravite ; gravite [N]
 
 fonction en_milliemes(v): texte {
@@ -108,6 +109,32 @@ fonction principal() {
     afficher("le centre exact (l'ombre nulle) : " + texte_point(128.0, 128.0, 128.0) + " ; depuis lui, le bord 0 est à "
              + texte(entier(0.0 - depuis_centre(0.0))) + ", l'ombre nulle à " + texte(entier(depuis_centre(256.0)))
              + " ; gravite_centre : " + texte(vers) + " corps sur " + texte(n) + " tirés vers lui");
+    // 0.924 : le même amas dans un cube de 1 024 (les places fois quatre) : Barnes-Hut contre la somme directe
+    soit x4: flottant[] = tableau(n);
+    soit y4: flottant[] = tableau(n);
+    soit z4: flottant[] = tableau(n);
+    pour i5 dans 0..n {
+        x4[i5] = x[i5] * 4.0;
+        y4[i5] = y[i5] * 4.0;
+        z4[i5] = z[i5] * 4.0;
+    }
+    gravite_directe(x4, y4, z4, m, n, gx, gy, gz);
+    soit t6 = horloge_us();
+    soit n4 = gravite_cote(x4, y4, z4, m, n, ax, ay, az, 0.5, 1024);
+    soit t7 = horloge_us() - t6;
+    soit s4 = 0.0;
+    pour i6 dans 0..n {
+        soit fx = ax[i6] - gx[i6];
+        soit fy = ay[i6] - gy[i6];
+        soit fz = az[i6] - gz[i6];
+        s4 = s4 + racine((fx * fx + fy * fy + fz * fz) / (gx[i6] * gx[i6] + gy[i6] * gy[i6] + gz[i6] * gz[i6]));
+    }
+    soit a4 = gravite_arbre_cote(x4, y4, z4, m, n, 1024);
+    soit c4 = cle_case_cote(x4[0], y4[0], z4[0], 2, 1024);
+    afficher("le cube de 1 024 (theta 0,5) : " + texte(n4) + " interactions en " + texte(t7 / 1000) + " ms ; l'erreur moyenne "
+             + en_milliemes(entier(s4 / flottant(n) * 100000.0)) + " % ; " + texte(gravite_cases(a4)) + " cases ; " + texte_case(c4) + " : "
+             + texte(gravite_corps(a4, gravite_case(a4, c4))) + " corps ; le centre " + texte_point_cote(512.0, 512.0, 512.0, 1024)
+             + ", l'ombre nulle à " + texte(entier(depuis_centre_cote(1024.0, 1024))) + " de lui");
     // un dico de nombres : des clés au-delà de 64 bits, et 0
     soit d = dico_nombres();
     ranger(d, (1 << 100) | 5, 1);

@@ -1309,6 +1309,15 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    d'un corps chaud (corps_noir) et l'absorption (beer_lambert). exemples/rendu_chimie.vtx : chaque valeur vérifiée
    (H2O 18,015 ; Ca(OH)2 74,092 ; GGX 5,093 ; Planck à 500 nm, 5 800 K, 2,69 e13) ; le code machine rend les mêmes
    lignes que vtx128.py (forge/test_x64.py le vérifie).*
+   *Le créateur (20 décembre, 8 h 57, après l'essai 0.923, tout juste) : le rangement façon Fischer ira peut-être mieux
+   avec ce vocabulaire ; le vocabulaire de l'ADN, de l'ARN et de ce qui gravite autour ? la gravité dans les cubes de
+   512 et 1 024, en 128 bits, avec l'ombre du cube ; « sinon go la suite ». Le banc chez lui : Newton 1,729 s contre
+   1,553 (11 % plus lent : la mesure de Claude tient).
+   0.924 : le vivant (16 mots : transcrire, traduire, brin_oppose, appariement en quatre valeurs, Tm, masses, GRAVY…) ;
+   la gravité dans les cubes de 512 à 4 096 (l'arbre a nb bits par axe, sa clé « #XXX.YYY.ZZZ (niveau) », l'ombre nulle
+   à la place cote, le centre à cote / 2). Le cube de 1 024 de l'essai : le même amas, les places fois quatre, 0,355 %
+   d'erreur à theta 0,5. Ce qui existait déjà pour l'ADN : la famille « codes » (l'ADN dans un entier) et les brins de
+   la machine (fixer, copier_arn, est_fixe, gene).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

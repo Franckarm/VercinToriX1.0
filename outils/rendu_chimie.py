@@ -36,6 +36,15 @@ ELTS = [e.split() for e in ELEMENTS.replace("\n", "").split("|")]
 assert len(ELTS) == 118
 
 
+# 0.924 : le vivant : le code génétique standard (l'ordre T C A G des trois bases), les vingt acides aminés (masses
+# moyennes des résidus, en dix-millièmes ; l'hydrophobie de Kyte et Doolittle, dixièmes + 100)
+CODE = "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"
+ACIDES = "ARNDCQEGHILKMFPSTWYV"
+MASSES_RESIDUS = [71.0788, 156.1875, 114.1038, 115.0886, 103.1388, 128.1307, 129.1155, 57.0519, 137.1411, 113.1594,
+                  113.1594, 128.1741, 131.1926, 147.1766, 97.1167, 87.0782, 101.1051, 186.2132, 163.1760, 99.1326]
+KYTE = [1.8, -4.5, -3.5, -3.5, 2.5, -3.5, -3.5, -0.4, -3.2, 4.5, 3.8, -3.9, 1.9, 2.8, -1.6, -0.8, -0.7, -0.9, -1.3, 4.2]
+
+
 def table(nom, valeurs, quoi):
     lignes = [f"// {quoi}", f"fonction {nom}() {{", "    soit t = tableau(0);", "    ajouter(t, 0);"]
     for i in range(0, len(valeurs), 10):
@@ -48,7 +57,17 @@ def symbole_code(s):
     return ord(s[0]) * 256 + (ord(s[1]) if len(s) > 1 else 0)
 
 
+def table0(nom, valeurs, quoi):
+    """une table qui commence à 0 (pas à 1, comme celles des éléments)"""
+    t = table(nom, valeurs, quoi)
+    return t.replace("    ajouter(t, 0);\n", "", 1)
+
+
 TABLES = "\n".join([
+    table0("__vi_code_genetique", [ord(c) for c in CODE], "le code génétique standard (64 codons, l'ordre T C A G ; 42 : « * », le stop)"),
+    table0("__vi_lettres", [ord(c) for c in ACIDES], "les vingt acides aminés (une lettre)"),
+    table0("__vi_masses_residus", [round(v * 10000) for v in MASSES_RESIDUS], "leurs masses moyennes de résidu, en dix-millièmes de g/mol"),
+    table0("__vi_kyte", [round(v * 10) + 100 for v in KYTE], "leur hydrophobie (Kyte et Doolittle), en dixièmes, plus 100"),
     table("__ch_symboles", [symbole_code(e[0]) for e in ELTS],
           "les symboles (deux lettres : la première * 256 + la seconde, 0 s'il n'y en a qu'une), par numéro atomique"),
     table("__ch_masses", [round(float(e[1]) * 10000) for e in ELTS],
@@ -57,7 +76,9 @@ TABLES = "\n".join([
           "les électronégativités de Pauling, en centièmes (0 : sans valeur, les gaz nobles légers et les plus lourds)"),
 ])
 
-RENDU_CHIMIE = open(os.path.join(ici, "rendu_chimie.vtx"), encoding="utf-8").read()
+RENDU_CHIMIE = (open(os.path.join(ici, "rendu_chimie.vtx"), encoding="utf-8").read()
+                + open(os.path.join(ici, "vivant.vtx"), encoding="utf-8").read())
+
 
 DEBUT = "// ---- 0.923 : le vocabulaire du rendu et de la chimie (écrit par outils/rendu_chimie.py)\n"
 FIN = "// ---- fin du vocabulaire du rendu et de la chimie\n"

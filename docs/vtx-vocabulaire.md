@@ -243,3 +243,14 @@ Les couleurs du rendu sont linéaires. L'essai : exemples/rendu_chimie.vtx (chaq
 
 Pas encore : la diffusion sous la surface et l'anisotropie dans `lumiere_pbr` (rangées dans le matériau, pour
 Belenos) ; la subdivision et le chanfrein (il leur faut un maillage) ; AgX ; un modèle spectral.
+
+## Le vivant, les grands cubes (0.924)
+
+*Le texte : `outils/vivant.vtx` (tables dans `outils/rendu_chimie.py`). Une séquence est un texte (« ATGG… », « AUGG… »,
+« MA… ») ; la famille « codes » garde l'ADN rangé dans un entier.*
+
+| Famille | Mots |
+|---|---|
+| ADN, ARN (Biopython Seq) | `transcrire`, `retro_transcrire`, `brin_complementaire`, `brin_oppose`, `appariement` (vrai Watson-Crick, variable le wobble G-U, faux, inconnu), `teneur_gc_sequence`, `temperature_fusion` (Wallace, Marmur-Doty), `masse_brin`, `muter`, `ecart_sequences` |
+| Protéines (code génétique standard, ProtParam) | `acide_amine`, `traduire`, `premier_cadre`, `masse_proteine`, `hydrophobie` (Kyte-Doolittle), `indice_gravy` |
+| La gravité dans les grands cubes (512, 1 024, jusqu'à 4 096) | `gravite_cote`, `gravite_arbre_cote`, `gravite_pas_cote`, `cle_case_cote` (« #100.100.100 (2) » par texte_case), `texte_point_cote`, `depuis_centre_cote`, `gravite_centre_cote` |

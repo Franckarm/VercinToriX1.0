@@ -1,0 +1,228 @@
+
+// -- famille « le vivant : ADN, ARN, protéines » (0.924 ; Biopython Seq, transcribe, translate, gc_fraction, MeltingTemp,
+// molecular_weight, ProtParam). Une séquence est un texte : « ATGGCC… » (ADN), « AUGGCC… » (ARN), « MA… » (une protéine,
+// une lettre par acide aminé). Majuscules ou minuscules. Les mots de la famille « codes » (complement_adn…) travaillent,
+// eux, sur l'ADN rangé dans un entier, deux bits par base.
+
+// le code d'une base : A 0, C 1, G 2, T ou U 3 ; 4 sinon (N, une lettre inconnue)
+fonction __vi_base(c) {
+    si c >= 97 && c <= 122 { c = c - 32; }
+    si c == 65 { retour 0; }
+    si c == 67 { retour 1; }
+    si c == 71 { retour 2; }
+    si c == 84 || c == 85 { retour 3; }
+    retour 4;
+}
+fonction __vi_copie(s: texte): texte {
+    soit n = longueur(s);
+    soit r = texte_neuf(n);
+    pour i dans 0..n { changer_car(r, i, car(s, i)); }
+    retour r;
+}
+// transcrire, retro_transcrire : l'ADN en ARN (T devient U), l'ARN en ADN (U devient T)
+fonction transcrire(s: texte): texte {
+    soit r = __vi_copie(s);
+    pour i dans 0..longueur(r) {
+        si car(r, i) == 84 { changer_car(r, i, 85); }
+        si car(r, i) == 116 { changer_car(r, i, 117); }
+    }
+    retour r;
+}
+fonction retro_transcrire(s: texte): texte {
+    soit r = __vi_copie(s);
+    pour i dans 0..longueur(r) {
+        si car(r, i) == 85 { changer_car(r, i, 84); }
+        si car(r, i) == 117 { changer_car(r, i, 116); }
+    }
+    retour r;
+}
+// brin_complementaire, brin_oppose : chaque base remplacée par sa partenaire (A-T ou A-U, C-G ; l'ARN reste de l'ARN) ;
+// le brin d'en face, lu dans son sens (le complémentaire à l'envers, de 5' en 3')
+fonction __vi_partenaire(c, arn) {
+    soit b = __vi_base(c);
+    soit bas = 0;
+    si c >= 97 { bas = 32; }
+    si b == 0 {
+        si arn == 1 { retour 85 + bas; }
+        retour 84 + bas;
+    }
+    si b == 1 { retour 71 + bas; }
+    si b == 2 { retour 67 + bas; }
+    si b == 3 { retour 65 + bas; }
+    retour c;
+}
+fonction __vi_est_arn(s: texte) {
+    pour i dans 0..longueur(s) {
+        si car(s, i) == 85 || car(s, i) == 117 { retour 1; }
+    }
+    retour 0;
+}
+fonction brin_complementaire(s: texte): texte {
+    soit arn = __vi_est_arn(s);
+    soit r = __vi_copie(s);
+    pour i dans 0..longueur(r) { changer_car(r, i, __vi_partenaire(car(s, i), arn)); }
+    retour r;
+}
+fonction brin_oppose(s: texte): texte {
+    soit arn = __vi_est_arn(s);
+    soit n = longueur(s);
+    soit r = texte_neuf(n);
+    pour i dans 0..n { changer_car(r, n - 1 - i, __vi_partenaire(car(s, i), arn)); }
+    retour r;
+}
+// appariement : deux bases face à face : vrai (Watson-Crick : A-T, A-U, C-G), variable (le « wobble » G-U de l'ARN :
+// appariées et pas tout à fait), faux (elles ne s'apparient pas), inconnu (une base inconnue)
+fonction appariement(a, b): logique {
+    soit x = __vi_base(a);
+    soit y = __vi_base(b);
+    si x == 4 || y == 4 { retour inconnu; }
+    si x + y == 3 { retour vrai; }
+    si (x == 2 && y == 3 && (b == 85 || b == 117)) || (y == 2 && x == 3 && (a == 85 || a == 117)) { retour variable; }
+    retour faux;
+}
+// teneur_gc_sequence : la part de G et de C (de 0 à 1 ; les bases inconnues ne comptent pas)
+fonction teneur_gc_sequence(s: texte): flottant_petuar {
+    soit gc = 0;
+    soit tout = 0;
+    pour i dans 0..longueur(s) {
+        soit b = __vi_base(car(s, i));
+        si b != 4 {
+            tout = tout + 1;
+            si b == 1 || b == 2 { gc = gc + 1; }
+        }
+    }
+    si tout == 0 { retour __vn_inconnu(); }
+    retour flottant_petuar(gc) / flottant_petuar(tout);
+}
+// temperature_fusion : la température de fusion d'un brin court (°C) : la règle de Wallace sous 14 bases, 2 (A + T)
+// + 4 (G + C), puis celle de Marmur et Doty, 64,9 + 41 (G + C - 16,4) / N
+fonction temperature_fusion(s: texte): flottant_petuar {
+    soit at = 0;
+    soit gc = 0;
+    pour i dans 0..longueur(s) {
+        soit b = __vi_base(car(s, i));
+        si b == 0 || b == 3 { at = at + 1; }
+        si b == 1 || b == 2 { gc = gc + 1; }
+    }
+    soit n = at + gc;
+    si n == 0 { retour __vn_inconnu(); }
+    si n < 14 { retour flottant_petuar(2 * at + 4 * gc); }
+    retour 64.9Q + 41.0Q * (flottant_petuar(gc) - 16.4Q) / flottant_petuar(n);
+}
+// masse_brin : la masse d'un brin simple (g/mol) : l'ADN, (A × 313,21) + (T × 304,2) + (C × 289,18) + (G × 329,21)
+// - 61,96 ; l'ARN, (A × 329,21) + (U × 306,17) + (C × 305,18) + (G × 345,21) + 159
+fonction masse_brin(s: texte): flottant_petuar {
+    soit arn = __vi_est_arn(s);
+    soit m: flottant_petuar = 0.0Q;
+    pour i dans 0..longueur(s) {
+        soit b = __vi_base(car(s, i));
+        si arn == 1 {
+            si b == 0 { m = m + 329.21Q; }
+            si b == 1 { m = m + 305.18Q; }
+            si b == 2 { m = m + 345.21Q; }
+            si b == 3 { m = m + 306.17Q; }
+        } sinon {
+            si b == 0 { m = m + 313.21Q; }
+            si b == 1 { m = m + 289.18Q; }
+            si b == 2 { m = m + 329.21Q; }
+            si b == 3 { m = m + 304.2Q; }
+        }
+    }
+    si arn == 1 { retour m + 159.0Q; }
+    retour m - 61.96Q;
+}
+// acide_amine : la lettre de l'acide aminé d'un codon (trois bases, ADN ou ARN ; le code génétique standard) ; « * »
+// pour un codon stop, « X » si une base est inconnue
+fonction acide_amine(b1, b2, b3) {
+    soit x = __vi_base(b1);
+    soit y = __vi_base(b2);
+    soit z = __vi_base(b3);
+    si x == 4 || y == 4 || z == 4 { retour 88; }
+    // le code est rangé dans l'ordre T C A G : l'ordre A C G T (0 1 2 3) devient 2 1 3 0
+    soit o = __vi_ordre_tcag();
+    soit t = __vi_code_genetique();
+    retour t[16 * o[x] + 4 * o[y] + o[z]];
+}
+fonction __vi_ordre_tcag() {
+    soit o = tableau(0);
+    ajouter(o, 2); ajouter(o, 1); ajouter(o, 3); ajouter(o, 0);
+    retour o;
+}
+// traduire : la protéine d'une séquence (ADN ou ARN), codon par codon depuis le début, jusqu'au premier stop (exclu) ;
+// les bases qui restent (moins de trois) sont laissées
+fonction traduire(s: texte): texte {
+    soit n = longueur(s) / 3;
+    soit k = 0;
+    tantque k < n && acide_amine(car(s, 3 * k), car(s, 3 * k + 1), car(s, 3 * k + 2)) != 42 { k = k + 1; }
+    soit r = texte_neuf(k);
+    pour i dans 0..k { changer_car(r, i, acide_amine(car(s, 3 * i), car(s, 3 * i + 1), car(s, 3 * i + 2))); }
+    retour r;
+}
+// premier_cadre : la protéine du premier cadre ouvert (le premier ATG ou AUG, lu jusqu'au stop) ; vide s'il n'y en a pas
+fonction premier_cadre(s: texte): texte {
+    soit n = longueur(s);
+    pour i dans 0..n {
+        si i + 2 < n && __vi_base(car(s, i)) == 0 && __vi_base(car(s, i + 1)) == 3 && __vi_base(car(s, i + 2)) == 2 {
+            soit reste = texte_neuf(n - i);
+            pour j dans i..n { changer_car(reste, j - i, car(s, j)); }
+            retour traduire(reste);
+        }
+    }
+    retour texte_neuf(0);
+}
+// muter : la séquence, la base de la place i remplacée par la lettre b (une copie ; la séquence ne change pas) ;
+// ecart_sequences : les places où deux séquences diffèrent (Hamming ; la plus longue compte ce qui dépasse)
+fonction muter(s: texte, i, b): texte {
+    soit r = __vi_copie(s);
+    si i < longueur(r) { changer_car(r, i, b); }
+    retour r;
+}
+fonction ecart_sequences(a: texte, b: texte) {
+    soit na = longueur(a);
+    soit nb = longueur(b);
+    soit n = min(na, nb);
+    soit d = max(na, nb) - n;
+    pour i dans 0..n {
+        si __vi_base(car(a, i)) != __vi_base(car(b, i)) || __vi_base(car(a, i)) == 4 && car(a, i) != car(b, i) { d = d + 1; }
+    }
+    retour d;
+}
+fonction __vi_acide(c) {
+    si c >= 97 && c <= 122 { c = c - 32; }
+    soit t = __vi_lettres();
+    pour i dans 0..20 {
+        si t[i] == c { retour i; }
+    }
+    retour 20;
+}
+// masse_proteine : la masse moyenne d'une protéine (g/mol : la somme des résidus, plus une eau, 18,0153) ; variable si
+// une lettre n'est pas un acide aminé ; hydrophobie : celle d'un acide aminé (Kyte et Doolittle, de -4,5 à 4,5 ;
+// inconnu sinon) ; indice_gravy : la moyenne sur la protéine (positive : elle fuit l'eau)
+fonction masse_proteine(p: texte): flottant_petuar {
+    soit t = __vi_masses_residus();
+    soit m = 0;
+    pour i dans 0..longueur(p) {
+        soit k = __vi_acide(car(p, i));
+        si k == 20 { retour __vn_variable(); }
+        m = m + t[k];
+    }
+    retour flottant_petuar(m + 180153) / 10000.0Q;
+}
+fonction hydrophobie(c): flottant_petuar {
+    soit k = __vi_acide(c);
+    si k == 20 { retour __vn_inconnu(); }
+    soit t = __vi_kyte();
+    retour flottant_petuar(t[k] - 100) / 10.0Q;
+}
+fonction indice_gravy(p: texte): flottant_petuar {
+    soit n = longueur(p);
+    si n == 0 { retour __vn_inconnu(); }
+    soit t = __vi_kyte();
+    soit s = 0;
+    pour i dans 0..n {
+        soit k = __vi_acide(car(p, i));
+        si k == 20 { retour __vn_variable(); }
+        s = s + t[k];
+    }
+    retour (flottant_petuar(s) / flottant_petuar(n) - 100.0Q) / 10.0Q;
+}
