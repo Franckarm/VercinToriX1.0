@@ -1384,6 +1384,14 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    sculpture). Un autre défaut trouvé : le format d'export choisi s'écrivait sur la place du matériau (E + 62). Le .gob
    enrichi : des sections nommées après la matière et la peau (MATI, VUEC, TOIL, FINS), les inconnues sautées ; un
    ancien Gobatix lit toujours la matière.*
+   *Le créateur (20 décembre, 20 h 46) : supprimer le détour par Lugus pour forger Gobatix pour Windows ; comparer
+   Gobatix à 3DCoat et Blender ; d'accord pour que Sucellos lise les toiles ; la finesse réglable partout en 1K, 2K ou 4K
+   (la Forge et le Chaudron aussi) ; peut-être reprendre Gobatix depuis le début, fidèle aux outils de 3DCoat, avec un
+   design plus personnel à VercinToriX.
+   0.932 : « vtx forger prog.vtx -o prog.exe --windows » (ou --linux) écrit le code machine de l'autre système, sans
+   Lugus : gobatix.exe forgé ainsi est identique octet pour octet à celui du détour. Sucellos lit les toiles (.toile) et
+   les pose (su_image_charger, su_image, su_image_taille ; le magenta pur est transparent). La finesse de la Forge en 2K
+   ou 4K n'est pas faite : à décider (la reprise de Gobatix).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

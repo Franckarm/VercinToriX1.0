@@ -2550,3 +2550,10 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Le format d'export : E_EXFMT 392 (il écrasait E + 62, le matériau choisi).
 - Le .gob : après la peau, des sections (nom de 4 lettres, longueur de 8 octets) : MATI, VUEC, TOIL (le côté, puis des
   suites), FINS ; gob_sections_ecrire, gob_sections_lire (gobatix/exports.vtx).
+
+## 0.932 : forger pour l'autre système, Sucellos lit les toiles
+- vtxc/vtxc128.vtx : forger_pilote_pour(prog, exe, cible) ; « forger … --windows » ou « --linux » (c.x64 = cible).
+  Gobatix pour Windows : /tmp/vtxn forger gobatix/gobatix.vtx -o gobatix.exe --windows (identique au détour par Lugus).
+- sucellos/sucellos.vtx : su_image_charger(nom, adr) (le format .toile), su_image (un morceau, le magenta #FF00FF
+  transparent), su_image_taille (mise à la taille), su_largeur_ecran, su_hauteur_ecran.
+- Version 932.

@@ -529,10 +529,19 @@ fonction essai_selection(dossier: texte) {
     soit cg = charger(dossier + "riche.gob");
     soit riche = eg == 1 && cg == 1 && @2[TO + 150 * 512 + 310] == 0 && @2[E + E_MATID] == 3 && couleur() == cav;
     si riche == 0 { afficher("gobatix : le .gob enrichi : " + texte(eg) + texte(cg) + " " + texte(@2[TO + 150 * 512 + 310]) + " " + texte(@2[E + E_MATID]) + " " + su_hexa(couleur(), 6)); }
+    // 0.932 : une image peinte ici, lue par Sucellos et posée (le magenta transparent)
+    toile_neuve();
+    pour jm dans 0..64 { pour im dans 0..64 { @2[TO + jm * 512 + im] = 0x2080C0; } }
+    pour jm2 dans 0..16 { pour im2 dans 0..16 { @2[TO + jm2 * 512 + im2] = 0xFF00FF; } }
+    toile_enregistrer(dossier + "icone.toile");
+    soit nimg = su_image_charger(dossier + "icone.toile", 150 << 24);
+    @2[SU_I + 20 * L + 20] = 0x123456;
+    su_image(10, 10, 150 << 24, nimg, 0, 0, 64, 64);
+    soit img = nimg == 512 && @2[SU_I + 50 * L + 50] == 0x2080C0 && @2[SU_I + 20 * L + 20] == 0x123456;
     toile_neuve();
     commander(172, 0, 0);
     commander(170, 0, 0);
     afficher("gobatix : la sélection : le pointeur sur la peau " + texte(rp > 0 && rplat == 0) + " ; Objet " + texte(nobj > 0) + ", Fenêtre " + texte(nvide == 0 && ntout >= nobj)
              + " ; Déplacer " + texte(avant && apres) + " (" + texte(tdep / 1000) + " ms), annulé " + texte(remis) + " ; Remplir " + texte(bleu)
-             + " ; la toile : la fenêtre borne le pinceau " + texte(dedans && dehors) + ", Déplacer " + texte(parti) + " ; le .gob enrichi " + texte(riche));
+             + " ; la toile : la fenêtre borne le pinceau " + texte(dedans && dehors) + ", Déplacer " + texte(parti) + " ; le .gob enrichi " + texte(riche) + " ; Sucellos lit la toile " + texte(img));
 }

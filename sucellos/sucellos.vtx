@@ -339,3 +339,85 @@ fonction su_hexa(v, n): texte {
     }
     retour t;
 }
+
+// ---- 0.932 : les images peintes dans Gobatix (la toile, .toile : « TOILEXTV » en 8 octets, le côté en 4, puis chaque
+// point en 3 octets, rouge vert bleu du bas vers le haut des octets). Le design des programmes se peint dans Gobatix :
+// Sucellos le lit et le pose. Le magenta pur (#FF00FF) est transparent : ce qui n'est pas à poser.
+constante SU_TRANSPARENT = 0xFF00FF;
+// l'image du fichier nom, rangée à l'adresse adr (côté x côté mots) ; rend son côté, 0 si le fichier n'en est pas une
+fonction su_image_charger(nom: texte, adr) {
+    soit c = ouvrir_lecture("octets:" + nom);
+    si c == 0 - 1 { retour 0; }
+    soit tete = su_lire_octets(c, 8);
+    soit n = su_lire_octets(c, 4);
+    si tete != 0x585456454C494F54 || (n != 512 && n != 1024 && n != 2048 && n != 4096) {
+        fermer(c);
+        retour 0;
+    }
+    pour i dans 0..(n * n) { @2[adr + i] = su_lire_octets(c, 3); }
+    fermer(c);
+    retour n;
+}
+fonction su_lire_octets(c, k) {
+    soit v = 0;
+    pour i dans 0..k { v = v | ((lire_car(c) & 255) << (8 * i)); }
+    retour v;
+}
+// un morceau de l'image (n de côté, à adr) : le rectangle (sx, sy, l, h), posé en (x, y) ; le magenta reste transparent
+fonction su_image(x, y, adr, n, sx, sy, l, h) {
+    soit le = su_largeur_ecran();
+    soit he = su_hauteur_ecran();
+    pour j dans 0..h {
+        soit yy = y + j;
+        si yy .>= 0 && yy < he && sy + j < n {
+            pour i dans 0..l {
+                soit xx = x + i;
+                si xx .>= 0 && xx < le && sx + i < n {
+                    soit p = @2[adr + (sy + j) * n + sx + i];
+                    si p != SU_TRANSPARENT { @2[SU_I + yy * le + xx] = p; }
+                }
+            }
+        }
+    }
+    su_salir(su_pos(x), su_pos(y), l, h);
+}
+fonction su_pos(v) {
+    si v .< 0 { retour 0; }
+    retour v;
+}
+// tout ou partie de l'image, mise à la taille (l x h) : le plus proche en agrandissant, la moyenne de 2 x 2 en réduisant
+fonction su_image_taille(x, y, l, h, adr, n, sx, sy, sl, sh) {
+    soit le = su_largeur_ecran();
+    soit he = su_hauteur_ecran();
+    pour j dans 0..h {
+        soit yy = y + j;
+        si yy .>= 0 && yy < he {
+            pour i dans 0..l {
+                soit xx = x + i;
+                si xx .>= 0 && xx < le {
+                    soit px = sx + i * sl / l;
+                    soit py = sy + j * sh / h;
+                    soit p = @2[adr + py * n + px];
+                    si sl > 2 * l && px + 1 < n && py + 1 < n {
+                        soit q = @2[adr + py * n + px + 1];
+                        soit r = @2[adr + (py + 1) * n + px];
+                        soit s = @2[adr + (py + 1) * n + px + 1];
+                        si p != SU_TRANSPARENT && q != SU_TRANSPARENT && r != SU_TRANSPARENT && s != SU_TRANSPARENT {
+                            p = su_moyenne4(p, q, r, s);
+                        }
+                    }
+                    si p != SU_TRANSPARENT { @2[SU_I + yy * le + xx] = p; }
+                }
+            }
+        }
+    }
+    su_salir(su_pos(x), su_pos(y), l, h);
+}
+fonction su_moyenne4(a, b, c, d) {
+    soit r = (((a >> 16) & 255) + ((b >> 16) & 255) + ((c >> 16) & 255) + ((d >> 16) & 255)) / 4;
+    soit g = (((a >> 8) & 255) + ((b >> 8) & 255) + ((c >> 8) & 255) + ((d >> 8) & 255)) / 4;
+    soit bb = ((a & 255) + (b & 255) + (c & 255) + (d & 255)) / 4;
+    retour (r << 16) | (g << 8) | bb;
+}
+fonction su_largeur_ecran() { retour @2[SU_E]; }
+fonction su_hauteur_ecran() { retour @2[SU_E + 1]; }

@@ -20252,7 +20252,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 929;         // 0.929 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 932;         // 0.932 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -28983,9 +28983,9 @@ fonction x_version_pe(c: Ctx): Liste {
     } sinon {
         x_version_chaine(t, "FileDescription", "Programme Vercintorix");
     }
-    x_version_chaine(t, "FileVersion", "0.929");
+    x_version_chaine(t, "FileVersion", "0.932");
     x_version_chaine(t, "ProductName", "Vercintorix");
-    x_version_chaine(t, "ProductVersion", "0.929");
+    x_version_chaine(t, "ProductVersion", "0.932");
     x_version_chaine(t, "Comments", "Écrit par vtx, le compilateur de Vercintorix");
     x_fin_bloc(t, p2);
     x_fin_bloc(t, p1);
@@ -32462,7 +32462,16 @@ fonction pilote() {
         si egal(pilote_arg(2), "-o") && pilote_nb() >= 4 {
             exe = pilote_arg(3);
         }
-        si forger_pilote(prog, exe) {
+        soit cible = 0;
+        pour kc dans 2..pilote_nb() {
+            si egal(pilote_arg(kc), "--windows") {
+                cible = 2;
+            }
+            si egal(pilote_arg(kc), "--linux") {
+                cible = 1;
+            }
+        }
+        si forger_pilote_pour(prog, exe, cible) {
             ecrire_texte(1, "vtx : ");
             ecrire_texte(1, exe);
             ecrire_texte(1, " écrit (code machine, sans Rust)\n");
@@ -32873,7 +32882,10 @@ fonction pilote_installer() {
 }
 
 // prog compilé en code machine pour ce système, écrit dans exe ; 1 si fait (les erreurs dites)
-fonction forger_pilote(prog, exe) {
+fonction forger_pilote(prog, exe) { retour forger_pilote_pour(prog, exe, 0); }
+// 0.932 : pour un autre système (cible 1 Linux, 2 Windows ; 0 celui-ci) : « vtx forger prog.vtx -o prog.exe --windows »
+// écrit, depuis Linux, le code machine de Windows, sans passer par Lugus
+fonction forger_pilote_pour(prog, exe, cible) {
     soit c = ctx_neuf();
     // 0.900 : le nom de la source, pour le rythme du Druide
     soit pd = 0;
@@ -32905,6 +32917,9 @@ fonction forger_pilote(prog, exe) {
     c.partition = 1;
     c.rust = 1;
     c.x64 = pilote_systeme();
+    si cible != 0 {
+        c.x64 = cible;
+    }
     soit o = liste();
     ajouter_texte(o, "octets:");
     ajouter_texte(o, exe);
