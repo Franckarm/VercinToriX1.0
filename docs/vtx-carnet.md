@@ -1441,6 +1441,24 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    (`@ca.relief[i]`, `@ca.notes[i]`), sans heurter ceux du programme ; les messages disent `ca.notes`. Tests :
    test_relatifs.py, test_modules_cubes.py ; exemples128/relatifs.vtx. Reste noté : vtx128.py compte la ligne d'une
    erreur dans le texte assemblé (module inséré), vtxc128 dans le fichier.*
+   *Le créateur (21 décembre, 19 h 28) : d'abord les manques du langage, ensuite l'autonomie ; (19 h 45) le Druide est
+   l'IA spécialisée des programmes, encore jeune ; (19 h 47) « le cube du druide aurait dû garder les preuves… ».
+   0.937 : (1) La preuve d'une mort : le code machine recopie ce qu'il écrit sur la sortie des erreurs pendant qu'il
+   s'arrête (un indice hors du tableau, le tas plein, une écriture dans l'ADN…) ; sa page du nemeton dit « etat erreur »
+   et « erreur … » (le message, la ligne) ; le lancement suivant compte la mort (« morts N ») et garde
+   « derniere_erreur … ». Le tas plein écrit aussi sa page (la réserve du ramasse-miettes, inutile à un programme mort,
+   devient un bloc libre). Le code de sortie (1) et le message ne changent pas. Le Druide de l'utilisateur range la
+   preuve dans son cube (cube128-druide, fréquence 4106 : par programme, le texte de l'erreur), la santé dit « mort
+   sur … », le journal pour Claude la porte une fois. (2) L'agent des modules sans déchets : il lisait le rôle d'un
+   module en fabriquant un texte par caractère (5,68 millions de mots laissés au tas pour 70 modules) ; un tampon
+   d'entiers, et le registre joint une fois : 207 000, le même registre. Le plantage de l'essai 0.936 (« indice 60,
+   tableau de 32 ») ne s'est reproduit nulle part ; il dépendait de l'état du tas, que l'agent ne remplit plus.
+   (3) Le vrai type des énumérations : un `Outil` ne reçoit qu'un `Outil` ou `Outil.inconnu` (soit, =, champ,
+   construction, argument, retour) ; `selon` sur une expression d'énumération connue en sait le type ; les fonctions
+   sont lues d'avance ; les mêmes refus dans les deux compilateurs. Tests : test_preuve_mort.py, test_enumerations.py.
+   Trouvés en route, notés pour la suite : les deux compilateurs comptent la ligne d'une erreur d'exécution dans le
+   texte assemblé des modules, et pas de la même façon (druide/utilisateur.vtx : 329 mots différents) ; la récursion
+   sans fin n'est arrêtée ni par le code machine ni par la machine Rust.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
