@@ -1,7 +1,8 @@
 // 0.935 : les énumérations, et « selon » par valeur. Une énumération nomme des entiers (1, 2, puis la suivante ; « = »
 // en donne une) ; on les écrit Outil.pinceau, et Outil sert de type. Un « selon » sur une énumération nomme ses valeurs
 // sans le préfixe ; sans « autre », le compilateur refuse un cas oublié et le nomme. 0.936 : 0 est l'inconnu, la valeur
-// jamais posée (un champ que personne n'a rempli) : sa branche « inconnu » est demandée comme les autres.
+// jamais posée (un champ que personne n'a rempli) : sa branche « inconnu » est demandée comme les autres. 0.937 : le
+// type est vérifié : un Outil ne reçoit qu'un Outil (ou Outil.inconnu).
 enumeration Outil { pinceau, gomme, pipette, remplir = 10 }
 enumeration Salle { forge, atelier, chaudron }
 constante RAYON_MAX = 500;
@@ -52,4 +53,14 @@ fonction principal() {
         }
     }
     afficher("gomme et remplir :", compte);
+    // 0.937 : le vrai type : « choisi » est un Outil, il ne reçoit qu'un Outil (g2.outil en est un, 2 n'en est pas
+    // un) ; « selon » sur un champ Outil le sait, même s'il ne nomme que inconnu et autre
+    soit choisi: Outil = Outil.inconnu;
+    pour g2 dans gestes {
+        selon g2.outil {
+            inconnu { }
+            autre { choisi = g2.outil; }
+        }
+    }
+    afficher("dernier outil posé :", choisi);
 }

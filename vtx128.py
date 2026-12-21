@@ -859,6 +859,17 @@ def contient_appel(e):
     return False
 
 
+class EnumNombre(tuple):
+    """0.937 : une valeur écrite d'énumération (Outil.gomme, Outil.inconnu) : le nœud ("nombre", v), qui sait de quelle
+    énumération il vient (seule la vérification du type le lit ; pour le reste, un nombre comme un autre)"""
+
+
+def enum_nombre(v, en):
+    n = EnumNombre(("nombre", v))
+    n.enum = en
+    return n
+
+
 class Fonction:
     def __init__(self, nom, params, corps, ligne, ptypes=None, rtype="e"):
         self.nom, self.params, self.corps, self.ligne = nom, params, corps, ligne
@@ -2181,6 +2192,9 @@ class Analyseur:
         self.attendre("{")
         branches, vus, autre, liens = [], set(), None, []
         mode, branches_e, depart = None, [], self.i
+        ten = self.enum_de(e)                 # 0.937 : un selon sur une énumération connue : des cas par valeur
+        if ten is not None:
+            mode = "entier"
         if not hasattr(self, "declarees"):
             self.declarees = {}
         while not self.est_op("}"):
@@ -2228,7 +2242,7 @@ class Analyseur:
             branches.append((codes, corps_b, l2))
         self.attendre("}")
         if mode == "entier":
-            return self.selon_entier(e, branches_e, autre, l)
+            return self.selon_entier(e, branches_e, autre, l, ten)
         self.nselon = getattr(self, "nselon", 0) + 1
         tmp = f"__selon{self.nselon}"
         avant = []
@@ -2308,7 +2322,7 @@ class Analyseur:
             self.suivant()
         return labs
 
-    def selon_entier(self, e, branches, autre, l):
+    def selon_entier(self, e, branches, autre, l, ten=None):
         """0.935 : selon x { 1, 2 { … } N { … } autre { … } } : la valeur calculée une fois, la première branche qui la
         nomme est jouée (une suite de si). Sur une énumération, sans « autre », chaque valeur doit avoir sa branche."""
         explicites, nus = [], []
@@ -2319,6 +2333,16 @@ class Analyseur:
                 if x[0] == "nu":
                     nus.append(x)
         en = None
+        if ten is not None:
+            # 0.937 : le selon porte sur une énumération connue : ses branches en sont des valeurs
+            for labs, _c, _l in branches:
+                for x in labs:
+                    if x[0] == "enum" and x[1] != ten:
+                        raise VtxError(f"ligne {x[3]} : ce « selon » porte sur un {ten} : {x[1]}.… n'en est pas une valeur")
+                    if x[0] == "val":
+                        raise VtxError(f"ligne {x[2]} : ce « selon » porte sur un {ten} : ses branches sont les valeurs de "
+                                       f"l'énumération {ten} (ou inconnu)")
+            explicites, nus = [ten], []
         if len(explicites) > 1:
             raise VtxError(f"ligne {l} : ce « selon » mêle deux énumérations ({explicites[0]} et {explicites[1]})")
         if explicites:
@@ -2682,13 +2706,18 @@ class Analyseur:
 
     def type_opt(self, touche_ok=True):
         """Annotation de type facultative : « : flottant », « : long » ou « : entier »."""
+        self.type_enum = None
         if not self.est_op(":"):
             return None
         self.suivant()
-        return self.un_type(touche_ok)
+        t = self.un_type(touche_ok)
+        if self.type_enum is not None and t != TYPES["entier"]:
+            self.type_enum = None
+        return t
 
     def un_type(self, touche_ok=True):
         """Un type écrit ; 0.6w bis : « fonction(T1, T2): R », le type d'une fonction passée en valeur (« g:T1,T2>R »)."""
+        self.type_enum = None
         k, v, l = self.suivant()
         if k == "kw" and v == "fonction":
             self.attendre("(")
@@ -2707,6 +2736,7 @@ class Analyseur:
             # 0.6y : la promesse dans le type (« fonction(entier): entier touche rien ») ; dans l'en-tête d'une fonction,
             # « touche » après le type du résultat reste la promesse de la fonction elle-même
             k = self.promesse_touche(l) if touche_ok else None
+            self.type_enum = None
             return faire_sig(ps, r, k)
         if k == "id" and v in self.structs:
             if self.est_op("["):
@@ -2726,6 +2756,7 @@ class Analyseur:
         if k == "id" and v in getattr(self, "enums", {}):
             if self.est_op("["):
                 raise VtxError(f"ligne {l} : pas de tableau de {v} : un tableau d'entiers")
+            self.type_enum = v                 # 0.937 : le type est vérifié (enum_recoit) ; dans les mots, un entier
             return TYPES["entier"]             # 0.935 : une énumération est un entier
         if k != "id" or v not in TYPES:
             raise VtxError(f"ligne {l} : type attendu (entier, flottant, entier_32, flottant_32, entier_petuar, "
@@ -2804,6 +2835,7 @@ class Analyseur:
                 elif prof == 0 and self.t[q][:2] == ("kw", "fonction") and self.t[q + 1][0] == "id" \
                         and self.t[q + 2][:2] == ("op", "("):
                     self.b_fonctions.add(self.t[q + 1][1])
+            self.lire_enums_d_avance()
         while self.regard()[0] != "eof":
             k, v, l = self.regard()
             if k == "kw" and v == "constante":
@@ -2851,6 +2883,7 @@ class Analyseur:
                     champs.append(c)
                     self.lignes_champs[(nom, c)] = lc
                     types[c] = self.type_opt() or "e"
+                    self.enum_champ_pose(nom, c, self.type_enum, lc)
                     if self.est_op(";", ","):
                         self.suivant()
                 self.attendre("}")
@@ -2882,13 +2915,17 @@ class Analyseur:
             nom = self.identifiant()
             self.attendre("(")
             params, ptypes = [], []
+            self.enum_vars = {}
             while not self.est_op(")"):
                 params.append(self.nom_variable())
                 ptypes.append(self.type_opt() or "e")
+                if self.type_enum is not None:
+                    self.enum_vars[params[-1]] = self.type_enum
                 if self.est_op(","):
                     self.suivant()
             self.attendre(")")
             rtype = self.type_opt(False) or "e"
+            self.enum_ret = self.type_enum
             # 0.859n : « : T? » : une fonction à état ; son résultat a un état (vrai : là ; inconnu : absent ; variable :
             # une contradiction, une erreur ; faux : refusé), rangé à part (ETAT_RESULTAT), lu par « selon … vrai(v) »
             self.f_etat = False
@@ -3246,6 +3283,98 @@ class Analyseur:
             raise VtxError(f"ligne {l} : l'énumération {nom} n'a aucune valeur")
         self.enums[nom] = vals
 
+    def lire_enums_d_avance(self):
+        """0.937 : sur les jetons, avant de lire les fonctions : les énumérations, et pour chaque fonction, l'énumération
+        de son résultat et de chacun de ses paramètres (une fonction peut être appelée avant d'être écrite)"""
+        self.enum_noms, self.enum_fret, self.enum_fpar = set(), {}, {}
+        t = self.t
+        prof = 0
+        for q in range(len(t) - 2):
+            if t[q][:2] == ("op", "{"):
+                prof += 1
+            elif t[q][:2] == ("op", "}"):
+                prof -= 1
+            elif prof == 0 and t[q][:2] == ("id", "enumeration") and t[q + 1][0] == "id" and t[q + 2][:2] == ("op", "{"):
+                self.enum_noms.add(t[q + 1][1])
+        if not self.enum_noms:
+            return
+        prof = 0
+        for q in range(len(t) - 2):
+            if t[q][:2] == ("op", "{"):
+                prof += 1
+            elif t[q][:2] == ("op", "}"):
+                prof -= 1
+            elif prof == 0 and t[q][:2] == ("kw", "fonction") and t[q + 1][0] == "id" and t[q + 2][:2] == ("op", "("):
+                nom, i, d, ps, cur, att, vu = t[q + 1][1], q + 3, 1, [], None, False, False
+                while i < len(t) and t[i][0] != "eof":
+                    k, v = t[i][0], t[i][1]
+                    if k == "op" and v == "(":
+                        d += 1
+                    elif k == "op" and v == ")":
+                        d -= 1
+                        if d == 0:
+                            break
+                    elif d == 1 and k == "op" and v == ",":
+                        ps.append(cur)
+                        cur, att = None, False
+                    elif d == 1 and k == "op" and v == ":":
+                        att = True
+                    elif d == 1 and att:
+                        if k == "id" and v in self.enum_noms and t[i + 1][:2] != ("op", "["):
+                            cur = v
+                        att = False
+                    if d >= 1:
+                        vu = True
+                    i += 1
+                if vu:
+                    ps.append(cur)
+                if any(ps):
+                    self.enum_fpar[nom] = ps
+                if (i + 2 < len(t) and t[i + 1][:2] == ("op", ":") and t[i + 2][0] == "id" and t[i + 2][1] in self.enum_noms
+                        and t[i + 3][:2] != ("op", "[")):
+                    self.enum_fret[nom] = t[i + 2][1]
+
+    def enum_de(self, e):
+        """0.937 : l'énumération d'une expression : une valeur écrite (Outil.x), une variable ou un paramètre d'une
+        énumération, l'appel d'une fonction qui en rend une, un champ d'une énumération ; None : un entier"""
+        if isinstance(e, EnumNombre):
+            return e.enum
+        if not isinstance(e, tuple) or not e:
+            return None
+        if e[0] == "var":
+            return getattr(self, "enum_vars", {}).get(e[1])
+        if e[0] == "appel" and isinstance(e[1], str):
+            return getattr(self, "enum_fret", {}).get(e[1])
+        if e[0] == "champ_ref":
+            return getattr(self, "enum_champs", {}).get(e[2])
+        return None
+
+    def enum_champ_pose(self, st, c, en, lc):
+        """0.937 : un champ d'une énumération : son nom ne dit qu'un type (comme le relatif : un champ « outil » Outil
+        dans une structure et entier dans une autre est refusé, le type se perdrait sans le dire)"""
+        if not hasattr(self, "enum_champs"):
+            self.enum_champs, self.genre_champs = {}, {}
+        if c in self.genre_champs:
+            en0, st0 = self.genre_champs[c]
+            if en0 != en and (en0 or en):
+                dire = lambda x: f"de type {x}" if x else "d'un autre type"
+                raise VtxError(f"ligne {lc} : le champ « {c} » est {dire(en)} dans {st} et {dire(en0)} dans {st0} : "
+                               f"donne-leur deux noms")
+            return
+        self.genre_champs[c] = (en, st)
+        if en:
+            self.enum_champs[c] = en
+
+    def enum_recoit(self, en, e, l, quoi):
+        """0.937 : une place d'une énumération ne reçoit qu'une valeur de cette énumération (ou son inconnu)"""
+        if en is None or e is None:
+            return
+        f = self.enum_de(e)
+        if f == en:
+            return
+        dit = f"une valeur de {f}" if f else "un entier"
+        raise VtxError(f"ligne {l} : {quoi} attend un {en} ({en}.… ou {en}.inconnu), pas {dit}")
+
     def valeur_enum(self, nom, l):
         """0.935 : Outil.gomme (le nom de l'énumération vient d'être lu) : sa valeur"""
         self.attendre(".")
@@ -3522,9 +3651,20 @@ class Analyseur:
             if v == "soit":
                 nom = self.nom_variable()
                 t = self.type_opt()
+                en_t = self.type_enum
                 self.attendre("=")
                 e = self.expr()
                 self.fin()
+                # 0.937 : le type d'une énumération : annoncé (vérifié), ou pris du calcul (soit y = o;)
+                ev = getattr(self, "enum_vars", None)
+                if ev is not None:
+                    if en_t is not None:
+                        self.enum_recoit(en_t, e, l, f"« {nom} »")
+                        ev[nom] = en_t
+                    elif t is None and self.enum_de(e) is not None:
+                        ev[nom] = self.enum_de(e)
+                    else:
+                        ev.pop(nom, None)
                 ls_ = getattr(self, "lambda_sig", None)
                 if t is None and ls_ is not None and ls_[0] is e and ls_[1] is not None:
                     t = ls_[1]
@@ -3561,6 +3701,7 @@ class Analyseur:
                 nom = self.nom_variable()
                 if hasattr(self, "declarees"):
                     self.declarees[nom] = "pour"
+                getattr(self, "enum_vars", {}).pop(nom, None)
                 annot = self.type_opt()
                 if hasattr(self, "types_pour"):
                     self.types_pour[nom] = annot or "e"     # 0.859u : le type d'une variable de boucle capturée
@@ -3670,6 +3811,8 @@ class Analyseur:
                     raise VtxError(f"ligne {l} : « retour » interdit dans « supposons » : la supposition doit finir")
                 e = None if self.fin_possible() else self.expr()
                 self.fin()
+                if getattr(self, "f_nom", None) is not None and not any(c[0] == "lambda" for c in self.ctx):
+                    self.enum_recoit(getattr(self, "enum_ret", None), e, l, f"le résultat de {self.f_nom}")
                 if getattr(self, "f_etat", False):
                     # 0.859n : dans une fonction à état : « retour inconnu; », « retour variable; », « retour faux; » rendent
                     # cet état (et 0) ; « retour x; » rend x, vrai (x calculé d'abord : il peut appeler une autre
@@ -3744,6 +3887,7 @@ class Analyseur:
             self.suivant()
             e = self.expr()
             self.fin()
+            self.enum_recoit(getattr(self, "enum_vars", {}).get(v), e, l, f"« {v} »")
             return ("affecter", v, e, l)
         e = self.expr()
         if self.est_op("="):
@@ -3751,6 +3895,7 @@ class Analyseur:
             val = self.expr()
             self.fin()
             if e[0] == "champ_ref" or (e[0] == "champ" and len(e) == 3):
+                self.enum_recoit(getattr(self, "enum_champs", {}).get(e[2]), val, l, f"le champ « {e[2]} »")
                 return ("ecrire_champ", e[1], e[2], val, l)
             if e[0] == "lire" and len(e) == 3:
                 return ("ecrire", e[1], e[2], val, l)
@@ -4392,7 +4537,7 @@ class Analyseur:
             if v in LOGIQUES:
                 return ("qnombre", LOGIQUES[v])
             if v in self.enums and self.est_op("."):
-                return ("nombre", self.valeur_enum(v, l))
+                return enum_nombre(self.valeur_enum(v, l), v)
             if v in self.tableaux and self.est_op("[") and self.tableaux[v][3] in RANGES:
                 return self.lire_rangee(v, l)
             if v in self.tableaux and self.est_op("["):
@@ -4410,6 +4555,7 @@ class Analyseur:
                         raise VtxError(f"ligne {l3} : le champ « {champ} » est donné deux fois")
                     self.attendre(":")
                     valeurs.append((champ, self.expr()))
+                    self.enum_recoit(getattr(self, "enum_champs", {}).get(champ), valeurs[-1][1], l3, f"le champ « {champ} »")
                     if self.est_op(","):
                         self.suivant()
                 self.attendre("}")
@@ -4430,6 +4576,10 @@ class Analyseur:
                         self.suivant()
                 self.attendre(")")
                 self.nappels += 1
+                ep = getattr(self, "enum_fpar", {}).get(v)
+                if ep:
+                    for i_, a_ in enumerate(args[:len(ep)]):
+                        self.enum_recoit(ep[i_], a_, l, f"l'argument {i_ + 1} de {v}")
                 return ("appel", v, args, l)
             if v in self.consts:
                 c = self.consts[v]

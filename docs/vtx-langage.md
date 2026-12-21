@@ -1396,8 +1396,8 @@ fonction salle_de(o: Outil): Salle {
   (`Outil.gomme`), ou, quand le `selon` porte sur une énumération, le nom nu (`gomme`) et `inconnu` (la valeur 0).
   Plusieurs étiquettes par branche, séparées par des virgules ; `autre` prend le reste ; sans `autre`, une valeur non
   nommée ne joue rien.
-- Un `selon` qui ne nomme que `inconnu` et `autre` reste la valeur sue : sur une énumération, écrire `Outil.inconnu`
-  (le compilateur ne suit pas encore le type d'une énumération jusqu'au `selon`).
+- Un `selon` qui ne nomme que `inconnu` et `autre` est la valeur sue, sauf sur une expression dont le compilateur
+  connaît l'énumération (0.937, voir plus bas) : là, ce sont des cas par valeur, et `inconnu` est la valeur 0.
 
 ```
 fonction taille(r): texte {
@@ -1426,9 +1426,28 @@ deux valeurs égales dans une énumération ; `Outil[]` (un tableau d'entiers su
   forge et le code machine (avec et sans `dunon;`) donnent la même sortie.
 - Une énumération d'un module importé `comme geo` s'écrit `geo.Outil.pinceau`, et `geo.Outil` comme type.
 - Si une constante porte le même nom qu'une valeur, le nom nu dans une branche est la constante : écrire `Outil.x`.
-- Pas encore : le nom d'une valeur en texte (`afficher` écrit le nombre) ; la vérification qu'un `Outil` reçoit bien
-  une valeur d'`Outil` (le type est un entier).
+- Pas encore : le nom d'une valeur en texte (`afficher` écrit le nombre).
 - Exemple : `exemples128/enumerations.vtx` ; test : `tests/test_enumerations.py`.
+
+**Le vrai type (0.937).** Une place déclarée d'une énumération ne reçoit qu'une valeur de cette énumération, ou son
+inconnu : une variable (`soit x: Outil = …`, puis `x = …`), un paramètre (l'argument d'un appel), un champ (à la
+construction et à l'écriture), le résultat d'une fonction (`retour`). Une valeur d'`Outil`, c'est `Outil.gomme`,
+`Outil.inconnu`, une variable ou un paramètre `Outil`, l'appel d'une fonction qui rend un `Outil`, un champ `Outil`.
+`soit y = o;` prend le type de `o`. Un entier, ou une valeur de `Salle`, est refusé :
+
+```
+soit x: Outil = 2;              // refusé : « x » attend un Outil (Outil.… ou Outil.inconnu), pas un entier
+soit s: Salle = Outil.gomme;    // refusé : … pas une valeur de Outil
+soit n = Outil.gomme + 1;       // permis : une énumération est un entier ; n en est un, pas un Outil
+```
+
+Le sens inverse reste libre (un `Outil` est un entier : il se compte, s'affiche, se compare). Un `selon` sur une
+expression d'énumération connue sait son type : ses branches sont des valeurs de cette énumération (un nombre, ou la
+valeur d'une autre, est refusé), et le cas oublié est demandé même quand il ne nomme que `inconnu`. Une fonction peut
+être appelée avant d'être écrite : le compilateur lit d'avance, sur les jetons, l'énumération de son résultat et de ses
+paramètres. Comme le relatif, un nom de champ d'une énumération dans une structure et d'un autre type dans une autre est
+refusé (« donne-leur deux noms »). Rien de plus dans les mots : la vérification se fait à la lecture, dans les deux
+compilateurs, qui disent les mêmes refus.
 
 ## 17. Le relatif dans les structures et les tableaux (0.936)
 

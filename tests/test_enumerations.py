@@ -22,7 +22,7 @@ def dire(nom, bon, detail=""):
 
 
 EX = os.path.join(R, "exemples128", "enumerations.vtx")
-ATTENDU = "1 Atelier fin\n3 Chaudron rien\n10 Atelier le plus grand\n2 Atelier moyen\n0 nulle part fin\ngomme et remplir : 2"
+ATTENDU = "1 Atelier fin\n3 Chaudron rien\n10 Atelier le plus grand\n2 Atelier moyen\n0 nulle part fin\ngomme et remplir : 2\ndernier outil posé : 2"
 MODULE = "enumeration Forme { rond, carre, etoile }\nfonction aire(f: Forme) { selon f { rond { retour 3; } carre { retour 4; } etoile { retour 5; } inconnu { retour 0; } } retour 0; }\n"
 AVEC_MODULE = ('importer "formes.vtx" comme fo;\n'
                "fonction principal() { soit f: fo.Forme = fo.Forme.carre; afficher(fo.aire(f), fo.Forme.etoile); "
@@ -81,7 +81,29 @@ with tempfile.TemporaryDirectory() as d:
              ("enumeration A { x, y }\nenumeration B { y, z }\nfonction principal() { soit o = 1; selon o { y { } autre { } } }",
               "« y » est une valeur de A et de B : écris A.y"),
              (E + "fonction principal() { soit o = 1; soit z = 2; selon o { z + 1 { } } }",
-              "une branche de « selon » est une valeur écrite")]
+              "une branche de « selon » est une valeur écrite"),
+             # 0.937 : le vrai type
+             (E + "fonction principal() { soit x: Outil = 2; }",
+              "« x » attend un Outil (Outil.… ou Outil.inconnu), pas un entier"),
+             (E + "fonction principal() { soit x: Outil = Salle.forge; }",
+              "« x » attend un Outil (Outil.… ou Outil.inconnu), pas une valeur de Salle"),
+             (E + "fonction principal() { soit x = Outil.gomme; x = 1; }", "« x » attend un Outil"),
+             (E + "structure G { outil: Outil; }\nfonction principal() { soit g = G { outil: 1 }; }",
+              "le champ « outil » attend un Outil"),
+             (E + "structure G { outil: Outil; }\nfonction principal() { soit g = G { }; g.outil = Salle.forge; }",
+              "le champ « outil » attend un Outil (Outil.… ou Outil.inconnu), pas une valeur de Salle"),
+             (E + "fonction principal() { f(3, 3); }\nfonction f(a, o: Outil) { afficher(o); }",
+              "l'argument 2 de f attend un Outil"),
+             (E + "fonction f(): Outil { retour 1; }\nfonction principal() { afficher(f()); }",
+              "le résultat de f attend un Outil"),
+             (E + "fonction principal() { soit o = Outil.gomme; selon o { inconnu { } } }",
+              "ce « selon » sur Outil oublie pinceau, gomme, pipette"),
+             (E + "fonction principal() { soit o = Outil.gomme; selon o { Salle.forge { } autre { } } }",
+              "ce « selon » porte sur un Outil : Salle.… n'en est pas une valeur"),
+             (E + "fonction principal() { soit o = Outil.gomme; selon o { 1 { } autre { } } }",
+              "ses branches sont les valeurs de l'énumération Outil"),
+             (E + "structure G { outil: Outil; }\nstructure H { outil; }\nfonction principal() { }",
+              "le champ « outil » est d'un autre type dans H et de type Outil dans G : donne-leur deux noms")]
     for k, (r, attendu) in enumerate(refus):
         p = os.path.join(d, f"r{k}.vtx")
         open(p, "w", encoding="utf-8").write(r + "\n")
