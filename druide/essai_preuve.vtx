@@ -1,0 +1,12 @@
+// 0.937 : un programme qui meurt exprès, pour l'essai de la preuve d'une mort : il lit la case 7 d'un tableau de 3.
+// Sa page du nemeton dit « etat erreur » et garde le message (où, quoi) ; le Druide la range dans son cube
+// (cube128-druide, fréquence 4106), la santé dit « mort sur … », le journal la porte à Claude.
+fonction lire(t, i) {
+    retour t[i];
+}
+
+fonction principal() {
+    soit t = [1, 2, 3];
+    afficher("avant");
+    afficher(lire(t, 7));
+}

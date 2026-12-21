@@ -1458,7 +1458,10 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    sont lues d'avance ; les mêmes refus dans les deux compilateurs. Tests : test_preuve_mort.py, test_enumerations.py.
    Trouvés en route, notés pour la suite : les deux compilateurs comptent la ligne d'une erreur d'exécution dans le
    texte assemblé des modules, et pas de la même façon (druide/utilisateur.vtx : 329 mots différents) ; la récursion
-   sans fin n'est arrêtée ni par le code machine ni par la machine Rust.*
+   sans fin n'est arrêtée ni par le code machine ni par la machine Rust.
+   La vérification complète (--deux, 159 min) : 79 étapes sur 80 conformes ; l'autre (la forge écrite en vtx) sur un
+   seul mot de mémoire, intermittent : une fermeture « dure D » range l'heure de sa naissance, 0 ms d'ordinaire, plus
+   sur une machine chargée (le code date de la 0.859n). Le test l'admet pour ce programme seul ; rejouée : conforme.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

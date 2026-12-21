@@ -104,6 +104,25 @@ with open(os.path.join(TMP, "corpus.txt"), "w") as f:
         f.write(",".join(map(str, m)) + ";" + ",".join(map(str, e)) + "\n")
 emul = subprocess.run([EXE, "corpus", os.path.join(TMP, "corpus.txt")], capture_output=True, text=True).stdout.split("\n")
 
+def seule_horloge(nom, em, fo):
+    """0.937 : une fermeture « dure D » range l'heure de sa naissance (__fermer : horloge(), en ms depuis le début du
+    programme) : 0 d'ordinaire, quelques-unes sur une machine chargée. Pour ce programme seul, un mot au plus peut
+    différer, et des deux côtés c'est une durée de moins d'une minute ; tout autre écart reste un échec"""
+    if "trois phases d'une fermeture" not in nom:
+        return False
+    x, y = ([dict(c.split(":", 1) for c in p.split(",") if ":" in c) if not p.startswith("T:") else p for p in z.split("|")]
+            for z in (em, fo))
+    if len(x) != len(y):
+        return False
+    diff = []
+    for p, q in zip(x, y):
+        if isinstance(p, dict) and isinstance(q, dict):
+            diff += [(p.get(c, "0"), q.get(c, "0")) for c in set(p) | set(q) if p.get(c, "0") != q.get(c, "0")]
+        elif p != q:
+            return False
+    return len(diff) == 1 and all(v.isdigit() and int(v) < 60000 for v in diff[0])
+
+
 ecarts, memoire, sans_fin = [], [], 0
 env = dict(os.environ, FORGE_LIGNE="1")
 for k, (nom, e) in enumerate(gardes):
@@ -121,7 +140,7 @@ for k, (nom, e) in enumerate(gardes):
     a, b = em.split("|"), fo.split("|")
     if a[1] != b[1] or [x for x in a if x.startswith("T:")] != [x for x in b if x.startswith("T:")]:
         ecarts.append((nom, em[:200], fo[:200]))
-    elif em != fo:
+    elif em != fo and not seule_horloge(nom, em, fo):
         memoire.append(nom)
 # le ramasse-miettes lit la pile de Lugus, que la forge ne tient pas mot pour mot (comme la forge Python) : ce qu'il
 # garde peut différer, pas les sorties
