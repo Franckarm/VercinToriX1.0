@@ -191,6 +191,8 @@ structure Fonction { nom, params: Param, nb, rtype, corps: Noeud, etiq, ligne, g
                      er: Liste, ew: Liste, prelude, el, el_corps: Noeud, el_sans, el_pure, el_actif, mol: Molecule,
                      dbg_t: Liste, dbg_tt: Liste, dbg_tf: Liste, dbg_v: Var, promet, vref, gen, rsr, surch }   // rsr (0.852) : 1 si elle peut lancer le ramasse-miettes ; mol : la molécule d'une réaction ; dbg_ : code.sym ; promet : « touche … » (0.6r)
 structure Constante { nom, val, type, haut, suivant: Constante }
+// 0.935 : une énumération : son nom, ses valeurs dans l'ordre écrit (nom, val)
+structure Enumeration { nom, vals: Constante, suivant: Enumeration }
 // sorte : 0 tableau d'entiers, 1 de quits, 2 de logiques (64 par mot), 3 de structures (st : son numéro)
 structure Tableau { nom, etage, base, taille, sorte, st, suivant: Tableau }
 structure Texte { val, etiq, suivant: Texte }
@@ -208,6 +210,7 @@ structure Ctx {
     fonctions: Fonction,
     der_fonction: Fonction,
     consts: Constante,
+    enums: Enumeration,
     tableaux: Tableau,
     textes: Texte,
     der_texte: Texte,
@@ -1818,7 +1821,8 @@ fonction modules(c: Ctx) {
                 prof = prof - 1;
             } sinon si prof == 0 && j.suivant != f && j.suivant.genre == 1
                     && ((j.genre == 2 && (egal(j.texte, "fonction") || egal(j.texte, "constante")))
-                        || (j.genre == 1 && (egal(j.texte, "structure") || egal(j.texte, "tableau") || egal(j.texte, "reaction")))) {
+                        || (j.genre == 1 && (egal(j.texte, "structure") || egal(j.texte, "tableau") || egal(j.texte, "reaction")
+                                            || egal(j.texte, "enumeration")))) {
                 ajouter(noms, j.suivant.texte);
             }
             j = j.suivant;
@@ -2930,6 +2934,12 @@ fonction un_type(c: Ctx, touche_ok) {
     si egal(nom, "texte") {
         retour T_T;
     }
+    si enum_de(c, nom) != nul {
+        si est_op(c, "[") {
+            erreur(c, c.tok.ligne, joindre_textes(joindre_textes("pas de tableau de ", nom), " : un tableau d'entiers"));
+        }
+        retour 0;                                 // 0.935 : une énumération est un entier
+    }
     soit k = numero_struct(c, nom);
     si k == 0 {
         erreur(c, c.tok.ligne, "type inconnu dans le noyau");
@@ -3345,6 +3355,10 @@ fonction primaire(c: Ctx): Noeud {
     }
     si egal(v, "nul") {
         retour nombre(0, l);
+    }
+    soit en0 = enum_de(c, v);
+    si en0 != nul && est_op(c, ".") {
+        retour nombre(valeur_enum(c, en0), l);
     }
     soit t = tableau_de(c, v);
     si t != nul && est_op(c, "[") {
@@ -4112,6 +4126,224 @@ fonction analyse_selon_plusieurs(c: Ctx, l): Noeud {
 
 // selon x { vrai { … } faux, inconnu { … } autre { … } } : la valeur est calculée une fois dans une variable cachée,
 // puis rendue comme une suite de si / sinon si, exactement comme vtx.py
+// 0.935 : les étiquettes d'une branche d'un selon par valeur : 3, -1, N (une constante), Outil.gomme (un nombre qui
+// porte le nom de l'énumération), ou gomme (un nom nu : une valeur de l'énumération du selon, trouvée après)
+fonction etiquettes_entieres(c: Ctx): Noeud {
+    soit premier: Noeud = nul;
+    soit dernier: Noeud = nul;
+    soit encore = 1;
+    tantque encore && c.erreur == 0 {
+        soit ln = c.tok.ligne;
+        soit q: Noeud = nul;
+        si c.tok.genre == 1 && code_logique(c.tok.texte) != 0 - 1 {
+            erreur(c, ln, "un « selon » ne mêle pas des valeurs logiques et des nombres");
+        }
+        si est_id(c, "autre") {
+            erreur(c, ln, "« autre » est une branche à lui seul");
+        }
+        soit en: Enumeration = nul;
+        si c.tok.genre == 1 {
+            en = enum_de(c, c.tok.texte);
+        }
+        si en != nul && jeton_op(c.tok.suivant, ".") {
+            avancer(c);
+            q = nombre(valeur_enum(c, en), ln);
+            q.nom = en.nom;
+        } sinon si c.tok.genre == 1 && constante_de(c, c.tok.texte) == nul && !egal(c.tok.texte, "nul")
+                   && (jeton_op(c.tok.suivant, ",") || jeton_op(c.tok.suivant, "{")) {
+            q = Noeud { genre: N_VAR, nom: c.tok.texte, ligne: ln };
+            avancer(c);
+        } sinon {
+            soit xq = expr(c, 0);
+            soit vl = liste();
+            variables_de(xq, vl);
+            si vl.n > 0 {
+                erreur(c, ln, "une branche de « selon » est une valeur écrite (un nombre, une constante, une valeur d'énumération)");
+            }
+            q = nombre(valeur_constante(c, xq), ln);
+        }
+        si dernier == nul {
+            premier = q;
+        } sinon {
+            dernier.suivant = q;
+        }
+        dernier = q;
+        encore = est_op(c, ",");
+        si encore {
+            avancer(c);
+        }
+    }
+    retour premier;
+}
+
+fonction enum_a_tous(en: Enumeration, be: Liste) {
+    pour i dans 0..be.n {
+        soit br: Branche = elem(be, i);
+        soit q = br.liste;
+        tantque q != nul {
+            si q.genre == N_VAR && variante_de(en, q.nom) == nul {
+                retour 0;
+            }
+            q = q.suivant;
+        }
+    }
+    retour 1;
+}
+
+fonction dans_une_enum(c: Ctx, nom) {
+    soit e = c.enums;
+    tantque e != nul {
+        si variante_de(e, nom) != nul {
+            retour 1;
+        }
+        e = e.suivant;
+    }
+    retour 0;
+}
+
+// 0.935 : selon x { 1, 2 { … } N { … } autre { … } } : la valeur calculée une fois, la première branche qui la nomme est
+// jouée (une suite de si) ; sur une énumération, sans « autre », chaque valeur doit avoir sa branche (comme vtx128.py)
+fonction selon_entier(c: Ctx, x: Noeud, be: Liste, autre: Noeud, a_autre, l): Noeud {
+    soit e1 = 0;
+    soit e2 = 0;
+    soit nu1: Noeud = nul;
+    pour i1 dans 0..be.n {
+        soit br1: Branche = elem(be, i1);
+        soit q1 = br1.liste;
+        tantque q1 != nul {
+            si q1.genre == N_NOMBRE && q1.nom != 0 {
+                si e1 == 0 {
+                    e1 = q1.nom;
+                } sinon si e2 == 0 && !egal(q1.nom, e1) {
+                    e2 = q1.nom;
+                }
+            }
+            si q1.genre == N_VAR && nu1 == nul {
+                nu1 = q1;
+            }
+            q1 = q1.suivant;
+        }
+    }
+    soit en: Enumeration = nul;
+    si e2 != 0 {
+        erreur(c, l, joindre_textes(joindre_textes(joindre_textes(joindre_textes("ce « selon » mêle deux énumérations (", e1), " et "), e2), ")"));
+    }
+    si e1 != 0 {
+        en = enum_de(c, e1);
+    } sinon si nu1 != nul {
+        soit n1: Enumeration = nul;
+        soit n2: Enumeration = nul;
+        soit ee = c.enums;
+        tantque ee != nul {
+            si enum_a_tous(ee, be) {
+                si n1 == nul {
+                    n1 = ee;
+                } sinon si n2 == nul {
+                    n2 = ee;
+                }
+            }
+            ee = ee.suivant;
+        }
+        si n1 == nul {
+            soit dit = 0;
+            pour i2 dans 0..be.n {
+                soit br2: Branche = elem(be, i2);
+                soit q2 = br2.liste;
+                tantque q2 != nul {
+                    si q2.genre == N_VAR && !dit && !dans_une_enum(c, q2.nom) {
+                        erreur(c, q2.ligne, joindre_textes(joindre_textes("« ", q2.nom), " » n'est ni une constante ni une valeur d'énumération"));
+                        dit = 1;
+                    }
+                    q2 = q2.suivant;
+                }
+            }
+            erreur(c, l, "ce « selon » mêle les valeurs de plusieurs énumérations");
+        } sinon si n2 != nul {
+            erreur(c, nu1.ligne, joindre_textes(joindre_textes(joindre_textes(joindre_textes(joindre_textes(joindre_textes(joindre_textes(joindre_textes(joindre_textes("« ", nu1.nom), " » est une valeur de "), n1.nom), " et de "), n2.nom), " : écris "), n1.nom), "."), nu1.nom));
+        }
+        en = n1;
+    }
+    soit vus = liste();
+    pour i3 dans 0..be.n {
+        soit br3: Branche = elem(be, i3);
+        soit q3 = br3.liste;
+        tantque q3 != nul {
+            soit v = q3.val;
+            si q3.genre == N_VAR && en != nul {
+                soit kv = variante_de(en, q3.nom);
+                si kv == nul {
+                    erreur(c, q3.ligne, joindre_textes(joindre_textes(joindre_textes("« ", q3.nom), " » n'est pas une valeur de "), en.nom));
+                } sinon {
+                    v = kv.val;
+                }
+            }
+            pour j1 dans 0..vus.n {
+                si elem(vus, j1) == v {
+                    erreur(c, q3.ligne, "cette valeur a déjà sa branche");
+                }
+            }
+            ajouter(vus, v);
+            q3.genre = N_NOMBRE;
+            q3.val = v;
+            q3.nom = 0;
+            q3.ligne = br3.ligne;
+            q3 = q3.suivant;
+        }
+    }
+    si en != nul && !a_autre {
+        soit manque = "";
+        soit k = en.vals;
+        tantque k != nul {
+            soit vu = 0;
+            pour j2 dans 0..vus.n {
+                si elem(vus, j2) == k.val {
+                    vu = 1;
+                }
+            }
+            si !vu {
+                si longueur(manque) > 0 {
+                    manque = joindre_textes(manque, ", ");
+                }
+                manque = joindre_textes(manque, k.nom);
+            }
+            k = k.suivant;
+        }
+        si longueur(manque) > 0 {
+            erreur(c, l, joindre_textes(joindre_textes(joindre_textes(joindre_textes("ce « selon » sur ", en.nom), " oublie "), manque), " : ajoute leurs branches, ou « autre »"));
+        }
+    }
+    c.nselon = c.nselon + 1;
+    soit tmp = nom_selon(c.nselon);
+    soit chaine: Noeud = autre;
+    soit a_chaine = a_autre;
+    soit kb = be.n;
+    tantque kb > 0 {
+        kb = kb - 1;
+        soit brc: Branche = elem(be, kb);
+        soit cond: Noeud = nul;
+        soit qq = brc.liste;
+        tantque qq != nul {
+            soit sv_q = qq.suivant;
+            qq.suivant = nul;
+            soit t = bin("==", Noeud { genre: N_VAR, nom: tmp, ligne: brc.ligne }, qq, brc.ligne);
+            si cond == nul {
+                cond = t;
+            } sinon {
+                cond = bin("||", cond, t, brc.ligne);
+            }
+            qq = sv_q;
+        }
+        soit si_ = Noeud { genre: N_SI, a: cond, premier: brc.corps, ligne: brc.ligne };
+        si a_chaine {
+            si_.val = 1;
+            si_.deuxieme = chaine;
+        }
+        chaine = si_;
+        a_chaine = 1;
+    }
+    retour Noeud { genre: N_SOIT, nom: tmp, a: x, ligne: l, suivant: chaine };
+}
+
 fonction analyse_selon(c: Ctx, l): Noeud {
     si selon_plusieurs_ici(c) {
         retour analyse_selon_plusieurs(c, l);
@@ -4123,8 +4355,16 @@ fonction analyse_selon(c: Ctx, l): Noeud {
     soit a_autre = 0;
     soit vus = 0;
     soit a_liens = 0;
+    soit mode = 0;                                // 0.935 : 1 logique (ou la valeur sue), 2 des cas par valeur
+    soit be = liste();
     tantque c.erreur == 0 && !est_op(c, "}") {
         soit l2 = c.tok.ligne;
+        si mode == 0 && !est_id(c, "autre") {
+            mode = 2;
+            si c.tok.genre == 1 && code_logique(c.tok.texte) != 0 - 1 {
+                mode = 1;
+            }
+        }
         si est_id(c, "autre") {
             avancer(c);
             si a_autre {
@@ -4132,6 +4372,10 @@ fonction analyse_selon(c: Ctx, l): Noeud {
             }
             a_autre = 1;
             autre = bloc(c);
+        } sinon si mode == 2 {
+            soit labs = etiquettes_entieres(c);
+            soit corps_e = bloc(c);
+            ajouter(be, bits(Branche { liste: labs, corps: corps_e, ligne: l2 }));
         } sinon {
             soit premier: Noeud = nul;
             soit dernier: Noeud = nul;
@@ -4189,6 +4433,9 @@ fonction analyse_selon(c: Ctx, l): Noeud {
         }
     }
     attendre(c, "}");
+    si mode == 2 {
+        retour selon_entier(c, x, be, autre, a_autre, l);
+    }
     c.nselon = c.nselon + 1;
     soit tmp = nom_selon(c.nselon);
     soit avant: Noeud = nul;
@@ -9820,6 +10067,107 @@ fonction une_constante(c: Ctx) {
     table_poser(K_CONSTANTES + 4 * c.kconst, c.consts.nom, bits(c.consts));
 }
 
+// 0.935 : « enumeration Outil { pinceau, gomme, pipette = 7 } » : des valeurs entières nommées (0, 1, puis la suivante ;
+// « = » en donne une), écrites Outil.pinceau ; Outil sert aussi de type (un entier). Comme vtx128.py.
+fonction une_enumeration(c: Ctx, l) {
+    soit nom = identifiant(c);
+    si enum_de(c, nom) != nul || numero_struct(c, nom) != 0 || constante_de(c, nom) != nul {
+        erreur(c, l, joindre_textes(joindre_textes("« ", nom), " » est déjà déclaré"));
+    }
+    attendre(c, "{");
+    soit en = Enumeration { nom: nom };
+    soit dernier: Constante = nul;
+    soit suiv = 0;
+    tantque c.erreur == 0 && !est_op(c, "}") {
+        soit l2 = c.tok.ligne;
+        si c.tok.genre != 1 || code_logique(c.tok.texte) != 0 - 1 || egal(c.tok.texte, "autre") || egal(c.tok.texte, "_") {
+            erreur(c, l2, joindre_textes("un nom de valeur attendu dans l'énumération ", nom));
+        }
+        soit v2 = avancer(c).texte;
+        si variante_de(en, v2) != nul {
+            erreur(c, l2, joindre_textes(joindre_textes(joindre_textes("« ", v2), " » est déjà une valeur de "), nom));
+        }
+        soit val = suiv;
+        si est_op(c, "=") {
+            avancer(c);
+            val = valeur_constante(c, expr(c, 0));
+        }
+        soit k = en.vals;
+        tantque k != nul {
+            si k.val == val {
+                erreur(c, l2, joindre_textes(joindre_textes("deux valeurs de ", nom), " sont égales"));
+            }
+            k = k.suivant;
+        }
+        soit nv = Constante { nom: v2, val: val };
+        si dernier == nul {
+            en.vals = nv;
+        } sinon {
+            dernier.suivant = nv;
+        }
+        dernier = nv;
+        suiv = masque(c, val + 1);
+        si est_op(c, ",") {
+            avancer(c);
+        }
+    }
+    attendre(c, "}");
+    si est_op(c, ";") {
+        avancer(c);
+    }
+    si en.vals == nul {
+        erreur(c, l, joindre_textes(joindre_textes("l'énumération ", nom), " n'a aucune valeur"));
+    }
+    si c.enums == nul {
+        c.enums = en;
+    } sinon {
+        soit d = c.enums;
+        tantque d.suivant != nul {
+            d = d.suivant;
+        }
+        d.suivant = en;
+    }
+}
+
+fonction enum_de(c: Ctx, nom): Enumeration {
+    soit e = c.enums;
+    tantque e != nul {
+        si egal(e.nom, nom) {
+            retour e;
+        }
+        e = e.suivant;
+    }
+    retour nul;
+}
+
+fonction variante_de(en: Enumeration, nom): Constante {
+    soit k = en.vals;
+    tantque k != nul {
+        si egal(k.nom, nom) {
+            retour k;
+        }
+        k = k.suivant;
+    }
+    retour nul;
+}
+
+// Outil.gomme (le nom de l'énumération vient d'être lu) : sa valeur
+fonction valeur_enum(c: Ctx, en: Enumeration) {
+    attendre(c, ".");
+    soit l2 = c.tok.ligne;
+    soit k: Constante = nul;
+    si c.tok.genre == 1 {
+        k = variante_de(en, c.tok.texte);
+    }
+    soit t = c.tok.texte;
+    avancer(c);
+    si k == nul {
+        erreur(c, l2, joindre_textes(joindre_textes(joindre_textes("« ", t), " » n'est pas une valeur de "), en.nom));
+        retour 0;
+    }
+    retour k.val;
+}
+
 fonction un_tableau(c: Ctx) {
     soit t = Tableau { nom: identifiant(c) };
     attendre(c, "[");
@@ -10002,6 +10350,10 @@ fonction programme(c: Ctx) {
         } sinon si est_kw(c, "constante") {
             avancer(c);
             une_constante(c);
+        } sinon si est_id(c, "enumeration") && c.tok.suivant != nul && c.tok.suivant.genre == 1
+                   && jeton_op(c.tok.suivant.suivant, "{") {
+            avancer(c);
+            une_enumeration(c, l);
         } sinon si est_id(c, "structure") {
             avancer(c);
             soit nom2 = identifiant(c);
@@ -20348,7 +20700,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 934;         // 0.934 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 935;         // 0.935 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent

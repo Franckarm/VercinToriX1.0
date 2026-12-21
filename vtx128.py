@@ -440,7 +440,7 @@ def modules(jetons):
                 prof -= 1
             elif (prof == 0 and q + 1 < len(corps) and corps[q + 1][0] == "id"
                   and ((k == "kw" and v in ("fonction", "constante"))
-                       or (k == "id" and v in ("structure", "tableau", "reaction")))):
+                       or (k == "id" and v in ("structure", "tableau", "reaction", "enumeration")))):
                 noms.add(corps[q + 1][1])
         pile, nouveau = [], []
         for q, (k, v, l) in enumerate(corps):
@@ -1996,6 +1996,7 @@ class Analyseur:
         self.textes = {}                  # texte littéral -> numéro de son étiquette
         self.types_champs = {}            # structure -> {champ : type}
         self.structs, self.tableaux = {}, {}
+        self.enums = {}                   # 0.935 : énumération -> [(nom, valeur)] dans l'ordre écrit
         self.tab_auto, self.tab_auto_base = [], 0     # 0.913 (vtxc128), 0.934 ici : les tableaux de principal posés d'office
         self.ctx, self.nhyp = [], 0
         self.exemples = []                # (expression, ligne, texte) : rejoués à chaque compilation
@@ -2173,6 +2174,7 @@ class Analyseur:
         e = self.expr()
         self.attendre("{")
         branches, vus, autre, liens = [], set(), None, []
+        mode, branches_e = None, []
         if not hasattr(self, "declarees"):
             self.declarees = {}
         while not self.est_op("}"):
@@ -2181,6 +2183,15 @@ class Analyseur:
                 if autre is not None:
                     raise VtxError(f"ligne {l2} : « autre » apparaît deux fois")
                 autre = self.bloc()
+                continue
+            if mode is None:
+                # 0.935 : la première étiquette dit le genre du selon : vrai, faux, inconnu, variable (la valeur sue,
+                # ou un logique) ; sinon des cas par valeur (un nombre, une constante, une valeur d'énumération)
+                mode = "logique" if k2 == "id" and v2 in LOGIQUES else "entier"
+            if mode == "entier":
+                self.i -= 1
+                labs = self.etiquettes_entieres()
+                branches_e.append((labs, self.bloc(), l2))
                 continue
             lien = None
             if k2 == "id" and v2 == "vrai" and self.est_op("("):
@@ -2212,6 +2223,8 @@ class Analyseur:
                 liens.append((lien, corps_b))
             branches.append((codes, corps_b, l2))
         self.attendre("}")
+        if mode == "entier":
+            return self.selon_entier(e, branches_e, autre, l)
         self.nselon = getattr(self, "nselon", 0) + 1
         tmp = f"__selon{self.nselon}"
         avant = []
@@ -2236,6 +2249,91 @@ class Analyseur:
                 cond = t if cond is None else ("bin", "||", cond, t)
             chaine = [("si", cond, corps, chaine, lb)]
         return avant + [("soit", tmp, e, l, "q")] + (chaine or [])
+
+    def etiquettes_entieres(self):
+        """0.935 : les étiquettes d'une branche d'un selon par valeur : 3, -1, N (une constante), Outil.gomme, ou gomme
+        (un nom nu : une valeur de l'énumération du selon, trouvée après)"""
+        labs = []
+        while True:
+            k, v, l = self.regard()
+            if k == "id" and v in LOGIQUES:
+                raise VtxError(f"ligne {l} : un « selon » ne mêle pas des valeurs logiques et des nombres")
+            if k == "id" and v == "autre":
+                raise VtxError(f"ligne {l} : « autre » est une branche à lui seul")
+            if k == "id" and v in self.enums and self.regard(1)[:2] == ("op", "."):
+                self.suivant()
+                labs.append(("enum", v, self.valeur_enum(v, l), l))
+            elif k == "id" and v not in self.consts and self.regard(1)[:2] in (("op", ","), ("op", "{")):
+                self.suivant()
+                labs.append(("nu", v, l))
+            else:
+                x = self.expr()
+                if variables_de(x, []):
+                    raise VtxError(f"ligne {l} : une branche de « selon » est une valeur écrite (un nombre, une "
+                                   f"constante, une valeur d'énumération)")
+                labs.append(("val", self.ce(x, l), l))
+            if not self.est_op(","):
+                break
+            self.suivant()
+        return labs
+
+    def selon_entier(self, e, branches, autre, l):
+        """0.935 : selon x { 1, 2 { … } N { … } autre { … } } : la valeur calculée une fois, la première branche qui la
+        nomme est jouée (une suite de si). Sur une énumération, sans « autre », chaque valeur doit avoir sa branche."""
+        explicites, nus = [], []
+        for labs, _c, _l in branches:
+            for x in labs:
+                if x[0] == "enum" and x[1] not in explicites:
+                    explicites.append(x[1])
+                if x[0] == "nu":
+                    nus.append(x)
+        en = None
+        if len(explicites) > 1:
+            raise VtxError(f"ligne {l} : ce « selon » mêle deux énumérations ({explicites[0]} et {explicites[1]})")
+        if explicites:
+            en = explicites[0]
+        elif nus:
+            cands = [n for n in self.enums if all(any(x == u[1] for x, _ in self.enums[n]) for u in nus)]
+            if not cands:
+                for u in nus:
+                    if not any(x == u[1] for n in self.enums for x, _ in self.enums[n]):
+                        raise VtxError(f"ligne {u[2]} : « {u[1]} » n'est ni une constante ni une valeur d'énumération")
+                raise VtxError(f"ligne {l} : ce « selon » mêle les valeurs de plusieurs énumérations")
+            if len(cands) > 1:
+                raise VtxError(f"ligne {nus[0][2]} : « {nus[0][1]} » est une valeur de {cands[0]} et de {cands[1]} : "
+                               f"écris {cands[0]}.{nus[0][1]}")
+            en = cands[0]
+        vus, faites = set(), []
+        for labs, corps, lb in branches:
+            vals = []
+            for x in labs:
+                if x[0] == "nu":
+                    d = dict(self.enums[en])
+                    if x[1] not in d:
+                        raise VtxError(f"ligne {x[2]} : « {x[1]} » n'est pas une valeur de {en}")
+                    v = d[x[1]]
+                else:
+                    v = x[2] if x[0] == "enum" else x[1]
+                if v in vus:
+                    raise VtxError(f"ligne {x[-1]} : cette valeur a déjà sa branche")
+                vus.add(v)
+                vals.append(v)
+            faites.append((vals, corps, lb))
+        if en is not None and autre is None:
+            manque = [x for x, y in self.enums[en] if y not in vus]
+            if manque:
+                raise VtxError(f"ligne {l} : ce « selon » sur {en} oublie {', '.join(manque)} : ajoute leurs branches, "
+                               f"ou « autre »")
+        self.nselon = getattr(self, "nselon", 0) + 1
+        tmp = f"__selon{self.nselon}"
+        chaine = autre
+        for vals, corps, lb in reversed(faites):
+            cond = None
+            for v in vals:
+                t = ("bin", "==", ("var", tmp, lb), ("nombre", v))
+                cond = t if cond is None else ("bin", "||", cond, t)
+            chaine = [("si", cond, corps, chaine, lb)]
+        return [("soit", tmp, e, l, None)] + (chaine or [])
 
     def fonction_sans_nom(self, l):
         """0.859n : « fonction(a, b) { … } » dans une expression : une fonction sans nom, écrite à part (__fermeN) ; les
@@ -2582,6 +2680,10 @@ class Analyseur:
                 self.attendre("]")
                 return "R:" + v
             return "r:" + v                    # référence à une structure : adresse d'un bloc (le tas)
+        if k == "id" and v in getattr(self, "enums", {}):
+            if self.est_op("["):
+                raise VtxError(f"ligne {l} : pas de tableau de {v} : un tableau d'entiers")
+            return TYPES["entier"]             # 0.935 : une énumération est un entier
         if k != "id" or v not in TYPES:
             raise VtxError(f"ligne {l} : type attendu (entier, flottant, entier_32, flottant_32, entier_petuar, "
                            f"flottant_petuar, logique, texte ou nom de structure)")
@@ -2688,6 +2790,10 @@ class Analyseur:
                 self.suivant()
                 self.fin()
                 regler_largeur(False)
+                continue
+            if k == "id" and v == "enumeration" and self.regard(1)[0] == "id" and self.regard(2)[:2] == ("op", "{"):
+                self.suivant()
+                self.une_enumeration(l)
                 continue
             if k == "id" and v == "structure":
                 self.suivant()
@@ -3058,6 +3164,47 @@ class Analyseur:
         a_.types_declares = types_
         a_.lourdes = lourdes
         return a_
+
+    def une_enumeration(self, l):
+        """0.935 : « enumeration Outil { pinceau, gomme, pipette = 7 } » : des valeurs entières nommées (0, 1, puis la
+        suivante ; « = » en donne une), écrites Outil.pinceau ; Outil sert aussi de type (un entier). Un « selon » sur
+        une énumération nomme ses valeurs sans le préfixe, et le compilateur refuse un cas oublié (sans « autre »)."""
+        nom = self.identifiant()
+        if nom in self.enums or nom in self.structs or nom in self.consts:
+            raise VtxError(f"ligne {l} : « {nom} » est déjà déclaré")
+        self.attendre("{")
+        vals, suiv = [], 0
+        while not self.est_op("}"):
+            k2, v2, l2 = self.suivant()
+            if k2 != "id" or v2 in LOGIQUES or v2 == "autre" or v2 == "_":
+                raise VtxError(f"ligne {l2} : un nom de valeur attendu dans l'énumération {nom}")
+            if v2 in [x for x, _ in vals]:
+                raise VtxError(f"ligne {l2} : « {v2} » est déjà une valeur de {nom}")
+            val = suiv
+            if self.est_op("="):
+                self.suivant()
+                val = self.ce(self.expr(), l2)
+            if val in [y for _, y in vals]:
+                raise VtxError(f"ligne {l2} : deux valeurs de {nom} sont égales")
+            vals.append((v2, val))
+            suiv = (val + 1) & MASK
+            if self.est_op(","):
+                self.suivant()
+        self.attendre("}")
+        if self.est_op(";"):
+            self.suivant()
+        if not vals:
+            raise VtxError(f"ligne {l} : l'énumération {nom} n'a aucune valeur")
+        self.enums[nom] = vals
+
+    def valeur_enum(self, nom, l):
+        """0.935 : Outil.gomme (le nom de l'énumération vient d'être lu) : sa valeur"""
+        self.attendre(".")
+        k2, v2, l2 = self.suivant()
+        for x, y in self.enums[nom]:
+            if k2 == "id" and x == v2:
+                return y
+        raise VtxError(f"ligne {l2} : « {v2} » n'est pas une valeur de {nom}")
 
     def une_constante(self, l):
         nom = self.identifiant()
@@ -4193,6 +4340,8 @@ class Analyseur:
                 return ("blit", LOGIQUES[v], 1 if v == "vrai" else 0)
             if v in LOGIQUES:
                 return ("qnombre", LOGIQUES[v])
+            if v in self.enums and self.est_op("."):
+                return ("nombre", self.valeur_enum(v, l))
             if v in self.tableaux and self.est_op("[") and self.tableaux[v][3] in RANGES:
                 return self.lire_rangee(v, l)
             if v in self.tableaux and self.est_op("["):

@@ -412,7 +412,6 @@ class CPU:
             self.arrete = True
             return 0
         if code == 43:
-            import os
             return 2 if os.name == "nt" else 1     # 0.859o : systeme()
         if code == 42:
             # 0.859n : connecter("hôte:port") : une liaison TCP, un canal qui se lit et s'écrit comme un fichier

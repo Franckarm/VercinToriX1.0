@@ -1420,6 +1420,15 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    sinon ; les pages au nom abîmé (« add(5 », « ===== »…) sont mises à part et listées ; la réponse à « cle » dit si la
    phrase est bien celle de la clé, et quoi faire si elle est perdue. Rappel : Lugus est le fonctionnement en 128 bits
    de vtx et rien d'autre ; l'émulateur en Rust est « la machine Rust (lugus.exe) ».*
+   *0.935 : les énumérations et « selon » par valeur (docs/vtx-langage.md, section 16). `enumeration Outil { pinceau,
+   gomme, pipette = 7 }` nomme des entiers, écrits `Outil.pinceau` ; `Outil` sert de type. `selon x { 0 { … } 1, 2 { … }
+   RAYON_MAX { … } Outil.gomme { … } autre { … } }` : la première étiquette dit le genre (vrai, faux, inconnu, variable :
+   la valeur sue d'avant, inchangée ; sinon des cas par valeur). Sur une énumération, les noms nus (`gomme { … }`) ; sans
+   « autre », le compilateur refuse le cas oublié et le nomme. Une suite de si : les mêmes mots par vtx128.py et
+   vtxc128 ; la machine Rust, la forge et le code machine (avec et sans « dunon; ») la même sortie ; `geo.Outil.pinceau`
+   d'un module « comme ». Trouvé en route : la machine Python (spu128.py) plantait à l'ouverture d'un fichier quand un
+   dossier était donné (un « import os » local rendait « os » local à toute la fonction des services) : retiré.
+   tests/test_enumerations.py ; exemples128/enumerations.vtx.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

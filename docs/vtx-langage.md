@@ -1356,3 +1356,60 @@ fonction principal() {
 - Pas encore : un tableau de tableaux de structures (`Pt[][]`) ; `soit t = [];` sans type reste un tableau d'entiers
   (il faut écrire `soit t: Pt[] = [];`).
 - Exemple : `exemples128/tableaux_structures.vtx` ; test : `tests/test_tableaux_structures.py`.
+
+## 16. Les énumérations et « selon » par valeur (0.935)
+
+Une **énumération** nomme des entiers : la première valeur vaut 0, chacune la précédente plus un, et `=` en donne une.
+On les écrit `Outil.pinceau` ; le nom de l'énumération sert aussi de type (c'est un entier : ni instruction ni place
+de plus).
+
+```
+enumeration Outil { pinceau, gomme, pipette, remplir = 10 }
+enumeration Salle { forge, atelier, chaudron }
+
+structure Geste { outil: Outil; rayon; }
+
+fonction salle_de(o: Outil): Salle {
+    selon o {
+        pinceau, gomme, remplir { retour Salle.atelier; }
+        pipette { retour Salle.chaudron; }
+    }
+    retour Salle.forge;
+}
+```
+
+**`selon` par valeur.** La première étiquette dit le genre du `selon` :
+- `vrai`, `faux`, `inconnu` ou `variable` : un logique, ou la valeur sue d'un entier (section 6 bis), comme avant ;
+- sinon, des **cas par valeur** : un nombre (`0`, `-1`), une constante (`RAYON_MAX`), une valeur d'énumération
+  (`Outil.gomme`), ou, quand le `selon` porte sur une énumération, le nom nu (`gomme`). Plusieurs étiquettes par
+  branche, séparées par des virgules ; `autre` prend le reste ; sans `autre`, une valeur non nommée ne joue rien.
+
+```
+fonction taille(r): texte {
+    selon r {
+        0 { retour "rien"; }
+        1, 2, 3 { retour "fin"; }
+        RAYON_MAX { retour "le plus grand"; }
+        autre { retour "moyen"; }
+    }
+    retour "";
+}
+```
+
+**Le cas oublié.** Sur une énumération, sans `autre`, chaque valeur doit avoir sa branche : le compilateur refuse et
+nomme celles qui manquent (« ce « selon » sur Outil oublie pipette : ajoute leurs branches, ou « autre » »). Pour dire
+« rien dans les autres cas », on écrit `autre { }` : c'est un choix lu, pas un oubli. C'est le principe de `selon` sur
+un logique (traiter les quatre cas), appliqué à un ensemble fermé que le programmeur a déclaré lui-même.
+
+Refusés, et dits de même par les deux compilateurs : une valeur qui a déjà sa branche ; un `selon` qui mêle des
+logiques et des nombres, ou deux énumérations ; un nom nu qui n'est ni une constante ni une valeur d'énumération, ou
+qui est la valeur de deux énumérations (« écris A.y ») ; une étiquette qui n'est pas une valeur écrite (`z + 1`) ;
+deux valeurs égales dans une énumération ; `Outil[]` (un tableau d'entiers suffit).
+
+- Rendu comme une suite de `si` sur la valeur calculée une fois : les mêmes mots par vtx128.py et vtxc128 ; Lugus, la
+  forge et le code machine (avec et sans `dunon;`) donnent la même sortie.
+- Une énumération d'un module importé `comme geo` s'écrit `geo.Outil.pinceau`, et `geo.Outil` comme type.
+- Si une constante porte le même nom qu'une valeur, le nom nu dans une branche est la constante : écrire `Outil.x`.
+- Pas encore : le nom d'une valeur en texte (`afficher` écrit le nombre) ; la vérification qu'un `Outil` reçoit bien
+  une valeur d'`Outil` (le type est un entier).
+- Exemple : `exemples128/enumerations.vtx` ; test : `tests/test_enumerations.py`.
