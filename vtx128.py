@@ -2574,6 +2574,12 @@ class Analyseur:
             k = self.promesse_touche(l) if touche_ok else None
             return faire_sig(ps, r, k)
         if k == "id" and v in self.structs:
+            if self.est_op("["):
+                # 0.933 : Nom[] : un tableau dynamique de références à la structure Nom (redevient un entier :
+                # typer_textes ; ses cases se lisent comme des Nom, et seul un Nom y entre)
+                self.suivant()
+                self.attendre("]")
+                return "R:" + v
             return "r:" + v                    # référence à une structure : adresse d'un bloc (le tas)
         if k != "id" or v not in TYPES:
             raise VtxError(f"ligne {l} : type attendu (entier, flottant, entier_32, flottant_32, entier_petuar, "
@@ -2699,6 +2705,7 @@ class Analyseur:
                 if self.est_op(";"):
                     self.suivant()
                 self.structs[nom] = champs
+                declarer_tableau_de(nom)
                 continue
             if k == "id" and v == "tableau":
                 self.suivant()
@@ -4227,6 +4234,14 @@ RETOURS = {"flottant_petuar": "x", "flottant_128": "x", "flottant_petuar_signe":
            "point": "p", "point32": "p", "matiere": "p", "comme_point": "p", "melanger": "p", "antipoint": "p",
            **{n: "p" for n in CODONS_AVEC}}
 SURCHARGES = ("abs", "min", "max")
+
+
+def declarer_tableau_de(nom):
+    """0.933 : les deux passages d'un tableau de structures Nom[] (des intégrés qui n'écrivent aucune instruction) :
+    __lire_ref:Nom lit une case comme une référence à Nom ; __ranger_ref:Nom n'y laisse entrer qu'un Nom (ou nul)."""
+    INTEGRES["__lire_ref:" + nom] = 1
+    RETOURS["__lire_ref:" + nom] = "r:" + nom
+    INTEGRES["__ranger_ref:" + nom] = 1
 # 0.6z : le vocabulaire des nombres (le nom, le nombre d'arguments, le nom de base de ses variantes)
 # 0.61 : un mot du prélude qui a des variantes __mot_x… en est un (vtxc/vocabulaire.py) ; ceux-ci ont leur propre règle
 NON_GENERIQUES = {"afficher", "ecrire", "somme", "texte", "trier"}
@@ -6695,6 +6710,18 @@ class Generateur:
         if nom == "__mot128":
             self.expr(x)                         # les 128 bits, vus comme un entier (rangés tels quels)
             return
+        if nom.startswith("__lire_ref:"):
+            if t not in ENTIERS:
+                interdit()
+            self.expr(x)                         # 0.933 : la case d'un tableau de structures, lue comme un Nom
+            return
+        if nom.startswith("__ranger_ref:"):
+            # 0.933 : seul un Nom (ou nul) entre dans un tableau de Nom
+            if t != "r:" + nom[13:] and x != ("nombre", 0):
+                raise VtxError(f"ligne {ligne} : un tableau de {nom[13:]} ne reçoit que des {nom[13:]}, pas "
+                               f"{'un ' if not est_ref(t) else 'une '}{NOM_TYPE[t]}")
+            self.expr(x, "r:" + nom[13:])
+            return
         if nom == "flottant_petuar_signe":
             if t not in ENTIERS:
                 interdit()
@@ -7557,6 +7584,47 @@ def typer_textes(fs, types_champs):
     rtabflot = {f.nom for f in fs if f.rtype == "F"}
     tablog = set()
     rtablog = {f.nom for f in fs if f.rtype == "L"}
+    # 0.933 : les tableaux de structures (Nom[]) : chaque variable, la structure de ses cases
+    tabref = {}
+    rtabref = {f.nom: f.rtype[2:] for f in fs if est_tabref(f.rtype)}
+    champs_r = {}
+    for _st, cs in types_champs.items():
+        for c, t in cs.items():
+            champs_r.setdefault(c, set()).add(t[2:] if est_tabref(t) else None)
+    champs_ref = {c: next(iter(v)) for c, v in champs_r.items() if len(v) == 1 and None not in v}
+    ptabref = {f.nom: [t[2:] if est_tabref(t) else None for t in f.ptypes] for f in fs if any(map(est_tabref, f.ptypes))}
+
+    def literal_refs(e):
+        # [Nom { … }, Nom { … }] : un tableau écrit dont toutes les valeurs sont construites de la même structure
+        nom = None
+        while isinstance(e, tuple) and e and e[0] == "appel" and e[1] == "__remplir" and "__remplir" in du_prelude:
+            v = e[2][2]
+            if v[0] != "construire" or (nom is not None and v[1] != nom):
+                return None
+            nom = v[1]
+            e = e[2][0]
+        return nom
+
+    def tableau_ref(h):
+        if not isinstance(h, tuple) or not h:
+            return None
+        if h[0] == "var":
+            return tabref.get(h[1])
+        if h[0] == "appel":
+            if h[1] == "copie" and "copie" in du_prelude and len(h[2]) == 1:
+                return tableau_ref(h[2][0])
+            return rtabref.get(h[1]) or literal_refs(h)
+        if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
+            return champs_ref.get(h[2])
+        return None
+
+    def en_ref(nom, v):
+        return ("appel", "__ranger_ref:" + nom, [v], ligne_de(v))
+
+    def en_refs_litteral(nom, x):
+        if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir":
+            return ("appel", "__remplir", [en_refs_litteral(nom, x[2][0]), x[2][1], en_ref(nom, x[2][2])], x[3])
+        return x
 
     def literal_logique(e):
         # [a, b, c] avec au moins un logique écrit (vrai, faux, inconnu, variable) : un tableau de logiques
@@ -7693,6 +7761,12 @@ def typer_textes(fs, types_champs):
         if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir" and literal_logique(x):
             # un littéral de logiques : chaque valeur rangée par son code
             x = en_codes_litteral(x)
+        if (isinstance(x, tuple) and x and x[0] == "soit" and len(x) > 4 and est_tabref(x[4]) and isinstance(x[2], tuple)
+                and x[2][0] == "appel" and x[2][1] == "__remplir" and "__remplir" in du_prelude):
+            x = x[:2] + (en_refs_litteral(x[4][2:], x[2]),) + x[3:]
+        if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir" and literal_refs(x):
+            # 0.933 : un littéral de structures : chaque valeur passe par __ranger_ref
+            x = en_refs_litteral(literal_refs(x), x)
         if isinstance(x, list):
             r = []
             for y in x:
@@ -7726,6 +7800,25 @@ def typer_textes(fs, types_champs):
                 return ("appel", "comme_flottant", [x], x[3])
             if x[1] in ("somme", "trier") and len(x[2]) == 1:
                 return ("appel", "__" + x[1] + "_f", x[2], x[3])
+        # 0.933 : les tableaux de structures : lus comme des Nom, et seul un Nom y entre
+        if h is not None and tableau_ref(h):
+            return ("appel", "__lire_ref:" + tableau_ref(h), [x], ligne_de(x))
+        if g == "ecrire" and x[1] == 3 and tableau_ref(adresse_poignee(x[2])):
+            return x[:3] + (en_ref(tableau_ref(adresse_poignee(x[2])), x[3]),) + x[4:]
+        if g == "appel" and x[1] in ptabref and len(x[2]) == len(ptabref[x[1]]):
+            # 0.933 : un tableau de structures passé à une fonction qui attend un tableau d'une autre structure
+            for a_, n_ in zip(x[2], ptabref[x[1]]):
+                if n_ and tableau_ref(a_) and tableau_ref(a_) != n_:
+                    raise VtxError(f"ligne {x[3]} : « {x[1]} » attend un tableau de {n_}, pas un tableau de "
+                                   f"{tableau_ref(a_)}")
+        if g == "appel" and x[2] and tableau_ref(x[2][0]) and x[1] in du_prelude:
+            nr = tableau_ref(x[2][0])
+            if x[1] in ("ajouter", "inserer", "indice", "contient") and len(x[2]) >= 2:
+                return ("appel", x[1], x[2][:-1] + [en_ref(nr, x[2][-1])], x[3])
+            if x[1] in ("retirer", "enlever"):
+                return ("appel", "__lire_ref:" + nr, [x], x[3])
+            if x[1] in ("somme", "trier"):
+                raise VtxError(f"ligne {x[3]} : « {x[1]} » ne s'applique pas à un tableau de {nr}")
         # les tableaux de logiques : lus comme logiques, écrits par leurs codes
         if h is not None and tableau_logique(h):
             return ("appel", "comme_logique", [x], ligne_de(x))
@@ -7764,6 +7857,8 @@ def typer_textes(fs, types_champs):
         tabflot.update(p for p, t in zip(f.params, f.ptypes) if t == "F")
         tablog.clear()
         tablog.update(p for p, t in zip(f.params, f.ptypes) if t == "L")
+        tabref.clear()
+        tabref.update((p, t[2:]) for p, t in zip(f.params, f.ptypes) if est_tabref(t))
         env = {p: t == "t" for p, t in zip(f.params, f.ptypes)}
         sigv.clear()
         sigv.update((p, t) for p, t in zip(f.params, f.ptypes) if est_sig(t))
@@ -7792,17 +7887,27 @@ def typer_textes(fs, types_champs):
                     if st[1] not in tablog and ((len(st) > 4 and st[4] == "L") or tableau_logique(st[2])):
                         tablog.add(st[1])
                         change = True
+                    if st[1] not in tabref:
+                        nr = st[4][2:] if len(st) > 4 and est_tabref(st[4]) else tableau_ref(st[2])
+                        if nr:
+                            tabref[st[1]] = nr
+                            change = True
             nombre_pour_texte(f, liste, env, ptexte)
             f.corps = rw(f.corps, env)
         # pour la génération du code, un texte (et la poignée d'un tableau de flottants) est un entier
-        f.ptypes = ["e" if t in ("t", "F", "L") else t for t in f.ptypes]
-        if f.rtype in ("t", "F", "L"):
+        f.ptypes = ["e" if t in ("t", "F", "L") or est_tabref(t) else t for t in f.ptypes]
+        if f.rtype in ("t", "F", "L") or est_tabref(f.rtype):
             f.rtype = "e"
         f.corps = sans_type_texte(f.corps)
     for cs in types_champs.values():
         for c in cs:
-            if cs[c] == "t":
+            if cs[c] == "t" or est_tabref(cs[c]):
                 cs[c] = "e"
+
+
+def est_tabref(t):
+    """0.933 : le type d'un tableau de structures (Nom[]) : « R:Nom »."""
+    return isinstance(t, str) and t.startswith("R:")
 
 
 def bits_flottant(n):
@@ -7854,7 +7959,7 @@ def sans_type_texte(x):
     if isinstance(x, list):
         return [sans_type_texte(y) for y in x]
     if isinstance(x, tuple) and x:
-        if x[0] == "soit" and len(x) > 4 and x[4] in ("t", "F", "L"):
+        if x[0] == "soit" and len(x) > 4 and (x[4] in ("t", "F", "L") or est_tabref(x[4])):
             x = x[:4] + ("e",) + x[5:]
         return tuple(sans_type_texte(y) if isinstance(y, (list, tuple)) else y for y in x)
     return x

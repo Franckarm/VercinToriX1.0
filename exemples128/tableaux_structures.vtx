@@ -1,0 +1,27 @@
+// 0.933 : les tableaux de structures (Nom[]). Les cases se lisent comme des Nom, seul un Nom (ou nul) y entre.
+structure Outil { nom: texte; rayon; }
+structure Salle { nom: texte; outils: Outil[]; }
+
+fonction salle(nom: texte, outils: Outil[]): Salle { retour Salle { nom: nom, outils: outils }; }
+
+fonction plus_grand(t: Outil[]): Outil {
+    soit m: Outil = nul;
+    pour o dans t {
+        si m == nul || o.rayon > m.rayon { m = o; }
+    }
+    retour m;
+}
+
+fonction principal() {
+    soit forge = salle("Forge", [Outil { nom: "poser", rayon: 24 }, Outil { nom: "creuser", rayon: 16 }]);
+    ajouter(forge.outils, Outil { nom: "lisser", rayon: 40 });
+    soit maison: Salle[] = [forge, salle("Atelier", [Outil { nom: "pinceau", rayon: 8 }])];
+    pour s dans maison {
+        afficher(s.nom, longueur(s.outils), plus_grand(s.outils).nom);
+    }
+    soit o = retirer(maison[0].outils);
+    maison[1].outils[0] = o;
+    afficher(maison[1].outils[0].nom, longueur(maison[0].outils));
+    ramasser();
+    afficher(maison[0].outils[1].nom);
+}

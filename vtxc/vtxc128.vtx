@@ -255,6 +255,7 @@ structure Ctx {
     sigv: Liste,        // 0.6x, typer_textes : les variables d'un type de fonction (nom, type), deux par deux
     tabflot: Liste,     // typer_textes : les variables qui contiennent un tableau de flottants
     tablog: Liste,      // typer_textes : les variables qui contiennent un tableau de logiques
+    tabref: Liste,      // 0.933, typer_textes : les tableaux de structures (nom, numéro de la structure), deux par deux
     dbg: Liste,
     segs_prog: Liste,
     src_prog: Liste,                              // 0.867 : le texte du programme (c.src devient celui du prélude)
@@ -412,6 +413,49 @@ constante BITS_F = 0x5555555555555555;
 
 fonction est_struct(t) {
     retour t > 0 && t < T_LOG;
+}
+
+// 0.933 : Nom[] : un tableau dynamique de références à la structure Nom (T_TS + son numéro) ; redevient un entier
+// (typer_textes) ; ses cases se lisent comme des Nom (__lire_ref:Nom) et seul un Nom y entre (__ranger_ref:Nom)
+constante T_TS = 20000000;
+fonction est_tabref(t) {
+    retour t >= T_TS && t < T_TS + 1000000;
+}
+// 1 : __lire_ref:Nom ; 2 : __ranger_ref:Nom ; 0 sinon
+fonction passe_ref(nom) {
+    si nom == 0 || longueur(nom) < 12 || car(nom, 0) != '_' || car(nom, 1) != '_' {
+        retour 0;
+    }
+    si commence_par_mot(nom, "__lire_ref:") {
+        retour 1;
+    }
+    si commence_par_mot(nom, "__ranger_ref:") {
+        retour 2;
+    }
+    retour 0;
+}
+fonction commence_par_mot(t, d) {
+    si longueur(t) <= longueur(d) {
+        retour 0;
+    }
+    pour i dans 0..longueur(d) {
+        si car(t, i) != car(d, i) {
+            retour 0;
+        }
+    }
+    retour 1;
+}
+// le nom de la structure, après « : »
+fonction passe_ref_nom(nom): texte {
+    soit l = liste();
+    soit d = 0;
+    tantque car(nom, d) != ':' {
+        d = d + 1;
+    }
+    pour i dans d + 1..longueur(nom) {
+        ajouter(l, car(nom, i));
+    }
+    retour texte_de(l, 0, l.n);
 }
 
 // « ligne N », ou « fichier, ligne N » pour une ligne venue d'un fichier importé
@@ -823,6 +867,9 @@ fonction retour_integre(nom) {
 
 // le nombre d'arguments d'une fonction intégrée (-1 : ce n'en est pas une)
 fonction arite_integre(nom) {
+    si passe_ref(nom) != 0 {
+        retour 1;                                // 0.933 : les passages d'un tableau de structures
+    }
     soit v = table_lire(K_INTEGRES, nom);
     si v == 0 {
         retour 0 - 1;
@@ -2750,6 +2797,12 @@ fonction nom_type_sig(c: Ctx, t): texte {
     si t == T_TF { retour "flottant[]"; }
     si t == T_TL { retour "logique[]"; }
     si t == T_R { retour "relatif"; }
+    si est_tabref(t) {
+        soit nt = liste();
+        ajouter_texte(nt, struct_numero(c, t - T_TS).nom);
+        ajouter_texte(nt, "[]");
+        retour texte_de(nt, 0, nt.n);
+    }
     si est_struct(t) {
         soit st = struct_numero(c, t);
         retour st.nom;
@@ -2880,6 +2933,12 @@ fonction un_type(c: Ctx, touche_ok) {
     soit k = numero_struct(c, nom);
     si k == 0 {
         erreur(c, c.tok.ligne, "type inconnu dans le noyau");
+    }
+    si est_op(c, "[") {
+        // 0.933 : Nom[] : un tableau dynamique de références à la structure Nom
+        avancer(c);
+        attendre(c, "]");
+        retour T_TS + k;
     }
     retour k;
 }
@@ -10944,6 +11003,9 @@ fonction typ(c: Ctx, e: Noeud) {
         si egal(nom, "__resoudre") && e.premier != nul && e.premier.suivant == nul {
             retour typ(c, e.premier);          // 0.859n : la cible d'un appel par valeur, telle quelle
         }
+        si passe_ref(nom) == 1 {
+            retour numero_struct(c, passe_ref_nom(nom));     // 0.933 : la case d'un tableau de structures
+        }
         si retour_integre(nom) != 0 - 1 {
             retour retour_integre(nom);
         }
@@ -12820,6 +12882,30 @@ fonction conversion(c: Ctx, e: Noeud) {
         }
     } sinon si egal(nom, "__mot128") {
         gen(c, x);                                    // les 128 bits, vus comme un entier (rangés tels quels)
+    } sinon si passe_ref(nom) == 1 {
+        interdit = !est_entier_t(t);                  // 0.933 : la case d'un tableau de structures, lue comme un Nom
+        si !interdit {
+            gen(c, x);
+        }
+    } sinon si passe_ref(nom) == 2 {
+        // 0.933 : seul un Nom (ou nul) entre dans un tableau de Nom
+        soit kr = numero_struct(c, passe_ref_nom(nom));
+        si t != kr && !(x.genre == N_NOMBRE && x.val == 0) {
+            soit mr = liste();
+            ajouter_texte(mr, "un tableau de ");
+            ajouter_texte(mr, passe_ref_nom(nom));
+            ajouter_texte(mr, " ne reçoit que des ");
+            ajouter_texte(mr, passe_ref_nom(nom));
+            si est_struct(t) {
+                ajouter_texte(mr, ", pas une référence à ");
+            } sinon {
+                ajouter_texte(mr, ", pas un ");
+            }
+            ajouter_texte(mr, nom_type_sig(c, t));
+            erreur(c, l, texte_de(mr, 0, mr.n));
+        } sinon {
+            gen_v(c, x, kr);
+        }
     } sinon si egal(nom, "flottant_petuar_signe") {
         interdit = !est_entier_t(t);
         si !interdit {
@@ -15964,6 +16050,11 @@ fonction rs_integre(c: Ctx, e: Noeud) {
     }
     si rs_conv_flottant(c, e) {
         // 0.858e : une conversion d'un flottant ou vers un flottant (écrite)
+    } sinon si passe_ref(n) != 0 && na == 1 {
+        // 0.933 : un tableau de structures : la référence telle quelle
+        rs_t(c, "{ let a0: u128 = ");
+        rs_expr(c, e.premier);
+        rs_t(c, "; a0 }");
     } sinon si egal(n, "__signe32") && na == 1 {
         // 0.877 : l'entier_32 lu avec son signe, sur toute la largeur de l'entier (comme __signe32 du prélude)
         rs_t(c, "((((");
@@ -20252,7 +20343,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 932;         // 0.932 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 933;         // 0.933 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -21451,6 +21542,8 @@ fonction x_integre(c: Ctx, e: Noeud) {
         x_hex(c, "53 56 57 48 89 C6 31 FF BB 04 00 00 00 0F B7 C1 0F B7 D6 48 0F AF C2 48 01 C7 48 C1 E9 10 48 C1 EE 10 FF CB 75 E7 48 89 F8 5F 5E 5B");
     } sinon si egal(n, "__mot128") && na == 1 {
         x_expr(c, e.premier);
+    } sinon si passe_ref(n) != 0 && na == 1 {
+        x_expr(c, e.premier);                        // 0.933 : un tableau de structures : rien à écrire
     } sinon si (egal(n, "mul_haut") || egal(n, "mul_haut_signe")) && na == 2 && x_entier(c, e.premier)
             && x_entier(c, e.premier.suivant) {
         // 0.877 : les 64 bits hauts du produit (mul ou imul rcx ; mov rax, rdx ; rdx gardé)
@@ -23161,6 +23254,8 @@ fonction x2_integre(c: Ctx, e: Noeud) {
     } sinon si egal(n, "__mot128") && na == 1 {
         // 0.859l : les 128 bits, vus comme un entier (rangés tels quels)
         x2_expr(c, e.premier);
+    } sinon si passe_ref(n) != 0 && na == 1 {
+        x2_expr(c, e.premier);                       // 0.933 : un tableau de structures : rien à écrire
     } sinon si egal(n, "comme_flottant_petuar") && na == 1 && x_entier(c, e.premier) {
         x2_expr(c, e.premier);                       // 0.877 : les mêmes 128 bits, lus comme un flottant
     } sinon si (egal(n, "mul_haut") || egal(n, "mul_haut_signe")) && na == 2 && c.x_d64 == 1 && x_entier(c, e.premier)
@@ -30975,6 +31070,178 @@ fonction tableau_logique(c: Ctx, h: Noeud) {
     retour 0;
 }
 
+// ---- 0.933 : les tableaux de structures (Nom[]) : lus comme des Nom, et seul un Nom y entre (comme vtx128.py)
+fonction tabref_de(c: Ctx, nom) {
+    soit i = 0;
+    tantque i < c.tabref.n {
+        si egal(elem(c.tabref, i), nom) {
+            retour elem(c.tabref, i + 1);
+        }
+        i = i + 2;
+    }
+    retour 0;
+}
+
+// le champ nom, s'il est un tableau de la même structure dans toutes les structures qui l'ont (0 sinon)
+fonction champ_ref(c: Ctx, nom) {
+    soit k = 0;
+    soit s = c.structs;
+    tantque s != nul {
+        soit ch = s.champs;
+        tantque ch != nul {
+            si egal(ch.nom, nom) {
+                si !est_tabref(ch.type) || (k != 0 && k != ch.type - T_TS) {
+                    retour 0;
+                }
+                k = ch.type - T_TS;
+            }
+            ch = ch.suivant;
+        }
+        s = s.suivant;
+    }
+    retour k;
+}
+
+// [Nom { … }, Nom { … }] : un tableau écrit dont toutes les valeurs sont construites de la même structure
+fonction literal_refs(c: Ctx, e: Noeud) {
+    soit k = 0;
+    tantque e != nul && e.genre == N_APPEL && egal(e.nom, "__remplir") && du_prelude(c, "__remplir") {
+        soit v = e.premier.suivant.suivant;
+        si v.genre != N_CONSTRUIRE || (k != 0 && numero_struct(c, v.nom) != k) {
+            retour 0;
+        }
+        k = numero_struct(c, v.nom);
+        e = e.premier;
+    }
+    retour k;
+}
+
+fonction tableau_ref(c: Ctx, h: Noeud) {
+    si h == nul {
+        retour 0;
+    }
+    si h.genre == N_VAR {
+        retour tabref_de(c, h.nom);
+    }
+    si h.genre == N_APPEL {
+        si egal(h.nom, "copie") && du_prelude(c, "copie") && h.premier != nul && h.premier.suivant == nul {
+            retour tableau_ref(c, h.premier);
+        }
+        soit f = fonction_de(c, h.nom);
+        si f != nul && est_tabref(f.rtype) {
+            retour f.rtype - T_TS;
+        }
+        retour literal_refs(c, h);
+    }
+    si h.genre == N_CHAMP {
+        retour champ_ref(c, h.nom);
+    }
+    retour 0;
+}
+
+fonction nom_passe(c: Ctx, debut, k): texte {
+    soit l = liste();
+    ajouter_texte(l, debut);
+    ajouter_texte(l, struct_numero(c, k).nom);
+    retour texte_de(l, 0, l.n);
+}
+
+fonction en_ref(c: Ctx, k, v: Noeud): Noeud {
+    retour appel1_de(nom_passe(c, "__ranger_ref:", k), v, v.ligne);
+}
+
+fonction en_refs_litteral(c: Ctx, k, x: Noeud) {
+    tantque x != nul && x.genre == N_APPEL && egal(x.nom, "__remplir") {
+        soit q = x.premier.suivant;
+        soit nv = en_ref(c, k, q.suivant);
+        q.suivant = nv;
+        nv.suivant = nul;
+        x = x.premier;
+    }
+}
+
+// un tableau de structures passé à une fonction qui attend un tableau d'une autre structure : refusé
+fonction refs_parametres(c: Ctx, e: Noeud) {
+    soit f = fonction_de(c, e.nom);
+    si f == nul {
+        retour;
+    }
+    soit p = f.params;
+    soit a = e.premier;
+    tantque p != nul && a != nul {
+        p = p.suivant;
+        a = a.suivant;
+    }
+    si p != nul || a != nul {
+        retour;                                  // pas le même nombre (comme vtx128.py : rien n'est vérifié)
+    }
+    p = f.params;
+    a = e.premier;
+    tantque p != nul && a != nul && c.erreur == 0 {
+        si est_tabref(p.type) && tableau_ref(c, a) != 0 && tableau_ref(c, a) != p.type - T_TS {
+            soit m = liste();
+            ajouter_texte(m, "« ");
+            ajouter_texte(m, e.nom);
+            ajouter_texte(m, " » attend un tableau de ");
+            ajouter_texte(m, struct_numero(c, p.type - T_TS).nom);
+            ajouter_texte(m, ", pas un tableau de ");
+            ajouter_texte(m, struct_numero(c, tableau_ref(c, a)).nom);
+            erreur(c, e.ligne, texte_de(m, 0, m.n));
+        }
+        p = p.suivant;
+        a = a.suivant;
+    }
+}
+
+// les règles des tableaux de structures sur un noeud dont les enfants sont faits ; 1 si une règle a servi
+fonction refs_noeud(c: Ctx, e: Noeud) {
+    si e.genre == N_APPEL && !f_du_prelude(c, e.nom) {
+        refs_parametres(c, e);
+    }
+    soit hr = poignee(e);
+    si hr != nul && tableau_ref(c, hr) != 0 {
+        envelopper(e, nom_passe(c, "__lire_ref:", tableau_ref(c, hr)));
+        retour 1;
+    }
+    si e.genre == N_ECRIRE && e.val == 3 && e.a == nul && tableau_ref(c, adresse_poignee(e.b)) != 0 {
+        e.c = en_ref(c, tableau_ref(c, adresse_poignee(e.b)), e.c);
+        retour 1;
+    }
+    si e.genre == N_APPEL && e.premier != nul && tableau_ref(c, e.premier) != 0 && du_prelude(c, e.nom) {
+        soit kr = tableau_ref(c, e.premier);
+        si (egal(e.nom, "ajouter") || egal(e.nom, "inserer") || egal(e.nom, "indice")
+            || egal(e.nom, "contient")) && e.premier.suivant != nul {
+            soit av = e.premier;
+            tantque av.suivant.suivant != nul {
+                av = av.suivant;
+            }
+            soit nv = en_ref(c, kr, av.suivant);
+            av.suivant = nv;
+            nv.suivant = nul;
+            retour 1;
+        }
+        si egal(e.nom, "retirer") || egal(e.nom, "enlever") {
+            envelopper(e, nom_passe(c, "__lire_ref:", kr));
+            retour 1;
+        }
+        si egal(e.nom, "somme") || egal(e.nom, "trier") {
+            soit m = liste();
+            ajouter_texte(m, "« ");
+            ajouter_texte(m, e.nom);
+            ajouter_texte(m, " » ne s'applique pas à un tableau de ");
+            ajouter_texte(m, struct_numero(c, kr).nom);
+            erreur(c, e.ligne, texte_de(m, 0, m.n));
+            retour 1;
+        }
+    }
+    retour 0;
+}
+
+fonction f_du_prelude(c: Ctx, nom) {
+    soit f = fonction_de(c, nom);
+    retour f == nul || f.prelude;
+}
+
 // un logique rangé dans un tableau de logiques : son code (vrai et faux écrits : 2 et 1, pas 1 et 0)
 fonction en_code(v: Noeud): Noeud {
     si v.genre == N_BLIT {
@@ -31236,7 +31503,7 @@ fonction soits_textes(c: Ctx, s: Noeud, env: Liste, normaliser) {
     tantque s != nul {
         si s.genre == N_SOIT {
             si normaliser {
-                si s.val == T_T || s.val == T_TF || s.val == T_TL {
+                si s.val == T_T || s.val == T_TF || s.val == T_TL || est_tabref(s.val) {
                     s.val = 0;
                 }
             } sinon {
@@ -31267,6 +31534,19 @@ fonction soits_textes(c: Ctx, s: Noeud, env: Liste, normaliser) {
                 si !dans_liste(c.tablog, s.nom) && (s.val == T_TL || tableau_logique(c, s.a)) {
                     ajouter(c.tablog, s.nom);
                     n = n + 1;
+                }
+                si tabref_de(c, s.nom) == 0 {
+                    soit kr = 0;
+                    si est_tabref(s.val) {
+                        kr = s.val - T_TS;
+                    } sinon {
+                        kr = tableau_ref(c, s.a);
+                    }
+                    si kr != 0 {
+                        ajouter(c.tabref, s.nom);
+                        ajouter(c.tabref, kr);
+                        n = n + 1;
+                    }
                 }
             }
         }
@@ -31315,12 +31595,23 @@ fonction textes_noeud(c: Ctx, e: Noeud, env: Liste) {
     si e.genre == N_APPEL && egal(e.nom, "__remplir") && literal_logique(c, e) {
         en_codes_litteral(e);
     }
+    // 0.933 : un littéral de structures : chaque valeur passe par __ranger_ref
+    si e.genre == N_SOIT && est_tabref(e.val) && e.a != nul && e.a.genre == N_APPEL && egal(e.a.nom, "__remplir")
+        && du_prelude(c, "__remplir") {
+        en_refs_litteral(c, e.val - T_TS, e.a);
+    }
+    si e.genre == N_APPEL && egal(e.nom, "__remplir") && literal_refs(c, e) != 0 {
+        en_refs_litteral(c, literal_refs(c, e), e);
+    }
     textes_noeud(c, e.a, env);
     textes_noeud(c, e.b, env);
     textes_noeud(c, e.c, env);
     textes_liste(c, e.premier, env);
     textes_liste(c, e.deuxieme, env);
     si flottants_noeud(c, e) {
+        retour;
+    }
+    si refs_noeud(c, e) {
         retour;
     }
     si logiques_noeud(c, e) {
@@ -32272,6 +32563,7 @@ fonction typer_textes(c: Ctx) {
             c.tabtextes = liste();
             c.tabflot = liste();
             c.tablog = liste();
+            c.tabref = liste();
             soit env = liste();
             c.sigv = liste();
             soit p = f.params;
@@ -32288,6 +32580,10 @@ fonction typer_textes(c: Ctx) {
                 }
                 si p.type == T_TL {
                     ajouter(c.tablog, p.nom);
+                }
+                si est_tabref(p.type) {
+                    ajouter(c.tabref, p.nom);
+                    ajouter(c.tabref, p.type - T_TS);
                 }
                 p = p.suivant;
             }
@@ -32306,12 +32602,12 @@ fonction typer_textes(c: Ctx) {
     // pour la génération du code, un texte est un entier
     f = c.fonctions;
     tantque f != nul {
-        si f.rtype == T_T || f.rtype == T_TF || f.rtype == T_TL {
+        si f.rtype == T_T || f.rtype == T_TF || f.rtype == T_TL || est_tabref(f.rtype) {
             f.rtype = 0;
         }
         soit p2 = f.params;
         tantque p2 != nul {
-            si p2.type == T_T || p2.type == T_TF || p2.type == T_TL {
+            si p2.type == T_T || p2.type == T_TF || p2.type == T_TL || est_tabref(p2.type) {
                 p2.type = 0;
             }
             p2 = p2.suivant;
@@ -32323,7 +32619,7 @@ fonction typer_textes(c: Ctx) {
     tantque s != nul {
         soit ch = s.champs;
         tantque ch != nul {
-            si ch.type == T_T {
+            si ch.type == T_T || est_tabref(ch.type) {
                 ch.type = 0;
             }
             ch = ch.suivant;

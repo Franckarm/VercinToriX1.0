@@ -1392,6 +1392,24 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    Lugus : gobatix.exe forgé ainsi est identique octet pour octet à celui du détour. Sucellos lit les toiles (.toile) et
    les pose (su_image_charger, su_image, su_image_taille ; le magenta pur est transparent). La finesse de la Forge en 2K
    ou 4K n'est pas faite : à décider (la reprise de Gobatix).*
+   *Le créateur (21 décembre, 6 h 05 et 6 h 26) : le plan de Gobatix refait de zéro en vtx (claude/gobatix-plan.md) et la
+   conception de Sucellos (claude/sucellos-conception.md), dans le projet. Décidé : 64 bits (Gobatix reste « dunon; ») ;
+   les noms des salles plus tard, pas trop familiers (le programme sera partagé) ; le langage et l'autonomie d'abord,
+   Sucellos ensuite. La chaîne d'amorçage : le langage et l'autonomie → le Gobatix 0.11 sert d'échafaudage (il peint la
+   planche du design) → Sucellos → Ogmios sur Sucellos → le nouveau Gobatix, écrit dans ce nouvel Ogmios.*
+   *0.933 : les tableaux de structures (« Nom[] », docs/vtx-langage.md, section 15), le premier manque trouvé en relisant
+   Gobatix (2 352 accès écrits à la main, aucune structure). `soit maison: Salle[] = [forge];`, `maison[0].outils[1].nom`,
+   `pour o dans t`, un champ `outils: Outil[]`, une fonction qui prend ou rend un `Outil[]`, `geo.Pt[]` d'un module
+   `comme`. Seul un Nom (ou nul) y entre ; `trier` et `somme` refusés ; un tableau de Pt là où l'on attend un tableau de Q,
+   refusé. Deux passages sans instruction (`__lire_ref:Nom`, `__ranger_ref:Nom`) : les mêmes mots qu'un tableau
+   d'entiers, dans vtx128.py et vtxc128 ; Lugus, la forge et le code machine (avec et sans « dunon; ») la même sortie ; le
+   ramasse-miettes garde ce que le tableau tient. tests/test_tableaux_structures.py ; exemples128/tableaux_structures.vtx.
+   La vérification complète (--deux, 136 minutes) : 4 étapes en échec, toutes déjà en échec sur la 0.932 (vérifié sur
+   la 0.932 intacte, rien de la 0.933 n'y touche) : exemples128/codon.vtx dans Gobannos (« une adresse hors des pages
+   traduites ») et dans l'ADN rangé en vtx (pas octet pour octet la référence) ; la forge écrite en vtx (« entier_32,
+   dunon (0.877) », la dernière sortie 1 contre 0) ; le catalogue (le test attendait le cube plein d'avant 0.918 : il
+   plantait, corrigé ; restent deux contrôles d'avant le format creux, chimie/adn.py écrit encore le cube plein). À
+   reprendre dans l'ordre du langage.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

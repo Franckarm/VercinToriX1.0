@@ -240,7 +240,9 @@ verifier("sortie(f) d'une fonction écrite seule : vtxc128 le compile",
 # carte), et la carte le dit
 c = os.path.join(bib, "cube128-1-392.cub")
 b = bytearray(open(c, "rb").read())
-b[8 + 4 + 16 * 0x0400 + 9] ^= 0x5A
+# 0.933 : le cube du catalogue est creux depuis la 0.918 (« VTXCR128 » : la clé, N, puis la place et le mot) : un octet du
+# premier mot ; le format plein d'avant garde son ancienne place
+b[(8 + 4 + 4 + 2 + 9) if b[:8] == b"VTXCR128" else (8 + 4 + 16 * 0x0400 + 9)] ^= 0x5A
 open(c, "wb").write(bytes(b))
 code, texte = lancer([LUGUS, "carte", f_carte])
 verifier("le cube abîmé : la carte le dit réparé par son anti-cube et son ombre, et lit encore d'où viennent les molécules",

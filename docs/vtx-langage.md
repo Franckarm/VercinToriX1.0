@@ -1317,3 +1317,42 @@ maille règle la tessellation, et « Maillage .obj » écrit les polygones montr
 qui l'appelle (depuis 0.859i).
 
 0.869 : **effacer un fichier** (code machine) : `ouvrir_lecture("efface:" + nom)` l'efface et rend 0, ou -1 s'il n'y est pas.
+
+## 15. Les tableaux de structures (0.933)
+
+`Nom[]` est un tableau dynamique de références à la structure `Nom`. Ses cases se lisent comme des `Nom` (`t[i].champ`,
+`pour p dans t`), et seul un `Nom` (ou `nul`) y entre. Il se déclare, se reconnaît à ses valeurs écrites, se passe à une
+fonction, en revient, et peut être le champ d'une structure (une structure peut avoir un tableau d'elle-même) :
+
+```
+structure Outil { nom: texte; rayon; }
+structure Salle { nom: texte; outils: Outil[]; }
+
+fonction plus_grand(t: Outil[]): Outil {
+    soit m: Outil = nul;
+    pour o dans t {
+        si m == nul || o.rayon > m.rayon { m = o; }
+    }
+    retour m;
+}
+
+fonction principal() {
+    soit forge = Salle { nom: "Forge", outils: [Outil { nom: "poser", rayon: 24 }] };
+    ajouter(forge.outils, Outil { nom: "lisser", rayon: 40 });
+    soit maison: Salle[] = [forge];
+    afficher(maison[0].outils[1].nom, plus_grand(forge.outils).rayon);     // lisser 40
+}
+```
+
+- `ajouter`, `inserer`, `retirer`, `enlever`, `indice`, `contient`, `longueur`, `copie` s'appliquent ; `retirer` et
+  `enlever` rendent un `Nom`. `trier` et `somme` sont refusés (une structure n'a pas d'ordre ni de somme).
+- Refusé, et dit de même par les deux compilateurs : un autre type dans le tableau (« un tableau de Pt ne reçoit que
+  des Pt, pas une référence à Q ») ; un tableau d'une structure passé là où une fonction attend celui d'une autre
+  (« « f » attend un tableau de Q, pas un tableau de Pt »).
+- C'est une écriture vérifiée : le tableau est rangé comme tout tableau dynamique (une poignée et des mots), les deux
+  passages (`__lire_ref:Nom`, `__ranger_ref:Nom`) n'écrivent aucune instruction. Les mêmes mots qu'un tableau d'entiers ;
+  Lugus, la forge et le code machine (avec et sans `dunon;`) donnent la même sortie ; le ramasse-miettes garde ce que
+  le tableau tient. Les structures d'un module importé `comme` s'écrivent `geo.Pt[]`.
+- Pas encore : un tableau de tableaux de structures (`Pt[][]`) ; `soit t = [];` sans type reste un tableau d'entiers
+  (il faut écrire `soit t: Pt[] = [];`).
+- Exemple : `exemples128/tableaux_structures.vtx` ; test : `tests/test_tableaux_structures.py`.
