@@ -1,8 +1,9 @@
 // machine : lugus
 // 0.910 : la santé des modules et des programmes (la marche 2 de « gérer tous les modules du langage », décidée avec le
 // créateur le 16 décembre). Ce que le Druide voit, sans rien changer :
-//   - un programme qui n'a pas fini : sa page est restée « en cours » quand il a été relancé (une erreur de la
-//     machine, ou arrêté) ; la page nouvelle en porte le compte (« morts N ») : faux ;
+//   - un programme qui n'a pas fini : sa page est restée « en cours » quand il a été relancé (arrêté), ou dit
+//     « erreur » (0.937 : une erreur de la machine, avec sa preuve : le message, la ligne) ; la page nouvelle en porte
+//     le compte (« morts N ») et la dernière preuve (« derniere_erreur … ») : faux, « mort sur … » ;
 //   - les cubes qu'il a relus du disque : réparés par leurs témoins (vrai, mais dit), ou abîmés au-delà (variable) ;
 //   - une lenteur reliée aux modules : le rythme porte la signature du programme ; quand elle change, les durées
 //     d'avant et d'après sont comparées (mêmes entrées, la médiane) ; plus lent ou plus rapide de plus d'un
@@ -18,6 +19,81 @@ fonction sante_champ(t: texte, champ: texte): texte {
         }
     }
     retour "";
+}
+
+// 0.937 : le reste d'une ligne « champ … » (tout ce qui suit la clé) ; "" si elle manque
+fonction sante_reste(t: texte, champ: texte): texte {
+    pour l dans decouper(t, "\n") {
+        si commence_par(l, champ + " ") == 1 {
+            retour sous_texte(l, longueur(champ) + 1, longueur(l));
+        }
+    }
+    retour "";
+}
+
+// la preuve d'une page : « erreur … » (le lancement qui vient de mourir) ou « derniere_erreur … » (la dernière mort)
+fonction sante_preuve(pg: texte): texte {
+    soit e: texte = sante_reste(pg, "erreur");
+    si longueur(e) == 0 {
+        e = sante_reste(pg, "derniere_erreur");
+    }
+    retour e;
+}
+
+// 0.937 : les preuves des morts, gardées dans le cube du Druide (cube128-druide, fréquence 4106) : par programme (la
+// clé : FNV de son nom), étage 0 la clé, 1 les morts comptées, 2 l'empreinte de la preuve, 3 l'état (1 faux : mort) ; le
+// texte de la preuve, un caractère par mot, à l'étage 0 de 65536 + 256 × place (255 caractères au plus). Rend les
+// lignes du journal pour Claude : une par preuve nouvelle.
+constante F_PREUVES = 4106;
+
+fonction preuve_fnv(t: texte) {
+    soit h = 2166136261;
+    pour i dans 0..longueur(t) {
+        h = ((h ^ car(t, i)) * 16777619) % 4294967296;
+    }
+    si h == 0 {
+        h = 1;
+    }
+    retour h;
+}
+
+fonction druide_preuves(nemeton: texte): texte {
+    soit journal: texte = "";
+    pour f dans lister_dossier(nemeton) {
+        si finit_par(f, ".page") == 1 && sante_nom_sain(sous_texte(f, 0, longueur(f) - 5)) == 1 {
+            soit nom: texte = sous_texte(f, 0, longueur(f) - 5);
+            soit pg: texte = lire_fichier(nemeton + f);
+            soit pv: texte = sante_preuve(pg);
+            si longueur(pv) == 0 {
+                continuer;
+            }
+            soit cle = preuve_fnv(nom);
+            soit p = cle % 65536;
+            tantque @[cube_adresse(0, F_PREUVES, p)] != 0 && @[cube_adresse(0, F_PREUVES, p)] != cle {
+                p = (p + 1) % 65536;
+            }
+            soit emp = preuve_fnv(pv);
+            si @[cube_adresse(0, F_PREUVES, p)] == cle && @[cube_adresse(2, F_PREUVES, p)] == emp {
+                continuer;                       // déjà gardée
+            }
+            @[cube_adresse(0, F_PREUVES, p)] = cle;
+            soit mo: texte = sante_champ(pg, "morts");
+            soit nmo = 0;
+            si longueur(mo) > 0 {
+                nmo = nombre(mo);
+            }
+            @[cube_adresse(1, F_PREUVES, p)] = nmo;
+            @[cube_adresse(2, F_PREUVES, p)] = emp;
+            @[cube_adresse(3, F_PREUVES, p)] = 1;
+            soit n = min(longueur(pv), 255);
+            @[cube_adresse(0, F_PREUVES, 65536 + 256 * p)] = n;
+            pour i dans 0..n {
+                @[cube_adresse(0, F_PREUVES, 65536 + 256 * p + 1 + i)] = car(pv, i);
+            }
+            journal = journal + "preuve : " + nom + " est mort sur « " + pv + " »\n";
+        }
+    }
+    retour journal;
 }
 
 // la médiane d'une liste de durées (triée ici)
@@ -131,9 +207,17 @@ fonction druide_sante(nemeton: texte): texte {
             soit pg: texte = lire_fichier(nemeton + f);
             vus = vus + 1;
             soit mo: texte = sante_champ(pg, "morts");
-            si longueur(mo) > 0 && mo != "0" {
+            soit pv: texte = sante_preuve(pg);
+            si (longueur(mo) > 0 && mo != "0") || longueur(pv) > 0 {
                 faux_ = faux_ + 1;
-                lignes = lignes + "faux " + nom + " : " + mo + " lancement(s) qui n'ont pas fini (une erreur de la machine, ou arrêté)\n";
+                si longueur(mo) == 0 || mo == "0" {
+                    mo = "1";
+                }
+                si longueur(pv) > 0 {
+                    lignes = lignes + "faux " + nom + " : " + mo + " lancement(s) qui n'ont pas fini ; mort sur « " + pv + " »\n";
+                } sinon {
+                    lignes = lignes + "faux " + nom + " : " + mo + " lancement(s) qui n'ont pas fini (une erreur de la machine, ou arrêté)\n";
+                }
             }
             soit di: texte = sante_champ(pg, "disque");
             si di == "1" {

@@ -2729,6 +2729,17 @@ fonction __x_druide_page_tic(t) {
         si __x_page_nombre(av, "en_cours") == 1 {
             m = m + 1;
         }
+        // 0.937 : une page « erreur » : ce lancement-là est mort sur une erreur de la machine ; sa preuve (la ligne
+        // « erreur … ») passe à la page nouvelle (« derniere_erreur … »), jusqu'à la mort suivante
+        soit preuve: texte = __x_page_reste(av, "erreur");
+        si longueur(preuve) > 0 {
+            m = m + 1;
+        } sinon {
+            preuve = __x_page_reste(av, "derniere_erreur");
+        }
+        si longueur(preuve) > 0 {
+            @3[16777207] = preuve;
+        }
         @3[16777205] = m;
         t = 0;
     }
@@ -2783,6 +2794,27 @@ fonction __x_druide_lire_texte(nom: texte): texte {
 }
 
 // 0.910 : un nombre d'une page (la ligne « cle N ») ; « en_cours » : 1 si la page dit « etat en_cours »
+// 0.937 : le reste d'une ligne « cle … » d'une page (après la clé et l'espace) ; "" si elle manque
+fonction __x_page_reste(t: texte, cle: texte): texte {
+    soit n = longueur(t);
+    soit k = longueur(cle);
+    soit i = 0;
+    tantque i < n {
+        si i + k + 1 <= n && texte_egal(sous_texte(t, i, i + k), cle) == 1 && car(t, i + k) == 32 {
+            soit j = i + k + 1;
+            tantque j < n && car(t, j) != 10 && car(t, j) != 13 {
+                j = j + 1;
+            }
+            retour sous_texte(t, i + k + 1, j);
+        }
+        tantque i < n && car(t, i) != 10 {
+            i = i + 1;
+        }
+        i = i + 1;
+    }
+    retour "";
+}
+
 fonction __x_page_nombre(t: texte, cle: texte) {
     soit n = longueur(t);
     soit k = longueur(cle);
@@ -2857,6 +2889,8 @@ fonction __x_druide_page_ecrire(d: texte, nom: texte, depuis, fini) {
     ecrire_texte(cr, nom);
     si fini == 1 {
         ecrire_texte(cr, "\netat fini");
+    } sinon si fini == 2 {
+        ecrire_texte(cr, "\netat erreur");
     } sinon {
         ecrire_texte(cr, "\netat en_cours");
     }
@@ -2881,8 +2915,81 @@ fonction __x_druide_page_ecrire(d: texte, nom: texte, depuis, fini) {
     ecrire_nombre(cr, @3[16777205]);
     ecrire_texte(cr, "\ndisque ");
     ecrire_nombre(cr, @3[16777204]);
+    si fini == 2 {
+        __x_druide_erreur_ecrire(cr);
+    } sinon si @3[16777207] != 0 {
+        ecrire_texte(cr, "\nderniere_erreur ");
+        ecrire_texte(cr, @3[16777207]);
+    }
     ecrire_car(cr, 10);
     fermer(cr);
+}
+
+// 0.937 : le texte de l'erreur captée (le service 61 : ce que la machine a écrit sur la sortie des erreurs en
+// s'arrêtant), sur une ligne « erreur … » (les retours à la ligne devenus « / ») ; rien n'est alloué (le tas peut être
+// plein)
+fonction __x_druide_erreur_ecrire(cr) {
+    ecrire_texte(cr, "\nerreur");
+    soit k = 0;
+    soit sep = 1;
+    soit b = __service(61, 0);
+    tantque b != (0 - 1) && k < 4096 {
+        soit ch = b;
+        soit n = 0;
+        si b >= 240 {
+            ch = b & 7;
+            n = 3;
+        } sinon si b >= 224 {
+            ch = b & 15;
+            n = 2;
+        } sinon si b >= 192 {
+            ch = b & 31;
+            n = 1;
+        }
+        pour q dans 0..n {
+            k = k + 1;
+            soit b2 = __service(61, k);
+            si b2 != (0 - 1) {
+                ch = (ch << 6) | (b2 & 63);
+            }
+        }
+        si ch == 10 || ch == 13 || ch == 9 || ch == 32 {
+            sep = 1;
+        } sinon {
+            si sep == 1 {
+                ecrire_car(cr, 32);
+                sep = 0;
+            }
+            ecrire_car(cr, ch);
+        }
+        k = k + 1;
+        b = __service(61, k);
+    }
+}
+
+// 0.937 : le programme s'arrête sur une erreur de la machine (un indice hors du tableau, le tas plein, une écriture
+// dans l'ADN…) : sa page dit « erreur » et garde le texte de l'erreur (où, quoi) : la preuve que le Druide range dans
+// son cube. Appelée une fois (comme __x_druide_fin, dont elle prend la place) ; une erreur pendant qu'elle écrit ne la
+// rappelle pas
+fonction __x_druide_mort() {
+    si @3[16777187] == 0 {
+        retour;
+    }
+    soit duree = horloge_us() + 1 - @3[16777187];
+    @3[16777187] = 0;
+    // le programme est mort : la réserve du ramasse-miettes (les 600 000 derniers mots du tas) ne lui sert plus ; elle
+    // devient un grand bloc libre, pour que la page s'écrive même quand le tas est plein ; et plus de purge
+    @3[14680253] = 1;
+    __rendre_suite(14080050, 14679990);
+    si texte_egal(__x_env("VTX_DRUIDE"), "non") == 1 {
+        retour;
+    }
+    soit nom: texte = __x_druide_nom();
+    soit d: texte = __x_druide_nemeton();
+    si longueur(nom) == 0 || longueur(d) == 0 {
+        retour;
+    }
+    __x_druide_page_ecrire(d, nom, duree, 2);
 }
 
 fonction __x_druide_fin() {

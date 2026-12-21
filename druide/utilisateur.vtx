@@ -11,6 +11,7 @@
 //   4102  ce que l'agent sait de cette machine, tous programmes confondus, par gène (ce que le Druide transmet à un
 //         programme nouveau) : 0 la clé (FNV de l'agent et du gène), 1 les lieux vrais, 2 les lieux faux, 3 les autres
 //   4103  (réservé) le parler de l'utilisateur et Bardos : ses phrases validées, son vocabulaire
+//   4106  les preuves des morts (0.937, druide/sante.vtx) : par programme, la dernière erreur de la machine
 //   4104  les ombres et les reflets (0.859v, belenos/gergovie_apprenti.vtx) : par clé (le système et l'éditeur) : 0 la
 //         clé, 1 la tolérance de l'ombre (dix-millièmes), 2 celle du reflet (centièmes), 3 acceptées ; 0, une page plus loin : corrigées
 //
@@ -271,6 +272,7 @@ fonction principal() {
     // 0.904 : les pages des programmes (écrites chaque seconde pendant qu'ils tournent, une dernière fois à la fin) :
     // ce que le Druide en service lira en direct ; ici, le compte
     soit pg_en = 0;
+    soit pg_err = 0;
     soit pg_fini = 0;
     soit pg_refl = 0;
     pour fp dans lister_dossier(nemeton) {
@@ -280,6 +282,8 @@ fonction principal() {
                 si longueur(mp) == 2 && mp[0] == "etat" {
                     si mp[1] == "fini" {
                         pg_fini = pg_fini + 1;
+                    } sinon si mp[1] == "erreur" {
+                        pg_err = pg_err + 1;
                     } sinon {
                         pg_en = pg_en + 1;
                     }
@@ -291,7 +295,7 @@ fonction principal() {
         }
     }
     afficher("druide : les pages des programmes : " + texte(pg_en) + " en cours, " + texte(pg_fini)
-             + " finis ; le réflexe a gardé " + texte(pg_refl) + " boucle(s) au processeur");
+             + " finis, " + texte(pg_err) + " morts sur une erreur ; le réflexe a gardé " + texte(pg_refl) + " boucle(s) au processeur");
     // l'agent qui apprend à décider : le registre du Vergobret et ceux du banc (le plus lourd : deux réseaux jugés)
     soit e_dec = aig_empreinte(lire_fichier(nemeton + "taranis/druide.registre")) ^ (aig_banc(nemeton) * 3) ^ muet;
     si aiguiller(aig, "decider", e_dec, 0) == 1 {
@@ -302,6 +306,11 @@ fonction principal() {
     }
     si muet == 1 {
         journal = journal + "je me tais : la charte n'est pas signée (druide/charte.txt)\n";
+    }
+    // 0.937 : les preuves des morts (les pages « erreur ») : gardées dans le cube du Druide, dites à Claude
+    soit jpv: texte = druide_preuves(nemeton);
+    si longueur(jpv) > 0 && muet == 0 {
+        journal = journal + jpv;
     }
     soit nj = druide_journal(nemeton, journal);
     afficher("druide : le journal pour Claude (" + nemeton + "druide.journal) : " + texte(nj) + " ligne(s) nouvelle(s)");
@@ -318,6 +327,9 @@ fonction principal() {
         }
         pour etg dans 0..4 {
             pages = pages + ranger_cube(etg, F_SAVOIRS) + ranger_cube(etg, F_GENES);
+        }
+        pour etg dans 0..4 {
+            pages = pages + ranger_cube(etg, F_PREUVES);
         }
         pages = pages + ranger_cube(0, F_MACHINE);
         afficher("druide : rangé dans l'espace de l'utilisateur (cube128-druide, " + texte(pages) + " page(s))");
