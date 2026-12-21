@@ -98,13 +98,35 @@ fonction sante_changes(hist: texte, avant: texte, apres: texte): texte {
 }
 
 // rend le résumé ; écrit nemeton/druide.sante
+// 0.934 : un nom de programme sain (lettres, chiffres, _ - .), comme reg_nom_sain : les pages au nom abîmé d'avant la
+// 0.910 (« add(5 », « f2); »…) ne sont pas des programmes ; elles sont comptées à part, à effacer à la main
+fonction sante_nom_sain(nom: texte) {
+    si longueur(nom) == 0 || longueur(nom) > 48 { retour 0; }
+    pour i dans 0..longueur(nom) {
+        soit c = car(nom, i);
+        soit bon = 0;
+        si c >= 48 && c <= 57 { bon = 1; }
+        si c >= 65 && c <= 90 { bon = 1; }
+        si c >= 97 && c <= 122 { bon = 1; }
+        si c == 95 || c == 45 || c == 46 { bon = 1; }
+        si bon == 0 { retour 0; }
+    }
+    retour 1;
+}
+
 fonction druide_sante(nemeton: texte): texte {
     soit lignes: texte = "";
     soit faux_ = 0;
     soit varia = 0;
     soit vus = 0;
+    soit abimes: texte = "";
+    soit nab = 0;
     pour f dans lister_dossier(nemeton) {
-        si finit_par(f, ".page") == 1 {
+        si finit_par(f, ".page") == 1 && sante_nom_sain(sous_texte(f, 0, longueur(f) - 5)) == 0 {
+            nab = nab + 1;
+            abimes = abimes + " « " + sous_texte(f, 0, longueur(f) - 5) + " »";
+        }
+        si finit_par(f, ".page") == 1 && sante_nom_sain(sous_texte(f, 0, longueur(f) - 5)) == 1 {
             soit nom: texte = sous_texte(f, 0, longueur(f) - 5);
             soit pg: texte = lire_fichier(nemeton + f);
             vus = vus + 1;
@@ -185,6 +207,11 @@ fonction druide_sante(nemeton: texte): texte {
     }
     soit resume: texte = texte(vus) + " programme(s) vus : " + texte(faux_) + " qui n'ont pas fini (faux), "
                          + texte(varia) + " à surveiller (variable : un cube abîmé, ou plus lent depuis un module changé)";
+    si nab > 0 {
+        // inconnu : ce ne sont pas des programmes ; le Druide n'efface rien (la charte), il le dit
+        lignes = lignes + "inconnu : " + texte(nab) + " page(s) au nom abîmé (d'avant la 0.910), pas des programmes :"
+                 + abimes + " ; leurs fichiers (.page, .rythme, .reglages, .ordonnance) peuvent être effacés à la main\n";
+    }
     si longueur(lignes) == 0 {
         lignes = "rien à dire : tout ce qui est vu est sain (ou pas encore assez mesuré)\n";
     }

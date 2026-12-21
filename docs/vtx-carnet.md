@@ -1410,6 +1410,16 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    dunon (0.877) », la dernière sortie 1 contre 0) ; le catalogue (le test attendait le cube plein d'avant 0.918 : il
    plantait, corrigé ; restent deux contrôles d'avant le format creux, chimie/adn.py écrit encore le cube plein). À
    reprendre dans l'ordre du langage.*
+   *0.934 : les quatre échecs de la 0.932 corrigés, et trois défauts du Druide vus dans le nemeton du créateur. Gobannos :
+   sa table de pages couvre aussi l'étage 1 à 2^44 (les tableaux posés par vtxc128 depuis la 0.913) ; codon.vtx passe.
+   vtx128.py pose les `tableau t[N];` de principal comme vtxc128 (même ADN, octet pour octet). La forge écrite en vtx :
+   `.<` signé sur deux entier_32 sous « dunon » (le Rust rendait 0 au lieu de 1). spu64.py écrit les cubes 128 au format
+   creux (VTXCR128) et lit les deux formats. Le Druide : quitter() et une erreur de la voie B non rattrapée écrivent la
+   page de fin (« fini », plus « n'a pas fini ») ; le rythme ne compare que les lancements de la même forge (la
+   signature : l'essai de Gobatix « plus lent de 176 % » venait de deux forges différentes), et dit « forgé de nouveau »
+   sinon ; les pages au nom abîmé (« add(5 », « ===== »…) sont mises à part et listées ; la réponse à « cle » dit si la
+   phrase est bien celle de la clé, et quoi faire si elle est perdue. Rappel : Lugus est le fonctionnement en 128 bits
+   de vtx et rien d'autre ; l'émulateur en Rust est « la machine Rust (lugus.exe) ».*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

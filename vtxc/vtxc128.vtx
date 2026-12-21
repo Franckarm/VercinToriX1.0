@@ -16677,6 +16677,11 @@ fonction rs_cond(c: Ctx, e: Noeud) {
         si c.dunon {
             signe = ") as u64 as i64) ";
             signe2 = ") as u64 as i64))";
+            si typ(c, e.a) == T_I && typ(c, e.b) == T_I {
+                // 0.934 : avec « dunon; » aussi, l'entier_32 signé par son bit 31 (comme Lugus)
+                signe = ") as u32 as i32) ";
+                signe2 = ") as u32 as i32))";
+            }
         }
         rs_t(c, "(((");
         rs_expr(c, e.a);
@@ -20343,7 +20348,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 933;         // 0.933 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 934;         // 0.934 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -28494,6 +28499,12 @@ fonction x_routines(c: Ctx) {
 
     // R_FIN : la fin de ligne si quelque chose est sorti, le tampon vidé, le code 0
     x_ici(c, c.x_rfin);
+    // 0.934 : quitter(code) et une erreur de la voie B que rien ne rattrape passent par ici sans revenir de principal :
+    // la page du Druide dit alors « fini », pas « en cours » (le Druide les comptait comme des lancements morts :
+    // erreurs_machine, 18 fois). Après principal, __x_druide_fin a déjà écrit : ce second appel ne fait rien.
+    x_hex(c, "50 50");
+    x_call(c, x_flab(c, "__x_druide_fin"));
+    x_hex(c, "58 58");
     xo(c, 0x80);
     xo(c, 0x3C);
     xo(c, 0x25);

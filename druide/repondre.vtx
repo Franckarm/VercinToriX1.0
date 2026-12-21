@@ -158,7 +158,14 @@ fonction repondre(q: texte, nemeton: texte, fin, numero_vu): texte {
     // 0.906 : le chat administrateur (Ogmios, « de createur ») : la clé une fois, puis sa section, avec la preuve
     si m[0] == "cle" && de == "createur" && longueur(m) == 2 {
         si section_cle(nemeton) != 0 {
-            retour signe(tete + "etat faux\nta clé est déjà posée ; je n'en prends pas d'autre par le chat\n");
+            // 0.934 : dire si la phrase tapée est celle qui a posé la clé (le créateur ne le savait pas : trois essais du
+            // 16 décembre refusés sans qu'il sache pourquoi)
+            si nombre(m[1]) == section_cle(nemeton) {
+                retour signe(tete + "etat vrai\nc'est bien ta phrase : ce que tu écris maintenant porte ta preuve "
+                             + "(reprendre ; enseignement | … ; savoir … ; decision | … ; question | …)\n");
+            }
+            retour signe(tete + "etat faux\nce n'est pas la phrase qui a posé ta clé ; je n'en prends pas d'autre par le "
+                         + "chat. Si tu l'as perdue : efface à la main createur.cle dans ton nemeton, puis « phrase … »\n");
         }
         ecrire_fichier(nemeton + "createur.cle", "cle " + m[1] + "\n");
         retour signe(tete + "etat vrai\nta clé est posée : ce que tu écris dans ta section portera ta preuve\n");

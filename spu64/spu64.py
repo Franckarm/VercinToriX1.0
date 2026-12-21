@@ -153,7 +153,122 @@ def _juger(calc, lue):
     return ("rectifiable", bb, d[0])
 
 
+# 0.934 : le format creux de Lugus (0.918 : vtx-rs/src/miroir.rs, vtxc/runtime_x64.vtx), le même octet pour octet ici :
+#   le cube « VTXCR128 » : par page, la clé (4), N (4), N fois la place (2) et le mot (16), M (4), M fois la place (2) et
+#   le brin (1) ; l'anti-cube « VTXAR128 » : les mêmes, pages et places retournées, tout complémenté après l'en-tête ;
+#   l'ombre « VTXOR128 » : la clé, N, N fois la place (2, de 0 à 2 303) et le mot (16). Un fichier plein se lit toujours.
+CREUX_128 = (b"VTXCR128", b"VTXAR128", b"VTXOR128")
+
+
+def _creux_page(page, retourne):
+    mot, suite = 16, _MOTS // 4
+    mots, brins = [], []
+    for j in range(_MOTS):
+        q = _MOTS - 1 - j if retourne else j
+        v = page[q * mot:(q + 1) * mot]
+        if any(v):
+            mots.append(j.to_bytes(2, "little") + v)
+    b = _MOTS * mot
+    for j in range(_MOTS):
+        q = _MOTS - 1 - j if retourne else j
+        x = (page[b + q // 4] >> (2 * (q % 4))) & 3
+        if x:
+            brins.append(j.to_bytes(2, "little") + bytes([x]))
+    return (len(mots).to_bytes(4, "little") + b"".join(mots) + len(brins).to_bytes(4, "little") + b"".join(brins))
+
+
+def _page_de_creux(b, i, retourne):
+    """une page creuse (après sa clé) en page pleine : (la page, la position après), ou None"""
+    mot = 16
+    p = bytearray(_MOTS * mot + _MOTS // 4)
+    if i + 4 > len(b):
+        return None
+    n = int.from_bytes(b[i:i + 4], "little")
+    i += 4
+    for _ in range(n):
+        if i + 18 > len(b):
+            return None
+        j = int.from_bytes(b[i:i + 2], "little")
+        q = _MOTS - 1 - j if retourne else j
+        p[q * mot:(q + 1) * mot] = b[i + 2:i + 18]
+        i += 18
+    if i + 4 > len(b):
+        return None
+    m = int.from_bytes(b[i:i + 4], "little")
+    i += 4
+    base = _MOTS * mot
+    for _ in range(m):
+        if i + 3 > len(b):
+            return None
+        j = int.from_bytes(b[i:i + 2], "little")
+        q = _MOTS - 1 - j if retourne else j
+        p[base + q // 4] |= (b[i + 2] & 3) << (2 * (q % 4))
+        i += 3
+    return bytes(p), i
+
+
+def _plein_de_creux(b):
+    """les octets pleins (comme ecrire_double les écrivait avant la 0.918) d'un cube, d'un anti-cube ou d'une ombre
+    creux ; None si ce n'est pas un fichier creux de Lugus"""
+    tete = bytes(b[:8])
+    if tete == CREUX_128[0] or tete == CREUX_128[1]:
+        anti = tete == CREUX_128[1]
+        corps = bytes(255 - x for x in b[8:]) if anti else bytes(b[8:])
+        out, i = [], 0
+        while i + 4 <= len(corps):
+            k = int.from_bytes(corps[i:i + 4], "little")
+            r = _page_de_creux(corps, i + 4, anti)
+            if r is None:
+                break
+            pg, i = r
+            if anti:
+                pg = _retourner(pg, _format(b"VTXCU128"))      # la page pleine de l'anti-cube : retournée
+            out.append(k.to_bytes(4, "little") + pg)
+        c = b"".join(out)
+        if anti:
+            return _entete_avec(b"VTXCU128", b"ANS") + bytes(255 - x for x in c)
+        return b"VTXCU128" + c
+    if tete == CREUX_128[2]:
+        out, i = [], 8
+        while i + 8 <= len(b):
+            k = int.from_bytes(b[i:i + 4], "little")
+            n = int.from_bytes(b[i + 4:i + 8], "little")
+            i += 8
+            o = [0] * (256 * 9)
+            for _ in range(n):
+                if i + 18 > len(b):
+                    break
+                o[int.from_bytes(b[i:i + 2], "little")] = int.from_bytes(b[i + 2:i + 18], "little")
+                i += 18
+            out.append(k.to_bytes(4, "little") + b"".join(v.to_bytes(16, "little") for v in o))
+        return _entete_avec(b"VTXCU128", b"OMB") + b"".join(out)
+    return None
+
+
+def _ecrire_creux(chemin, octets):
+    fmt = _format(octets[:8])
+    pages = _pages(octets[8:], fmt)
+    c = [CREUX_128[0]] + [k.to_bytes(4, "little") + _creux_page(pages[k], False) for k in sorted(pages)]
+    with open(chemin, "wb") as h:
+        h.write(b"".join(c))
+    corps = b"".join(((k & ~255) | (255 - (k & 255))).to_bytes(4, "little") + _creux_page(pages[k], True)
+                     for k in sorted(pages, reverse=True))
+    with open(_prefixe(chemin, "anti"), "wb") as h:
+        h.write(CREUX_128[1] + bytes(255 - x for x in corps))
+    o = [CREUX_128[2]]
+    for k in sorted(pages):
+        om = _ombre_page(pages[k], 16)
+        nz = [(i, v) for i, v in enumerate(om) if v]
+        o.append(k.to_bytes(4, "little") + len(nz).to_bytes(4, "little")
+                 + b"".join(i.to_bytes(2, "little") + v.to_bytes(16, "little") for i, v in nz))
+    with open(_chemin_ombre(chemin), "wb") as h:
+        h.write(b"".join(o))
+
+
 def ecrire_double(chemin, octets):
+    if octets[:8] == b"VTXCU128":
+        _ecrire_creux(chemin, octets)            # 0.934 : Lugus range creux, comme la machine Rust et le code machine
+        return
     with open(chemin, "wb") as h:
         h.write(octets)
     mot, suite = _format(octets[:8])
@@ -178,6 +293,11 @@ def lire_double(chemin, entete):
                 b = h.read()
         except OSError:
             return None
+        if e[:8] in (b"VTXCU128", _entete_avec(b"VTXCU128", b"ANS"), _entete_avec(b"VTXCU128", b"OMB")) \
+                and b[:8] in CREUX_128:
+            b = _plein_de_creux(b)               # 0.934 : un fichier creux, lu comme le plein qu'il range
+            if b is None:
+                return None
         return b if b[:8] == e else None
     fmt = _format(entete)
     mot, suite = fmt

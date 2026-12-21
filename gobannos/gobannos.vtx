@@ -64,14 +64,15 @@ constante E_PAS = 384;      // le compte des instructions jouées (comme Lugus :
 constante E_TBUF = 1024;
 constante E_IBUF = 5120;
 constante E_DBUF = 9216;
-constante E_TABLE = 16384;
-constante E_OUTS = 2113536;
-constante E_SAUVE = 3162112;  // 0.6y : les registres, z, c et le compte gardés pendant un appel à la bibliothèque
-constante E_FRES = 3162432;   //   son résultat
-constante E_CP = 3162464;     // 0.6z : le cache des pages, huit places (la clé + 1, l'adresse de la page)
-constante E_CPS = 3162592;    //   la place à remplir après une recherche (0 : aucune)
-constante E_CPK = 3162600;    //   sa clé
-constante E_TOTAL = 3166208;
+constante E_TABLE = 16384;     // 0.934 : huit tables de 65 536 pages : les étages 0 à 3, puis 4 à 7 pour les indices de 2^44
+                               // à 2^44 + 2^32 (les tableaux que vtxc128 pose d'office à l'étage 1 depuis la 0.913)
+constante E_OUTS = 4210688;
+constante E_SAUVE = 5259264;  // 0.6y : les registres, z, c et le compte gardés pendant un appel à la bibliothèque
+constante E_FRES = 5259584;   //   son résultat
+constante E_CP = 5259616;     // 0.6z : le cache des pages, huit places (la clé + 1, l'adresse de la page)
+constante E_CPS = 5259744;    //   la place à remplir après une recherche (0 : aucune)
+constante E_CPK = 5259752;    //   sa clé
+constante E_TOTAL = 5263360;
 constante PAGE_OCT = 1114112;  // 65 536 mots de 16 octets, puis 65 536 brins
 
 // les routines
@@ -1733,10 +1734,19 @@ fonction routines_memoire() {
     dec_ri(5, R8, 32);
     test_rr(R8, R8);
     soit ok = jcc8(CC_E);
+    // 0.934 : de 2^44 à 2^44 + 2^32 (les tableaux posés d'office par vtxc128 depuis la 0.913) : la table de l'étage + 4
+    op_ri(7, R8, 4096);
+    soit haut = jcc8(CC_NE);
+    op_ri(0, RDI, 4);
+    dec_ri(4, RAX, 32);
+    dec_ri(5, RAX, 32);
+    soit ok2 = jmp8();
     ici8(loin);
-    lea_rip(RSI, 4, message("une adresse hors des pages traduites (indice de 2^32 ou plus)"));
+    ici8(haut);
+    lea_rip(RSI, 4, message("une adresse hors des pages traduites (indice de 2^32 ou plus, hors de 2^44 à 2^44 + 2^32)"));
     jmp_rt(R_TRAP);
     ici8(ok);
+    ici8(ok2);
     // la clé : étage * 65536 + indice >> 16
     mov_rr(R8, RDI);
     dec_ri(4, R8, 16);

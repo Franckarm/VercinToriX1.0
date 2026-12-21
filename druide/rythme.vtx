@@ -78,9 +78,30 @@ fonction rythme_juger(nom: texte, machine: texte, entrees: texte, contenu: texte
     retirer(preps);
     retirer(emps);
     retirer(versions);
+    // 0.934 : seuls les lancements de la même forge (la signature, douzième champ depuis la 0.910) se comparent : une
+    // forge nouvelle peut faire un autre travail (l'essai de Gobatix a grandi de 0.925 à 0.930 : le Druide disait « plus
+    // lent de 176 % »). Ce qui change d'une forge à l'autre, c'est la santé qui le dit (druide/sante.vtx), avec les modules.
+    soit sig = "";
+    soit autres = 0;
+    pour l0 dans decouper(contenu, "\n") {
+        soit m0 = mots(l0);
+        si longueur(m0) >= 9 && m0[0] == "rythme" && m0[2] == machine && m0[3] == entrees {
+            sig = "";
+            si longueur(m0) >= 12 {
+                sig = m0[11];
+            }
+        }
+    }
     pour l dans decouper(contenu, "\n") {
         soit m = mots(l);
-        si longueur(m) >= 9 && m[0] == "rythme" && m[2] == machine && m[3] == entrees {
+        soit sl = "";
+        si longueur(m) >= 12 {
+            sl = m[11];
+        }
+        si longueur(m) >= 9 && m[0] == "rythme" && m[2] == machine && m[3] == entrees && sl != sig {
+            autres = autres + 1;
+        }
+        si longueur(m) >= 9 && m[0] == "rythme" && m[2] == machine && m[3] == entrees && sl == sig {
             ajouter(versions, nombre(m[1]));
             ajouter(durees, nombre(m[4]));
             soit lc = nombre(m[5]);
@@ -108,6 +129,10 @@ fonction rythme_juger(nom: texte, machine: texte, entrees: texte, contenu: texte
     }
     soit dit = "druide : rythme de " + nom + avec + " (" + machine + ", " + texte(n) + " lancement(s)) : ";
     si n < 3 {
+        si autres > 0 {
+            retour dit + "inconnu (forgé de nouveau : trop peu de lancements de cette forge pour juger) ; le dernier en "
+                + rythme_temps(d);
+        }
         retour dit + "inconnu (trop peu de lancements pour juger) ; le dernier en " + rythme_temps(d);
     }
     // les précédents (jusqu'à dix)

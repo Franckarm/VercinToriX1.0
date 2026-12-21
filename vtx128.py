@@ -1996,6 +1996,7 @@ class Analyseur:
         self.textes = {}                  # texte littéral -> numéro de son étiquette
         self.types_champs = {}            # structure -> {champ : type}
         self.structs, self.tableaux = {}, {}
+        self.tab_auto, self.tab_auto_base = [], 0     # 0.913 (vtxc128), 0.934 ici : les tableaux de principal posés d'office
         self.ctx, self.nhyp = [], 0
         self.exemples = []                # (expression, ligne, texte) : rejoués à chaque compilation
         # 0.859t : la voie B (echouer, essayer … sinon) : active si le programme les nomme ; f_nom : la fonction écrite
@@ -2748,7 +2749,15 @@ class Analyseur:
             self.types_pour = {}
             touche = self.promesse_touche(l)
             self.f_nom, self.vars_essai = nom, set()
+            # 0.913 (vtxc128 ; ici depuis la 0.934) : dans principal (lancée une fois), un « tableau t[N]; » de premier
+            # niveau dont le nom ne sert qu'à ses cases est posé d'office dans la mémoire du programme (étage 1, 2^44)
+            tableaux_avant = dict(self.tableaux)
+            auto = nom == "principal" and not self.en_prelude
+            self.tab_auto = self.tableaux_poses() if auto else []
             corps = self.bloc()
+            if auto:
+                self.tableaux = tableaux_avant      # ils ne valent que dans principal
+            self.tab_auto = []
             self.f_nom = None
             if self.f_etat:
                 corps = [("ecrire", 3, ("nombre", ETAT_RESULTAT), ("nombre", 0), l)] + corps
@@ -3077,6 +3086,44 @@ class Analyseur:
             raise VtxError(f"ligne {l} : étage constant attendu pour un tableau")
         self.fin()
         self.tableaux[nom] = (m[1], self.ce(m[2], l), taille, struct)
+
+    def tableaux_poses(self):
+        """0.913 (comme tableaux_poses de vtxc128) : les tableaux de principal à poser d'office : « tableau NOM [ » au
+        premier niveau de son corps, et NOM ensuite toujours suivi de « [ » ; rien n'est consommé."""
+        t, j = self.t, self.i
+        r = []
+        if t[j][:2] != ("op", "{"):
+            return r
+        cand, prof, k = [], 0, j
+        while k < len(t):
+            if t[k][:2] == ("op", "{"):
+                prof += 1
+            elif t[k][:2] == ("op", "}"):
+                prof -= 1
+                if prof == 0:
+                    break
+            elif (prof == 1 and t[k][:2] == ("id", "tableau") and k + 2 < len(t) and t[k + 1][0] == "id"
+                  and t[k + 2][:2] == ("op", "[")):
+                cand.append(t[k + 1][1])
+            k += 1
+        for nom in cand:
+            ok, decl, p2, k2 = True, 0, 0, j
+            while k2 < len(t) and ok:
+                if t[k2][:2] == ("op", "{"):
+                    p2 += 1
+                elif t[k2][:2] == ("op", "}"):
+                    p2 -= 1
+                    if p2 == 0:
+                        break
+                elif t[k2][0] == "id" and t[k2][1] == nom:
+                    if k2 + 1 >= len(t) or t[k2 + 1][:2] != ("op", "["):
+                        ok = False
+                elif t[k2][:2] == ("id", "tableau") and k2 + 1 < len(t) and t[k2 + 1][1] == nom:
+                    decl += 1
+                k2 += 1
+            if ok and decl == 1:
+                r.append(nom)
+        return r
 
     def bloc(self):
         self.attendre("{")
@@ -3470,6 +3517,13 @@ class Analyseur:
             n = self.expr()
             self.attendre("]")
             self.fin()
+            if nom in self.tab_auto and n[0] == "nombre" and 0 < n[1] <= 16777216:
+                # 0.913 (vtxc128) : posé d'office, à l'étage 1, bien au-dessus de ce qu'un programme pose
+                if self.tab_auto_base == 0:
+                    self.tab_auto_base = 17592186044416
+                self.tableaux[nom] = (1, self.tab_auto_base, n[1], None)
+                self.tab_auto_base += ((n[1] + 65535) // 65536) * 65536
+                return []
             return ("soit", nom, ("appel", "tableau", [n], l), l, None)
         if k == "op" and v == "@":
             m = self.acces()
