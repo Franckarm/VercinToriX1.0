@@ -40,33 +40,41 @@ fonction mod_empreinte(chemin: texte) {
 }
 
 // le rôle d'un module : sa première ligne de commentaire qui n'est pas « machine : » (seules les premières lignes sont
-// lues)
+// lues) ; 0.937 : les caractères dans un tampon d'entiers, un texte fabriqué seulement pour une ligne de commentaire
+// (avant : un texte nouveau par caractère lu, des millions de mots de déchets pour soixante-dix modules)
 fonction mod_role(chemin: texte): texte {
     soit c = ouvrir_lecture(chemin);
     si c == 0 - 1 {
         retour "";
     }
-    soit l: texte = "";
+    tableau tp[112];
+    soit n = 0;
     soit lues = 0;
     soit x = lire_car(c);
     tantque x != 0 - 1 && lues < 20 {
         si x == 10 {
             lues = lues + 1;
-            si commence_par(l, "//") == 1 && contient_texte(l, "machine :") == 0 {
-                fermer(c);
-                soit r: texte = sous_texte(l, 2, longueur(l));
-                tantque commence_par(r, " ") == 1 {
-                    r = sous_texte(r, 1, longueur(r));
+            si n >= 2 && tp[0] == 47 && tp[1] == 47 {
+                soit l: texte = texte_neuf(n);
+                pour i dans 0..n {
+                    changer_car(l, i, tp[i]);
                 }
-                retour r;
-            }
-            si longueur(l) > 0 && commence_par(l, "//") == 0 {
+                si contient_texte(l, "machine :") == 0 {
+                    fermer(c);
+                    soit k = 2;
+                    tantque k < n && tp[k] == 32 {
+                        k = k + 1;
+                    }
+                    retour sous_texte(l, k, n);
+                }
+            } sinon si n > 0 {
                 fermer(c);
                 retour "";
             }
-            l = "";
-        } sinon si x != 13 && longueur(l) < 110 {
-            l = l + car_texte(x);
+            n = 0;
+        } sinon si x != 13 && n < 110 {
+            tp[n] = x;
+            n = n + 1;
         }
         x = lire_car(c);
     }
@@ -95,7 +103,9 @@ fonction druide_modules(nemeton: texte): texte {
     retirer(usagers);
     soit progs = 0;
     soit sig_autres = 0;
-    soit rapport: texte = "";
+    // 0.937 : le rapport et les lignes dans des tableaux, joints une fois à la fin (sans textes intermédiaires)
+    soit rapport = [""];
+    retirer(rapport);
     pour f dans lister_dossier(nemeton) {
         si finit_par(f, ".forge") == 1 {
             soit nom: texte = sous_texte(f, 0, longueur(f) - 6);
@@ -106,7 +116,7 @@ fonction druide_modules(nemeton: texte): texte {
             soit fs: texte = mod_champ(fiche, "signature");
             si longueur(ps) > 0 && ps != "0" && ps != fs {
                 sig_autres = sig_autres + 1;
-                rapport = rapport + "variable " + nom + " : l'exécutable qui a tourné n'a pas la signature de sa fiche (forgé ailleurs, ou avant)\n";
+                ajouter(rapport, "variable " + nom + " : l'exécutable qui a tourné n'a pas la signature de sa fiche (forgé ailleurs, ou avant)");
             }
             pour l dans decouper(fiche, "\n") {
                 soit m = mots(l);
@@ -136,7 +146,8 @@ fonction druide_modules(nemeton: texte): texte {
     soit sains = 0;
     soit changes = 0;
     soit perdus = 0;
-    soit lignes: texte = "";
+    soit lignes = [""];
+    retirer(lignes);
     pour i dans 0..longueur(chemins) {
         soit hm = mod_empreinte(chemins[i]);
         soit etat: texte = "vrai";
@@ -156,17 +167,24 @@ fonction druide_modules(nemeton: texte): texte {
         } sinon {
             sains = sains + 1;
         }
-        lignes = lignes + "module " + mod_court(chemins[i]) + " " + etat + " | " + chemins[i] + " | " + dit
-                 + " | servi à : " + usagers[i];
         soit r: texte = mod_role(chemins[i]);
+        soit fin_r: texte = "";
         si longueur(r) > 0 {
-            lignes = lignes + " | " + r;
+            fin_r = " | " + r;
         }
-        lignes = lignes + "\n";
+        ajouter(lignes, joindre(["module " + mod_court(chemins[i]) + " " + etat, chemins[i], dit, "servi à : " + usagers[i]],
+                                " | ") + fin_r);
     }
     soit resume: texte = texte(longueur(chemins)) + " module(s) dans " + texte(progs) + " programme(s) forgé(s) : "
                          + texte(sains) + " tels que forgés (vrai), " + texte(changes) + " changé(s) depuis (faux ou variable), "
                          + texte(perdus) + " introuvable(s) (inconnu) ; " + texte(sig_autres) + " exécutable(s) d'une autre signature";
-    ecrire_fichier(nemeton + "druide.modules", "# le registre des modules (druide/modules.vtx) : " + resume + "\n" + rapport + lignes);
+    pour lg dans lignes {
+        ajouter(rapport, lg);
+    }
+    soit corps: texte = joindre(rapport, "\n");
+    si longueur(rapport) > 0 {
+        corps = corps + "\n";
+    }
+    ecrire_fichier(nemeton + "druide.modules", "# le registre des modules (druide/modules.vtx) : " + resume + "\n" + corps);
     retour resume;
 }
