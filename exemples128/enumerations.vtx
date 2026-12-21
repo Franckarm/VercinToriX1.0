@@ -1,6 +1,7 @@
-// 0.935 : les énumérations, et « selon » par valeur. Une énumération nomme des entiers (0, 1, puis la suivante ; « = »
+// 0.935 : les énumérations, et « selon » par valeur. Une énumération nomme des entiers (1, 2, puis la suivante ; « = »
 // en donne une) ; on les écrit Outil.pinceau, et Outil sert de type. Un « selon » sur une énumération nomme ses valeurs
-// sans le préfixe ; sans « autre », le compilateur refuse un cas oublié et le nomme.
+// sans le préfixe ; sans « autre », le compilateur refuse un cas oublié et le nomme. 0.936 : 0 est l'inconnu, la valeur
+// jamais posée (un champ que personne n'a rempli) : sa branche « inconnu » est demandée comme les autres.
 enumeration Outil { pinceau, gomme, pipette, remplir = 10 }
 enumeration Salle { forge, atelier, chaudron }
 constante RAYON_MAX = 500;
@@ -11,6 +12,7 @@ fonction salle_de(o: Outil): Salle {
     selon o {
         pinceau, gomme, remplir { retour Salle.atelier; }
         pipette { retour Salle.chaudron; }
+        inconnu { retour Salle.inconnu; }
     }
     retour Salle.forge;
 }
@@ -20,6 +22,7 @@ fonction nom(s: Salle): texte {
         forge { retour "Forge"; }
         atelier { retour "Atelier"; }
         chaudron { retour "Chaudron"; }
+        inconnu { retour "nulle part"; }
     }
     retour "?";
 }
@@ -36,7 +39,8 @@ fonction taille(r): texte {
 
 fonction principal() {
     soit gestes: Geste[] = [Geste { outil: Outil.pinceau, rayon: 2 }, Geste { outil: Outil.pipette, rayon: 0 },
-                            Geste { outil: Outil.remplir, rayon: RAYON_MAX }, Geste { outil: Outil.gomme, rayon: 40 }];
+                            Geste { outil: Outil.remplir, rayon: RAYON_MAX }, Geste { outil: Outil.gomme, rayon: 40 },
+                            Geste { rayon: 1 }];
     pour g dans gestes {
         afficher(g.outil, nom(salle_de(g.outil)), taille(g.rayon));
     }

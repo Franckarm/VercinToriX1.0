@@ -22,8 +22,8 @@ def dire(nom, bon, detail=""):
 
 
 EX = os.path.join(R, "exemples128", "enumerations.vtx")
-ATTENDU = "0 Atelier fin\n2 Chaudron rien\n10 Atelier le plus grand\n1 Atelier moyen\ngomme et remplir : 2"
-MODULE = "enumeration Forme { rond, carre, etoile }\nfonction aire(f: Forme) { selon f { rond { retour 3; } carre { retour 4; } etoile { retour 5; } } retour 0; }\n"
+ATTENDU = "1 Atelier fin\n3 Chaudron rien\n10 Atelier le plus grand\n2 Atelier moyen\n0 nulle part fin\ngomme et remplir : 2"
+MODULE = "enumeration Forme { rond, carre, etoile }\nfonction aire(f: Forme) { selon f { rond { retour 3; } carre { retour 4; } etoile { retour 5; } inconnu { retour 0; } } retour 0; }\n"
 AVEC_MODULE = ('importer "formes.vtx" comme fo;\n'
                "fonction principal() { soit f: fo.Forme = fo.Forme.carre; afficher(fo.aire(f), fo.Forme.etoile); "
                "selon f { fo.Forme.rond { afficher(\"rond\"); } fo.Forme.carre { afficher(\"carre\"); } autre { } } }\n")
@@ -57,11 +57,17 @@ with tempfile.TemporaryDirectory() as d:
     for nom, src in (("Lugus", src0), ("Dunon", "dunon;\n" + src0)):
         mots_et_sortie(d, nom, src, ATTENDU)
     open(os.path.join(d, "formes.vtx"), "w", encoding="utf-8").write(MODULE)
-    mots_et_sortie(d, "module", AVEC_MODULE, "4 2\ncarre", x64=False)
+    mots_et_sortie(d, "module", AVEC_MODULE, "4 3\ncarre", x64=False)
     mots_et_sortie(d, "valeur_sue", SUE, "absent", x64=False)
     E = "enumeration Outil { pinceau, gomme, pipette }\nenumeration Salle { forge, atelier }\n"
-    refus = [(E + "fonction principal() { soit o = 1; selon o { pinceau { } gomme { } } }",
+    refus = [(E + "fonction principal() { soit o = 1; selon o { pinceau { } gomme { } inconnu { } } }",
               "ce « selon » sur Outil oublie pipette : ajoute leurs branches, ou « autre »"),
+             (E + "fonction principal() { soit o = 1; selon o { pinceau { } gomme { } pipette { } } }",
+              "ce « selon » sur Outil oublie inconnu : ajoute leurs branches, ou « autre »"),
+             (E + "fonction principal() { soit o = 1; selon o { inconnu { } 1 { } } }",
+              "« inconnu » dans un « selon » par valeur se dit sur une énumération"),
+             ("enumeration A { x = 0 }\nfonction principal() { }",
+              "0 est l'inconnu d'une énumération : aucune valeur de A ne vaut 0"),
              (E + "fonction principal() { soit o = 1; selon o { Outil.pinceau { } Salle.forge { } } }",
               "ce « selon » mêle deux énumérations (Outil et Salle)"),
              (E + "fonction principal() { soit o = 1; selon o { 1 { } vrai { } } }",
@@ -71,7 +77,7 @@ with tempfile.TemporaryDirectory() as d:
              (E + "fonction principal() { soit o = 1; selon o { x { } } }",
               "« x » n'est ni une constante ni une valeur d'énumération"),
              (E + "fonction principal() { soit o = Outil.ciseau; }", "« ciseau » n'est pas une valeur de Outil"),
-             ("enumeration A { x, y = 0 }\nfonction principal() { }", "deux valeurs de A sont égales"),
+             ("enumeration A { x, y = 1 }\nfonction principal() { }", "deux valeurs de A sont égales"),
              ("enumeration A { x, y }\nenumeration B { y, z }\nfonction principal() { soit o = 1; selon o { y { } autre { } } }",
               "« y » est une valeur de A et de B : écris A.y"),
              (E + "fonction principal() { soit o = 1; soit z = 2; selon o { z + 1 { } } }",

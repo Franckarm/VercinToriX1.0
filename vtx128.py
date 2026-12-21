@@ -440,7 +440,7 @@ def modules(jetons):
                 prof -= 1
             elif (prof == 0 and q + 1 < len(corps) and corps[q + 1][0] == "id"
                   and ((k == "kw" and v in ("fonction", "constante"))
-                       or (k == "id" and v in ("structure", "tableau", "reaction", "enumeration")))):
+                       or (k == "id" and v in ("structure", "tableau", "reaction", "enumeration", "cube", "region")))):
                 noms.add(corps[q + 1][1])
         pile, nouveau = [], []
         for q, (k, v, l) in enumerate(corps):
@@ -541,6 +541,11 @@ def reserve_de(etage, a, b):
     return None
 
 
+def lisible(nom):
+    """0.936 : un nom d'un module « comme » tel qu'on l'écrit (ca__notes -> ca.notes), pour les messages"""
+    return re.sub(r"(?<=[^_])__", ".", str(nom))
+
+
 def regions(jetons):
     """0.859l : les régions nommées (la propriété, décidée avec le créateur le 30 novembre). Au niveau du programme,
 
@@ -581,13 +586,13 @@ def regions(jetons):
             if not a < b or b > (1 << 48):
                 raise VtxError(f"ligne {l} : une région va de A à B (A plus petit que B, B au plus 2^48) « {nom} »")
             if any(d[0] == nom for d in decl):
-                raise VtxError(f"ligne {l} : cette région est déjà déclarée « {nom} »")
+                raise VtxError(f"ligne {l} : cette région est déjà déclarée « {lisible(nom)} »")
             for d in decl:
                 if d[1] == etage and a < d[3] and d[2] < b:
-                    raise VtxError(f"ligne {l} : cette région recouvre la région « {d[0]} » « {nom} »")
+                    raise VtxError(f"ligne {l} : cette région recouvre la région « {lisible(d[0])} » « {lisible(nom)} »")
             r = reserve_de(etage, a, b)
             if r is not None:
-                raise VtxError(f"ligne {l} : cette région recouvre ce qui appartient {r[2]} (@{etage}[{r[0]}..{r[1]}]) « {nom} »")
+                raise VtxError(f"ligne {l} : cette région recouvre ce qui appartient {r[2]} (@{etage}[{r[0]}..{r[1]}]) « {lisible(nom)} »")
             decl.append((nom, etage, a, b))
             i = j + 6
             continue
@@ -690,7 +695,7 @@ def cubes_nommes(jetons):
             if t[j][:2] != ("op", ";"):
                 raise VtxError(f"ligne {l} : « ; » attendu à la fin de la déclaration du cube « {nom} »")
             if any(d[0] == nom for d in decl):
-                raise VtxError(f"ligne {l} : ce cube est déjà déclaré « {nom} »")
+                raise VtxError(f"ligne {l} : ce cube est déjà déclaré « {lisible(nom)} »")
             decl.append([nom, n, etage, freq, arn, l])
             i = j + 1
             continue
@@ -710,7 +715,7 @@ def cubes_nommes(jetons):
         if d[3] is not None:
             for f in range(d[3], d[3] + d[1]):
                 if (d[2], f) in pris:
-                    raise VtxError(f"ligne {d[5]} : ce cube recouvre les fréquences d'un autre « {d[0]} »")
+                    raise VtxError(f"ligne {d[5]} : ce cube recouvre les fréquences d'un autre « {lisible(d[0])} »")
                 pris[(d[2], f)] = d[0]
     for d in decl:
         if d[3] is None:
@@ -720,7 +725,7 @@ def cubes_nommes(jetons):
             while f >= bas and any((d[2], g) in pris for g in range(f, f + d[1])):
                 f -= 1
             if f < bas:
-                raise VtxError(f"ligne {d[5]} : plus de fréquence libre pour le cube « {d[0]} »")
+                raise VtxError(f"ligne {d[5]} : plus de fréquence libre pour le cube « {lisible(d[0])} »")
             d[3] = f
             for g in range(f, f + d[1]):
                 pris[(d[2], g)] = d[0]
@@ -1997,6 +2002,7 @@ class Analyseur:
         self.types_champs = {}            # structure -> {champ : type}
         self.structs, self.tableaux = {}, {}
         self.enums = {}                   # 0.935 : énumération -> [(nom, valeur)] dans l'ordre écrit
+        self.lignes_champs = {}           # 0.936 : (structure, champ) -> sa ligne (un champ relatif ambigu est dit)
         self.tab_auto, self.tab_auto_base = [], 0     # 0.913 (vtxc128), 0.934 ici : les tableaux de principal posés d'office
         self.ctx, self.nhyp = [], 0
         self.exemples = []                # (expression, ligne, texte) : rejoués à chaque compilation
@@ -2174,7 +2180,7 @@ class Analyseur:
         e = self.expr()
         self.attendre("{")
         branches, vus, autre, liens = [], set(), None, []
-        mode, branches_e = None, []
+        mode, branches_e, depart = None, [], self.i
         if not hasattr(self, "declarees"):
             self.declarees = {}
         while not self.est_op("}"):
@@ -2185,9 +2191,7 @@ class Analyseur:
                 autre = self.bloc()
                 continue
             if mode is None:
-                # 0.935 : la première étiquette dit le genre du selon : vrai, faux, inconnu, variable (la valeur sue,
-                # ou un logique) ; sinon des cas par valeur (un nombre, une constante, une valeur d'énumération)
-                mode = "logique" if k2 == "id" and v2 in LOGIQUES else "entier"
+                mode = self.genre_selon(depart)
             if mode == "entier":
                 self.i -= 1
                 labs = self.etiquettes_entieres()
@@ -2250,17 +2254,44 @@ class Analyseur:
             chaine = [("si", cond, corps, chaine, lb)]
         return avant + [("soit", tmp, e, l, "q")] + (chaine or [])
 
+    def genre_selon(self, i):
+        """0.936 : le genre d'un selon, lu sur toutes ses étiquettes (de i, juste après « { », à son « } ») : des cas
+        par valeur dès qu'une étiquette n'est ni vrai, faux, inconnu, variable, ni autre (un nombre, une constante, une
+        valeur d'énumération) ; sinon un logique ou la valeur sue (0.935 : la première étiquette seule en décidait)"""
+        accolades = parentheses = 0
+        while True:
+            k, v, _ = self.t[min(i, len(self.t) - 1)]
+            if k == "eof":
+                return "logique"
+            if k == "op" and v == "{":
+                accolades += 1
+            elif k == "op" and v == "}":
+                if accolades == 0:
+                    return "logique"
+                accolades -= 1
+            elif k == "op" and v == "(":
+                parentheses += 1
+            elif k == "op" and v == ")":
+                parentheses -= 1
+            elif accolades == 0 and parentheses == 0 and not (k == "op" and v == ",") \
+                    and not (k == "id" and (v in LOGIQUES or v == "autre")):
+                return "entier"
+            i += 1
+
     def etiquettes_entieres(self):
         """0.935 : les étiquettes d'une branche d'un selon par valeur : 3, -1, N (une constante), Outil.gomme, ou gomme
         (un nom nu : une valeur de l'énumération du selon, trouvée après)"""
         labs = []
         while True:
             k, v, l = self.regard()
-            if k == "id" and v in LOGIQUES:
+            if k == "id" and v == "inconnu":
+                self.suivant()
+                labs.append(("inc", l))         # 0.936 : la valeur jamais posée d'une énumération (0)
+            elif k == "id" and v in LOGIQUES:
                 raise VtxError(f"ligne {l} : un « selon » ne mêle pas des valeurs logiques et des nombres")
-            if k == "id" and v == "autre":
+            elif k == "id" and v == "autre":
                 raise VtxError(f"ligne {l} : « autre » est une branche à lui seul")
-            if k == "id" and v in self.enums and self.regard(1)[:2] == ("op", "."):
+            elif k == "id" and v in self.enums and self.regard(1)[:2] == ("op", "."):
                 self.suivant()
                 labs.append(("enum", v, self.valeur_enum(v, l), l))
             elif k == "id" and v not in self.consts and self.regard(1)[:2] in (("op", ","), ("op", "{")):
@@ -2312,6 +2343,11 @@ class Analyseur:
                     if x[1] not in d:
                         raise VtxError(f"ligne {x[2]} : « {x[1]} » n'est pas une valeur de {en}")
                     v = d[x[1]]
+                elif x[0] == "inc":
+                    if en is None:
+                        raise VtxError(f"ligne {x[1]} : « inconnu » dans un « selon » par valeur se dit sur une "
+                                       f"énumération (la valeur jamais posée)")
+                    v = 0
                 else:
                     v = x[2] if x[0] == "enum" else x[1]
                 if v in vus:
@@ -2320,7 +2356,7 @@ class Analyseur:
                 vals.append(v)
             faites.append((vals, corps, lb))
         if en is not None and autre is None:
-            manque = [x for x, y in self.enums[en] if y not in vus]
+            manque = ([] if 0 in vus else ["inconnu"]) + [x for x, y in self.enums[en] if y not in vus]
             if manque:
                 raise VtxError(f"ligne {l} : ce « selon » sur {en} oublie {', '.join(manque)} : ajoute leurs branches, "
                                f"ou « autre »")
@@ -2680,6 +2716,13 @@ class Analyseur:
                 self.attendre("]")
                 return "R:" + v
             return "r:" + v                    # référence à une structure : adresse d'un bloc (le tas)
+        if k == "id" and v in ("relatif", "entier_relatif"):
+            # 0.936 : le relatif (0.874 dans vtxc128 seul), et le tableau de relatifs : typer_relatifs les rend entiers
+            if self.est_op("["):
+                self.suivant()
+                self.attendre("]")
+                return "Z"
+            return "z"
         if k == "id" and v in getattr(self, "enums", {}):
             if self.est_op("["):
                 raise VtxError(f"ligne {l} : pas de tableau de {v} : un tableau d'entiers")
@@ -2803,8 +2846,10 @@ class Analyseur:
                 self.structs[nom] = champs        # connue dès maintenant : un champ peut désigner la structure elle-même
                 types = self.types_champs.setdefault(nom, {})
                 while not self.est_op("}"):
+                    lc = self.regard()[2]
                     c = self.identifiant()
                     champs.append(c)
+                    self.lignes_champs[(nom, c)] = lc
                     types[c] = self.type_opt() or "e"
                     if self.est_op(";", ","):
                         self.suivant()
@@ -3166,14 +3211,16 @@ class Analyseur:
         return a_
 
     def une_enumeration(self, l):
-        """0.935 : « enumeration Outil { pinceau, gomme, pipette = 7 } » : des valeurs entières nommées (0, 1, puis la
+        """0.935 : « enumeration Outil { pinceau, gomme, pipette = 7 } » : des valeurs entières nommées (1, 2, puis la
         suivante ; « = » en donne une), écrites Outil.pinceau ; Outil sert aussi de type (un entier). Un « selon » sur
-        une énumération nomme ses valeurs sans le préfixe, et le compilateur refuse un cas oublié (sans « autre »)."""
+        une énumération nomme ses valeurs sans le préfixe, et le compilateur refuse un cas oublié (sans « autre »).
+        0.936 : 0 est l'inconnu (une valeur jamais posée, comme nul et le logique inconnu) : les valeurs commencent à 1,
+        aucune ne vaut 0, Outil.inconnu vaut 0."""
         nom = self.identifiant()
         if nom in self.enums or nom in self.structs or nom in self.consts:
             raise VtxError(f"ligne {l} : « {nom} » est déjà déclaré")
         self.attendre("{")
-        vals, suiv = [], 0
+        vals, suiv = [], 1
         while not self.est_op("}"):
             k2, v2, l2 = self.suivant()
             if k2 != "id" or v2 in LOGIQUES or v2 == "autre" or v2 == "_":
@@ -3184,6 +3231,8 @@ class Analyseur:
             if self.est_op("="):
                 self.suivant()
                 val = self.ce(self.expr(), l2)
+            if val == 0:
+                raise VtxError(f"ligne {l2} : 0 est l'inconnu d'une énumération : aucune valeur de {nom} ne vaut 0")
             if val in [y for _, y in vals]:
                 raise VtxError(f"ligne {l2} : deux valeurs de {nom} sont égales")
             vals.append((v2, val))
@@ -3201,6 +3250,8 @@ class Analyseur:
         """0.935 : Outil.gomme (le nom de l'énumération vient d'être lu) : sa valeur"""
         self.attendre(".")
         k2, v2, l2 = self.suivant()
+        if k2 == "id" and v2 == "inconnu":
+            return 0                           # 0.936 : la valeur jamais posée
         for x, y in self.enums[nom]:
             if k2 == "id" and x == v2:
                 return y
@@ -7766,6 +7817,146 @@ def nombre_pour_texte(f, liste, env, ptexte):
         raise VtxError(min(fautes)[1])
 
 
+REL_SIGNE = {"<": ".<", "<=": ".<=", ">": ".>", ">=": ".>=", "/": "./", "%": ".%", ">>": ".>>"}
+REL_CALCUL = {"+", "-", "*", "/", "%", "./", ".%", ">>", ".>>", "<<"}
+
+
+def typer_relatifs(fs, types_champs, lignes_champs):
+    """0.874 (vtxc128), 0.936 ici : les entiers relatifs naturels. Un relatif est un entier dont <, <=, >, >=, /, % et >>
+    sont signés : une variable, un paramètre ou une fonction écrits « relatif », un « soit » posé d'un calcul relatif,
+    0.936 : un champ « relatif » d'une structure, la case d'un tableau de relatifs (« relatif[] »). Cette passe change ces
+    opérateurs en .<, .<=, .>, .>=, ./, .%, .>> puis rend le type à l'entier : les trois générations n'en voient rien.
+    Le moins seul ne rend pas relatif. Un nom de champ relatif dans une structure et pas dans une autre est refusé (le
+    signe se perdrait sans le dire). Comme vtxc128 (typer_relatifs)."""
+    genre_de, rel_champs, tabrel_champs = {}, set(), set()
+    dire = {"z": "relatif", "Z": "un tableau de relatifs", "e": "d'un autre type"}
+    for st, cs in types_champs.items():
+        for c, t in cs.items():
+            k = t if t in ("z", "Z") else "e"
+            if c in genre_de and genre_de[c][0] != k:
+                k0, st0 = genre_de[c]
+                raise VtxError(f"ligne {lignes_champs.get((st, c), 0)} : le champ « {c} » est {dire[k]} dans {st} et "
+                               f"{dire[k0]} dans {st0} : donne-leur deux noms")
+            genre_de.setdefault(c, (k, st))
+            if k == "z":
+                rel_champs.add(c)
+            elif k == "Z":
+                tabrel_champs.add(c)
+    rel_f = {f.nom for f in fs if f.rtype == "z"}
+    tabrel_f = {f.nom for f in fs if f.rtype == "Z"}
+    du_prelude = {f.nom for f in fs if getattr(f, "origine", "") == "prélude"}
+
+    def poignee(e):
+        # la case d'un tableau dynamique : (lire 3 (+ (lire 3 (+ h 2)) i)) -> h
+        if (isinstance(e, tuple) and len(e) >= 3 and e[0] == "lire" and e[1] == 3 and isinstance(e[2], tuple)
+                and e[2][0] == "bin" and e[2][1] == "+"):
+            d = e[2][2]
+            if (isinstance(d, tuple) and len(d) >= 3 and d[0] == "lire" and d[1] == 3 and isinstance(d[2], tuple)
+                    and d[2][0] == "bin" and d[2][1] == "+" and d[2][3] == ("nombre", 2)):
+                return d[2][2]
+        return None
+
+    def est_tabrel(h, tenv):
+        if not isinstance(h, tuple) or not h:
+            return False
+        if h[0] == "var":
+            return h[1] in tenv
+        if h[0] == "champ_ref":
+            return h[2] in tabrel_champs
+        if h[0] == "appel" and isinstance(h[1], str):
+            return h[1] in tabrel_f
+        return False
+
+    def est_relatif(e, env, tenv):
+        if not isinstance(e, tuple) or not e:
+            return False
+        g = e[0]
+        if g == "var":
+            return e[1] in env
+        if g == "bin" and e[1] in REL_CALCUL:
+            return est_relatif(e[2], env, tenv) or est_relatif(e[3], env, tenv)
+        if g == "appel" and isinstance(e[1], str):
+            return e[1] in ("abs", "__min_relatif", "__max_relatif") or e[1] in rel_f
+        if g == "champ_ref":
+            return e[2] in rel_champs
+        h = poignee(e)
+        return h is not None and est_tabrel(h, tenv)
+
+    def soits(x, env, tenv):
+        n = 0
+        if isinstance(x, list):
+            for y in x:
+                n += soits(y, env, tenv)
+            return n
+        if not isinstance(x, tuple) or not x:
+            return 0
+        if x[0] == "soit" and isinstance(x[1], str):
+            t = x[4] if len(x) > 4 else None
+            if x[1] not in env and (t == "z" or (t in (None, "e") and est_relatif(x[2], env, tenv))):
+                env.add(x[1])
+                n += 1
+            if x[1] not in tenv and (t == "Z" or (t in (None, "e") and est_tabrel(x[2], tenv))):
+                tenv.add(x[1])
+                n += 1
+        if x[0] == "pour" and x[1] not in env and (est_relatif(x[2], env, tenv) or est_relatif(x[3], env, tenv)):
+            env.add(x[1])
+            n += 1
+        for y in x:
+            if isinstance(y, (list, tuple)):
+                n += soits(y, env, tenv)
+        return n
+
+    def signer(x, env, tenv, cpt):
+        if isinstance(x, list):
+            out = []
+            for y in x:
+                if (isinstance(y, tuple) and y and y[0] == "pour"
+                        and (est_relatif(y[2], env, tenv) or est_relatif(y[3], env, tenv))):
+                    # une boucle entre deux bornes relatives : « soit début = a; pour k dans 0..max(b - début, 0) {
+                    # soit i = début + k; … } » (le compte sans signe d'un écart positif)
+                    cpt[0] += 1
+                    var, a0, b, corps, l, pas = y[1], y[2], y[3], y[4], y[5], y[6]
+                    ha, hk = f"__rela{cpt[0]}", f"__relk{cpt[0]}"
+                    a1 = signer(a0, env, tenv, cpt)
+                    ecart = signer(("bin", "-", b, ("var", ha, l)), env, tenv, cpt)
+                    xs = signer([("soit", var, ("bin", "+", ("var", ha, l), ("var", hk, l)), l, None)] + list(corps),
+                                env, tenv, cpt)
+                    out.append(("soit", ha, a1, l, None))
+                    out.append(("pour", hk, ("nombre", 0), ("appel", "__max_relatif", [ecart, ("nombre", 0)], l), xs, l,
+                                pas))
+                    continue
+                out.append(signer(y, env, tenv, cpt))
+            return out
+        if not isinstance(x, tuple) or not x:
+            return x
+        y = tuple(signer(z, env, tenv, cpt) if isinstance(z, (tuple, list)) else z for z in x)
+        if y[0] == "bin" and y[1] in REL_SIGNE and (est_relatif(y[2], env, tenv) or est_relatif(y[3], env, tenv)):
+            y = ("bin", REL_SIGNE[y[1]]) + y[2:]
+        if (y[0] == "appel" and y[1] in ("min", "max") and len(y[2]) >= 2 and y[1] in du_prelude
+                and (est_relatif(y[2][0], env, tenv) or est_relatif(y[2][1], env, tenv))):
+            y = ("appel", "__min_relatif" if y[1] == "min" else "__max_relatif") + y[2:]
+        if y[0] == "soit" and len(y) > 4 and y[4] in ("z", "Z"):
+            y = y[:4] + (None,) + y[5:]
+        return y
+
+    for f in fs:
+        if getattr(f, "origine", "") == "prélude":
+            continue
+        env = {p for p, t in zip(f.params, f.ptypes) if t == "z"}
+        tenv = {p for p, t in zip(f.params, f.ptypes) if t == "Z"}
+        while soits(f.corps, env, tenv) > 0:
+            pass
+        f.corps = signer(f.corps, env, tenv, [0])
+    for f in fs:
+        if f.rtype in ("z", "Z"):
+            f.rtype = "e"
+        f.ptypes = ["e" if t in ("z", "Z") else t for t in f.ptypes]
+    for st, cs in types_champs.items():
+        for c in cs:
+            if cs[c] in ("z", "Z"):
+                cs[c] = "e"
+
+
 def typer_textes(fs, types_champs):
     rtexte = {f.nom for f in fs if f.rtype == "t"}
     # 0.69b : les paramètres déclarés texte, avant que les types de textes deviennent des entiers
@@ -8260,6 +8451,7 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
         for f in pre:
             f.origine = "prélude"
         fs = fs + pre
+    typer_relatifs(fs, a.types_champs, a.lignes_champs)
     trampoline = resoudre_valeurs(fs)
     typer_textes(fs, a.types_champs)
     if not COMPAT_64:

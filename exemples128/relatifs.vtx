@@ -1,0 +1,24 @@
+// 0.936 : le relatif dans une structure et le tableau de relatifs (relatif[]) : leurs <, /, %, >> sont signés, leur
+// tri aussi ; une boucle entre deux bornes relatives ; les mêmes mots par vtx128.py et vtxc128.
+structure Pos { x: relatif; y: relatif; nom: texte; }
+fonction milieu(a: Pos, b: Pos): Pos { retour Pos { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+fonction le_plus_bas(t: relatif[]): relatif {
+    soit m = t[0];
+    pour v dans t { si v < m { m = v; } }
+    retour m;
+}
+fonction principal() {
+    soit a = Pos { x: 0 - 10, y: 4 };
+    soit b = Pos { x: 3, y: 0 - 7 };
+    soit c = milieu(a, b);
+    afficher(c.x, c.y, c.x < 0, c.y < c.x, min(c.x, 2), a.x % 3, a.x >> 1);
+    soit t: relatif[] = [5, 0 - 3, 8, 0 - 12, 1];
+    afficher(le_plus_bas(t), t[3] / 4, t[1] < t[0]);
+    trier(t);
+    afficher(t[0], t[1], t[4], somme(t));
+    soit n = 0;
+    pour i dans a.x..b.x { n = n + 1; }
+    afficher("de -10 à 3 :", n, "tours");
+    soit r: relatif = 0 - 9;
+    afficher(r / 2, r % 2, r < 1);
+}

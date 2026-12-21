@@ -163,7 +163,7 @@ structure Jeton { genre, val, texte, ligne, suivant: Jeton, debut, fin }   // de
 structure Noeud { genre, op, val, nom, a: Noeud, b: Noeud, c: Noeud, premier: Noeud, deuxieme: Noeud, suivant: Noeud, ligne,
                   zet, zlo, zhi, copie, expl, el }   // el : dans un corps recopiable, la place du paramètre (1, 2…)
 
-structure Champ { nom, type, suivant: Champ }
+structure Champ { nom, type, suivant: Champ, ligne }
 structure Struct { nom, champs: Champ, nb, suivant: Struct }
 structure Param { nom, type, suivant: Param, usages }   // usages : dans un corps recopiable
 // quoi : le calcul (ou la condition d'un si, le corps d'un pour chaque) ; x, y : les deux branches d'un si, la valeur
@@ -211,6 +211,7 @@ structure Ctx {
     der_fonction: Fonction,
     consts: Constante,
     enums: Enumeration,
+    rel_tenv: Liste,                              // 0.936 : les tableaux de relatifs de la fonction en cours
     tableaux: Tableau,
     textes: Texte,
     der_texte: Texte,
@@ -401,6 +402,7 @@ constante T_X = 1000007;     // flottant_petuar : le flottant quaternaire de 128
 constante T_S = 1000005;     // flottant_32 : le flottant quaternaire de 32 bits
 constante T_P = 1000008;     // point : le point de matière de Lugus (#RRRRRRRR_VVVVVVVV_BBBBBBBB_MMMMMMMM)
 constante N_PNOMBRE = 42;    // point écrit : val = mot bas, nom = mot haut
+constante T_TR = 1000012;    // 0.936 : relatif[] : un tableau de relatifs ; redevient un entier (typer_relatifs)
 constante T_R = 1000011;     // 0.874 : relatif : l'entier signé naturel ; redevient un entier (typer_relatifs), ses <, /, %, >> devenus .<, ./, .%, .>>
 constante T_TL = 1000009;    // logique[] : la poignée d'un tableau de logiques ; redevient un entier (typer_textes)
 constante T_G = 2000000;     // 0.6w bis : un type de fonction : T_G + son numéro dans c.sigs
@@ -1822,7 +1824,8 @@ fonction modules(c: Ctx) {
             } sinon si prof == 0 && j.suivant != f && j.suivant.genre == 1
                     && ((j.genre == 2 && (egal(j.texte, "fonction") || egal(j.texte, "constante")))
                         || (j.genre == 1 && (egal(j.texte, "structure") || egal(j.texte, "tableau") || egal(j.texte, "reaction")
-                                            || egal(j.texte, "enumeration")))) {
+                                            || egal(j.texte, "enumeration") || egal(j.texte, "cube")
+                                            || egal(j.texte, "region")))) {
                 ajouter(noms, j.suivant.texte);
             }
             j = j.suivant;
@@ -2136,6 +2139,23 @@ fonction reserve_texte(m: Liste, r) {
 fonction jeton_num_suivi(j: Jeton) {
     retour j != nul && j.genre == 3;
 }
+// 0.936 : un nom d'un module « comme » tel qu'on l'écrit (ca__notes -> ca.notes), pour les messages (comme vtx128.py)
+fonction lisible(t) {
+    soit l = liste();
+    soit i = 0;
+    soit n = longueur(t);
+    tantque i < n {
+        si i > 0 && i + 1 < n && car(t, i) == '_' && car(t, i + 1) == '_' && car(t, i - 1) != '_' {
+            ajouter(l, '.');
+            i = i + 2;
+        } sinon {
+            ajouter(l, car(t, i));
+            i = i + 1;
+        }
+    }
+    retour texte_de(l, 0, l.n);
+}
+
 fonction regions(c: Ctx) {
     // 1. une écriture à une adresse écrite dans une réserve : refusée (seul son propriétaire y écrit)
     soit j0 = c.jetons;
@@ -2200,7 +2220,7 @@ fonction regions(c: Ctx) {
             }
             pour q dans 0..noms.n {
                 si egal(elem(noms, q), nom) {
-                    erreur_nom(c, l, "cette région est déjà déclarée", nom);
+                    erreur_nom(c, l, "cette région est déjà déclarée", lisible(nom));
                     retour;
                 }
             }
@@ -2208,9 +2228,9 @@ fonction regions(c: Ctx) {
                 si elem(etages, q2) == etage && a < elem(fins, q2) && elem(debuts, q2) < b {
                     soit m1 = liste();
                     ajouter_texte(m1, "cette région recouvre la région « ");
-                    ajouter_texte(m1, elem(noms, q2));
+                    ajouter_texte(m1, lisible(elem(noms, q2)));
                     ajouter_texte(m1, " »");
-                    erreur_nom(c, l, texte_de(m1, 0, m1.n), nom);
+                    erreur_nom(c, l, texte_de(m1, 0, m1.n), lisible(nom));
                     retour;
                 }
             }
@@ -2219,7 +2239,7 @@ fonction regions(c: Ctx) {
                 soit m2 = liste();
                 ajouter_texte(m2, "cette région recouvre ce qui appartient ");
                 reserve_texte(m2, r);
-                erreur_nom(c, l, texte_de(m2, 0, m2.n), nom);
+                erreur_nom(c, l, texte_de(m2, 0, m2.n), lisible(nom));
                 retour;
             }
             ajouter(noms, nom);
@@ -2359,7 +2379,7 @@ fonction cubes_nommes(c: Ctx) {
             }
             pour q dans 0..noms.n {
                 si egal(elem(noms, q), nom) {
-                    erreur_nom(c, l, "ce cube est déjà déclaré", nom);
+                    erreur_nom(c, l, "ce cube est déjà déclaré", lisible(nom));
                     retour;
                 }
             }
@@ -2396,7 +2416,7 @@ fonction cubes_nommes(c: Ctx) {
             pour e dans 0..d {
                 si elem(ecrites, e) == 1 && elem(etages, e) == elem(etages, d) && elem(freqs, d) < elem(freqs, e) + elem(nombres, e)
                    && elem(freqs, e) < elem(freqs, d) + elem(nombres, d) {
-                    erreur_nom(c, elem(lignes, d), "ce cube recouvre les fréquences d'un autre", elem(noms, d));
+                    erreur_nom(c, elem(lignes, d), "ce cube recouvre les fréquences d'un autre", lisible(elem(noms, d)));
                     retour;
                 }
             }
@@ -2426,7 +2446,7 @@ fonction cubes_nommes(c: Ctx) {
                 }
             }
             si libre == 0 {
-                erreur_nom(c, elem(lignes, d2), "plus de fréquence libre pour le cube", elem(noms, d2));
+                erreur_nom(c, elem(lignes, d2), "plus de fréquence libre pour le cube", lisible(elem(noms, d2)));
                 retour;
             }
             poser(freqs, d2, f);
@@ -2908,6 +2928,12 @@ fonction un_type(c: Ctx, touche_ok) {
         retour T_I;
     }
     si egal(nom, "relatif") || egal(nom, "entier_relatif") {
+        si est_op(c, "[") {
+            // 0.936 : relatif[] : un tableau de relatifs (ses cases se lisent signées)
+            avancer(c);
+            attendre(c, "]");
+            retour T_TR;
+        }
         retour T_R;
     }
     si egal(nom, "flottant_64") {
@@ -4135,7 +4161,8 @@ fonction etiquettes_entieres(c: Ctx): Noeud {
     tantque encore && c.erreur == 0 {
         soit ln = c.tok.ligne;
         soit q: Noeud = nul;
-        si c.tok.genre == 1 && code_logique(c.tok.texte) != 0 - 1 {
+        soit inc = est_id(c, "inconnu");
+        si !inc && c.tok.genre == 1 && code_logique(c.tok.texte) != 0 - 1 {
             erreur(c, ln, "un « selon » ne mêle pas des valeurs logiques et des nombres");
         }
         si est_id(c, "autre") {
@@ -4145,7 +4172,10 @@ fonction etiquettes_entieres(c: Ctx): Noeud {
         si c.tok.genre == 1 {
             en = enum_de(c, c.tok.texte);
         }
-        si en != nul && jeton_op(c.tok.suivant, ".") {
+        si inc {
+            q = Noeud { genre: N_QNOMBRE, val: 0, ligne: ln };    // 0.936 : la valeur jamais posée d'une énumération
+            avancer(c);
+        } sinon si en != nul && jeton_op(c.tok.suivant, ".") {
             avancer(c);
             q = nombre(valeur_enum(c, en), ln);
             q.nom = en.nom;
@@ -4174,6 +4204,33 @@ fonction etiquettes_entieres(c: Ctx): Noeud {
         }
     }
     retour premier;
+}
+
+// 0.936 : le genre d'un selon, lu sur toutes ses étiquettes (du jeton j, juste après « { », à son « } ») : des cas par
+// valeur (2) dès qu'une étiquette n'est ni vrai, faux, inconnu, variable, ni autre ; sinon un logique ou la valeur sue (1)
+fonction genre_selon(j0: Jeton) {
+    soit j = j0;
+    soit accolades = 0;
+    soit parentheses = 0;
+    tantque j != nul && j.genre != 6 {
+        si jeton_op(j, "{") {
+            accolades = accolades + 1;
+        } sinon si jeton_op(j, "}") {
+            si accolades == 0 {
+                retour 1;
+            }
+            accolades = accolades - 1;
+        } sinon si jeton_op(j, "(") {
+            parentheses = parentheses + 1;
+        } sinon si jeton_op(j, ")") {
+            parentheses = parentheses - 1;
+        } sinon si accolades == 0 && parentheses == 0 && !jeton_op(j, ",")
+                   && !(j.genre == 1 && (code_logique(j.texte) != 0 - 1 || egal(j.texte, "autre"))) {
+            retour 2;
+        }
+        j = j.suivant;
+    }
+    retour 1;
 }
 
 fonction enum_a_tous(en: Enumeration, be: Liste) {
@@ -4269,6 +4326,12 @@ fonction selon_entier(c: Ctx, x: Noeud, be: Liste, autre: Noeud, a_autre, l): No
         soit q3 = br3.liste;
         tantque q3 != nul {
             soit v = q3.val;
+            si q3.genre == N_QNOMBRE {
+                si en == nul {
+                    erreur(c, q3.ligne, "« inconnu » dans un « selon » par valeur se dit sur une énumération (la valeur jamais posée)");
+                }
+                v = 0;
+            }
             si q3.genre == N_VAR && en != nul {
                 soit kv = variante_de(en, q3.nom);
                 si kv == nul {
@@ -4292,6 +4355,15 @@ fonction selon_entier(c: Ctx, x: Noeud, be: Liste, autre: Noeud, a_autre, l): No
     }
     si en != nul && !a_autre {
         soit manque = "";
+        soit vu0 = 0;
+        pour j0 dans 0..vus.n {
+            si elem(vus, j0) == 0 {
+                vu0 = 1;
+            }
+        }
+        si !vu0 {
+            manque = "inconnu";
+        }
         soit k = en.vals;
         tantque k != nul {
             soit vu = 0;
@@ -4357,13 +4429,11 @@ fonction analyse_selon(c: Ctx, l): Noeud {
     soit a_liens = 0;
     soit mode = 0;                                // 0.935 : 1 logique (ou la valeur sue), 2 des cas par valeur
     soit be = liste();
+    soit depart = c.tok;
     tantque c.erreur == 0 && !est_op(c, "}") {
         soit l2 = c.tok.ligne;
         si mode == 0 && !est_id(c, "autre") {
-            mode = 2;
-            si c.tok.genre == 1 && code_logique(c.tok.texte) != 0 - 1 {
-                mode = 1;
-            }
+            mode = genre_selon(depart);
         }
         si est_id(c, "autre") {
             avancer(c);
@@ -10067,8 +10137,9 @@ fonction une_constante(c: Ctx) {
     table_poser(K_CONSTANTES + 4 * c.kconst, c.consts.nom, bits(c.consts));
 }
 
-// 0.935 : « enumeration Outil { pinceau, gomme, pipette = 7 } » : des valeurs entières nommées (0, 1, puis la suivante ;
-// « = » en donne une), écrites Outil.pinceau ; Outil sert aussi de type (un entier). Comme vtx128.py.
+// 0.935 : « enumeration Outil { pinceau, gomme, pipette = 7 } » : des valeurs entières nommées (1, 2, puis la suivante ;
+// « = » en donne une), écrites Outil.pinceau ; Outil sert aussi de type (un entier). Comme vtx128.py. 0.936 : 0 est
+// l'inconnu (une valeur jamais posée) : les valeurs commencent à 1, aucune ne vaut 0, Outil.inconnu vaut 0.
 fonction une_enumeration(c: Ctx, l) {
     soit nom = identifiant(c);
     si enum_de(c, nom) != nul || numero_struct(c, nom) != 0 || constante_de(c, nom) != nul {
@@ -10077,7 +10148,7 @@ fonction une_enumeration(c: Ctx, l) {
     attendre(c, "{");
     soit en = Enumeration { nom: nom };
     soit dernier: Constante = nul;
-    soit suiv = 0;
+    soit suiv = 1;
     tantque c.erreur == 0 && !est_op(c, "}") {
         soit l2 = c.tok.ligne;
         si c.tok.genre != 1 || code_logique(c.tok.texte) != 0 - 1 || egal(c.tok.texte, "autre") || egal(c.tok.texte, "_") {
@@ -10091,6 +10162,9 @@ fonction une_enumeration(c: Ctx, l) {
         si est_op(c, "=") {
             avancer(c);
             val = valeur_constante(c, expr(c, 0));
+        }
+        si val == 0 {
+            erreur(c, l2, joindre_textes("0 est l'inconnu d'une énumération : aucune valeur de ", joindre_textes(nom, " ne vaut 0")));
         }
         soit k = en.vals;
         tantque k != nul {
@@ -10160,6 +10234,10 @@ fonction valeur_enum(c: Ctx, en: Enumeration) {
         k = variante_de(en, c.tok.texte);
     }
     soit t = c.tok.texte;
+    si c.tok.genre == 1 && egal(t, "inconnu") {
+        avancer(c);
+        retour 0;                                 // 0.936 : la valeur jamais posée
+    }
     avancer(c);
     si k == nul {
         erreur(c, l2, joindre_textes(joindre_textes(joindre_textes("« ", t), " » n'est pas une valeur de "), en.nom));
@@ -10370,7 +10448,8 @@ fonction programme(c: Ctx) {
             attendre(c, "{");
             soit dernier: Champ = nul;
             tantque c.erreur == 0 && !est_op(c, "}") {
-                soit ch = Champ { nom: identifiant(c) };
+                soit lch = c.tok.ligne;
+                soit ch = Champ { nom: identifiant(c), ligne: lch };
                 ch.type = type_opt(c);
                 si dernier == nul {
                     s.champs = ch;
@@ -20700,7 +20779,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 935;         // 0.935 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 936;         // 0.936 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -32774,6 +32853,55 @@ fonction rel_calcul(o) {
         || egal(o, ">>") || egal(o, ".>>") || egal(o, "<<");
 }
 
+// 0.936 : un champ de structure (pas une voie r, v, b, a d'un mot) dont le nom est relatif (genre 1) ou un tableau de
+// relatifs (2) : le nom dit son genre, le même dans toutes les structures (typer_relatifs le vérifie)
+fonction champ_rel(c: Ctx, e: Noeud, genre) {
+    si e.genre != N_CHAMP || e.nom == 0 || egal(e.nom, "r") || egal(e.nom, "v") || egal(e.nom, "b") || egal(e.nom, "a") {
+        retour 0;
+    }
+    soit s = c.structs;
+    tantque s != nul {
+        soit ch = s.champs;
+        tantque ch != nul {
+            si egal(ch.nom, e.nom) {
+                retour (genre == 1 && ch.type == T_R) || (genre == 2 && ch.type == T_TR);
+            }
+            ch = ch.suivant;
+        }
+        s = s.suivant;
+    }
+    retour 0;
+}
+
+// la case d'un tableau dynamique : (lire 3 (+ (lire 3 (+ h 2)) i)) -> h
+fonction poignee_case(e: Noeud): Noeud {
+    si e != nul && e.genre == N_LIRE && e.val == 3 && e.a == nul && e.b != nul && e.b.genre == N_BIN && egal(e.b.op, "+") {
+        soit d = e.b.a;
+        si d != nul && d.genre == N_LIRE && d.val == 3 && d.a == nul && d.b != nul && d.b.genre == N_BIN && egal(d.b.op, "+")
+                && d.b.b != nul && d.b.b.genre == N_NOMBRE && d.b.b.val == 2 {
+            retour d.b.a;
+        }
+    }
+    retour nul;
+}
+
+fonction est_tabrel(c: Ctx, h: Noeud, tenv: Liste) {
+    si h == nul {
+        retour 0;
+    }
+    si h.genre == N_VAR {
+        retour dans_liste(tenv, h.nom);
+    }
+    si h.genre == N_CHAMP {
+        retour champ_rel(c, h, 2);
+    }
+    si h.genre == N_APPEL && h.nom != 0 {
+        soit f = fonction_de(c, h.nom);
+        retour f != nul && f.rtype == T_TR;
+    }
+    retour 0;
+}
+
 fonction est_relatif(c: Ctx, e: Noeud, env: Liste) {
     si e == nul {
         retour 0;
@@ -32791,7 +32919,11 @@ fonction est_relatif(c: Ctx, e: Noeud, env: Liste) {
         soit f = fonction_de(c, e.nom);
         retour f != nul && f.rtype == T_R;
     }
-    retour 0;
+    si e.genre == N_CHAMP {
+        retour champ_rel(c, e, 1);
+    }
+    soit h = poignee_case(e);
+    retour h != nul && est_tabrel(c, h, c.rel_tenv);
 }
 
 // les « soit » relatifs d'une suite (et de ce qu'elle contient) : le nombre de noms nouveaux
@@ -32800,6 +32932,10 @@ fonction soits_relatifs(c: Ctx, s: Noeud, env: Liste) {
     tantque s != nul {
         si s.genre == N_SOIT && !dans_liste(env, s.nom) && (s.val == T_R || (s.val == 0 && est_relatif(c, s.a, env))) {
             ajouter(env, s.nom);
+            n = n + 1;
+        }
+        si s.genre == N_SOIT && !dans_liste(c.rel_tenv, s.nom) && (s.val == T_TR || (s.val == 0 && est_tabrel(c, s.a, c.rel_tenv))) {
+            ajouter(c.rel_tenv, s.nom);
             n = n + 1;
         }
         si s.genre == N_POUR && s.op == 0 && !dans_liste(env, s.nom) && (est_relatif(c, s.a, env) || est_relatif(c, s.b, env)) {
@@ -32865,22 +33001,76 @@ fonction signer_relatifs(c: Ctx, s: Noeud, env: Liste, cpt: Liste) {
                 }
             }
         }
-        si s.genre == N_SOIT && s.val == T_R {
+        si s.genre == N_SOIT && (s.val == T_R || s.val == T_TR) {
             s.val = 0;
         }
         s = s.suivant;
     }
 }
 
+fonction genre_rel(t) {
+    si t == T_R {
+        retour 1;
+    }
+    si t == T_TR {
+        retour 2;
+    }
+    retour 0;
+}
+
+fonction dire_rel(g) {
+    si g == 1 {
+        retour "relatif";
+    }
+    si g == 2 {
+        retour "un tableau de relatifs";
+    }
+    retour "d'un autre type";
+}
+
 fonction typer_relatifs(c: Ctx) {
+    // 0.936 : un nom de champ relatif (ou tableau de relatifs) dans une structure et pas dans une autre est refusé (le
+    // signe se perdrait sans le dire) : la première structure qui nomme le champ fixe son genre
+    soit sa = c.structs;
+    tantque sa != nul {
+        soit cha = sa.champs;
+        tantque cha != nul {
+            soit sb = c.structs;
+            soit vu = 0;
+            tantque sb != nul && !vu {
+                soit chb = sb.champs;
+                tantque chb != nul && !vu {
+                    si egal(chb.nom, cha.nom) {
+                        vu = 1;
+                        si genre_rel(chb.type) != genre_rel(cha.type) {
+                            soit m = joindre_textes(joindre_textes("le champ « ", cha.nom), " » est ");
+                            m = joindre_textes(joindre_textes(m, dire_rel(genre_rel(cha.type))), " dans ");
+                            m = joindre_textes(joindre_textes(m, sa.nom), " et ");
+                            m = joindre_textes(joindre_textes(m, dire_rel(genre_rel(chb.type))), " dans ");
+                            m = joindre_textes(joindre_textes(m, sb.nom), " : donne-leur deux noms");
+                            erreur(c, cha.ligne, m);
+                        }
+                    }
+                    chb = chb.suivant;
+                }
+                sb = sb.suivant;
+            }
+            cha = cha.suivant;
+        }
+        sa = sa.suivant;
+    }
     soit f = c.fonctions;
     tantque f != nul {
         si !f.prelude {
             soit env = liste();
+            c.rel_tenv = liste();
             soit p = f.params;
             tantque p != nul {
                 si p.type == T_R {
                     ajouter(env, p.nom);
+                }
+                si p.type == T_TR {
+                    ajouter(c.rel_tenv, p.nom);
                 }
                 p = p.suivant;
             }
@@ -32893,12 +33083,12 @@ fonction typer_relatifs(c: Ctx) {
     // pour la suite, un relatif est un entier
     f = c.fonctions;
     tantque f != nul {
-        si f.rtype == T_R {
+        si f.rtype == T_R || f.rtype == T_TR {
             f.rtype = 0;
         }
         soit p2 = f.params;
         tantque p2 != nul {
-            si p2.type == T_R {
+            si p2.type == T_R || p2.type == T_TR {
                 p2.type = 0;
             }
             p2 = p2.suivant;
@@ -32909,8 +33099,7 @@ fonction typer_relatifs(c: Ctx) {
     tantque st != nul {
         soit ch = st.champs;
         tantque ch != nul {
-            si ch.type == T_R {
-                erreur_nom(c, 0, "un champ relatif n'est pas encore permis (écrire entier et les opérateurs pointés) :", ch.nom);
+            si ch.type == T_R || ch.type == T_TR {
                 ch.type = 0;
             }
             ch = ch.suivant;

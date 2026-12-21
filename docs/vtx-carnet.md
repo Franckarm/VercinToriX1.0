@@ -1429,6 +1429,18 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    d'un module « comme ». Trouvé en route : la machine Python (spu128.py) plantait à l'ouverture d'un fichier quand un
    dossier était donné (un « import os » local rendait « os » local à toute la fonction des services) : retiré.
    tests/test_enumerations.py ; exemples128/enumerations.vtx.*
+   *Le créateur (21 décembre, 15 h 46) : les énumérations commencent à 1, 0 est l'inconnu ; « il faut compléter le
+   langage, le développer à fond ».
+   0.936 : (1) 0 est l'inconnu d'une énumération : les valeurs commencent à 1, `= 0` est refusé, `Outil.inconnu` vaut 0, un
+   champ jamais rempli est inconnu (plus le premier outil sans rien dire) ; un `selon` sur une énumération demande sa
+   branche `inconnu` comme les autres (sans « autre ») ; le genre d'un `selon` se lit sur toutes ses étiquettes.
+   (2) Le relatif dans une structure (`x: relatif`) et le tableau de relatifs (`relatif[]`, en variable, paramètre,
+   résultat, champ ; `pour v dans t` donne des relatifs) ; un nom de champ relatif ici et pas là est refusé. vtx128.py
+   connaît enfin le relatif (la passe typer_relatifs portée) : fannkuch et exemples/premiers/relatifs.vtx donnent les
+   mêmes mots par les deux compilateurs. (3) Les cubes nommés et les régions d'un module « comme » sont les siens
+   (`@ca.relief[i]`, `@ca.notes[i]`), sans heurter ceux du programme ; les messages disent `ca.notes`. Tests :
+   test_relatifs.py, test_modules_cubes.py ; exemples128/relatifs.vtx. Reste noté : vtx128.py compte la ligne d'une
+   erreur dans le texte assemblé (module inséré), vtxc128 dans le fichier.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

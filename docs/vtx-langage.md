@@ -89,7 +89,8 @@ relative. `min` et `max` d'un relatif sont signés, `abs` l'était déjà ; `aff
 pour tout entier). Le moins seul ne rend pas relatif : `soit n = -1;` reste un entier sans signe (`n < 5` est faux),
 pour ne rien changer aux programmes d'avant. Le relatif est un nom posé sur l'entier : une passe du compilateur
 (`typer_relatifs`) change les opérateurs avant la génération, et Lugus, la forge et le code machine donnent les mêmes
-sorties. Pas encore : un champ de structure `relatif` (refusé, avec un message) et les tableaux de relatifs.
+sorties. Depuis la 0.936 : un champ de structure `relatif` et les tableaux de relatifs (`relatif[]`), section 17 ; et
+vtx128.py connaît le relatif (les mêmes mots que vtxc128).
 
 **Les flottants quaternaires.** *Inconnu* : le nombre n'a pas été calculé (une mémoire jamais écrite est inconnue).
 *Variable* : contradiction (`0/0`, ∞ − ∞, 0 × ∞, racine d'un négatif) ; l'IEEE confond ces deux cas dans un seul NaN.
@@ -1166,7 +1167,12 @@ dans le module, ils gardent leur nom court. Deux modules qui ont chacun une fonc
 - Les deux compilateurs font la même réécriture des jetons (`geo.aire` devient le nom `geo__aire`).
 - Pas encore : Dunon (le SPU-64) ne connaît pas `comme` ; un nom de module ne doit pas être aussi le nom d'une variable
   (`geo.x` serait lu comme le module) ; un module importé *sans* `comme` à l'intérieur d'un module nommé prend le nom de
-  celui-ci ; les régions et cubes nommés d'un module ne sont pas renommés.
+  celui-ci.
+- **Les cubes nommés et les régions d'un module** (0.936) sont les siens : `cube relief @2;` dans `carte.vtx` importé
+  `comme ca` est `ca.relief` (`@ca.relief[i]`, `@ca.tuiles(t)[i]`, `@ca.notes[i]`) ; dans le module, `@relief[i]`.
+  Ils ne heurtent pas ceux du programme ; deux cubes qui se recouvrent, ou deux régions, sont refusés comme avant, avec le
+  nom tel qu'on l'écrit (« cette région recouvre la région « ca.notes » »). Une énumération d'un module se nomme de même
+  (`ca.Outil.pinceau`). Test : `tests/test_modules_cubes.py`.
 
 **La date, lancer, le réseau (le point 8).**
 
@@ -1359,9 +1365,13 @@ fonction principal() {
 
 ## 16. Les énumérations et « selon » par valeur (0.935)
 
-Une **énumération** nomme des entiers : la première valeur vaut 0, chacune la précédente plus un, et `=` en donne une.
+Une **énumération** nomme des entiers : la première valeur vaut 1, chacune la précédente plus un, et `=` en donne une.
 On les écrit `Outil.pinceau` ; le nom de l'énumération sert aussi de type (c'est un entier : ni instruction ni place
 de plus).
+
+**0 est l'inconnu** (0.936, décision du créateur) : la valeur jamais posée, comme `nul` et le logique `inconnu` (une
+mémoire à zéro ne dit rien). Aucune valeur d'une énumération ne vaut 0 (`= 0` est refusé), `Outil.inconnu` vaut 0, et
+un champ `outil: Outil` que personne n'a rempli est inconnu, pas le premier outil.
 
 ```
 enumeration Outil { pinceau, gomme, pipette, remplir = 10 }
@@ -1373,16 +1383,21 @@ fonction salle_de(o: Outil): Salle {
     selon o {
         pinceau, gomme, remplir { retour Salle.atelier; }
         pipette { retour Salle.chaudron; }
+        inconnu { retour Salle.inconnu; }       // le geste dont l'outil n'a jamais été posé
     }
     retour Salle.forge;
 }
 ```
 
-**`selon` par valeur.** La première étiquette dit le genre du `selon` :
-- `vrai`, `faux`, `inconnu` ou `variable` : un logique, ou la valeur sue d'un entier (section 6 bis), comme avant ;
+**`selon` par valeur.** Ses étiquettes disent le genre du `selon` :
+- seulement `vrai`, `faux`, `inconnu`, `variable` (et `autre`) : un logique, ou la valeur sue d'un entier (section 6 bis),
+  comme avant ;
 - sinon, des **cas par valeur** : un nombre (`0`, `-1`), une constante (`RAYON_MAX`), une valeur d'énumération
-  (`Outil.gomme`), ou, quand le `selon` porte sur une énumération, le nom nu (`gomme`). Plusieurs étiquettes par
-  branche, séparées par des virgules ; `autre` prend le reste ; sans `autre`, une valeur non nommée ne joue rien.
+  (`Outil.gomme`), ou, quand le `selon` porte sur une énumération, le nom nu (`gomme`) et `inconnu` (la valeur 0).
+  Plusieurs étiquettes par branche, séparées par des virgules ; `autre` prend le reste ; sans `autre`, une valeur non
+  nommée ne joue rien.
+- Un `selon` qui ne nomme que `inconnu` et `autre` reste la valeur sue : sur une énumération, écrire `Outil.inconnu`
+  (le compilateur ne suit pas encore le type d'une énumération jusqu'au `selon`).
 
 ```
 fonction taille(r): texte {
@@ -1396,8 +1411,9 @@ fonction taille(r): texte {
 }
 ```
 
-**Le cas oublié.** Sur une énumération, sans `autre`, chaque valeur doit avoir sa branche : le compilateur refuse et
-nomme celles qui manquent (« ce « selon » sur Outil oublie pipette : ajoute leurs branches, ou « autre » »). Pour dire
+**Le cas oublié.** Sur une énumération, sans `autre`, chaque valeur doit avoir sa branche, **`inconnu` compris** : le
+compilateur refuse et nomme celles qui manquent (« ce « selon » sur Outil oublie inconnu, pipette : ajoute leurs
+branches, ou « autre » »). Pour dire
 « rien dans les autres cas », on écrit `autre { }` : c'est un choix lu, pas un oubli. C'est le principe de `selon` sur
 un logique (traiter les quatre cas), appliqué à un ensemble fermé que le programmeur a déclaré lui-même.
 
@@ -1413,3 +1429,40 @@ deux valeurs égales dans une énumération ; `Outil[]` (un tableau d'entiers su
 - Pas encore : le nom d'une valeur en texte (`afficher` écrit le nombre) ; la vérification qu'un `Outil` reçoit bien
   une valeur d'`Outil` (le type est un entier).
 - Exemple : `exemples128/enumerations.vtx` ; test : `tests/test_enumerations.py`.
+
+## 17. Le relatif dans les structures et les tableaux (0.936)
+
+Un champ peut être `relatif`, et un tableau dynamique peut être un tableau de relatifs (`relatif[]`, en variable, en
+paramètre, en résultat, en champ). Leur lecture est relative : `<`, `<=`, `>`, `>=`, `/`, `%`, `>>`, `min` et `max`
+comptent le signe, et ce qui en est calculé est relatif.
+
+```
+structure Pos { x: relatif; y: relatif; }
+
+fonction milieu(a: Pos, b: Pos): Pos { retour Pos { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+
+fonction le_plus_bas(t: relatif[]): relatif {
+    soit m = t[0];
+    pour v dans t { si v < m { m = v; } }         // v est relatif : il vient d'un tableau de relatifs
+    retour m;
+}
+
+fonction principal() {
+    soit c = milieu(Pos { x: -10, y: 4 }, Pos { x: 3, y: -7 });
+    afficher(c.x, c.y, c.x < 0);                    // -3 -1 1
+    soit t: relatif[] = [5, -3, 8, -12, 1];
+    trier(t);                                       // -12 -3 1 5 8
+    afficher(le_plus_bas(t), t[3] / 4);             // -12 1
+}
+```
+
+- Le genre d'un champ se lit à son nom : un nom de champ `relatif` dans une structure et d'un autre type dans une autre
+  est refusé (« le champ « x » est d'un autre type dans B et relatif dans A : donne-leur deux noms »), pour que le signe
+  ne se perde jamais sans le dire.
+- `trier` trie en signé (il le faisait déjà pour tout tableau d'entiers) ; `somme`, `ajouter`, `indice`, `contient`
+  s'appliquent tels quels.
+- Toujours une passe de nommage (`typer_relatifs`), dans vtx128.py et vtxc128 : les mêmes mots ; la machine Rust, la
+  forge et le code machine (avec et sans `dunon;`) donnent la même sortie.
+- Pas encore : `pour x dans t` d'un tableau dont le compilateur ne voit pas la source (une valeur rendue par une
+  fonction sans type) reste un entier ; un tableau de tableaux de relatifs.
+- Exemple : `exemples128/relatifs.vtx` ; test : `tests/test_relatifs.py`.

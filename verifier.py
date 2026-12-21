@@ -35,7 +35,7 @@ if TEMOIN:
     ENV["VTX_TEMOIN"] = "1"
 TOUT = DEUX or TEMOIN or "--tout" in sys.argv or "--depuis" in sys.argv
 COURTE = ("verifier_corpus128", "test_vtxc128_seul", "test_x64", "test_lugus_vtx", "test_fonctions_adn", "test_cubes_natif", "test_construire", "test_gobatix", "test_adn.py",
-          "test_quatre_verites", "test_modules", "test_cubes_nommes", "test_tableaux_structures", "test_enumerations", "test_roles", "test_reactions.py")
+          "test_quatre_verites", "test_modules", "test_cubes_nommes", "test_tableaux_structures", "test_enumerations", "test_relatifs", "test_modules_cubes", "test_roles", "test_reactions.py")
 TEXTE = dict(capture_output=True, text=True, encoding="utf-8", errors="replace", env=ENV)
 try:
     sys.stdout.reconfigure(errors="replace")
@@ -188,6 +188,10 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_tableaux_structures.py")]))
     etapes.append(("les énumérations et « selon » par valeur : les mêmes mots, la même sortie, le cas oublié refusé",
                    [sys.executable, os.path.join("tests", "test_enumerations.py")]))
+    etapes.append(("les relatifs : un champ relatif, relatif[], les mêmes mots par vtx128.py et vtxc128 (fannkuch compris)",
+                   [sys.executable, os.path.join("tests", "test_relatifs.py")]))
+    etapes.append(("les cubes nommés et les régions d'un module « comme » : les siens, les mêmes mots, la même sortie",
+                   [sys.executable, os.path.join("tests", "test_modules_cubes.py")]))
     etapes.append(("presenter_cube : l'image d'un cube présentée, son empreinte, sur Lugus et Dunon, et forgée",
                    [sys.executable, os.path.join("tests", "test_presenter_cube.py")]))
     etapes.append(("la valeur sue : « selon » sur la réponse d'un service, les mêmes mots sur Lugus et Dunon, et forgée",
