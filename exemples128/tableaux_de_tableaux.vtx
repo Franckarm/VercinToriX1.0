@@ -1,0 +1,38 @@
+// 0.938 : les tableaux de tableaux (flottant[][], Pt[][], relatif[][], logique[][], entier[][]), texte[], et les champs
+// tableaux d'une structure ; docs/vtx-langage.md, section 18
+structure Pt { x, y }
+structure Grille { notes: flottant[]; noms: texte[]; cases: Pt[][]; signes: relatif[][]; }
+fonction ligne(k): flottant[] { retour [k, 2, 3]; }
+fonction somme2(t: flottant[][]): flottant {
+    soit s = 0.0;
+    pour l dans t { pour v dans l { s = s + v; } }
+    retour s;
+}
+fonction dire(t: texte[]) { pour m dans t { ecrire(m + "."); } afficher(longueur(t)); }
+fonction principal() {
+    soit m: flottant[][] = [[1, 2], [3.5, 4]];
+    m[0][1] = 7;
+    ajouter(m, [1, 1]);
+    ajouter(m[2], 0.5);
+    afficher(m[0][1], m[1][0], somme2(m), somme(m[2]), longueur(m[2]));
+    afficher(ligne(4)[0]);
+    soit noms = [["un", "deux"], ["trois"]];
+    afficher(noms[0][1] + "!", noms[1][0]);
+    dire(noms[0]);
+    dire(["a", "b"]);
+    soit r: relatif[][] = [[-3, 2], [-7]];
+    soit c = 0;
+    pour l dans r { pour v dans l { si v < 0 { c = c + 1; } } }
+    afficher(c, r[1][0] / 2 == -3, r[0][0] < r[0][1]);
+    soit p = [[Pt { x: 1, y: 2 }], [Pt { x: 3, y: 4 }, Pt { x: 5, y: 6 }]];
+    afficher(p[1][1].x, longueur(p[1]));
+    soit g = Grille { notes: [1, 2.5], noms: ["z"], cases: p, signes: [[-1]] };
+    ajouter(g.notes, 4);
+    afficher(g.notes[0], somme(g.notes), g.noms[0], g.cases[1][0].y, g.signes[0][0] < 0);
+    soit lo: logique[][] = [[vrai, faux], [inconnu]];
+    selon lo[1][0] { inconnu { afficher("inconnu"); } autre { afficher("su"); } }
+    soit e: entier[][] = [[1, 2], [3]];
+    afficher(e[1][0] + e[0][1]);
+    soit z: flottant[][][] = [[[1, 2]], [[3]]];
+    afficher(z[0][0][1] + z[1][0][0]);
+}

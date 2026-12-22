@@ -2681,6 +2681,30 @@ fonction indice(t, v) {
 fonction contient(t, v) {
     retour indice(t, v) != (0 - 1);
 }
+// 0.938 : une constante tableau devient de l'ADN : la poignée, ses cases, et ce qu'elles tiennent (prof : les niveaux de
+// tableaux ; nb : les champs d'une structure, 0 sinon) ; une écriture arrête la machine
+fonction __fixer_tableau(t, prof, nb) {
+    soit p = t & 16777215;
+    soit n = @3[p];
+    soit d = @3[p + 2];
+    si prof > 1 {
+        pour k dans 0..n {
+            si @3[d + k] != 0 {
+                __fixer_tableau(@3[d + k], prof - 1, nb);
+            }
+        }
+    } sinon si nb > 0 {
+        pour k dans 0..n {
+            si @3[d + k] != 0 {
+                marquer_adn(@3[d + k], nb);
+            }
+        }
+    }
+    marquer_adn((3 << 62) | p, 3);
+    si n > 0 {
+        marquer_adn((3 << 62) | d, n);
+    }
+}
 // 0.938 : les tableaux de textes : comparés par ce qu'ils disent (pas par leur adresse)
 fonction __indice_t(t, v) {
     soit p = t & 16777215;

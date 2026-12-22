@@ -1426,7 +1426,7 @@ deux valeurs égales dans une énumération ; `Outil[]` (un tableau d'entiers su
   forge et le code machine (avec et sans `dunon;`) donnent la même sortie.
 - Une énumération d'un module importé `comme geo` s'écrit `geo.Outil.pinceau`, et `geo.Outil` comme type.
 - Si une constante porte le même nom qu'une valeur, le nom nu dans une branche est la constante : écrire `Outil.x`.
-- Pas encore : le nom d'une valeur en texte (`afficher` écrit le nombre).
+- `afficher(o)` écrit le nombre ; le nom : `Outil.nom(o)` (0.938, voir plus bas). Pas encore : un tableau d'`Outil`.
 - Exemple : `exemples128/enumerations.vtx` ; test : `tests/test_enumerations.py`.
 
 **Le vrai type (0.937).** Une place déclarée d'une énumération ne reçoit qu'une valeur de cette énumération, ou son
@@ -1448,6 +1448,18 @@ valeur d'une autre, est refusé), et le cas oublié est demandé même quand il 
 paramètres. Comme le relatif, un nom de champ d'une énumération dans une structure et d'un autre type dans une autre est
 refusé (« donne-leur deux noms »). Rien de plus dans les mots : la vérification se fait à la lecture, dans les deux
 compilateurs, qui disent les mêmes refus.
+
+**Le nom, l'entier, le texte (0.938).** Trois mots, pour chaque énumération :
+
+```
+afficher(Outil.nom(o));             // « gomme » ; « inconnu » pour 0 ; « ? » pour un nombre qui n'est à personne
+soit lu: Outil = Outil.de(7);       // l'entier 7 en Outil : pipette ; inconnu si aucune valeur ne vaut 7
+soit dit: Outil = Outil.du_nom("gomme");   // le texte en Outil ; inconnu si aucun nom ne convient
+```
+
+`Outil.de` et `Outil.du_nom` rendent un `Outil` : c'est par là qu'une valeur lue dans un fichier entre dans le type.
+Un champ, une valeur qui s'appellerait `nom` reste possible (`Outil.nom` sans parenthèse). Seules les fonctions
+employées sont écrites, à la fin du programme.
 
 ## 17. Le relatif dans les structures et les tableaux (0.936)
 
@@ -1483,5 +1495,53 @@ fonction principal() {
 - Toujours une passe de nommage (`typer_relatifs`), dans vtx128.py et vtxc128 : les mêmes mots ; la machine Rust, la
   forge et le code machine (avec et sans `dunon;`) donnent la même sortie.
 - Pas encore : `pour x dans t` d'un tableau dont le compilateur ne voit pas la source (une valeur rendue par une
-  fonction sans type) reste un entier ; un tableau de tableaux de relatifs.
+  fonction sans type) reste un entier. (0.938 : `relatif[][]`, `copie` et `retirer` d'un tableau de relatifs.)
 - Exemple : `exemples128/relatifs.vtx` ; test : `tests/test_relatifs.py`.
+
+## 18. Les tableaux de tableaux, texte[] (0.938)
+
+```
+soit m: flottant[][] = [[1, 2], [3.5, 4]];     // les entiers écrits deviennent des flottants, à tous les niveaux
+m[0][1] = 7;  ajouter(m, [1, 1]);  ajouter(m[2], 0.5);
+soit noms = [["un", "deux"], ["trois"]];       // texte[][], sans l'écrire
+fonction dire(t: texte[]) { pour i, mot dans t { afficher(i, mot); } }
+structure Grille { notes: flottant[]; cases: Pt[][]; signes: relatif[][]; }
+```
+
+- `[]` se répète après `entier`, `flottant`, `logique`, `relatif`, `texte` et un nom de structure : une variable, un
+  paramètre, un résultat, un champ. `m[0]` est un tableau du type de ses cases, `m[0][1]` une valeur.
+- **`texte[]`** s'écrit enfin (avant : seulement deviné). `trier`, `contient` et `indice` d'un tableau de textes comparent
+  ce que disent les textes (avant : leur adresse) ; `retirer` et `copie` gardent le type ; `somme` est refusé.
+- **Le type attendu** : un tableau écrit prend le type de la place qui le reçoit (un `soit` typé, `=`, un argument, un
+  `retour`, un champ, une case, `ajouter`). `f([1, 2])` là où `f` attend un `flottant[]` range bien des flottants.
+- Un tableau d'un autre type est refusé, avec les deux types : « l'argument 1 de f attend un flottant[][], pas un
+  texte[] ».
+- **`pour i, x dans t`** : `i` le rang, `x` la case.
+- Rien de plus dans les mots : un tableau de tableaux est un tableau de poignées ; `m[i][j]` est vérifié deux fois.
+- Exemple : `exemples128/tableaux_de_tableaux.vtx` ; test : `tests/test_tableaux_938.py`.
+
+## 19. Les constantes tableaux (0.938)
+
+```
+constante NOMS = ["forge", "atelier", "chaudron"];
+constante SENS = [-1, 0, 1];                    // un nombre négatif écrit : des relatifs
+constante SALLES = [Salle { nom: "un", cote: 3 }, Salle { nom: "deux", cote: 4 * N }];
+constante MELS: flottant[][] = [[1, 2], [3]];   // le type s'écrit quand il ne se devine pas
+```
+
+- Le tableau est fabriqué une fois, au début de `principal`, s'il est employé ; le ramasse-miettes le garde. Chaque
+  lecture coûte une lecture de plus que celle d'une variable (la poignée est à une place fixe, @3[14680256…]).
+- Il ne contient que des valeurs écrites : nombres, textes, logiques, calculs de constantes, structures, tableaux, une
+  autre constante. 256 constantes tableaux au plus.
+- **Il ne change pas** : `NOMS[0] = …`, `ajouter(NOMS, …)`, `SALLES[0].cote = …` sont refusés à la compilation
+  (« copie(NOMS) en donne une qui change ») ; par un détour (une fonction qui la reçoit et l'écrit), l'écriture arrête la
+  machine : la poignée, les cases et les structures sont de l'ADN. `copie` ne copie que le premier niveau : les tableaux
+  et les structures qu'il contient restent de l'ADN. Le tableau rangé dans le champ d'une structure n'est pas fixé.
+- Exemple : `exemples128/constantes_tableaux.vtx` ; test : `tests/test_tableaux_938.py`.
+
+## 20. La ligne juste dans un programme à modules (0.938)
+
+Un `t[i]` hors du tableau dit la ligne dans son fichier, et le module : « ligne 5 de c.vtx » (le code machine, la machine
+Python), « ligne 5 du module 2 » (la machine Rust : le rang du fichier dans l'ordre où les `importer` le rencontrent).
+Dans les mots, la ligne tient sur 16 bits et le module sur 8 ; les deux compilateurs donnent les mêmes mots. Une erreur de
+compilation après un `importer` dit aussi la ligne du fichier. Test : `tests/test_lignes_modules.py`.

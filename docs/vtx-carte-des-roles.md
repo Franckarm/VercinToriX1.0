@@ -195,7 +195,8 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
   l'étage E au programme ; `@NOM[i]` lit et écrit son mot i (réécrit en `@E[(A) + (i)]`, comme un cube nommé). Les deux
   compilateurs refusent, avec le même message : deux régions du même nom, deux régions qui se recouvrent, une région sur
   une réserve du prélude ou du compilateur.
-- **Les réserves** (étage 3) : le tas du prélude et ses mots de contrôle (8 388 608 à 14 680 256), le journal des
+- **Les réserves** (étage 3) : le tas du prélude et ses mots de contrôle (8 388 608 à 14 680 512 ; les poignées des
+  constantes tableaux, 0.938, à partir de 14 680 256), le journal des
   hypothèses (15 728 640 à 16 777 202), les copies des segments (16 777 216 à 17 825 792). Dans tout programme, une
   écriture à une adresse écrite dans une réserve (`@3[14680056] = …`) est refusée : seul son propriétaire y écrit.
 - **Le Druide** le dit dans Ogmios : une région écrite à la main (`@E[K…]`, K un grand nombre ou une constante) reçoit

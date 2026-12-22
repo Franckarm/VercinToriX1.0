@@ -1,0 +1,33 @@
+// 0.938 : les constantes tableaux (fabriquées une fois au début, gardées par le ramasse-miettes, en ADN : une écriture
+// arrête la machine), le rang et la case (pour i, v dans t), les tableaux de textes triés et cherchés par ce qu'ils
+// disent, le nom d'une valeur d'énumération ; docs/vtx-langage.md, sections 16, 18 et 19
+structure Salle { nom: texte; cote; }
+enumeration Outil { pinceau, gomme }
+constante N = 2;
+constante NOMS = ["forge", "atelier", "chaudron"];
+constante COEFS = [1, 2.5, -3];
+constante SENS = [-1, 0, 1];
+constante SALLES = [Salle { nom: "un", cote: 3 }, Salle { nom: "deux", cote: 4 * N }];
+constante CARTE = [[1, 0], [N, 7]];
+constante MELS: flottant[][] = [[1, 2], [3]];
+constante TOUT = [NOMS, ["x"]];
+constante JAMAIS = ["rien"];
+fonction dire(t: texte[]) { afficher(joindre(t, "-")); }
+fonction miettes() { soit s = 0; pour i dans 0..60000 { soit t = [i, 2, 3]; s = s + t[1]; } retour s; }
+fonction principal() {
+    afficher(NOMS[1], longueur(NOMS), NOMS[0] + "!");
+    afficher(COEFS[0] + COEFS[2], somme(COEFS));
+    pour i, v dans SENS { si v < 0 { afficher("négatif en", i); } }
+    pour s dans SALLES { afficher(s.nom, s.cote); }
+    afficher(CARTE[1][0], CARTE[1][1], MELS[0][1], TOUT[0][2], TOUT[1][0]);
+    miettes();
+    ramasser();
+    dire(NOMS);
+    soit c = copie(NOMS);
+    trier(c);
+    dire(c);
+    afficher(contient(NOMS, "forge"), indice(NOMS, "chaudron"));
+    afficher(Outil.nom(Outil.gomme), Outil.nom(Outil.de(9)), Outil.nom(Outil.du_nom("pinceau")));
+    soit prets: Outil = Outil.inconnu;
+    afficher(Outil.nom(prets), Outil.nom(5));
+}

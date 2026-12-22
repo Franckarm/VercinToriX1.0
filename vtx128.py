@@ -529,7 +529,8 @@ def fonctions_adn(jetons):
 # 0.859l : les régions réservées du prélude et du compilateur (étage 3), avec leur propriétaire ; voir
 # docs/vtx-carte-des-roles.md. Une région du programme ne les recouvre pas, et le programme n'y écrit pas à une adresse
 # écrite.
-RESERVES = [(3, 8388608, 14680256, "au prélude (son tas et ses mots de contrôle)"),
+CONSTANTES_TAB = 14680256     # 0.938 : @3[…] : les poignées des constantes tableaux (256 au plus)
+RESERVES = [(3, 8388608, 14680512, "au prélude (son tas et ses mots de contrôle)"),
             (3, 15728640, 16777202, "au prélude (le journal des hypothèses)"),
             (3, 0x1000000, 0x1100000, "au compilateur (les copies des tableaux cumulés)")]
 
@@ -859,6 +860,7 @@ def contient_appel(e):
     return False
 
 
+TAB_CHANGENT = ("ajouter", "inserer", "retirer", "enlever", "vider", "trier", "trier_decroissant", "inverser")
 ENUM_MOTS = (("id", "nom"), ("id", "de"), ("id", "du_nom"))     # 0.938 : Outil.nom(o), Outil.de(n), Outil.du_nom(t)
 
 
@@ -2839,6 +2841,7 @@ class Analyseur:
 
     def programme(self):
         fonctions = []
+        self.tabconsts, self.tabemploi = [], set()
         if not self.en_prelude:
             self.mode_b = any(j[0] == "id" and j[1] in ("echouer", "échouer", "essayer") for j in self.t)
             # les fonctions du programme (« fonction NOM ( » hors de toute accolade) : leurs appels sont vérifiés
@@ -2983,6 +2986,7 @@ class Analyseur:
             fonctions[-1].rangee = not el_parcourir(corps, lambda n: n[0] not in ("rangee_lire", "rangee_ecrire"))
         if not self.en_prelude:
             fonctions.extend(self.fins_enum())
+            fonctions.extend(self.fins_const())
         connues = {f.nom for f in fonctions}
         molecules = {f.nom: f.molecule for f in fonctions if getattr(f, "molecule", None) is not None}
         for m in molecules.values():
@@ -3439,11 +3443,124 @@ class Analyseur:
                 return y
         raise VtxError(f"ligne {l2} : « {v2} » n'est pas une valeur de {nom}")
 
+    def tab_fixe(self, e):
+        """0.938 : une valeur écrite (nombre, texte, logique, calcul de constantes, structure, tableau, autre constante)"""
+        g = e[0]
+        if g in ("nombre", "fnombre", "snombre", "inombre", "wnombre", "xnombre", "pnombre", "etiq", "blit", "qnombre"):
+            return True
+        if g == "bin":
+            return self.tab_fixe(e[2]) and self.tab_fixe(e[3])
+        if g == "non":
+            return self.tab_fixe(e[1])
+        if g == "construire":
+            return all(self.tab_fixe(v) for _c, v in e[2])
+        return g == "appel" and (e[1] in ("tableau", "__remplir") or e[1].startswith("__tc_")) and all(map(self.tab_fixe, e[2]))
+
+    def tab_cases(self, e):
+        vals = []
+        while e[0] == "appel" and e[1] == "__remplir":
+            vals.append(e[2][2])
+            e = e[2][0]
+        return vals[::-1]
+
+    def tab_genre(self, e):
+        """le type d'une constante tableau sans type écrit : textes, flottants, logiques, structures, relatifs (un nombre
+        négatif écrit), tableaux ; sinon des entiers"""
+        vals = self.tab_cases(e)
+        neg = False
+        for v in vals:
+            x = v[3] if v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0) else v
+            if v[0] == "etiq":
+                return "A:t"
+            if x[0] in ("fnombre", "xnombre"):
+                return "F"
+            if v[0] in ("blit", "qnombre"):
+                return "L"
+            if v[0] == "construire":
+                return "R:" + v[1]
+            if v[0] == "appel" and v[1] == "__remplir":
+                t = self.tab_genre(v)
+                if t != "e":
+                    return "A:" + t
+            if v[0] == "appel" and v[1].startswith("__tc_"):
+                t = self.tabconsts[self.consts[v[1][5:]][1]][1]
+                if t != "e":
+                    return "A:" + t
+            neg |= x is not v
+        return "Z" if neg else "e"
+
+    def tab_prof(self, e):
+        p = 1
+        for v in self.tab_cases(e):
+            if v[0] == "appel" and v[1] == "__remplir":
+                p = max(p, 1 + self.tab_prof(v))
+        return p
+
+    def tab_racine(self, e):
+        """la constante tableau dont e est une case, un champ… (elle ne change pas) ; None sinon"""
+        while isinstance(e, tuple) and e:
+            if e[0] == "appel" and isinstance(e[1], str) and e[1].startswith("__tc_"):
+                return e[1][5:]
+            if e[0] == "champ_ref":
+                e = e[1]
+            elif (e[0] == "lire" and len(e) == 3 and e[1] == 3 and e[2][0] == "bin" and e[2][1] == "+" and e[2][2][0] == "lire"
+                    and e[2][2][1] == 3 and e[2][2][2][0] == "bin" and e[2][2][2][3] == ("nombre", 2)):
+                e = e[2][2][2][2]
+            else:
+                return None
+        return None
+
+    def tab_refuse(self, nom, l):
+        if nom is not None:
+            raise VtxError(f"ligne {l} : « {lisible(nom)} » est une constante : elle ne change pas (copie({lisible(nom)}) en "
+                           f"donne une qui change)")
+
+    def fins_const(self):
+        """0.938 : les fonctions des constantes tableaux employées : __tcn_NOM fabrique le tableau (une fois, au début de
+        principal), __tc_NOM rend sa poignée ; __constantes les range et les fixe (ADN)"""
+        fs, corps = [], []
+        L = lambda k: ("lire", 3, ("nombre", CONSTANTES_TAB + k))
+        for k, (nom, t, lit, l) in enumerate(self.tabconsts):
+            if nom not in self.tabemploi:
+                continue
+            for n, c in (("__tcn_" + nom, lit), ("__tc_" + nom, L(k))):
+                f = Fonction(n, [], self.abaisser([("retour", c, l)]), l, [], t)
+                f.touche, f.rangee = None, False
+                fs.append(f)
+            base = t
+            while est_anid(base):
+                base = base[2:]
+            nb = len(self.structs[base[2:]]) if est_tabref(base) else 0
+            if not corps:
+                cond = ("bin", "==", L(k), ("nombre", 0))
+                corps.append(("expr", ("appel", "proteger_zone", [("nombre", (3 << 62) | CONSTANTES_TAB), ("nombre", 256)], 0), 0))
+            corps.append(("ecrire", 3, ("nombre", CONSTANTES_TAB + k), ("appel", "__tcn_" + nom, [], l), l))
+            corps.append(("expr", ("appel", "__fixer_tableau", [L(k), ("nombre", self.tab_prof(lit)), ("nombre", nb)], l), l))
+        if corps:
+            f = Fonction("__constantes", [], [("si", cond, corps, None, 0)], 0, [], "e")
+            f.touche, f.rangee = None, False
+            fs.append(f)
+        return fs
+
     def une_constante(self, l):
         nom = self.identifiant()
+        t = self.type_opt()
         self.attendre("=")
         e = self.expr()
         self.fin()
+        if e[0] == "appel" and e[1] in ("tableau", "__remplir"):
+            # 0.938 : constante NOMS = ["a", "b"]; : un tableau fabriqué une fois, qui ne change pas
+            if not self.tab_fixe(e):
+                raise VtxError(f"ligne {l} : « {lisible(nom)} » : une constante tableau ne contient que des valeurs écrites")
+            if t is not None and t != "e" and not est_tab(t) and t != "Z":
+                raise VtxError(f"ligne {l} : « {lisible(nom)} » : le type d'une constante tableau est un tableau")
+            if len(self.tabconsts) >= 256:
+                raise VtxError(f"ligne {l} : plus de 256 constantes tableaux")
+            self.consts[nom] = ("tab", len(self.tabconsts))
+            self.tabconsts.append((nom, t if t is not None else self.tab_genre(e), e, l))
+            return
+        if t is not None:
+            raise VtxError(f"ligne {l} : « {lisible(nom)} » : seul le type d'une constante tableau s'écrit")
         self.consts[nom] = self.cval(e, l)
 
     def un_tableau(self, l):
@@ -3953,6 +4070,8 @@ class Analyseur:
             self.suivant()
             e = self.expr()
             self.fin()
+            if isinstance(self.consts.get(v), tuple) and self.consts[v][0] == "tab":
+                self.tab_refuse(v, l)
             self.enum_recoit(getattr(self, "enum_vars", {}).get(v), e, l, f"« {v} »")
             return ("affecter", v, e, l)
         e = self.expr()
@@ -3960,6 +4079,7 @@ class Analyseur:
             self.suivant()
             val = self.expr()
             self.fin()
+            self.tab_refuse(self.tab_racine(e), l)
             if e[0] == "champ_ref" or (e[0] == "champ" and len(e) == 3):
                 self.enum_recoit(getattr(self, "enum_champs", {}).get(e[2]), val, l, f"le champ « {e[2]} »")
                 return ("ecrire_champ", e[1], e[2], val, l)
@@ -4536,6 +4656,7 @@ class Analyseur:
                 # prélude (son code est sûr, et le vérifier ralentirait tout)
                 # 0.69c : « constante __SANS_BORNES = 1; » (l'épissage rapide, après l'épreuve) les retire toutes
                 if not self.en_prelude and (LDT_STT or "__SANS_BORNES" not in self.consts) and (e[0] == "var" or (
+                        e[0] == "appel" and isinstance(e[1], str) and e[1].startswith("__tc_")) or (
                         e[0] == "champ_ref" and isinstance(e[1], tuple) and e[1][0] == "var") or (e[0] == "lire" and len(e) == 3 and e[1] == 3
                                                               and e[2][0] == "bin" and e[2][1] == "+"
                                                               and e[2][2][0] == "lire")):
@@ -4645,6 +4766,8 @@ class Analyseur:
                         self.suivant()
                 self.attendre(")")
                 self.nappels += 1
+                if v in TAB_CHANGENT and args and v not in getattr(self, "b_fonctions", ()):
+                    self.tab_refuse(self.tab_racine(args[0]), l)
                 ep = getattr(self, "enum_fpar", {}).get(v)
                 if ep:
                     for i_, a_ in enumerate(args[:len(ep)]):
@@ -4652,6 +4775,9 @@ class Analyseur:
                 return ("appel", v, args, l)
             if v in self.consts:
                 c = self.consts[v]
+                if isinstance(c, tuple) and c[0] == "tab":
+                    self.tabemploi.add(v)
+                    return ("appel", "__tc_" + v, [], l)
                 if isinstance(c, tuple):
                     return {"f": "fnombre", "s": "snombre", "i": "inombre", "w": "wnombre", "x": "xnombre",
                             "p": "pnombre"}[c[0]], c[1]
@@ -8283,7 +8409,7 @@ def typer_textes(fs, types_champs):
         for c, t in cs.items():
             champs_a.setdefault(c, set()).add(t if est_tab(t) else None)
     champs_tab = {c: next(iter(v)) for c, v in champs_a.items() if len(v) == 1 and None not in v}
-    faits, courante = {}, ["e"]
+    faits, courante = {}, ["e", {}]           # courante : le résultat et les variables de la fonction en cours
 
     def anid(h):
         # le type d'une expression, trouvé par une place « A:X », un champ ou une case de tableau de tableaux
@@ -8498,8 +8624,8 @@ def typer_textes(fs, types_champs):
         # ["a", "b"] : un tableau écrit dont toutes les valeurs sont des textes écrits (0.6f)
         vu = False
         while isinstance(e, tuple) and e and e[0] == "appel" and e[1] == "__remplir" and "__remplir" in du_prelude:
-            if e[2][2][0] != "etiq":
-                return False
+            if e[2][2][0] != "etiq" and not est_texte(e[2][2], courante[1]):
+                return False                   # 0.938 : aussi un texte calculé ([nom + "!", "b"])
             vu = True
             e = e[2][0]
         return vu
@@ -8667,6 +8793,7 @@ def typer_textes(fs, types_champs):
         tabref.clear()
         tabref.update((p, t[2:]) for p, t in zip(f.params, f.ptypes) if est_tabref(t))
         env = {p: t == "t" for p, t in zip(f.params, f.ptypes)}
+        courante[1] = env
         sigv.clear()
         sigv.update((p, t) for p, t in zip(f.params, f.ptypes) if est_sig(t))
         if getattr(f, "origine", "") != "prélude":
@@ -8858,6 +8985,10 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
             REACTIONS.update(garde[2])
     if a.donnees:
         fs = injecter_donnees(fs, a.donnees)
+    if any(f.nom == "__constantes" for f in fs):
+        for f in fs:
+            if f.nom == "principal":
+                f.corps = [("expr", ("appel", "__constantes", [], 0), 0)] + f.corps
     if prelude:
         noms = {f.nom for f in fs}
         # le prélude continue la numérotation des textes du programme (un texte écrit dans le prélude a sa propre

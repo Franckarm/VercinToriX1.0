@@ -1462,6 +1462,21 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    La vérification complète (--deux, 159 min) : 79 étapes sur 80 conformes ; l'autre (la forge écrite en vtx) sur un
    seul mot de mémoire, intermittent : une fermeture « dure D » range l'heure de sa naissance, 0 ms d'ordinaire, plus
    sur une machine chargée (le code date de la 0.859n). Le test l'admet pour ce programme seul ; rejouée : conforme.*
+   *Le créateur (22 décembre, 5 h 48, l'essai 0.937 conforme) : la preuve devrait vivre dans un cube indépendant, puisqu'elle
+   doit être effacée un jour ; il doute du Druide (« un agent IA capable d'augmenter les performances… c'est peut-être
+   nul comme idée ») et cherche un appui scientifique. Proposé par Claude : le cube `preuves` ; le Druide gardien ; les
+   codons synonymes (la superoptimisation : des suites d'instructions équivalentes, essayées, vérifiées, mesurées) à
+   essayer au chantier de l'optimisation. (5 h 52) : « Fais les manques du langage, on verra le druide après : avant et
+   pendant l'optimisation. »
+   0.938 : (1) la ligne juste dans un programme à modules (la ligne dans son fichier, le rang du module) : le Druide de
+   l'utilisateur donne les mêmes mots par les deux compilateurs. (2) Outil.nom(o), Outil.de(n), Outil.du_nom(t).
+   (3) Les tableaux de tableaux (flottant[][], texte[][], Nom[][], relatif[][], logique[][], entier[][]), texte[] qui
+   s'écrit, les champs flottant[] et logique[], le type attendu d'un tableau écrit ; pour i, x dans t. Trouvé en route :
+   trier, contient et indice d'un tableau de textes comparaient les adresses. (4) Les constantes tableaux : fabriquées
+   une fois, gardées par le ramasse-miettes, en ADN. Noté, ancien : avec « dunon; », les deux compilateurs ne donnent
+   pas les mêmes mots pour les tableaux de flottants (la largeur du flottant), vérifié sur la 0.937 (gobatix.vtx,
+   entier128_dunon.vtx) ; la récursion sans fin n'est pas arrêtée ;
+   pas encore de tableau d'Outil.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
