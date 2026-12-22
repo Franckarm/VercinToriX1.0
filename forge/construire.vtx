@@ -1,14 +1,15 @@
 // machine : lugus
 // 0.865 : vtx se construit lui-même : ni Python, ni Rust, ni l'assembleur de GNU. Lancé par « vtx construire [DOSSIER] ».
 //   1. les routines en assembleur (forge/x64/*.s) traduites par forge/assembleur.vtx ;
-//   2. recopiées dans vtxc/vtxc128.vtx, avec le prélude, le runtime du code machine et Ogmios ;
-//   3. vtx compile vtxc128.vtx ; le vtx ainsi né le compile à son tour, jusqu'à ce que l'enfant soit identique à son
+//   2. recopiées dans vtxc/vtxc128.vtx (le compilateur), avec le prélude et le runtime du code machine ; Ogmios dans
+//      vtxc/vtx.vtx (l'outil, 0.939), et la signature du compilateur (vtx signer) ;
+//   3. vtx compile vtx.vtx ; le vtx ainsi né le compile à son tour, jusqu'à ce que l'enfant soit identique à son
 //      parent, octet pour octet : le point fixe. Le nouveau vtx : DOSSIER/vtx_neuf (vtx_neuf.exe).
 //
-//     construire DOSSIER VTX [--verifier]       (--verifier : dit ce qui changerait dans vtxc128.vtx, n'écrit rien)
+//     construire DOSSIER VTX [--verifier]       (--verifier : dit ce qui changerait dans les deux, n'écrit rien)
 importer "assembleur.vtx";
 
-constante SRC = 33554432;        // étage 2 : vtxc128.vtx, un caractère par mot
+constante SRC = 33554432;        // étage 2 : vtxc128.vtx ou vtx.vtx, un caractère par mot
 constante NEUF = 67108864;       // ce qu'il devient
 constante AUX = 100663296;       // un fichier à recopier
 
@@ -291,16 +292,55 @@ fonction plus_ogmios(s: Suite, d: texte) {
     }
 }
 
-// ---- vtxc128.vtx refait : rend 1 s'il a changé
+// ---- vtxc128.vtx et vtx.vtx refaits : rend 1 si l'un des deux a changé
 fonction borne_de(n, d, t: texte) {
     soit p = chercher_en(SRC, n, d, t);
     si p == 0 - 1 {
-        afficher("construire : vtxc128.vtx n'a plus la marque « " + sous_texte(t, 0, min(60, longueur(t))) + " »");
+        afficher("construire : vtxc128.vtx, ou vtx.vtx, n'a plus la marque « " + sous_texte(t, 0, min(60, longueur(t))) + " »");
         quitter(1);
     }
     retour p;
 }
 fonction refaire(d: texte, verifier) {
+    soit a = refaire_compilateur(d, verifier);
+    soit b = refaire_outil(d, verifier);
+    retour a | b;
+}
+// un fichier refait (NEUF, s.n caractères) à la place du sien (SRC, n) : dit, et écrit s'il a changé
+fonction ranger_refait(d: texte, nom: texte, s: Suite, n, verifier) {
+    soit pareil_ = s.n == n;
+    soit z = 0;
+    tantque pareil_ && z < n {
+        si @2[SRC + z] != @2[NEUF + z] { pareil_ = 0; }
+        z = z + 1;
+    }
+    si pareil_ {
+        afficher(nom + " : déjà à jour (" + texte(n) + " caractères)");
+        retour 0;
+    }
+    afficher(nom + " : refait (" + texte(n) + " -> " + texte(s.n) + " caractères)");
+    si verifier == 1 { retour 1; }
+    si ecrire_en(d + "vtxc/" + nom, NEUF, s.n) == 0 {
+        afficher("construire : " + nom + " n'a pas pu être écrit");
+        quitter(1);
+    }
+    retour 1;
+}
+// 0.939 : l'outil : Ogmios, d'un seul tenant
+fonction refaire_outil(d: texte, verifier) {
+    soit nom = d + "vtxc/vtx.vtx";
+    soit n = charger(nom, SRC);
+    si n == 0 - 1 { manque(nom); }
+    soit s = Suite { n: 0 };
+    soit tete = "fonction texte_ogmios() {\n    retour \"";
+    soit e = borne_de(n, 0, tete) + longueur(tete);
+    plus_zone(s, SRC, e);
+    plus_ogmios(s, d);
+    soit p = borne_de(n, e, "\";\n}\n");
+    plus_zone(s, SRC + p, n - p);
+    retour ranger_refait(d, "vtx.vtx", s, n, verifier);
+}
+fonction refaire_compilateur(d: texte, verifier) {
     soit q = assembler_s(d + "forge/x64/qflot.s");
     soit l = assembler_s(d + "forge/x64/enligne.s");
     soit f = assembler_s(d + "forge/x64/fichiers.s");
@@ -321,36 +361,19 @@ fonction refaire(d: texte, verifier) {
     plus_routines(s, q, l, f);
     si q.erreurs + l.erreurs + f.erreurs > 0 { quitter(1); }
     soit p = borne_de(n, a2, "// ---- fin des routines du flottant\n");
-    // les trois textes, dans l'ordre où ils se trouvent
-    soit noms = decouper("texte_ogmios texte_runtime_x64 texte_prelude", " ");
-    pour i dans 0..3 {
+    // les deux textes, dans l'ordre où ils se trouvent
+    soit noms = decouper("texte_runtime_x64 texte_prelude", " ");
+    pour i dans 0..2 {
         soit t: texte = noms[i];
         soit tete = "fonction " + t + "() {\n    retour \"";
         soit e = borne_de(n, p, tete) + longueur(tete);
         plus_zone(s, SRC + p, e - p);
-        si i == 0 { plus_ogmios(s, d); }
-        si i == 1 { plus_texte_fichier(s, d + "vtxc/runtime_x64.vtx", "\nfonction ", 0); }
-        si i == 2 { plus_prelude(s, d); }
+        si i == 0 { plus_texte_fichier(s, d + "vtxc/runtime_x64.vtx", "\nfonction ", 0); }
+        si i == 1 { plus_prelude(s, d); }
         p = borne_de(n, e, "\";\n}\n");
     }
     plus_zone(s, SRC + p, n - p);
-    soit pareil_ = s.n == n;
-    soit z = 0;
-    tantque pareil_ && z < n {
-        si @2[SRC + z] != @2[NEUF + z] { pareil_ = 0; }
-        z = z + 1;
-    }
-    si pareil_ {
-        afficher("vtxc128.vtx : déjà à jour (" + texte(n) + " caractères)");
-        retour 0;
-    }
-    afficher("vtxc128.vtx : refait (" + texte(n) + " -> " + texte(s.n) + " caractères)");
-    si verifier == 1 { retour 1; }
-    si ecrire_en(nom, NEUF, s.n) == 0 {
-        afficher("construire : vtxc128.vtx n'a pas pu être écrit");
-        quitter(1);
-    }
-    retour 1;
+    retour ranger_refait(d, "vtxc128.vtx", s, n, verifier);
 }
 // le prélude commence à la fin de la ligne de tirets
 fonction plus_prelude(s: Suite, d: texte) {
@@ -395,20 +418,31 @@ fonction principal() {
     }
     soit ext = "";
     si systeme() == 2 { ext = ".exe"; }
-    soit source = d + "vtxc/vtxc128.vtx";
+    soit source = d + "vtxc/vtx.vtx";
     soit parent = vtx;
+    soit pont = d + "forge/vtxc128.vtx";       // (de ce nom : un père d'avant n'y met pas le rythme du Druide)
+    soit avec_pont = version_de(d, vtx) < 939;
+    si avec_pont { le_pont(source, pont); }
     soit noms = [d + "vtx_neuf_a" + ext, d + "vtx_neuf" + ext];
     soit g = 0;
     soit fixe = 0;
     tantque fixe == 0 && g < 4 {
         soit enfant: texte = noms[g % 2];
-        soit prog = parent;
-        si systeme() == 1 && car(prog, 0) != 47 && position(prog, "/") == 0 - 1 { prog = "./" + prog; }
-        si systeme() == 2 { prog = remplacer(prog, "/", car_texte(92)); }
-        soit r = lancer(cite(prog) + " forger " + cite(source) + " -o " + cite(enfant));
+        soit prog = chemin_lance(parent);
+        soit donne = source;
+        si g == 0 && avec_pont { donne = pont; }
+        soit r = lancer(cite(prog) + " forger " + cite(donne) + " -o " + cite(enfant));
         si r != 0 {
             afficher("construire : la génération " + texte(g + 1) + " n'est pas née");
             quitter(1);
+        }
+        si g == 0 {
+            // la signature des mots du compilateur, que l'outil écrit dans les ADN : c'est l'enfant qui la sait
+            si avec_pont { effacer(pont); }
+            si lancer(cite(chemin_lance(enfant)) + " signer " + cite(sous_texte(d, 0, longueur(d) - 1))) != 0 {
+                afficher("construire : la signature du compilateur n'est pas écrite");
+                quitter(1);
+            }
         }
         soit n = octets_pareils(parent, enfant);
         si n > 0 {
@@ -431,6 +465,44 @@ fonction principal() {
     }
     soit fin: texte = noms[1];
     afficher("vtx construit par vtx : " + fin + " (" + texte((horloge() - t0) / 1000) + " s)");
+}
+// un programme tel qu'il se lance
+fonction chemin_lance(p: texte): texte {
+    si systeme() == 1 && car(p, 0) != 47 && position(p, "/") == 0 - 1 { retour "./" + p; }
+    si systeme() == 2 { retour remplacer(p, "/", car_texte(92)); }
+    retour p;
+}
+// 0.939 : la version du père (« vtx 0.938 : … » -> 938 ; 0 : il ne la dit pas)
+fonction version_de(d: texte, vtx: texte) {
+    soit nom = d + "version.tmp";
+    lancer(cite(chemin_lance(vtx)) + " version > " + cite(chemin_lance(nom)));
+    soit c = ouvrir_lecture(nom);
+    si c == 0 - 1 { retour 0; }
+    soit v = 0;
+    soit vu = 0;
+    soit x = lire_car(c);
+    tantque x != 0 - 1 && x != 32 || vu == 0 && x != 0 - 1 {
+        si x == 46 { v = 0; vu = 1; } sinon si vu == 1 && x >= 48 && x <= 57 { v = v * 10 + x - 48; }
+        x = lire_car(c);
+    }
+    fermer(c);
+    effacer(nom);
+    retour v;
+}
+// Un père d'avant la 0.939 ne sait pas qu'un module peut avoir son tas (les structures du compilateur iraient dans le petit
+// tas du prélude) : le pont lui donne le même outil, une fonction de plus à la fin : un seul tas, celui du compilateur. Son
+// enfant, lui, sait : il compile l'outil tel qu'il est écrit.
+fonction le_pont(source: texte, pont: texte) {
+    soit n = charger(source, SRC);
+    soit s = Suite { n: 0 };
+    soit imp = "\nimporter \"vtxc128.vtx\" comme vtxc;\n";
+    soit i = borne_de(n, 0, imp);
+    plus_zone(s, SRC, i);
+    plus(s, "\nimporter \"../vtxc/vtxc128.vtx\" comme vtxc;\n");
+    plus_zone(s, SRC + i + longueur(imp), n - i - longueur(imp));
+    plus(s, "\nfonction nouveau(n) {\n    retour vtxc.nouveau(n);\n}\n");
+    ecrire_en(pont, NEUF, s.n);
+    afficher("le père est d'avant la 0.939 : un pont lui donne l'outil (forge/vtxc128.vtx, le temps d'une génération)");
 }
 fonction copier_octets(a: texte, b: texte) {
     soit ca = ouvrir_lecture("octets:" + a);

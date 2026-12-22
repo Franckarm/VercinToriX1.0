@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """0.865 : vtx se construit lui-même. 1. L'assembleur écrit en vtx rend les octets de l'assembleur de GNU. 2. « vtx
-construire » refait vtxc128.vtx comme les outils Python, et atteint le point fixe : le vtx né de vtx est celui de Lugus,
-octet pour octet. 3. Une source changée (le prélude) est reprise, et l'ancien vtx en tire le nouveau.
+construire » refait vtxc128.vtx et vtx.vtx (l'outil, 0.939) comme les outils Python, et atteint le point fixe : le vtx né de
+vtx est celui de Lugus, octet pour octet. 3. Une source changée (le prélude) est reprise, la signature du compilateur aussi, et
+l'ancien vtx en tire le nouveau.
 
     python3 tests/test_construire.py"""
 import os
@@ -29,11 +30,13 @@ def jouer(*a, **k):
 
 
 d = os.path.join(T, "vtx")
-for x in ("forge", "vtxc", "ogmios", "lugus"):
+for x in ("forge", "vtxc", "ogmios", "lugus", "chimie"):
     shutil.copytree(os.path.join(racine, x), os.path.join(d, x), ignore=shutil.ignore_patterns("*.mots", "__pycache__", "*.py"))
 vtx = os.path.join(T, "vtx" + EXT if os.name == "nt" else "vtx0")
-c, s = jouer(L, "forger", os.path.join(d, "vtxc", "vtxc128.vtx"), "--x64", "--seul", "-o", vtx)
-dire(c == 0, "vtx, forgé par Lugus", s)
+sys.path.insert(0, os.path.join(racine, "tests"))
+from outil import outil  # noqa: E402
+shutil.copy(outil(), vtx)
+dire(os.path.exists(vtx), "vtx, forgé par Lugus")
 
 if shutil.which("as") and shutil.which("objcopy"):
     p = os.path.join(T, "as.vtx")
@@ -59,10 +62,11 @@ if shutil.which("as") and shutil.which("objcopy"):
         dire(c == 0 and x == open(b, "rb").read(), "%s.s : les %d octets de l'assembleur de GNU" % (f, len(x)), s)
 
 c, s = jouer(vtx, "construire", d, "--verifier")
-dire(c == 0 and "déjà à jour" in s, "vtxc128.vtx : ce qu'en font les outils Python, vtx le refait au caractère près", s)
+dire(c == 0 and "vtxc128.vtx : déjà à jour" in s and "vtx.vtx : déjà à jour" in s,
+     "vtxc128.vtx et vtx.vtx : ce qu'en font les outils Python, vtx le refait au caractère près", s)
 c, s = jouer(vtx, "construire", d)
 neuf = os.path.join(d, "vtx_neuf" + EXT)
-dire(c == 0 and "le point fixe : la génération 1" in s and open(neuf, "rb").read() == open(vtx, "rb").read(),
+dire(c == 0 and "la signature du compilateur : déjà " in s and "le point fixe : la génération 1" in s and open(neuf, "rb").read() == open(vtx, "rb").read(),
      "vtx né de vtx : identique à celui de Lugus", s)
 # 0.878 : la graine sans Rust : « vtx graine » rend les mots de vtxc128 (la graine de Lugus) octet pour octet ceux que
 # « lugus renouveler » a écrits
@@ -75,7 +79,10 @@ t = open(p, encoding="utf-8").read()
 k = t.index("fonction signe(x)")
 open(p, "w", encoding="utf-8").write(t[:k] + "fonction essai_construire(x) { retour x * 3 + 1; }\n" + t[k:])
 c, s = jouer(vtx, "construire", d)
-dire(c == 0 and "vtxc128.vtx : refait" in s and "le point fixe : la génération 2" in s, "une fonction ajoutée au prélude : le nouveau vtx", s)
+sig = lambda q: open(q, encoding="utf-8").read().split("constante SIGNATURE_COMPILATEUR = ", 1)[1].split(";", 1)[0]
+s0 = sig(os.path.join(racine, "vtxc", "vtx.vtx"))
+dire(c == 0 and "vtxc128.vtx : refait" in s and "le point fixe : la génération 3" in s, "une fonction ajoutée au prélude : le nouveau vtx", s)
+dire(sig(os.path.join(d, "vtxc", "vtx.vtx")) != s0 and "écrite dans" in s, "la signature du compilateur a suivi, dans vtx.vtx", s)
 p = os.path.join(T, "e.vtx")
 open(p, "w", encoding="utf-8").write("fonction principal() { sortie(essai_construire(13)); }\n")
 c, s = jouer(neuf, p)
