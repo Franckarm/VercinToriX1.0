@@ -282,7 +282,7 @@ structure Ctx {
     ffin,
     fcour: Fonction,
     nselon,
-    declarees: Liste, f_etat, netat,   // 0.859n : les fonctions à état (« : T? », selon … vrai(v))
+    declarees: Liste, f_etat, f_rtype, netat,   // 0.859n : les fonctions à état (« : T? », selon … vrai(v))
     fermes, vals: Liste, masques: Liste, effs: Liste, dtypes: Liste, captures: Liste, ctypes: Liste, lambdas: Fonction, lderniere: Fonction, nlambda, dans_lambda,   // 0.859n : les fermetures
     nrangee,
     nvect,
@@ -2041,6 +2041,11 @@ fonction portee_fonction(d: Jeton): Jeton {
                 }
                 ajouter(noms, j.suivant.suivant.suivant.texte);
             }
+        } sinon si portee_branche(j) {
+            si double == 0 && dans_noms(noms, j.suivant.suivant.texte) {
+                double = 1;
+            }
+            ajouter(noms, j.suivant.suivant.texte);
         }
         j = j.suivant;
     }
@@ -2130,6 +2135,15 @@ fonction portee_type(q: Jeton) {
         m = m.suivant;
     }
     retour 1;
+}
+
+// « vrai(v) { » : la branche d'un selon qui nomme la valeur d'une fonction à état
+fonction portee_branche(j: Jeton) {
+    si j.genre != 1 || !egal(j.texte, "vrai") || j.suivant == nul || !jeton_op(j.suivant, "(") {
+        retour 0;
+    }
+    soit v = j.suivant.suivant;
+    retour v != nul && v.genre == 1 && jeton_op(v.suivant, ")") && v.suivant.suivant != nul && jeton_op(v.suivant.suivant, "{");
 }
 
 fonction portee_noms(debut: Jeton) {
@@ -2267,6 +2281,13 @@ fonction portee_noms(debut: Jeton) {
             av2 = nul;
             av = der;
             j = der.suivant;
+            fait = 1;
+        } sinon si portee_branche(j) && !egal(j.suivant.suivant.texte, "_") && portee_visible(p, j.suivant.suivant.texte, ctx) == 0 {
+            // selon f() { vrai(v) { … } } : v vit dans sa branche
+            portee_attendre(p, p.cr.n, portee_declarer(p, j.suivant.suivant, 's', ctx), '{');
+            av2 = j.suivant.suivant;
+            av = av2.suivant;
+            j = av.suivant;
             fait = 1;
         } sinon si j.genre == 1 {
             si (egal(j.texte, "supposons") || egal(j.texte, "retenir")) && j.suivant.genre == 1 {
@@ -6380,7 +6401,12 @@ fonction instruction(c: Ctx): Noeud {
             soit vt = s5.a;
             s5.a = var_n(tmp, l);
             soit ec = Noeud { genre: N_ECRIRE, val: 3, b: place, c: nombre(2, l), ligne: l, suivant: s5 };
-            retour Noeud { genre: N_SOIT, nom: tmp, a: vt, ligne: l, suivant: ec };
+            // (0.940 : un tableau, un texte, une structure : du type écrit dans l'en-tête, comme sans état)
+            soit tf = c.f_rtype;
+            si tf != T_T && tf != T_TR && !est_tab(tf) && !est_struct(tf) {
+                tf = 0;
+            }
+            retour Noeud { genre: N_SOIT, nom: tmp, a: vt, val: tf, ligne: l, suivant: ec };
         }
         retour s5;
     }
@@ -12109,6 +12135,7 @@ fonction programme(c: Ctx) {
             c.enum_fnom = f.nom;
             // 0.859n : « : T? » : une fonction à état (comme vtx128.py)
             c.f_etat = 0;
+            c.f_rtype = f.rtype;
             si est_op(c, "?") {
                 avancer(c);
                 c.f_etat = 1;

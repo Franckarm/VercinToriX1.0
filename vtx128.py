@@ -553,6 +553,12 @@ def portee_fonction(t, i, change):
             q = les[-1] + 1
             continue
         elif k == "id":
+            if v == "vrai" and apres == ("op", "(") and q + 4 < n and t[q + 2][0] == "id" and t[q + 3][:2] == ("op", ")") \
+                    and t[q + 4][:2] == ("op", "{") and t[q + 2][1] != "_" and ici(t[q + 2][1], ctx) is None:
+                # selon f() { vrai(v) { … } } : v vit dans sa branche
+                attente.append((len(pile), declarer(t[q + 2][1], "s", q + 2, ctx), "{"))
+                q += 4
+                continue
             if v in ("supposons", "retenir") and apres is not None and apres[0] == "id":
                 exclus.add(apres[1])
                 q += 2
@@ -3280,7 +3286,7 @@ class Analyseur:
             self.enum_ret, tabe_r = self.type_enum, self.type_tabe
             # 0.859n : « : T? » : une fonction à état ; son résultat a un état (vrai : là ; inconnu : absent ; variable :
             # une contradiction, une erreur ; faux : refusé), rangé à part (ETAT_RESULTAT), lu par « selon … vrai(v) »
-            self.f_etat = False
+            self.f_etat, self.f_rtype = False, rtype
             if self.est_op("?"):
                 self.suivant()
                 self.f_etat = True
@@ -4359,7 +4365,10 @@ class Analyseur:
                         return [("ecrire", 3, place, ("nombre", code), l), ("retour", ("nombre", 0), l)]
                     self.netat = getattr(self, "netat", 0) + 1
                     tmp = f"__etat{self.netat}"
-                    return [("soit", tmp, e, l, None), ("ecrire", 3, place, ("nombre", 2), l),
+                    # (0.940 : un tableau, un texte, une structure : du type écrit dans l'en-tête, comme sans état)
+                    t = self.f_rtype
+                    t = t if t == "t" or t == "Z" or est_tab(t) or est_ref(t) else None
+                    return [("soit", tmp, e, l, t), ("ecrire", 3, place, ("nombre", 2), l),
                             ("retour", ("var", tmp, l), l)]
                 return ("retour", e, l)
             raise VtxError(f"ligne {l} : « {v} » inattendu ici")
