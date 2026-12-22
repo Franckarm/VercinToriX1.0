@@ -3752,7 +3752,16 @@ fonction unaire(c: Ctx): Noeud {
             && symbole_unite(c, c.tok) != 0 {
         retour avec_unite(c, e);
     }
-    tantque c.erreur == 0 && (est_op(c, ".") || est_op(c, "[")) {
+    tantque c.erreur == 0 && (est_op(c, ".") || est_op(c, "[") || (est_op(c, "(") && !c.en_prelude
+            && (e.genre == N_CHAMP || e.genre == N_LIRE || e.genre == N_APPEL || e.genre == N_APPELV))) {
+        si est_op(c, "(") {
+            // 0.940 : b.geste(2.0), t[i](x), choisir()(x) : l'appel d'une fonction que tient un champ, une case, un résultat
+            soit lp = c.tok.ligne;
+            avancer(c);
+            e = Noeud { genre: N_APPELV, a: e, premier: arguments(c), ligne: lp };
+            c.b_nappels = c.b_nappels + 1;
+            continuer;
+        }
         si est_op(c, "[") {
             // t[i] d'un tableau dynamique : la case i de son bloc de données
             soit lb = c.tok.ligne;
@@ -3850,8 +3859,11 @@ fonction arguments(c: Ctx): Noeud {
             dernier.suivant = a;
         }
         dernier = a;
+        // 0.940 : une virgule entre deux (avant, « f(a b) » en passait deux, et « b.geste(2.0) » devenait « b.geste, 2.0 »)
         si est_op(c, ",") {
             avancer(c);
+        } sinon si c.erreur == 0 && !est_op(c, ")") {
+            erreur(c, c.tok.ligne, "« , » ou « ) » attendu après un argument");
         }
     }
     attendre(c, ")");
@@ -13929,13 +13941,22 @@ fonction expr_e(c: Ctx, e: Noeud) {
         soit av = e.premier;
         soit nv = 0;
         soit tv = typ(c, e.a);
+        soit cib = cible_de(e);
+        si !est_sig(tv) && cib.genre != N_VAR && !(cib.genre == N_APPEL && cib.bx != 0) {
+            soit mc = liste();
+            ajouter_texte(mc, "le type de ");
+            ajouter_texte(mc, nom_cible(cib));
+            ajouter_texte(mc, " n'est pas connu : rangez-la dans une variable qui le dit (soit f: fonction(…): … = …)");
+            erreur(c, e.ligne, texte_de(mc, 0, mc.n));
+            retour;
+        }
         si est_sig(tv) {
             // 0.6w bis : le type de la fonction est connu : le nombre d'arguments vérifié, chacun converti à son type
             soit sv = sig_de(c, tv);
             si nb_args(av) != elem(sv, 0) {
                 soit m = liste();
                 ajouter_texte(m, "« ");
-                ajouter_texte(m, e.a.nom);
+                ajouter_texte(m, nom_cible(cib));
                 ajouter_texte(m, " » (");
                 ajouter_texte(m, nom_sig(c, sv));
                 ajouter_texte(m, ") attend ");
@@ -33892,9 +33913,9 @@ fonction meme_tab(c: Ctx, t, x: Noeud, l, quoi) {
 
 // les places qui attendent un tableau : soit, =, retour, argument, champ, case, ajouter (comme attentes de vtx128.py)
 fonction attentes(c: Ctx, x: Noeud) {
-    si x.genre == N_APPELV && type_note(c.sigv, cible_de(x)) != 0 {
+    si x.genre == N_APPELV && sig_cible(c, c.sigv, cible_de(x)) != 0 {
         // 0.940 : les arguments d'une fonction en valeur : un tableau écrit prend le type attendu
-        soit lv = sig_de(c, type_note(c.sigv, cible_de(x)));
+        soit lv = sig_de(c, sig_cible(c, c.sigv, cible_de(x)));
         soit av = x.premier;
         soit nv = 0;
         tantque av != nul {
@@ -33911,7 +33932,7 @@ fonction attentes(c: Ctx, x: Noeud) {
                 ajouter_texte(mv, "l'argument ");
                 ajouter_decimal(mv, iv + 1);
                 ajouter_texte(mv, " de ");
-                ajouter_texte(mv, cible_de(x));
+                ajouter_texte(mv, nom_cible(cible_de(x)));
                 meme_tab(c, elem(lv, 1 + iv), av, x.ligne, texte_de(mv, 0, mv.n));
                 attendu(c, elem(lv, 1 + iv), av);
             }
@@ -35794,6 +35815,14 @@ fonction refaire_valeurs(c: Ctx, n: Noeud, loc: Liste) {
             si c.tramp == 0 {
                 c.tramp = nouvelle_etiquette(c);
             }
+        } sinon si n.genre == N_APPELV {
+            // 0.940 : celui d'un champ, d'une case, d'un résultat, ou d'une variable d'autour (appels_de_valeurs)
+            si c.fermes == 1 && !(n.a.genre == N_APPEL && egal(n.a.nom, "__resoudre")) {
+                n.a = appel1("__resoudre", n.a, n.ligne);
+            }
+            si c.tramp == 0 {
+                c.tramp = nouvelle_etiquette(c);
+            }
         }
         refaire_valeurs(c, n.a, loc);
         refaire_valeurs(c, n.b, loc);
@@ -36356,23 +36385,73 @@ fonction signer_relatifs(c: Ctx, s: Noeud, env: Liste, cpt: Liste) {
 // ---- 0.940 : une variable qui reçoit une fonction nommée prend son type (« soit g = moitie; » : g est une fonction(flottant):
 // flottant) : ses arguments sont convertis, son résultat garde le sien. Avant, sans type écrit, un flottant y passait comme un
 // entier et en revenait de même, sans rien dire
-// la variable qui tient la fonction qu'appelle h (N_APPELV, par __resoudre ou non) ; 0 : autre chose
-fonction cible_de(h: Noeud) {
+// ce qui tient la fonction qu'appelle h (N_APPELV, par __resoudre ou non) : une variable, un champ, une case, un résultat ; nul : h
+// n'est pas un tel appel
+fonction cible_de(h: Noeud): Noeud {
     si h == nul || h.genre != N_APPELV {
+        retour nul;
+    }
+    si h.a.genre == N_APPEL && egal(h.a.nom, "__resoudre") {
+        retour h.a.premier;
+    }
+    retour h.a;
+}
+// le nom d'une cible, pour un message
+fonction nom_cible(t: Noeud) {
+    si t.genre == N_APPEL && passe_ref(t.nom) == 3 {
+        retour nom_ecrit(t.premier.bn);              // la place d'une fonction dans une boîte
+    }
+    si t.genre == N_VAR {
+        retour t.nom;
+    }
+    si t.genre == N_CHAMP {
+        retour joindre_textes(".", t.nom);
+    }
+    si t.genre == N_APPEL {
+        retour joindre_textes(t.nom, "()");
+    }
+    retour "cette fonction";
+}
+// le type de la fonction que tient t (une variable de la liste sigs, un champ, le résultat d'un appel) ; 0 : on ne sait pas
+fonction sig_cible(c: Ctx, sigs: Liste, t: Noeud) {
+    si t == nul {
         retour 0;
     }
-    soit t = h.a;
-    si t.genre == N_APPEL && egal(t.nom, "__resoudre") {
-        t = t.premier;
+    si t.genre == N_VAR {
+        retour type_note(sigs, t.nom);
     }
-    si t.genre != N_VAR {
+    soit ts = 0;
+    si t.genre == N_APPEL && t.nom != 0 {
+        soit fa = fonction_de(c, t.nom);             // une fonction qui rend une fonction
+        si fa != nul {
+            ts = fa.rtype;
+        }
+    } sinon si t.genre == N_CHAMP && t.nom != 0 {
+        soit s = c.structs;
+        tantque s != nul {
+            soit ch = s.champs;
+            tantque ch != nul {
+                si egal(ch.nom, t.nom) {
+                    si ts != 0 && ts != ch.type {
+                        retour 0;
+                    }
+                    ts = ch.type;
+                }
+                ch = ch.suivant;
+            }
+            s = s.suivant;
+        }
+    } sinon si t.genre == N_APPELV {
+        ts = rendu(c, sigs, t);
+    }
+    si !est_sig(ts) {
         retour 0;
     }
-    retour t.nom;
+    retour ts;
 }
 // le type que rend cet appel ; -1 : ce n'est pas l'appel d'une fonction en valeur d'un type connu
 fonction rendu(c: Ctx, sigs: Liste, h: Noeud) {
-    soit t = type_note(sigs, cible_de(h));
+    soit t = sig_cible(c, sigs, cible_de(h));
     si t == 0 {
         retour 0 - 1;
     }
@@ -36403,11 +36482,8 @@ fonction sig_donnee(c: Ctx, v: Noeud) {
     si v == nul {
         retour 0;
     }
-    si v.genre == N_VAR {
-        retour type_note(c.rel_sigs, v.nom);
-    }
     si v.genre != N_FREF {
-        retour 0;
+        retour sig_cible(c, c.rel_sigs, v);
     }
     soit f = fonction_de(c, v.nom);
     soit t = f.rtype;

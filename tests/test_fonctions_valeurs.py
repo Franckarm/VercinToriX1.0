@@ -46,6 +46,10 @@ fonction neg(n): relatif { retour 0 - n; }
 fonction salut(m: texte): texte { retour "salut " + m; }
 fonction dit(t: flottant[], m: texte): texte { retour m + " " + t[0]; }
 fonction applique(f: fonction(entier): P, n): P { retour f(n); }
+structure Bouton { titre: texte, geste: fonction(flottant): texte, taille: fonction(entier): flottant }
+fonction en_texte(x: flottant): texte { retour "x = " + x; }
+fonction large(n): flottant { retour n * 1.5; }
+fonction choisir(): fonction(flottant): texte { retour en_texte; }
 fonction plus1(x) { retour x + 1; }
 fonction double(x) { retour x * 2; }
 fonction compose(f, g) { retour fonction(x) { retour f(g(x)); }; }
@@ -109,6 +113,16 @@ fonction principal() {
     selon peut_p(3) { vrai(v) { afficher(v, v.x, v.nom); } autre { afficher("rien"); } }
     selon peut_p(0) { vrai(v) { afficher(v); } inconnu { afficher("rien"); } autre { } }
     champs();
+    // l'appel d'une fonction que tient un champ, un résultat ; « rangez-la » pour une case
+    soit bouton = Bouton { titre: "ok", geste: en_texte, taille: large };
+    afficher(bouton.geste(2.0), bouton.geste(3), bouton.taille(3) + 1.0, choisir()(4.0), bouton);
+    soit pris = fonction() { afficher(bouton.geste(5.0)); };
+    pris();
+    soit ca = choisir();
+    soit cb = bouton.geste;
+    soit cases = [en_texte, en_texte];
+    soit cc: fonction(flottant): texte = cases[1];
+    afficher(ca(6.0), cb(7), cc(8.0));
 }
 fonction champs() {
     soit b = Boite { mesures: [1.5, 2.5], noms: ["u", "v"], etats: [vrai], coins: [pt(1), pt(2)], rel: 0 - 9, dit: "d" };
@@ -153,6 +167,9 @@ p2 0.5
 0 9.5
 1 3.5
 [8.5, 2.5, 3.75] 3.75 3.5
+x = 2.0 x = 3.0 5.5 x = 4.0 Bouton { titre: "ok", geste: fonction, taille: fonction }
+x = 5.0
+x = 6.0 x = 7.0 x = 8.0
 """
 for nom, src in (("128 bits", CORPS), ("« dunon; »", "dunon;\n" + CORPS)):
     open(os.path.join(T, "p.vtx"), "w", encoding="utf-8").write(src)
@@ -171,6 +188,8 @@ for corps, ligne, mot in (
         ("soit g = f; g(1.0, 2.0);", 4, "attend 1 argument(s), pas 2"),
         ("soit g = f; g = e;", 4, "« e » ne convient pas à fonction(flottant): flottant : elle est fonction(entier): entier"),
         ("soit n = 3; n = f(1.0);", 4, "une valeur de type flottant ne va pas là où l'on attend un entier : entier(…) la convertit"),
+        ("soit fs = [f, f]; afficher(fs[1](2.0));", 4, "le type de cette fonction n'est pas connu : rangez-la dans une variable qui le dit"),
+        ("afficher(1 2);", 4, "« , » ou « ) » attendu après un argument"),
         ("soit x = f(1.0); soit h = fonction() { afficher(x); };", 4, "une fonction sans nom prend « x » : écrivez son type (soit x: flottant = …)")):
     src = F + "fonction e(n) { retour n; }\nfonction principal() { " + corps + " }\n"
     open(os.path.join(T, "r.vtx"), "w", encoding="utf-8").write(src)

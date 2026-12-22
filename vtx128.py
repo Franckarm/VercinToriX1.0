@@ -5046,7 +5046,14 @@ class Analyseur:
         if getattr(self, "dans_reaction", False) and e[0] in ("nombre", "fnombre", "xnombre") \
                 and symbole_unite(*self.regard()[:2]):
             return self.avec_unite(e)
-        while self.est_op(".", "["):
+        while self.est_op(".", "[") or self.est_op("(") and e[0] in ("champ_ref", "lire", "appel", "appelv") and not self.en_prelude:
+            if self.est_op("("):
+                # 0.940 : b.geste(2.0), t[i](x), choisir()(x) : l'appel d'une fonction que tient un champ, une case, un résultat
+                lp = self.regard()[2]
+                self.suivant()
+                e = ("appelv", e, self.arguments(), lp)
+                self.nappels += 1
+                continue
             if self.est_op("["):
                 # t[i] d'un tableau dynamique (tableau(n), [a, b, c]) : la case i de son bloc de données
                 lb = self.regard()[2]
@@ -5095,6 +5102,19 @@ class Analyseur:
         des données ; les données sont dans l'étage 3."""
         d = ("lire", 3, ("bin", "+", h, ("nombre", 2)))
         return ("lire", 3, ("bin", "+", d, i))
+
+    def arguments(self):
+        """les arguments d'un appel, jusqu'à sa parenthèse ; 0.940 : une virgule entre deux (avant, « f(a b) » en passait deux, et
+        « b.geste(2.0) » devenait « b.geste, 2.0 », sans rien dire)"""
+        args = []
+        while not self.est_op(")"):
+            args.append(self.expr())
+            if self.est_op(","):
+                self.suivant()
+            elif not self.est_op(")"):
+                raise VtxError(f"ligne {self.regard()[2]} : « , » ou « ) » attendu après un argument")
+        self.attendre(")")
+        return args
 
     def primaire(self):
         k, v, l = self.regard()
@@ -5170,12 +5190,7 @@ class Analyseur:
                 return ("nouveau_de", nom, ("appel", self.tas_de(nom), [("nombre", len(self.structs[nom]))], l), l)
             if self.est_op("("):
                 self.suivant()
-                args = []
-                while not self.est_op(")"):
-                    args.append(self.expr())
-                    if self.est_op(","):
-                        self.suivant()
-                self.attendre(")")
+                args = self.arguments()
                 self.nappels += 1
                 if v in TAB_CHANGENT and args and v not in getattr(self, "b_fonctions", ()):
                     self.tab_refuse(self.tab_racine(args[0]), l)
@@ -7642,11 +7657,18 @@ class Generateur:
         mot chacun), la cible dans R1, puis CALL F___appeler."""
         args, ligne = e[2], e[3]
         tv = self.typ(e[1])
+        cible = cible_de(e)
+        if not est_sig(tv) and cible[0] != "var" and not (cible[0] == "appel" and cible[1].startswith("__boite_lire_")):
+            raise VtxError(f"ligne {ligne} : le type de {nom_cible(cible)} n'est pas connu : rangez-la dans une variable qui le dit "
+                           f"(soit f: fonction(…): … = …)")
         if est_sig(tv):
             # 0.6w bis : le type de la fonction est connu : le nombre d'arguments vérifié, chacun converti à son type
             ps, _r = sig_parts(sig_norm(tv))
             if len(args) != len(ps):
-                raise VtxError(f"ligne {ligne} : « {e[1][1]} » ({nom_sig(tv)}) attend {len(ps)} argument(s), pas "
+                nom_c = nom_cible(cible[2][0] if cible[0] == "appel" and str(cible[1]).startswith("__lire_sig:") else cible)
+                if cible[0] == "appel" and str(cible[1]).startswith("__lire_sig:"):
+                    nom_c = cible[2][0][4].split("·")[1]
+                raise VtxError(f"ligne {ligne} : « {nom_c} » ({nom_sig(tv)}) attend {len(ps)} argument(s), pas "
                                f"{len(args)}")
             for a, pt in zip(args, ps):
                 self.expr(a, pt)
@@ -8118,6 +8140,13 @@ def resoudre_valeurs(fs):
             vu[0] = 1
             cible = ("var", n[1], n[3])
             if fermes:
+                cible = ("appel", "__resoudre", [cible], n[3])
+            return ("appelv", cible, [refaire(a, loc) for a in n[2]], n[3])
+        if n[0] == "appelv":
+            # 0.940 : celui d'un champ, d'une case, d'un résultat, ou d'une variable d'autour (appels_de_valeurs)
+            vu[0] = 1
+            cible = refaire(n[1], loc)
+            if fermes and not (cible[0] == "appel" and cible[1] == "__resoudre"):
                 cible = ("appel", "__resoudre", [cible], n[3])
             return ("appelv", cible, [refaire(a, loc) for a in n[2]], n[3])
         if isinstance(n, EnumNombre):
@@ -8849,11 +8878,23 @@ def prendre_autour(boites, d, ensembles, tables):
 
 
 def cible_de(h):
-    """0.940 : la variable qui tient la fonction qu'appelle h (("appelv", …), par __resoudre ou non) ; None : autre chose"""
+    """0.940 : ce qui tient la fonction qu'appelle h (("appelv", …), par __resoudre ou non) : une variable, un champ, une case, un
+    résultat ; None : h n'est pas un tel appel"""
     if not isinstance(h, tuple) or not h or h[0] != "appelv":
         return None
-    c = h[1][2][0] if h[1][0] == "appel" and h[1][1] == "__resoudre" else h[1]
-    return c[1] if c[0] == "var" else None
+    return h[1][2][0] if h[1][0] == "appel" and h[1][1] == "__resoudre" else h[1]
+
+
+def nom_cible(c):
+    """le nom d'une cible, pour un message"""
+    return c[1] if c[0] == "var" else "." + c[2] if c[0] == "champ_ref" else c[1] + "()" if c[0] == "appel" else "cette fonction"
+
+
+def sig_champ(types_champs, nom):
+    """le type de fonction de tous les champs de ce nom ; None : ils n'en ont pas, ou pas le même"""
+    ts = {cs[nom] for cs in types_champs.values() if nom in cs}
+    t = next(iter(ts)) if len(ts) == 1 else None
+    return t if est_sig(t) else None
 
 
 def sig_sans_relatif(t):
@@ -8903,11 +8944,22 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             f = par_nom.get(v[1])
             if f is not None and any(t != "e" for t in f.ptypes + [f.rtype or "e"]):
                 return faire_sig(f.ptypes, f.rtype or "e")
-        return sigs.get(v[1]) if isinstance(v, tuple) and v and v[0] == "var" else None
+        if not isinstance(v, tuple) or not v:
+            return None
+        t = None
+        if v[0] == "var":
+            return sigs.get(v[1])
+        if v[0] == "appel" and v[1] in par_nom:
+            t = par_nom[v[1]].rtype                 # une fonction qui rend une fonction
+        elif v[0] == "champ_ref":
+            t = sig_champ(types_champs, v[2])
+        elif v[0] == "appelv":
+            t = rendu(v)
+        return t if est_sig(t) else None
 
     def rendu(h):
         # le type que rend l'appel d'une fonction en valeur ; None : autre chose
-        t = sigs.get(cible_de(h))
+        t = sig_de(cible_de(h))
         return sig_parts(t)[1] if t is not None else None
 
     def poignee(e):
@@ -9093,9 +9145,21 @@ def typer_textes(fs, types_champs, montre=None):
     rsig = {f.nom: f.rtype for f in fs if est_sig(f.rtype)}   # 0.6x : les fonctions qui rendent une fonction
     sigv = {}                                                # 0.6x : les variables d'un type de fonction
 
+    def sig_cible(c):
+        """le type de la fonction que tient c (une variable, un champ, le résultat d'un appel) ; None : on ne sait pas"""
+        if c is None:
+            return None
+        if c[0] == "var":
+            return sigv.get(c[1])
+        if c[0] == "appel":
+            return rsig.get(c[1])
+        if c[0] == "champ_ref":
+            return sig_champ(types_champs, c[2])
+        return rendu(c) if c[0] == "appelv" and est_sig(rendu(c)) else None
+
     def rendu(h):
         """0.940 : le type que rend l'appel d'une fonction en valeur ; None : autre chose"""
-        t = sigv.get(cible_de(h))
+        t = sig_cible(cible_de(h))
         return sig_parts(t)[1] if t is not None else None
     du_prelude = {f.nom for f in fs if getattr(f, "origine", "") == "prélude"}
     champs = {}
@@ -9229,13 +9293,13 @@ def typer_textes(fs, types_champs, montre=None):
             if est_anid(t) and est_tab(t[2:]):
                 meme_tab(t[2:], x[3], x[4], "cette case")
                 return x[:3] + (attendu(t[2:], x[3]),) + x[4:]
-        if g == "appelv" and cible_de(x) in sigv:
+        if g == "appelv" and sig_cible(cible_de(x)) is not None:
             # 0.940 : les arguments d'une fonction en valeur : un tableau écrit prend le type attendu
-            ps = sig_parts(sigv[cible_de(x)])[0]
+            ps = sig_parts(sig_cible(cible_de(x)))[0]
             if len(x[2]) == len(ps):
                 for i, (t, a) in enumerate(zip(ps, x[2])):
                     if est_tab(t):
-                        meme_tab(t, a, x[3], f"l'argument {i + 1} de {cible_de(x)}")
+                        meme_tab(t, a, x[3], f"l'argument {i + 1} de {nom_cible(cible_de(x))}")
                 return x[:2] + ([attendu(t, a) for t, a in zip(ps, x[2])],) + x[3:]
         if g == "appel" and isinstance(x[1], str):
             if x[1] in ptab and len(x[2]) == len(ptab[x[1]]):
