@@ -1513,7 +1513,8 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    nom d'un appel qui n'en a pas (`b.geste(5)` par la forge en Rust : une boucle sans fin). Chasse faite ensuite : l'outil sur 324
    programmes, et 240 programmes joués, aucune référence nulle. (2) L'ordre des déclarations ne compte pas ; une constante écrite
    deux fois avec deux valeurs est refusée ; une constante d'énumération garde son type. (3) Le pont d'un père d'avant la 0.939
-   trouve `pourquoi.vtx` et `epreuves.vtx`.*
+   trouve `pourquoi.vtx` et `epreuves.vtx`. La vérification complète (143 min) : 93 étapes sur 94 ; l'autre, le témoin de
+   la paillasse, ne connaissait pas l'exemple neuf `souvenirs.vtx` : rangé, rejoué, conforme. Graine identique.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
