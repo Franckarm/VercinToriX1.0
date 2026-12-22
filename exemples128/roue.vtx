@@ -1,0 +1,14 @@
+// machine : lugus
+// 0.939 : un programme et son module. Son ADN porte les deux : il se lance seul, ailleurs, sans ce dossier.
+//
+//   vtx ranger exemples128/roue.vtx roue.adn
+//   vtx roue.adn 70                                une roue de 70 cm de diamètre
+importer "cercle.vtx" comme cercle;
+
+fonction principal() {
+    soit diametre = 66;                          // en centimètres
+    si nombre_arguments() > 0 { diametre = nombre(argument(0)); }
+    soit tour = cercle.tour(diametre / 200.0);   // en mètres
+    afficher("une roue de", diametre, "cm fait", tour, "m par tour,");
+    afficher("et", arrondi(1000.0 / tour), "tours par kilomètre");
+}

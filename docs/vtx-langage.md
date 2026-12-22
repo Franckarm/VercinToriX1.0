@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (Lugus, version 0.845)
+# Vercintorix (vtx) : référence du langage (version 0.939)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -878,7 +878,8 @@ fonction principal() {
   entier_64 n'est pas encore dans la forge (le code machine l'a).
 - `t[i]` est vérifié pour une variable, `t[i][j]` et `s.champ[i]` ; pas encore pour une poignée calculée (`f()[i]`).
 - Un type de fonction ne peut pas contenir un autre type de fonction (`fonction(fonction(entier)): entier`).
-- `importer` insère le texte du module : pas d'espace de noms (deux modules qui ont une fonction du même nom se gênent).
+- `importer` sans `comme` insère le texte du module, ses noms tels quels : deux modules qui ont une fonction du même nom se
+  gênent. `importer "geometrie.vtx" comme geo;` donne à chacun ses noms (section 14).
 - Pas de type « une valeur ou son absence » pour tout type : les services rendent des sentinelles (−1, −2) à comparer ;
   seul le flottant porte son état de Belnap.
 - Une adresse écrite à la main n'est pas vérifiée contre les cubes nommés.
@@ -1192,8 +1193,8 @@ dans le module, ils gardent leur nom court. Deux modules qui ont chacun une fonc
   /etc/resolv.conf, en UDP ; celui de Windows charge ws2_32.dll au premier `connecter`). IPv4 seulement. Sans dossier de travail (les tests, le corpus), lancer et connecter
   sont refusés comme les fichiers.
 
-**Le pilote `vtx` (0.859o).** vtxc128 en code machine (`lugus forger vtxc/vtxc128.vtx --x64 --seul -o vtx`) se lance
-comme un outil, sans Lugus, Rust ni Python :
+**Le pilote `vtx` (0.859o).** (Depuis la 0.939, l'outil est `vtxc/vtx.vtx` et fait bien plus : section 22.) vtxc128 en code
+machine se lance comme un outil, sans Rust ni Python :
 
 - `vtx PROG.vtx [ARGUMENTS…]` : PROG forgé en code machine pour ce système (à côté de lui : `PROG` ou `PROG.exe`),
   puis lancé avec ses arguments.
@@ -1245,8 +1246,8 @@ entre les suivantes (un événement de Windows, un futex sous Linux) au lieu d'�
 exécutable vtx s'installe : il se recopie, écrit Ogmios et le forge, pose les raccourcis « Ogmios vtx » et
 l'association des fichiers `.vtx` ; `--essai` : ni raccourcis ni association). **Lugus écrit en vtx**
 (`lugus/lugus.vtx`) : la machine de Lugus, une demi-instruction à la fois, sans Rust (le corpus de conformité de Lugus :
-600/600, en code machine comme sur Lugus) ; `vtx lugus/essai.vtx code.mots` joue des mots de Lugus. Pas encore dans
-Lugus écrit en vtx : les fichiers, les cubes sur disque, le réseau, les commandes, `argument()`.
+600/600, en code machine comme sur Lugus) ; `vtx lugus/essai.vtx code.mots` joue des mots de Lugus. Depuis la 0.939,
+elle a aussi les fichiers, les dossiers, les arguments, les commandes et le réseau ; pas encore les cubes sur disque.
 **Ogmios 0.3** : le pas à pas, sur Lugus écrit en vtx (dans Ogmios même) : F7 (la première fois : il compile avec la
 table des lignes, `vtx pas PROG.vtx` → code.pas, puis s'arrête à la première ligne du programme ; ensuite une ligne, en
 entrant dans les fonctions), F8 (une ligne par-dessus les appels), F9 (jusqu'au bout), F6 (arrêter) ; la ligne en
@@ -1546,3 +1547,88 @@ Un `t[i]` hors du tableau dit la ligne dans son fichier, et le module : « ligne
 Python), « ligne 5 du module 2 » (la machine Rust : le rang du fichier dans l'ordre où les `importer` le rencontrent).
 Dans les mots, la ligne tient sur 16 bits et le module sur 8 ; les deux compilateurs donnent les mêmes mots. Une erreur de
 compilation après un `importer` dit aussi la ligne du fichier. Test : `tests/test_lignes_modules.py`.
+
+## 21. Un programme est aussi un module (0.939)
+
+Un fichier qui a sa `fonction principal()` se lance, et s'importe aussi tel quel :
+
+```
+// cercle.vtx
+fonction aire(r: flottant): flottant { retour pi() * r * r; }
+exemple aire(1.0) == pi();
+
+fonction principal() { afficher("un cercle de rayon 2 : ", aire(2.0)); }
+```
+
+```
+importer "cercle.vtx" comme c;
+fonction principal() { afficher(c.aire(10.0)); }
+```
+
+- Le `principal` du programme l'emporte ; celui d'un fichier importé est laissé de côté (avec ou sans `comme`). Un
+  programme qui n'en a pas prend celui du fichier qu'il importe.
+- **Les exemples et les promesses d'un module** sont jugés avec le programme. L'erreur dit le fichier : « erreur
+  cercle.vtx, ligne 3 : l'exemple … est faux ».
+- **`dunon;`** (les nombres de 64 bits) se décide dans le programme. Un module qui commence par `dunon;` dans un programme de
+  128 bits est refusé, et c'est dit : ses calculs changeraient de sens. Il s'importe dans un programme qui commence lui aussi
+  par `dunon;`.
+- **Un module peut avoir son tas.** S'il écrit sa propre `fonction nouveau(n)`, ses structures s'y logent, et pas dans le tas du
+  programme. C'est ce que fait le compilateur : l'outil vtx l'importe, et chacun garde sa mémoire.
+
+**Le texte assemblé.** Un programme et tous ses modules tiennent dans un seul texte : chaque morceau commence par une ligne
+`__segment N NOM` (N : la ligne où reprend ce fichier). Compilé seul, sans aucun autre fichier, ce texte redonne les mêmes
+mots, et les mêmes messages avec les mêmes lignes. Il ne s'écrit pas à la main : c'est ce qu'un ADN garde d'un programme à
+modules.
+
+Tests : `tests/test_programme_module.py`.
+
+## 22. L'outil vtx : tout dans un seul exécutable (0.939)
+
+`vtxc/vtx.vtx` est l'outil. Il importe le compilateur, le lecteur d'ADN et la machine des mots, tous écrits en vtx, et se
+forge lui-même (`vtx construire`). Il ne demande ni Rust, ni Python, ni assembleur, ni aucun autre fichier.
+
+| Commande | Effet |
+|---|---|
+| `vtx PROG.vtx [ARGUMENTS…]` | les exemples rejoués, les promesses vérifiées, puis forgé en code machine à côté du texte, et lancé |
+| `vtx PROG.adn [ARGUMENTS…]` | un ADN (ou un `.arn`, un `.hex`, un `.cub`) : vérifié, réparé s'il le faut, puis lancé |
+| `vtx forger PROG.vtx [-o EXE] [--windows \| --linux]` | l'exécutable, pour ce système ou pour l'autre |
+| `vtx juger PROG.vtx` | les exemples et les promesses, rien d'autre |
+| `vtx compiler PROG.vtx [PROG.mots]` | les mots de 128 bits |
+| `vtx ranger PROG.vtx [PROG.adn]` | l'ADN : les mots, leurs trois témoins, le texte, les modules, la carte |
+| `vtx relire PROG.adn [COPIE.adn]` | vérifié et réparé ; la copie est saine |
+| `vtx transcrire PROG.adn [PROG.mots \| PROG.arn]` | vérifié, réparé, transcrit ; son texte et sa carte vérifiés |
+| `vtx arnc PROG.vtx`, `vtx retrotranscrire PROG.arn` | le programme né en ARN, puis rendu à l'ADN |
+| `vtx hex BRIN`, `vtx cube BRIN [FRÉQUENCE]` | chaque mot à sa place du cube ; le brin rangé dans des cubes |
+| `vtx carte PROG [--tout]` | ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle (un texte, un ADN, un ARN) |
+| `vtx cataloguer DOSSIER`, `vtx empreinte MODULE.vtx…`, `vtx morceaux PROG.vtx` | les modules, leurs empreintes, leurs molécules |
+| `vtx installer`, `vtx construire`, `vtx graine`, `vtx mots`, `vtx pas`, `vtx version`, `vtx aide` | l'outil lui-même |
+
+Ce sont les mêmes phrases et les mêmes octets que la machine Rust (lugus.exe), qui sert maintenant de témoin.
+
+**Juger avant de forger.** Un exemple faux ou une promesse rompue arrête tout, et l'exécutable n'est pas écrit :
+
+```
+erreur ligne 4 : l'exemple « g(2) == 7 » est faux : le côté gauche vaut 6
+vtx : compilation arrêtée
+```
+
+**Un ADN se lance seul.** Il porte son texte et celui de ses modules : copié sur une autre machine, sans aucun autre fichier, il
+se lance. vtx le vérifie d'abord avec ses trois témoins et répare ce qui s'est abîmé, puis il cherche ce que valent ses mots :
+
+1. son texte est le bon (son **sceau** le reconnaît, ou bien il redonne exactement les mêmes mots) : il est forgé en code
+   machine, et l'exécutable est gardé dans l'atelier (`~/.vercintorix/arn`, un par nom), relu avant chaque lancement. Le
+   premier lancement prend un tiers de seconde, les suivants 25 millièmes ;
+2. son texte a été retouché, ou il n'en a pas (un `.hex`, un `.cub`) : ses mots, eux, sont vérifiés. Ils sont joués par la
+   machine des mots écrite en vtx, plus lente (4 à 5 millions d'instructions par seconde), et vtx dit pourquoi.
+
+Le **sceau** est la signature du texte, écrite au rangement (l'intron `sceau`). Il sert quand le compilateur a changé depuis :
+les mots recompilés diffèrent, mais le texte est toujours celui du rangement. Ce n'est pas une signature d'auteur : il dit
+« ce texte n'a pas changé », pas « ce texte est de telle personne ».
+
+**Un mot mal écrit** se dit : « vtx : « rangr » n'est ni un verbe, ni un programme … vouliez-vous dire « ranger » ? ». Une
+commande qui échoue rend le code 1 ; `vtx PROG.vtx` et `vtx PROG.adn` rendent le code du programme.
+
+Pas encore dans l'outil : la patrouille et les témoins pendant l'exécution, les souvenirs (éprouver, apprendre, oublier),
+`pourquoi` et le débogueur. Ils restent dans la machine Rust.
+
+Tests : `tests/test_outil_vtx.py`, `tests/test_construire.py`.

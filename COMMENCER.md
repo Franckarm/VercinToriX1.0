@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.907)
+# Commencer avec Vercintorix (0.939)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -13,22 +13,32 @@ Le nouveau est **`vtx_neuf.exe`**. Rien n'est construit par Rust ni par Python.
 ## 2. Lancer un programme
 
 ```
-vtx_neuf.exe programme.vtx [ENTRÉES…]       forgé en code machine (programme.exe à côté), puis lancé
+vtx_neuf.exe programme.vtx [ARGUMENTS…]     jugé (ses exemples, ses promesses), forgé en code machine, puis lancé
 vtx_neuf.exe forger programme.vtx -o p.exe  l'exécutable seulement
-vtx_neuf.exe graine vtxc\vtxc128.vtx         les mots du compilateur (un témoin)
-vtx_neuf.exe construire .                   vtx se reconstruit lui-même
-vtx_neuf.exe version
+vtx_neuf.exe juger programme.vtx            ses exemples et ses promesses, sans rien écrire
+vtx_neuf.exe aide                           tous les verbes
 ```
 
-Pas encore en vtx (0.907) : l'ADN (`ranger`, `transcrire`, le lancement d'un `.adn` vérifié et réparé), la
-patrouille, les témoins et les souvenirs ; ils viennent dans les versions suivantes. Jusque-là ils restent dans
-l'ancienne machine de Rust (`vtx-rs`), qui n'est plus construite par l'essai.
+**L'ADN** : un programme rangé avec ses témoins, son texte et ses modules. Un `.adn` se lance seul, sur une autre machine aussi,
+sans aucun autre fichier que vtx ; il est vérifié et réparé d'abord.
+
+```
+vtx_neuf.exe ranger programme.vtx           programme.adn
+vtx_neuf.exe programme.adn [ARGUMENTS…]     vérifié, réparé s'il le faut, puis lancé
+vtx_neuf.exe relire programme.adn saine.adn ce qui était abîmé, et la copie saine
+vtx_neuf.exe carte programme.adn            ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle
+```
+
+**vtx lui-même** : `vtx_neuf.exe construire .` le refait depuis ses sources ; `vtx_neuf.exe version` dit sa version.
+
+Pas encore dans vtx (0.939) : la patrouille et les témoins pendant l'exécution, les souvenirs (éprouver, apprendre, oublier) et
+« pourquoi ». Ils viennent ensuite ; jusque-là ils restent dans la machine Rust (`vtx-rs`), que l'essai ne construit plus.
 
 Une erreur donne la ligne et ce qui ne va pas (`erreur ligne 3 : symbole attendu : « ; »`) ; un « ; » oublié est
 signalé à la ligne suivante.
 
 **`afficher` ou `sortie` ?** `afficher(x)` écrit en clair : un entier signé (`-2`), un flottant (`3.5`), un logique
-(`variable`), un texte. `sortie(x)` écrit le mot de la machine tel quel (sans signe : sur Lugus, −2 s'écrit
+(`variable`), un texte. `sortie(x)` écrit le mot de la machine tel quel (sans signe : en 128 bits, −2 s'écrit
 340282366920938463463374607431768211454) : c'est le canal des tests.
 
 ## 3. Ogmios
@@ -96,7 +106,7 @@ fonction principal() {
 }
 ```
 
-## 5. L'essentiel du langage en dix lignes
+## 5. L'essentiel du langage en quelques lignes
 
 - Une instruction finit par `;` ; un bloc est entre `{ }` ; un commentaire commence par `//`.
 - `soit x = 5;` crée une variable ; `x = x + 1;` la change. Types : entier (128 bits, par défaut), `flottant` (`1.5`, quaternaire de 128 bits), `entier_32` (`5S`), `flottant_64` (`1.5D`), `logique`, `texte` (`"abc"`), `point` (`#FF6020`), ou une structure.
@@ -108,6 +118,7 @@ fonction principal() {
 - La logique : `vrai`, `faux`, `inconnu`, `variable`, et `et4`, `ou4`, `non4`, `anti`, `fusion`, `consensus`, `selon`.
 - Plusieurs cœurs : `pour i dans 0..n en segments { … }`, ou simplement plusieurs appels de fonctions à la suite : le compilateur range lui-même dans des accords ce qui peut tourner en même temps.
 - `afficher(x)` écrit un résultat en clair (`afficher(a, b, c)` : plusieurs sur une ligne) ; un texte se colle avec `+` (`"n = " + n`) ; maths : `racine sinus cosinus tangente exponentielle logarithme puissance arctangente plancher plafond pi()` ; hasard : `hasard(n)`, `hasard_entre(a, b)`, `hasard_flottant()`, `graine(n)` (reproductible) ou `graine_bruit()` (imprévisible), `bruit()`, `bruit_logique()`.
-- `importer "fichier.vtx";` reprend un autre fichier.
+- `importer "fichier.vtx" comme f;` reprend un autre fichier (`f.aire(2.0)`) ; un programme s'importe aussi, son `principal` est laissé de côté.
+- `exemple aire(1.0) == pi();` : un exemple, rejoué avant chaque forge ; faux, il arrête tout.
 
 La référence complète est `docs\vtx-langage.md`. Les programmes du paquet (`feu`, `ombre`, `logique`, `genomique`, `compression`…) sont autant d'exemples plus grands.

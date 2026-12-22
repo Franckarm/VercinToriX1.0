@@ -1,15 +1,20 @@
-# Exemples de Lugus (le SPU-128)
+# Exemples de vtx en 128 bits (Lugus)
 
-Des programmes écrits dans le langage de Lugus : le flottant par défaut a 128 bits (quaternaire, 112 bits de
-mantisse), l'entier par défaut reste de 64 bits, l'`entier_petuar` en a 128, et une couleur écrite (`#FF8000`) est un
-point de matière : trois couleurs de 32 bits et sa matière (état, reflet, lumière, transparence, profondeur, rugosité).
-**0.833** : l'entier par défaut a maintenant 128 bits ; `dunon;` en tête d'un programme le ramène à 64 (le graphique). Voir `entier128.vtx` et `entier128_dunon.vtx`.
+L'entier et le flottant par défaut ont 128 bits (le flottant est quaternaire, 112 bits de mantisse), et une couleur écrite
+(`#FF8000`) est un point de matière : trois couleurs de 32 bits et sa matière (état, reflet, lumière, transparence, profondeur,
+rugosité). `dunon;` en tête d'un programme ramène l'entier à 64 bits (le graphique) : voir `entier128.vtx` et
+`entier128_dunon.vtx`.
+
+    vtx exemples128/roue.vtx                 jugé, forgé en code machine, lancé
+    vtx ranger exemples128/roue.vtx roue.adn son ADN, qui se lance seul : vtx roue.adn
 
 La première ligne `// machine : lugus` fait ouvrir le programme sur Lugus dans Ogmios (les fichiers de ce dossier
 s'y ouvrent de toute façon).
 
 | Programme | Ce qu'il montre |
 |---|---|
+| `cercle.vtx`, `roue.vtx` | 0.939 : un programme qui est aussi un module, et un programme qui l'importe ; des exemples et des promesses jugés avant chaque forge ; l'ADN de `roue.vtx` porte aussi `cercle.vtx` |
+| `abimer.vtx` | 0.939 : change un chiffre dans quelques mots d'un ADN, pour voir vtx le réparer (`vtx relire`) ; lire et écrire un fichier |
 | `bonjour128.vtx` | pi à 33 chiffres, 30 ! en entier_petuar, un point de matière et un mélange |
 | `degrade128.vtx` | une image de points de matière, la transparence qui descend de gauche à droite |
 | `panel.vtx` | une réaction : un panel d'atomes rangés par vagues, l'élément déduit de la valence (`python vtx128.py molecule`) |
@@ -24,10 +29,6 @@ s'y ouvrent de toute façon).
 | `combat.vtx` | un garde dont les quatre réactions (parer, attaquer, se garder, chercher) suivent les quatre valeurs, lues par le codon avec ordre (vue, ouïe, flair) ; le même tournoi pour un garde sans codon et deux gardes binaires |
 | `gene.vtx` | le gène : 27 éclaireurs en 9 familles, lus par codons ; où est la contradiction ; et la mesure : pour décider, le compte de tous fait mieux que le gène |
 | `faces.vtx` | 0.64 : les faces dans le cube : rangé par `lugus ranger` puis `lugus cube`, lancé par `lugus cube128-faces.cub`, chaque molécule lit ses six faces et son centre pendant qu'elle tourne |
-
-    lugus exemples128/bonjour128.vtx                 compile (vtxc128 embarqué) et lance, sans Python
-    python forge/forge128.py exemples128/bonjour128.vtx   l'exécutable natif (forgé)
-    vtx-spu essai-pas128 exemples128/degrade128.vtx  le pas à pas et la vue d'Ogmios, sans fenêtre
 
 Les exemples du SPU-64 (`exemples64`) sont écrits dans le langage du SPU-64 : sur Lugus, certains demandent une
 conversion écrite (le flottant y a 128 bits).

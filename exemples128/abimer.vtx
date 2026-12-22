@@ -1,0 +1,71 @@
+// machine : lugus
+// 0.939 : abîmer un ADN, pour voir vtx le réparer. Un chiffre change dans quelques mots pris au hasard (toujours les mêmes).
+//
+//   vtx ranger exemples128/roue.vtx roue.adn
+//   vtx exemples128/abimer.vtx roue.adn malade.adn 3
+//   vtx relire malade.adn guerie.adn               (« réparé »)  ;  guerie.adn est roue.adn, octet pour octet
+//   vtx malade.adn                                 (réparé aussi, puis lancé)
+
+// Les mots sont sur la troisième ligne du brin, séparés par des virgules.
+constante LIGNE_DES_MOTS = 3;
+
+fonction combien_de_mots(nom: texte) {
+    soit f = ouvrir_lecture(nom);
+    si f == -1 { retour 0; }
+    soit ligne = 1;
+    soit n = 1;
+    soit x = lire_car(f);
+    tantque x != -1 && ligne <= LIGNE_DES_MOTS {
+        si x == 10 { ligne = ligne + 1; }
+        si x == ',' && ligne == LIGNE_DES_MOTS { n = n + 1; }
+        x = lire_car(f);
+    }
+    fermer(f);
+    retour n;
+}
+
+fonction principal() {
+    si nombre_arguments() < 2 {
+        afficher("abimer SAIN.adn MALADE.adn [COMBIEN]");
+        retour;
+    }
+    soit sain = argument(0);
+    soit combien = 3;
+    si nombre_arguments() > 2 { combien = nombre(argument(2)); }
+    soit n = combien_de_mots(sain);
+    si n == 0 {
+        afficher(sain + " ne s'ouvre pas");
+        quitter(1);
+    }
+
+    // les mots qui vont souffrir
+    graine(1214);
+    soit touches = [];
+    tantque longueur(touches) < combien && longueur(touches) < n {
+        soit m = hasard(n);
+        si !contient(touches, m) { ajouter(touches, m); }
+    }
+    trier(touches);
+
+    // la copie : le premier chiffre d'un mot touché devient un autre chiffre, jamais zéro
+    soit f = ouvrir_lecture(sain);
+    soit g = ouvrir_ecriture(argument(1));
+    soit ligne = 1;
+    soit mot = 0;
+    soit debut = 1;
+    soit x = lire_car(f);
+    tantque x != -1 {
+        soit y = x;
+        si ligne == LIGNE_DES_MOTS && debut == 1 && contient(touches, mot) { y = '1' + (x - '0') % 9; }
+        ecrire_car(g, y);
+        debut = 0;
+        si x == 10 { ligne = ligne + 1; mot = 0; debut = 1; }
+        si x == ',' && ligne == LIGNE_DES_MOTS { mot = mot + 1; debut = 1; }
+        x = lire_car(f);
+    }
+    fermer(f);
+    fermer(g);
+    soit lesquels = "";
+    pour t dans touches { lesquels = lesquels + " " + t; }
+    afficher(argument(1) + " :", longueur(touches), "mots abîmés sur", n, ":" + lesquels);
+}

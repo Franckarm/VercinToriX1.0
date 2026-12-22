@@ -1479,6 +1479,22 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    pas encore de tableau d'Outil. Vérification : 80 étapes sur 82 ; les deux autres étaient des témoins à refaire, rejoués
    conformes : les empreintes de 20 programmes au hasard compilés sans optimiser (le prélude a 241 mots de plus, les
    adresses se décalent ; les 78 sorties n'ont pas bougé), et les mots embarqués du conseiller (outils/druide.sh).*
+   *Le créateur (22 décembre, 9 h 39, l'essai 0.938 conforme) : « maintenant l'autonomie et la correction. Si tu peux faire
+   de VercinToriX le meilleur langage que même toi, Claude, tu pourrais envier… »
+   0.939 : (1) La correction : les mêmes mots par les deux compilateurs partout, `dunon;`, `tracer;`, `taranis;` compris (408
+   programmes comparés). (2) L'autonomie, premier pas : l'outil vtx (`vtxc/vtx.vtx`), sorti du compilateur, fait sans Rust ce
+   que lugus.exe faisait seul : juger les exemples et les promesses avant de forger ; ranger, relire, réparer, transcrire,
+   l'ARNc, le hex, le cube, la carte, le catalogue, l'empreinte ; lancer un .adn, un .arn, un .hex, un .cub. Pour cela : un
+   programme est aussi un module (son principal est laissé de côté) ; un ADN porte ses modules (le texte assemblé) et le sceau
+   de son texte ; un module qui écrit son « nouveau » a son tas ; le compilateur sait compiler plusieurs fois de suite et rendre
+   sa mémoire ; la machine des mots écrite en vtx a les fichiers, les arguments, les commandes, le réseau. (3) `construire`
+   refait l'outil ; un père d'avant la 0.939 passe par un pont d'une génération. Contrôles : 236 programmes du dépôt rangés par
+   l'outil et par la machine Rust, le même ADN octet pour octet, les mêmes phrases ; l'exécutable Windows construit par le vtx
+   0.938 du créateur (sous Wine) est celui forgé sous Linux, octet pour octet. Trouvé en route : `outils/renouveler.sh` ne
+   faisait plus rien (vocabulaire.py l'arrêtait) ; les données de 128 bits d'un programme (Ogmios) étaient mal rangées par la
+   première version de l'outil. Reste, pour la 0.940 : la patrouille et les témoins pendant l'exécution, les souvenirs
+   (éprouver, apprendre, oublier), « pourquoi ». Notés : le tableau d'une énumération (`Outil[]`), la récursion sans fin,
+   quelques messages qui diffèrent entre les deux compilateurs, les cubes sur disque dans la machine des mots.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

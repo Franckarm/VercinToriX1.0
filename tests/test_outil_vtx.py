@@ -250,6 +250,36 @@ dire(c1 == c2 == 3 and "2   30" in t1 and t2.split("\n", 1)[1] == t1 and "il ne 
 c, t = jouer(V, ailleurs, "rien.adn")
 c2, t2 = jouer(V, ailleurs, "ranger", "rien.vtx")
 dire(c == c2 == 1 and t == "vtx : rien.adn ne s'ouvre pas\n" and t2 == "vtx : rien.vtx ne s'ouvre pas\n", "un fichier absent : dit", t + t2)
+c3, t3 = jouer(V, ailleurs, "rien.vtx")
+c4, t4 = jouer(V, ailleurs, "juger", "rien.vtx")
+dire(c3 == c4 == 1 and t3 == t4 == "vtx : rien.vtx ne s'ouvre pas\n", "un programme absent : dit de même", t3 + t4)
+
+# ---------------------------------------------------------------------------------------------------- 4. l'outil lui-même
+c, t = jouer(V, ailleurs, "aide")
+dire(c == 0 and "vtx ranger PROG.vtx" in t and max(len(x) for x in t.split("\n")) < 120, "vtx aide : tous les verbes, sur moins de 120 colonnes", t)
+c, t = jouer(V, ailleurs, "rangr", "monde.vtx")
+dire(c == 1 and "« rangr » n'est ni un verbe" in t and "vouliez-vous dire « ranger » ?" in t, "un verbe mal écrit : le plus proche est proposé, code 1", t)
+c, t = jouer(V, ailleurs, "monde")
+dire(c == 1 and "vouliez-vous dire « monde.vtx » ?" in t, "un programme sans son extension : proposé", t)
+c, t = jouer(V, ailleurs, "ranger")
+dire(c == 1 and t.startswith("vtx ranger attend la suite : vtx ranger PROG.vtx [PROG.adn]\n"), "un verbe sans son programme : ce qu'il attend", t)
+# les exemples de la documentation : un programme et son module dans un ADN, trois mots abîmés, réparés
+ex = os.path.join(racine, "exemples128")
+jouer(V, ailleurs, "ranger", os.path.join(ex, "roue.vtx"), "roue.adn")
+c, t = jouer(V, ailleurs, "roue.adn", "70")
+dire(c == 0 and t.endswith("et 455 tours par kilomètre\n"), "exemples128/roue.vtx : l'ADN lancé ailleurs, avec son module", t)
+jouer(V, ailleurs, "forger", os.path.join(ex, "abimer.vtx"), "-o", "abimer.exe")
+r = subprocess.run([os.path.join(ailleurs, "abimer.exe"), "roue.adn", "malade.adn", "3"], cwd=ailleurs, capture_output=True, env=ENV)
+c, t = jouer(V, ailleurs, "relire", "malade.adn", "guerie.adn")
+lu = [open(os.path.join(ailleurs, x), "rb").read() for x in ("roue.adn", "malade.adn", "guerie.adn")]
+dire(c == 0 and t.count("1 mot(s) réparé(s)") == 3 and lu[0] == lu[2] != lu[1], "exemples128/abimer.vtx : trois mots abîmés, réparés, l'ADN d'avant octet pour octet", t)
+# la graine : ce seul exécutable s'installe, écrit Ogmios et le forge
+inst = os.path.join(T, "maison")
+c, t = jouer(V, ailleurs, "installer", inst, "--essai")
+vi = os.path.join(inst, "vtx" + (".exe" if os.name == "nt" else ""))
+c2, t2 = jouer(vi, os.path.join(inst, "travail"), "essai.vtx") if os.path.exists(vi) else (1, "")
+dire(c == c2 == 0 and t2 == "bonjour de Vercintorix\n" and any(x.startswith("ogmios_vtx") for x in os.listdir(inst)),
+     "vtx installer : vtx copié, Ogmios forgé, le premier programme lancé par le vtx installé", t + t2)
 
 shutil.rmtree(T, ignore_errors=True)
 print("l'outil vtx : " + ("tout est conforme" if echecs == 0 else f"{echecs} échec(s)"))

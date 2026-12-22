@@ -2557,3 +2557,27 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - sucellos/sucellos.vtx : su_image_charger(nom, adr) (le format .toile), su_image (un morceau, le magenta #FF00FF
   transparent), su_image_taille (mise à la taille), su_largeur_ecran, su_hauteur_ecran.
 - Version 932.
+
+## 0.933 à 0.938
+- Le détail est au carnet (`docs/vtx-carnet.md`) et dans la référence (`docs/vtx-langage.md`, sections 15 à 20) : les tableaux de
+  structures, les énumérations, le relatif, les tableaux de tableaux, les constantes tableaux, les lignes d'un programme à
+  modules, la preuve d'une mort.
+
+## 0.939 : l'outil vtx, un programme est aussi un module, l'ADN sans Rust
+- `vtxc/vtx.vtx` (neuf) : l'outil. `importer "vtxc128.vtx" comme vtxc; importer "../chimie/adn_lecteur.vtx" comme adn; importer
+  "../lugus/lugus.vtx";` ; SIGNATURE_COMPILATEUR (écrite par `vtxc/signature_vtx.py` ou `vtx signer`) ; le texte d'Ogmios à la
+  fin (`vtxc/ogmios_embarque.py`). Pour les essais : `python3 tests/outil.py` le forge et le garde.
+- `vtxc/vtxc128.vtx` : `retirer_principaux`, `texte_assemble`, `charger_lignes`, `compilation_*`, `tas_de` (le champ `tas` d'une
+  Struct), `K_MODULES` ; TAS_DEBUT 1073741824 (le cube 64 de l'étage 3), le pointeur au cube 2999, l'écoute au cube 2998 ; le
+  service 29 (choisir un cube par son chemin) en code machine. vtx128.py suit les mêmes règles.
+- `chimie/adn_lecteur.vtx` (la bibliothèque, tirée de `chimie/adn.vtx`, qui reste un programme) ; introns `assemble` et `sceau`
+  (`docs/vtx-reactions.md`, section 121). L'étage 2 : l'ADN de 0 à 202 millions, l'outil au cube 2500, la machine des mots aux
+  cubes 3000 et suivants.
+- `lugus/lugus.vtx` : `lg_neuve`, `lg_entrer`, `lg_monde(k)` (les fichiers, les arguments à partir du k-ième).
+- `forge/construire.vtx` : refait `vtxc/vtx.vtx` et la signature ; `le_pont` (forge/vtxc128.vtx) pour un père d'avant la 0.939.
+- Ne pas employer dans vtxc128.vtx, vtx.vtx, adn_lecteur.vtx, lugus.vtx, construire.vtx une nouveauté du langage de la version
+  qu'on écrit : le père les compile.
+- `outils/renouveler.sh` : vtxc128.mots, la signature, vtx64, cargo build. `outils/lecteur.sh` : le lecteur embarqué dans lugus.
+- Tests : `test_programme_module.py`, `test_outil_vtx.py`. L'exécutable Windows s'essaie sous Wine avec un environnement vide
+  (`env -i HOME=… PATH=/usr/bin:/bin /usr/lib/wine/wine64 vtx.exe …`).
+- Version 939.

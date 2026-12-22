@@ -206,6 +206,22 @@ garde.
   priorités, le différentiel, les flottants de 64 bits, l'ombre, le feu…) ; Lugus a ses propres tests de tout cela.
   `--geles` les joue. Ils pourront partir avec les machines gelées elles-mêmes.
 
+## 0.939 : l'outil sorti du compilateur
+
+vtxc128.vtx n'est plus que le compilateur ; l'outil est `vtxc/vtx.vtx`, qui l'importe `comme vtxc`, avec le lecteur d'ADN
+(`chimie/adn_lecteur.vtx`, `comme adn`) et la machine des mots (`lugus/lugus.vtx`). Un seul exécutable, forgé par lui-même :
+tout ce que lugus.exe faisait seul avec l'ADN se fait maintenant en vtx (`docs/vtx-langage.md`, section 22). Ce que cela a
+demandé au compilateur :
+- **un tas à lui** (`nouveau` dans vtxc128.vtx : le cube 64 de l'étage 3) : ses structures ne se mêlent plus à celles du
+  programme qui l'importe ;
+- **compiler plusieurs fois** : `ctx_neuf()`, `compilation_marquer()`, `compilation_rendre(m)` ; `compilation_ecouter(1)` garde
+  ce qu'il dit au lieu de l'écrire ;
+- **lire un texte de la mémoire** : `charger_lignes(c, liste, chemin, affiche, dossier)`, et le texte assemblé
+  (`texte_assemble(c)`, les lignes `__segment N NOM`).
+
+La machine Rust (lugus.exe) garde le même comportement et sert de témoin : `tests/test_outil_vtx.py` compare les deux, phrase
+pour phrase et octet pour octet.
+
 ## Ce qui ne change pas
 
 - La liste du 128 (`docs/vtx-liste-128.md`) ; le Vergobret en 64 bits ; le Druide sur l'ARN et le cube, jamais l'ADN.

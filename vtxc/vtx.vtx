@@ -362,6 +362,7 @@ fonction promesses_tenues(prog: texte) {
 // le programme entier jugé ; rend 0 si quelque chose est faux (c'est dit). Un programme sans exemple ni promesse n'est pas
 // compilé une fois de plus.
 fonction juger(prog: texte) {
+    present_ou_quitter(prog);
     soit m = vtxc.compilation_marquer();
     soit c = charger(prog, 0);
     soit bon = c.erreur == 0;
@@ -1307,24 +1308,103 @@ fonction installer() {
 }
 
 // ------------------------------------------------------------------------------------------ l'outil
+// les verbes : « # » ouvre une partie ; sinon ce qui s'écrit après vtx, puis ce que cela fait
+constante VERBES = [
+    "# lancer",
+    "PROG.vtx [ARGUMENTS…]|jugé (ses exemples, ses promesses), forgé en code machine, lancé",
+    "PROG.adn [ARGUMENTS…]|un ADN (ou un .arn, un .hex, un .cub) vérifié, réparé s'il le faut, lancé",
+    "# sans lancer",
+    "forger PROG.vtx [-o EXE] [--windows]|l'exécutable (--windows, --linux : pour l'autre système)",
+    "juger PROG.vtx|ses exemples rejoués, ses promesses vérifiées",
+    "compiler PROG.vtx [PROG.mots]|ses mots de 128 bits (Lugus)",
+    "# l'ADN",
+    "ranger PROG.vtx [PROG.adn]|ses mots et leurs trois témoins, son texte, ses modules, sa carte",
+    "relire PROG.adn [COPIE.adn]|vérifié, réparé ; la copie est saine",
+    "transcrire PROG.adn [PROG.arn]|vérifié, réparé, transcrit (en .mots ou en .arn) ; son texte vérifié",
+    "arnc PROG.vtx [PROG.arn]|le programme né en ARN",
+    "retrotranscrire PROG.arn [PROG.adn]|l'ARN rendu à l'ADN",
+    "hex BRIN [PROG.hex]|chaque mot à sa place du cube",
+    "cube BRIN [FRÉQUENCE]|le brin dans le cube : le cube, l'anti-cube et l'ombre de chaque étage",
+    "carte PROG [--tout]|ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle",
+    "# les modules",
+    "cataloguer DOSSIER|ses modules, leurs empreintes, leurs molécules",
+    "empreinte MODULE.vtx…|ce qu'on écrit pour importer ce module-là, et pas un autre",
+    "morceaux PROG.vtx|ses molécules, une par une",
+    "# vtx lui-même",
+    "installer [DOSSIER] [--essai]|vtx, Ogmios et ses raccourcis, depuis ce seul exécutable",
+    "construire [DOSSIER] [--verifier]|vtx refait par vtx depuis ses sources (vtx_neuf)",
+    "graine [vtxc128.vtx] [-o MOTS]|les mots du compilateur",
+    "mots PROG.vtx|les mots et la carte, pour Ogmios",
+    "pas PROG.vtx|les mots et les lignes, pour le pas à pas d'Ogmios",
+    "version|sa version",
+    "aide|ces lignes"
+];
+
+// la longueur d'un texte à l'écran, des espaces jusqu'à la colonne c
+fonction jusqu_a(t: texte, c): texte {
+    soit r: texte = t;
+    tantque longueur(r) < c {
+        r = r + " ";
+    }
+    retour r;
+}
+
 fonction aide() {
-    ecrire("vtx PROG.vtx [ARGUMENTS…] : juger PROG (ses exemples, ses promesses), le forger en code machine, puis le lancer\n");
-    ecrire("vtx PROG.adn [ARGUMENTS…] : lancer un ADN (ou un .arn, un .hex, un .cub) : vérifié et réparé d'abord\n");
-    ecrire("vtx forger PROG.vtx [-o EXE] [--windows | --linux] : forger seulement\n");
-    ecrire("vtx juger PROG.vtx : les exemples rejoués, les promesses vérifiées, rien d'autre\n");
-    ecrire("vtx compiler PROG.vtx [PROG.mots] : les mots de Lugus\n\n");
-    ecrire("vtx ranger PROG.vtx [PROG.adn] : l'ADN du programme (ses mots et leurs trois témoins, son texte, ses modules, sa carte)\n");
-    ecrire("vtx arnc PROG.vtx [PROG.arn] : le programme né en ARN\n");
-    ecrire("vtx retrotranscrire PROG.arn [PROG-c.adn] : l'ARN rendu à l'ADN\n");
-    ecrire("vtx transcrire PROG.adn [PROG.mots | PROG.arn] : l'ADN vérifié, réparé, transcrit ; son texte vérifié\n");
-    ecrire("vtx relire PROG.adn [COPIE.adn], vtx hex BRIN [PROG.hex], vtx cube BRIN [FRÉQUENCE]\n");
-    ecrire("vtx carte PROG.vtx [--tout] : ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle (aussi un ADN, un ARN)\n");
-    ecrire("vtx morceaux PROG.vtx, vtx cataloguer DOSSIER, vtx empreinte MODULE.vtx…\n\n");
-    ecrire("vtx installer [DOSSIER] [--essai] : vtx, Ogmios et ses raccourcis (la graine : ce seul exécutable)\n");
-    ecrire("vtx construire [DOSSIER] [--verifier] : vtx se construit lui-même depuis ses sources (vtx_neuf)\n");
-    ecrire("vtx graine [vtxc128.vtx] [-o vtxc128.mots] : la graine de Lugus, sans Rust\n");
-    ecrire("vtx mots PROG.vtx, vtx pas PROG.vtx : les mots, la carte et les lignes, pour Ogmios\n");
-    ecrire("vtx version\n");
+    ecrire("vtx 0." + texte(vtxc.X_VERSION) + " : tout Vercintorix dans cet exécutable\n");
+    pour i dans 0..longueur(VERBES) {
+        soit v: texte = VERBES[i];
+        si car(v, 0) == '#' {
+            ecrire("\n" + sous_texte(v, 2, longueur(v)) + "\n");
+        } sinon {
+            soit k = position(v, "|");
+            soit a: texte = "  vtx " + sous_texte(v, 0, k);
+            ecrire(jusqu_a(a, 43) + sous_texte(v, k + 1, longueur(v)) + "\n");
+        }
+    }
+}
+
+// le verbe v de la table : son nom (le premier mot) ; vide pour une partie, ou pour un programme
+fonction nom_du_verbe(v: texte): texte {
+    si car(v, 0) == '#' || car(v, 0) == 'P' {
+        retour "";
+    }
+    soit k = 0;
+    tantque car(v, k) != ' ' && car(v, k) != '|' {
+        k = k + 1;
+    }
+    retour sous_texte(v, 0, k);
+}
+
+// ce mot n'est pas compris, ou il lui manque la suite : le dire, et proposer le plus proche
+fonction pas_compris(cmd: texte) {
+    soit proche: texte = "";
+    soit ecart = 3;
+    pour i dans 0..longueur(VERBES) {
+        soit v: texte = VERBES[i];
+        soit nom: texte = nom_du_verbe(v);
+        si nom == cmd {
+            soit k = position(v, "|");
+            ecrire("vtx " + cmd + " attend la suite : vtx " + sous_texte(v, 0, k) + "\n");
+            ecrire("    " + sous_texte(v, k + 1, longueur(v)) + "\n");
+            quitter(1);
+        }
+        si longueur(nom) > 0 {
+            soit e = vtxc.ecart_noms(cmd, nom, 2);
+            si e < ecart {
+                ecart = e;
+                proche = nom;
+            }
+        }
+    }
+    si fichier_present(cmd + ".vtx") {
+        proche = cmd + ".vtx";
+    }
+    ecrire("vtx : « " + cmd + " » n'est ni un verbe, ni un programme (.vtx, .adn, .arn, .hex, .cub)\n");
+    si longueur(proche) > 0 {
+        ecrire("    vouliez-vous dire « " + proche + " » ?\n");
+    }
+    ecrire("vtx aide : tous les verbes\n");
+    quitter(1);
 }
 
 fonction principal() {
@@ -1337,7 +1417,11 @@ fonction principal() {
     soit n = nombre_arguments();
     si cmd == "version" {
         // 0.907 : la version vient de X_VERSION
-        ecrire("vtx 0." + texte(vtxc.X_VERSION) + " : vtxc128 en code machine, sans Lugus, Rust ni Python\n");
+        ecrire("vtx 0." + texte(vtxc.X_VERSION) + " : en code machine, né de lui-même, sans Rust ni Python\n");
+        retour;
+    }
+    si cmd == "aide" || cmd == "--aide" || cmd == "-h" || cmd == "--help" {
+        aide();
         retour;
     }
     si cmd == "forger" && n >= 2 {
@@ -1440,7 +1524,7 @@ fonction principal() {
         lancer_brin(cmd);
         retour;
     }
-    aide();
+    pas_compris(cmd);
 }
 // 0.860 : Ogmios, porté par la graine (ogmios/ogmios.vtx, recopié par vtxc/ogmios_embarque.py)
 fonction texte_ogmios() {

@@ -656,7 +656,8 @@ des ARN différents selon le besoin, apprend, se répare, et meurt plutôt que d
   - le fichier est une suite de sections, chacune entre ses bornes : `GU nom N`, N lignes, puis `AG` (comme les bornes
     GU…AG d'un intron). La lecture saute une section qu'elle ne connaît pas sans rien analyser, et la garde telle
     quelle : un ADN d'une version future reste lisible. Un ADN de la version 2 se lit encore ;
-  - sections : `mots`, `molecules`, `ombres`, `neutrons`, puis les introns : `isotopes`, `source`, `epigenome`.
+  - sections : `mots`, `molecules`, `ombres`, `neutrons`, puis les introns : `isotopes`, `source`, `epigenome` (0.939 : et
+    `assemble`, `sceau` ; section 121).
 - **Les isotopes lourds** : `= v * v / (2.0 * d) -> a lourd` marque une liaison critique.
   - Le code ne change pas (les mêmes mots avec ou sans `lourd`, dans les deux compilateurs) ;
   - la réaction qui la porte est un isotope lourd : ses mots gardent leurs neutrons dans l'ADN, même hors des
@@ -4846,3 +4847,35 @@ son dialogue dans la fenêtre des explications (en bas à droite) ; accentuer so
 - **Honnêtement, ce qu'il ne fait pas encore** : poser une potion d'un geste (on la recopie) ; lire l'arbre du
   compilateur (il lit les jetons : il peut se tromper de contexte, d'où « à vérifier ») ; sa mémoire d'évolution n'est pas
   encore dans le nemeton ; Ésus et le dépliage sont encore choisis par l'évolution du Druide, pas par Gutuater.
+
+## 121. Un ADN porte ses modules, et le sceau de son texte (22 décembre, 0.939)
+
+**Ce qui manquait.** L'intron `source` garde le texte du programme, mais pas celui de ses modules : rangé loin de son dossier, un
+programme à modules ne se recompilait plus. Et quand le compilateur changeait, plus rien ne disait si le texte gardé était
+toujours celui du rangement : les mots recompilés différaient dans les deux cas.
+
+**L'intron `assemble`** (seulement si le programme a des modules) : le texte du programme avec celui de ses modules, chaque
+morceau annoncé par une ligne `__segment N NOM`. Le compilateur l'écrit (`code.src`) et le relit sans aucun autre fichier ; il
+redonne les mêmes mots, et les mêmes lignes dans ses messages.
+
+**L'intron `sceau`** : une ligne par texte gardé (« source|N », « assemble|N »), N étant la signature du texte (FNV-1a de 64 bits
+sur ses caractères). L'ordre des introns : isotopes, source, assemble, sceau, compilateur, faces.
+
+**Ce que dit le texte d'un ADN**, dans l'ordre :
+
+| Le sceau | Les mots recompilés | Le texte |
+|---|---|---|
+| le reconnaît | les mêmes | vrai |
+| le reconnaît | différents | vrai : c'est le compilateur qui a changé depuis |
+| ne le reconnaît pas | peu importe | faux : retouché depuis le rangement |
+| absent (un ADN d'avant la 0.939) | les mêmes | vrai |
+| absent | différents | inconnu, ou faux si le compilateur n'a pas changé |
+
+Le sceau dit « ce texte n'a pas changé », pas « ce texte est de telle personne » : ce n'est pas une signature d'auteur.
+
+**Lancer un ADN sans Rust** (l'outil vtx) : ses témoins le vérifient et le réparent ; son texte vrai est forgé en code machine et
+gardé dans l'atelier (`~/.vercintorix/arn/NOM-SIGNATURE`, avec un témoin relu avant chaque lancement) ; sans texte, ou si le texte est
+faux, ses mots sont joués par la machine des mots écrite en vtx, et vtx dit pourquoi.
+
+Les deux lecteurs (chimie/adn_lecteur.vtx et chimie/adn.py) écrivent le même ADN, octet pour octet : 236 programmes du dépôt. Tests :
+`tests/test_programme_module.py`, `tests/test_outil_vtx.py`, `tests/test_adn_chemin.py`.

@@ -1,0 +1,12 @@
+// machine : lugus
+// 0.939 : un programme qui est aussi un module. Lancé, il parle ; importé (roue.vtx), il prête ses fonctions, et son
+// principal est laissé de côté. Ses exemples et ses promesses sont jugés dans les deux cas.
+fonction tour(r: flottant): flottant touche rien { retour 2.0 * pi() * r; }
+fonction aire(r: flottant): flottant touche rien { retour pi() * r * r; }
+
+exemple tour(0.5) == pi();
+exemple aire(1.0) == pi();
+
+fonction principal() {
+    afficher("un cercle de rayon 2 : le tour", tour(2.0), "l'aire", aire(2.0));
+}
