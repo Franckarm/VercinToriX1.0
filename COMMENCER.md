@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.941)
+# Commencer avec Vercintorix (0.942)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -26,13 +26,14 @@ sans aucun autre fichier que vtx ; il est vérifié et réparé d'abord.
 vtx_neuf.exe ranger programme.vtx           programme.adn
 vtx_neuf.exe programme.adn [ARGUMENTS…]     vérifié, réparé s'il le faut, puis lancé
 vtx_neuf.exe relire programme.adn saine.adn ce qui était abîmé, et la copie saine
+vtx_neuf.exe refaire abime.adn              trop abîmé pour ses témoins : refait depuis son texte, si celui-ci est vrai
 vtx_neuf.exe carte programme.adn            ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle
 vtx_neuf.exe eprouver programme.adn 70      ce qu'il rend avec 70, noté dans l'ADN ; sans argument : tout ce qui est noté, rejoué
 vtx_neuf.exe apprendre programme.adn        ses souvenirs (ce que ses réactions ont déjà calculé) gardés pour la fois suivante
 ```
 
-**D'où vient une valeur** : `vtx_neuf.exe pourquoi programme.vtx` lance un programme à réactions, puis remonte chaque liaison
-jusqu'aux nombres et aux entrées dont elle vient.
+**D'où vient une valeur** : `vtx_neuf.exe pourquoi programme.vtx` lance le programme, puis remonte ce qu'il montre de ligne en ligne,
+jusqu'aux nombres et aux entrées dont cela vient ; `vtx_neuf.exe pourquoi programme.vtx total` : la variable `total`.
 
 **vtx lui-même** : `vtx_neuf.exe construire .` le refait depuis ses sources ; `vtx_neuf.exe version` dit sa version.
 

@@ -192,6 +192,35 @@ fn presenter_lugus(s: &Spu128) -> u128 {
 }
 
 /// 0.64 : le cube du programme lancé depuis son cube (ses faces), donné à la machine qui le joue
+/// 0.942 : le programme lancé depuis son texte : si la machine s'arrête sur une erreur, elle dit dans quelle fonction
+static TEXTE_LANCE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// « dans « f », ligne N » : la fonction du programme où la machine s'est arrêtée (celle qui a appelé, si c'est le prélude) et la
+/// ligne où elle commence ; vtxc128 est relu seulement alors (la carte des mots), et la pile remontée par ses cadres (R13)
+fn ou_est_ce(spu: &mut Spu128, prog: &str) -> Option<String> {
+    let source = std::fs::read_to_string(prog).ok()?;
+    let c = machine128::compiler128_carte(&nombres128(VTXC128), &source, &dossier_de128(prog), COMPLET128).ok()?;
+    let mut places: Vec<(u128, &str)> = c.carte.lines().filter_map(|l| {
+        let (n, m) = l.split_once('|')?;
+        Some((m.parse::<u128>().ok()?, n))
+    }).collect();
+    places.sort();
+    let (mut pc, mut cadre) = (spu.pc, spu.r[13]);
+    for _ in 0..64 {
+        let nom = places.iter().rev().find(|(m, _)| *m <= pc / 2)?.1;
+        if let Some(l) = source.lines().position(|l| {
+            let l = l.trim_start();
+            l.starts_with("fonction ") && l[9..].trim_start().strip_prefix(nom).map(|x| x.trim_start().starts_with('(')).unwrap_or(false)
+        }) {
+            return Some(format!("dans « {} », qui commence à la ligne {} (« vtx {} » dit la ligne même, « vtx pourquoi {} » d'où vient la valeur)",
+                                nom, l + 1, prog, prog));
+        }
+        pc = spu.lire(cadre.wrapping_add(1));
+        cadre = spu.lire(cadre);
+    }
+    None
+}
+
 static CUBE_LANCE: std::sync::Mutex<Option<crate::hote::CubeProgramme>> = std::sync::Mutex::new(None);
 
 /// 0.900 : le rythme du programme pour le Druide : « rythme VERSION lugus ENTREES DUREE_US 0 0 0 EMPREINTE » au bout de
@@ -418,6 +447,9 @@ fn jouer_avec(mots: &[u128], entrees: &[String], dossier: Option<std::path::Path
     }
     if let Err(e) = r {
         dire!("erreur : {}", e);
+        if let Some(l) = TEXTE_LANCE.lock().unwrap().take().and_then(|p| ou_est_ce(&mut spu, &p)) {
+            dire!("  {}", l);
+        }
         sortie::finir();
         sortir(1);
     }
@@ -1062,6 +1094,7 @@ fn lugus() {
         let mots = compiler_ou_sortir(&nombres128(VTXC128), &args[1], COMPLET128);
         let dossier = std::path::Path::new(&args[1]).parent().map(|p| p.to_path_buf());
         let debut_rythme = std::time::Instant::now();
+        *TEXTE_LANCE.lock().unwrap() = Some(args[1].clone());
         let spu = jouer_avec(&mots, &args[2..], dossier, None, None);
         noter_rythme(&args[1], &args[2..], debut_rythme.elapsed().as_micros() as u64, spu.sortie.iter().chain(spu.texte.iter()).copied());
     } else {

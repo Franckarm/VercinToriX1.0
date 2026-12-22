@@ -861,6 +861,14 @@ impl Spu128 {
             }
             // 0.859o : systeme() : 1 Linux (et les autres Unix), 2 Windows
             43 => Ok(if cfg!(windows) { 2 } else { 1 }),
+            // 0.942 : le décalage de l'heure locale (secondes, un million de plus) : Windows le tient à jour dans la page que chaque
+            // programme peut lire (KUSER_SHARED_DATA.TimeZoneBias) ; ailleurs 0 : le prélude lit le fuseau lui-même
+            62 => Ok(if cfg!(windows) {
+                let biais = unsafe { std::ptr::read_volatile(0x7FFE_0020 as *const i64) };
+                (1_000_000 - biais / 10_000_000) as u128
+            } else {
+                0
+            }),
             // 0.859z : le titre de la fenêtre (le code machine sous Windows) : rien ici
             48 => Ok(0),
             // 0.880 : dormir(ms) : le fil s'endort (60 000 ms au plus)

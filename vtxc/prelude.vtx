@@ -4486,8 +4486,7 @@ fonction nombre_arguments() {
     retour __service(37, 0);
 }
 // 0.859n : la date (le point 8) : maintenant() rend les secondes écoulées depuis le 1er janvier 1970 à minuit, en temps
-// universel (UTC) ; les fonctions date_… les découpent (le calendrier grégorien) ; l'heure locale : ajouter le décalage
-// soi-même (Paris : 3600 en hiver, 7200 en été)
+// universel (UTC) ; les fonctions date_… les découpent (le calendrier grégorien) ; heure_locale() : l'heure d'ici (0.942)
 fonction maintenant() {
     retour __service(18, 2);
 }
@@ -4554,6 +4553,251 @@ fonction date_texte(s): texte {
     changer_car(t, 16, 58);
     __date_chiffres(t, 17, s % 60, 2);
     retour t;
+}
+// 0.942 : l'heure locale. decalage_local() : les secondes à ajouter au temps universel ici et maintenant (Paris : 3600 en hiver, 7200
+// en été ; New York : -18000) ; heure_locale() : maintenant(), à l'heure d'ici, pour les fonctions date_…
+// Windows le sait (service 62, un million de plus pour rester positif ; 0 : la machine ne le dit pas, alors le temps universel) ;
+// ailleurs, le fuseau est lu comme le système le lit : la variable TZ, sinon /etc/localtime (le format TZif et sa règle finale)
+fonction heure_locale() {
+    retour maintenant() + decalage_local();
+}
+fonction decalage_local() {
+    si systeme() == 2 {
+        soit w = __service(62, 0);
+        si w == 0 {
+            retour 0;
+        }
+        retour w - 1000000;
+    }
+    retour __fuseau_de(environnement("TZ"), maintenant());
+}
+// une variable du système (« HOME », « TZ », « PATH »…) ; le texte vide si elle n'existe pas
+fonction environnement(nom: texte): texte {
+    soit nn = longueur(nom);
+    pour n dans 0..1000 {
+        soit base = (1073741824 + n) << 32;
+        si __service(38, base) == (0 - 1) {
+            retour texte_neuf(0);
+        }
+        soit k = 0;
+        tantque k < nn && __service(38, base | k) == car(nom, k) {
+            k = k + 1;
+        }
+        si k == nn && __service(38, base | k) == 61 {
+            soit l = 0;
+            tantque l < 32768 && __service(38, base | (nn + 1 + l)) != (0 - 1) {
+                l = l + 1;
+            }
+            soit t = texte_neuf(l);
+            pour i dans 0..l {
+                changer_car(t, i, __service(38, base | (nn + 1 + i)));
+            }
+            retour t;
+        }
+    }
+    retour texte_neuf(0);
+}
+// le décalage du fuseau tz (« Europe/Paris », « CET-1CEST,M3.5.0,M10.5.0/3 », le texte vide : celui du système) au moment s
+fonction __fuseau_de(tz: texte, s) {
+    soit nom = tz;
+    si longueur(nom) > 0 && car(nom, 0) == 58 {
+        nom = sous_texte(nom, 1, longueur(nom));
+    }
+    soit chemin = "octets:/etc/localtime";
+    si longueur(nom) > 0 {
+        chemin = __texte_plus("octets:/usr/share/zoneinfo/", nom);
+        si car(nom, 0) == 47 {
+            chemin = __texte_plus("octets:", nom);
+        }
+    }
+    soit c = ouvrir_lecture(chemin);
+    si c != (0 - 1) {
+        soit o = tableau(0);
+        soit x = lire_car(c);
+        tantque x != (0 - 1) && longueur(o) < 200000 {
+            ajouter(o, x);
+            x = lire_car(c);
+        }
+        fermer(c);
+        si longueur(o) > 44 && o[0] == 84 && o[1] == 90 && o[2] == 105 && o[3] == 102 {
+            retour __tzif(o, s);
+        }
+    }
+    soit r = tableau(0);
+    pour i dans 0..longueur(nom) {
+        ajouter(r, car(nom, i));
+    }
+    retour __tz_regle(r, s);
+}
+fonction __tz_mot(o, p, n) {
+    soit v = 0;
+    pour i dans 0..n {
+        v = (v << 8) | o[p + i];
+    }
+    retour v;
+}
+fonction __tzif(o, s) {
+    // l'en-tête : six nombres (UT, standard, secondes ajoutées, transitions, types, lettres) ; la version 2 les redonne en 64 bits
+    soit p = 0;
+    soit w = 4;
+    si o[4] >= 50 {
+        p = 44 + __tz_mot(o, 20, 4) + __tz_mot(o, 24, 4) + 8 * __tz_mot(o, 28, 4) + 5 * __tz_mot(o, 32, 4) + 6 * __tz_mot(o, 36, 4)
+            + __tz_mot(o, 40, 4);
+        w = 8;
+    }
+    soit nt = __tz_mot(o, p + 32, 4);
+    soit ny = __tz_mot(o, p + 36, 4);
+    soit d = p + 44;
+    soit types = d + nt * (w + 1);
+    soit k = 0;                                   // combien de transitions sont passées (celles d'avant 1970 sont négatives)
+    tantque k < nt && (o[d + k * w] >= 128 || __tz_mot(o, d + k * w, w) <= s) {
+        k = k + 1;
+    }
+    si k == nt && w == 8 {
+        // après la dernière : la règle écrite à la fin, entre deux fins de ligne
+        soit q = types + 6 * ny + __tz_mot(o, p + 40, 4) + 12 * __tz_mot(o, p + 28, 4) + __tz_mot(o, p + 24, 4) + __tz_mot(o, p + 20, 4) + 1;
+        soit r = tableau(0);
+        tantque q < longueur(o) && o[q] != 10 {
+            ajouter(r, o[q]);
+            q = q + 1;
+        }
+        si longueur(r) > 0 {
+            retour __tz_regle(r, s);
+        }
+    }
+    soit y = 0;
+    si k > 0 {
+        y = o[d + nt * w + k - 1];
+    }
+    soit v = __tz_mot(o, types + 6 * y, 4);
+    si v >= 2147483648 {
+        retour 0 - (4294967296 - v);
+    }
+    retour v;
+}
+// la lecture d'une règle : r ses caractères, e[0] la place
+fonction __tz_la(r, e) {
+    si e[0] < longueur(r) {
+        retour r[e[0]];
+    }
+    retour 0;
+}
+fonction __tz_nombre(r, e) {
+    soit v = 0;
+    tantque __tz_la(r, e) >= 48 && __tz_la(r, e) <= 57 {
+        v = v * 10 + __tz_la(r, e) - 48;
+        e[0] = e[0] + 1;
+    }
+    retour v;
+}
+fonction __tz_duree(r, e) {
+    // [+-]heures[:minutes[:secondes]]
+    soit moins = 0;
+    si __tz_la(r, e) == 45 || __tz_la(r, e) == 43 {
+        moins = __tz_la(r, e) == 45;
+        e[0] = e[0] + 1;
+    }
+    soit v = 3600 * __tz_nombre(r, e);
+    si __tz_la(r, e) == 58 {
+        e[0] = e[0] + 1;
+        v = v + 60 * __tz_nombre(r, e);
+        si __tz_la(r, e) == 58 {
+            e[0] = e[0] + 1;
+            v = v + __tz_nombre(r, e);
+        }
+    }
+    si moins == 1 {
+        retour 0 - v;
+    }
+    retour v;
+}
+fonction __tz_nom(r, e) {
+    si __tz_la(r, e) == 60 {
+        tantque __tz_la(r, e) != 0 && __tz_la(r, e) != 62 {
+            e[0] = e[0] + 1;
+        }
+        e[0] = e[0] + 1;
+        retour;
+    }
+    tantque __tz_la(r, e) >= 65 {
+        e[0] = e[0] + 1;
+    }
+}
+fonction __jours_civils(a, m, j) {
+    // les jours depuis le 1er janvier 1970 (l'inverse de __date_civile)
+    soit y = a - (m <= 2);
+    soit ere = y / 400;
+    soit ade = y - ere * 400;
+    soit jda = (153 * ((m + 9) % 12) + 2) / 5 + j - 1;
+    retour ere * 146097 + ade * 365 + ade / 4 - ade / 100 + jda - 719468;
+}
+fonction __tz_moment(r, e, a) {
+    // un changement (« ,M3.5.0/2 » : le 5e, donc le dernier, dimanche de mars, à 2 heures) de l'année a, à l'heure d'avant lui
+    e[0] = e[0] + 1;
+    soit jour = 0;
+    si __tz_la(r, e) == 77 {
+        e[0] = e[0] + 1;
+        soit m = __tz_nombre(r, e);
+        e[0] = e[0] + 1;
+        soit w = __tz_nombre(r, e);
+        e[0] = e[0] + 1;
+        soit js = __tz_nombre(r, e);
+        soit un = __jours_civils(a, m, 1);
+        jour = un + (js + 7 - (un + 4) % 7) % 7 + 7 * (w - 1);
+        soit apres = __jours_civils(a, m + 1, 1);
+        si m == 12 {
+            apres = __jours_civils(a + 1, 1, 1);
+        }
+        tantque jour >= apres {
+            jour = jour - 7;
+        }
+    } sinon si __tz_la(r, e) == 74 {
+        // Jn : le jour n de l'année, sans compter le 29 février
+        e[0] = e[0] + 1;
+        soit n = __tz_nombre(r, e);
+        jour = __jours_civils(a, 1, 1) + n - 1;
+        si n >= 60 && __jours_civils(a, 3, 1) - __jours_civils(a, 1, 1) == 60 {
+            jour = jour + 1;
+        }
+    } sinon {
+        jour = __jours_civils(a, 1, 1) + __tz_nombre(r, e);
+    }
+    soit h = 7200;
+    si __tz_la(r, e) == 47 {
+        e[0] = e[0] + 1;
+        h = __tz_duree(r, e);
+    }
+    retour jour * 86400 + h;
+}
+fonction __tz_regle(r, s) {
+    soit e = tableau(1);
+    __tz_nom(r, e);
+    si e[0] == 0 || __tz_la(r, e) == 0 {
+        retour 0;                                 // un nom sans décalage (« UTC »), ou rien
+    }
+    soit hiver = 0 - __tz_duree(r, e);
+    si __tz_la(r, e) == 0 {
+        retour hiver;
+    }
+    __tz_nom(r, e);
+    soit ete = hiver + 3600;
+    si __tz_la(r, e) != 44 && __tz_la(r, e) != 0 {
+        ete = 0 - __tz_duree(r, e);
+    }
+    si __tz_la(r, e) != 44 {
+        retour hiver;
+    }
+    soit a = date_annee(s + hiver);
+    soit debut = __tz_moment(r, e, a) - hiver;
+    soit fin = __tz_moment(r, e, a) - ete;
+    soit dedans = s >= debut && s < fin;
+    si debut > fin {
+        dedans = !(s >= fin && s < debut);        // l'hémisphère sud : l'été passe d'une année à l'autre
+    }
+    si dedans {
+        retour ete;
+    }
+    retour hiver;
 }
 // 0.859n : lancer(commande) : la commande lancée par le système (Linux, macOS : sh -c ; Windows : cmd /c), attendue ;
 // rend son code de sortie (0 : réussi), ou -1 si elle n'a pas pu être lancée. Comme pour les fichiers : refusé (-1)

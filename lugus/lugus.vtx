@@ -416,6 +416,13 @@ fonction lg_service(code, arg) {
         retour 0;
     }
     si code == 18 {
+        // (0.942 : la date et les microsecondes aussi ; avant, toujours les millisecondes)
+        si arg == 1 {
+            retour horloge_us();
+        }
+        si arg == 2 {
+            retour maintenant();
+        }
         retour horloge();
     }
     si code == 43 {

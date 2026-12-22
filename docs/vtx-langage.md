@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.941)
+# Vercintorix (vtx) : référence du langage (version 0.942)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -1187,8 +1187,9 @@ dans le module, ils gardent leur nom court. Deux modules qui ont chacun une fonc
 
 - `maintenant()` : les secondes écoulées depuis le 1er janvier 1970 à minuit, en temps universel (UTC).
   `date_annee(s)`, `date_mois(s)`, `date_jour(s)`, `date_heure(s)`, `date_minute(s)`, `date_seconde(s)`,
-  `date_jour_semaine(s)` (1 lundi … 7 dimanche), `date_texte(s)` (« 2026-12-05 19:50:00 »). L'heure de Paris :
-  `maintenant() + 3600` en hiver, `+ 7200` en été (le fuseau du système n'est pas encore lu).
+  `date_jour_semaine(s)` (1 lundi … 7 dimanche), `date_texte(s)` (« 2026-12-05 19:50:00 »). `heure_locale()` (0.942) : la
+  même chose à l'heure d'ici ; `decalage_local()` : les secondes qui les séparent (Paris : 3600 en hiver, 7200 en été).
+- `environnement(nom)` (0.942) : une variable du système (« PATH », « TZ »…) ; le texte vide si elle n'existe pas.
 - `lancer(commande)` : la commande lancée par le système (`sh -c` ; Windows : `cmd /c`), attendue ; rend son code de
   sortie (0 : réussi), -1 si elle n'a pas pu partir. Ce que le programme a déjà écrit sort avant ce qu'écrit la
   commande.
@@ -1432,7 +1433,7 @@ un logique (traiter les quatre cas), appliqué à un ensemble fermé que le prog
 Refusés, et dits de même par les deux compilateurs : une valeur qui a déjà sa branche ; un `selon` qui mêle des
 logiques et des nombres, ou deux énumérations ; un nom nu qui n'est ni une constante ni une valeur d'énumération, ou
 qui est la valeur de deux énumérations (« écris A.y ») ; une étiquette qui n'est pas une valeur écrite (`z + 1`) ;
-deux valeurs égales dans une énumération ; `Outil[]` (un tableau d'entiers suffit).
+deux valeurs égales dans une énumération.
 
 - Rendu comme une suite de `si` sur la valeur calculée une fois : les mêmes mots par vtx128.py et vtxc128 ; Lugus, la
   forge et le code machine (avec et sans `dunon;`) donnent la même sortie.
@@ -1609,7 +1610,8 @@ forge lui-même (`vtx construire`). Il ne demande ni Rust, ni Python, ni assembl
 | `vtx relire PROG.adn [COPIE.adn]` | vérifié et réparé ; la copie est saine |
 | `vtx eprouver PROG.adn [ARGUMENTS…]` | ce qu'il rend, noté dans l'ADN ; sans arguments : ses épreuves rejouées (section 25) |
 | `vtx apprendre PROG.adn [ARGUMENTS…]`, `vtx oublier PROG.adn` | ses souvenirs gardés dans l'ADN pour les lancements suivants, ou retirés (section 25) |
-| `vtx pourquoi PROG [LIAISON] [ENTRÉES…]` | d'où vient une valeur : les réactions remontées jusqu'aux constantes et aux entrées |
+| `vtx pourquoi PROG [NOM] [ENTRÉES…]` | d'où vient ce que le programme montre, ou la variable NOM : de ligne en ligne, jusqu'aux constantes et aux entrées (section 31) |
+| `vtx refaire PROG.adn [NOUVEAU.adn]` | un ADN abîmé au-delà de ses témoins, refait depuis son texte si celui-ci est vrai (section 32) |
 | `vtx transcrire PROG.adn [PROG.mots \| PROG.arn]` | vérifié, réparé, transcrit ; son texte et sa carte vérifiés |
 | `vtx arnc PROG.vtx`, `vtx retrotranscrire PROG.arn` | le programme né en ARN, puis rendu à l'ADN |
 | `vtx hex BRIN`, `vtx cube BRIN [FRÉQUENCE]` | chaque mot à sa place du cube ; le brin rangé dans des cubes |
@@ -1828,3 +1830,69 @@ allait à l'adresse 0. Les six machines disent maintenant la même chose : la ma
 - Le 65e champ d'une très grande structure n'est pas vu.
 
 Test : `tests/test_nul.py`.
+
+## 30. Un tableau d'une énumération : `Outil[]` (0.942)
+
+```
+enumeration Outil { pinceau, gomme, pipette }
+structure Boite { nom: texte, outils: Outil[] }
+
+fonction derniers(os: Outil[]): Outil[] { … }
+
+soit os: Outil[] = [Outil.pinceau, Outil.gomme];
+ajouter(os, Outil.pipette);
+os[0] = Outil.gomme;
+pour o dans os { afficher(o); }      // gomme, gomme, pipette : o est un Outil
+afficher(os);                        // [gomme, gomme, pipette]
+```
+
+- Un `Outil[]` s'écrit partout où un type s'écrit : une variable, un paramètre, un résultat, un champ, une constante ; `Outil[][]` aussi.
+  Sans type écrit, `soit os = [Outil.gomme];` en est un.
+- Seul un `Outil` y entre : « dans « os », une case attend un Outil » pour un nombre ou une valeur d'une autre énumération. `os[i]` est
+  un `Outil`, et `selon os[i] { … }` le sait.
+- Une case jamais posée est `inconnu` (0), comme toute énumération.
+
+Test : `tests/test_tableaux_enumerations.py`.
+
+## 31. `vtx pourquoi` : d'où vient ce que le programme montre (0.942)
+
+`vtx pourquoi PROG` joue le programme, puis remonte chaque valeur montrée de ligne en ligne. `exemples128/remise.vtx` :
+
+```
+ligne 20 : afficher("à payer :", du)   montre « à payer : 95 »
+    du = 95   ← ligne 19 : soit du = remise(total, 100)
+        95   ← ligne 6 : retour montant - montant / 10   (car ligne 5 : si montant > seuil, seuil = 100, montant = 105)
+            montant = 105   ← ligne 19 : soit du = remise(total, 100)
+                total = 105   ← ligne 17 : total = total + a.prix * a.nombre
+                    …
+```
+
+- `vtx pourquoi PROG total` : la dernière valeur de la variable `total` ; `vtx pourquoi PROG remise.montant` : celle de cette
+  fonction. Les nombres qui suivent sont les entrées du programme.
+- Sont suivis : les variables, les paramètres, les résultats, les champs, les cases d'un tableau (même trié), les dictionnaires, les
+  fonctions données à une autre, les modules (« outils.vtx, ligne 2 »). « (car ligne 5 : si …) » : la condition qui a laissé passer la
+  ligne, avec ce que valaient ses variables ; « (tour i = 2) » : le tour d'un `pour`.
+- Une boucle qui s'ajoute à elle-même se résume (« … la même ligne, encore 139 fois … »), jusqu'à son début.
+- Un programme arrêté par une erreur : la ligne où il s'arrête, et d'où vient la valeur en cause.
+- Un programme à réactions : ses liaisons, comme avant (0.940) ; une variable d'une fonction, comme ci-dessus.
+- **Comment** : rien n'est ajouté au programme. La machine des mots, écrite en vtx, porte une ombre : pour chaque registre et chaque mot
+  de la mémoire, le numéro de l'événement qui a fait sa valeur. Elle joue environ deux millions d'instructions par seconde, et garde les
+  huit derniers millions d'événements : au-delà, le plus ancien est oublié.
+- **Ce qu'il ne dit pas** : ce qui n'a pas eu lieu (la ligne qu'une condition a fait sauter).
+
+Test : `tests/test_pourquoi_tout.py`.
+
+## 32. `vtx refaire`, l'heure d'ici, un zéro puis un texte (0.942)
+
+- **`vtx refaire abime.adn`** : les témoins d'un ADN réparent ce qui est abîmé par endroits ; au-delà, il est « variable » et ne se lance
+  pas. Il garde pourtant son texte, et le sceau de ce texte : si le sceau est vrai, le texte est recompilé et l'ADN rangé à neuf dans
+  `abime-refait.adn` (le même, octet pour octet, que l'ADN d'origine), avec le texte à côté, `abime-refait.vtx`. L'ancien brin n'est pas
+  touché : c'est la preuve. Un texte touché aussi : rien n'est refait.
+- **`heure_locale()`** : `maintenant()` à l'heure d'ici, pour les fonctions `date_…` ; `decalage_local()` : l'écart, en secondes, l'heure
+  d'été comprise. Sous Windows, le système le tient à jour ; ailleurs, vtx lit le fuseau (la variable `TZ`, sinon `/etc/localtime`).
+  La machine des mots sous Windows ne le sait pas encore : elle rend le temps universel.
+- **`soit s = 0;` puis `s = "abc";`** : `s` est un texte, pas encore posé (`nul`), si tout ce qu'il reçoit est 0, `nul` ou un texte.
+  Avant, il se montrait comme un nombre (son adresse), et `s == "abc"` comparait des adresses. Un type écrit garde le dernier mot.
+- **La machine Rust** (`lugus.exe`) dit, sous une erreur, dans quelle fonction elle s'est arrêtée.
+
+Test : `tests/test_refaire_heure.py`.

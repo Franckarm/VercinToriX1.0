@@ -1,4 +1,4 @@
-# Vercintorix (vtx) 0.941
+# Vercintorix (vtx) 0.942
 
 Un langage de programmation en français, écrit en lui-même. Il s'inspire de la biologie, de la physique et de la chimie : un programme
 a un ADN, ses fonctions sont des molécules, la mémoire est un cube de couleurs, et la logique a quatre valeurs.
@@ -18,7 +18,7 @@ vtx roue.adn 70                              l'ADN se lance seul, ailleurs ; vé
 vtx carte exemples128/roue.vtx               ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle
 vtx eprouver roue.adn 70                     ce qu'il rend, noté dans l'ADN ; « vtx eprouver roue.adn » le rejoue et le compare
 vtx apprendre roue.adn                       ses souvenirs, gardés d'un lancement à l'autre
-vtx pourquoi exemples128/chute.vtx           d'où vient une valeur, jusqu'aux constantes et aux entrées
+vtx pourquoi exemples128/remise.vtx          d'où vient ce qu'il montre, de ligne en ligne, jusqu'aux constantes et aux entrées
 vtx construire .                             vtx refait vtx, jusqu'à ce que l'enfant soit identique à son parent
 vtx aide                                     tous les verbes
 ```
