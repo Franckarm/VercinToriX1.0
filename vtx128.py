@@ -859,6 +859,9 @@ def contient_appel(e):
     return False
 
 
+ENUM_MOTS = (("id", "nom"), ("id", "de"), ("id", "du_nom"))     # 0.938 : Outil.nom(o), Outil.de(n), Outil.du_nom(t)
+
+
 class EnumNombre(tuple):
     """0.937 : une valeur écrite d'énumération (Outil.gomme, Outil.inconnu) : le nœud ("nombre", v), qui sait de quelle
     énumération il vient (seule la vérification du type le lit ; pour le reste, un nombre comme un autre)"""
@@ -2965,6 +2968,8 @@ class Analyseur:
             # une telle fonction n'est pas recopiée en ligne (voir ENLIGNE), pour que les deux compilateurs en décident
             # de même
             fonctions[-1].rangee = not el_parcourir(corps, lambda n: n[0] not in ("rangee_lire", "rangee_ecrire"))
+        if not self.en_prelude:
+            fonctions.extend(self.fins_enum())
         connues = {f.nom for f in fonctions}
         molecules = {f.nom: f.molecule for f in fonctions if getattr(f, "molecule", None) is not None}
         for m in molecules.values():
@@ -3344,6 +3349,8 @@ class Analyseur:
         if e[0] == "var":
             return getattr(self, "enum_vars", {}).get(e[1])
         if e[0] == "appel" and isinstance(e[1], str):
+            if e[1].startswith("__de_") or e[1].startswith("__du_nom_"):
+                return e[1][5:] if e[1].startswith("__de_") else e[1][9:]
             return getattr(self, "enum_fret", {}).get(e[1])
         if e[0] == "champ_ref":
             return getattr(self, "enum_champs", {}).get(e[2])
@@ -3374,6 +3381,39 @@ class Analyseur:
             return
         dit = f"une valeur de {f}" if f else "un entier"
         raise VtxError(f"ligne {l} : {quoi} attend un {en} ({en}.… ou {en}.inconnu), pas {dit}")
+
+    def enum_mot(self, en, l):
+        """0.938 : Outil.nom(o) : le nom d'une valeur en texte ; Outil.de(n) : l'entier n en Outil (inconnu si aucune valeur
+        ne vaut n) ; Outil.du_nom(t) : le texte en Outil. L'appel d'une fonction écrite à la fin du programme (fins_enum)"""
+        self.suivant()
+        mot = self.suivant()[1]
+        self.attendre("(")
+        a = self.expr()
+        self.attendre(")")
+        f = self.enum_de(a)
+        if f is not None and (f != en or mot != "nom"):
+            raise VtxError(f"ligne {l} : {en}.{mot}(…) attend " + {"nom": f"un {en}", "de": "un entier", "du_nom": "un texte"}[mot]
+                           + f", pas une valeur de {f}")
+        if not hasattr(self, "enum_mots"):
+            self.enum_mots = []
+        if (mot, en) not in self.enum_mots:
+            self.enum_mots.append((mot, en))
+        return ("appel", f"__{mot}_{en}", [a], l)
+
+    def fins_enum(self):
+        """0.938 : les fonctions des Outil.nom, Outil.de et Outil.du_nom employés, dans l'ordre de leur premier emploi"""
+        fs = []
+        for mot, en in getattr(self, "enum_mots", []):
+            texte = lambda t: ("etiq", f"TEXTE{self.textes.setdefault(t, len(self.textes))}")
+            corps = []
+            for x, y in self.enums[en] + ([("inconnu", 0)] if mot == "nom" else []):
+                corps.append(("si", ("bin", "==", ("var", "v", 0), texte(x) if mot == "du_nom" else ("nombre", y)),
+                              [("retour", texte(x) if mot == "nom" else ("nombre", y), 0)], None, 0))
+            corps.append(("retour", texte("?") if mot == "nom" else ("nombre", 0), 0))
+            f = Fonction(f"__{mot}_{en}", ["v"], self.abaisser(corps), 0, ["t" if mot == "du_nom" else "e"], "t" if mot == "nom" else "e")
+            f.touche, f.rangee = None, False
+            fs.append(f)
+        return fs
 
     def valeur_enum(self, nom, l):
         """0.935 : Outil.gomme (le nom de l'énumération vient d'être lu) : sa valeur"""
@@ -4536,6 +4576,9 @@ class Analyseur:
                 return ("blit", LOGIQUES[v], 1 if v == "vrai" else 0)
             if v in LOGIQUES:
                 return ("qnombre", LOGIQUES[v])
+            if v in self.enums and self.est_op(".") and self.t[self.i + 1][:2] in ENUM_MOTS \
+                    and self.t[self.i + 2][:2] == ("op", "("):
+                return self.enum_mot(v, l)
             if v in self.enums and self.est_op("."):
                 return enum_nombre(self.valeur_enum(v, l), v)
             if v in self.tableaux and self.est_op("[") and self.tableaux[v][3] in RANGES:

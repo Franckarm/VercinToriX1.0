@@ -216,6 +216,7 @@ structure Ctx {
     // chaque fonction celle de son résultat et de ses paramètres (lues d'avance) ; les variables de la fonction en cours ;
     // les champs (leur énumération, 0 : un autre type, et leur structure)
     type_enum, enum_ret, enum_fnom, en_noms: Liste, ef_noms: Liste, ef_ret: Liste, ef_par: Liste, ev_noms: Liste,
+    em_mots: Liste, em_enums: Liste,              // 0.938 : les Outil.nom, Outil.de, Outil.du_nom employés
     ev_enums: Liste, ch_noms: Liste, ch_enums: Liste, ch_structs: Liste,
     tableaux: Tableau,
     textes: Texte,
@@ -3442,6 +3443,10 @@ fonction primaire(c: Ctx): Noeud {
         retour nombre(0, l);
     }
     soit en0 = enum_de(c, v);
+    si en0 != nul && est_op(c, ".") && c.tok.suivant != nul && enum_mot_de(c.tok.suivant) != 0 && c.tok.suivant.suivant != nul
+            && jeton_op(c.tok.suivant.suivant, "(") {
+        retour enum_mot(c, en0, l);
+    }
     si en0 != nul && est_op(c, ".") {
         // 0.937 : la valeur écrite sait de quelle énumération elle vient (expl, sur un nombre) : seul le type le lit
         soit nenum = nombre(valeur_enum(c, en0), l);
@@ -10489,6 +10494,14 @@ fonction enum_expr(c: Ctx, e: Noeud) {
         retour ens_trouver(c.ev_noms, c.ev_enums, e.nom);
     }
     si e.genre == N_APPEL && e.nom != 0 {
+        pour k dans 0..enum_mots_nb(c) {
+            si elem(c.em_mots, k) != 1 {
+                soit en: Enumeration = elem(c.em_enums, k);
+                si egal(e.nom, joindre_textes(enum_mot_prefixe(elem(c.em_mots, k)), en.nom)) {
+                    retour en.nom;
+                }
+            }
+        }
         retour ens_trouver(c.ef_noms, c.ef_ret, e.nom);
     }
     si e.genre == N_CHAMP {
@@ -10573,6 +10586,149 @@ fonction enum_var_pose(c: Ctx, nom, en) {
     }
     ajouter(c.ev_noms, nom);
     ajouter(c.ev_enums, en);
+}
+
+// 0.938 : Outil.nom(o) (1), Outil.de(n) (2), Outil.du_nom(t) (3), comme enum_mot et fins_enum de vtx128.py : l'appel d'une
+// fonction écrite à la fin du programme, dans l'ordre du premier emploi
+fonction enum_mot_de(j: Jeton) {
+    si j.genre != 1 {
+        retour 0;
+    }
+    si egal(j.texte, "nom") {
+        retour 1;
+    }
+    si egal(j.texte, "de") {
+        retour 2;
+    }
+    si egal(j.texte, "du_nom") {
+        retour 3;
+    }
+    retour 0;
+}
+
+fonction enum_mots_nb(c: Ctx) {
+    si c.em_mots == nul {
+        retour 0;
+    }
+    retour c.em_mots.n;
+}
+
+fonction enum_mot_prefixe(mot) {
+    si mot == 1 {
+        retour "__nom_";
+    }
+    si mot == 2 {
+        retour "__de_";
+    }
+    retour "__du_nom_";
+}
+
+fonction enum_mot(c: Ctx, en: Enumeration, l): Noeud {
+    avancer(c);
+    soit mot = enum_mot_de(c.tok);
+    avancer(c);
+    attendre(c, "(");
+    soit a: Noeud = expr(c, 0);
+    attendre(c, ")");
+    soit f = enum_expr(c, a);
+    si f != 0 {
+        si mot != 1 || !egal(f, en.nom) {
+            soit m = liste();
+            ajouter_texte(m, en.nom);
+            si mot == 1 {
+                ajouter_texte(m, ".nom(…) attend un ");
+                ajouter_texte(m, en.nom);
+            } sinon si mot == 2 {
+                ajouter_texte(m, ".de(…) attend un entier");
+            } sinon {
+                ajouter_texte(m, ".du_nom(…) attend un texte");
+            }
+            ajouter_texte(m, ", pas une valeur de ");
+            ajouter_texte(m, f);
+            erreur(c, l, texte_de(m, 0, m.n));
+        }
+    }
+    si c.em_mots == nul {
+        c.em_mots = liste();
+        c.em_enums = liste();
+    }
+    soit vu = 0;
+    pour k dans 0..c.em_mots.n {
+        si elem(c.em_mots, k) == mot && elem(c.em_enums, k) == bits(en) {
+            vu = 1;
+        }
+    }
+    si !vu {
+        ajouter(c.em_mots, mot);
+        ajouter(c.em_enums, bits(en));
+    }
+    retour appel1(joindre_textes(enum_mot_prefixe(mot), en.nom), a, l);
+}
+
+// une branche « si v == … { retour …; } » de ces fonctions
+fonction enum_branche(c: Ctx, mot, nom, val): Noeud {
+    soit gauche: Noeud = nul;
+    soit rend: Noeud = nul;
+    si mot == 3 {
+        gauche = b_texte(c, nom, 0);
+    } sinon {
+        gauche = nombre(val, 0);
+    }
+    si mot == 1 {
+        rend = b_texte(c, nom, 0);
+    } sinon {
+        rend = nombre(val, 0);
+    }
+    soit rt = noeud(N_RETOUR, 0);
+    rt.a = rend;
+    retour Noeud { genre: N_SI, a: bin("==", var_n("v", 0), gauche, 0), premier: rt, ligne: 0 };
+}
+
+fonction fins_enum(c: Ctx) {
+    si c.em_mots == nul {
+        retour;
+    }
+    pour k dans 0..c.em_mots.n {
+        soit mot = elem(c.em_mots, k);
+        soit en: Enumeration = elem(c.em_enums, k);
+        soit f = Fonction { nom: joindre_textes(enum_mot_prefixe(mot), en.nom), nb: 1, etiq: nouvelle_etiquette(c) };
+        f.params = Param { nom: "v" };
+        si mot == 3 {
+            f.params.type = T_T;
+        }
+        si mot == 1 {
+            f.rtype = T_T;
+        }
+        soit prem: Noeud = nul;
+        soit der: Noeud = nul;
+        soit kv = en.vals;
+        tantque kv != nul {
+            soit br = enum_branche(c, mot, kv.nom, kv.val);
+            si der == nul {
+                prem = br;
+            } sinon {
+                der.suivant = br;
+            }
+            der = br;
+            kv = kv.suivant;
+        }
+        si mot == 1 {
+            soit bi = enum_branche(c, mot, "inconnu", 0);
+            der.suivant = bi;
+            der = bi;
+        }
+        soit fin = noeud(N_RETOUR, 0);
+        si mot == 1 {
+            fin.a = b_texte(c, "?", 0);
+        } sinon {
+            fin.a = nombre(0, 0);
+        }
+        der.suivant = fin;
+        f.corps = prem;
+        c.der_fonction.suivant = f;
+        c.der_fonction = f;
+        noter_fonction(f);
+    }
 }
 
 fonction valeur_enum(c: Ctx, en: Enumeration) {
@@ -10987,6 +11143,9 @@ fonction programme(c: Ctx) {
         } sinon {
             erreur(c, l, "déclaration attendue");
         }
+    }
+    si !c.en_prelude && c.erreur == 0 && c.der_fonction != nul {
+        fins_enum(c);
     }
     si !c.en_prelude && c.erreur == 0 {
         c.souv_place = SOUVENIRS_DEBUT;
