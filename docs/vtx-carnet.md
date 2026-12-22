@@ -1476,7 +1476,9 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    une fois, gardées par le ramasse-miettes, en ADN. Noté, ancien : avec « dunon; », les deux compilateurs ne donnent
    pas les mêmes mots pour les tableaux de flottants (la largeur du flottant), vérifié sur la 0.937 (gobatix.vtx,
    entier128_dunon.vtx) ; la récursion sans fin n'est pas arrêtée ;
-   pas encore de tableau d'Outil.*
+   pas encore de tableau d'Outil. Vérification : 80 étapes sur 82 ; les deux autres étaient des témoins à refaire, rejoués
+   conformes : les empreintes de 20 programmes au hasard compilés sans optimiser (le prélude a 241 mots de plus, les
+   adresses se décalent ; les 78 sorties n'ont pas bougé), et les mots embarqués du conseiller (outils/druide.sh).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
