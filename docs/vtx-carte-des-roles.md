@@ -88,7 +88,8 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
 - couche : logiciel
 - rôle : compile vtx en mots de Lugus, en Rust, en SPIR-V, en code machine ; se compile lui-même.
 - possède : ses tables (étage 3, cubes 3000 à 20010 : K_VARS, K_PRELUDE, K_TEXTES, K_CONSTANTES, K_FONCTIONS, K_NOMS,
-  K_TNOMS, K_MOTS…) ; son tas (le mot 0 du cube 3 de l'étage 3 compte le sommet ; depuis 0.859k le prélude le partage).
+  K_TNOMS, K_MOTS…) ; son tas à lui (0.939 : à partir du cube 64 de l'étage 3, son sommet au cube 2999, ce qu'il dit au
+  cube 2998), que le programme qui l'importe ne partage pas.
 - reçoit : source.vtx, ses options (la ligne de commande).
 - transmet : code.mots, code.x64, code.xm, code.carte, les relevés.
 
@@ -118,12 +119,28 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
 - reçoit : les boucles en segments.
 - transmet : les tableaux cumulés.
 
-**Le lecteur d'ADN (chimie/adn.vtx)**
+**L'outil vtx (vtxc/vtx.vtx, 0.939)**
 - couche : logiciel
-- rôle : lit les fichiers d'ADN, leurs signatures et leurs neutrons ; catalogue les modules.
-- possède : le catalogue d'un dossier (catalogue.vtxcat, le cube du catalogue).
-- reçoit : un dossier, un module.
-- transmet : les modules promis par leur empreinte à `importer`.
+- rôle : le seul exécutable : juge (exemples, promesses), forge, lance ; range, relit, transcrit et lance un ADN ; s'installe et
+  se reconstruit. Il importe vtxc128, le lecteur d'ADN et la machine des mots, et ne fait que les mener.
+- possède : le cube 2500 de l'étage 2 ; l'atelier (`~/.vercintorix/arn` : une forme par nom, et son témoin).
+- reçoit : la ligne de commande.
+- transmet : les mots de vtxc128 au lecteur d'ADN (en mémoire, sans fichier) ; les exécutables au système.
+
+**Le lecteur d'ADN (chimie/adn_lecteur.vtx ; seul : chimie/adn.vtx)**
+- couche : logiciel
+- rôle : lit, vérifie, répare, range un brin ; dit la carte ; sonde un cube ; catalogue un dossier de modules (catalogue.vtxcat),
+  cherche un module par son empreinte pour `importer`.
+- possède : l'étage 2, de 0 à 202 millions (le brin, ses témoins, ses introns, le texte gardé).
+- reçoit : un fichier, ou les mots que l'outil lui donne ; de la machine Rust : neuf lignes d'entrée.
+- transmet : ce qu'il a lu (l'état de Belnap, les réparations), par la voix (`voix()`).
+
+**La machine des mots (lugus/lugus.vtx)**
+- couche : logiciel
+- rôle : joue des mots de Lugus en vtx : les exemples rejoués, un brin sans texte, le pas à pas d'Ogmios.
+- possède : l'étage 2 à partir du cube 3000 (les quatre étages de la machine jouée, ses registres, ses sorties).
+- reçoit : des mots, des entrées ; le droit de toucher le monde (`lg_monde`).
+- transmet : ses sorties, son texte, son code de sortie.
 
 **Le Druide**
 - couche : logiciel
