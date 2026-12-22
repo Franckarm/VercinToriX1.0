@@ -1,0 +1,29 @@
+// machine : lugus
+// 0.940 : les souvenirs d'un lancement à l'autre. L'atome « a » de cette réaction est lourd : ce qu'il a déjà calculé est gardé.
+//
+//   vtx ranger exemples128/souvenirs.vtx souvenirs.adn
+//   vtx souvenirs.adn long               tout est calculé
+//   vtx apprendre souvenirs.adn long     de même, et ses souvenirs entrent dans l'ADN
+//   vtx souvenirs.adn long               rien n'est recalculé : les mêmes nombres, tout de suite
+//   vtx oublier souvenirs.adn            ils en sortent
+fonction lourd(n) {
+    soit s = 0;
+    pour i dans 0..n { s = s + (i * i) % 7; }
+    retour s;
+}
+
+reaction paysage(n) -> r {
+    = lourd(n) -> a
+    = a + 1    -> r
+}
+
+fonction principal() {
+    soit taille = 1000;
+    si nombre_arguments() > 0 { taille = 20000000; }      // « long » : de grands paysages, et le temps qu'ils prennent
+    soit debut = horloge_us();
+    soit total = 0;
+    pour k dans 0..5 { total = total + paysage(taille + k); }
+    soit duree = horloge_us() - debut;
+    afficher("cinq paysages :", total);
+    si nombre_arguments() > 0 { afficher("en", duree / 1000, "millisecondes"); }
+}

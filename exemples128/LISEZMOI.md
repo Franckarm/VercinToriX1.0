@@ -15,6 +15,9 @@ s'y ouvrent de toute façon).
 |---|---|
 | `cercle.vtx`, `roue.vtx` | 0.939 : un programme qui est aussi un module, et un programme qui l'importe ; des exemples et des promesses jugés avant chaque forge ; l'ADN de `roue.vtx` porte aussi `cercle.vtx` |
 | `montrer_tableaux.vtx`, `montrer_structures.vtx` | 0.940 : une valeur se montre comme elle s'écrit : tableaux, structures, énumérations ; ce qui n'a jamais été posé se voit (`nul`, `inconnu`) |
+| `composer.vtx` | 0.940 : les fonctions sont des valeurs et gardent tout leur type : composer deux fonctions, un champ qui tient une fonction, une fonction sans nom qui remplit un tableau d'autour |
+| `souvenirs.vtx` | 0.940 : `vtx apprendre` : ce qu'une réaction a déjà calculé reste dans l'ADN, d'un lancement à l'autre |
+| `un_bit.vtx` | 0.940 : change un seul bit d'un exécutable, pour voir qu'il ne part pas ; lire et écrire un fichier octet par octet |
 | `abimer.vtx` | 0.939 : change un chiffre dans quelques mots d'un ADN, pour voir vtx le réparer (`vtx relire`) ; lire et écrire un fichier |
 | `bonjour128.vtx` | pi à 33 chiffres, 30 ! en entier_petuar, un point de matière et un mélange |
 | `degrade128.vtx` | une image de points de matière, la transparence qui descend de gauche à droite |

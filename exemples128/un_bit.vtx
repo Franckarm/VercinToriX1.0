@@ -1,0 +1,36 @@
+// machine : lugus
+// 0.940 : changer un seul bit d'un programme forgé, pour voir qu'il ne part pas (la patrouille du code machine).
+//
+//   vtx forger exemples128/cercle.vtx -o cercle.exe
+//   vtx exemples128/un_bit.vtx cercle.exe malade.exe
+//   malade.exe                                      « cet exécutable est abîmé »
+//
+// Un fichier s'ouvre octet par octet sous le nom « octets:NOM ».
+fonction principal() {
+    si nombre_arguments() < 2 {
+        afficher("un_bit SAIN.exe MALADE.exe [LA PLACE DE L'OCTET]");
+        retour;
+    }
+    soit place = 9000;
+    si nombre_arguments() > 2 { place = nombre(argument(2)); }
+    soit f = ouvrir_lecture("octets:" + argument(0));
+    si f == -1 {
+        afficher(argument(0) + " ne s'ouvre pas");
+        quitter(1);
+    }
+    soit s = ouvrir_ecriture("octets:" + argument(1));
+    soit i = 0;
+    soit x = lire_car(f);
+    tantque x != -1 {
+        si i == place {
+            afficher("l'octet", i, ":", x, "devient", x ^ 4);
+            x = x ^ 4;
+        }
+        ecrire_car(s, x);
+        i = i + 1;
+        x = lire_car(f);
+    }
+    fermer(f);
+    fermer(s);
+    afficher(argument(1), ":", i, "octets, un seul bit changé");
+}

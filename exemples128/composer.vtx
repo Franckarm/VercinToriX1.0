@@ -1,0 +1,30 @@
+// machine : lugus
+// 0.940 : les fonctions sont des valeurs, et gardent tout leur type : on les range, on les compose, on les met dans une structure.
+structure Bouton { titre: texte, geste: fonction(flottant): texte }
+
+fonction moitie(x: flottant): flottant { retour x / 2.0; }
+fonction carre(x: flottant): flottant { retour x * x; }
+fonction compter(x: flottant): texte { retour "j'ai compté " + x; }
+
+// deux fonctions en font une
+fonction puis(f: fonction(flottant): flottant, g: fonction(flottant): flottant): fonction(flottant): flottant {
+    retour fonction(x: flottant): flottant { retour g(f(x)); };
+}
+
+fonction repeter(n, geste) { pour i dans 0..n { geste(i); } }
+
+fonction principal() {
+    soit m = moitie;                          // m prend le type de moitie : son argument est converti, son résultat est un flottant
+    afficher(m(5), m(7.0) + 1.0);             // 2.5 4.5
+
+    soit p = puis(moitie, carre);
+    soit q = puis(carre, moitie);
+    afficher(p(6), q(6));                     // 9.0 18.0
+
+    soit b = Bouton { titre: "Compter", geste: compter };
+    afficher(b.geste(3), b);                  // un champ qui tient une fonction s'appelle
+
+    soit vus = [];
+    repeter(5, fonction(i) { ajouter(vus, i * i); });      // la fonction sans nom écrit dans « vus », d'autour
+    afficher(vus);                            // [0, 1, 4, 9, 16]
+}

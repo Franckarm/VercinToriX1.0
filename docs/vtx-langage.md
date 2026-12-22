@@ -1331,6 +1331,9 @@ maille règle la tessellation, et « Maillage .obj » écrit les polygones montr
 **Corrigé** : en code machine et avec `dunon;`, une fonction qui calcule en flottants pouvait abîmer deux variables de la fonction
 qui l'appelle (depuis 0.859i).
 
+**Octet par octet** : le nom « octets:NOM » ouvre un fichier sans le lire comme un texte (`ouvrir_lecture("octets:" + nom)`,
+`ouvrir_ecriture("octets:" + nom)`) : `lire_car` et `ecrire_car` y passent des octets, de 0 à 255. Exemple : `exemples128/un_bit.vtx`.
+
 0.869 : **effacer un fichier** (code machine) : `ouvrir_lecture("efface:" + nom)` l'efface et rend 0, ou -1 s'il n'y est pas.
 
 ## 15. Les tableaux de structures (0.933)
