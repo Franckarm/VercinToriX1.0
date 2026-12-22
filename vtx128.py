@@ -7316,7 +7316,7 @@ class Generateur:
             self.emettre(f"{p}{ {'+': 'ADD', '-': 'SUB', '*': 'MUL', '/': 'DIV'}[op] } R1,R1,R2")
         elif g == "appel":
             self.appel(e)
-        elif g in ("champ_ref", "champ"):              # champ flottant d'une structure
+        elif g in ("champ_ref", "champ", "appelv"):    # champ flottant d'une structure ; l'appel d'une fonction en valeur (0.940)
             self.expr_e(e)
         else:
             raise VtxError(f"ligne {ligne_de(e)} : expression flottante inattendue")

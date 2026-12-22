@@ -14254,7 +14254,7 @@ fonction expr_f(c: Ctx, e: Noeud, t) {
         si egal(e.op, "/") { rrr(c, base + 3, 1, 1, 2); }
     } sinon si g == N_APPEL {
         appel(c, e);
-    } sinon si g == N_CHAMP {
+    } sinon si g == N_CHAMP || g == N_APPELV {       // (0.940 : l'appel d'une fonction en valeur)
         expr_e(c, e);
     } sinon {
         erreur(c, e.ligne, "expression flottante inattendue");
