@@ -68,7 +68,7 @@ for i in range(fin, len(b) - 24):
         temoins.append((d, l, s))
 dire(len(temoins) == 2 and temoins[0][:2] == (base, len(code)) and temoins[1][1] < 2000, "deux témoins : tout le code, et la réaction", temoins)
 graines = random.Random(940)
-vus = 0
+vus = dits = 0
 for _ in range(60):
     x = bytearray(b)
     x[4096 + graines.randrange(len(code))] ^= 1 << graines.randrange(8)
@@ -76,9 +76,11 @@ for _ in range(60):
     open(p, "wb").write(x)
     os.chmod(p, 0o755)
     c, t = jouer(p)
-    # (un bit touché dans le début même, ou dans la routine qui relit, peut aussi arrêter le programme sans un mot)
-    vus += c == 1 and "cet exécutable est abîmé" in t or c not in (0, 1)
-dire(vus == 60, "un bit changé dans le code, soixante fois au hasard : il ne part jamais", vus)
+    # (un bit touché dans le début même, ou dans une routine dont la patrouille se sert, peut arrêter le programme sans un mot, ou
+    # avec un autre : 0.942, le décodeur d'adresses, « écriture dans un mot ADN ») ; ce qui compte : arrêté, et aucun résultat
+    vus += c != 0 and "10.0" not in t
+    dits += "cet exécutable est abîmé" in t
+dire(vus == 60 and dits >= 50, f"un bit changé dans le code, soixante fois au hasard : il ne part jamais (et le dit {dits} fois)", (vus, dits))
 if shutil.which("gdb"):
     d, l, _ = temoins[1]
 

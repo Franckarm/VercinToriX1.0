@@ -1515,6 +1515,19 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    deux fois avec deux valeurs est refusée ; une constante d'énumération garde son type. (3) Le pont d'un père d'avant la 0.939
    trouve `pourquoi.vtx` et `epreuves.vtx`. La vérification complète (143 min) : 93 étapes sur 94 ; l'autre, le témoin de
    la paillasse, ne connaissait pas l'exemple neuf `souvenirs.vtx` : rangé, rejoué, conforme. Graine identique.*
+   *0.942 (22 décembre, les manques notés, finis avant l'optimisation) : (1) `vtx pourquoi` pour tout le code : la machine des mots,
+   en vtx, porte une ombre (pour chaque registre et chaque mot, l'événement qui a fait sa valeur) ; chaque valeur montrée, ou la
+   variable demandée, est remontée de ligne en ligne : paramètres, champs, cases, tours de boucle, la condition qui l'a laissée
+   passer ; rien n'est ajouté au programme ; environ deux millions d'instructions par seconde. (2) `Outil[]`, le tableau d'une
+   énumération, dans les deux compilateurs. (3) `vtx refaire` : un ADN abîmé au-delà de ses témoins, refait depuis son texte si le
+   sceau de celui-ci est vrai, identique octet pour octet à l'original. (4) `heure_locale()`, `decalage_local()`,
+   `environnement(nom)` : dix fuseaux, 160 moments chacun, comme Python. (5) `soit s = 0;` puis un texte : un texte (avant, il se
+   montrait comme un nombre). (6) Le Druide : ses conseils bien comptés ; une mort est guérie après trois lancements finis de suite
+   depuis elle. (7) La machine Rust nomme la fonction où elle s'arrête. La vérification complète (162 min) : 96 étapes sur 97 ;
+   l'autre, la patrouille : un bit abîmé dans le décodeur d'adresses arrête bien le programme, sans résultat, mais avec un autre
+   message que celui que l'essai attendait ; le critère de l'essai corrigé (arrêté, et aucun résultat), rejoué, conforme. Graine
+   identique. Reste noté : le 65e champ de `nul` n'est pas vu ; la machine des mots sous Windows rend le temps universel (à la
+   0.943, une fois que le père connaîtra le service 62) ; les cubes sur disque dans la machine des mots.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
