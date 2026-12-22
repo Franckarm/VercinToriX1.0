@@ -777,7 +777,7 @@ fonction suggerer(c: Ctx, cherche, fonctions) {
     }
     si p.nom != 0 {
         dire("    vouliez-vous dire « ");
-        dire(p.nom);
+        dire(nom_ecrit(p.nom));
         dire(" » ?\n");
     }
 }
@@ -802,7 +802,7 @@ fonction erreur_nom(c: Ctx, ligne, message, nom) {
         dire(" : ");
         dire(message);
         dire(" « ");
-        dire(nom);
+        dire(nom_ecrit(nom));
         dire(" »\n");
         montrer_ligne(c, ligne);
     }
@@ -1950,8 +1950,379 @@ fonction lexer(c: Ctx) {
         modules(c);
         fonctions_adn(c);
         regions(c);
+        portees(c);
     }
     cubes_nommes(c);
+}
+
+// ---- 0.940 : la portée d'une variable : le bloc où « soit » (ou « pour ») la déclare (portees de vtx128.py : la même
+// réécriture des jetons). Un nom peut servir de nouveau une fois ce bloc fermé : la nouvelle variable est une autre, avec son
+// type à elle ; ses jetons deviennent « x·2 », un nom qu'on ne peut pas écrire (nom_ecrit le dit comme il est écrit).
+// - Deux « soit x » dont le premier vit encore : refusés comme avant (« variable déjà déclarée »).
+// - Une variable lue hors de son bloc (permis depuis toujours) : son nom n'est pas touché dans cette fonction.
+// - Deux boucles « pour i dans a..b » qui se suivent se partagent i, comme avant (les mêmes mots).
+structure Portees { nom: Liste, sorte: Liste, jeton: Liste, ctx: Liste, neuf: Liste,     // les déclarations d'une fonction
+                    us_d: Liste, us_j: Liste,                 // chaque usage : sa déclaration, son jeton
+                    exclus: Liste,
+                    vis: Liste,                               // les déclarations qu'on voit, la plus proche à la fin
+                    cr: Liste, cr_v: Liste, cr_c: Liste,      // les crochets ouverts : le caractère ('F' : une fonction), vis.n, le contexte
+                    at_p: Liste, at_d: Liste, at_c: Liste }   // les déclarations qui attendent leur bloc : profondeur, laquelle, « { » ou « ; »
+
+fonction portees(c: Ctx) {
+    soit j = c.jetons;
+    soit prof = 0;
+    tantque j != nul && j.genre != 6 {
+        si jeton_ouvre(j) {
+            prof = prof + 1;
+        } sinon si jeton_ferme(j) {
+            prof = prof - 1;
+        } sinon si prof == 0 && j.genre == 2 && egal(j.texte, "fonction") && j.suivant != nul && j.suivant.genre == 1
+                   && j.suivant.suivant != nul && jeton_op(j.suivant.suivant, "(") {
+            j = portee_fonction(j);
+            continuer;
+        }
+        j = j.suivant;
+    }
+}
+
+// la fonction qui commence en d : le jeton après son corps. Les noms déclarés deux fois au moins, sinon rien à faire
+fonction portee_fonction(d: Jeton): Jeton {
+    soit noms = liste();
+    soit double = 0;
+    soit prof = 0;
+    soit j = d.suivant.suivant;
+    soit fini = 0;
+    tantque fini == 0 && j != nul && j.genre != 6 {
+        si jeton_ouvre(j) {
+            prof = prof + 1;
+        } sinon si jeton_ferme(j) {
+            prof = prof - 1;
+            si prof == 0 && jeton_op(j, "}") {
+                fini = 1;
+            }
+        } sinon si j.genre == 2 && j.suivant != nul && j.suivant.genre == 1 && (egal(j.texte, "soit") || egal(j.texte, "pour")) {
+            si double == 0 && dans_noms(noms, j.suivant.texte) {
+                double = 1;
+            }
+            ajouter(noms, j.suivant.texte);
+            si jeton_op(j.suivant.suivant, ",") && j.suivant.suivant.suivant.genre == 1 && egal(j.texte, "pour") {
+                si double == 0 && dans_noms(noms, j.suivant.suivant.suivant.texte) {
+                    double = 1;
+                }
+                ajouter(noms, j.suivant.suivant.suivant.texte);
+            }
+        }
+        j = j.suivant;
+    }
+    si double == 1 {
+        portee_noms(d);
+    }
+    retour j;
+}
+
+fonction portee_declarer(p: Portees, j: Jeton, sorte, ctx) {
+    ajouter(p.nom, j.texte);
+    ajouter(p.sorte, sorte);
+    ajouter(p.jeton, bits(j));
+    ajouter(p.ctx, ctx);
+    ajouter(p.neuf, 0);
+    retour p.nom.n - 1;
+}
+
+// la déclaration qu'on voit sous ce nom, plus un (0 : aucune) ; dans ce contexte seulement si ctx n'est pas -1
+fonction portee_visible(p: Portees, nom, ctx) {
+    soit k = p.vis.n;
+    tantque k > 0 {
+        k = k - 1;
+        soit d = elem(p.vis, k);
+        si ctx != 0 - 1 && elem(p.ctx, d) != ctx {
+            retour 0;
+        }
+        si egal(elem(p.nom, d), nom) {
+            retour d + 1;
+        }
+    }
+    retour 0;
+}
+
+// les déclarations qui attendaient ce signe à cette profondeur commencent à vivre
+fonction portee_attente(p: Portees, prof, signe) {
+    soit k = 0;
+    pour i dans 0..p.at_p.n {
+        si elem(p.at_p, i) == prof && elem(p.at_c, i) == signe {
+            ajouter(p.vis, elem(p.at_d, i));
+        } sinon {
+            poser(p.at_p, k, elem(p.at_p, i));
+            poser(p.at_d, k, elem(p.at_d, i));
+            poser(p.at_c, k, elem(p.at_c, i));
+            k = k + 1;
+        }
+    }
+    p.at_p.n = k;
+    p.at_d.n = k;
+    p.at_c.n = k;
+}
+
+fonction portee_attendre(p: Portees, prof, d, signe) {
+    ajouter(p.at_p, prof);
+    ajouter(p.at_d, d);
+    ajouter(p.at_c, signe);
+}
+
+// « fonction ( » en q est-il un type (fonction(entier): entier) ? un type n'est pas suivi d'un corps
+fonction portee_type(q: Jeton) {
+    soit m = q.suivant;
+    soit prof = 0;
+    tantque m != nul && m.genre != 6 {
+        si jeton_op(m, "(") {
+            prof = prof + 1;
+        } sinon si jeton_op(m, ")") {
+            prof = prof - 1;
+            si prof == 0 {
+                arreter;
+            }
+        }
+        m = m.suivant;
+    }
+    si m != nul && m.genre != 6 {
+        m = m.suivant;
+    }
+    tantque m != nul && m.genre != 6 {
+        si jeton_op(m, "{") {
+            retour 0;
+        }
+        si jeton_op(m, ",") || jeton_op(m, ")") || jeton_op(m, "=") || jeton_op(m, ";") {
+            retour 1;
+        }
+        si m.genre == 2 && egal(m.texte, "fonction") {
+            retour portee_type(m);
+        }
+        m = m.suivant;
+    }
+    retour 1;
+}
+
+fonction portee_noms(debut: Jeton) {
+    soit p = Portees { nom: liste(), sorte: liste(), jeton: liste(), ctx: liste(), neuf: liste(), us_d: liste(), us_j: liste(),
+                       exclus: liste(), vis: liste(), cr: liste(), cr_v: liste(), cr_c: liste(), at_p: liste(), at_d: liste(),
+                       at_c: liste() };
+    soit contextes = 0;                  // une fonction sans nom est un contexte à elle
+    soit ctx = 0;
+    soit av2: Jeton = nul;               // les deux jetons d'avant
+    soit av: Jeton = nul;
+    soit j = debut;
+    soit fini = 0;
+    tantque fini == 0 && j != nul && j.genre != 6 {
+        soit fait = 0;
+        si j.genre == 2 && egal(j.texte, "fonction") {
+            soit q = j.suivant;
+            soit nommee = q.genre == 1;
+            si nommee {
+                si bits(j) != bits(debut) {
+                    ajouter(p.exclus, q.texte);
+                }
+                q = q.suivant;
+            }
+            soit sans_corps = 0;
+            si !nommee {
+                sans_corps = (av != nul && jeton_op(av, ":")) || portee_type(j);
+            }
+            si jeton_op(q, "(") && !sans_corps {
+                // ses paramètres vivent dès maintenant, jusqu'à la fin de son corps
+                soit c2 = 0;
+                si bits(j) != bits(debut) {
+                    contextes = contextes + 1;
+                    c2 = contextes;
+                }
+                ajouter(p.cr, 'F');
+                ajouter(p.cr_v, p.vis.n);
+                ajouter(p.cr_c, c2);
+                soit pr = 0;
+                soit m = q;
+                soit am: Jeton = nul;
+                soit clos = 0;
+                tantque clos == 0 && m != nul && m.genre != 6 {
+                    si jeton_op(m, "(") {
+                        pr = pr + 1;
+                    } sinon si jeton_op(m, ")") {
+                        pr = pr - 1;
+                        si pr == 0 {
+                            clos = 1;
+                        }
+                    } sinon si pr == 1 && m.genre == 1 && (jeton_op(am, "(") || jeton_op(am, ",")) {
+                        ajouter(p.vis, portee_declarer(p, m, 'p', c2));
+                    }
+                    am = m;
+                    m = m.suivant;
+                }
+                ctx = c2;
+                av2 = nul;
+                av = am;
+                j = m;
+                fait = 1;
+            }
+        } sinon si jeton_ouvre(j) {
+            soit avant_v = p.vis.n;
+            si jeton_op(j, "{") {
+                portee_attente(p, p.cr.n, '{');
+            }
+            ajouter(p.cr, car(j.texte, 0));
+            ajouter(p.cr_v, avant_v);
+            ajouter(p.cr_c, ctx);
+        } sinon si jeton_ferme(j) {
+            si p.cr.n > 0 {
+                p.cr.n = p.cr.n - 1;
+                p.vis.n = elem(p.cr_v, p.cr.n);
+                p.cr_v.n = p.cr.n;
+                p.cr_c.n = p.cr.n;
+            }
+            si jeton_op(j, "}") && p.cr.n > 0 && elem(p.cr, p.cr.n - 1) == 'F' {
+                p.cr.n = p.cr.n - 1;
+                p.vis.n = elem(p.cr_v, p.cr.n);
+                p.cr_v.n = p.cr.n;
+                p.cr_c.n = p.cr.n;
+                ctx = 0;
+                si p.cr.n > 0 {
+                    ctx = elem(p.cr_c, p.cr.n - 1);
+                } sinon {
+                    fini = 1;
+                }
+            }
+        } sinon si jeton_op(j, ";") {
+            portee_attente(p, p.cr.n, ';');
+        } sinon si j.genre == 2 && egal(j.texte, "soit") && j.suivant.genre == 1 {
+            soit js = j.suivant;
+            si portee_visible(p, js.texte, ctx) != 0 {
+                ajouter(p.exclus, js.texte);
+            }
+            portee_attendre(p, p.cr.n, portee_declarer(p, js, 's', ctx), ';');
+            av2 = j;
+            av = js;
+            j = js.suivant;
+            fait = 1;
+        } sinon si j.genre == 2 && egal(j.texte, "pour") && j.suivant.genre == 1 {
+            soit j1 = j.suivant;
+            soit j2: Jeton = nul;
+            soit der = j1;
+            si jeton_op(j1.suivant, ",") && j1.suivant.suivant.genre == 1 {
+                j2 = j1.suivant.suivant;
+                der = j2;
+            }
+            // a..b, ou un tableau
+            soit sorte = 'e';
+            soit pr2 = 0;
+            soit z = der.suivant;
+            tantque z != nul && z.genre != 6 && !(pr2 == 0 && jeton_op(z, "{")) {
+                si jeton_ouvre(z) {
+                    pr2 = pr2 + 1;
+                } sinon si jeton_ferme(z) {
+                    pr2 = pr2 - 1;
+                } sinon si pr2 == 0 && jeton_op(z, "..") {
+                    sorte = 'r';
+                }
+                z = z.suivant;
+            }
+            si portee_visible(p, j1.texte, ctx) != 0 {
+                ajouter(p.exclus, j1.texte);
+            }
+            si j2 != nul {
+                portee_attendre(p, p.cr.n, portee_declarer(p, j1, 'r', ctx), '{');
+                si portee_visible(p, j2.texte, ctx) != 0 {
+                    ajouter(p.exclus, j2.texte);
+                }
+                portee_attendre(p, p.cr.n, portee_declarer(p, j2, sorte, ctx), '{');
+            } sinon {
+                portee_attendre(p, p.cr.n, portee_declarer(p, j1, sorte, ctx), '{');
+            }
+            av2 = nul;
+            av = der;
+            j = der.suivant;
+            fait = 1;
+        } sinon si j.genre == 1 {
+            si (egal(j.texte, "supposons") || egal(j.texte, "retenir")) && j.suivant.genre == 1 {
+                ajouter(p.exclus, j.suivant.texte);
+                av2 = j;
+                av = j.suivant;
+                j = j.suivant.suivant;
+                fait = 1;
+            } sinon {
+                si av != nul && av2 != nul && jeton_op(av, "(") && av2.genre == 2 && egal(av2.texte, "sinon") {
+                    ajouter(p.exclus, j.texte);          // sinon (e) { … }
+                }
+                soit champ = 0;
+                si av != nul && jeton_op(av, ".") {
+                    champ = 1;
+                } sinon si av != nul && (jeton_op(av, "{") || jeton_op(av, ",")) && jeton_op(j.suivant, ":")
+                           && p.cr.n > 0 && elem(p.cr, p.cr.n - 1) == '{' {
+                    champ = 1;                           // Point { x: 1, y: 2 }
+                }
+                si champ == 0 {
+                    soit dv = portee_visible(p, j.texte, 0 - 1);
+                    si dv != 0 {
+                        ajouter(p.us_d, dv - 1);
+                        ajouter(p.us_j, bits(j));
+                    } sinon si dans_noms(p.nom, j.texte) {
+                        ajouter(p.exclus, j.texte);
+                    }
+                }
+            }
+        }
+        si fait == 0 {
+            av2 = av;
+            av = j;
+            j = j.suivant;
+        }
+    }
+    // les noms qui reviennent : chaque déclaration après la première est une autre variable
+    pour i dans 0..p.nom.n {
+        soit ni = elem(p.nom, i);
+        si elem(p.sorte, i) != 'p' && !dans_noms(p.exclus, ni) {
+            soit rang = 1;                       // combien de variables de ce nom jusqu'ici ; la dernière d'une boucle a..b
+            soit boucle = 0 - 1;
+            soit vue = 0;
+            pour k dans 0..i {
+                si elem(p.sorte, k) != 'p' && elem(p.ctx, k) == elem(p.ctx, i) && egal(elem(p.nom, k), ni) {
+                    si vue == 1 && !(elem(p.sorte, k) == 'r' && boucle != 0 - 1) {
+                        rang = rang + 1;
+                    }
+                    si elem(p.sorte, k) == 'r' && boucle == 0 - 1 {
+                        boucle = k;
+                    }
+                    vue = 1;
+                }
+            }
+            si vue == 1 {
+                si elem(p.sorte, i) == 'r' && boucle != 0 - 1 {
+                    poser(p.neuf, i, elem(p.neuf, boucle));
+                } sinon {
+                    poser(p.neuf, i, nom_cache(joindre_textes(ni, "·"), rang + 1));
+                }
+            }
+            si elem(p.neuf, i) != 0 {
+                soit jd: Jeton = elem(p.jeton, i);
+                jd.texte = elem(p.neuf, i);
+            }
+        }
+    }
+    pour u dans 0..p.us_d.n {
+        si elem(p.neuf, elem(p.us_d, u)) != 0 {
+            soit ju: Jeton = elem(p.us_j, u);
+            ju.texte = elem(p.neuf, elem(p.us_d, u));
+        }
+    }
+}
+
+// un nom que la portée a distingué (« x·2 »), comme il est écrit
+fonction nom_ecrit(t) {
+    si t == 0 {
+        retour t;
+    }
+    pour i dans 1..longueur(t) {
+        si car(t, i) == 183 {
+            retour sous_texte_de(t, 0, i);
+        }
+    }
+    retour t;
 }
 
 // 0.859n : les espaces de noms (comme modules de vtx128.py) : « importer "geometrie.vtx" comme geo; » insère le fichier
@@ -15109,7 +15480,12 @@ fonction locales(c: Ctx, s: Noeud, nl) {
             }
             si trouve != nul {
                 si !(trouve.genre == 2 && genre == 2) {
-                    erreur(c, s.ligne, "variable déjà déclarée");
+                    si c.erreur == 0 {
+                        erreur_nom(c, s.ligne, "variable déjà déclarée", s.nom);
+                        dire("    « soit » en fait une nouvelle ; « ");
+                        dire(nom_ecrit(s.nom));
+                        dire(" = …; » change celle qui vit déjà ici (un nom se reprend une fois son bloc fermé, si rien ne le lit plus)\n");
+                    }
                 } sinon si t != trouve.type {
                     erreur(c, s.ligne, "la variable de boucle change de type : donnez-lui un autre nom");
                 }

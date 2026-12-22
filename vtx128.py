@@ -47,7 +47,9 @@ NOMS = _spu64.NOMS
 
 
 class VtxError(Exception):
-    pass
+    def __init__(self, message=""):
+        # 0.940 : un nom que la portée a distingué (« x·2 », portees) se dit comme il est écrit
+        super().__init__(re.sub(r"·\d+", "", message) if isinstance(message, str) else message)
 
 
 DIRECTIVES = (".LIGNE", ".FONCTION", ".VAR", ".TACHE", ".ACCORD_FIN")
@@ -396,7 +398,222 @@ def lexer(src, compat=None, prelude=False):
         jetons = modules(jetons)
         jetons = fonctions_adn(jetons)
         jetons = regions(jetons)
+        jetons = portees(jetons)
     return cubes_nommes(jetons)
+
+
+def portees(jetons):
+    """0.940 : la portée d'une variable : le bloc où « soit » (ou « pour ») la déclare. Un nom peut servir de nouveau une fois
+    ce bloc fermé : la nouvelle variable est une autre, avec son type à elle. Les jetons de la seconde deviennent « x·2 » (un
+    nom qu'on ne peut pas écrire), et le compilateur n'en sait rien de plus ; les deux compilateurs font la même réécriture.
+    - Deux « soit x » dont le premier vit encore : refusés comme avant (« variable déjà déclarée »).
+    - Une variable lue hors de son bloc (permis depuis toujours : « si c { soit y = 1; } afficher(y); ») : son nom n'est pas
+      touché dans cette fonction, et l'ancienne règle vaut (un seul « soit » par nom).
+    - Deux boucles « pour i dans a..b » qui se suivent se partagent i, comme avant (les mêmes mots)."""
+    t = list(jetons)
+    change = {}
+    i, prof = 0, 0
+    while i < len(t):
+        k, v, _ = t[i]
+        if k == "op" and v in ("{", "(", "["):
+            prof += 1
+        elif k == "op" and v in ("}", ")", "]"):
+            prof -= 1
+        elif prof == 0 and (k, v) == ("kw", "fonction") and i + 2 < len(t) and t[i + 1][0] == "id" and t[i + 2][:2] == ("op", "("):
+            i = portee_fonction(t, i, change)
+            continue
+        i += 1
+    if not change:
+        return jetons
+    n = Jetons()
+    n.extend((k, change.get(q, v), l) for q, (k, v, l) in enumerate(t))
+    n.bruts = getattr(jetons, "bruts", [str(x[1]) for x in t])
+    return n
+
+
+def portee_fonction(t, i, change):
+    """les noms de la fonction qui commence en i ; rend la place après son corps"""
+    decl = []                # nom, sorte (p paramètre, s soit, r une boucle a..b, e une boucle sur un tableau), jeton, usages, contexte
+    exclus = set()
+    pile = []                # les crochets ouverts : (lequel, {nom: déclaration}, contexte)
+    attente = []             # les déclarations qui attendent leur bloc : (profondeur, déclaration, « { » ou « ; »)
+    contextes = 0            # une fonction sans nom est un contexte à elle
+
+    def declarer(nom, sorte, q, ctx):
+        decl.append([nom, sorte, q, [], ctx])
+        return len(decl) - 1
+
+    def visible(nom):
+        for _, noms, _ in reversed(pile):
+            if nom in noms:
+                return noms[nom]
+        return None
+
+    def ici(nom, ctx):
+        """la déclaration vivante de ce nom dans ce contexte"""
+        for _, noms, c in reversed(pile):
+            if c != ctx:
+                return None
+            if nom in noms:
+                return noms[nom]
+        return None
+
+    ctx = 0
+    # une fonction : ses paramètres vivent dès leur parenthèse, jusqu'à la fin de son corps
+    q = i
+    n = len(t)
+    while q < n:
+        k, v, _ = t[q]
+        avant = t[q - 1][:2] if q > 0 else None
+        apres = t[q + 1][:2] if q + 1 < n else None
+        if k == "eof":
+            return q
+        if (k, v) == ("kw", "fonction"):
+            j = q + 1
+            nommee = t[j][0] == "id"
+            if nommee:
+                if q != i:
+                    exclus.add(t[j][1])
+                j += 1
+            # « fonction(entier): entier », un type : pas de corps ; une fonction sans nom, ou nommée : des noms, puis un corps
+            if t[j][:2] == ("op", "(") and (nommee or avant != ("op", ":") and not type_de_fonction(t, q)):
+                contextes += 1
+                c2 = contextes if q != i else 0
+                noms, p2, m = {}, 0, j
+                while m < n:
+                    if t[m][:2] == ("op", "("):
+                        p2 += 1
+                    elif t[m][:2] == ("op", ")"):
+                        p2 -= 1
+                        if p2 == 0:
+                            break
+                    elif p2 == 1 and t[m][0] == "id" and t[m - 1][:2] in (("op", "("), ("op", ",")):
+                        noms[t[m][1]] = declarer(t[m][1], "p", m, c2)
+                    m += 1
+                pile.append(("fonction", noms, c2))
+                attente.append((len(pile), None, "{"))
+                ctx = c2
+                q = m + 1
+                continue
+        elif k == "op" and v in ("{", "(", "["):
+            noms = {}
+            if v == "{":
+                reste = []
+                for a in attente:
+                    if a[0] == len(pile) and a[2] == "{":
+                        if a[1] is not None:
+                            noms[decl[a[1]][0]] = a[1]
+                    else:
+                        reste.append(a)
+                attente = reste
+            pile.append((v, noms, ctx))
+        elif k == "op" and v in ("}", ")", "]"):
+            if pile:
+                pile.pop()
+            if v == "}" and pile and pile[-1][0] == "fonction":
+                pile.pop()
+                ctx = pile[-1][2] if pile else 0
+                if not pile:
+                    q += 1
+                    break
+        elif k == "op" and v == ";":
+            reste = []
+            for a in attente:
+                if a[0] == len(pile) and a[2] == ";":
+                    pile[-1][1][decl[a[1]][0]] = a[1]
+                else:
+                    reste.append(a)
+            attente = reste
+        elif (k, v) == ("kw", "soit") and apres is not None and apres[0] == "id":
+            nom = apres[1]
+            if ici(nom, ctx) is not None:
+                exclus.add(nom)
+            attente.append((len(pile), declarer(nom, "s", q + 1, ctx), ";"))
+            q += 2
+            continue
+        elif (k, v) == ("kw", "pour") and apres is not None and apres[0] == "id":
+            m, les = q + 1, [q + 1]
+            if t[m + 1][:2] == ("op", ",") and t[m + 2][0] == "id":
+                les.append(m + 2)
+            # a..b, ou un tableau
+            sorte, p2, m = "e", 0, les[-1] + 1
+            while m < n and not (p2 == 0 and t[m][:2] == ("op", "{")) and t[m][0] != "eof":
+                if t[m][0] == "op" and t[m][1] in ("(", "[", "{"):
+                    p2 += 1
+                elif t[m][0] == "op" and t[m][1] in (")", "]", "}"):
+                    p2 -= 1
+                elif p2 == 0 and t[m][:2] == ("op", ".."):
+                    sorte = "r"
+                m += 1
+            for z, m in enumerate(les):
+                nom = t[m][1]
+                if ici(nom, ctx) is not None:
+                    exclus.add(nom)
+                attente.append((len(pile), declarer(nom, "r" if len(les) == 2 and z == 0 else sorte, m, ctx), "{"))
+            q = les[-1] + 1
+            continue
+        elif k == "id":
+            if v in ("supposons", "retenir") and apres is not None and apres[0] == "id":
+                exclus.add(apres[1])
+                q += 2
+                continue
+            if avant == ("op", "(") and q >= 2 and t[q - 2][:2] == ("kw", "sinon"):
+                exclus.add(v)                    # sinon (e) { … }
+            champ = (avant == ("op", ".") or (pile and pile[-1][0] == "{" and apres == ("op", ":") and avant in (("op", "{"), ("op", ","))))
+            if not champ:
+                d = visible(v)
+                if d is not None:
+                    decl[d][3].append(q)
+                elif any(x[0] == v for x in decl):
+                    exclus.add(v)
+        q += 1
+    # les noms qui reviennent : chaque déclaration après la première est une autre variable
+    vus = {}
+    for nom, sorte, jeton, usages, c in decl:
+        if sorte == "p" or nom in exclus:
+            continue
+        cle = (nom, c)
+        if cle not in vus:
+            vus[cle] = [1, nom if sorte == "r" else None]
+            continue
+        etat = vus[cle]
+        if sorte == "r" and etat[1] is not None:
+            neuf = etat[1]
+        else:
+            etat[0] += 1
+            neuf = f"{nom}·{etat[0]}"
+            if sorte == "r":
+                etat[1] = neuf
+        if neuf != nom:
+            for z in [jeton] + usages:
+                change[z] = neuf
+    return q
+
+
+def type_de_fonction(t, q):
+    """« fonction ( » en q est-il un type (fonction(entier): entier) ? un type n'est pas suivi d'un corps « { » : après la
+    parenthèse viennent « , ) = ; » ou « : TYPE » puis l'un d'eux"""
+    m, p = q + 1, 0
+    while m < len(t):
+        if t[m][:2] == ("op", "("):
+            p += 1
+        elif t[m][:2] == ("op", ")"):
+            p -= 1
+            if p == 0:
+                break
+        elif t[m][0] == "eof":
+            return True
+        m += 1
+    m += 1
+    while m < len(t) and t[m][0] != "eof":
+        if t[m][:2] == ("op", "{"):
+            return False
+        if t[m][:2] in (("op", ","), ("op", ")"), ("op", "="), ("op", ";")):
+            return True
+        if t[m][:2] == ("kw", "fonction"):
+            return type_de_fonction(t, m)
+        m += 1
+    return True
 
 
 MODULE_DEBUT, MODULE_FIN = "__module", "__fin_module"
