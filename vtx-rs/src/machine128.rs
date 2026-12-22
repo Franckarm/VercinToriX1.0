@@ -169,12 +169,18 @@ pub struct PourAdn {
 }
 
 pub fn compiler128_carte(compilateur: &[u128], source: &str, base: &str, mode: Mode128) -> Result<PourAdn, String> {
+    compiler128_carte_de(compilateur, source, base, mode, true)
+}
+
+/// la même chose ; sans juger les promesses pour un texte gardé (0.939 : elles l'ont été au rangement ; et le texte avec ses
+/// modules porterait aussi les leurs, à d'autres lignes)
+fn compiler128_carte_de(compilateur: &[u128], source: &str, base: &str, mode: Mode128, promesses: bool) -> Result<PourAdn, String> {
     let Passe { mots: code, ex, iso, carte, assemble, .. } = passer_vtxc128(compilateur, source, base, mode, false, false, false)?;
     if !ex.trim().is_empty() {
         rejouer_exemples(compilateur, source, base, mode, &ex)?;
     }
     let mots = nombres128(code.split(';').next().unwrap_or(""));
-    if mode.prelude && mode.optim && mode.partition {
+    if promesses && mode.prelude && mode.optim && mode.partition {
         juger_promesses(&mots, &carte, source)?;
     }
     let isotopes = iso.lines().filter_map(|l| {
@@ -197,12 +203,12 @@ pub fn retrotranscrire(t: &crate::adn::Temoins, mots: &[u128], base: &str) -> (u
     let comp = t.intron("compilateur").and_then(|l| l.first().cloned());
     let change = comp.as_ref().map(|c| *c != signature_compilateur().to_string()).unwrap_or(false);
     let inconnu = || (crate::adn::INCONNU, "le compilateur a changé depuis le rangement : le texte ne peut pas être vérifié".to_string());
-    match compiler128_iso(&nombres128(VTXC128), &src, base, COMPLET128) {
+    match compiler128_carte_de(&nombres128(VTXC128), &src, base, COMPLET128, false).map(|c| c.mots) {
         Err(_) if change => inconnu(),
         Err(e) => (crate::adn::FAUX, format!("le texte gardé ne compile plus : {}", e.trim_end())),
-        Ok((m2, _)) if m2 == mots => (crate::adn::VRAI, "le texte gardé redonne les mots, un pour un".into()),
+        Ok(m2) if m2 == mots => (crate::adn::VRAI, "le texte gardé redonne les mots, un pour un".into()),
         Ok(_) if change => inconnu(),
-        Ok((m2, _)) => {
+        Ok(m2) => {
             let ecarts = m2.iter().zip(mots.iter()).filter(|(a, b)| a != b).count() + m2.len().abs_diff(mots.len());
             if comp.is_none() {
                 (crate::adn::FAUX, format!("le texte gardé ne redonne pas ces mots ({} écart(s)) ; cet ADN ne note pas \
@@ -343,7 +349,7 @@ pub fn compiler_pour_lecteur(source: &str, dossier: &std::path::Path) -> String 
     let base = dossier.to_string_lossy().into_owned();
     let base = base.strip_prefix(r"\\?\").unwrap_or(&base).to_string();
     // 0.6p : après les mots, les noms des fonctions (« nom|mot » par ligne) : la carte se refait et se compare
-    match compiler128_carte(&nombres128(VTXC128), source, &base, COMPLET128) {
+    match compiler128_carte_de(&nombres128(VTXC128), source, &base, COMPLET128, false) {
         Ok(p) => format!("{};\n{}", p.mots.iter().map(|w| w.to_string()).collect::<Vec<_>>().join(","), p.carte),
         Err(e) => format!("!{}", e.trim_end()),
     }

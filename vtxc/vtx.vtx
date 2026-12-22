@@ -195,7 +195,7 @@ fonction charger(prog: texte, brin): vtxc.Ctx {
     c.x_nomd = liste_de(nom_seul(prog));
     c.x_fiche = vtxc.liste();
     si brin == 1 {
-        vtxc.charger_lignes(c, liste_du_brin(), prog, 0, vtxc.dossier_de(prog));
+        vtxc.charger_lignes(c, liste_du_brin(), prog, 0, @2[O_DOSSIER]);
     } sinon {
         vtxc.charger_source(c, prog, 0, vtxc.dossier_de(prog));
     }
@@ -215,12 +215,16 @@ fonction nombre_de_mots(c: vtxc.Ctx) {
     retour (c.lugus_demis.n + 1) / 2;
 }
 
-// le mot i : ses 64 bits hauts (d 0) ou bas (d 1)
+// le mot i : ses 64 bits hauts (d 0) ou bas (d 1) ; une donnée de 128 bits est tout entière dans sa seconde moitié
 fonction moitie(c: vtxc.Ctx, i, d) {
-    si 2 * i + d >= c.lugus_demis.n {
-        retour 0;
+    soit bas_ = 0;
+    si 2 * i + 1 < c.lugus_demis.n {
+        bas_ = vtxc.elem(c.lugus_demis, 2 * i + 1);
     }
-    retour vtxc.elem(c.lugus_demis, 2 * i + d);
+    si d == 1 {
+        retour bas_ & 18446744073709551615;
+    }
+    retour (vtxc.elem(c.lugus_demis, 2 * i) | (bas_ >> 64)) & 18446744073709551615;
 }
 
 // les mots posés dans la mémoire de l'étage 2 (leurs moitiés hautes en h, basses en b) ; leur nombre
@@ -291,11 +295,11 @@ fonction ce_qu_il_dit(c: vtxc.Ctx) {
 //   exemple f(2) == 4       rejoué par la machine des mots, écrite en vtx ;
 //   … touche rien           la promesse, jugée sur les mots (la carte de l'ADN).
 // Un exemple faux, une promesse rompue : dit à sa ligne, et rien n'est fait.
-fonction exemples_tenus(prog: texte) {
+fonction exemples_tenus(prog: texte, brin) {
     soit m = vtxc.compilation_marquer();
-    soit c = charger(prog, 0);
+    soit c = charger(prog, brin);
     si c.erreur == 0 {
-        // les exemples compilés à la place du principal, comme « lugus »
+        // les exemples compilés à la place du principal
         c.optim = 1;
         c.mode_exemples = 1;
         vtxc.compiler_tout(c, 1);
@@ -309,14 +313,14 @@ fonction exemples_tenus(prog: texte) {
         lg_jouer(100000000);
         soit arret = lg_reg(LG_ARRET);
         si arret != 1 {
-            ecrire("erreur ");
+            vtxc.dire("erreur ");
             vtxc.ecrire_ligne(c, vtxc.elem(c.exemples, 1));
-            ecrire(" : les exemples n'ont pas pu être rejoués : ");
+            vtxc.dire(" : les exemples n'ont pas pu être rejoués : ");
             si arret == 2 {
-                soit quoi: texte = lg_reg(LG_ERR);
-                ecrire(quoi + "\n");
+                vtxc.dire(lg_reg(LG_ERR));
+                vtxc.dire("\n");
             } sinon {
-                ecrire("plus de 50 millions d'instructions\n");
+                vtxc.dire("plus de 50 millions d'instructions\n");
             }
             bon = 0;
         }
@@ -328,17 +332,18 @@ fonction exemples_tenus(prog: texte) {
             }
             si bon && @2[LG_SOR + k] != 1 {
                 bon = 0;
-                ecrire("erreur ");
+                vtxc.dire("erreur ");
                 vtxc.ecrire_ligne(c, vtxc.elem(c.exemples, 3 * k + 1));
-                soit quel: texte = vtxc.elem(c.exemples, 3 * k + 2);
-                ecrire(" : l'exemple « " + quel + " » est faux");
+                vtxc.dire(" : l'exemple « ");
+                vtxc.dire(vtxc.elem(c.exemples, 3 * k + 2));
+                vtxc.dire(" » est faux");
                 si vtxc.exemple_egalite(c, k) {
-                    ecrire(" : le côté gauche vaut ");
+                    vtxc.dire(" : le côté gauche vaut ");
                     pour z dans p..q {
-                        ecrire_car(1, @2[LG_TXT + z]);
+                        vtxc.dire_car(@2[LG_TXT + z]);
                     }
                 }
-                ecrire("\n");
+                vtxc.dire("\n");
             }
             p = q + 1;
         }
@@ -367,7 +372,7 @@ fonction juger(prog: texte) {
     }
     vtxc.compilation_rendre(m);
     si bon && (dit & 1) == 1 {
-        bon = exemples_tenus(prog);
+        bon = exemples_tenus(prog, 0);
     }
     si bon && (dit & 2) == 2 {
         c = charger(prog, 0);
@@ -491,7 +496,9 @@ fonction maison(): texte {
 // l'exécutable lancé avec les mots de la ligne de commande depuis le mot k ; son code de sortie devient celui de vtx (0.859w)
 fonction lancer_exe(exe: texte, k) {
     soit ligne: texte = guillemets(exe);
-    si systeme() == 1 && commence_par(exe, "/") == 0 {
+    si systeme() == 2 {
+        ligne = guillemets(remplacer(exe, "/", "\\"));       // Windows : pas de « / » dans le nom d'un programme lancé
+    } sinon si commence_par(exe, "/") == 0 {
         ligne = guillemets("./" + exe);
     }
     pour i dans k..nombre_arguments() {
@@ -510,16 +517,27 @@ fonction nom_outil() {
 // dit le compilateur est écouté, pas crié (adn.verifier_texte en fait sa phrase)
 fonction compiler_le_texte(t) {
     soit m = vtxc.compilation_marquer();
-    soit c = vtxc.ctx_neuf();
-    soit l = vtxc.liste();
-    pour i dans 0..longueur(t) {
-        vtxc.ajouter(l, car(t, i));
-    }
     vtxc.compilation_ecouter(1);
-    vtxc.charger_lignes(c, l, 0, 0, @2[O_DOSSIER]);
-    compiler_en_mots(c);
+    // (t est adn.TEXTE, où charger le prend ; ses exemples sont rejoués, comme à chaque compilation)
+    soit c = charger("", 1);
+    soit bon = c.erreur == 0;
+    si bon && (ce_qu_il_dit(c) & 1) == 1 {
+        vtxc.compilation_rendre(m);
+        bon = exemples_tenus("", 1);
+        c = charger("", 1);
+    } sinon {
+        vtxc.compilation_rendre(m);
+        c = charger("", 1);
+    }
+    si bon {
+        compiler_en_mots(c);
+        bon = c.erreur == 0;
+    }
     vtxc.compilation_ecouter(0);
-    si c.erreur != 0 {
+    si bon {
+        @2[adn.G + adn.G_CN] = poser_les_mots(c, adn.CMH, adn.CMB);
+        poser_les_noms(c);
+    } sinon {
         soit n = vtxc.compilation_dit(adn.CDIT + 1);
         tantque n > 0 && @2[adn.CDIT + n] == 10 {
             n = n - 1;
@@ -530,9 +548,6 @@ fonction compiler_le_texte(t) {
         }
         @2[adn.CDIT] = n + longueur(fin);
         @2[adn.G + adn.G_CN] = adn.RIEN;
-    } sinon {
-        @2[adn.G + adn.G_CN] = poser_les_mots(c, adn.CMH, adn.CMB);
-        poser_les_noms(c);
     }
     vtxc.compilation_rendre(m);
     retour adn.POSE;
