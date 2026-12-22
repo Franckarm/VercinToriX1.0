@@ -3897,7 +3897,7 @@ class Analyseur:
                 return
             if e[0] == "appel" and e[1] == "__remplir":
                 while e[0] == "appel" and e[1] == "__remplir":
-                    self.enum_recoit(enum_case(en), e[2][2], l, f"une case de {quoi}")
+                    self.enum_recoit(enum_case(en), e[2][2], l, quoi if quoi.startswith("dans ") else f"dans {quoi}, une case")
                     e = e[2][0]
                 return
             raise VtxError(f"ligne {l} : {quoi} attend un {en} (un tableau de {enum_case(en)}), pas " + (f"un {f}" if f else "un entier"))

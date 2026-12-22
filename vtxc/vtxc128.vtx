@@ -3630,7 +3630,10 @@ fonction un_type(c: Ctx, touche_ok) {
     }
     si enum_de(c, nom) != nul {
         si est_op(c, "[") {
-            erreur(c, c.tok.ligne, joindre_textes(joindre_textes("pas de tableau de ", nom), " : un tableau d'entiers"));
+            // 0.942 : Outil[] : dans les mots, un tableau d'entiers ; ses cases sont des Outil (type_enum : « Outil[] »)
+            c.type_tabe = tab_niveaux(c, suite_tab(c, 0));
+            c.type_enum = enum_crochets(nom, c.type_tabe);
+            retour 0;
         }
         c.type_enum = nom;                        // 0.937 : le type est vérifié (enum_recoit) ; dans les mots, un entier
         retour 0;                                 // 0.935 : une énumération est un entier
@@ -4139,6 +4142,14 @@ fonction primaire(c: Ctx): Noeud {
         c.b_nappels = c.b_nappels + 1;
         si tab_change(v) && ap.premier != nul && !dans_noms(c.b_fonctions, v) {
             tab_refuse(c, tab_racine(ap.premier), l);
+        }
+        si (egal(v, "ajouter") || egal(v, "inserer") || egal(v, "contient") || egal(v, "indice")) && nb_args(ap.premier) >= 2
+                && !dans_noms(c.b_fonctions, v) {
+            soit dva = ap.premier;
+            tantque dva.suivant != nul {
+                dva = dva.suivant;
+            }
+            enum_recoit(c, enum_case(enum_expr(c, ap.premier)), dva, l, joindre_textes(v, "(…)"));
         }
         soit epv = ens_trouver(c.ef_noms, c.ef_par, v);
         si epv != 0 {
@@ -5187,6 +5198,9 @@ fonction analyse_selon(c: Ctx, l): Noeud {
     soit be = liste();
     soit depart = c.tok;
     soit ten = enum_expr(c, x);                   // 0.937 : un selon sur une énumération connue : des cas par valeur
+    si enum_case(ten) != 0 {
+        erreur(c, l, quoi_nom("un « selon » ne porte pas sur un tableau (", ten, ")"));
+    }
     si ten != 0 {
         mode = 2;
     }
@@ -6354,6 +6368,9 @@ fonction instruction(c: Ctx): Noeud {
             soit tt = nom_cache("__it", c.niter);
             soit kk = nom_cache("__ik", c.niter);
             soit st0 = Noeud { genre: N_SOIT, nom: tt, a: s4.a, ligne: l };
+            si c.ev_noms != nul && annot == 0 && enum_case(enum_expr(c, s4.a)) != 0 {
+                enum_var_pose(c, s4.nom, enum_case(enum_expr(c, s4.a)));      // 0.942 : pour o dans outils : o est un Outil
+            }
             si annot != 0 && annot != T_T && annot != T_F && annot != T_X {
                 erreur(c, l, "la variable d'une boucle « pour … dans » est un entier, un flottant ou un texte");
             }
@@ -6678,6 +6695,9 @@ fonction instruction(c: Ctx): Noeud {
             soit sl = Noeud { genre: N_ECRIRE, val: e.val, a: e.a, b: e.b, ligne: l };
             sl.c = expr(c, 0);
             fin_instr(c);
+            si poignee(e) != nul {
+                enum_recoit(c, enum_case(enum_expr(c, poignee(e))), sl.c, l, "une case");
+            }
             retour sl;
         }
         si e.genre != N_CHAMP {
@@ -11317,7 +11337,7 @@ fonction injecter_constantes(c: Ctx) {
 }
 
 // « constante NOMS = ["a", "b"]; » : un tableau fabriqué une fois, qui ne change pas ; 1 si c'en est un
-fonction constante_tableau(c: Ctx, nom, annote, t, e: Noeud, l) {
+fonction constante_tableau(c: Ctx, nom, annote, t, en, e: Noeud, l) {
     si e == nul || e.genre != N_APPEL || e.nom == 0 || !(egal(e.nom, "tableau") || egal(e.nom, "__remplir")) {
         si annote {
             erreur(c, l, quoi_nom("« ", lisible(nom), " » : seul le type d'une constante tableau s'écrit"));
@@ -11343,6 +11363,15 @@ fonction constante_tableau(c: Ctx, nom, annote, t, e: Noeud, l) {
     si !annote {
         t = tab_genre(c, e);
     }
+    si en == 0 {
+        en = enum_expr(c, e);
+    }
+    si en != 0 {
+        enum_recoit(c, en, e, l, quoi_nom("« ", lisible(nom), " »"));
+        ajouter(c.ef_noms, joindre_textes("__tc_", nom));       // 0.942 : une constante tableau d'une énumération
+        ajouter(c.ef_ret, en);
+        ajouter(c.ef_par, 0);
+    }
     soit deja = constante_lue(c, nom);
     si deja != nul && deja.ecrite {
         erreur(c, l, quoi_nom("la constante « ", lisible(nom), " » est écrite deux fois"));
@@ -11362,10 +11391,11 @@ fonction une_constante(c: Ctx) {
     soit nom = identifiant(c);
     soit annote = est_op(c, ":");
     soit tk = type_opt(c);
+    soit en_t = c.type_enum;
     attendre(c, "=");
     soit ec = expr(c, 0);
     fin_instr(c);
-    si c.erreur != 0 || constante_tableau(c, nom, annote, tk, ec, lk) {
+    si c.erreur != 0 || constante_tableau(c, nom, annote, tk, en_t, ec, lk) {
         retour;
     }
     // flottant ou long (éventuellement précédé de -), sinon expression entière constante
@@ -11735,8 +11765,8 @@ fonction lire_enums_d_avance(c: Ctx) {
                 } sinon si d == 1 && jeton_op(i, ":") {
                     att = 1;
                 } sinon si d == 1 && att {
-                    si i.genre == 1 && dans_noms(c.en_noms, i.texte) && !(i.suivant != nul && jeton_op(i.suivant, "[")) {
-                        cur = i.texte;
+                    si i.genre == 1 && dans_noms(c.en_noms, i.texte) {
+                        cur = enum_crochets(i.texte, crochets_apres(i.suivant));
                     }
                     att = 0;
                 }
@@ -11753,9 +11783,8 @@ fonction lire_enums_d_avance(c: Ctx) {
             }
             soit fr = 0;
             si i != nul && i.suivant != nul && jeton_op(i.suivant, ":") && i.suivant.suivant != nul
-                    && i.suivant.suivant.genre == 1 && dans_noms(c.en_noms, i.suivant.suivant.texte)
-                    && !(i.suivant.suivant.suivant != nul && jeton_op(i.suivant.suivant.suivant, "[")) {
-                fr = i.suivant.suivant.texte;
+                    && i.suivant.suivant.genre == 1 && dans_noms(c.en_noms, i.suivant.suivant.texte) {
+                fr = enum_crochets(i.suivant.suivant.texte, crochets_apres(i.suivant.suivant.suivant));
             }
             si un || fr != 0 {
                 ajouter(c.ef_noms, nomf);
@@ -11771,8 +11800,91 @@ fonction lire_enums_d_avance(c: Ctx) {
     }
 }
 
+// 0.942 : les tableaux d'une énumération : « Outil[] » dit un tableau d'Outil, « Outil[][] » un tableau de ces tableaux (comme
+// vtx128.py : enum_case, enum_tableau). Combien de « [] » au jeton j
+fonction crochets_apres(j: Jeton) {
+    soit n = 0;
+    tantque j != nul && jeton_op(j, "[") && j.suivant != nul && jeton_op(j.suivant, "]") {
+        n = n + 1;
+        j = j.suivant.suivant;
+    }
+    retour n;
+}
+
+fonction enum_crochets(nom, n) {
+    tantque n > 0 {
+        nom = joindre_textes(nom, "[]");
+        n = n - 1;
+    }
+    retour nom;
+}
+
+// « Outil[] » -> « Outil » ; 0 si en n'est pas un tableau
+fonction enum_case(en) {
+    si en == 0 || longueur(en) < 3 || car(en, longueur(en) - 1) != ']' {
+        retour 0;
+    }
+    retour nom_sous(en, 0, longueur(en) - 2);
+}
+
+// l'énumération de la valeur e : à la lecture du programme, ou (fin) avec les variables de typer_textes
+fonction enum_selon(c: Ctx, e: Noeud, fin) {
+    si fin {
+        retour type_enum(c, e);
+    }
+    retour enum_expr(c, e);
+}
+
+// une case d'un tableau d'énumération, un tableau écrit, une copie, ce que rend retirer ; 0 sinon
+fonction enum_tableau(c: Ctx, e: Noeud, fin) {
+    soit p = poignee(e);
+    si p != nul {
+        retour enum_case(enum_selon(c, p, fin));
+    }
+    si e.genre != N_APPEL || e.nom == 0 || e.premier == nul {
+        retour 0;
+    }
+    si egal(e.nom, "__remplir") {
+        soit en = 0;
+        tantque e.genre == N_APPEL && egal(e.nom, "__remplir") {
+            soit v = e.premier.suivant.suivant;
+            si !(v.genre == N_APPEL && v.nom != 0 && egal(v.nom, "tableau")) {      // (une case [] ne dit rien)
+                soit x = enum_selon(c, v, fin);
+                si x == 0 || (en != 0 && !egal(x, en)) {
+                    retour 0;
+                }
+                en = x;
+            }
+            e = e.premier;
+        }
+        si en == 0 {
+            retour 0;
+        }
+        retour enum_crochets(en, 1);
+    }
+    si egal(e.nom, "copie") {
+        soit ec = enum_selon(c, e.premier, fin);
+        si enum_case(ec) != 0 {
+            retour ec;
+        }
+        retour 0;
+    }
+    si egal(e.nom, "retirer") || egal(e.nom, "enlever") {
+        retour enum_case(enum_selon(c, e.premier, fin));
+    }
+    retour 0;
+}
+
 // l'énumération d'une expression : une valeur écrite, une variable, un appel, un champ ; 0 : un entier
 fonction enum_expr(c: Ctx, e: Noeud) {
+    soit d = enum_direct(c, e);
+    si d != 0 || e == nul || e.genre == N_NOMBRE || e.genre == N_VAR || e.genre == N_CHAMP {
+        retour d;
+    }
+    retour enum_tableau(c, e, 0);
+}
+
+fonction enum_direct(c: Ctx, e: Noeud) {
     si e == nul {
         retour 0;
     }
@@ -11807,16 +11919,49 @@ fonction enum_recoit(c: Ctx, en, e: Noeud, l, quoi) {
     si f != 0 && egal(f, en) {
         retour;
     }
+    soit ca = enum_case(en);
+    si ca != 0 {
+        // 0.942 : un tableau d'énumération : nul, un tableau vide ou neuf (tableau(n) : des inconnus) ; écrit : case par case
+        si (e.genre == N_NOMBRE && e.val == 0 && e.expl == 0) || (e.genre == N_APPEL && e.nom != 0 && egal(e.nom, "tableau")) {
+            retour;
+        }
+        si e.genre == N_APPEL && e.nom != 0 && egal(e.nom, "__remplir") {
+            si commence_par_mot(quoi, "dans ") == 0 {
+                quoi = quoi_nom("dans ", quoi, ", une case");
+            }
+            tantque c.erreur == 0 && e.genre == N_APPEL && egal(e.nom, "__remplir") {
+                enum_recoit(c, ca, e.premier.suivant.suivant, l, quoi);
+                e = e.premier;
+            }
+            retour;
+        }
+    }
     soit m = liste();
     ajouter_texte(m, quoi);
     ajouter_texte(m, " attend un ");
     ajouter_texte(m, en);
+    si ca != 0 {
+        ajouter_texte(m, " (un tableau de ");
+        ajouter_texte(m, ca);
+        ajouter_texte(m, "), pas ");
+        si f != 0 {
+            ajouter_texte(m, "un ");
+            ajouter_texte(m, f);
+        } sinon {
+            ajouter_texte(m, "un entier");
+        }
+        erreur(c, l, texte_de(m, 0, m.n));
+        retour;
+    }
     ajouter_texte(m, " (");
     ajouter_texte(m, en);
     ajouter_texte(m, ".… ou ");
     ajouter_texte(m, en);
     ajouter_texte(m, ".inconnu), pas ");
-    si f != 0 {
+    si enum_case(f) != 0 {
+        ajouter_texte(m, "un ");
+        ajouter_texte(m, f);
+    } sinon si f != 0 {
         ajouter_texte(m, "une valeur de ");
         ajouter_texte(m, f);
     } sinon {
@@ -34969,6 +35114,15 @@ fonction tab_montre(c: Ctx, h: Noeud) {
     si h == nul {
         retour 0;
     }
+    soit ten = type_enum(c, h);
+    soit nc = 0;
+    tantque enum_case(ten) != 0 {
+        ten = enum_case(ten);
+        nc = nc + 1;
+    }
+    si nc > 0 {
+        retour 'm' | (nc << 8) | (enum_rang(c, ten) << 16);      // 0.942 : un tableau d'une énumération
+    }
     soit t = anid(c, h);
     soit p = 1;
     si est_anid(t) {
@@ -35029,10 +35183,13 @@ fonction type_enum(c: Ctx, h: Noeud) {
     si h.genre == N_VAR {
         retour ens_trouver(c.enumv_n, c.enumv_e, h.nom);
     }
-    si h.genre == N_NOMBRE || h.genre == N_APPEL || h.genre == N_CHAMP {
-        retour enum_expr(c, h);
+    si h.genre == N_NOMBRE || h.genre == N_CHAMP {
+        retour enum_direct(c, h);
     }
-    retour 0;
+    si h.genre == N_APPEL && enum_direct(c, h) != 0 {
+        retour enum_direct(c, h);
+    }
+    retour enum_tableau(c, h, 1);
 }
 fonction enum_rang(c: Ctx, nom) {
     soit k = 1;
@@ -35065,6 +35222,10 @@ fonction montreuse(c: Ctx, sorte, k) {
         soit en: Enumeration = k;
         ajouter_texte(nm, "__nom_");
         ajouter_texte(nm, en.nom);
+    } sinon si sorte == 4 {
+        soit en4: Enumeration = k;
+        ajouter_texte(nm, "__texte_te_");
+        ajouter_texte(nm, en4.nom);
     } sinon {
         si sorte == 1 {
             ajouter_texte(nm, "__texte_st_");
@@ -35119,10 +35280,13 @@ fonction a_la_suite(der: Noeud, x: Noeud): Noeud {
 // 0.940 : « __texte_st_NOM »(s, p) et « __texte_ts_NOM »(t, q, p), comme fonction_montre de vtx128.py : les morceaux rangés dans un
 // tableau, une étiquette, une valeur, une étiquette… puis collés (__coller)
 fonction fonction_montre(c: Ctx, sorte, k, nom) {
-    soit st = struct_numero(c, k);
+    soit st: Struct = nul;
+    si sorte != 4 {
+        st = struct_numero(c, k);
+    }
     soit f = Fonction { nom: nom, etiq: nouvelle_etiquette(c), prelude: 1 };
     soit fin = noeud(N_RETOUR, 0);
-    si sorte == 2 {
+    si sorte == 2 || sorte == 4 {
         f.nb = 3;
         f.params = Param { nom: "t", suivant: Param { nom: "q", suivant: Param { nom: "p" } } };
         f.corps = si_nul(c, "t", "nul");
@@ -35134,7 +35298,13 @@ fonction fonction_montre(c: Ctx, sorte, k, nom) {
         soit rang1 = bin("+", bin("*", var_n("i", 0), nombre(2, 0), 0), nombre(1, 0), 0);
         soit rang2 = bin("+", bin("*", var_n("i", 0), nombre(2, 0), 0), nombre(1, 0), 0);
         soit plus = ranger_case("l", rang1, appel3(nom, element_dyn(var_n("t", 0), var_n("i", 0), 0), bin("-", var_n("q", 0), nombre(1, 0), 0), var_n("p", 0)));
-        soit une = ranger_case("l", rang2, appel2(montreuse(c, 1, k), appel1_de(nom_passe(c, "__lire_ref:", k), element_dyn(var_n("t", 0), var_n("i", 0), 0), 0), var_n("p", 0)));
+        soit montree: Noeud = nul;
+        si sorte == 4 {
+            montree = appel1(montreuse(c, 3, k), element_dyn(var_n("t", 0), var_n("i", 0), 0), 0);      // 0.942 : le nom de la case
+        } sinon {
+            montree = appel2(montreuse(c, 1, k), appel1_de(nom_passe(c, "__lire_ref:", k), element_dyn(var_n("t", 0), var_n("i", 0), 0), 0), var_n("p", 0));
+        }
+        soit une = ranger_case("l", rang2, montree);
         tour.suivant = Noeud { genre: N_SI, a: bin(">", var_n("q", 0), nombre(1, 0), 0), premier: plus, deuxieme: une, val: 1 };
         d2 = a_la_suite(d2, Noeud { genre: N_POUR, nom: "i", a: nombre(0, 0), b: var_n("n", 0), premier: tour, val: 1 });
         d2 = a_la_suite(d2, ranger_case("l", nombre(0, 0), b_texte(c, "[", 0)));
@@ -35169,7 +35339,15 @@ fonction fonction_montre(c: Ctx, sorte, k, nom) {
             t = tab_case(c, t);
         }
         soit m: Noeud = nul;
-        si ch.en != 0 {
+        si enum_case(ch.en) != 0 {
+            soit ce = ch.en;
+            soit nce = 0;
+            tantque enum_case(ce) != 0 {
+                ce = enum_case(ce);
+                nce = nce + 1;
+            }
+            m = appel3(montreuse(c, 4, bits(enum_de(c, ce))), v, nombre(nce, 0), moins);
+        } sinon si ch.en != 0 {
             m = appel1(montreuse(c, 3, bits(enum_de(c, ch.en))), v, 0);
         } sinon si t == T_T && n == 1 {
             m = appel1("__texte_cite", v, 0);
@@ -35247,10 +35425,12 @@ fonction montrer(c: Ctx, quoi, h: Noeud, l, m): Noeud {
         }
         retour appel1("__afficher_t", ne, l);
     }
-    si (m & 255) == 's' || (m & 255) == 'r' {
+    si (m & 255) == 's' || (m & 255) == 'r' || (m & 255) == 'm' {
         soit am: Noeud = nul;
         si (m & 255) == 's' {
             am = appel2(montreuse(c, 1, m >> 8), h, nombre(MONTRE_PROFONDEUR, l));
+        } sinon si (m & 255) == 'm' {
+            am = appel3(montreuse(c, 4, enum_du_rang(c, m >> 16)), h, nombre((m >> 8) & 255, l), nombre(MONTRE_PROFONDEUR, l));
         } sinon {
             am = appel3(montreuse(c, 2, m >> 16), h, nombre((m >> 8) & 255, l), nombre(MONTRE_PROFONDEUR, l));
         }
