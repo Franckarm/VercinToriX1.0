@@ -34293,14 +34293,22 @@ fonction appel1_de(nom, a: Noeud, l): Noeud {
     retour Noeud { genre: N_APPEL, nom: nom, premier: a, ligne: l };
 }
 
-fonction vers_texte(c: Ctx, e: Noeud, env: Liste): Noeud {
+// (m : tab_montre, regardé avant que les cases d'un tableau écrit ne deviennent des bits)
+fonction vers_texte(c: Ctx, e: Noeud, env: Liste, m): Noeud {
     si est_texte(c, e, env) {
         retour e;
     }
-    si tab_montre(c, e) != 0 {
-        retour montrer(c, "__texte_tab_", e, e.ligne);
+    si m != 0 {
+        retour montrer(c, "__texte_tab_", e, e.ligne, m);
     }
     retour appel1_de("texte", e, e.ligne);
+}
+
+fonction se_montre(c: Ctx, nom) {
+    si nom == 0 {
+        retour 0;
+    }
+    retour (egal(nom, "afficher") || egal(nom, "ecrire") || egal(nom, "texte")) && du_prelude(c, nom);
 }
 
 // ---- 0.940 : un tableau se montre comme il s'écrit (tableau_entiers, tab_montre et montrer de vtx128.py)
@@ -34404,8 +34412,7 @@ fonction tab_montre(c: Ctx, h: Noeud) {
 }
 
 // afficher, ecrire ou texte d'un tableau (quoi : « __afficher_tab_ »…) : l'appel de la fonction du prélude qui le montre
-fonction montrer(c: Ctx, quoi, h: Noeud, l): Noeud {
-    soit m = tab_montre(c, h);
+fonction montrer(c: Ctx, quoi, h: Noeud, l, m): Noeud {
     soit nm = liste();
     ajouter_texte(nm, quoi);
     ajouter(nm, m & 255);
@@ -34527,6 +34534,15 @@ fonction textes_noeud(c: Ctx, e: Noeud, env: Liste) {
     si e.genre == N_APPEL && egal(e.nom, "__remplir") && literal_refs(c, e) != 0 {
         en_refs_litteral(c, literal_refs(c, e), e);
     }
+    // 0.940 : un tableau qui se montre se reconnaît avant que ses cases écrites ne deviennent des bits
+    soit ma = 0;
+    soit mb = 0;
+    si e.genre == N_BIN && egal(e.op, "+") {
+        ma = tab_montre(c, e.a);
+        mb = tab_montre(c, e.b);
+    } sinon si e.genre == N_APPEL && e.premier != nul && e.premier.suivant == nul && se_montre(c, e.nom) {
+        ma = tab_montre(c, e.premier);
+    }
     textes_noeud(c, e.a, env);
     textes_noeud(c, e.b, env);
     textes_noeud(c, e.c, env);
@@ -34555,8 +34571,8 @@ fonction textes_noeud(c: Ctx, e: Noeud, env: Liste) {
         retour;
     }
     si e.genre == N_BIN && egal(e.op, "+") && (est_texte(c, e.a, env) || est_texte(c, e.b, env)) {
-        soit a = vers_texte(c, e.a, env);
-        soit b = vers_texte(c, e.b, env);
+        soit a = vers_texte(c, e.a, env, ma);
+        soit b = vers_texte(c, e.b, env, mb);
         a.suivant = b;
         b.suivant = nul;
         e.genre = N_APPEL;
@@ -34580,9 +34596,7 @@ fonction textes_noeud(c: Ctx, e: Noeud, env: Liste) {
             e.a = eg;
             e.b = Noeud { genre: N_NOMBRE, val: 0, ligne: e.ligne };
         }
-    } sinon si e.genre == N_APPEL && e.premier != nul && e.premier.suivant == nul
-            && (egal(e.nom, "afficher") || egal(e.nom, "ecrire") || egal(e.nom, "texte")) && du_prelude(c, e.nom)
-            && tab_montre(c, e.premier) != 0 {
+    } sinon si e.genre == N_APPEL && ma != 0 {
         // 0.940 : un tableau se montre comme il s'écrit
         soit qm = "__texte_tab_";
         si egal(e.nom, "afficher") {
@@ -34590,7 +34604,7 @@ fonction textes_noeud(c: Ctx, e: Noeud, env: Liste) {
         } sinon si egal(e.nom, "ecrire") {
             qm = "__ecrire_tab_";
         }
-        soit em = montrer(c, qm, e.premier, e.ligne);
+        soit em = montrer(c, qm, e.premier, e.ligne, ma);
         e.nom = em.nom;
         e.premier = em.premier;
     } sinon si e.genre == N_APPEL && e.premier != nul && e.premier.suivant == nul && est_texte(c, e.premier, env) {
@@ -34647,6 +34661,16 @@ fonction textes_tas(c: Ctx, e: Noeud, env: Liste) {
 fonction textes_liste(c: Ctx, s: Noeud, env: Liste) {
     tantque s != nul {
         soit suite = s.suivant;
+        soit mt = nul;                       // 0.940 : ceux de ces arguments qui sont des tableaux (tab_montre)
+        si s.genre == N_EXPR && s.a.genre == N_APPEL && se_montre(c, s.a.nom) && s.a.premier != nul {
+            mt = bits(liste());
+            soit lm: Liste = mt;
+            soit am = s.a.premier;
+            tantque am != nul {
+                ajouter(lm, tab_montre(c, am));
+                am = am.suivant;
+            }
+        }
         textes_noeud(c, s, env);
         // afficher(a, b, c) : écrire a, une espace, b, une espace, puis afficher c (avec le retour à la ligne)
         si s.genre == N_EXPR && s.a.genre == N_APPEL && egal(s.a.nom, "afficher") && s.a.premier != nul
@@ -34655,6 +34679,8 @@ fonction textes_liste(c: Ctx, s: Noeud, env: Liste) {
             soit arg = s.a.premier;
             soit dernier = s;
             soit premier_fait = 0;
+            soit lmt: Liste = mt;
+            soit kmt = 0;
             tantque arg != nul {
                 soit arg_suite = arg.suivant;
                 soit nom = "afficher";
@@ -34669,11 +34695,13 @@ fonction textes_liste(c: Ctx, s: Noeud, env: Liste) {
                     }
                 }
                 soit ap: Noeud = nul;
-                si tab_montre(c, arg) != 0 {
+                soit mm = elem(lmt, kmt);
+                kmt = kmt + 1;
+                si mm != 0 {
                     si arg_suite != nul {
-                        ap = montrer(c, "__ecrire_tab_", arg, l);
+                        ap = montrer(c, "__ecrire_tab_", arg, l, mm);
                     } sinon {
-                        ap = montrer(c, "__afficher_tab_", arg, l);
+                        ap = montrer(c, "__afficher_tab_", arg, l, mm);
                     }
                 } sinon {
                     ap = appel1_de(nom, arg, l);

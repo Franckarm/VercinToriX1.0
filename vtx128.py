@@ -9020,10 +9020,10 @@ def typer_textes(fs, types_champs):
             return None
         return ("e", tableau_entiers(h)) if tableau_entiers(h) else None
 
-    def montrer(quoi, h, l):
-        """afficher, ecrire ou texte d'un tableau : la fonction du prélude qui le montre ; None sinon"""
-        m = tab_montre(h) if "__texte_tab_e" in du_prelude else None
-        if m is None:
+    def montrer(quoi, h, l, m):
+        """afficher, ecrire ou texte d'un tableau : la fonction du prélude qui le montre ; None sinon (m : tab_montre, regardé
+        avant que ses cases écrites ne deviennent des bits)"""
+        if m is None or "__texte_tab_e" not in du_prelude:
             return None
         args = [h, ("nombre", m[1])]
         if quoi == "ecrire":
@@ -9107,8 +9107,8 @@ def typer_textes(fs, types_champs):
                 if isinstance(y, (list, tuple)):
                     ajouts(y, acc)
 
-    def vers_texte(e, env):
-        return e if est_texte(e, env) else montrer("texte", e, ligne_de(e)) or ("appel", "texte", [e], ligne_de(e))
+    def vers_texte(e, env, m=None):
+        return e if est_texte(e, env) else montrer("texte", e, ligne_de(e), m) or ("appel", "texte", [e], ligne_de(e))
 
     def rw(x, env):
         if isinstance(x, tuple) and x and isinstance(x[0], str):
@@ -9127,21 +9127,29 @@ def typer_textes(fs, types_champs):
         if isinstance(x, list):
             r = []
             for y in x:
+                mt = []
+                if isinstance(y, tuple) and y and y[0] == "expr" and y[1][0] == "appel" and y[1][1] == "afficher":
+                    mt = [tab_montre(a) for a in y[1][2]]
                 y = rw(y, env)
                 # afficher(a, b, c) : écrire a, une espace, b, une espace, puis afficher c (avec le retour à la ligne)
                 if (isinstance(y, tuple) and y[0] == "expr" and y[1][0] == "appel" and y[1][1] == "afficher"
                         and len(y[1][2]) >= 2 and "afficher" in du_prelude):
                     args, l = y[1][2], y[1][3]
-                    for a in args[:-1]:
-                        r.append(("expr", montrer("ecrire", a, l) or ("appel", "__ecrire_t" if est_texte(a, env) else "ecrire", [a], l), y[2]))
+                    for a, m in zip(args[:-1], mt):
+                        r.append(("expr", montrer("ecrire", a, l, m) or ("appel", "__ecrire_t" if est_texte(a, env) else "ecrire", [a], l), y[2]))
                         r.append(("expr", ("appel", "ecrire_car", [("nombre", 1), ("nombre", 32)], l), y[2]))
                     der = args[-1]
-                    r.append(("expr", montrer("afficher", der, l) or ("appel", "__afficher_t" if est_texte(der, env) else "afficher", [der], l), y[2]))
+                    r.append(("expr", montrer("afficher", der, l, mt[-1]) or ("appel", "__afficher_t" if est_texte(der, env) else "afficher", [der], l), y[2]))
                     continue
                 r.append(y)
             return r
         if not isinstance(x, tuple) or not x:
             return x
+        mt = [None, None]
+        if x[0] == "bin" and x[1] == "+":
+            mt = [tab_montre(x[2]), tab_montre(x[3])]
+        elif x[0] == "appel" and x[1] in ("afficher", "ecrire", "texte") and len(x[2]) == 1:
+            mt = [tab_montre(x[2][0]), None]
         x = tuple(rw(y, env) if isinstance(y, (list, tuple)) else y for y in x)
         g = x[0]
         # les tableaux de flottants : lus comme flottants, écrits par leurs bits
@@ -9194,13 +9202,13 @@ def typer_textes(fs, types_champs):
             if x[1] in ("retirer", "enlever"):
                 return ("appel", "comme_logique", [x], x[3])
         if g == "bin" and x[1] == "+" and (est_texte(x[2], env) or est_texte(x[3], env)):
-            return ("appel", "__texte_plus", [vers_texte(x[2], env), vers_texte(x[3], env)], ligne_de(x))
+            return ("appel", "__texte_plus", [vers_texte(x[2], env, mt[0]), vers_texte(x[3], env, mt[1])], ligne_de(x))
         if g == "bin" and x[1] in ("==", "!=") and est_texte(x[2], env) and est_texte(x[3], env):
             c = ("appel", "texte_egal", [x[2], x[3]], ligne_de(x))
             return c if x[1] == "==" else ("bin", "==", c, ("nombre", 0))
         if g == "appel" and len(x[2]) == 1 and x[1] in ("afficher", "ecrire", "texte") and x[1] in du_prelude \
-                and montrer(x[1], x[2][0], x[3]) is not None:
-            return montrer(x[1], x[2][0], x[3])
+                and montrer(x[1], x[2][0], x[3], mt[0]) is not None:
+            return montrer(x[1], x[2][0], x[3], mt[0])
         if g == "appel" and len(x[2]) == 1 and est_texte(x[2][0], env):
             if x[1] in ("afficher", "ecrire") and x[1] in du_prelude:
                 return ("appel", "__" + x[1] + "_t", x[2], x[3])
