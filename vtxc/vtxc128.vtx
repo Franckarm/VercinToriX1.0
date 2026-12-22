@@ -18103,7 +18103,7 @@ fonction rs_voulu_arg(c: Ctx, e: Noeud, k) {
     si c.rs_args_voulu != 0 {
         retour c.rs_args_voulu;
     }
-    si est_integre(e.nom) {
+    si e.genre == N_APPELV || est_integre(e.nom) {      // (0.940 : b.geste(2.0) n'a pas de nom)
         retour 0;
     }
     soit f = fonction_de(c, e.nom);

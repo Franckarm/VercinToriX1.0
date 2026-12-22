@@ -22,7 +22,8 @@ def dire(nom, bon, detail=""):
 
 
 EX = os.path.join(R, "exemples128", "enumerations.vtx")
-ATTENDU = "1 Atelier fin\n3 Chaudron rien\n10 Atelier le plus grand\n2 Atelier moyen\n0 nulle part fin\ngomme et remplir : 2\ndernier outil posé : 2"
+# (0.940 : une valeur d'une énumération se montre par son nom)
+ATTENDU = "pinceau Atelier fin\npipette Chaudron rien\nremplir Atelier le plus grand\ngomme Atelier moyen\ninconnu nulle part fin\ngomme et remplir : 2\ndernier outil posé : gomme"
 MODULE = "enumeration Forme { rond, carre, etoile }\nfonction aire(f: Forme) { selon f { rond { retour 3; } carre { retour 4; } etoile { retour 5; } inconnu { retour 0; } } retour 0; }\n"
 AVEC_MODULE = ('importer "formes.vtx" comme fo;\n'
                "fonction principal() { soit f: fo.Forme = fo.Forme.carre; afficher(fo.aire(f), fo.Forme.etoile); "
@@ -57,7 +58,7 @@ with tempfile.TemporaryDirectory() as d:
     for nom, src in (("Lugus", src0), ("Dunon", "dunon;\n" + src0)):
         mots_et_sortie(d, nom, src, ATTENDU)
     open(os.path.join(d, "formes.vtx"), "w", encoding="utf-8").write(MODULE)
-    mots_et_sortie(d, "module", AVEC_MODULE, "4 3\ncarre", x64=False)
+    mots_et_sortie(d, "module", AVEC_MODULE, "4 etoile\ncarre", x64=False)
     mots_et_sortie(d, "valeur_sue", SUE, "absent", x64=False)
     E = "enumeration Outil { pinceau, gomme, pipette }\nenumeration Salle { forge, atelier }\n"
     refus = [(E + "fonction principal() { soit o = 1; selon o { pinceau { } gomme { } inconnu { } } }",

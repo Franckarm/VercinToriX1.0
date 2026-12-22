@@ -161,7 +161,7 @@ AVEC_EXEMPLES = {"chute": open(os.path.join(dex, "chute.vtx"), encoding="utf-8")
 for nom, src in AVEC_EXEMPLES.items():
     an = vtx128.Analyseur(vtx128.lexer(src))
     an.programme()
-    attendu = "".join(f"{l}|{int(e[0] == 'bin' and e[1] == '==')}|{t}\n" for e, l, t in an.exemples)
+    attendu = "".join(f"ligne {l}|{int(e[0] == 'bin' and e[1] == '==')}|{t}\n" for e, l, t in an.exemples)
     _, ex = ex_vtxc(src, 1, 1, 0)
     pareils_ = True
     for pr, op in ((1, 1), (1, 0)):
