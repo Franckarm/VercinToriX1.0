@@ -4473,7 +4473,7 @@ class Analyseur:
                         e[0] == "champ_ref" and isinstance(e[1], tuple) and e[1][0] == "var") or (e[0] == "lire" and len(e) == 3 and e[1] == 3
                                                               and e[2][0] == "bin" and e[2][1] == "+"
                                                               and e[2][2][0] == "lire")):
-                    i = ("appel", "__borne", [i, e, ("nombre", lb)], lb)
+                    i = ("appel", "__borne", [i, e, ("nombre", lieu_mot(lb))], lb)
                 e = self.element(e, i)
                 continue
             self.suivant()
@@ -7763,6 +7763,35 @@ def resoudre_carte(src, dossier, nom="programme", vus=None, racine=None, chaine=
 ATTENTE_MODULE = []     # 0.859n : les fins de module à écrire au début de la ligne suivante
 
 
+LIEUX = []              # 0.938 : pour chaque ligne du texte assemblé, son lieu dans les mots (lieu_mot)
+MODULES_LIEUX = []      # les fichiers importés, dans l'ordre où le texte assemblé les rencontre (le module 1, 2…)
+
+
+def poser_lieux(carte, nom):
+    """0.938 : le lieu d'une ligne dans les mots (t[i] vérifié) : sa ligne dans SON fichier, et le numéro du module dans
+    les bits 16 à 23 (0 : le programme), dans l'ordre où le texte assemblé rencontre les fichiers ; comme vtxc128"""
+    LIEUX.clear()
+    MODULES_LIEUX.clear()
+    rang = {nom: 0}
+    for f, l in carte:
+        if f not in rang:
+            rang[f] = len(rang)
+            MODULES_LIEUX.append(f)
+        LIEUX.append((min(rang[f], 255) << 16) | min(l, 65535))
+
+
+def lieu_mot(l):
+    return LIEUX[l - 1] if 1 <= l <= len(LIEUX) else l
+
+
+def dire_lieu(message):
+    """Le message d'une erreur de la machine (« ligne 5 du module 1 : … ») avec le nom du fichier (« ligne 5 de c.vtx »)"""
+    def nomme(m):
+        k = int(m.group(2))
+        return f"{m.group(1)} de {MODULES_LIEUX[k - 1]}" if 1 <= k <= len(MODULES_LIEUX) else m.group(0)
+    return re.sub(r"(ligne \d+) du module (\d+)", nomme, message)
+
+
 def compiler(src, prelude=True, optim=True, dossier=None, partition=True, melange=None):
     return compiler_complet(src, prelude, optim, dossier, partition=partition, melange=melange)[0]
 
@@ -7775,13 +7804,17 @@ def compiler_complet(src, prelude=True, optim=True, dossier=None, nom="programme
     else:
         lignes = src.split("\n")
         carte = [(nom, i) for i in range(1, len(lignes) + 1)]
+    poser_lieux(carte, nom)
     try:
         asm = _compiler(src, prelude, optim, partition, melange)
     except VtxError as e:
         m = re.match(r"ligne (\d+)", str(e))
-        if m and 1 <= int(m.group(1)) <= len(carte) and carte[int(m.group(1)) - 1][0] != nom:
+        if m and 1 <= int(m.group(1)) <= len(carte):
             f, l = carte[int(m.group(1)) - 1]
-            raise VtxError(str(e).replace(f"ligne {m.group(1)}", f"{f}, ligne {l}", 1)) from None
+            if (f, l) != (nom, int(m.group(1))):
+                # 0.938 : après un importer, une ligne du programme aussi est dite dans son fichier
+                raise VtxError(str(e).replace(f"ligne {m.group(1)}", f"ligne {l}" if f == nom else f"{f}, ligne {l}",
+                                              1)) from None
         raise
     return asm, carte, lignes
 
@@ -9462,8 +9495,9 @@ def main():
         else:
             print(__doc__)
     except VtxError as e:
+        e = dire_lieu(str(e))
         print(f"erreur : {e}", file=sys.stderr)
-        m = re.match(r"ligne (\d+)", str(e))
+        m = re.match(r"ligne (\d+)(?! de )(?!\d)", e)
         if m:
             lignes = open(sys.argv[2], encoding="utf-8").read().splitlines()
             if 1 <= int(m.group(1)) <= len(lignes):

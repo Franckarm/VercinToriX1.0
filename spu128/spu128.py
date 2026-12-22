@@ -212,7 +212,9 @@ def assembler(texte, avec_etiquettes=False):
 
 def hors_du_tableau(ligne, indice, n):
     """0.70 : le message d'un t[i] hors de son tableau (LDT, STT, et le service 33 de __borne)"""
-    return (f"ligne {ligne} : t[{indice}] est hors du tableau (sa longueur : {n}, les indices vont de 0 à "
+    # 0.938 : la ligne dans son fichier, et le module (bits 16 à 23 ; 0 : le programme)
+    module = f" du module {ligne >> 16}" if ligne >> 16 else ""
+    return (f"ligne {ligne & 0xFFFF}{module} : t[{indice}] est hors du tableau (sa longueur : {n}, les indices vont de 0 à "
             f"{n - 1 if n else 'rien : il est vide'}) ; la machine s'arrête plutôt que de lire ou d'écrire à côté")
 
 

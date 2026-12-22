@@ -496,6 +496,55 @@ fonction ecrire_ligne(c: Ctx, ligne) {
     ecrire_nombre(1, elem(sg, 3 * k + 2) + ligne - elem(sg, 3 * k));
 }
 
+// 0.938 : le lieu d'une ligne dans les mots (t[i] vérifié), comme vtx128.py : sa ligne dans SON fichier, et le numéro du
+// module dans les bits 16 à 23 (0 : le programme), dans l'ordre où le texte assemblé rencontre les fichiers
+fonction lieu_mot(c: Ctx, ligne) {
+    soit sg = c.segs;
+    si sg == nul {
+        retour ligne;
+    }
+    soit k = 0 - 1;
+    pour i dans 0..sg.n / 3 {
+        si elem(sg, 3 * i) <= ligne {
+            k = i;
+        }
+    }
+    si k == 0 - 1 {
+        retour ligne;
+    }
+    soit l = elem(sg, 3 * k + 2) + ligne - elem(sg, 3 * k);
+    si l > 65535 {
+        l = 65535;
+    }
+    soit fichier = elem(sg, 3 * k + 1);
+    si fichier == 0 {
+        retour l;
+    }
+    // le rang du fichier : les fichiers différents rencontrés avant lui, plus un
+    soit rang = 1;
+    pour i dans 0..sg.n / 3 {
+        soit f = elem(sg, 3 * i + 1);
+        si f != 0 {
+            si egal(f, fichier) {
+                si rang > 255 {
+                    rang = 255;
+                }
+                retour (rang << 16) | l;
+            }
+            soit neuf = 1;
+            pour q dans 0..i {
+                si elem(sg, 3 * q + 1) != 0 {
+                    si egal(elem(sg, 3 * q + 1), f) {
+                        neuf = 0;
+                    }
+                }
+            }
+            rang = rang + neuf;
+        }
+    }
+    retour l;
+}
+
 // 0.867 : la ligne elle-même, sous l'erreur (celle du programme : c.src, ou c.src_prog une fois le prélude chargé)
 fonction montrer_ligne(c: Ctx, ligne) {
     soit t = c.src;
@@ -3132,7 +3181,7 @@ fonction unaire(c: Ctx): Noeud {
                     i = Noeud { genre: N_APPEL, nom: "__borne_b", premier: i, ligne: lb };
                     c.b_nappels = c.b_nappels + 1;
                 } sinon {
-                    hb.suivant = nombre(lb, lb);
+                    hb.suivant = nombre(lieu_mot(c, lb), lb);
                     i.suivant = hb;
                     i = Noeud { genre: N_APPEL, nom: "__borne", premier: i, ligne: lb };
                 }

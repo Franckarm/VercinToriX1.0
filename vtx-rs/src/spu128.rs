@@ -1928,7 +1928,9 @@ pub fn q128() -> crate::qflot128::Fmt {
 
 /// 0.70 : le message d'un t[i] hors de son tableau (LDT, STT, et le service 33 de __borne)
 pub fn hors_du_tableau(ligne: u64, indice: i128, n: u128) -> String {
-    format!("ligne {} : t[{}] est hors du tableau (sa longueur : {}, les indices vont de 0 à {}) ; la machine s'arrête \
-             plutôt que de lire ou d'écrire à côté", ligne, indice, n,
+    // 0.938 : la ligne dans son fichier, et le module (bits 16 à 23 ; 0 : le programme)
+    let module = if ligne >> 16 == 0 { String::new() } else { format!(" du module {}", ligne >> 16) };
+    format!("ligne {}{} : t[{}] est hors du tableau (sa longueur : {}, les indices vont de 0 à {}) ; la machine s'arrête \
+             plutôt que de lire ou d'écrire à côté", ligne & 0xFFFF, module, indice, n,
             if n == 0 { "rien : il est vide".to_string() } else { (n - 1).to_string() })
 }
