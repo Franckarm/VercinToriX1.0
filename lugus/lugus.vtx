@@ -190,6 +190,13 @@ fonction lg_erreur(t: texte) {
     @2[LG_R + LG_ERR] = t;
 }
 
+// 0.940 : la pile (elle descend de 2^31 - 1) arrive à la page 0x7FBF : quatre millions de mots d'appels les uns dans les autres
+fonction lg_borner_pile() {
+    si (lg_reg(14) >> 16) == 32703 {
+        lg_erreur("trop d'appels les uns dans les autres (une récursion sans fin ?)");
+    }
+}
+
 // une machine neuve (0.939 : à part, pour qui y met ses mots lui-même, par lg_ecrire_mem, et ses entrées, par lg_entrer)
 fonction lg_neuve() {
     lg_vider();
@@ -955,6 +962,7 @@ fonction lg_pas() {
     } sinon si op == 39 {
         @2[LG_R + 14] = (lg_reg(14) - 1) & LG_M120;
         lg_ecrire_mem(lg_reg(14), sv);
+        lg_borner_pile();
     } sinon si op == 40 {
         soit vp = lg_lire(lg_reg(14));
         @2[LG_R + 14] = (lg_reg(14) + 1) & LG_M120;
@@ -968,6 +976,7 @@ fonction lg_pas() {
         si op == 51 {
             @2[LG_R + 14] = (lg_reg(14) - 1) & LG_M120;
             lg_ecrire_mem(lg_reg(14), suivant);
+            lg_borner_pile();
         }
         si saut == 1 {
             suivant = imm;

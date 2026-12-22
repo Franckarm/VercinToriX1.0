@@ -307,6 +307,11 @@ class CPU:
         self.page_disque(e, i)
         return self.mem.get((e, i), 0)
 
+    def borner_pile(self):
+        """0.940 : la pile (elle descend de 2^31 - 1) arrive à la page 0x7FBF : quatre millions de mots d'appels"""
+        if self.r[14] >> 16 == 0x7FBF:
+            raise Erreur("trop d'appels les uns dans les autres (une récursion sans fin ?)")
+
     def ecrire_mem(self, adr, v):
         e, i = self.place(adr)
         self.page_disque(e, i)
@@ -822,6 +827,7 @@ class CPU:
             self.ecrire_mem((self.r[13] + si) & M120, D)
         elif op == 0x27:
             self.r[14] = (self.r[14] - 1) & M120
+            self.borner_pile()
             self.ecrire_mem(self.r[14], S)
         elif op == 0x28:
             v = self.lire(self.r[14])
@@ -831,6 +837,7 @@ class CPU:
             saut = {0x30: True, 0x31: self.z, 0x32: not self.z, 0x35: self.c, 0x36: not self.c, 0x33: True}[op]
             if op == 0x33:
                 self.r[14] = (self.r[14] - 1) & M120
+                self.borner_pile()
                 self.ecrire_mem(self.r[14], suivant)
             if saut:
                 suivant = imm

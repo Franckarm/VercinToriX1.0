@@ -234,7 +234,7 @@ structure Molecule { nom, params: Param, atomes: Atome, contrats: Contrat, resul
 structure Var { nom, off, type, genre, haut, reg, score, suivant: Var, vdeb, vfin }   // vdeb, vfin : sa période (les vibrations)
 structure Fonction { nom, params: Param, nb, rtype, corps: Noeud, etiq, ligne, garde, suivant: Fonction, suite: Fonction,
                      er: Liste, ew: Liste, prelude, el, el_corps: Noeud, el_sans, el_pure, el_actif, mol: Molecule,
-                     dbg_t: Liste, dbg_tt: Liste, dbg_tf: Liste, dbg_v: Var, promet, vref, gen, rsr, surch }   // rsr (0.852) : 1 si elle peut lancer le ramasse-miettes ; mol : la molécule d'une réaction ; dbg_ : code.sym ; promet : « touche … » (0.6r)
+                     dbg_t: Liste, dbg_tt: Liste, dbg_tf: Liste, dbg_v: Var, promet, vref, gen, rsr, surch, rec }   // rec (0.940) : 1 si elle peut se rappeler elle-même (recursives) ; rsr (0.852) : 1 si elle peut lancer le ramasse-miettes ; mol : la molécule d'une réaction ; dbg_ : code.sym ; promet : « touche … » (0.6r)
 structure Constante { nom, val, type, haut, suivant: Constante }
 // 0.935 : une énumération : son nom, ses valeurs dans l'ordre écrit (nom, val)
 structure Enumeration { nom, vals: Constante, suivant: Enumeration }
@@ -353,6 +353,7 @@ structure Ctx {
     x_msg_borne, x_lieu: Liste, x_lieu_l, x_prel, x_rlieu, x_froid_l: Liste,   // 0.866 : la table des lignes (x_noter_lieu), R_LIEU
     x_imp_fen, x_imp_net, x_imp_vk, x_taranis, x_dans_taranis,   // 0.882 : « taranis; », et l'accord en train d'être écrit pour le processeur ; 0.881 : x_imp_vk : vulkan-1.dll ; 0.865 : 1 : le programme ouvre une fenêtre, une liaison (les bibliothèques de sa table d'import)
     x_fenetre,          // 0.863 : 1 : un programme à fenêtre (il nomme titre_fenetre) : Windows ne lui ouvre pas de console
+    x_pbas, x_rprofond, x_rec_fait,   // 0.940 : la pile du processeur : ses bornes (dans les données), et trop d'appels
     x_ronde: Liste, x_rrelire, x_rabime, x_rabime_fin, x_iso, x_iso_lab,   // 0.940 : les témoins du code machine (x_temoin)
     x_sortie,           // 0.859o : le nom de l'exécutable écrit (« octets:… ») ; 0 : code.x64
     x_nomd: Liste,      // 0.900 : le nom du programme pour le Druide (son rythme : nemeton/NOM.rythme) ; nul : sans rythme
@@ -22729,6 +22730,11 @@ fonction x_routine_relire(c: Ctx) {
     xo64(c, X_SCEAU_TOUR);
     x_hex(c, "48 39 FE 48 0F 47 F7 4C 33 06 4D 0F AF C1 4C 89 C2 48 C1 EA 1D 49 31 D0 48 39 FE 74 06 48 83 C6 08 EB DD");
     x_hex(c, "4C 3B 40 10 41 59 41 58 5F 5E 5A 59 C3");
+    x_ici(c, c.x_rprofond);
+    x_hex(c, "48 C7 04 25");             // la borne levée : ce qui reste de la pile sert à le dire
+    x_abs(c, 3, c.x_pbas);
+    xo32(c, 0);
+    x_message_erreur(c, "erreur : trop d'appels les uns dans les autres (une récursion sans fin ?)\n");
     x_ici(c, c.x_rabime);
     x_message_erreur(c, "erreur : cet exécutable est abîmé : son code ne répond plus à sa signature (il faut le refaire)\n");
     x_ici(c, c.x_rabime_fin);
@@ -22754,6 +22760,129 @@ fonction x_sceau(code: Liste, a, b) {
         i = i + 8;
     }
     retour h;
+}
+
+// ---- 0.940 : une récursion sans fin s'arrête avec un message et sa ligne, au lieu de faire tomber le programme sans un mot
+// (la pile du processeur débordait : « Segmentation fault » sous Linux, rien du tout sous Windows, et ce qui était écrit perdu).
+// Seule une fonction qui peut se rappeler elle-même compare la pile à sa borne, en entrant : deux instructions.
+
+// les fonctions qui peuvent se rappeler elles-mêmes : on retire tant qu'on peut celles qui n'appellent plus personne, puis
+// celles que plus personne n'appelle ; ce qui reste tourne en rond. Une fonction appelée par valeur peut être n'importe
+// laquelle de celles qu'on nomme sans les appeler.
+fonction recursives(c: Ctx) {
+    soit fs = liste();                       // les fonctions, et leurs appelées (des listes)
+    soit ap = liste();
+    soit f = c.fonctions;
+    tantque f != nul {
+        f.rec = fs.n + 1;
+        ajouter(fs, bits(f));
+        f = f.suivant;
+    }
+    soit valeurs = liste();                  // celles qu'on nomme sans les appeler
+    pour i dans 0..fs.n {
+        soit fi: Fonction = elem(fs, i);
+        soit noms = liste();
+        soit s = fi.corps;
+        tantque s != nul {
+            appels_de(c, s, noms);
+            s = s.suivant;
+        }
+        soit l = liste();
+        pour k dans 0..noms.n {
+            soit g = fonction_de(c, elem(noms, k));
+            si g != nul && g.rec != 0 {
+                ajouter(l, g.rec - 1);
+            } sinon si g == nul {
+                ajouter(l, 0 - 1);           // un appel par valeur (une variable qui tient une fonction)
+            }
+        }
+        ajouter(ap, bits(l));
+        si fi.vref != 0 {
+            ajouter(valeurs, i);
+        }
+    }
+    soit reste = liste();
+    pour i2 dans 0..fs.n {
+        ajouter(reste, 1);
+    }
+    soit change = 1;
+    tantque change == 1 {
+        change = 0;
+        soit v_vit = 0;
+        pour kv dans 0..valeurs.n {
+            v_vit = v_vit | elem(reste, elem(valeurs, kv));
+        }
+        pour i3 dans 0..fs.n {
+            si elem(reste, i3) == 1 {
+                soit la: Liste = elem(ap, i3);
+                soit vit = 0;
+                pour k3 dans 0..la.n {
+                    si elem(la, k3) == 0 - 1 {
+                        vit = vit | v_vit;
+                    } sinon si elem(reste, elem(la, k3)) == 1 {
+                        vit = 1;
+                    }
+                }
+                si vit == 0 {
+                    poser(reste, i3, 0);
+                    change = 1;
+                }
+            }
+        }
+    }
+    change = 1;
+    tantque change == 1 {
+        change = 0;
+        soit vus = liste();
+        pour i4 dans 0..fs.n {
+            ajouter(vus, 0);
+        }
+        pour i5 dans 0..fs.n {
+            si elem(reste, i5) == 1 {
+                soit lb: Liste = elem(ap, i5);
+                pour k5 dans 0..lb.n {
+                    si elem(lb, k5) == 0 - 1 {
+                        pour kw dans 0..valeurs.n {
+                            poser(vus, elem(valeurs, kw), 1);
+                        }
+                    } sinon {
+                        poser(vus, elem(lb, k5), 1);
+                    }
+                }
+            }
+        }
+        pour i6 dans 0..fs.n {
+            si elem(reste, i6) == 1 && elem(vus, i6) == 0 {
+                poser(reste, i6, 0);
+                change = 1;
+            }
+        }
+    }
+    pour i7 dans 0..fs.n {
+        soit fr: Fonction = elem(fs, i7);
+        fr.rec = elem(reste, i7);
+    }
+}
+
+// au départ : la borne (la pile ne descend pas plus bas) et le fond, dans deux mots des données. Linux : la limite de la pile
+// (getrlimit), un quart de moins, un demi-méga au plus ; Windows : le fond de la pile réservée (le bloc du fil), et 128 Ko
+fonction x_borner_pile(c: Ctx) {
+    c.x_pbas = c.x_data.n;
+    pour i dans 0..16 {
+        ajouter(c.x_data, 0);
+    }
+    si c.x64 == 2 {
+        x_hex(c, "65 48 8B 04 25 78 14 00 00 48 89 04 25");
+        x_abs(c, 3, c.x_pbas + 8);
+        x_hex(c, "48 05 00 00 02 00 48 89 04 25");
+        x_abs(c, 3, c.x_pbas);
+        retour;
+    }
+    x_hex(c, "48 83 EC 10 B8 61 00 00 00 BF 03 00 00 00 48 89 E6 0F 05 48 8B 04 24 48 83 C4 10 B9 00 00 00 40 48 39 C8 48 0F 47 C1");
+    x_hex(c, "48 89 C2 48 C1 EA 02 B9 00 00 08 00 48 39 CA 48 0F 47 D1 48 89 E1 48 29 C1 48 89 0C 25");
+    x_abs(c, 3, c.x_pbas + 8);
+    x_hex(c, "48 01 D1 48 89 0C 25");
+    x_abs(c, 3, c.x_pbas);
 }
 
 fonction x_epilogue(c: Ctx) {
@@ -24645,6 +24774,21 @@ fonction x_fonction(c: Ctx, f: Fonction) {
         c.x_iso_lab = x_lab(c);
         x_relire(c, c.x_iso, c.x_iso_lab);
     }
+    // 0.940 : la borne de la pile, pour une fonction qui peut se rappeler elle-même : cmp rsp, [borne] ; jb loin
+    soit pro_loin = 0;
+    soit pro_ici = 0;
+    si c.x_rec_fait == 0 {
+        c.x_rec_fait = 1;
+        recursives(c);
+    }
+    si f.rec == 1 {
+        pro_loin = x_lab(c);
+        pro_ici = x_lab(c);
+        x_hex(c, "48 3B 24 25");
+        x_abs(c, 3, c.x_pbas);
+        x_jcc(c, 2, pro_loin);
+        x_ici(c, pro_ici);
+    }
     // toutes les variables dans des registres : pas de cadre (ni rbp ni place), les paramètres lus depuis rsp
     c.x_sans_cadre = nm == 0 && pile_lue == 0;
     si !c.x_sans_cadre {
@@ -24758,6 +24902,14 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     }
     x_epilogue(c);
     x_froids(c);
+    si f.rec == 1 {
+        // sous la borne, au-dessus du fond : c'est la pile du programme, trop d'appels ; plus bas : celle d'un autre fil
+        x_ici(c, pro_loin);
+        x_hex(c, "48 3B 24 25");
+        x_abs(c, 3, c.x_pbas + 8);
+        x_jcc(c, 3, c.x_rprofond);
+        x_jmp(c, pro_ici);
+    }
     si c.x_iso != 0 {
         pour ki dans 0..c.x_ronde.n / 3 {
             si elem(c.x_ronde, 3 * ki) == c.x_iso {
@@ -30418,6 +30570,8 @@ fonction x_debut(c: Ctx) {
     c.x_rabime = x_lab(c);
     c.x_rabime_fin = x_lab(c);
     c.x_iso = 0;
+    c.x_rprofond = x_lab(c);
+    c.x_rec_fait = 0;
     c.x_rdivu = x_lab(c);
     c.x_rdivs = x_lab(c);
     c.x_rmemoire = x_lab(c);
@@ -30457,6 +30611,7 @@ fonction x_debut(c: Ctx) {
     c.x_rjeter_vu = 0;
     x_hex(c, "48 89 24 25");
     x_abs(c, 5, XB_PILEH);
+    x_borner_pile(c);
     si c.x64 != 2 {
         // 0.859k : Linux : rsp au départ (argc, argv : entrée lit la ligne de commande) gardé dans le bloc + 8
         x_hex(c, "48 89 24 25");

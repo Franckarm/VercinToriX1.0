@@ -10,6 +10,9 @@ const M120: u128 = (1u128 << 120) - 1;
 const M64: u128 = 0xFFFF_FFFF_FFFF_FFFF;
 const M32: u128 = 0xFFFF_FFFF;
 const PAGE: usize = 65536;
+/// 0.940 : la page où la pile s'arrête (2^31 - 2^22, moins une page), et ce qui se dit alors (les trois machines le même mot)
+const PILE_FOND: u128 = 0x7FBF;
+pub const TROP_D_APPELS: &str = "trop d'appels les uns dans les autres (une récursion sans fin ?)";
 /// la case d'une page parmi les seize : son numéro plié par quatre bits (des pages qui se suivent gardent des cases
 /// différentes, comme avant ; des pages espacées de 16, 64 ou 256, comme les neuf directions d'un grand fluide,
 /// ne tombent plus dans la même case)
@@ -677,6 +680,11 @@ impl Spu128 {
     #[inline(never)]
     fn ecrire_mem_lent(&mut self, adr: u128, v: u128) -> Resultat {
         let (e, i) = Self::place(adr);
+        // 0.940 : la pile (elle descend de 2^31 - 1, à l'étage 0) arrive à la page 0x7FBF : quatre millions de mots d'appels les
+        // uns dans les autres. Sans cette borne, une récursion sans fin prenait toute la mémoire de l'ordinateur.
+        if e == 0 && i >> 16 == PILE_FOND && adr == self.r[14] {
+            return Err(TROP_D_APPELS.into());
+        }
         let a_des_adn = self.a_des_adn;
         let p = self.page_mut(e, i);
         let j = (i as usize) & (PAGE - 1);
