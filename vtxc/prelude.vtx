@@ -1326,8 +1326,13 @@ fonction __tab_fin(c, n) {
     si n == 0 { __mettre(c, 91); }
     __mettre(c, 93);
 }
+// ce n'est pas (ou plus) un tableau : « nul » s'il n'y en a pas, sinon le nombre
+fonction __pas_tableau(c, t) {
+    si t == 0 { __mettre_mot(c, 110, 117, 108, 0); retour; }
+    ecrire_entier(c, t);
+}
 fonction __ecrire_tab_e(c, t, p) {
-    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }      // pas (ou plus) un tableau : le nombre
+    si (t >> 62) != 3 { __pas_tableau(c, t); retour; }
     pour i dans 0..longueur(t) {
         __tab_debut(c, i);
         si p > 1 { __ecrire_tab_e(c, t[i], p - 1); } sinon { ecrire_entier(c, t[i]); }
@@ -1335,7 +1340,7 @@ fonction __ecrire_tab_e(c, t, p) {
     __tab_fin(c, longueur(t));
 }
 fonction __ecrire_tab_f(c, t, p) {
-    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }
+    si (t >> 62) != 3 { __pas_tableau(c, t); retour; }
     pour i dans 0..longueur(t) {
         __tab_debut(c, i);
         si p > 1 { __ecrire_tab_f(c, t[i], p - 1); } sinon { ecrire_flottant(c, comme_flottant(t[i]), (0 - 1)); }
@@ -1343,7 +1348,7 @@ fonction __ecrire_tab_f(c, t, p) {
     __tab_fin(c, longueur(t));
 }
 fonction __ecrire_tab_x(c, t, p) {
-    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }
+    si (t >> 62) != 3 { __pas_tableau(c, t); retour; }
     pour i dans 0..longueur(t) {
         __tab_debut(c, i);
         si p > 1 { __ecrire_tab_x(c, t[i], p - 1); } sinon { ecrire_flottant_petuar(c, comme_flottant_petuar(t[i]), (0 - 1)); }
@@ -1351,7 +1356,7 @@ fonction __ecrire_tab_x(c, t, p) {
     __tab_fin(c, longueur(t));
 }
 fonction __ecrire_tab_q(c, t, p) {
-    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }
+    si (t >> 62) != 3 { __pas_tableau(c, t); retour; }
     pour i dans 0..longueur(t) {
         __tab_debut(c, i);
         si p > 1 { __ecrire_tab_q(c, t[i], p - 1); } sinon { ecrire_logique(c, comme_logique(t[i])); }
@@ -1359,26 +1364,56 @@ fonction __ecrire_tab_q(c, t, p) {
     __tab_fin(c, longueur(t));
 }
 fonction __ecrire_tab_t(c, t, p) {
-    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }
+    si (t >> 62) != 3 { __pas_tableau(c, t); retour; }
     pour i dans 0..longueur(t) {
         __tab_debut(c, i);
         si p > 1 {
             __ecrire_tab_t(c, t[i], p - 1);
         } sinon {
-            // entre guillemets ; un guillemet, une barre et un retour à la ligne comme on les écrit
-            soit m = t[i];
-            __mettre(c, 34);
-            pour k dans 0..longueur(m) {
-                soit x = car(m, k);
-                si x == 34 || x == 92 { __mettre(c, 92); }
-                si x == 10 { __mettre(c, 92); x = 110; }
-                __mettre(c, x);
-            }
-            __mettre(c, 34);
+            __ecrire_cite(c, t[i]);
         }
     }
     __tab_fin(c, longueur(t));
 }
+// un texte entre guillemets ; un guillemet, une barre et un retour à la ligne comme on les écrit ; « nul » s'il n'y en a pas
+fonction __ecrire_cite(c, m) {
+    si m == 0 { __mettre_mot(c, 110, 117, 108, 0); retour; }
+    __mettre(c, 34);
+    pour k dans 0..longueur(m) {
+        soit x = car(m, k);
+        si x == 34 || x == 92 { __mettre(c, 92); }
+        si x == 10 { __mettre(c, 92); x = 110; }
+        __mettre(c, x);
+    }
+    __mettre(c, 34);
+}
+fonction __texte_cite(m): texte {
+    soit n = 4;
+    si m != 0 { n = 2 * longueur(m) + 3; }
+    soit r = __verifier(nouveau(n));
+    __ecrire_cite(r, m);
+    retour __texte_fin(r);
+}
+// 0.940 : une structure se montre comme elle s'écrit : les fonctions que le compilateur écrit (fonction_montre) rangent ses morceaux
+// dans un tableau : une étiquette, une valeur, une étiquette… __coller en fait un seul texte ; les valeurs (les rangs impairs, faites
+// pour lui) et le tableau retournent au tas
+fonction __coller(l): texte {
+    soit n = 0;
+    pour i dans 0..longueur(l) { n = n + longueur(l[i]); }
+    soit r = texte_neuf(n);
+    soit k = 0;
+    pour i dans 0..longueur(l) {
+        soit m = l[i];
+        pour j dans 0..longueur(m) { changer_car(r, k + j, car(m, j)); }
+        k = k + longueur(m);
+        si i % 2 == 1 { liberer(m); }
+    }
+    liberer(0xC000000000000000 + @3[(l & 16777215) + 2]);
+    liberer(l);
+    retour r;
+}
+fonction __ecrire_colle(t) { __ecrire_t(t); liberer(t); }
+fonction __afficher_colle(t) { __afficher_t(t); liberer(t); }
 fonction __afficher_tab_e(t, p) { __ecrire_tab_e(1, t, p); ecrire_car(1, 10); }
 fonction __afficher_tab_f(t, p) { __ecrire_tab_f(1, t, p); ecrire_car(1, 10); }
 fonction __afficher_tab_x(t, p) { __ecrire_tab_x(1, t, p); ecrire_car(1, 10); }

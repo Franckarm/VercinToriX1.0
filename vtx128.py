@@ -1102,6 +1102,8 @@ class Fonction:
         self.nom, self.params, self.corps, self.ligne = nom, params, corps, ligne
         self.ptypes = ptypes or ["e"] * len(params)
         self.rtype = rtype
+        # 0.940 : ses variables écrites « entier[] » (combien de tableaux les uns dans les autres), et son résultat : pour se montrer
+        self.tabe, self.tabe_r = {}, 0
 
 
 # ------------------------------------------------------------------------------------------------ les unités physiques
@@ -2239,6 +2241,7 @@ class Analyseur:
         self.consts, self.donnees = {"vrai": 1, "faux": 0, "CPU": 0, "GPU": 1, "PARTAGE": 2, "DISQUE": 3, "nul": 0}, []
         self.textes = {}                  # texte littéral -> numéro de son étiquette
         self.types_champs = {}            # structure -> {champ : type}
+        self.tabe_champs = {}             # 0.940 : (structure, champ) -> combien de « [] » après « entier » (pour se montrer)
         self.structs, self.tableaux = {}, {}
         self.enums = {}                   # 0.935 : énumération -> [(nom, valeur)] dans l'ordre écrit
         self.lignes_champs = {}           # 0.936 : (structure, champ) -> sa ligne (un champ relatif ambigu est dit)
@@ -2635,14 +2638,18 @@ class Analyseur:
             raise VtxError(f"ligne {l} : une fonction sans nom s'écrit dans une fonction")
         self.suivant()
         self.attendre("(")
-        params, ptypes = [], []
+        params, ptypes, tabe = [], [], {}
         while not self.est_op(")"):
             params.append(self.nom_variable())
             ptypes.append(self.type_opt() or "e")
+            if self.type_tabe:
+                tabe[params[-1]] = self.type_tabe
             if self.est_op(","):
                 self.suivant()
         self.attendre(")")
         rtype = self.type_opt(False) or "e"
+        tabe_r, tabe_autour = self.type_tabe, getattr(self, "tabe_vars", {})
+        self.tabe_vars = tabe
         vit = dure = 0
         while self.regard()[:2] in (("id", "vit"), ("id", "dure")):
             quoi = self.suivant()[1]
@@ -2678,6 +2685,7 @@ class Analyseur:
             siennes_caps, siennes_masques = self.captures, self.masques
             dessous = self.pour_dessous
         finally:
+            self.tabe_vars = tabe_autour
             self.pour_dessous = dessous_autour
             self.declarees, self.f_etat, self.dans_lambda = autour, etat_autour, dans_autour
             self.captures, self.masques, self.types_pour, self.prof_lambda = caps_autour, masques_autour, tpour_autour, prof - 1
@@ -2779,7 +2787,7 @@ class Analyseur:
             self.captures, self.masques = sauve
         corps = prologue + corps
         f = Fonction(nom, params, self.abaisser(corps), l, ptypes, rtype)
-        f.touche = None
+        f.touche, f.tabe, f.tabe_r = None, tabe, tabe_r
         self.lambdas.append(f)
         boite = ("var", "__boite", l) if self.captures else ("nombre", 0)
         self.masques.append(masque)
@@ -2936,6 +2944,7 @@ class Analyseur:
     def type_opt(self, touche_ok=True):
         """Annotation de type facultative : « : flottant », « : long » ou « : entier »."""
         self.type_enum = None
+        self.type_tabe = 0
         if not self.est_op(":"):
             return None
         self.suivant()
@@ -2955,6 +2964,7 @@ class Analyseur:
     def un_type(self, touche_ok=True):
         """Un type écrit ; 0.6w bis : « fonction(T1, T2): R », le type d'une fonction passée en valeur (« g:T1,T2>R »)."""
         self.type_enum = None
+        self.type_tabe = 0                     # 0.940 : entier[], entier[][] : combien de tableaux (dans les mots, un entier)
         k, v, l = self.suivant()
         if k == "kw" and v == "fonction":
             self.attendre("(")
@@ -2974,6 +2984,7 @@ class Analyseur:
             # « touche » après le type du résultat reste la promesse de la fonction elle-même
             k = self.promesse_touche(l) if touche_ok else None
             self.type_enum = None
+            self.type_tabe = 0
             return faire_sig(ps, r, k)
         if k == "id" and v in self.structs:
             if self.est_op("["):
@@ -2988,7 +2999,9 @@ class Analyseur:
             if self.est_op("["):
                 self.suivant()
                 self.attendre("]")
-                return self.suite_tab("Z")
+                t = self.suite_tab("Z")
+                self.type_tabe = t.count("A:") + 1
+                return t
             return "z"
         if k == "id" and v in getattr(self, "enums", {}):
             if self.est_op("["):
@@ -3011,7 +3024,8 @@ class Analyseur:
         if v == "texte" and self.est_op("["):
             return self.suite_tab("t")         # 0.938 : texte[] : « A:t »
         if v == "entier" and self.est_op("["):
-            self.suite_tab("e")                # 0.938 : entier[], entier[][] : la poignée est un entier, ses cases aussi
+            # 0.938 : entier[], entier[][] : la poignée est un entier, ses cases aussi
+            self.type_tabe = self.suite_tab("e").count("A:")
             return "e"
         if v == "flottant" and not getattr(self, "compat", True) and ENTIER_LARGE:
             return "x"                         # Lugus : le flottant par défaut a 128 bits ; 0.939 : 64 avec « dunon; »
@@ -3186,6 +3200,8 @@ class Analyseur:
                     self.lignes_champs[(nom, c)] = lc
                     types[c] = self.type_opt() or "e"
                     self.enum_champ_pose(nom, c, self.type_enum, lc)
+                    if self.type_tabe:
+                        self.tabe_champs[(nom, c)] = self.type_tabe
                     if self.est_op(";", ","):
                         self.suivant()
                 self.attendre("}")
@@ -3218,16 +3234,19 @@ class Analyseur:
             self.attendre("(")
             params, ptypes = [], []
             self.enum_vars = {}
+            self.tabe_vars = {}
             while not self.est_op(")"):
                 params.append(self.nom_variable())
                 ptypes.append(self.type_opt() or "e")
+                if self.type_tabe:
+                    self.tabe_vars[params[-1]] = self.type_tabe
                 if self.type_enum is not None:
                     self.enum_vars[params[-1]] = self.type_enum
                 if self.est_op(","):
                     self.suivant()
             self.attendre(")")
             rtype = self.type_opt(False) or "e"
-            self.enum_ret = self.type_enum
+            self.enum_ret, tabe_r = self.type_enum, self.type_tabe
             # 0.859n : « : T? » : une fonction à état ; son résultat a un état (vrai : là ; inconnu : absent ; variable :
             # une contradiction, une erreur ; faux : refusé), rangé à part (ETAT_RESULTAT), lu par « selon … vrai(v) »
             self.f_etat = False
@@ -3260,6 +3279,7 @@ class Analyseur:
                 corps = self.vectoriser(corps)
             fonctions.append(Fonction(nom, params, self.abaisser(corps), l, ptypes, rtype))
             fonctions[-1].touche = touche
+            fonctions[-1].tabe, fonctions[-1].tabe_r = self.tabe_vars, tabe_r
             # 0.859n : les fonctions sans nom écrites dans celle-ci, à sa suite (comme vtxc128)
             fonctions.extend(self.lambdas)
             self.lambdas = []
@@ -3702,18 +3722,7 @@ class Analyseur:
 
     def fins_enum(self):
         """0.938 : les fonctions des Outil.nom, Outil.de et Outil.du_nom employés, dans l'ordre de leur premier emploi"""
-        fs = []
-        for mot, en in getattr(self, "enum_mots", []):
-            texte = lambda t: ("etiq", f"TEXTE{self.textes.setdefault(t, len(self.textes))}")
-            corps = []
-            for x, y in self.enums[en] + ([("inconnu", 0)] if mot == "nom" else []):
-                corps.append(("si", ("bin", "==", ("var", "v", 0), texte(x) if mot == "du_nom" else ("nombre", y)),
-                              [("retour", texte(x) if mot == "nom" else ("nombre", y), 0)], None, 0))
-            corps.append(("retour", texte("?") if mot == "nom" else ("nombre", 0), 0))
-            f = Fonction(f"__{mot}_{en}", ["v"], self.abaisser(corps), 0, ["t" if mot == "du_nom" else "e"], "t" if mot == "nom" else "e")
-            f.touche, f.rangee = None, False
-            fs.append(f)
-        return fs
+        return [fonction_enum(mot, en, self.enums[en], self.textes) for mot, en in getattr(self, "enum_mots", [])]
 
     def valeur_enum(self, nom, l):
         """0.935 : Outil.gomme (le nom de l'énumération vient d'être lu) : sa valeur"""
@@ -3808,6 +3817,7 @@ class Analyseur:
                 continue
             for n, c in (("__tcn_" + nom, lit), ("__tc_" + nom, L(k))):
                 f = Fonction(n, [], self.abaisser([("retour", c, l)]), l, [], t)
+                f.tabe_r = self.tab_prof(lit) if t in ("e", "Z") else 0      # 0.940 : pour se montrer
                 f.touche, f.rangee = None, False
                 fs.append(f)
             base = t
@@ -4131,6 +4141,8 @@ class Analyseur:
                 nom = self.nom_variable()
                 t = self.type_opt()
                 en_t = self.type_enum
+                if self.type_tabe and hasattr(self, "tabe_vars"):
+                    self.tabe_vars[nom] = self.type_tabe
                 self.attendre("=")
                 e = self.expr()
                 self.fin()
@@ -8042,6 +8054,93 @@ def suffixe_params(f):
     return next((t for t in GEN_ORDRE if t in ts and (t != "i" or all(x == "i" for x in ts))), None)
 
 
+def fonction_enum(mot, en, vals, textes):
+    """la fonction d'un Outil.nom, Outil.de ou Outil.du_nom ; vals : les valeurs de l'énumération, dans l'ordre"""
+    texte = lambda t: ("etiq", f"TEXTE{textes.setdefault(t, len(textes))}")
+    corps = []
+    for x, y in vals + ([("inconnu", 0)] if mot == "nom" else []):
+        corps.append(("si", ("bin", "==", ("var", "v", 0), texte(x) if mot == "du_nom" else ("nombre", y)),
+                      [("retour", texte(x) if mot == "nom" else ("nombre", y), 0)], None, 0))
+    corps.append(("retour", texte("?") if mot == "nom" else ("nombre", 0), 0))
+    f = Fonction(f"__{mot}_{en}", ["v"], corps, 0, ["t" if mot == "du_nom" else "e"], "t" if mot == "nom" else "e")
+    f.touche, f.rangee = None, False
+    return f
+
+
+def ce_qui_se_montre(a):
+    """0.940 : ce qu'il faut pour montrer une structure : ses champs et leurs types écrits, avant qu'ils ne deviennent des entiers"""
+    return {"structs": a.structs, "types": {st: dict(cs) for st, cs in a.types_champs.items()}, "textes": a.textes, "enums": a.enums,
+            "tabe_champs": a.tabe_champs, "enum_champs": getattr(a, "enum_champs", {})}
+
+
+def fonction_montre(nom, d, a_montrer):
+    """0.940 : une structure se montre comme elle s'écrit : Point { x: 1, y: 2.5, nom: "A" }. « __texte_st_NOM »(s, p) : le texte
+    de la structure s (p : combien de structures elle montre encore les unes dans les autres ; plus aucune : « Point { … } ») ;
+    « __texte_ts_NOM »(t, n, p) : celui d'un tableau (n : de n niveaux) de ces structures. Leurs morceaux sont rangés dans un
+    tableau, puis collés en un seul texte (__coller, qui rend les autres au tas). Écrites comme typer_textes les laisse ; ce
+    qu'elles emploient à leur tour s'ajoute à a_montrer. d : ce que l'analyseur sait (structures, types écrits, énumérations)."""
+    texte = lambda t: ("etiq", f"TEXTE{d['textes'].setdefault(t, len(d['textes']))}")
+    appel = lambda n, *a: ("appel", n, list(a), 0)
+    var, nb = lambda n: ("var", n, 0), lambda v: ("nombre", v)
+    case = lambda t, i: ("bin", "+", ("lire", 3, ("bin", "+", var(t), nb(2))), i)
+    ranger = lambda k, v: ("ecrire", 3, case("l", k), v, 0)
+    st = nom[11:]
+    moins = ("bin", "-", var("p"), nb(1))
+
+    def voir(n):
+        if n not in a_montrer:
+            a_montrer.append(n)
+        return n
+
+    if nom.startswith("__texte_ts_"):
+        ici = ("lire", 3, case("t", var("i")))
+        rang = ("bin", "+", ("bin", "*", var("i"), nb(2)), nb(1))
+        corps = [("si", ("bin", "==", var("t"), nb(0)), [("retour", texte("nul"), 0)], None, 0),
+                 ("soit", "n", appel("longueur", var("t")), 0, None),
+                 ("si", ("bin", "==", var("n"), nb(0)), [("retour", texte("[]"), 0)], None, 0),
+                 ("soit", "l", appel("tableau", ("bin", "+", ("bin", "*", var("n"), nb(2)), nb(1))), 0, None),
+                 ("pour", "i", nb(0), var("n"),
+                  [ranger(("bin", "*", var("i"), nb(2)), texte(", ")),
+                   ("si", ("bin", ">", var("q"), nb(1)), [ranger(rang, appel(nom, ici, ("bin", "-", var("q"), nb(1)), var("p")))],
+                    [ranger(rang, appel(voir("__texte_st_" + st), ("appel", "__lire_ref:" + st, [ici], 0), var("p")))], 0)], 0, 1),
+                 ranger(nb(0), texte("[")), ranger(("bin", "*", var("n"), nb(2)), texte("]")),
+                 ("retour", appel("__coller", var("l")), 0)]
+        f = Fonction(nom, ["t", "q", "p"], corps, 0, ["e", "e", "e"], "e")
+    else:
+        dit = st.rsplit("__", 1)[-1]
+        champs = d["structs"][st]
+        corps = [("si", ("bin", "==", var("s"), nb(0)), [("retour", texte("nul"), 0)], None, 0),
+                 ("si", ("bin", "==", var("p"), nb(0)), [("retour", texte(dit + " { … }"), 0)], None, 0),
+                 ("soit", "l", appel("tableau", nb(2 * len(champs) + 1)), 0, None)]
+        for k, c in enumerate(champs):
+            v, t, en = ("champ_ref", var("s"), c, 0), d["types"][st][c], d["enum_champs"].get(c)
+            n = 1
+            while est_anid(t):
+                t, n = t[2:], n + 1
+            if en is not None:
+                m = appel(voir("__nom_" + en), v)
+            elif t == "t":
+                m = appel("__texte_cite", v) if n == 1 else appel("__texte_tab_t", v, nb(n - 1))
+            elif est_ref(t):
+                m = appel(voir("__texte_st_" + t[2:]), v, moins)
+            elif est_tabref(t):
+                m = appel(voir("__texte_ts_" + t[2:]), v, nb(n), moins)
+            elif t in ("F", "L"):
+                # (vers_lugus ne passe pas sur elles : le flottant de Lugus a 128 bits, celui de « dunon; » 64)
+                m = appel("__texte_tab_" + ("q" if t == "L" else "x" if ENTIER_LARGE and not COMPAT_64 else "f"), v, nb(n))
+            elif t == "Z" or d["tabe_champs"].get((st, c)):
+                m = appel("__texte_tab_e", v, nb(d["tabe_champs"].get((st, c)) or n))
+            elif est_sig(t):
+                m = texte("fonction")
+            else:
+                m = appel("texte", v)
+            corps += [ranger(nb(2 * k), texte((f"{dit} {{ " if k == 0 else ", ") + c + ": ")), ranger(nb(2 * k + 1), m)]
+        corps += [ranger(nb(2 * len(champs)), texte(" }" if champs else dit + " { }")), ("retour", appel("__coller", var("l")), 0)]
+        f = Fonction(nom, ["s", "p"], corps, 0, ["r:" + st, "e"], "e")
+    f.touche, f.rangee, f.origine = None, False, "prélude"
+    return f
+
+
 def surcharger(fs):
     """0.859n : une fonction pour plusieurs types : le programme peut écrire plusieurs fonctions du même nom, chacune
     pour un type de nombre (flottant, flottant_32, entier_128, entier_32…) et le même nombre de paramètres. Celle de
@@ -8742,7 +8841,16 @@ def typer_relatifs(fs, types_champs, lignes_champs):
                 cs[c] = "e"
 
 
-def typer_textes(fs, types_champs):
+def typer_textes(fs, types_champs, montre=None):
+    montre = montre or {"structs": {}, "types": {}, "textes": {}, "enums": {}, "tabe_champs": {}, "enum_champs": {}}
+    a_montrer = []                            # 0.940 : les fonctions qui montrent les structures, à écrire (fonction_montre)
+    refs = {}                                 # 0.940 : les variables qui désignent une structure, et laquelle
+    rref = {f.nom: f.rtype[2:] for f in fs if est_ref(f.rtype)}
+    rtabe = {f.nom: f.tabe_r for f in fs if f.tabe_r}
+    types_de = {}                             # champ -> ses types écrits, dans toutes les structures qui en ont un de ce nom
+    for st_, cs in montre["types"].items():
+        for c, t in cs.items():
+            types_de.setdefault(c, set()).add((t, montre["tabe_champs"].get((st_, c), 0)))
     rtexte = {f.nom for f in fs if f.rtype == "t"}
     # 0.69b : les paramètres déclarés texte, avant que les types de textes deviennent des entiers
     ptexte = {f.nom: [(p, t == "t") for p, t in zip(f.params, f.ptypes)] for f in fs
@@ -8892,14 +9000,43 @@ def typer_textes(fs, types_champs):
                     return x[:2] + (x[2][:-1] + [attendu(t[2:], x[2][-1])],) + x[3:]
         return x
 
+    def type_champ(h):
+        """0.940 : le type écrit du champ h (et combien de « [] » après « entier ») : celui de sa structure si on la connaît, sinon
+        celui de tous les champs de ce nom ; (None, 0) : on ne sait pas"""
+        st = type_ref(h[1])
+        if st is not None and h[2] in montre["types"].get(st, {}):
+            return montre["types"][st][h[2]], montre["tabe_champs"].get((st, h[2]), 0)
+        ts = types_de.get(h[2], ())
+        return next(iter(ts)) if len(ts) == 1 else (None, 0)
+
+    def type_ref(h):
+        """0.940 : la structure que désigne cette expression (construite, une variable, un champ, une case, un résultat) ; None sinon"""
+        if not isinstance(h, tuple) or not h:
+            return None
+        if h[0] in ("construire", "nouveau_de"):
+            return h[1]
+        if h[0] == "var":
+            return refs.get(h[1])
+        if h[0] == "appel" and isinstance(h[1], str):
+            if h[1].startswith("__lire_ref:"):
+                return h[1][11:]
+            if h[1] in ("retirer", "enlever") and h[1] in du_prelude and h[2]:
+                return tableau_ref(h[2][0])
+            return rref.get(h[1])
+        if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
+            t = type_champ(h)[0]
+            return t[2:] if est_ref(t) else None
+        p = poignee(h)
+        return tableau_ref(p) if p is not None else None
+
     def literal_refs(e):
-        # [Nom { … }, Nom { … }] : un tableau écrit dont toutes les valeurs sont construites de la même structure
+        # [Nom { … }, p] : un tableau écrit dont toutes les valeurs désignent la même structure (0.940 : construites ou non)
         nom = None
         while isinstance(e, tuple) and e and e[0] == "appel" and e[1] == "__remplir" and "__remplir" in du_prelude:
-            v = e[2][2]
-            if v[0] != "construire" or (nom is not None and v[1] != nom):
+            v = type_ref(e[2][2])
+            if v is None or (nom is not None and v != nom):
                 return None
-            nom = v[1]
+            nom = v
             e = e[2][0]
         return nom
 
@@ -8986,6 +9123,10 @@ def typer_textes(fs, types_champs):
             return 0
         if h[0] == "var":
             return tabent.get(h[1], 0)
+        if h[0] == "appel" and h[1] in rtabe:
+            return rtabe[h[1]]
+        if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
+            return type_champ(h)[1]
         if h[0] == "appel" and h[1] in du_prelude:
             if h[1] in ("copie", "retirer", "enlever") and h[2]:
                 n = tableau_entiers(h[2][0])
@@ -9002,13 +9143,15 @@ def typer_textes(fs, types_champs):
 
     def tab_montre(h):
         """0.940 : comment se montre ce tableau : la lettre de ses cases (e, t, f, q) et combien de tableaux les uns dans les
-        autres ; None : pas un tableau, ou un tableau de structures"""
+        autres ; ("st", Nom) : une structure ; ("ts", Nom, n) : un tableau de structures ; None : une valeur ordinaire"""
         t, p = anid(h), 1
         if t is not None and est_anid(t):
             while est_anid(t):
                 t, p = t[2:], p + 1
             if t == "t":
                 return "t", p - 1
+            if est_tabref(t):
+                return "ts", t[2:], p
             return {"F": ("f", p), "L": ("q", p), "e": ("e", p), "Z": ("e", p)}.get(t)
         if tableau_flottant(h):
             return "f", 1
@@ -9017,14 +9160,22 @@ def typer_textes(fs, types_champs):
         if tableau_logique(h):
             return "q", 1
         if tableau_ref(h):
-            return None
-        return ("e", tableau_entiers(h)) if tableau_entiers(h) else None
+            return "ts", tableau_ref(h), 1
+        if tableau_entiers(h):
+            return "e", tableau_entiers(h)
+        return ("st", type_ref(h)) if type_ref(h) is not None else None
 
     def montrer(quoi, h, l, m):
         """afficher, ecrire ou texte d'un tableau : la fonction du prélude qui le montre ; None sinon (m : tab_montre, regardé
         avant que ses cases écrites ne deviennent des bits)"""
         if m is None or "__texte_tab_e" not in du_prelude:
             return None
+        if m[0] in ("st", "ts"):
+            nom = f"__texte_{m[0]}_{m[1]}"
+            if nom not in a_montrer:
+                a_montrer.append(nom)
+            e = ("appel", nom, [h] + ([("nombre", m[2])] if m[0] == "ts" else []) + [("nombre", MONTRE_PROFONDEUR)], l)
+            return e if quoi == "texte" else ("appel", f"__{quoi}_colle", [e], l)
         args = [h, ("nombre", m[1])]
         if quoi == "ecrire":
             return ("appel", "__ecrire_tab_" + m[0], [("nombre", 1)] + args, l)
@@ -9238,6 +9389,9 @@ def typer_textes(fs, types_champs):
         tabref.clear()
         tabref.update((p, t[2:]) for p, t in zip(f.params, f.ptypes) if est_tabref(t))
         tabent.clear()
+        tabent.update(f.tabe)
+        refs.clear()
+        refs.update((p, t[2:]) for p, t in zip(f.params, f.ptypes) if est_ref(t))
         env = {p: t == "t" for p, t in zip(f.params, f.ptypes)}
         courante[1] = env
         sigv.clear()
@@ -9278,6 +9432,11 @@ def typer_textes(fs, types_champs):
                         if nr:
                             tabref[st[1]] = nr
                             change = True
+                    if st[1] not in refs:
+                        nr = st[4][2:] if len(st) > 4 and est_ref(st[4]) else type_ref(st[2])
+                        if nr:
+                            refs[st[1]] = nr
+                            change = True
             # 0.940 : les variables qui tiennent un tableau d'entiers (pour les montrer) : une fois les autres tableaux connus
             change = True
             while change:
@@ -9305,6 +9464,22 @@ def typer_textes(fs, types_champs):
         for c in cs:
             if cs[c] == "t" or est_tab(cs[c]):
                 cs[c] = "e"
+    # 0.940 : les fonctions qui montrent les structures demandées, et celles qu'elles demandent à leur tour
+    k = 0
+    while k < len(a_montrer):
+        nom = a_montrer[k]
+        k += 1
+        if any(f.nom == nom for f in fs):
+            continue
+        if nom.startswith("__nom_"):
+            f = fonction_enum("nom", nom[6:], montre["enums"][nom[6:]], montre["textes"])
+            f.ptypes, f.rtype = ["e"], "e"
+            fs.append(f)
+        else:
+            fs.append(fonction_montre(nom, montre, a_montrer))
+
+
+MONTRE_PROFONDEUR = 4                         # 0.940 : combien de structures se montrent les unes dans les autres
 
 
 def est_anid(t):
@@ -9497,9 +9672,10 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
         for f in pre:
             f.origine = "prélude"
         fs = fs + pre
+    montre = ce_qui_se_montre(a)
     typer_relatifs(fs, a.types_champs, a.lignes_champs)
     trampoline = resoudre_valeurs(fs)
-    typer_textes(fs, a.types_champs)
+    typer_textes(fs, a.types_champs, montre)
     if not COMPAT_64 and ENTIER_LARGE:         # 0.939 : « dunon; » : flottant(), pi()… restent ceux de 64 bits
         vers_lugus(fs)
     # 0.62 : une fonction du programme qui porte le nom d'une fonction intégrée est refusée avant l'élagage, comme

@@ -722,7 +722,7 @@ def compiler_arbre(src, dossier=None, partition=True):
     for f in pre:
         f.origine = "prélude"
     fs = fs + pre
-    V.typer_textes(fs, a.types_champs)
+    V.typer_textes(fs, a.types_champs, V.ce_qui_se_montre(a))
     if not V.COMPAT_64:
         V.vers_lugus(fs)
     gardees = V.elaguer(fs)
