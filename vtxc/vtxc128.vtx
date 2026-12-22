@@ -320,6 +320,7 @@ structure Ctx {
     autour: Liste,      // 0.940 : ce que tiennent les variables des fonctions autour, dix listes par profondeur
     enumv_n: Liste, enumv_e: Liste,   // 0.940 : ses variables d'une énumération (nom ; son énumération, ou 0)
     type_tabe,          // 0.940 : le type lu était « entier[] », « entier[][] »… : combien de tableaux (0 : non)
+    vals_f: Liste,      // 0.940 : les variables de la fonction en cours qui tiennent une fonction
     tabe_vars: Liste,   // 0.940 : les variables de la fonction en cours écrites « entier[] » (nom, combien)
     rel_sigs: Liste,    // 0.940 : ses variables qui tiennent une fonction (nom, son type), dans typer_relatifs
     montrees: Liste,    // 0.940 : les fonctions qui montrent les structures, à écrire (sorte, numéro ou énumération, nom)
@@ -568,6 +569,13 @@ fonction passe_ref(nom) {
     }
     si commence_par_mot(nom, "__ranger_ref:") {
         retour 2;
+    }
+    // 0.940 : __lire_sig:N, __ranger_sig:N : la place, dans une boîte, d'une fonction du type N (T_G + N)
+    si commence_par_mot(nom, "__lire_sig:") {
+        retour 3;
+    }
+    si commence_par_mot(nom, "__ranger_sig:") {
+        retour 4;
     }
     retour 0;
 }
@@ -1098,6 +1106,21 @@ fonction retour_integre(nom) {
 }
 
 // le nombre d'arguments d'une fonction intégrée (-1 : ce n'en est pas une)
+// le type de fonction de « __lire_sig:N », « __ranger_sig:N »
+fonction passe_sig(nom) {
+    soit v = 0;
+    soit vu = 0;
+    pour i dans 0..longueur(nom) {
+        si vu == 1 {
+            v = v * 10 + car(nom, i) - '0';
+        }
+        si car(nom, i) == ':' {
+            vu = 1;
+        }
+    }
+    retour T_G + v;
+}
+
 fonction arite_integre(nom) {
     si passe_ref(nom) != 0 {
         retour 1;                                // 0.933 : les passages d'un tableau de structures
@@ -5468,6 +5491,22 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
     c.ev_noms = evn_autour;
     c.ev_enums = eve_autour;
     c.pile_lambda.n = c.pile_lambda.n - 1;
+    // 0.940 : elle appelle une fonction que tient une variable d'autour : f(x), où f est un paramètre, un soit
+    soit dehors = liste();
+    pour kv1 dans 0..autour.n {
+        si elem(autour_t, kv1) != DT_POUR && !dans_noms(siennes, elem(autour, kv1)) {
+            ajouter(dehors, elem(autour, kv1));
+        }
+    }
+    si c.pile_lambda.n > 0 {
+        soit nv1: Niveau = elem(c.pile_lambda, c.pile_lambda.n - 1);
+        pour kv2 dans 0..nv1.declarees.n {
+            si elem(nv1.dtypes, kv2) != DT_POUR && !dans_noms(siennes, elem(nv1.declarees, kv2)) {
+                ajouter(dehors, elem(nv1.declarees, kv2));
+            }
+        }
+    }
+    appels_de_valeurs(c, corps, dehors);
     // les variables de la fonction autour qu'elle nomme : capturées
     soit noms = liste();
     chercher_noms(corps, noms);
@@ -5829,6 +5868,67 @@ fonction place_boite(caps: Liste, pris: Liste, nom) {
     retour 0 - 1;
 }
 
+// 0.940 : f(a) où f est l'une de ces variables, et pas une fonction : l'appel de la fonction qu'elle tient (la règle de
+// resoudre_valeurs ; ici, avant que la variable n'aille dans sa boîte ; comme appels_de_valeurs de vtx128.py)
+fonction appels_de_valeurs(c: Ctx, n: Noeud, dedans: Liste) {
+    tantque n != nul {
+        si n.genre == N_APPEL && n.nom != 0 && n.bx == 0 && dans_noms(dedans, n.nom)
+                && (dans_noms(c.vals_f, n.nom) || !est_une_fonction(c, n.nom)) {
+            n.genre = N_APPELV;
+            n.a = appel1("__resoudre", var_n(n.nom, n.ligne), n.ligne);
+        } sinon {
+            appels_de_valeurs(c, n.a, dedans);
+        }
+        appels_de_valeurs(c, n.b, dedans);
+        appels_de_valeurs(c, n.c, dedans);
+        appels_de_valeurs(c, n.premier, dedans);
+        appels_de_valeurs(c, n.deuxieme, dedans);
+        n = n.suivant;
+    }
+}
+
+// une fonction porte-t-elle ce nom : du programme (n'importe où dans son texte), intégrée, du prélude
+fonction est_une_fonction(c: Ctx, nom) {
+    si est_integre(nom) {
+        retour 1;
+    }
+    soit j = c.jetons;
+    tantque j != nul {
+        si j.genre == 2 && egal(j.texte, "fonction") && j.suivant != nul && j.suivant.genre == 1 && egal(j.suivant.texte, nom)
+                && j.suivant.suivant != nul && jeton_op(j.suivant.suivant, "(") {
+            retour 1;
+        }
+        j = j.suivant;
+    }
+    soit t = texte_prelude();
+    soit n = longueur(t);
+    soit m = longueur(nom);
+    pour i dans 0..n - m - 11 {
+        si car(t, i) == 10 && car(t, i + 1) == 'f' && car(t, i + 9) == ' ' && car(t, i + 10) == car(nom, 0) && car(t, i + 10 + m) == '('
+                && car(t, i + 2) == 'o' && car(t, i + 3) == 'n' {
+            soit k = 0;
+            tantque k < m && car(t, i + 10 + k) == car(nom, k) {
+                k = k + 1;
+            }
+            si k == m {
+                retour 1;
+            }
+        }
+    }
+    retour 0;
+}
+
+// soit f = moitie; soit g = fonction() { … }; h = f; : ces variables tiennent une fonction
+fonction recoit_une_fonction(c: Ctx, nom, e: Noeud) {
+    si e == nul || c.vals_f == nul {
+        retour;
+    }
+    si (e.genre == N_APPEL && e.nom != 0 && commence(e.nom, "__fermer"))
+            || (e.genre == N_VAR && (dans_noms(c.vals_f, e.nom) || (!declaree(c, e.nom) && est_une_fonction(c, e.nom)))) {
+        ajouter(c.vals_f, nom);
+    }
+}
+
 // les variables capturées lues et écrites dans la boîte b (comme reboiter de vtx128.py) ; d : la profondeur de la fonction qui
 // les a écrites
 fonction reboiter(n: Noeud, caps: Liste, types: Liste, pris: Liste, b, d) {
@@ -5897,6 +5997,7 @@ fonction ecrire_en_boite(c: Ctx, nom, l, d): Noeud {
 
 // 0.859u : env (une fonction sans nom) : sa propre « __b » rangée aussi, et lue telle quelle
 fonction boiter_env(c: Ctx, f: Fonction, corps: Noeud, l, env, dessous: Liste, d): Noeud {
+    appels_de_valeurs(c, corps, c.captures);
     soit tete = Noeud { genre: N_SOIT, nom: "__boite", a: appel1("__boite_neuve", nombre(c.captures.n, l), l), ligne: l };
     soit der = tete;
     soit p = f.params;
@@ -6098,6 +6199,7 @@ fonction instruction(c: Ctx): Noeud {
             s.val = c.lambda_sig;
             annote = 1;
         }
+        recoit_une_fonction(c, s.nom, s.a);
         si c.declarees != nul {
             si annote {
                 declarer_t(c, s.nom, s.val);
@@ -12110,6 +12212,7 @@ fonction programme(c: Ctx) {
             f.en_n = c.ev_noms;
             f.en_e = c.ev_enums;
             c.tabe_vars = f.tabe;
+            c.vals_f = liste();
             tantque c.erreur == 0 && !est_op(c, ")") {
                 soit p = Param { nom: nom_variable(c) };
                 p.type = type_opt(c);
@@ -13045,6 +13148,9 @@ fonction typ(c: Ctx, e: Noeud) {
         }
         si passe_ref(nom) == 1 {
             retour numero_struct(c, passe_ref_nom(nom));     // 0.933 : la case d'un tableau de structures
+        }
+        si passe_ref(nom) == 3 {
+            retour passe_sig(nom);
         }
         si retour_integre(nom) != 0 - 1 {
             retour retour_integre(nom);
@@ -14979,6 +15085,10 @@ fonction conversion(c: Ctx, e: Noeud) {
         si !interdit {
             gen(c, x);
         }
+    } sinon si passe_ref(nom) == 3 {
+        gen(c, x);
+    } sinon si passe_ref(nom) == 4 {
+        gen_v(c, x, passe_sig(nom));
     } sinon si passe_ref(nom) == 2 {
         // 0.933 : seul un Nom (ou nul) entre dans un tableau de Nom
         soit kr = numero_struct(c, passe_ref_nom(nom));
@@ -36366,22 +36476,29 @@ fonction sortir_des_boites(n: Noeud, d) {
     }
 }
 
-// refs : les variables qui désignent une structure (nul : aucune) : leur place se lit comme un Nom, et seul un Nom y entre
-fonction rentrer_dans_les_boites(c: Ctx, n: Noeud, refs: Liste) {
+// refs : les variables qui désignent une structure (nul : aucune) : leur place se lit comme un Nom, et seul un Nom y entre ; sigs :
+// celles qui tiennent une fonction, de même
+fonction rentrer_dans_les_boites(c: Ctx, n: Noeud, refs: Liste, sigs: Liste) {
     tantque n != nul {
         si n.genre == N_VAR && n.bx != 0 {
             soit k = type_note(refs, n.nom);
             n.genre = N_APPEL;
+            soit ks = type_note(sigs, n.nom);
             n.nom = nom_boite("__boite_lire_", (n.bx >> 8) & 255);
-            si k != 0 && ((n.bx >> 8) & 255) == 'e' {
+            si ks != 0 && ((n.bx >> 8) & 255) == 'e' {
+                envelopper(n, nom_cache("__lire_sig:", ks - T_G));
+            } sinon si k != 0 && ((n.bx >> 8) & 255) == 'e' {
                 envelopper(n, nom_passe(c, "__lire_ref:", k));
             }
         } sinon si (n.genre == N_SOIT || n.genre == N_AFFECTER) && n.c != nul && n.c.genre == N_BOITE {
             soit e = n.c;
-            rentrer_dans_les_boites(c, n.a, refs);
+            rentrer_dans_les_boites(c, n.a, refs, sigs);
             soit v = n.a;
             soit k2 = type_note(refs, n.nom);
-            si k2 != 0 && ((e.bx >> 8) & 255) == 'e' {
+            soit ks2 = type_note(sigs, n.nom);
+            si ks2 != 0 && ((e.bx >> 8) & 255) == 'e' {
+                v = appel1_de(nom_cache("__ranger_sig:", ks2 - T_G), v, v.ligne);
+            } sinon si k2 != 0 && ((e.bx >> 8) & 255) == 'e' {
                 v = en_ref(c, k2, v);
             }
             si n.genre == N_SOIT {
@@ -36396,11 +36513,11 @@ fonction rentrer_dans_les_boites(c: Ctx, n: Noeud, refs: Liste) {
             n.nom = 0;
             n.val = 0;
         } sinon {
-            rentrer_dans_les_boites(c, n.a, refs);
-            rentrer_dans_les_boites(c, n.b, refs);
-            rentrer_dans_les_boites(c, n.c, refs);
-            rentrer_dans_les_boites(c, n.premier, refs);
-            rentrer_dans_les_boites(c, n.deuxieme, refs);
+            rentrer_dans_les_boites(c, n.a, refs, sigs);
+            rentrer_dans_les_boites(c, n.b, refs, sigs);
+            rentrer_dans_les_boites(c, n.c, refs, sigs);
+            rentrer_dans_les_boites(c, n.premier, refs, sigs);
+            rentrer_dans_les_boites(c, n.deuxieme, refs, sigs);
         }
         n = n.suivant;
     }
@@ -36554,7 +36671,7 @@ fonction typer_relatifs(c: Ctx) {
             }
             signer_relatifs(c, f.corps, env, liste());
             si f.boites != 0 {
-                rentrer_dans_les_boites(c, f.corps, nul);
+                rentrer_dans_les_boites(c, f.corps, nul, nul);
             }
         }
     }
@@ -36698,7 +36815,7 @@ fonction typer_textes(c: Ctx) {
             nombre_pour_texte(c, f, env);
             textes_liste(c, f.corps, env);
             si f.boites != 0 {
-                rentrer_dans_les_boites(c, f.corps, c.refs);
+                rentrer_dans_les_boites(c, f.corps, c.refs, c.sigv);
             }
             // pour le débogueur (code.sym) : les noms de textes, de tableaux de textes et de flottants
             f.dbg_t = env;

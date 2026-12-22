@@ -2264,6 +2264,7 @@ class Analyseur:
         self.consts, self.donnees = {"vrai": 1, "faux": 0, "CPU": 0, "GPU": 1, "PARTAGE": 2, "DISQUE": 3, "nul": 0}, []
         self.textes = {}                  # texte littéral -> numéro de son étiquette
         self.types_champs = {}            # structure -> {champ : type}
+        self.vals_f = set()               # 0.940 : les variables de la fonction en cours qui tiennent une fonction
         self.tabe_champs = {}             # 0.940 : (structure, champ) -> combien de « [] » après « entier » (pour se montrer)
         self.structs, self.tableaux = {}, {}
         self.enums = {}                   # 0.935 : énumération -> [(nom, valeur)] dans l'ordre écrit
@@ -2721,6 +2722,9 @@ class Analyseur:
             self.f_nom, self.vars_essai = nom_autour, vars_autour
             self.ctx.pop()
             self.pile_lambda.pop()
+        # 0.940 : elle appelle une fonction que tient une variable d'autour : f(x), où f est un paramètre, un soit
+        dehors = {x for x in autour if autour[x] != "pour"} | {x for niv in self.pile_lambda[-1:] for x in niv[0] if niv[0][x] != "pour"}
+        corps = self.appels_de_valeurs(corps, {x for x in dehors if x not in siennes})
         # les variables de la fonction autour qu'elle nomme : capturées (une place chacune dans la boîte)
         noms, ecrits, pvars = [], set(), []
 
@@ -2873,6 +2877,35 @@ class Analyseur:
             return tuple(poser(x) if isinstance(x, (list, tuple)) else x for x in n)
         return poser(corps)
 
+    def appels_de_valeurs(self, n, dedans):
+        """0.940 : f(a) où f est l'une de ces variables, et pas une fonction : l'appel de la fonction qu'elle tient (la règle de
+        resoudre_valeurs ; ici, avant que la variable n'aille dans sa boîte)"""
+        if isinstance(n, list):
+            return [self.appels_de_valeurs(x, dedans) for x in n]
+        if not isinstance(n, tuple) or not n or isinstance(n, EnumNombre):
+            return n
+        n = tuple(self.appels_de_valeurs(x, dedans) if isinstance(x, (list, tuple)) else x for x in n)
+        if n[0] == "appel" and len(n) == 4 and n[1] in dedans and (n[1] in self.vals_f or not self.est_une_fonction(n[1])):
+            return ("appelv", ("appel", "__resoudre", [("var", n[1], n[3])], n[3]), n[2], n[3])
+        return n
+
+    def est_une_fonction(self, nom):
+        """une fonction porte-t-elle ce nom : du programme (n'importe où dans son texte), intégrée, du prélude"""
+        global NOMS_PRELUDE
+        if not hasattr(self, "noms_f"):
+            self.noms_f = {self.t[q + 1][1] for q in range(len(self.t) - 2) if self.t[q][:2] == ("kw", "fonction")
+                           and self.t[q + 1][0] == "id" and self.t[q + 2][:2] == ("op", "(")}
+        if NOMS_PRELUDE is None:
+            NOMS_PRELUDE = set(re.findall(r"^fonction (\w+)\(", PRELUDE, re.M))
+        return nom in self.noms_f or nom in INTEGRES or nom in NOMS_PRELUDE
+
+    def recoit_une_fonction(self, nom, e):
+        """soit f = moitie; soit g = fonction() { … }; h = f; : ces variables tiennent une fonction"""
+        if e is not None and (e[0] == "appel" and isinstance(e[1], str) and e[1].startswith("__fermer")
+                              or e[0] == "var" and (e[1] in self.vals_f or self.est_une_fonction(e[1])
+                                                    and e[1] not in getattr(self, "declarees", {}))):
+            self.vals_f.add(nom)
+
     def reboiter(self, n, place, b, d):
         """0.859n : les variables capturées lues et écrites dans la boîte b (une place, son type). 0.940 : chaque accès garde le
         nom de sa variable (« d·x », d : la profondeur de la fonction qui l'a écrite) et comment elle est écrite (« a » : une
@@ -2899,6 +2932,7 @@ class Analyseur:
         """0.859n : dans la fonction autour : la boîte d'ARN créée d'abord, les paramètres capturés rangés dedans, chaque
         variable capturée lue et écrite dans la boîte"""
         place = {c[0]: (k, c[1]) for k, c in enumerate(self.captures)}
+        corps = self.appels_de_valeurs(corps, set(place))
         tete = [("soit", "__boite", ("appel", "__boite_neuve", [("nombre", len(self.captures))], l), l, None)]
         for x in params:
             if x in place:
@@ -3271,7 +3305,7 @@ class Analyseur:
             self.attendre("(")
             params, ptypes = [], []
             self.enum_vars = {}
-            self.tabe_vars = {}
+            self.tabe_vars, self.vals_f = {}, set()
             while not self.est_op(")"):
                 params.append(self.nom_variable())
                 ptypes.append(self.type_opt() or "e")
@@ -4196,6 +4230,7 @@ class Analyseur:
                 ls_ = getattr(self, "lambda_sig", None)
                 if t is None and ls_ is not None and ls_[0] is e and ls_[1] is not None:
                     t = ls_[1]
+                self.recoit_une_fonction(nom, e)
                 if hasattr(self, "declarees"):
                     self.declarees[nom] = t or TYPE_LITTERAL.get(e[0])
                 return ("soit", nom, e, l, t)
@@ -7712,6 +7747,13 @@ class Generateur:
         if nom == "__mot128":
             self.expr(x)                         # les 128 bits, vus comme un entier (rangés tels quels)
             return
+        if nom.startswith("__lire_sig:"):
+            # 0.940 : la place d'une fonction dans une boîte : du type de cette fonction
+            self.expr(x)
+            return
+        if nom.startswith("__ranger_sig:"):
+            self.expr(x, nom[13:])
+            return
         if nom.startswith("__lire_ref:"):
             if t not in ENTIERS:
                 interdit()
@@ -8754,23 +8796,32 @@ def sortir_des_boites(x, d):
     return tuple(sortir_des_boites(y, d) if isinstance(y, (list, tuple)) else y for y in x)
 
 
-def rentrer_dans_les_boites(x, d, refs):
-    """refs : les variables qui désignent une structure : leur place se lit comme un Nom, et seul un Nom y entre"""
+def rentrer_dans_les_boites(x, d, refs, sigs={}):
+    """refs : les variables qui désignent une structure : leur place se lit comme un Nom, et seul un Nom y entre ; sigs : celles qui
+    tiennent une fonction, de même"""
     if isinstance(x, list):
-        return [rentrer_dans_les_boites(y, d, refs) for y in x]
+        return [rentrer_dans_les_boites(y, d, refs, sigs) for y in x]
     if not isinstance(x, tuple) or not x or isinstance(x, EnumNombre):
         return x
     la = lambda n: n if n[0].isdigit() else f"{d}·{n}"
     if x[0] == "var" and len(x) == 5:
         e = ("appel", x[3], x[4], x[2], la(x[1]), "a")
+        if x[1] in sigs and x[3] == "__boite_lire_e":
+            nom = "__lire_sig:" + sigs[x[1]]
+            INTEGRES[nom], RETOURS[nom] = 1, sigs[x[1]]
+            return ("appel", nom, [e], x[2])
         return ("appel", "__lire_ref:" + refs[x[1]], [e], x[2]) if x[1] in refs and x[3] == "__boite_lire_e" else e
     boite = x[5:] if x[0] == "soit" and len(x) == 8 else x[4:] if x[0] == "affecter" and len(x) == 7 else None
     if boite:
-        v, l = rentrer_dans_les_boites(x[2], d, refs), x[3]
-        if x[1] in refs and boite[1] == "__boite_ecrire_e":
+        v, l = rentrer_dans_les_boites(x[2], d, refs, sigs), x[3]
+        if x[1] in sigs and boite[1] == "__boite_ecrire_e":
+            nom = "__ranger_sig:" + sigs[x[1]]
+            INTEGRES[nom] = 1
+            v = ("appel", nom, [v], ligne_de(v) or l)
+        elif x[1] in refs and boite[1] == "__boite_ecrire_e":
             v = ("appel", "__ranger_ref:" + refs[x[1]], [v], ligne_de(v) or l)
         return ("expr", ("appel", boite[1], [boite[2], v], l, la(x[1]), "s" + (x[4] or "") if x[0] == "soit" else "a"), l)
-    return tuple(rentrer_dans_les_boites(y, d, refs) if isinstance(y, (list, tuple)) else y for y in x)
+    return tuple(rentrer_dans_les_boites(y, d, refs, sigs) if isinstance(y, (list, tuple)) else y for y in x)
 
 
 def fonctions_dans_l_ordre(fs):
@@ -9690,7 +9741,7 @@ def typer_textes(fs, types_champs, montre=None):
             nombre_pour_texte(f, liste, env, ptexte)
             f.corps = rw(f.corps, env)
             if f.boites:
-                f.corps = rentrer_dans_les_boites(f.corps, f.prof, refs)
+                f.corps = rentrer_dans_les_boites(f.corps, f.prof, refs, sigv)
         # pour la génération du code, un texte (et la poignée d'un tableau de flottants) est un entier
         f.ptypes = ["e" if t == "t" or est_tab(t) else t for t in f.ptypes]
         if f.rtype == "t" or est_tab(f.rtype):
@@ -9715,6 +9766,7 @@ def typer_textes(fs, types_champs, montre=None):
             fs.append(fonction_montre(nom, montre, a_montrer))
 
 
+NOMS_PRELUDE = None                           # 0.940 : les noms des fonctions du prélude (est_une_fonction)
 MONTRE_PROFONDEUR = 4                         # 0.940 : combien de structures se montrent les unes dans les autres
 
 
