@@ -88,5 +88,39 @@ if TEMOIN:
         py = pourquoi_py(ex(f)).strip()
         verifier(f"le témoin : lugus pourquoi {f}, le même arbre que vtx128.py", rs == py, "\n".join(
             f"{a!r} / {b!r}" for a, b in zip(py.splitlines(), rs.splitlines()) if a != b)[:600])
+# 0.940 : « vtx pourquoi » (vtxc/pourquoi.vtx), l'outil sans Rust : les mêmes phrases, lues dans l'état de Lugus écrit en vtx
+sys.path.insert(0, ici)
+from outil import outil  # noqa: E402
+V = outil()
+
+
+def pourquoi_vtx(fichier, *args):
+    r = subprocess.run([V, "pourquoi", fichier] + list(args), capture_output=True, text=True, encoding="utf-8",
+                       env=dict(os.environ, VTX_DRUIDE="non"))
+    return r.returncode, r.stdout + r.stderr
+
+
+egales = lambda x, y: [l.rstrip() for l in x.strip().splitlines()] == [l.rstrip() for l in y.strip().splitlines()]  # noqa: E731
+for f, args in (("panel.vtx", ()), ("chute.vtx", ()), ("chute.vtx", ("aller",)), ("scene_incrementale.vtx", ("scene.fond",)),
+                ("reparer.vtx", ()), ("cascade.vtx", ())):
+    if not os.path.exists(ex(f)):
+        continue
+    code, t = pourquoi_vtx(ex(f), *args)
+    m = pourquoi(ex(f), *args)
+    verifier(f"vtx pourquoi {f} {' '.join(args)} : l'arbre de la machine Rust", egales(t, m), "\n".join(
+        f"{a!r} / {b!r}" for a, b in zip(t.splitlines(), m.splitlines()) if a != b)[:600] or t[:300])
+src = os.path.join(tempfile.mkdtemp(prefix="pourquoi-"), "deux.vtx")
+open(src, "w", encoding="utf-8").write("""reaction ecart(a, b) -> s {
+    = [a, b, 0 - a]    -> t
+    = a - b            -> d
+    = d + t[1]         -> s
+}
+fonction principal() { afficher(ecart(3, 10)); }
+""")
+code, t = pourquoi_vtx(src)
+verifier("vtx pourquoi : un nombre négatif se lit -7, un tableau montre ses cases", "d = -7   ← a - b" in t and "[3, 10, -3]" in t, t)
+code, t = pourquoi_vtx(ex("bonjour128.vtx"))
+verifier("vtx pourquoi d'un programme sans réaction : dit simplement", code != 0 and "réaction" in t, t)
+shutil.rmtree(os.path.dirname(src), ignore_errors=True)
 print("provenance : " + ("tout est conforme" if not echecs else f"{len(echecs)} échec(s)"))
 sys.exit(1 if echecs else 0)

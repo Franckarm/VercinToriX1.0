@@ -88,8 +88,15 @@ if shutil.which("gdb"):
         return t
     t = gdb(d + l // 2)
     dire("la réaction « freinage », un isotope lourd, est abîmée" in t and "10.0" not in t, "la réaction abîmée en mémoire : arrêtée en y entrant", t[-400:])
-    t = gdb(base + len(code) - 5000)
-    dire("abîmé en mémoire pendant l'exécution" in t, "un autre morceau abîmé pendant l'exécution : dit à la fin", t[-400:])
+    # douze autres endroits du code : là où le programme passe encore, il peut tomber ; ailleurs, la relecture de la fin le voit. Il ne
+    # finit jamais comme si de rien n'était
+    dits, muets = 0, 0
+    for k in range(12):
+        t = gdb(base + len(code) * (2 * k + 1) // 24)
+        dits += "abîmé en mémoire pendant l'exécution" in t
+        muets += "exited normally" in t
+    dire(dits >= 4 and muets == 0, "un autre morceau abîmé pendant l'exécution (douze endroits) : dit à la fin, jamais tu",
+         (dits, muets, t[-300:]))
 else:
     print("     (gdb absent : les avaries en mémoire ne sont pas essayées)")
 print("la patrouille du code machine : " + ("tout est conforme" if echecs == 0 else f"{echecs} échec(s)"))

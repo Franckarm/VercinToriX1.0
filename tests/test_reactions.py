@@ -327,6 +327,36 @@ s20, t20 = jouer('reaction divmod(a, b) -> q, r {\n    = reparer a / b par 0  ->
 verifier("divmod(45, 7) -> 6, 3 ; selon : 10, 20, 99 ; selon logique sans autre : faux devient inconnu ; deux résultats flottant et logique",
          s20 == [603, 6, 10, 20, 99] and t20.split() == ["1.0", "0.0", "inconnu", "2.0", "-0.25"], f"{s20} {t20!r}")
 
+# 19. 0.940 : les souvenirs des réactions et les copies d'un tableau « cumulant » ont chacun leur cube. Depuis la 0.859l, les deux
+# partageaient le même : le compte d'un cœur devenait un souvenir, et scene(1) rendait 2 au lieu de 2686701, sans rien dire
+HEURT = """tableau h[64] @1[0];
+fonction lourd(n) {
+    soit s = 0;
+    pour k dans 0..200 { s = s + (n + k) * (n + k); }
+    retour s;
+}
+reaction scene(n) -> r {
+    = lourd(n) -> a
+    = a + 1 -> r
+}
+fonction compter(n) {
+    pour i dans 0..n en segments cumulant h { h[i % 64] = h[i % 64] + 1; }
+}
+fonction principal() {
+    soit justes = 0;
+    pour tour dans 0..3 {
+        pour n dans 0..9 { si scene(n) == lourd(n) + 1 { justes = justes + 1; } }
+        compter(768 * (tour + 1));
+    }
+    sortie(justes);
+    sortie(scene(1));
+    sortie(h[5]);
+}
+"""
+s21, t21 = jouer(HEURT)
+verifier("les souvenirs d'une réaction et les copies d'un tableau cumulé : chacun son cube, 27 résultats justes sur 27",
+         s21 == [27, 2686701, 72], f"{s21} {t21!r}")
+
 # 10. la forge de Lugus : mêmes sorties
 if shutil.which("rustc"):
     tmp = tempfile.mkdtemp(prefix="reactions-")

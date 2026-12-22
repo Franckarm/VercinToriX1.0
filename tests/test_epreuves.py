@@ -90,6 +90,33 @@ c, t = jouer(V, "oublier", "ailleurs.adn")
 c2, t2 = jouer(V, "ailleurs.adn")
 dire(c == 0 and t == "l'épigénome est oublié\n" and t2.endswith("(calculés)\n") and "epigenome" not in lire("ailleurs.adn"), "oublier : il recalcule", t + t2)
 
+# les souvenirs et les copies d'un tableau « cumulant » ont chacun leur cube (avant la 0.940, le même : un compte devenait un
+# souvenir, un résultat faux sans rien dire)
+ecrire("heurt.vtx", """tableau h[64] @1[0];
+fonction lourd(n) {
+    soit s = 0;
+    pour k dans 0..200 { s = s + (n + k) * (n + k); }
+    retour s;
+}
+reaction scene(n) -> r {
+    = lourd(n) -> a
+    = a + 1 -> r
+}
+fonction compter(n) {
+    pour i dans 0..n en segments cumulant h { h[i % 64] = h[i % 64] + 1; }
+}
+fonction principal() {
+    soit justes = 0;
+    pour tour dans 0..3 {
+        pour n dans 0..9 { si scene(n) == lourd(n) + 1 { justes = justes + 1; } }
+        compter(768 * (tour + 1));
+    }
+    afficher(justes, scene(1), h[5]);
+}
+""")
+c, t = jouer(V, "heurt.vtx")
+dire(c == 0 and t == "27 2686701 72\n", "les souvenirs et les copies d'un tableau cumulé : chacun son cube", t)
+
 # ---------------------------------------------------------------------------------------------------- 2. les épreuves
 ROUE = """fonction principal() {
     soit d = 66;
