@@ -1,0 +1,30 @@
+// machine : lugus
+// 0.940 : un tableau se montre comme il s'écrit : afficher, ecrire, texte, et « + » avec un texte. Le compilateur sait ce que
+// tiennent ses cases : des entiers, des flottants, des textes, des logiques, ou d'autres tableaux.
+fonction moities(n): flottant[] {
+    soit r: flottant[] = [];
+    pour i dans 0..n { ajouter(r, i / 2.0); }
+    retour r;
+}
+
+fonction principal() {
+    soit t = [1, 2, 3];
+    ajouter(t, 0 - 4);
+    afficher(t);                                          // [1, 2, 3, -4]
+    afficher("vide :", [], "et", moities(4));             // vide : [] et [0.0, 0.5, 1.0, 1.5]
+    afficher(["un", "deux \"mots\"", "une\nligne"]);      // ["un", "deux \"mots\"", "une\nligne"]
+    afficher([vrai, faux, inconnu, variable]);
+
+    // des tableaux de tableaux
+    soit m = [[1.0, 2.0], [3.5]];
+    afficher(m, m[1]);
+    soit carres = [];
+    pour i dans 0..4 { ajouter(carres, [i, i * i]); }
+    afficher(carres);                                     // [[0, 0], [1, 1], [2, 4], [3, 9]]
+
+    // dans un texte
+    soit d = "t = " + t + ", " + longueur(t) + " cases";
+    afficher(d);
+    pour i, x dans m { afficher(i, x); }
+    afficher(decouper("a b c", " "));
+}

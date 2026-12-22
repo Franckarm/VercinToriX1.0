@@ -8401,7 +8401,8 @@ DERNIERE_PARTITION = {"accords": [], "notes": {}}
 
 # Lugus : dans le programme (pas dans le prélude, écrit pour le flottant de 64 bits), le flottant par défaut a 128 bits
 RENOMS_128 = {"flottant": "flottant_petuar", "comme_flottant": "comme_flottant_petuar", "flottant_signe": "flottant_petuar_signe",
-              "pi": "pi_128", "__somme_f": "__somme_x", "__trier_f": "__trier_x", "ecrire_flottant": "ecrire_flottant_petuar"}
+              "pi": "pi_128", "__somme_f": "__somme_x", "__trier_f": "__trier_x", "ecrire_flottant": "ecrire_flottant_petuar",
+              "__ecrire_tab_f": "__ecrire_tab_x", "__afficher_tab_f": "__afficher_tab_x", "__texte_tab_f": "__texte_tab_x"}
 MATHS_128 = {"sinus", "cosinus", "tangente", "exponentielle", "exp2", "logarithme", "puissance", "arctangente",
              "arctangente2", "arcsinus", "arccosinus", "plancher", "plafond"}
 
@@ -8760,6 +8761,7 @@ def typer_textes(fs, types_champs):
     tabtextes = set()
     tabflot = set()
     rtabflot = {f.nom for f in fs if f.rtype == "F"}
+    tabent = {}                               # 0.940 : les tableaux d'entiers (pour les montrer), combien les uns dans les autres
     tablog = set()
     rtablog = {f.nom for f in fs if f.rtype == "L"}
     # 0.933 : les tableaux de structures (Nom[]) : chaque variable, la structure de ses cases
@@ -8977,6 +8979,57 @@ def typer_textes(fs, types_champs):
             return h[1] in rtabflot or literal_flottant(h)
         return False
 
+    def tableau_entiers(h):
+        """0.940 : un tableau d'entiers, à coup sûr : écrit ([1, 2]), neuf (tableau(n)), une copie, une variable qui en tient un, une
+        case d'un tableau de tableaux ; rend combien ils sont les uns dans les autres (0 : pas un tableau)"""
+        if not isinstance(h, tuple) or not h:
+            return 0
+        if h[0] == "var":
+            return tabent.get(h[1], 0)
+        if h[0] == "appel" and h[1] in du_prelude:
+            if h[1] in ("copie", "retirer", "enlever") and h[2]:
+                n = tableau_entiers(h[2][0])
+                return n if h[1] == "copie" else max(n - 1, 0)
+            if h[1] == "__remplir":
+                dedans, e = set(), h
+                while isinstance(e, tuple) and e[0] == "appel" and e[1] == "__remplir":
+                    dedans.add(tableau_entiers(e[2][2]))
+                    e = e[2][0]
+                return 1 + (dedans.pop() if len(dedans) == 1 else 0)
+            return 1 if h[1] == "tableau" else 0
+        p = poignee(h)
+        return max(tableau_entiers(p) - 1, 0) if p is not None else 0
+
+    def tab_montre(h):
+        """0.940 : comment se montre ce tableau : la lettre de ses cases (e, t, f, q) et combien de tableaux les uns dans les
+        autres ; None : pas un tableau, ou un tableau de structures"""
+        t, p = anid(h), 1
+        if t is not None and est_anid(t):
+            while est_anid(t):
+                t, p = t[2:], p + 1
+            if t == "t":
+                return "t", p - 1
+            return {"F": ("f", p), "L": ("q", p), "e": ("e", p), "Z": ("e", p)}.get(t)
+        if tableau_flottant(h):
+            return "f", 1
+        if tableau_de_textes(h):
+            return "t", 1
+        if tableau_logique(h):
+            return "q", 1
+        if tableau_ref(h):
+            return None
+        return ("e", tableau_entiers(h)) if tableau_entiers(h) else None
+
+    def montrer(quoi, h, l):
+        """afficher, ecrire ou texte d'un tableau : la fonction du prélude qui le montre ; None sinon"""
+        m = tab_montre(h) if "__texte_tab_e" in du_prelude else None
+        if m is None:
+            return None
+        args = [h, ("nombre", m[1])]
+        if quoi == "ecrire":
+            return ("appel", "__ecrire_tab_" + m[0], [("nombre", 1)] + args, l)
+        return ("appel", f"__{quoi}_tab_{m[0]}", args, l)
+
     def poignee(e):
         # t[i] : (« lire », 3, (+, (« lire », 3, (+, t, 2)), i)) : rend t, sinon None
         if (isinstance(e, tuple) and len(e) == 3 and e[0] == "lire" and e[1] == 3 and e[2][0] == "bin" and e[2][1] == "+"
@@ -9045,8 +9098,17 @@ def typer_textes(fs, types_champs):
                 if isinstance(y, (list, tuple)):
                     soits(y, acc)
 
+    def ajouts(x, acc):
+        # 0.940 : les ajouter(t, x) et inserer(t, i, x) d'une fonction : (t, x)
+        if isinstance(x, tuple) and x and x[0] == "appel" and x[1] in ("ajouter", "inserer") and len(x[2]) >= 2:
+            acc.append((x[2][0], x[2][-1]))
+        if isinstance(x, (list, tuple)):
+            for y in x:
+                if isinstance(y, (list, tuple)):
+                    ajouts(y, acc)
+
     def vers_texte(e, env):
-        return e if est_texte(e, env) else ("appel", "texte", [e], ligne_de(e))
+        return e if est_texte(e, env) else montrer("texte", e, ligne_de(e)) or ("appel", "texte", [e], ligne_de(e))
 
     def rw(x, env):
         if isinstance(x, tuple) and x and isinstance(x[0], str):
@@ -9071,10 +9133,10 @@ def typer_textes(fs, types_champs):
                         and len(y[1][2]) >= 2 and "afficher" in du_prelude):
                     args, l = y[1][2], y[1][3]
                     for a in args[:-1]:
-                        r.append(("expr", ("appel", "__ecrire_t" if est_texte(a, env) else "ecrire", [a], l), y[2]))
+                        r.append(("expr", montrer("ecrire", a, l) or ("appel", "__ecrire_t" if est_texte(a, env) else "ecrire", [a], l), y[2]))
                         r.append(("expr", ("appel", "ecrire_car", [("nombre", 1), ("nombre", 32)], l), y[2]))
                     der = args[-1]
-                    r.append(("expr", ("appel", "__afficher_t" if est_texte(der, env) else "afficher", [der], l), y[2]))
+                    r.append(("expr", montrer("afficher", der, l) or ("appel", "__afficher_t" if est_texte(der, env) else "afficher", [der], l), y[2]))
                     continue
                 r.append(y)
             return r
@@ -9136,6 +9198,9 @@ def typer_textes(fs, types_champs):
         if g == "bin" and x[1] in ("==", "!=") and est_texte(x[2], env) and est_texte(x[3], env):
             c = ("appel", "texte_egal", [x[2], x[3]], ligne_de(x))
             return c if x[1] == "==" else ("bin", "==", c, ("nombre", 0))
+        if g == "appel" and len(x[2]) == 1 and x[1] in ("afficher", "ecrire", "texte") and x[1] in du_prelude \
+                and montrer(x[1], x[2][0], x[3]) is not None:
+            return montrer(x[1], x[2][0], x[3])
         if g == "appel" and len(x[2]) == 1 and est_texte(x[2][0], env):
             if x[1] in ("afficher", "ecrire") and x[1] in du_prelude:
                 return ("appel", "__" + x[1] + "_t", x[2], x[3])
@@ -9164,6 +9229,7 @@ def typer_textes(fs, types_champs):
         tablog.update(p for p, t in zip(f.params, f.ptypes) if t == "L")
         tabref.clear()
         tabref.update((p, t[2:]) for p, t in zip(f.params, f.ptypes) if est_tabref(t))
+        tabent.clear()
         env = {p: t == "t" for p, t in zip(f.params, f.ptypes)}
         courante[1] = env
         sigv.clear()
@@ -9171,6 +9237,8 @@ def typer_textes(fs, types_champs):
         if getattr(f, "origine", "") != "prélude":
             liste = []
             soits(f.corps, liste)
+            appels_ajouter = []
+            ajouts(f.corps, appels_ajouter)
             for st in liste:
                 if len(st) > 4 and est_sig(st[4]):
                     sigv[st[1]] = st[4]
@@ -9202,6 +9270,22 @@ def typer_textes(fs, types_champs):
                         if nr:
                             tabref[st[1]] = nr
                             change = True
+            # 0.940 : les variables qui tiennent un tableau d'entiers (pour les montrer) : une fois les autres tableaux connus
+            change = True
+            while change:
+                change = False
+                for st in liste:
+                    v = ("var", st[1], 0)
+                    if tab_montre(st[2]) and tab_montre(st[2])[0] == "e" and not tableau_ref(v) \
+                            and (tab_montre(v) is None or st[1] in tabent) and tableau_entiers(st[2]) > tabent.get(st[1], 0):
+                        tabent[st[1]] = tableau_entiers(st[2])
+                        change = True
+                # ajouter(m, [1, 2]) : m est un tableau de tableaux
+                for a in appels_ajouter:
+                    if a[0][0] == "var" and a[0][1] in tabent and tab_montre(a[1]) and tab_montre(a[1])[0] == "e" \
+                            and tableau_entiers(a[1]) + 1 > tabent[a[0][1]] and tabent[a[0][1]] < 8:
+                        tabent[a[0][1]] = tableau_entiers(a[1]) + 1
+                        change = True
             nombre_pour_texte(f, liste, env, ptexte)
             f.corps = rw(f.corps, env)
         # pour la génération du code, un texte (et la poignée d'un tableau de flottants) est un entier

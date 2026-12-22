@@ -1314,6 +1314,116 @@ fonction __texte_q(x: logique): texte {
     ecrire_logique(t, x);
     retour __texte_fin(t);
 }
+// 0.940 : un tableau se montre comme il s'écrit : [1, 2, 3], ["a", "b"], [1.5, 2.5], [vrai, inconnu], [[1, 2], [3]]. Le
+// compilateur choisit d'après le type : _e entiers, _t textes, _x flottants (_f de 64 bits, « dunon; »), _q logiques ; p :
+// combien de tableaux les uns dans les autres. c : un canal, ou un texte qui se remplit (__mettre)
+fonction __tab_debut(c, i) {
+    si i == 0 { __mettre(c, 91); retour; }
+    __mettre(c, 44);
+    __mettre(c, 32);
+}
+fonction __tab_fin(c, n) {
+    si n == 0 { __mettre(c, 91); }
+    __mettre(c, 93);
+}
+fonction __ecrire_tab_e(c, t, p) {
+    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }      // pas (ou plus) un tableau : le nombre
+    pour i dans 0..longueur(t) {
+        __tab_debut(c, i);
+        si p > 1 { __ecrire_tab_e(c, t[i], p - 1); } sinon { ecrire_entier(c, t[i]); }
+    }
+    __tab_fin(c, longueur(t));
+}
+fonction __ecrire_tab_f(c, t, p) {
+    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }
+    pour i dans 0..longueur(t) {
+        __tab_debut(c, i);
+        si p > 1 { __ecrire_tab_f(c, t[i], p - 1); } sinon { ecrire_flottant(c, comme_flottant(t[i]), (0 - 1)); }
+    }
+    __tab_fin(c, longueur(t));
+}
+fonction __ecrire_tab_x(c, t, p) {
+    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }
+    pour i dans 0..longueur(t) {
+        __tab_debut(c, i);
+        si p > 1 { __ecrire_tab_x(c, t[i], p - 1); } sinon { ecrire_flottant_petuar(c, comme_flottant_petuar(t[i]), (0 - 1)); }
+    }
+    __tab_fin(c, longueur(t));
+}
+fonction __ecrire_tab_q(c, t, p) {
+    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }
+    pour i dans 0..longueur(t) {
+        __tab_debut(c, i);
+        si p > 1 { __ecrire_tab_q(c, t[i], p - 1); } sinon { ecrire_logique(c, comme_logique(t[i])); }
+    }
+    __tab_fin(c, longueur(t));
+}
+fonction __ecrire_tab_t(c, t, p) {
+    si (t >> 62) != 3 { ecrire_entier(c, t); retour; }
+    pour i dans 0..longueur(t) {
+        __tab_debut(c, i);
+        si p > 1 {
+            __ecrire_tab_t(c, t[i], p - 1);
+        } sinon {
+            // entre guillemets ; un guillemet, une barre et un retour à la ligne comme on les écrit
+            soit m = t[i];
+            __mettre(c, 34);
+            pour k dans 0..longueur(m) {
+                soit x = car(m, k);
+                si x == 34 || x == 92 { __mettre(c, 92); }
+                si x == 10 { __mettre(c, 92); x = 110; }
+                __mettre(c, x);
+            }
+            __mettre(c, 34);
+        }
+    }
+    __tab_fin(c, longueur(t));
+}
+fonction __afficher_tab_e(t, p) { __ecrire_tab_e(1, t, p); ecrire_car(1, 10); }
+fonction __afficher_tab_f(t, p) { __ecrire_tab_f(1, t, p); ecrire_car(1, 10); }
+fonction __afficher_tab_x(t, p) { __ecrire_tab_x(1, t, p); ecrire_car(1, 10); }
+fonction __afficher_tab_q(t, p) { __ecrire_tab_q(1, t, p); ecrire_car(1, 10); }
+fonction __afficher_tab_t(t, p) { __ecrire_tab_t(1, t, p); ecrire_car(1, 10); }
+// la place qu'il faut, au plus : g caractères par case ; g == 0 : des textes, chaque caractère peut en prendre deux
+fonction __place_tab(t, p, g) {
+    si (t >> 62) != 3 { retour 45; }
+    soit s = 3;
+    pour i dans 0..longueur(t) {
+        si p > 1 {
+            s = s + 2 + __place_tab(t[i], p - 1, g);
+        } sinon si g == 0 {
+            s = s + 4 + 2 * longueur(t[i]);
+        } sinon {
+            s = s + 2 + g;
+        }
+    }
+    retour s;
+}
+fonction __texte_tab_e(t, p): texte {
+    soit r = __verifier(nouveau(__place_tab(t, p, 40)));
+    __ecrire_tab_e(r, t, p);
+    retour __texte_fin(r);
+}
+fonction __texte_tab_f(t, p): texte {
+    soit r = __verifier(nouveau(__place_tab(t, p, 45)));
+    __ecrire_tab_f(r, t, p);
+    retour __texte_fin(r);
+}
+fonction __texte_tab_x(t, p): texte {
+    soit r = __verifier(nouveau(__place_tab(t, p, 45)));
+    __ecrire_tab_x(r, t, p);
+    retour __texte_fin(r);
+}
+fonction __texte_tab_q(t, p): texte {
+    soit r = __verifier(nouveau(__place_tab(t, p, 9)));
+    __ecrire_tab_q(r, t, p);
+    retour __texte_fin(r);
+}
+fonction __texte_tab_t(t, p): texte {
+    soit r = __verifier(nouveau(__place_tab(t, p, 0)));
+    __ecrire_tab_t(r, t, p);
+    retour __texte_fin(r);
+}
 fonction __texte_plus(a, b): texte {
     soit na = longueur(a);
     soit nb = longueur(b);
