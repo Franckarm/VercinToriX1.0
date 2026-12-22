@@ -353,6 +353,7 @@ structure Ctx {
     x_msg_borne, x_lieu: Liste, x_lieu_l, x_prel, x_rlieu, x_froid_l: Liste,   // 0.866 : la table des lignes (x_noter_lieu), R_LIEU
     x_imp_fen, x_imp_net, x_imp_vk, x_taranis, x_dans_taranis,   // 0.882 : « taranis; », et l'accord en train d'être écrit pour le processeur ; 0.881 : x_imp_vk : vulkan-1.dll ; 0.865 : 1 : le programme ouvre une fenêtre, une liaison (les bibliothèques de sa table d'import)
     x_fenetre,          // 0.863 : 1 : un programme à fenêtre (il nomme titre_fenetre) : Windows ne lui ouvre pas de console
+    x_ronde: Liste, x_rrelire, x_rabime, x_rabime_fin, x_iso, x_iso_lab,   // 0.940 : les témoins du code machine (x_temoin)
     x_sortie,           // 0.859o : le nom de l'exécutable écrit (« octets:… ») ; 0 : code.x64
     x_nomd: Liste,      // 0.900 : le nom du programme pour le Druide (son rythme : nemeton/NOM.rythme) ; nul : sans rythme
     x_fiche: Liste, x_fhash: Liste, x_sig,   // 0.909 : la fiche de forge (chaque source lue, son empreinte) et la signature
@@ -22310,8 +22311,80 @@ fonction x_pop(c: Ctx, r) {
 }
 
 // la fin d'une fonction (rax gardé) : les registres rendus, rbp, ret
+// ---- 0.940 : la patrouille du code machine. Un témoin (24 octets des données) garde un morceau de code : son début, sa
+// longueur, sa signature. Deux sortes : le code entier, relu au départ et à la fin du programme ; une réaction qui porte un
+// isotope lourd (« -> a lourd »), relue chaque fois qu'on y entre et qu'on en sort. Un mot de huit octets changé change
+// toujours la signature (chaque tour est une bijection). Un morceau qui ne répond plus arrête le programme (l'apoptose).
+constante X_SCEAU_GRAINE = 14695981039346656037;
+constante X_SCEAU_TOUR = 11400714819323198485;
+
+// un témoin de plus ; lab : l'étiquette de la fonction gardée (-1 : tout le code) ; rend sa place dans les données
+fonction x_temoin(c: Ctx, lab) {
+    soit p = c.x_data.n;
+    pour i dans 0..24 {
+        ajouter(c.x_data, 0);
+    }
+    ajouter(c.x_ronde, p);
+    ajouter(c.x_ronde, lab);
+    ajouter(c.x_ronde, 0);               // la fin du morceau (x_fonction, x_ecrire)
+    retour p;
+}
+
+// relire ce que garde le témoin p ; s'il ne répond plus : à l'étiquette mort. Tous les registres sont gardés.
+fonction x_relire(c: Ctx, p, mort) {
+    x_hex(c, "50 52 B8");
+    x_abs(c, 3, p);
+    x_call(c, c.x_rrelire);
+    x_hex(c, "5A 58");
+    x_jcc(c, 5, mort);
+}
+
+// R_RELIRE : rax l'adresse du témoin ; au retour, le drapeau Z : le morceau répond. Par mots de huit octets, le dernier
+// ramené pour finir juste.
+//   push rcx, rdx, rsi, rdi, r8, r9 ; mov rsi, [rax] ; mov rdi, [rax + 8] ; lea rdi, [rsi + rdi - 8] ; mov r8, GRAINE ; mov r9, TOUR
+//   tour : cmp rsi, rdi ; cmova rsi, rdi ; xor r8, [rsi] ; imul r8, r9 ; mov rdx, r8 ; shr rdx, 29 ; xor r8, rdx
+//          cmp rsi, rdi ; je fin ; add rsi, 8 ; jmp tour
+//   fin : cmp r8, [rax + 16] ; pop … ; ret
+fonction x_routine_relire(c: Ctx) {
+    x_ici(c, c.x_rrelire);
+    x_hex(c, "51 52 56 57 41 50 41 51 48 8B 30 48 8B 78 08 48 8D 7C 3E F8 49 B8");
+    xo64(c, X_SCEAU_GRAINE);
+    x_hex(c, "49 B9");
+    xo64(c, X_SCEAU_TOUR);
+    x_hex(c, "48 39 FE 48 0F 47 F7 4C 33 06 4D 0F AF C1 4C 89 C2 48 C1 EA 1D 49 31 D0 48 39 FE 74 06 48 83 C6 08 EB DD");
+    x_hex(c, "4C 3B 40 10 41 59 41 58 5F 5E 5A 59 C3");
+    x_ici(c, c.x_rabime);
+    x_message_erreur(c, "erreur : cet exécutable est abîmé : son code ne répond plus à sa signature (il faut le refaire)\n");
+    x_ici(c, c.x_rabime_fin);
+    x_message_erreur(c, "erreur : le code s'est abîmé en mémoire pendant l'exécution : ne croyez pas ce résultat\n");
+}
+
+// la signature des octets [a, b) du code, comme R_RELIRE
+fonction x_sceau(code: Liste, a, b) {
+    soit h = X_SCEAU_GRAINE;
+    soit i = a;
+    soit fini = 0;
+    tantque fini == 0 {
+        si i + 8 >= b {
+            i = b - 8;
+            fini = 1;
+        }
+        soit w = 0;
+        pour k dans 0..8 {
+            w = w | (elem(code, i + k) << (8 * k));
+        }
+        h = ((h ^ w) * X_SCEAU_TOUR) & 18446744073709551615;
+        h = h ^ (h >> 29);
+        i = i + 8;
+    }
+    retour h;
+}
+
 fonction x_epilogue(c: Ctx) {
     soit ns = c.x_sauves.n;
+    si c.x_iso != 0 {
+        x_relire(c, c.x_iso, c.x_iso_lab);
+    }
     si c.x_ombres != nul && c.x_large == 0 {
         pour ko dans 0..c.x_ombres.n {
             x_movsd_rbp(c, elem(c.x_oreg, ko), elem(c.x_odisp, ko), 0);
@@ -24189,6 +24262,13 @@ fonction x_fonction(c: Ctx, f: Fonction) {
         }
     }
     x_ici(c, etiq_f);
+    // 0.940 : une réaction qui porte un isotope lourd se relit quand on y entre (et à chaque sortie : x_epilogue)
+    c.x_iso = 0;
+    si f.mol != nul && f.mol.isotope == 1 {
+        c.x_iso = x_temoin(c, etiq_f);
+        c.x_iso_lab = x_lab(c);
+        x_relire(c, c.x_iso, c.x_iso_lab);
+    }
     // toutes les variables dans des registres : pas de cadre (ni rbp ni place), les paramètres lus depuis rsp
     c.x_sans_cadre = nm == 0 && pile_lue == 0;
     si !c.x_sans_cadre {
@@ -24302,6 +24382,17 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     }
     x_epilogue(c);
     x_froids(c);
+    si c.x_iso != 0 {
+        pour ki dans 0..c.x_ronde.n / 3 {
+            si elem(c.x_ronde, 3 * ki) == c.x_iso {
+                poser(c.x_ronde, 3 * ki + 2, c.xc.n);
+            }
+        }
+        x_ici(c, c.x_iso_lab);
+        x_message_erreur(c, joindre_textes(joindre_textes("erreur : la réaction « ", lisible(f.nom)),
+                                           " », un isotope lourd, est abîmée : son code ne répond plus à sa signature\n"));
+        c.x_iso = 0;
+    }
 }
 
 // « retour f(…) + x » ou « retour x + f(…) », f la fonction elle-même : l'appel (nul sinon)
@@ -29946,6 +30037,11 @@ fonction x_debut(c: Ctx) {
     c.x_rfin = x_lab(c);
     c.x_recrire = x_lab(c);
     c.x_rquitter = x_lab(c);
+    c.x_ronde = liste();
+    c.x_rrelire = x_lab(c);
+    c.x_rabime = x_lab(c);
+    c.x_rabime_fin = x_lab(c);
+    c.x_iso = 0;
     c.x_rdivu = x_lab(c);
     c.x_rdivs = x_lab(c);
     c.x_rmemoire = x_lab(c);
@@ -30006,6 +30102,8 @@ fonction x_debut(c: Ctx) {
     xo(c, 0x25);
     x_abs(c, 1, XB_FMA);
     x_call(c, c.x_rinit);
+    // 0.940 : l'exécutable se relit avant de partir : tout son code contre sa signature (le premier témoin)
+    x_relire(c, x_temoin(c, 0 - 1), c.x_rabime);
     x_call(c, x_flab(c, "principal"));
     // 0.899 : le programme fini, le Vergobret tient son carnet (__xk_vg_tenir) ; le code de sortie gardé. Ici, on ne sait
     // pas encore si le programme dit « taranis; » (le début est écrit avant la lecture) : sans Taranis, l'étiquette est
@@ -30061,6 +30159,7 @@ fonction x_fin_cadre_os(c: Ctx) {
 fonction x_routines(c: Ctx) {
     soit fin_code = c.xc.n;
     x_routine_lieu(c, fin_code);
+    x_routine_relire(c);
     x2_routines(c);
     si c.x_flot == 2 {
         x_routine_car(c);
@@ -30144,6 +30243,8 @@ fonction x_routines(c: Ctx) {
 
     // R_FIN : la fin de ligne si quelque chose est sorti, le tampon vidé, le code 0
     x_ici(c, c.x_rfin);
+    // 0.940 : le code relu à la fin : un résultat calculé par un code abîmé n'est pas rendu pour bon
+    x_relire(c, elem(c.x_ronde, 0), c.x_rabime_fin);
     // 0.934 : quitter(code) et une erreur de la voie B que rien ne rattrape passent par ici sans revenir de principal :
     // la page du Druide dit alors « fini », pas « en cours » (le Druide les comptait comme des lancements morts :
     // erreurs_machine, 18 fois). Après principal, __x_druide_fin a déjà écrit : ce second appel ne fait rien.
@@ -30965,6 +31066,23 @@ fonction x_ecrire(c: Ctx) {
         soit ad = x_adresse_texte(c, elem(c.x_eq, ke));
         x_poser32(code, pe, ad);
         x_poser32(code, pe + 4, ad >> 32);
+    }
+    // 0.940 : les témoins, une fois le code à sa forme finale : le début, la longueur, la signature
+    pour kt dans 0..c.x_ronde.n / 3 {
+        soit pt = elem(c.x_ronde, 3 * kt);
+        soit da = 0;
+        soit fa = d0;
+        si elem(c.x_ronde, 3 * kt + 1) != 0 - 1 {
+            da = elem(c.x_labs, elem(c.x_ronde, 3 * kt + 1));
+            fa = elem(c.x_ronde, 3 * kt + 2);
+        }
+        soit vdeb = X_BASE + da;
+        soit sc = x_sceau(code, da, fa);
+        pour ko dans 0..8 {
+            poser(c.x_data, pt + ko, (vdeb >> (8 * ko)) & 255);
+            poser(c.x_data, pt + 8 + ko, ((fa - da) >> (8 * ko)) & 255);
+            poser(c.x_data, pt + 16 + ko, (sc >> (8 * ko)) & 255);
+        }
     }
     pour k3 dans 0..c.x_data.n {
         ajouter(code, elem(c.x_data, k3));
