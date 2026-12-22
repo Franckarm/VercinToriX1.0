@@ -51,6 +51,9 @@ if shutil.which("cargo"):
     etapes.append(("Lugus : les deux machines identiques (programmes aléatoires)", [sys.executable, os.path.join("spu128", "test_lugus.py"), "3000" if COMPLET else "1000"]))
     etapes.append(("Lugus : corpus de conformité", [sys.executable, os.path.join("spu128", "verifier_corpus128.py")]))
     if DEUX:
+        # 0.939 : la règle d'or, partout : chaque programme du dépôt, et les mêmes avec « dunon; »
+        etapes.append(("les mêmes mots, partout : chaque programme du dépôt par les deux compilateurs (0.939)",
+                       [sys.executable, os.path.join("tests", "test_memes_mots_partout.py")]))
         # 0.851 : la suite de vtx128.py elle-même (son compilateur, sa machine Python) ; ses programmes sont rejoués par
         # vtxc128 seul dans « vtxc128 seul »
         etapes.append(("vtx128 : le langage du SPU-64 sur Lugus (suite de vtx64, types, bibliothèque, deux machines)",

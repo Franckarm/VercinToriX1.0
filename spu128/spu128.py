@@ -590,8 +590,8 @@ class CPU:
                 mots, etiq = vtx128.assembler(vtx128.compiler(src, dossier=self.dossier), True)
                 # 0.62 : après les mots, les noms des fonctions (« nom|mot » par ligne), comme Lugus en Rust
                 rendu = ",".join(map(str, mots)) + ";\n" + "".join(
-                    f"{k[2:].lower()}|{v // 2}\n" for k, v in etiq.items()
-                    if k.startswith("F_") and not (k.endswith("_FIN") and k[:-4] in etiq))
+                    f"{k[2:].split('·')[0].lower()}|{v // 2}\n" for k, v in etiq.items()
+                    if k.startswith("F_") and not k.endswith("·FIN"))       # 0.939 : la fin d'une fonction : « F_NOM·FIN »
             except Exception as e:      # noqa: BLE001
                 rendu = "!" + str(e).rstrip()
             canal = max([1] + list(self.fichiers)) + 1

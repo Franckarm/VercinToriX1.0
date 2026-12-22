@@ -18,7 +18,8 @@ machine depuis le 25 octobre. Le journal de chaque ajout est dans `docs/vtx-reac
 - **La logique de Belnap au cœur** : inconnu 0 (aucune preuve), faux 1, vrai 2, variable 3 (le oui et le non à la fois).
   Un logique ne sert jamais de condition de `si` : on écrit `selon`, qui traite les quatre cas (section 6 bis).
 - **L'entier par défaut a 128 bits** (`0 - 1` vaut −1 sur tout le mot) ; **le flottant par défaut est le flottant
-  quaternaire de 128 bits** (`1.5`). `dunon;` en tête d'un programme le fait compter en 64 bits (le graphique, Taranis).
+  quaternaire de 128 bits** (`1.5`). `dunon;` en tête d'un programme le fait compter en 64 bits (le graphique, Taranis) : l'entier et le flottant
+  (`1.5`, `flottant`, `flottant[]`) ont alors 64 bits, dans les deux compilateurs (0.939).
 - Les mots-clés sont en français ; les identifiants peuvent porter des accents.
 - Deux compilateurs, les mêmes mots ; les promesses (`touche`, `exige`, `garantit`) sont vérifiées par la machine ; ce
   qui n'est pas su est dit inconnu, jamais deviné (`docs/vtx-carnet.md`, section 1 bis : les fondements).

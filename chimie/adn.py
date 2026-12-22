@@ -308,15 +308,15 @@ def molecules_isotopes_noms(src, dossier=None):
     lourdes = {nom for nom, m in vtx128.REACTIONS.items() if any(getattr(a, "lourdes", None) for a in m.atomes)}
     mots, etiq = vtx128.assembler(asm, True)
     molecules = decouper(mots)
-    noms = {v // 2: k[2:].lower() for k, v in etiq.items() if k.startswith("F_") and not k.endswith("_FIN")}
+    noms = {v // 2: k[2:].split("·")[0].lower() for k, v in etiq.items() if k.startswith("F_") and not k.endswith("·FIN")}
     for m in molecules:
         m.nom = "tête" if m.debut == 0 else noms.get(m.debut, m.nom)
     nom_ecrit = {x.lower(): x for x in lourdes}
     isotopes = sorted(((nom_ecrit[n], a) for a, n in noms.items() if n in nom_ecrit), key=lambda x: x[1])
     marquer_isotopes(molecules, isotopes)
-    # « F_NOM_FIN » est la fin de la fonction NOM, sauf s'il n'y a pas de « F_NOM » (une fonction nommée « …_fin »)
-    return mots, molecules, isotopes, {v // 2: bas(k[2:]) for k, v in etiq.items()
-                                       if k.startswith("F_") and not (k.endswith("_FIN") and k[:-4] in etiq)}
+    # 0.939 : « F_NOM·FIN » est la fin de la fonction NOM (avant, « F_NOM_FIN », le nom que peut porter une fonction)
+    return mots, molecules, isotopes, {v // 2: bas(k[2:].split("·")[0]) for k, v in etiq.items()
+                                       if k.startswith("F_") and not k.endswith("·FIN")}
 
 
 def marquer_isotopes(molecules, isotopes):

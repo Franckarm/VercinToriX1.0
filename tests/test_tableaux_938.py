@@ -31,7 +31,7 @@ P = "fonction principal() { %s }"
 JUSTES = [
     ("les tableaux de tableaux", lire("tableaux_de_tableaux.vtx"), TT, True),
     ("les constantes tableaux", lire("constantes_tableaux.vtx"), CK, True),
-    ("les tableaux de tableaux (dunon)", "dunon;\n" + lire("tableaux_de_tableaux.vtx"), TT, False),
+    ("les tableaux de tableaux (dunon)", "dunon;\n" + lire("tableaux_de_tableaux.vtx"), TT, True),
     ("les textes triés et cherchés", P % 'soit t = mots("poire pomme abricot"); trier(t); afficher(joindre(t, " ")); afficher(contient(t, "pom" + "me"), indice(t, "zut") == 0 - 1); soit x = retirer(t); afficher(x + "!"); soit k = copie(t); afficher(k[0]);',
      "abricot poire pomme\n1 1\npomme!\nabricot\n", True),
     ("un tableau de textes calculés", "fonction f(n: texte) { soit t = [n + \"!\", \"b\"]; afficher(t[0]); afficher(contient([\"b\", n], \"zo\" + \"e\")); } " + P % 'f("zoe");',
@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as d:
     for nom, src, attendu, memes in JUSTES:
         mots, dit, ml, dit2 = deux(src)
         dire(nom + " : compilé par les deux", mots is not None and ml is not None, (dit, dit2))
-        if memes:      # avec « dunon; », les flottants ont deux largeurs selon le compilateur (ancien, noté)
+        if memes:      # (0.939 : avec « dunon; » aussi)
             dire(nom + " : les mêmes mots", mots == ml)
         r = subprocess.run([LUGUS, p], capture_output=True, text=True)
         dire(nom + " : la machine Rust", r.stdout == attendu, r.stdout + r.stderr)

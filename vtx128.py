@@ -308,9 +308,14 @@ def echappements(t, ligne):
     return "".join(out)
 
 
+DEBUT_DUNON = re.compile(r"\ufeff?(?:[ \t\r\n\ufeff]|//[^\n]*(?:\n|$))*dunon[ \t]*;")
+
+
 def lexer(src, compat=None, prelude=False):
     """Les jetons. compat : les couleurs écrites au sens du SPU-64 (le prélude, et COMPAT_64)."""
     compat = COMPAT_64 if compat is None else compat
+    # 0.939 : le programme commence par « dunon; » : 1.5 est un flottant de 64 bits (comme vtxc128 depuis la 0.859b)
+    f64 = not compat and DEBUT_DUNON.match(src) is not None
     src = ADN_LIT.sub(_adn_valeur, src)
     jetons, pos, ligne = Jetons(), 0, 1
     while pos < len(src):
@@ -336,7 +341,7 @@ def lexer(src, compat=None, prelude=False):
             jetons.append(("num", ord(echappements(texte[1:-1], ligne)), ligne))
         elif genre == "str":
             jetons.append(("str", echappements(texte[1:-1], ligne), ligne))
-        elif genre == "flt" and not compat:
+        elif genre == "flt" and not compat and not f64:
             # Lugus : un nombre à virgule est un flottant de 128 bits (le flottant par défaut) ; 1.5D en garde 64
             jetons.append(("pqf", bits_petuar_decimal(texte.replace("_", ""), ligne), ligne))
         elif genre in ("flt", "dbl"):
@@ -2024,6 +2029,7 @@ class Analyseur:
         self.exemples = []                # (expression, ligne, texte) : rejoués à chaque compilation
         # 0.859t : la voie B (echouer, essayer … sinon) : active si le programme les nomme ; f_nom : la fonction écrite
         self.mode_b, self.f_nom, self.nappels, self.ness, self.vars_essai = False, None, 0, 0, set()
+        self.tracer = False         # 0.876 (0.939 ici) : « tracer; » : la voie B pour tout le programme
 
     def regard(self, k=0):
         return self.t[min(self.i + k, len(self.t) - 1)]
@@ -2789,8 +2795,8 @@ class Analyseur:
         if v == "entier" and self.est_op("["):
             self.suite_tab("e")                # 0.938 : entier[], entier[][] : la poignée est un entier, ses cases aussi
             return "e"
-        if v == "flottant" and not getattr(self, "compat", True):
-            return "x"                         # Lugus : le flottant par défaut a 128 bits
+        if v == "flottant" and not getattr(self, "compat", True) and ENTIER_LARGE:
+            return "x"                         # Lugus : le flottant par défaut a 128 bits ; 0.939 : 64 avec « dunon; »
         if v in ("entier_64", "long") and ENTIER_LARGE and (not getattr(self, "compat", True)
                                                           or (getattr(self, "en_prelude", False) and not COMPAT_64)):
             # (le prélude aussi : ses boîtes d'entier_64, __boite_lire_l, comme vtxc128)
@@ -2844,6 +2850,7 @@ class Analyseur:
         self.tabconsts, self.tabemploi = [], set()
         if not self.en_prelude:
             self.mode_b = any(j[0] == "id" and j[1] in ("echouer", "échouer", "essayer") for j in self.t)
+            self.tracer = False
             # les fonctions du programme (« fonction NOM ( » hors de toute accolade) : leurs appels sont vérifiés
             self.b_fonctions, self.nsortis, prof = set(), 0, 0
             for q in range(len(self.t) - 2):
@@ -2854,6 +2861,10 @@ class Analyseur:
                 elif prof == 0 and self.t[q][:2] == ("kw", "fonction") and self.t[q + 1][0] == "id" \
                         and self.t[q + 2][:2] == ("op", "("):
                     self.b_fonctions.add(self.t[q + 1][1])
+                elif prof == 0 and self.t[q][:2] == ("id", "tracer") and self.t[q + 1][:2] == ("op", ";"):
+                    # 0.876 dans vtxc128, 0.939 ici : « tracer; » : la voie B pour tout le programme, et les erreurs de
+                    # la machine (un indice hors du tableau, une référence nulle) y passent
+                    self.mode_b = self.tracer = True
             self.lire_enums_d_avance()
         while self.regard()[0] != "eof":
             k, v, l = self.regard()
@@ -2876,6 +2887,14 @@ class Analyseur:
                 self.attendre("}")
                 self.fin()
                 self.donnees.append((m[1], self.ce(m[2], l), vals))
+                continue
+            if k == "id" and v in ("tracer", "taranis", "taranis_sans_prisme", "taranis_dire") \
+                    and self.regard(1)[:2] == ("op", ";"):
+                # 0.939 : « taranis; » (0.882) ne parle qu'au code machine : les mots sont ceux du même programme sans elle
+                if fonctions:
+                    raise VtxError(f"ligne {l} : « {v}; » se met au début du programme, avant les fonctions")
+                self.suivant()
+                self.fin()
                 continue
             if k == "id" and v == "dunon" and self.regard(1)[:2] == ("op", ";"):
                 # 0.833 : « dunon; » : tout le programme (prélude compris) compte en 64 bits, comme Taranis et le C++
@@ -3681,6 +3700,21 @@ class Analyseur:
     def b_verifier(self, l):
         return ("si", ("bin", "!=", ("lire", 3, ("nombre", ERREUR_MESSAGE)), ("nombre", 0)), self.b_action(l, True), None, l)
 
+    CHAMPS_DE_POINT = {"r", "v", "b", "a", "etat", "reflet", "lumiere", "transparence", "profondeur", "rugosite"}
+
+    def b_nul_garde(self, o, champ):
+        """0.876 : le champ d'une structure lu par une variable (pas les voies d'un point)"""
+        return isinstance(o, tuple) and bool(o) and o[0] == "var" and champ not in self.CHAMPS_DE_POINT
+
+    def b_garder_nul(self, avant, o, champ, l):
+        """0.876 : sous « tracer; », la variable est regardée avant (nulle : une erreur de la voie B)"""
+        if not self.b_nul_garde(o, champ):
+            return
+        m = self.b_texte(f"« {o[1]} » est nul : son champ « {champ} » ne se lit pas")
+        vide = self.b_texte("")
+        avant.append(("si", ("bin", "==", ("var", o[1], l), ("nombre", 0)),
+                      [("expr", ("appel", "__vb_echouer", [m, vide], l), l)] + self.b_action(l, True), None, l))
+
     def b_sortir_appels(self, st):
         """les appels des fonctions du programme (et d'une variable qui tient une fonction) faits avant l'instruction,
         chacun dans une variable et vérifié aussitôt (une erreur arrête l'instruction avant la suite de son calcul) ; pas
@@ -3694,7 +3728,7 @@ class Analyseur:
                 return e
             if e[0] == "appel":
                 e = ("appel", e[1], sortir(e[2])) + e[3:]
-                if e[1] in self.b_fonctions or e[1] in getattr(self, "declarees", {}):
+                if e[1] in self.b_fonctions or e[1] in getattr(self, "declarees", {}) or e[1] == "__borne_b":
                     self.nsortis += 1
                     tmp = f"__sorti{self.nsortis}"
                     avant.append(("soit", tmp, e, e[3], None))
@@ -3703,6 +3737,10 @@ class Analyseur:
                 return e
             if e[0] == "bin" and e[1] in ("&&", "||"):
                 return ("bin", e[1], sortir(e[2]), e[3]) + e[4:]
+            if e[0] == "champ_ref" and self.tracer:
+                o = sortir(e[1])
+                self.b_garder_nul(avant, o, e[2], e[3])
+                return ("champ_ref", o) + e[2:]
             return tuple(sortir(x) for x in e)
 
         g = st[0]
@@ -3716,6 +3754,13 @@ class Analyseur:
             st = (g, ("appel", st[1][1], sortir(st[1][2])) + st[1][3:]) + st[2:]
         elif g == "expr":
             st = (g, sortir(st[1])) + st[2:]
+        elif g == "ecrire" and self.tracer:
+            # 0.876 : t[i] = v : l'indice regardé avant d'écrire (et les appels de la valeur)
+            st = (g, sortir(st[1]), sortir(st[2]), sortir(st[3])) + st[4:]
+        elif g == "ecrire_champ" and self.tracer:
+            o = sortir(st[1])
+            self.b_garder_nul(avant, o, st[2], st[4])
+            st = (g, o, st[2], sortir(st[3])) + st[4:]
         return avant + [st]
 
     def b_echouer(self, l):
@@ -3899,7 +3944,8 @@ class Analyseur:
                     if annot not in (None, "t", "f", "x"):
                         raise VtxError(f"ligne {l} : la variable d'une boucle « pour … dans » est un entier, un flottant ou un texte")
                     el = self.element(("var", tt, l), ("var", kk, l))
-                    if annot == "f":
+                    if annot == "f" and (ENTIER_LARGE or COMPAT_64):
+                        # (« dunon; » : la lecture d'un tableau de flottants est déjà enveloppée par typer_textes)
                         el = ("appel", "comme_flottant", [el], l)
                     elif annot == "x":
                         el = ("appel", "comme_flottant_petuar", [el], l)
@@ -4631,6 +4677,7 @@ class Analyseur:
         return ("bin", op, a, b)
 
     def unaire(self):
+        l0 = self.regard()[2]
         if self.est_op("~"):
             self.suivant()
             return ("non", self.unaire())
@@ -4660,7 +4707,14 @@ class Analyseur:
                         e[0] == "champ_ref" and isinstance(e[1], tuple) and e[1][0] == "var") or (e[0] == "lire" and len(e) == 3 and e[1] == 3
                                                               and e[2][0] == "bin" and e[2][1] == "+"
                                                               and e[2][2][0] == "lire")):
-                    i = ("appel", "__borne", [i, e, ("nombre", lieu_mot(lb))], lb)
+                    if self.tracer and self.b_actif():
+                        # 0.876 : sous « tracer; », hors du tableau : une erreur de la voie B (le message dit le nom,
+                        # l'indice et la longueur ; elle remonte et se rattrape)
+                        i = ("appel", "__borne_b", [i, e, self.b_texte((e[1] if e[0] == "var" else "t") + "["),
+                                                    self.b_texte("] est hors du tableau (sa longueur : "), self.b_texte(")")], lb)
+                        self.nappels += 1
+                    else:
+                        i = ("appel", "__borne", [i, e, ("nombre", lieu_mot(lb))], lb)
                 e = self.element(e, i)
                 continue
             self.suivant()
@@ -4675,7 +4729,9 @@ class Analyseur:
             elif v in ("r", "v", "b", "a"):
                 e = ("champ", e, v)
             else:
-                e = ("champ_ref", e, v, l)     # champ d'une structure désignée par une référence
+                if self.tracer and self.b_nul_garde(e, v) and self.b_actif():
+                    self.nappels += 1          # 0.876 : la référence sera regardée (b_sortir_appels)
+                e = ("champ_ref", e, v, l0)    # champ d'une structure désignée par une référence
         return e
 
     @staticmethod
@@ -5689,6 +5745,7 @@ class Generateur:
         if self.fonctions["principal"].params:
             raise VtxError("la fonction « principal » ne prend aucun paramètre")
         self.sortie, self.n = [], 0
+        self.etiq_f, self.etiq_prises = {}, set()
         self.vtypes, self.vhaut = {}, {}
         # l'expansion en ligne : les fonctions qui peuvent être recopiées, et celles en cours de recopie
         self.enligne, self.pile_enligne = {}, []
@@ -5738,6 +5795,19 @@ class Generateur:
         self.pile_enligne.pop()
         return True
 
+    def etq(self, nom):
+        """0.939 : l'étiquette de la fonction nom. L'assembleur ne distingue pas les majuscules : « aa » et « AA » (et
+        « x_fin », jadis l'étiquette de la fin de « x ») visaient la même place, et le témoin sautait à côté. Un nom déjà
+        pris par une autre fonction porte un numéro après « · », qu'aucun nom de vtx ne peut contenir."""
+        if nom not in self.etiq_f:
+            base, k = nom.upper(), 1
+            while base in self.etiq_prises:
+                k += 1
+                base = f"{nom.upper()}·{k}"
+            self.etiq_prises.add(base)
+            self.etiq_f[nom] = f"F_{nom}" if k == 1 else f"F_{nom}·{k}"
+        return self.etiq_f[nom]
+
     def emettre(self, texte):
         self.sortie.append("    " + texte)
 
@@ -5783,7 +5853,7 @@ class Generateur:
             # de l'ADN en fait une molécule, la carte et Gobannos la voient, et le juge sait où mène le trampoline)
             for f in list(self.fonctions.values()):
                 if getattr(f, "reference", False):
-                    self.emettre(f"CALL F_{f.nom}")
+                    self.emettre(f"CALL {self.etq(f.nom)}")
         for i, (et, adr, vals) in enumerate(self.blobs):
             self.etiquette(f"DONNEES{i}")
             for k in range(0, len(vals), 8):
@@ -6180,7 +6250,7 @@ class Generateur:
             gardes = list(REGS_VARIABLES)
         if o > 1 << 20 or nl + len(gardes) > 1 << 20:
             raise VtxError(f"ligne {f.ligne} : trop de paramètres ou de variables")
-        self.etiquette(f"F_{f.nom}")
+        self.etiquette(self.etq(f.nom))
         self.emettre(f".fonction {f.nom} {getattr(f, 'origine', '') or '-'}")
         for nom, off in self.vars.items():
             t = self.vtypes.get(nom, "e")
@@ -6195,7 +6265,7 @@ class Generateur:
         for n, r in sorted(self.regs.items(), key=lambda x: x[1]):
             if self.vars[n] > 0:
                 self.emettre(f"LDF R{r},#{self.vars[n]}")
-        self.fin = f"F_{f.nom}_fin"
+        self.fin = f"{self.etq(f.nom)}·fin"
         # un « retour » en dernière instruction du corps arrive à la fin sans saut, et la fin n'a pas à rendre 0
         final = self.optim and bool(f.corps) and f.corps[-1][0] == "retour"
         for k, s in enumerate(f.corps):
@@ -6708,7 +6778,7 @@ class Generateur:
         elif g == "etiq":
             self.emettre(f"LDI R1,{e[1]}")
         elif g == "fref":
-            self.emettre(f"LDI R1,F_{e[1]}")
+            self.emettre(f"LDI R1,{self.etq(e[1])}")
         elif g == "appelv":
             self.appel_valeur(e)
         elif g == "non":
@@ -7195,7 +7265,7 @@ class Generateur:
             if t in LARGES2:
                 self.emettre("PUSH R4")
                 mots += 1
-        self.emettre(f"CALL F_{nom}")
+        self.emettre(f"CALL {self.etq(nom)}")
         if mots:
             self.emettre(f"ADDI R14,R14,#{mots}")
 
@@ -8877,6 +8947,18 @@ def bits_flottant(n):
 
 def en_bits(v):
     """Une valeur rangée dans un tableau de flottants : ses bits ; un nombre écrit est converti dès la compilation."""
+    if not COMPAT_64 and not ENTIER_LARGE:
+        # 0.939 : « dunon; » : un tableau de flottants range des flottants de 64 bits (comme vtxc128 depuis la 0.859c)
+        if v[0] == "fnombre":
+            return ("nombre", v[1])
+        neg = v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0)
+        if neg and v[3][0] == "fnombre":
+            return ("nombre", Q64.neg(v[3][1]))
+        if v[0] == "nombre":
+            return ("nombre", bits_flottant(v[1]))
+        if neg and v[3][0] == "nombre":
+            return ("nombre", bits_flottant(-v[3][1]))
+        return ("appel", "bits", [("appel", "flottant", [v], ligne_de(v))], ligne_de(v))
     if not COMPAT_64:
         # Lugus : un tableau de flottants range des flottants de 128 bits
         # (un mot de 128 bits passé comme un entier : __mot128 ne le tronque pas)
@@ -8911,8 +8993,8 @@ def en_bits_litteral(x):
 
 
 def flottant_ecrit(v):
-    f = "fnombre" if COMPAT_64 else "xnombre"
-    return v[0] == f or (v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0) and v[3][0] == f)
+    f = ("fnombre",) if COMPAT_64 else ("fnombre", "xnombre")          # 0.939 : les deux, comme vtxc128
+    return v[0] in f or (v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0) and v[3][0] in f)
 
 
 def sans_type_texte(x):
@@ -9024,7 +9106,7 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
     typer_relatifs(fs, a.types_champs, a.lignes_champs)
     trampoline = resoudre_valeurs(fs)
     typer_textes(fs, a.types_champs)
-    if not COMPAT_64:
+    if not COMPAT_64 and ENTIER_LARGE:         # 0.939 : « dunon; » : flottant(), pi()… restent ceux de 64 bits
         vers_lugus(fs)
     # 0.62 : une fonction du programme qui porte le nom d'une fonction intégrée est refusée avant l'élagage, comme
     # vtxc le fait (même si elle n'est jamais appelée)
