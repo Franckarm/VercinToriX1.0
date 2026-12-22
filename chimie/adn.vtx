@@ -19,161 +19,67 @@ fonction nom_outil() {
     retour "lugus";
 }
 
-// 0.939 : le texte avec ses modules (vide : le programme n'importe rien)
-fonction lire_assemble() {
-    soit a = lire_chemin(CHEMIN9);
-    @2[G + G_ASSEMBLE] = 0;
-    si a != 0 && longueur(a) > 0 {
-        @2[G + G_ASSEMBLE] = a;
-    }
-}
-
 fonction principal() {
     preparer();
     soit entree = lire_chemin(CHEMIN);
     soit relu = lire_chemin(CHEMIN2);
     soit verbe = lire_chemin(CHEMIN3);
-    si verbe != 0 && texte_egal(verbe, "ranger") {
-        soit source = lire_chemin(CHEMIN4);
-        soit iso = lire_chemin(CHEMIN5);
-        soit comp = lire_chemin(CHEMIN6);
-        soit noms = lire_chemin(CHEMIN7);
-        soit ancien = lire_chemin(CHEMIN8);
-        lire_assemble();
-        ranger(entree, relu, source, iso, comp, noms, ancien);
-        si @2[G + G_ERR] != 0 {
-            sortie(E_INCONNU);
-            retour;
-        }
-        sortie(E_VRAI);
+    soit x4 = lire_chemin(CHEMIN4);
+    soit x5 = lire_chemin(CHEMIN5);
+    soit x6 = lire_chemin(CHEMIN6);
+    soit x7 = lire_chemin(CHEMIN7);
+    soit x8 = lire_chemin(CHEMIN8);
+    soit x9 = lire_chemin(CHEMIN9);
+    @2[G + G_ASSEMBLE] = 0;
+    si x9 != 0 && longueur(x9) > 0 {
+        @2[G + G_ASSEMBLE] = x9;          // 0.939 : le texte avec ses modules (vide : le programme n'importe rien)
+    }
+    si verbe == 0 {
+        verbe = "relire";
+    }
+    si texte_egal(verbe, "ranger") {
+        ranger(entree, relu, x4, x5, x6, x7, x8);
+        sortie(verbe_fini());
         retour;
     }
-    si verbe != 0 && texte_egal(verbe, "cataloguer") {
+    si texte_egal(verbe, "arnc") {
+        faire_arnc(entree, relu, x4, x5, x6, x7, x8);
+        sortie(verbe_fini());
+        retour;
+    }
+    si texte_egal(verbe, "cataloguer") {
         cataloguer();
-        si @2[G + G_ERR] != 0 {
-            sortie(E_INCONNU);
-            retour;
-        }
-        sortie(E_VRAI);
+        sortie(verbe_fini());
         retour;
     }
-    si verbe != 0 && texte_egal(verbe, "morceaux") {
+    si texte_egal(verbe, "morceaux") {
         vib_preparer();
         montrer_morceaux(entree);
         sortie(E_VRAI);
         retour;
     }
-    si verbe != 0 && texte_egal(verbe, "promesses") {
-        soit src = lire_chemin(CHEMIN4);
-        sortie(juger_promesses(entree, relu, src));
+    si texte_egal(verbe, "promesses") {
+        sortie(juger_promesses(entree, relu, x4));
         retour;
     }
-    si verbe != 0 && texte_egal(verbe, "carte") {
+    si texte_egal(verbe, "carte") {
         soit tout = 0;
         si relu != 0 && texte_egal(relu, "--tout") {
             tout = 1;
         }
-        @2[K_ETAT] = 0;
-        @2[K_ETAT + 1] = 0;
-        @2[K_ETAT + 2] = 0;
-        @2[K_ETAT + 3] = 0;
-        @2[K_ETAT + 5] = 0;
-        soit fc1 = lire_chemin(CHEMIN4);
-        soit fc2 = lire_chemin(CHEMIN5);
-        soit fc3 = lire_chemin(CHEMIN6);
-        // chaque cube choisi par son chemin (service 29 : la machine l'accorde, réparé au besoin), puis lu à ses adresses
-        si fc1 != 0 && longueur(fc1) > 0 { choisir_catalogue(fc1); }
-        si fc2 != 0 && longueur(fc2) > 0 { choisir_catalogue(fc2); }
-        si fc3 != 0 && longueur(fc3) > 0 { choisir_catalogue(fc3); }
-        soit dc = etat_disque();
-        selon dc {
-            faux { ecrire_t(1, "un cube de catalogue a été réparé par son anti-cube et son ombre (sa copie ; relancez lugus cataloguer)\n"); }
-            variable { ecrire_t(1, "les copies d'un cube de catalogue se contredisent, au-delà de son ombre\n"); }
-            vrai { }
-            inconnu { }
-        }
-        soit e5 = montrer_carte(entree, tout);
-        si @2[G + G_ERR] != 0 {
-            sortie(E_INCONNU);
-            retour;
-        }
-        sortie(e5);
+        sortie(verbe_carte(entree, tout, x4, x5, x6));
         retour;
     }
-    si verbe != 0 && texte_egal(verbe, "arnc") {
-        soit source2 = lire_chemin(CHEMIN4);
-        soit iso2 = lire_chemin(CHEMIN5);
-        soit comp3 = lire_chemin(CHEMIN6);
-        soit noms3 = lire_chemin(CHEMIN7);
-        soit ancien3 = lire_chemin(CHEMIN8);
-        lire_assemble();
-        faire_arnc(entree, relu, source2, iso2, comp3, noms3, ancien3);
-        si @2[G + G_ERR] != 0 {
-            sortie(E_INCONNU);
-            retour;
-        }
-        sortie(E_VRAI);
+    si texte_egal(verbe, "transcrire") {
+        sortie(verbe_transcrire(entree, relu, x4, x5));
         retour;
     }
-    si verbe != 0 && texte_egal(verbe, "transcrire") {
-        soit isof = lire_chemin(CHEMIN4);
-        soit comp2 = lire_chemin(CHEMIN5);
-        soit etat_t = transcrire(entree, relu, isof);
-        si comp2 != 0 && (etat_t == E_VRAI || etat_t == E_FAUX) && @2[G + G_ERR] == 0 {
-            verifier_texte(comp2);
-        }
-        sortie(etat_t);
-        retour;
-    }
-    si verbe != 0 && (texte_egal(verbe, "hex") || texte_egal(verbe, "cube") || texte_egal(verbe, "mots")) {
-        soit fr0 = lire_chemin(CHEMIN4);
-        soit nm0 = lire_chemin(CHEMIN5);
-        soit e2 = charger(entree);
-        si @2[G + G_ERR] != 0 {
-            sortie(E_INCONNU);
-            retour;
-        }
-        si e2 == E_VARIABLE {
-            ecrire_t(1, "rien n'est écrit : le brin est gardé tel qu'il a été lu, pour la preuve\n");
-            sortie(e2);
-            retour;
-        }
-        si texte_egal(verbe, "hex") {
-            ecrire_hex_fichier(relu);
-        } sinon si texte_egal(verbe, "cube") {
-            soit fr = 440;
-            si fr0 != 0 {
-                fr = nombre_dans(fr0, 0);
-            }
-            si fr > 16777215 {
-                refuser("la fréquence d'un cube est un nombre, de 0 à 16 777 215");
-            } sinon {
-                ecrire_cube(fr, nm0);
-            }
-        } sinon {
-            ecrire_mots_seuls(relu);
-        }
-        si @2[G + G_ERR] != 0 {
-            sortie(E_INCONNU);
-            retour;
-        }
-        sortie(e2);
+    si texte_egal(verbe, "hex") || texte_egal(verbe, "cube") || texte_egal(verbe, "mots") {
+        sortie(verbe_brin(verbe, entree, relu, x4, x5));
         retour;
     }
     si entree == 0 {
         entree = "code.adn";
     }
-    lire_adn(entree);
-    si @2[G + G_ERR] != 0 {
-        sortie(E_INCONNU);
-        retour;
-    }
-    soit etat = lire();
-    rendre_compte(etat);
-    si etat == E_VARIABLE {
-        ecrire_t(1, "rien n'est relu : l'ADN est gardé tel qu'il a été lu, pour la preuve\n");
-    } sinon si relu != 0 {
-        ecrire_adn(relu);
-    }
-    sortie(etat);
+    sortie(verbe_relire(entree, relu));
 }

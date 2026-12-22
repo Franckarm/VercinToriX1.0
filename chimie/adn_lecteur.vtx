@@ -7,9 +7,10 @@
 //
 // Écrit pour les deux largeurs : le format de l'ADN compte en 64 bits (ses signatures, ses neutrons), alors les
 // empreintes sont des entier_64 (avec « dunon; », l'entier lui-même) et « rien » s'écrit RIEN (0 - 1), jamais son nombre.
-// Ce qu'il demande à qui l'emploie : compiler_le_texte(t), le texte t compilé (ses mots « a,b,c;\n » puis « nom|mot » par
-// ligne, ou « ! » et l'erreur), rendu comme un fichier ouvert, RIEN sans compilateur ; nom_outil(), le mot à taper dans
-// les conseils (« vtx », « lugus »).
+// Ce qu'il demande à qui l'emploie : compiler_le_texte(t), le texte t compilé : un fichier ouvert (ses mots « a,b,c;\n »
+// puis « nom|mot » par ligne, ou « ! » et l'erreur), ou POSE s'il l'a mis lui-même en mémoire (ses mots en CMH et CMB, leur
+// nombre en G_CN, ses noms par noms_ajouter ; ou RIEN en G_CN et ce qu'il dit en CDIT), RIEN sans compilateur ;
+// nom_outil(), le mot à taper dans les conseils (« vtx », « lugus »).
 // Un brin peut aussi être posé en mémoire par qui l'emploie : ses mots en MH et MB, puis poser_brin(n), et POSE au lieu de
 // son chemin ; de même les noms (noms_ajouter, noms_finir), les isotopes (le texte « nom|place » dans BROUILLON) et le
 // texte avec ses modules (G_ASSEMBLE : son chemin, ou POSE : dans TEXTE).
@@ -119,6 +120,10 @@ constante G_NA = 23;             // le nombre de lignes des faces d'avant (42949
 constante G_GARDEE = 25;         // la carte montrée est celle que le brin garde (1), ou refaite de ses mots seuls (0)
 constante G_MUET = 26;           // 1 : le lecteur ne dit rien (lancer un ADN vrai n'écrit que ce qu'écrit le programme)
 constante G_NISO = 27;           // les isotopes posés dans BROUILLON : leurs caractères
+constante G_CN = 29;             // le texte recompilé : le nombre de ses mots, RIEN s'il ne compile pas
+constante CMH = 200000000;       // ses mots : les 64 bits hauts, les 64 bits bas
+constante CMB = 201000000;
+constante CDIT = 202000000;      // ce que dit le compilateur qui s'arrête (une longueur, puis ses caractères)
 constante G_ASSEMBLE = 28;       // 0.939 : le texte avec ses modules (son chemin, POSE, ou 0 : le programme n'importe rien)
 constante G_HCOPIE = 24;         // 1 : l'histoire est recopiée des faces gardées (pour les comparer), pas refaite
 
@@ -1393,6 +1398,10 @@ fonction rendre_compte(etat) {
 // l'ADN relu, écrit comme chimie/adn.py l'écrit (octet pour octet)
 fonction ecrire_adn(chemin) {
     soit c = ouvrir_ecriture(chemin);
+    si c == RIEN {
+        refuser("l'ADN ne s'écrit pas");
+        retour;
+    }
     // la version garde ses neutrons : un ADN lu en version 3 est réécrit en version 3
     si @2[G + G_VERSION] >= 4 {
         ecrire_t(c, "VTXADN04\nGU mots 1\n");
@@ -1685,31 +1694,42 @@ fonction garder_source(chemin) {
     garder_texte("source", chemin);
 }
 
+// (POSE : le texte qui est dans TEXTE)
+fonction garder_texte_pose(nom) {
+    soit n = @2[TEXTE];
+    soit nl = 1;
+    pour i dans 0..n {
+        si @2[TEXTE + 1 + i] == 10 {
+            nl = nl + 1;
+        }
+    }
+    intron_texte("GU ");
+    intron_texte(nom);
+    intron_car(' ');
+    intron_nombre(nl);
+    intron_car(10);
+    pour j dans 0..n {
+        intron_car(@2[TEXTE + 1 + j]);
+    }
+    intron_texte("\nAG\n");
+}
+
 // 0.939 : le texte avec ses modules, dans l'intron « assemble » (« __segment N NOM » dit d'où vient ce qui suit) : l'ADN ne
 // dépend plus d'aucun fichier
 fonction garder_assemble() {
     soit chemin = @2[G + G_ASSEMBLE];
     si chemin == POSE {
-        soit n = @2[TEXTE];
-        soit nl = 1;
-        pour i dans 0..n {
-            si @2[TEXTE + 1 + i] == 10 {
-                nl = nl + 1;
-            }
-        }
-        intron_texte("GU assemble ");
-        intron_nombre(nl);
-        intron_car(10);
-        pour j dans 0..n {
-            intron_car(@2[TEXTE + 1 + j]);
-        }
-        intron_texte("\nAG\n");
+        garder_texte_pose("assemble");
     } sinon si chemin != 0 {
         garder_texte("assemble", chemin);
     }
 }
 
 fonction garder_texte(nom, chemin) {
+    si chemin == POSE {
+        garder_texte_pose(nom);
+        retour;
+    }
     soit f = ouvrir_lecture(chemin);
     si f == RIEN {
         refuser("le texte du programme ne s'ouvre pas");
@@ -2778,6 +2798,102 @@ fonction charger(chemin) {
 // La vérification du texte, en vtx : le texte gardé dans l'ADN est donné au compilateur de vtx (vtxc128, en vtx lui
 // aussi, sur une machine fille : service 27), et ses mots sont comparés à ceux de l'ADN, un pour un.
 
+// le texte gardé, recopié dans TEXTE pour le compilateur : avec ses modules s'il en a (0.939 : les fichiers importés ont pu
+// changer depuis, ou manquer) ; rend 0 si le brin n'en garde pas
+fonction prendre_texte() {
+    si trouver_section("assemble") == 0 && trouver_section("source") == 0 {
+        retour 0;
+    }
+    soit d = @2[G + G_SDEB];
+    soit l = @2[G + G_SFIN] - d;
+    @2[TEXTE] = l;
+    pour q dans 0..l {
+        @2[TEXTE + 1 + q] = @2[INTR + d + q];
+    }
+    retour 1;
+}
+
+// ce que rend compiler_le_texte, mis en mémoire (déjà fait s'il rend POSE)
+fonction lire_compile(f) {
+    si f == POSE {
+        retour;
+    }
+    @2[G + G_CANAL] = f;
+    @2[G + G_COPIE] = 0;
+    avancer();
+    si car_courant() == '!' {
+        avancer();
+        soit l = 0;
+        tantque car_courant() != FIN {
+            @2[CDIT + 1 + l] = car_courant();
+            l = l + 1;
+            avancer();
+        }
+        @2[CDIT] = l;
+        @2[G + G_CN] = RIEN;
+        fermer(f);
+        retour;
+    }
+    soit n = 0;
+    tantque car_courant() != ';' && car_courant() != FIN {
+        soit b = lire_nombre();
+        si n < MAXMOTS {
+            @2[CMH + n] = @2[G + G_HAUT];
+            @2[CMB + n] = b;
+        }
+        n = n + 1;
+        si car_courant() == ',' {
+            avancer();
+        }
+    }
+    @2[G + G_CN] = n;
+    // 0.6p : après les mots, les noms des fonctions, pour refaire la carte
+    si car_courant() == ';' {
+        avancer();
+    }
+    si car_courant() == 10 {
+        avancer();
+    }
+    noms_vider();
+    soit place = 0;
+    soit barre = 0;
+    tantque car_courant() != FIN {
+        soit cc = car_courant();
+        si cc == 10 {
+            noms_finir(place, barre);
+            place = 0;
+            barre = 0;
+        } sinon si cc != 13 {
+            si barre == 1 {
+                place = place * 10 + (cc - 48);
+            } sinon si cc == '|' {
+                barre = 1;
+            } sinon {
+                noms_ajouter(cc);
+            }
+        }
+        avancer();
+    }
+    noms_finir(place, barre);
+    fermer(f);
+}
+
+// les mots recompilés et ceux du brin : le nombre de places où ils diffèrent
+fonction ecarts_du_texte() {
+    soit n = @2[G + G_N];
+    soit n2 = @2[G + G_CN];
+    soit ecarts = 0;
+    pour k dans 0..n2 {
+        si k >= n || @2[CMH + k] != @2[MH + k] || @2[CMB + k] != @2[MB + k] {
+            ecarts = ecarts + 1;
+        }
+    }
+    si n2 < n {
+        ecarts = ecarts + n - n2;
+    }
+    retour ecarts;
+}
+
 // la section « nom » des introns : le début de ses lignes dans G_SDEB, leur fin (sans le dernier \n) dans G_SFIN ;
 // rend 1 si elle y est. Les lignes sont comptées par l'en-tête (une ligne du texte peut être « AG »)
 fonction trouver_section(nom) {
@@ -2882,16 +2998,7 @@ fonction verifier_texte(comp_actuel) {
         ecrire_t(voix(), "le texte : faux, il a été retouché depuis le rangement (son sceau ne le reconnaît pas)\n");
         retour;
     }
-    // 0.939 : le texte avec ses modules s'il y est (les fichiers importés ont pu changer depuis, ou manquer)
-    si trouver_section("assemble") == 0 {
-        trouver_section("source");
-    }
-    soit d = @2[G + G_SDEB];
-    soit l = @2[G + G_SFIN] - d;
-    @2[TEXTE] = l;
-    pour q dans 0..l {
-        @2[TEXTE + 1 + q] = @2[INTR + d + q];
-    }
+    prendre_texte();
     soit a_comp = trouver_section("compilateur");
     soit change = 0;
     si a_comp == 1 && comp_actuel != 0 {
@@ -2912,10 +3019,8 @@ fonction verifier_texte(comp_actuel) {
         ecrire_t(voix(), "le texte : inconnu, cette machine n'a pas de compilateur pour le lecteur\n");
         retour;
     }
-    @2[G + G_CANAL] = f;
-    @2[G + G_COPIE] = 0;
-    avancer();
-    si car_courant() == '!' {
+    lire_compile(f);
+    si @2[G + G_CN] == RIEN {
         si change == 1 && sceau != E_VRAI {
             ecrire_t(voix(), "le texte : inconnu, le compilateur a changé depuis le rangement : le texte ne peut pas être vérifié\n");
         } sinon {
@@ -2924,64 +3029,12 @@ fonction verifier_texte(comp_actuel) {
             } sinon {
                 ecrire_t(voix(), "le texte : faux, le texte gardé ne compile plus : ");
             }
-            avancer();
-            tantque car_courant() != FIN {
-                ecrire_car(voix(), car_courant());
-                avancer();
-            }
+            ecrire_t(voix(), ETAGE2 + CDIT);
             ecrire_car(voix(), 10);
         }
-        fermer(f);
         retour;
     }
-    soit n = @2[G + G_N];
-    soit k2 = 0;
-    soit ecarts = 0;
-    tantque car_courant() != ';' && car_courant() != FIN {
-        soit b = lire_nombre();
-        soit h = @2[G + G_HAUT];
-        si k2 >= n || h != @2[MH + k2] || b != @2[MB + k2] {
-            ecarts = ecarts + 1;
-        }
-        k2 = k2 + 1;
-        si car_courant() == ',' {
-            avancer();
-        }
-    }
-    // 0.6p : après les mots, les noms des fonctions, pour refaire la carte
-    si car_courant() == ';' {
-        avancer();
-    }
-    si car_courant() == 10 {
-        avancer();
-    }
-    @2[G + G_NN] = 0;
-    @2[NDEB] = 0;
-    @2[NLEN] = 0;
-    soit place = 0;
-    soit barre = 0;
-    tantque car_courant() != FIN {
-        soit cc = car_courant();
-        si cc == 10 {
-            noms_finir(place, barre);
-            place = 0;
-            barre = 0;
-        } sinon si cc != 13 {
-            si barre == 1 {
-                place = place * 10 + (cc - 48);
-            } sinon si cc == '|' {
-                barre = 1;
-            } sinon {
-                noms_ajouter(cc);
-            }
-        }
-        avancer();
-    }
-    noms_finir(place, barre);
-    fermer(f);
-    si k2 < n {
-        ecarts = ecarts + n - k2;
-    }
+    soit ecarts = ecarts_du_texte();
     si ecarts == 0 {
         ecrire_t(voix(), "le texte : vrai, le texte gardé redonne les mots, un pour un\n");
         verifier_carte();
@@ -4706,19 +4759,6 @@ fonction faire_arnc(mots, sortie, source, isotopes, compilateur, noms, ancien) {
     ecrire_car(voix(), 10);
 }
 
-// Les entrées : deux chemins, puis le verbe (relire s'il manque), puis selon le verbe :
-//   relire     ADN [RELU]
-//   transcrire ADN SORTIE [ISOFORME] [SIGNATURE DU COMPILATEUR : le texte gardé est alors vérifié]
-//   ranger     BRIN ADN [SOURCE] [ISOTOPES] [SIGNATURE DU COMPILATEUR]   (le brin : .mots, .hex, .cub, .arn, .adn)
-//   arnc       MOTS ARN [SOURCE] [ISOTOPES] [SIGNATURE DU COMPILATEUR] [NOMS]   (l'ARNc : le programme né en ARN)
-//   promesses  MOTS NOMS SOURCE          (les promesses « touche … » tenues ? 0.6r)
-//   carte      BRIN [--tout]             (la carte du programme : ce qu'est chaque molécule, ce qu'elle touche, ses
-//                                         racines, ses promesses)
-//   hex        BRIN HEX
-//   cube       BRIN - [FRÉQUENCE] [NOM]  (cube128-NOM-1-FRÉQUENCE.cub sous le cube mère cube128-NOM.cub, 0.63 ;
-//                                        cube128-1-FRÉQUENCE.cub sans nom ; 440 sinon)
-//   mots       BRIN MOTS                 (les mots seuls, pour les lancer)
-// La sortie : l'état du brin (2 vrai, 1 faux : réparé, 3 variable, 0 : illisible).
 // --------------------------------------------------------------------------------------------- la vibration (0.62)
 // La fréquence de vibration d'une molécule compilée, comme vibration() de chimie/adn.py (docs/vtx-reactions.md,
 // section 66) : les atomes sont les instructions d'un morceau (le code est coupé au début, à la cible de chaque CALL et
@@ -5185,7 +5225,9 @@ fonction vib_hexa(c, x) {
 
 // « lugus morceaux PROG » : les morceaux et leur vibration (comme « python3 chimie/adn.py morceaux »), pour comparer
 fonction montrer_morceaux(chemin) {
-    lire_fichier_mots(chemin);
+    si chemin != POSE {
+        lire_fichier_mots(chemin);
+    }
     si @2[G + G_ERR] != 0 {
         retour;
     }
@@ -5210,7 +5252,8 @@ fonction montrer_morceaux(chemin) {
 // son empreinte (FNV-1a de ses caractères, les retours chariot sautés : celle de « importer … empreinte »), et ses
 // molécules : chacune compilée par vtxc128 (le service 27) dans une sonde qui prend en valeur les fonctions que le
 // module n'appelle pas lui-même, puis sa masse, ses atomes et sa vibration. Un module qui ne se compile pas seul : « - ».
-constante C_VIDE = 179999990;    // un texte vide (le dossier lui-même)
+constante C_BASE = 179990000;    // le dossier à cataloguer (une longueur, puis ses caractères, « / » à la fin) ; vide : le
+                                 // dossier où l'on est (0.939 : le pilote vtx peut être lancé d'ailleurs)
 constante C_NOMS = 180000000;    // la liste du dossier : les caractères, le début et la longueur de chaque nom
 constante C_ND = 181000000;
 constante C_NL = 181100000;
@@ -5224,10 +5267,14 @@ constante C_TX = 189000000;      // un nom de fichier, en texte (une longueur, p
 constante C_ETAT = 189100000;    // 0 : les noms ; 1 : les caractères du module ; 2 : ses lignes ; 3 : ses fonctions
 
 fonction cat_texte(debut, n) {
-    // le nom C_NOMS[debut..debut + n] en texte, dans C_TX
-    @2[C_TX] = n;
+    // le nom C_NOMS[debut..debut + n] en texte, dans C_TX, derrière son dossier
+    soit b = @2[C_BASE];
+    pour j dans 0..b {
+        @2[C_TX + 1 + j] = @2[C_BASE + 1 + j];
+    }
+    @2[C_TX] = b + n;
     pour i dans 0..n {
-        @2[C_TX + 1 + i] = @2[C_NOMS + debut + i];
+        @2[C_TX + 1 + b + i] = @2[C_NOMS + debut + i];
     }
     retour ETAGE2 + C_TX;
 }
@@ -5457,54 +5504,16 @@ fonction cat_module(i) {
         refuser("cette machine n'a pas de compilateur pour le lecteur");
         retour;
     }
-    @2[G + G_CANAL] = g;
-    @2[G + G_COPIE] = 0;
-    avancer();
-    si car_courant() == '!' {
-        fermer(g);
+    lire_compile(g);
+    si @2[G + G_CN] == RIEN {
         cat_placer(nd, nl, h, 1, 0);
         retour;
     }
-    soit nm = 0;
-    tantque car_courant() != ';' && car_courant() != FIN {
-        soit bb = lire_nombre();
-        @2[MH + nm] = @2[G + G_HAUT];
-        @2[MB + nm] = bb;
-        nm = nm + 1;
-        si car_courant() == ',' {
-            avancer();
-        }
+    soit nm = @2[G + G_CN];
+    pour km dans 0..nm {
+        @2[MH + km] = @2[CMH + km];
+        @2[MB + km] = @2[CMB + km];
     }
-    si car_courant() == ';' {
-        avancer();
-    }
-    si car_courant() == 10 {
-        avancer();
-    }
-    @2[G + G_NN] = 0;
-    @2[NDEB] = 0;
-    @2[NLEN] = 0;
-    soit place = 0;
-    soit barre = 0;
-    tantque car_courant() != FIN {
-        soit cc = car_courant();
-        si cc == 10 {
-            noms_finir(place, barre);
-            place = 0;
-            barre = 0;
-        } sinon si cc != 13 {
-            si barre == 1 {
-                place = place * 10 + (cc - 48);
-            } sinon si cc == '|' {
-                barre = 1;
-            } sinon {
-                noms_ajouter(cc);
-            }
-        }
-        avancer();
-    }
-    noms_finir(place, barre);
-    fermer(g);
     @2[G + G_N] = nm;
     vib_morceaux(nm);
     soit trouvees = 0;
@@ -5725,8 +5734,7 @@ fonction cp_ecrire_hex(f) {
 
 fonction cataloguer() {
     vib_preparer();
-    @2[C_VIDE] = 0;
-    soit l = __service(28, ETAGE2 + C_VIDE);
+    soit l = __service(28, ETAGE2 + C_BASE);
     si l == RIEN || l == REFUS {
         refuser("le dossier ne se lit pas");
         retour;
@@ -5776,11 +5784,10 @@ fonction cataloguer() {
     }
     // le hex, lu dans le cube
     soit fin = "catalogue.vtxcat";
-    @2[C_TX] = longueur(fin);
     pour i dans 0..longueur(fin) {
-        @2[C_TX + 1 + i] = car(fin, i);
+        @2[C_NOMS + i] = car(fin, i);
     }
-    soit c = ouvrir_ecriture(ETAGE2 + C_TX);
+    soit c = ouvrir_ecriture(cat_texte(0, longueur(fin)));
     cp_ecrire_hex(c);
     fermer(c);
     ecrire_t(voix(), "le catalogue : ");
@@ -6015,3 +6022,132 @@ fonction montrer_origine(k) {
     }
 }
 
+// --------------------------------------------------------------------------------------------- les verbes
+// (0.939 : dans la bibliothèque, pour le lecteur seul, chimie/adn.vtx, et pour le pilote vtx) ; chacun rend l'état du brin
+fonction verbe_relire(entree, relu) {
+    lire_adn(entree);
+    si @2[G + G_ERR] != 0 {
+        retour E_INCONNU;
+    }
+    soit etat = lire();
+    rendre_compte(etat);
+    si etat == E_VARIABLE {
+        ecrire_t(voix(), "rien n'est relu : l'ADN est gardé tel qu'il a été lu, pour la preuve\n");
+    } sinon si relu != 0 {
+        ecrire_adn(relu);
+    }
+    retour etat;
+}
+
+// comp : la signature du compilateur d'aujourd'hui (0 : le texte gardé n'est pas vérifié)
+fonction verbe_transcrire(entree, sortie_, isof, comp) {
+    soit etat = transcrire(entree, sortie_, isof);
+    si comp != 0 && (etat == E_VRAI || etat == E_FAUX) && @2[G + G_ERR] == 0 {
+        verifier_texte(comp);
+    }
+    retour etat;
+}
+
+fonction verbe_brin(verbe, entree, sortie_, fr0, nm0) {
+    soit e = charger(entree);
+    si @2[G + G_ERR] != 0 {
+        retour E_INCONNU;
+    }
+    si e == E_VARIABLE {
+        ecrire_t(voix(), "rien n'est écrit : le brin est gardé tel qu'il a été lu, pour la preuve\n");
+        retour e;
+    }
+    si texte_egal(verbe, "hex") {
+        ecrire_hex_fichier(sortie_);
+    } sinon si texte_egal(verbe, "cube") {
+        soit fr = 440;
+        si fr0 != 0 && longueur(fr0) > 0 {
+            fr = nombre_dans(fr0, 0);
+        }
+        si fr > 16777215 {
+            refuser("la fréquence d'un cube est un nombre, de 0 à 16 777 215");
+        } sinon {
+            ecrire_cube(fr, nm0);
+        }
+    } sinon {
+        ecrire_mots_seuls(sortie_);
+    }
+    si @2[G + G_ERR] != 0 {
+        retour E_INCONNU;
+    }
+    retour e;
+}
+
+// c1, c2, c3 : les cubes des catalogues où chercher d'où vient chaque molécule (0 : aucun)
+fonction verbe_carte(entree, tout, c1, c2, c3) {
+    @2[K_ETAT] = 0;
+    @2[K_ETAT + 1] = 0;
+    @2[K_ETAT + 2] = 0;
+    @2[K_ETAT + 3] = 0;
+    @2[K_ETAT + 5] = 0;
+    // chaque cube choisi par son chemin (service 29 : la machine l'accorde, réparé au besoin), puis lu à ses adresses
+    si c1 != 0 && longueur(c1) > 0 { choisir_catalogue(c1); }
+    si c2 != 0 && longueur(c2) > 0 { choisir_catalogue(c2); }
+    si c3 != 0 && longueur(c3) > 0 { choisir_catalogue(c3); }
+    soit dc = etat_disque();
+    selon dc {
+        faux {
+            ecrire_t(voix(), "un cube de catalogue a été réparé par son anti-cube et son ombre (sa copie ; relancez ");
+            ecrire_t(voix(), nom_outil());
+            ecrire_t(voix(), " cataloguer)\n");
+        }
+        variable { ecrire_t(voix(), "les copies d'un cube de catalogue se contredisent, au-delà de son ombre\n"); }
+        vrai { }
+        inconnu { }
+    }
+    soit e = montrer_carte(entree, tout);
+    si @2[G + G_ERR] != 0 {
+        retour E_INCONNU;
+    }
+    retour e;
+}
+
+// 1 si le verbe s'est bien fini (ranger, arnc, cataloguer)
+fonction verbe_fini() {
+    si @2[G + G_ERR] != 0 {
+        retour E_INCONNU;
+    }
+    retour E_VRAI;
+}
+
+// un brin à lancer : lu sans un mot s'il est vrai ; sinon relu à voix haute, et un ADN réparé est réécrit
+fonction verbe_ouvrir(chemin) {
+    @2[G + G_MUET] = 1;
+    soit etat = charger(chemin);
+    @2[G + G_MUET] = 0;
+    si etat == E_VRAI && @2[G + G_ERR] == 0 {
+        retour etat;
+    }
+    @2[G + G_ERR] = 0;
+    etat = charger(chemin);
+    si @2[G + G_ERR] != 0 {
+        retour E_INCONNU;
+    }
+    si etat == E_VARIABLE {
+        ecrire_t(voix(), "rien n'est lancé : le brin est gardé tel qu'il a été lu, pour la preuve\n");
+    } sinon si etat == E_FAUX && finit_par_texte(chemin, ".adn") {
+        ecrire_adn(chemin);
+        ecrire_t(voix(), "l'ADN réparé est réécrit\n");
+    }
+    retour etat;
+}
+
+// Les entrées du lecteur seul (chimie/adn.vtx) : deux chemins, puis le verbe (relire s'il manque), puis selon le verbe :
+//   relire     ADN [RELU]
+//   transcrire ADN SORTIE [ISOFORME] [SIGNATURE DU COMPILATEUR : le texte gardé est alors vérifié]
+//   ranger     BRIN ADN [SOURCE] [ISOTOPES] [SIGNATURE DU COMPILATEUR] [NOMS] [LE BRIN D'AVANT] [LE TEXTE AVEC SES MODULES]
+//              (le brin : .mots, .hex, .cub, .arn, .adn)
+//   arnc       MOTS ARN, puis comme ranger   (l'ARNc : le programme né en ARN)
+//   promesses  MOTS NOMS SOURCE          (les promesses « touche … » tenues ? 0.6r)
+//   carte      BRIN [--tout]             (la carte du programme : ce qu'est chaque molécule, ce qu'elle touche, ses
+//                                         racines, ses promesses)
+//   hex        BRIN HEX
+//   cube       BRIN - [FRÉQUENCE] [NOM]  (cube128-NOM-1-FRÉQUENCE.cub sous le cube mère cube128-NOM.cub, 0.63 ;
+//                                        cube128-1-FRÉQUENCE.cub sans nom ; 440 sinon)
+//   mots       BRIN MOTS                 (les mots seuls, pour les lancer)
+// La sortie : l'état du brin (2 vrai, 1 faux : réparé, 3 variable, 0 : illisible).

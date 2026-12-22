@@ -2845,6 +2845,15 @@ class Analyseur:
                 return f[op]()
         raise VtxError(f"ligne {l} : expression constante attendue")
 
+    def tas_de(self, st):
+        """0.939 : un module qui écrit son « nouveau » a son propre tas : ses structures s'y logent (geo__Point : dans
+        geo__nouveau s'il existe, sinon dans le nouveau du programme ou du prélude)."""
+        if not hasattr(self, "tas_modules"):
+            self.tas_modules = {self.t[q + 1][1] for q in range(len(self.t) - 1) if self.t[q][:2] == ("kw", "fonction")
+                                and self.t[q + 1][0] == "id" and self.t[q + 1][1].endswith("__nouveau")}
+        k = max((i + 2 for i in range(1, len(st) - 2) if st[i:i + 2] == "__"), default=0)
+        return st[:k] + "nouveau" if k and st[:k] + "nouveau" in self.tas_modules else "nouveau"
+
     def retirer_principaux(self):
         """0.939 : un programme est aussi un module : quand le programme a son « principal », celui d'un fichier importé est
         laissé de côté (ses jetons retirés) ; un programme sans le sien prend celui du fichier, comme avant."""
@@ -4842,14 +4851,14 @@ class Analyseur:
                     if self.est_op(","):
                         self.suivant()
                 self.attendre("}")
-                return ("construire", v, valeurs, ("appel", "nouveau", [("nombre", len(self.structs[v]))], l), l)
+                return ("construire", v, valeurs, ("appel", self.tas_de(v), [("nombre", len(self.structs[v]))], l), l)
             if v == "nouveau_de" and self.est_op("("):
                 self.suivant()
                 k2, nom, l2 = self.suivant()
                 if k2 != "id" or nom not in self.structs:
                     raise VtxError(f"ligne {l2} : nom de structure attendu dans nouveau_de()")
                 self.attendre(")")
-                return ("nouveau_de", nom, ("appel", "nouveau", [("nombre", len(self.structs[nom]))], l), l)
+                return ("nouveau_de", nom, ("appel", self.tas_de(nom), [("nombre", len(self.structs[nom]))], l), l)
             if self.est_op("("):
                 self.suivant()
                 args = []

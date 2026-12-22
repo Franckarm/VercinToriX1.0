@@ -510,9 +510,20 @@ fonction __x_nom_cube(e, f): texte {
     retour __texte_plus(__texte_plus(__texte_plus(__texte_plus(t, __x_lettre(e)), "-"), texte(f)), ".cub");
 }
 
-// 0.864 : le dossier des cubes (vide : celui du programme ; sinon l'espace de l'utilisateur), gardé dans le brouillon
+// 0.864 : le dossier des cubes (vide : celui du programme ; sinon l'espace de l'utilisateur), gardé dans le brouillon.
+// 0.939 : le dossier du programme est celui où l'on est, sauf s'il est dit au mot 520 (l'outil vtx, lancé d'ailleurs : le
+// dossier de l'ADN qu'on lui nomme)
+fonction __x_dossier_choisi(): texte {
+    retour __x_dossier_en(200);
+}
 fonction __x_dossier(): texte {
-    soit b = __x_brouillon() + 200;
+    si @[__x_brouillon() + 200] == 0 {
+        retour __x_dossier_en(520);
+    }
+    retour __x_dossier_en(200);
+}
+fonction __x_dossier_en(d): texte {
+    soit b = __x_brouillon() + d;
     soit t: texte = "";
     pour i dans 0..@[b] {
         t = __texte_plus(t, car_texte(@[b + 1 + i]));
@@ -675,10 +686,15 @@ fonction __x_mere_a_jour(m: texte, e, f, pages, hfich) {
     ajouter(v2, (indicatif << 64) | n);
     // les pages : chacune dans une tranche du brouillon (remis à zéro avant), dans l'ordre de leurs numéros
     soit b = __x_brouillon();
-    soit dos2 = __x_dossier();
+    soit dos2 = __x_dossier_choisi();
+    soit base2 = __x_dossier_en(520);
     soit etat2 = @[b + 900];
     jeter_cube(3, 2);
     __x_garder_dossier(dos2);
+    @[b + 520] = longueur(base2);
+    pour ib dans 0..longueur(base2) {
+        @[b + 521 + ib] = car(base2, ib);
+    }
     @[b + 900] = etat2;
     soit nb = 0;
     soit pgs = tableau(0);
@@ -790,7 +806,7 @@ fonction __x_cube_mere(nom0: texte) {
         retour (0 - 1) - 1;
     }
     // un autre cube mère : ses sous-cubes rangés se relisent au premier accès (0.864 : R_PAGE, __x_page_disque)
-    si texte_egal(__x_mere(), nom) == 0 || texte_egal(__x_dossier(), dos) == 0 {
+    si texte_egal(__x_mere(), nom) == 0 || texte_egal(__x_dossier_choisi(), dos) == 0 {
         __x_garder_mere(nom);
         __x_garder_dossier(dos);
         __service(49, 0);
@@ -1049,7 +1065,85 @@ fonction __x_reparer(x, y, o, a_x, a_y, a_o, d) {
 }
 
 fonction __x_charger_cube(e, f) {
-    soit nom = __x_nom_cube(e, f);
+    __x_charger_cube_de(__x_nom_cube(e, f), e, f);
+}
+
+// 0.939 : choisir un cube par son chemin (le service 29 : les catalogues des modules, « importer empreinte ») : le cube et
+// son miroir sont lus à côté l'un de l'autre, réparés s'il le faut (etat_disque le dit), et accordés à la première fréquence
+// libre depuis la leur ; rend cette fréquence, -1 si le cube manque, -2 si ce n'est pas un nom de cube
+fonction __x_choisir_cube(chemin: texte) {
+    soit n = longueur(chemin);
+    soit d = 0;
+    pour i dans 0..n {
+        si car(chemin, i) == 47 || car(chemin, i) == 92 {
+            d = i + 1;
+        }
+    }
+    soit nom: texte = sous_texte(chemin, d, n);
+    soit ln = n - d;
+    si ln < 15 || texte_egal(sous_texte(nom, 0, 8), "cube128-") == 0 || texte_egal(sous_texte(nom, ln - 4, ln), ".cub") == 0 {
+        retour (0 - 1) - 1;
+    }
+    // « …-ÉTAGE-FRÉQUENCE.cub »
+    soit q = ln - 4;
+    soit p = q;
+    soit f = 0;
+    tantque p > 8 && car(nom, p - 1) >= 48 && car(nom, p - 1) <= 57 {
+        p = p - 1;
+    }
+    pour k dans p..q {
+        f = f * 10 + car(nom, k) - 48;
+    }
+    si p == q || p < 10 || car(nom, p - 1) != 45 || f > 16777215 {
+        retour (0 - 1) - 1;
+    }
+    soit e = car(nom, p - 2) - 48;
+    si car(nom, p - 2) == 272 {
+        e = 0;
+    }
+    si e > 3 {
+        retour (0 - 1) - 1;
+    }
+    soit c = ouvrir_lecture(__texte_plus("octets:", chemin));
+    si c == (0 - 1) {
+        c = ouvrir_lecture(__texte_plus(__texte_plus(__texte_plus("octets:", sous_texte(chemin, 0, d)), "anti"), nom));
+        si c == (0 - 1) {
+            retour 0 - 1;
+        }
+    }
+    fermer(c);
+    // une fréquence où rien n'est, ni dans la mémoire, ni sur le disque
+    soit g = f;
+    tantque __x_frequence_prise(e, g) == 1 {
+        g = (g + 1) & 16777215;
+    }
+    soit avant = __x_dossier_choisi();
+    __x_garder_dossier(sous_texte(chemin, 0, d));
+    si d == 0 {
+        __x_garder_dossier("./");
+    }
+    soit m = marquer_tas();
+    __x_charger_cube_de(nom, e, g);
+    rendre_tas(m);
+    __x_garder_dossier(avant);
+    retour g;
+}
+
+fonction __x_frequence_prise(e, g) {
+    pour p dans 0..256 {
+        si __service(41, (e << 62) | (g << 24) | (p << 16)) == 1 {
+            retour 1;
+        }
+    }
+    soit c = ouvrir_lecture(__texte_plus(__texte_plus("octets:", __x_dossier()), __x_nom_cube(e, g)));
+    si c == (0 - 1) {
+        retour 0;
+    }
+    fermer(c);
+    retour 1;
+}
+
+fonction __x_charger_cube_de(nom: texte, e, f) {
     soit dos: texte = __texte_plus("octets:", __x_dossier());
     soit c = ouvrir_lecture(__texte_plus(dos, nom));
     soit ca = ouvrir_lecture(__texte_plus(__texte_plus(dos, "anti"), nom));

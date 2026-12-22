@@ -499,14 +499,14 @@ fn rejouer_exemples(compilateur: &[u128], source: &str, base: &str, mode: Mode12
     let mut m = Spu128::nouveau();
     m.charger(&nombres128(code.split(';').next().unwrap_or("")));
     if let Err(e) = m.executer(50_000_000) {
-        return Err(format!("erreur ligne {} : les exemples n'ont pas pu être rejoués : {}\nvtxc : compilation arrêtée\n", lus[0].0, e));
+        return Err(format!("erreur {} : les exemples n'ont pas pu être rejoués : {}\nvtxc : compilation arrêtée\n", lus[0].0, e));
     }
     let obtenus: String = m.texte.iter().filter_map(|&v| char::from_u32((v & 0x1F_FFFF) as u32)).collect();
     let obtenus: Vec<&str> = obtenus.split('\n').collect();
     for (k, (ligne, egalite, texte)) in lus.iter().enumerate() {
         if m.sortie.get(k) != Some(&1) {
             let detail = if *egalite { format!(" : le côté gauche vaut {}", obtenus.get(k).unwrap_or(&"?")) } else { String::new() };
-            return Err(format!("erreur ligne {} : l'exemple « {} » est faux{}\nvtxc : compilation arrêtée\n", ligne, texte, detail));
+            return Err(format!("erreur {} : l'exemple « {} » est faux{}\nvtxc : compilation arrêtée\n", ligne, texte, detail));
         }
     }
     Ok(())

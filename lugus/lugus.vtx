@@ -6,9 +6,10 @@
 // Ce qu'elle sait : tous les codes d'opération (les entiers de 128, 64 et 32 bits, le quaternaire, la mémoire, la pile,
 // les sauts et les appels, les tableaux vérifiés, les brins ADN et ARN, les flottants quaternaires des trois largeurs et
 // leurs conversions, l'échange IEEE, les voies, la matière, GDOT et GEMV), la console (canal 1), les entrées et les
-// sorties (canal 0), les services du tas, des bornes, du temps, du bruit, du système, jeter un cube.
-// Ce qu'elle ne sait pas encore (elle répond comme une machine sans dossier) : les fichiers, les dossiers, les cubes sur
-// le disque (ranger, charger, le cube mère), le réseau, les commandes, la compilation par le service 27, argument().
+// sorties (canal 0), les services du tas, des bornes, du temps, du bruit, du système, jeter un cube. Le monde (0.939 : les
+// fichiers, les dossiers, les arguments, les commandes, le réseau) si on le lui permet (lg_monde : un brin que lance l'outil
+// vtx) ; sinon elle répond comme une machine sans dossier (les exemples rejoués, le pas à pas d'Ogmios).
+// Ce qu'elle ne sait pas encore : les cubes sur le disque (ranger, charger, le cube mère), la compilation par le service 27.
 //
 // Sa mémoire : une table hachée (la clé : l'étage et l'indice, plus un ; puis le mot), 2^24 cases à l'étage 2 de la
 // machine qui la joue, cubes 3000 et 3001 ; ses registres et son état au cube 3008, la console 3009, les sorties 3010, les
@@ -33,6 +34,8 @@ constante LG_NSOR = 23;                 // les sorties
 constante LG_NENT = 24;                 // les entrées données, et la prochaine lue
 constante LG_IENT = 25;
 constante LG_ERR = 26;                  // le message de l'erreur (un texte)
+constante LG_CODE = 29;                 // le code de sortie (quitter)
+constante LG_MONDE = 30;                // 1 + le premier argument : la machine touche le monde (0 : jamais)
 constante LG_TXT = 50482642944; // (3009 << 24) : la console, un caractère par mot
 constante LG_SOR = 50499420160; // (3010 << 24) : les sorties
 constante LG_ENT = 50516197376; // (3011 << 24) : les entrées
@@ -187,8 +190,8 @@ fonction lg_erreur(t: texte) {
     @2[LG_R + LG_ERR] = t;
 }
 
-// une machine neuve, les mots chargés à l'étage 0 ; les entrées : un tableau d'entiers (ou 0)
-fonction lg_charger(mots, entrees) {
+// une machine neuve (0.939 : à part, pour qui y met ses mots lui-même, par lg_ecrire_mem, et ses entrées, par lg_entrer)
+fonction lg_neuve() {
     lg_vider();
     pour k dans 0..32 {
         si k == LG_NMOTS { continuer; }
@@ -196,14 +199,25 @@ fonction lg_charger(mots, entrees) {
     }
     @2[LG_R + 14] = 2147483647;
     @2[LG_R + LG_ERR] = 0;
+}
+
+// une entrée de plus (ce que lit entrée())
+fonction lg_entrer(v) {
+    soit n = @2[LG_R + LG_NENT];
+    @2[LG_ENT + n] = v;
+    @2[LG_R + LG_NENT] = n + 1;
+}
+
+// une machine neuve, les mots chargés à l'étage 0 ; les entrées : un tableau d'entiers (ou 0)
+fonction lg_charger(mots, entrees) {
+    lg_neuve();
     pour i dans 0..longueur(mots) {
         lg_ecrire_mem(i, mots[i]);
     }
     si entrees != 0 {
         pour j dans 0..longueur(entrees) {
-            @2[LG_ENT + j] = entrees[j];
+            lg_entrer(entrees[j]);
         }
-        @2[LG_R + LG_NENT] = longueur(entrees);
     }
 }
 
@@ -276,12 +290,20 @@ fonction lg_texte(ch) {
     @2[LG_R + LG_NTXT] = n + 1;
 }
 
-// les canaux : 0 les nombres, 1 la console ; les fichiers : pas encore
+// la machine peut toucher le monde : ses fichiers sont ceux du dossier où l'on est, ses arguments ceux de la ligne de
+// commande à partir du k-ième
+fonction lg_monde(k) {
+    @2[LG_R + LG_MONDE] = 1 + k;
+}
+
+// les canaux : 0 les nombres, 1 la console ; les autres : les fichiers, ceux de la machine qui joue (les mêmes numéros)
 fonction lg_ecrire_canal(c, v) {
     si c == 0 {
         lg_sortie(v);
     } sinon si c == 1 {
         lg_texte(v & 2097151);
+    } sinon si @2[LG_R + LG_MONDE] != 0 {
+        ecrire_car(c, v & 2097151);
     }
 }
 
@@ -294,11 +316,68 @@ fonction lg_lire_canal(c) {
         }
         retour 0;
     }
+    si @2[LG_R + LG_MONDE] != 0 {
+        retour lire_car(c);
+    }
     retour 340282366920938463463374607431768211455;
+}
+
+// le texte qui est à l'adresse a de la mémoire jouée (sa longueur, puis ses caractères)
+fonction lg_texte_en(a): texte {
+    soit n = lg_lire(a);
+    si n > 1000000 { n = 0; }
+    soit t = texte_neuf(n);
+    pour i dans 0..n {
+        changer_car(t, i, lg_lire(a + 1 + i));
+    }
+    retour t;
+}
+
+// les services du monde ; rend 0 s'il n'en est pas (lg_service le dit alors), sinon 1, la réponse en LG_REPONSE
+constante LG_REPONSE = 31;
+fonction lg_service_monde(code, arg) {
+    soit k = @2[LG_R + LG_MONDE] - 1;
+    soit r = 0;
+    si code == 1 {
+        r = ouvrir_lecture(lg_texte_en(arg));
+    } sinon si code == 2 {
+        r = ouvrir_ecriture(lg_texte_en(arg));
+    } sinon si code == 3 {
+        r = fermer(arg);
+    } sinon si code == 4 {
+        r = fin_de(arg);
+    } sinon si code == 28 {
+        r = __service(28, lg_texte_en(arg));
+    } sinon si code == 37 {
+        r = __service(37, 0);
+        si r > k { r = r - k; } sinon { r = 0; }
+    } sinon si code == 38 {
+        // (le caractère arg & 0xFFFFFFFF de l'argument arg >> 32 ; le chemin de l'exécutable et l'environnement : tels quels)
+        si (arg >> 32) < 1073741824 {
+            r = __service(38, arg + (k << 32));
+        } sinon {
+            r = __service(38, arg);
+        }
+    } sinon si code == 40 {
+        r = lancer(lg_texte_en(arg));
+    } sinon si code == 42 {
+        r = __service(42, lg_texte_en(arg));
+    } sinon si code == 50 {
+        r = __service(50, arg);
+    } sinon {
+        retour 0;
+    }
+    @2[LG_R + LG_REPONSE] = r;
+    retour 1;
 }
 
 // les services (ceux du tas, des bornes, du temps, du système, du bruit) ; les autres : comme une machine sans dossier
 fonction lg_service(code, arg) {
+    si @2[LG_R + LG_MONDE] != 0 {
+        si lg_service_monde(code, arg) == 1 {
+            retour @2[LG_R + LG_REPONSE];
+        }
+    }
     si code == 26 {
         // le bloc (place, nombre) remis à zéro : arg = place + n << 24 (étage 3)
         soit p = arg & 16777215;
@@ -328,6 +407,7 @@ fonction lg_service(code, arg) {
     }
     si code == 44 {
         @2[LG_R + LG_ARRET] = 1;
+        @2[LG_R + LG_CODE] = arg;
         retour 0;
     }
     si code == 5 {
