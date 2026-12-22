@@ -1118,6 +1118,47 @@ def enum_nombre(v, en):
     return n
 
 
+def poignee_lue(e):
+    """t[i] : (« lire », 3, (+, (« lire », 3, (+, t, 2)), i)) : rend t ; None sinon"""
+    if (isinstance(e, tuple) and len(e) == 3 and e[0] == "lire" and e[1] == 3 and e[2][0] == "bin" and e[2][1] == "+"
+            and e[2][2][0] == "lire" and len(e[2][2]) == 3 and e[2][2][1] == 3 and e[2][2][2][0] == "bin"
+            and e[2][2][2][1] == "+" and e[2][2][2][3] == ("nombre", 2)):
+        return e[2][2][2][2]
+    return None
+
+
+def enum_case(en):
+    """0.942 : l'énumération d'une case d'un tableau : « Outil[] » -> « Outil » ; None si en n'est pas un tableau"""
+    return en[:-2] if en is not None and en.endswith("[]") else None
+
+
+def enum_tableau(e, de):
+    """0.942 : l'énumération d'une expression faite d'un tableau (« Outil[] » : un tableau d'Outil) : un tableau écrit, une copie, une
+    case, ce que rend retirer ; de : l'énumération d'une expression. None sinon"""
+    p = poignee_lue(e)
+    if p is not None:
+        return enum_case(de(p))
+    if e[0] != "appel":
+        return None
+    if e[1] == "__remplir":
+        en = None
+        while e[0] == "appel" and e[1] == "__remplir":
+            v = e[2][2]
+            x = de(v)
+            if not (v[0] == "appel" and v[1] == "tableau"):         # (une case [] ne dit rien)
+                if x is None or (en is not None and x != en):
+                    return None
+                en = x
+            e = e[2][0]
+        return en + "[]" if en is not None else None
+    if e[1] == "copie" and e[2]:
+        en = de(e[2][0])
+        return en if enum_case(en) else None
+    if e[1] in ("retirer", "enlever") and e[2]:
+        return enum_case(de(e[2][0]))
+    return None
+
+
 class Fonction:
     def __init__(self, nom, params, corps, ligne, ptypes=None, rtype="e"):
         self.nom, self.params, self.corps, self.ligne = nom, params, corps, ligne
@@ -2593,6 +2634,8 @@ class Analyseur:
                 if x[0] == "nu":
                     nus.append(x)
         en = None
+        if enum_case(ten):
+            raise VtxError(f"ligne {l} : un « selon » ne porte pas sur un tableau ({ten})")
         if ten is not None:
             # 0.937 : le selon porte sur une énumération connue : ses branches en sont des valeurs
             for labs, _c, _l in branches:
@@ -3082,7 +3125,10 @@ class Analyseur:
             self.declaration_de(v)
         if k == "id" and v in getattr(self, "enums", {}):
             if self.est_op("["):
-                raise VtxError(f"ligne {l} : pas de tableau de {v} : un tableau d'entiers")
+                # 0.942 : Outil[] : dans les mots, un tableau d'entiers ; ses cases sont des Outil (type_enum : « Outil[] »)
+                n = self.suite_tab("e").count("A:")
+                self.type_tabe, self.type_enum = n, v + "[]" * n
+                return TYPES["entier"]
             self.type_enum = v                 # 0.937 : le type est vérifié (enum_recoit) ; dans les mots, un entier
             return TYPES["entier"]             # 0.935 : une énumération est un entier
         if k != "id" or v not in TYPES:
@@ -3784,8 +3830,8 @@ class Analyseur:
                     elif d == 1 and k == "op" and v == ":":
                         att = True
                     elif d == 1 and att:
-                        if k == "id" and v in self.enum_noms and t[i + 1][:2] != ("op", "["):
-                            cur = v
+                        if k == "id" and v in self.enum_noms:
+                            cur = v + self.crochets_apres(i + 1)
                         att = False
                     if d >= 1:
                         vu = True
@@ -3794,9 +3840,15 @@ class Analyseur:
                     ps.append(cur)
                 if any(ps):
                     self.enum_fpar[nom] = ps
-                if (i + 2 < len(t) and t[i + 1][:2] == ("op", ":") and t[i + 2][0] == "id" and t[i + 2][1] in self.enum_noms
-                        and t[i + 3][:2] != ("op", "[")):
-                    self.enum_fret[nom] = t[i + 2][1]
+                if i + 2 < len(t) and t[i + 1][:2] == ("op", ":") and t[i + 2][0] == "id" and t[i + 2][1] in self.enum_noms:
+                    self.enum_fret[nom] = t[i + 2][1] + self.crochets_apres(i + 3)
+
+    def crochets_apres(self, i):
+        """les « [] » qui suivent, au jeton i"""
+        r = ""
+        while self.t[i][:2] == ("op", "[") and self.t[i + 1][:2] == ("op", "]"):
+            r, i = r + "[]", i + 2
+        return r
 
     def enum_de(self, e):
         """0.937 : l'énumération d'une expression : une valeur écrite (Outil.x), une variable ou un paramètre d'une
@@ -3810,10 +3862,11 @@ class Analyseur:
         if e[0] == "appel" and isinstance(e[1], str):
             if e[1].startswith("__de_") or e[1].startswith("__du_nom_"):
                 return e[1][5:] if e[1].startswith("__de_") else e[1][9:]
-            return getattr(self, "enum_fret", {}).get(e[1])
+            if e[1] in getattr(self, "enum_fret", {}):
+                return self.enum_fret[e[1]]
         if e[0] == "champ_ref":
             return getattr(self, "enum_champs", {}).get(e[2])
-        return None
+        return enum_tableau(e, self.enum_de)
 
     def enum_champ_pose(self, st, c, en, lc):
         """0.937 : un champ d'une énumération : son nom ne dit qu'un type (comme le relatif : un champ « outil » Outil
@@ -3838,7 +3891,17 @@ class Analyseur:
         f = self.enum_de(e)
         if f == en:
             return
-        dit = f"une valeur de {f}" if f else "un entier"
+        if enum_case(en):
+            # 0.942 : un tableau d'énumération : nul, un tableau vide ou neuf (tableau(n) : des inconnus)
+            if (type(e) is tuple and e == ("nombre", 0)) or (e[0] == "appel" and e[1] == "tableau"):
+                return
+            if e[0] == "appel" and e[1] == "__remplir":
+                while e[0] == "appel" and e[1] == "__remplir":
+                    self.enum_recoit(enum_case(en), e[2][2], l, f"une case de {quoi}")
+                    e = e[2][0]
+                return
+            raise VtxError(f"ligne {l} : {quoi} attend un {en} (un tableau de {enum_case(en)}), pas " + (f"un {f}" if f else "un entier"))
+        dit = (f"un {f}" if enum_case(f) else f"une valeur de {f}") if f else "un entier"
         raise VtxError(f"ligne {l} : {quoi} attend un {en} ({en}.… ou {en}.inconnu), pas {dit}")
 
     def enum_mot(self, en, l):
@@ -3977,6 +4040,7 @@ class Analyseur:
     def une_constante(self, l):
         nom = self.identifiant()
         t = self.type_opt()
+        en_t = self.type_enum
         self.attendre("=")
         e = self.expr()
         self.fin()
@@ -3991,6 +4055,10 @@ class Analyseur:
             if nom in self.consts_ecrites:
                 raise VtxError(f"ligne {l} : la constante « {lisible(nom)} » est écrite deux fois")
             self.consts_ecrites.add(nom)
+            en = self.enum_de(e) if en_t is None else en_t
+            if en is not None:
+                self.enum_recoit(en, e, l, f"« {lisible(nom)} »")
+                self.enum_fret["__tc_" + nom] = en        # 0.942 : une constante tableau d'une énumération
             self.consts[nom] = ("tab", len(self.tabconsts))
             self.tabconsts.append((nom, t if t is not None else self.tab_genre(e), e, l))
             return
@@ -4363,6 +4431,8 @@ class Analyseur:
                     # pour x dans t { … } : chaque case d'un tableau dynamique, dans l'ordre
                     self.niter = getattr(self, "niter", 0) + 1
                     tt, kk = f"__it{self.niter}", f"__ik{self.niter}"
+                    if enum_case(self.enum_de(a)) and annot is None:
+                        self.enum_vars[nom] = enum_case(self.enum_de(a))      # 0.942 : pour o dans outils : o est un Outil
                     self.ctx.append(("boucle",))
                     corps = self.bloc()
                     self.ctx.pop()
@@ -4558,6 +4628,8 @@ class Analyseur:
                 self.enum_recoit(getattr(self, "enum_champs", {}).get(e[2]), val, l, f"le champ « {e[2]} »")
                 return ("ecrire_champ", e[1], e[2], val, l)
             if e[0] == "lire" and len(e) == 3:
+                if poignee_lue(e) is not None:
+                    self.enum_recoit(enum_case(self.enum_de(poignee_lue(e))), val, l, "une case")
                 return ("ecrire", e[1], e[2], val, l)
             raise VtxError(f"ligne {l} : on ne peut affecter qu'une variable, une case, un champ ou @étage[adresse]")
         self.fin()
@@ -5272,6 +5344,8 @@ class Analyseur:
                 self.nappels += 1
                 if v in TAB_CHANGENT and args and v not in getattr(self, "b_fonctions", ()):
                     self.tab_refuse(self.tab_racine(args[0]), l)
+                if v in ("ajouter", "inserer", "contient", "indice") and len(args) >= 2 and v not in getattr(self, "b_fonctions", ()):
+                    self.enum_recoit(enum_case(self.enum_de(args[0])), args[-1], l, f"{v}(…)")
                 ep = getattr(self, "enum_fpar", {}).get(v)
                 if ep:
                     for i_, a_ in enumerate(args[:len(ep)]):
@@ -8304,9 +8378,11 @@ def fonction_montre(nom, d, a_montrer):
             a_montrer.append(n)
         return n
 
-    if nom.startswith("__texte_ts_"):
+    if nom.startswith(("__texte_ts_", "__texte_te_")):
         ici = ("lire", 3, case("t", var("i")))
         rang = ("bin", "+", ("bin", "*", var("i"), nb(2)), nb(1))
+        une = (appel(voir("__nom_" + st), ici) if nom.startswith("__texte_te_") else      # 0.942 : une case d'un tableau d'énumération
+               appel(voir("__texte_st_" + st), ("appel", "__lire_ref:" + st, [ici], 0), var("p")))
         corps = [("si", ("bin", "==", var("t"), nb(0)), [("retour", texte("nul"), 0)], None, 0),
                  ("soit", "n", appel("longueur", var("t")), 0, None),
                  ("si", ("bin", "==", var("n"), nb(0)), [("retour", texte("[]"), 0)], None, 0),
@@ -8314,7 +8390,7 @@ def fonction_montre(nom, d, a_montrer):
                  ("pour", "i", nb(0), var("n"),
                   [ranger(("bin", "*", var("i"), nb(2)), texte(", ")),
                    ("si", ("bin", ">", var("q"), nb(1)), [ranger(rang, appel(nom, ici, ("bin", "-", var("q"), nb(1)), var("p")))],
-                    [ranger(rang, appel(voir("__texte_st_" + st), ("appel", "__lire_ref:" + st, [ici], 0), var("p")))], 0)], 0, 1),
+                    [ranger(rang, une)], 0)], 0, 1),
                  ranger(nb(0), texte("[")), ranger(("bin", "*", var("n"), nb(2)), texte("]")),
                  ("retour", appel("__coller", var("l")), 0)]
         f = Fonction(nom, ["t", "q", "p"], corps, 0, ["e", "e", "e"], "e")
@@ -8329,7 +8405,9 @@ def fonction_montre(nom, d, a_montrer):
             n = 1
             while est_anid(t):
                 t, n = t[2:], n + 1
-            if en is not None:
+            if enum_case(en):
+                m = appel(voir("__texte_te_" + en.replace("[]", "")), v, nb(en.count("[]")), moins)
+            elif en is not None:
                 m = appel(voir("__nom_" + en), v)
             elif t == "t":
                 m = appel("__texte_cite", v) if n == 1 else appel("__texte_tab_t", v, nb(n - 1))
@@ -9439,8 +9517,9 @@ def typer_textes(fs, types_champs, montre=None):
             for debut in ("__de_", "__du_nom_"):
                 if h[1].startswith(debut) and h[1][len(debut):] in montre["enums"]:
                     return h[1][len(debut):]
-            return montre["enum_fret"].get(h[1])
-        return montre["enum_champs"].get(h[2]) if h[0] == "champ_ref" else None
+            if h[1] in montre["enum_fret"]:
+                return montre["enum_fret"][h[1]]
+        return montre["enum_champs"].get(h[2]) if h[0] == "champ_ref" else enum_tableau(h, type_enum)
 
     def literal_refs(e):
         # [Nom { … }, p] : un tableau écrit dont toutes les valeurs désignent la même structure (0.940 : construites ou non)
@@ -9558,6 +9637,9 @@ def typer_textes(fs, types_champs, montre=None):
         """0.940 : comment se montre ce tableau : la lettre de ses cases (e, t, f, q) et combien de tableaux les uns dans les
         autres ; ("st", Nom) : une structure ; ("ts", Nom, n) : un tableau de structures ; ("en", Outil) : une valeur d'une
         énumération ; None : une valeur ordinaire"""
+        en = type_enum(h)
+        if enum_case(en):
+            return "te", en.replace("[]", ""), en.count("[]")      # 0.942 : un tableau d'une énumération
         t, p = anid(h), 1
         if t is not None and est_anid(t):
             while est_anid(t):
@@ -9586,11 +9668,11 @@ def typer_textes(fs, types_champs, montre=None):
         avant que ses cases écrites ne deviennent des bits)"""
         if m is None or "__texte_tab_e" not in du_prelude:
             return None
-        if m[0] in ("st", "ts"):
+        if m[0] in ("st", "ts", "te"):
             nom = f"__texte_{m[0]}_{m[1]}"
             if nom not in a_montrer:
                 a_montrer.append(nom)
-            e = ("appel", nom, [h] + ([("nombre", m[2])] if m[0] == "ts" else []) + [("nombre", MONTRE_PROFONDEUR)], l)
+            e = ("appel", nom, [h] + ([("nombre", m[2])] if m[0] != "st" else []) + [("nombre", MONTRE_PROFONDEUR)], l)
             return e if quoi == "texte" else ("appel", f"__{quoi}_colle", [e], l)
         if m[0] == "en":
             nom = "__nom_" + m[1]
