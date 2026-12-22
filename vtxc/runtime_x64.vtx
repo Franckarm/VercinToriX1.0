@@ -2836,10 +2836,17 @@ fonction __x_druide_page_tic(t) {
         } sinon {
             preuve = __x_page_reste(av, "derniere_erreur");
         }
+        // 0.942 : les lancements finis de suite depuis la dernière mort (« finis N ») : le Druide sait quand elle est passée
+        soit fs = __x_page_nombre(av, "finis");
+        si m != __x_page_nombre(av, "morts") {
+            fs = 0;
+        } sinon si longueur(av) > 0 {
+            fs = fs + 1;
+        }
         si longueur(preuve) > 0 {
             @3[16777207] = preuve;
         }
-        @3[16777205] = m;
+        @3[16777205] = m + (fs << 32);
         t = 0;
     }
     __x_druide_page_ecrire(d, nom, t, 0);
@@ -3011,7 +3018,9 @@ fonction __x_druide_page_ecrire(d: texte, nom: texte, depuis, fini) {
     ecrire_texte(cr, __x_exe_dossier());
     ecrire_texte(cr, nom);
     ecrire_texte(cr, "\nmorts ");
-    ecrire_nombre(cr, @3[16777205]);
+    ecrire_nombre(cr, @3[16777205] & 4294967295);
+    ecrire_texte(cr, "\nfinis ");
+    ecrire_nombre(cr, @3[16777205] >> 32);
     ecrire_texte(cr, "\ndisque ");
     ecrire_nombre(cr, @3[16777204]);
     si fini == 2 {

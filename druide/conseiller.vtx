@@ -50,7 +50,6 @@ fonction principal() {
     voir_adresses(j, cs);
     voir_regions(j, cs);
     voir_bases(j, cs);
-    voir_largeurs(j, cs);
     voir_comparaisons(j, cs);
     voir_mortes(j, cs);
     ecrire(cs.dits);

@@ -33,7 +33,6 @@ with tempfile.TemporaryDirectory() as d:
     attendus = ["ligne 3 (sûr) : la constante « VIDE » est déjà définie à la ligne 2",
                 "ligne 6 (à vérifier) : ce « selon » ne dit rien pour inconnu",
                 "la potion : inconnu { } variable { }",
-                "ligne 13 (sûr) : sur Lugus, « entier_64 » coupe à 64 bits",
                 "ligne 14 (sûr) : une adresse du cube écrite à la main",
                 "la potion : cube cube_49 @2 frequence 49;",
                 "ligne 15 (sûr) : une famille de cubes écrite à la main",
@@ -43,7 +42,8 @@ with tempfile.TemporaryDirectory() as d:
     for a in attendus:
         dire("le Druide dit : " + a, a in t, t)
     dire("l'en-tête de l'ARN (un commentaire) n'est pas pris pour un gène", "# ARN" not in t, t)
-    places = [t.find("ligne " + str(n) + " (") for n in (3, 6, 13, 14, 15, 17)]
+    places = [t.find("ligne " + str(n) + " (") for n in (3, 6, 14, 15, 17)]
+    dire("0.942 : plus rien sur entier_64 (la forge et le code machine le traduisent)", "entier_64" not in t, t)
     dire("dans l'ordre des lignes", all(p >= 0 for p in places) and places == sorted(places), places)
 # 0.848 : le Druide suit les fichiers importés
 r2 = subprocess.run([LUGUS, "druide", os.path.join(ICI, "druide", "avec_import.vtx")], capture_output=True, text=True)

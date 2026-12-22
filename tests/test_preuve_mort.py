@@ -72,6 +72,13 @@ try:
     dire("deux : le lancement suivant finit, compte la mort et garde la preuve",
          r.returncode == 1 and r2.returncode == 0 and r2.stdout.strip() == "bien" and champ(pg, "etat") == "fini"
          and champ(pg, "morts") == "1" and "indice 9, tableau de 3" in champ(pg, "derniere_erreur"), pg)
+    # 0.942 : les lancements finis de suite depuis la mort ; encore une mort : on repart de zéro
+    f0 = champ(pg, "finis")
+    for _ in range(3):
+        subprocess.run([exe["deux"]], capture_output=True, text=True, env=env, cwd=d)
+    pg2 = open(os.path.join(nem, "deux.page"), encoding="utf-8").read()
+    dire("deux : trois lancements de plus : « finis 3 », la mort toujours comptée", f0 == "0" and champ(pg2, "finis") == "3"
+         and champ(pg2, "morts") == "1", (pg, pg2))
     # le Druide de l'utilisateur
     dc = os.path.join(d, "druide_cube")
     subprocess.run([LUGUS, "forger", os.path.join("druide", "utilisateur.vtx"), "--x64-linux", "--seul", "-o", dc],
@@ -83,8 +90,9 @@ try:
             r = subprocess.run([dc], input=nem + "/\n", capture_output=True, text=True, env=env, cwd=R, timeout=900)
             sorties.append(r.stdout)
         sante = open(os.path.join(nem, "druide.sante"), encoding="utf-8").read()
-        dire("la santé : « mort sur … » pour chacun des trois", all(f"faux {n} :" in sante for n in PROGS)
-             and sante.count("mort sur « ") == 3, sante)
+        dire("la santé : « mort sur … » pour les deux qui restent morts ; « deux » a fini quatre fois depuis : guéri",
+             all(f"faux {n} :" in sante for n in ("indice", "tas")) and "faux deux" not in sante
+             and "vrai deux : guéri (4 lancements finis de suite" in sante and sante.count("mort sur « ") == 2, sante)
         jr = open(os.path.join(nem, "druide.journal"), encoding="utf-8").read()
         dire("le journal pour Claude : chaque preuve une fois, même après deux passages",
              all(jr.count(f"preuve : {n} est mort sur « ") == 1 for n in PROGS), jr)

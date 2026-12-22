@@ -1,7 +1,7 @@
 // machine : lugus
 // 0.919 : le Druide lit le code et conseille (la marche 4 de « gérer tous les modules du langage », décidée avec le
 // créateur le 16 décembre). Chaque module des fiches de forge est lu avec les yeux du conseiller (druide/
-// conseiller_yeux.vtx : selon, constantes, adresses, régions, bases, largeurs, comparaisons ; pas le code mort, qu'un
+// conseiller_yeux.vtx : selon, constantes, adresses, régions, bases, comparaisons ; pas le code mort, qu'un
 // module lu seul ne peut pas juger), seul (sans ses
 // imports : chacun a sa propre lecture), et seulement s'il a changé depuis sa dernière lecture (son empreinte).
 // L'accord (le créateur, 19 décembre) : lire et conseiller ne demandent rien ; une potion (le code proposé) n'est jamais
@@ -40,7 +40,6 @@ fonction lect_module(chemin: texte): texte {
     voir_adresses(j, cs);
     voir_regions(j, cs);
     voir_bases(j, cs);
-    voir_largeurs(j, cs);
     voir_comparaisons(j, cs);
     // le code mort n'est pas jugé ici : un module lu seul ne voit pas qui l'appelle (les programmes qui l'importent)
     soit r: texte = "";
@@ -130,7 +129,7 @@ fonction druide_lire_code(nemeton: texte): texte {
             si longueur(lct) > 0 {
                 n = n + 1;
                 si commence_par(lct, "vrai|") == 1 { nvrai = nvrai + 1; }
-                si commence_par(lct, "inconnu|") == 1 { ninc = ninc + 1; }
+                si commence_par(lct, "inconnu|") == 1 && taille <= LECT_MAX { ninc = ninc + 1; }    // (0.942 : « pas lu » n'est pas un conseil)
                 si commence_par(lct, "variable|") == 1 { nvar = nvar + 1; }
             }
         }

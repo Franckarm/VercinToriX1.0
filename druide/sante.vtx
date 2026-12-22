@@ -196,6 +196,7 @@ fonction druide_sante(nemeton: texte): texte {
     soit varia = 0;
     soit vus = 0;
     soit abimes: texte = "";
+    soit anciens = 0;
     soit nab = 0;
     pour f dans lister_dossier(nemeton) {
         si finit_par(f, ".page") == 1 && sante_nom_sain(sous_texte(f, 0, longueur(f) - 5)) == 0 {
@@ -208,7 +209,17 @@ fonction druide_sante(nemeton: texte): texte {
             vus = vus + 1;
             soit mo: texte = sante_champ(pg, "morts");
             soit pv: texte = sante_preuve(pg);
-            si (longueur(mo) > 0 && mo != "0") || longueur(pv) > 0 {
+            // 0.942 : une mort passe : ce lancement-ci a fini, et trois autres avant lui depuis la mort (« finis N »). Une page
+            // d'avant la 0.942 ne sait pas les compter : finie et sans preuve, elle est inconnue, plus fausse à vie
+            soit etat_: texte = sante_champ(pg, "etat");
+            soit fi: texte = sante_champ(pg, "finis");
+            soit mal = (longueur(mo) > 0 && mo != "0") || longueur(pv) > 0;
+            si mal && etat_ == "fini" && longueur(fi) > 0 && nombre(fi) >= 3 {
+                lignes = lignes + "vrai " + nom + " : guéri (" + texte(nombre(fi) + 1) + " lancements finis de suite depuis sa dernière mort)\n";
+            } sinon si mal && etat_ == "fini" && longueur(fi) == 0 && longueur(pv) == 0 {
+                anciens = anciens + 1;
+                lignes = lignes + "inconnu " + nom + " : " + mo + " lancement(s) qui n'ont pas fini, un compte d'avant la 0.942 ; le dernier a fini\n";
+            } sinon si mal {
                 faux_ = faux_ + 1;
                 si longueur(mo) == 0 || mo == "0" {
                     mo = "1";
@@ -291,6 +302,9 @@ fonction druide_sante(nemeton: texte): texte {
     }
     soit resume: texte = texte(vus) + " programme(s) vus : " + texte(faux_) + " qui n'ont pas fini (faux), "
                          + texte(varia) + " à surveiller (variable : un cube abîmé, ou plus lent depuis un module changé)";
+    si anciens > 0 {
+        resume = resume + ", " + texte(anciens) + " au compte ancien (inconnu)";
+    }
     si nab > 0 {
         // inconnu : ce ne sont pas des programmes ; le Druide n'efface rien (la charte), il le dit
         lignes = lignes + "inconnu : " + texte(nab) + " page(s) au nom abîmé (d'avant la 0.910), pas des programmes :"
