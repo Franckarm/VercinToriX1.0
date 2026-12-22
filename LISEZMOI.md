@@ -32,6 +32,8 @@ vtx aide                                     tous les verbes
   qu'une fonction ne touche ni la mémoire ni le monde ; `exige` et `garantit` sont des contrats ; les unités physiques sont contrôlées.
 - **Les réactions** : chaque ligne est un atome, chaque `->` une liaison ; l'ordre des lignes ne compte pas, et ce qui peut réagir ensemble
   part sur plusieurs cœurs.
+- **La carte graphique** : `taranis;` en tête d'un programme `dunon;` envoie à la carte les boucles qui peuvent y aller, en noyaux écrits
+  par le compilateur (Windows, Vulkan).
 - **L'ADN** : trois témoins (la signature, l'ombre, les neutrons) voient ce qui s'est abîmé et le réparent, pour 6 % de place environ.
 - **Les erreurs parlent** : la ligne du bon fichier, ce qui ne va pas, et le nom le plus proche (« vouliez-vous dire … ? »).
 
@@ -39,8 +41,8 @@ vtx aide                                     tous les verbes
 
 ## Ce qui n'est pas encore dans vtx seul
 
-La patrouille et les témoins pendant l'exécution, les souvenirs (éprouver, apprendre, oublier), `pourquoi` (d'où vient une valeur) et la
-forge pour la carte graphique passent encore par la machine Rust (`vtx-rs`, `cargo build --release`), qui sert aussi de témoin.
+La patrouille et les témoins pendant l'exécution, les souvenirs (éprouver, apprendre, oublier) et `pourquoi` (d'où vient une valeur)
+passent encore par la machine Rust (`vtx-rs`, `cargo build --release`), qui sert aussi de témoin.
 
 ## Ce que contient le paquet
 
