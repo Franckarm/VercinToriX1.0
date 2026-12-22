@@ -8,6 +8,7 @@ l'ARN (leur coiffe reconnue, l'ARN lancé par Lugus donne la sortie du programme
 inconnue."""
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -134,20 +135,50 @@ retouche = os.path.join(d, "retouche.adn")
 open(retouche, "w", encoding="utf-8", newline="\n").write(texte.replace("2.0 * d", "2.5 * d"))
 r1 = lugus("transcrire", f_iso_adn, os.path.join(d, "i1.mots"))
 r2 = lugus("transcrire", retouche, os.path.join(d, "i2.mots"))
+# (0.939 : le sceau du texte ; un ADN d'avant n'en a pas : ce qu'on en disait reste ce qu'on en dit)
+SCEAU = re.compile(r"GU sceau \d+\n(?:\w+\|\d+\n)+AG\n")
+sans_sceau = SCEAU.sub("", texte)
+assert sans_sceau != texte
 autre = os.path.join(d, "autre_compilateur.adn")
 open(autre, "w", encoding="utf-8", newline="\n").write(
-    texte.replace("2.0 * d", "2.5 * d").replace(f"GU compilateur 1\n{adn.signature_compilateur()}\n", "GU compilateur 1\n12345\n"))
+    sans_sceau.replace("2.0 * d", "2.5 * d").replace(f"GU compilateur 1\n{adn.signature_compilateur()}\n", "GU compilateur 1\n12345\n"))
 r3 = lugus("transcrire", autre, os.path.join(d, "i3.mots"))
 ancien = os.path.join(d, "ancien.adn")
 open(ancien, "w", encoding="utf-8", newline="\n").write(
-    texte.replace("2.0 * d", "2.5 * d").replace(f"GU compilateur 1\n{adn.signature_compilateur()}\nAG\n", ""))
+    sans_sceau.replace("2.0 * d", "2.5 * d").replace(f"GU compilateur 1\n{adn.signature_compilateur()}\nAG\n", ""))
 r4 = lugus("transcrire", ancien, os.path.join(d, "i4.mots"))
-verifier("rétrotranscription : le texte gardé redonne les mots (vrai) ; retouché (faux) ; retouché sous un autre "
+verifier("rétrotranscription : le texte gardé redonne les mots (vrai) ; retouché (faux) ; sans sceau, retouché sous un autre "
          "compilateur (inconnu : on ne peut pas savoir) ; un ADN d'avant l'intron (faux, avec une réserve)",
          "le texte : vrai" in r1.stderr and "le texte : faux" in r2.stderr
          and "le texte : inconnu, le compilateur a changé" in r3.stderr
          and "le texte : faux" in r4.stderr and "ne note pas son compilateur" in r4.stderr,
          r1.stderr[-150:] + r2.stderr[-150:] + r3.stderr[-150:] + r4.stderr[-150:])
+# 0.939 : le sceau : retouché sous un autre compilateur, c'est faux (et non inconnu) ; un texte intact dont les mots ont changé
+# avec le compilateur reste vrai
+faux_autre = os.path.join(d, "retouche_autre.adn")
+open(faux_autre, "w", encoding="utf-8", newline="\n").write(
+    texte.replace("2.0 * d", "2.5 * d").replace(f"GU compilateur 1\n{adn.signature_compilateur()}\n", "GU compilateur 1\n12345\n"))
+r5 = lugus("transcrire", faux_autre, os.path.join(d, "i5.mots"))
+e5, q5 = adn.retrotranscrire(*[adn.lire_adn(faux_autre)[i] for i in (0, 2)], d)
+# d'autres mots sous le même texte : ceux d'un autre compilateur (ici, ceux du texte retouché), le texte gardé tel quel
+f_mel = os.path.join(d, "melange.vtx")
+src_i = open(progs["iso.vtx"], encoding="utf-8").read()
+open(f_mel, "w", encoding="utf-8", newline="\n").write(src_i.replace("2.0 * d", "2.5 * d"))
+m_mel, mol_mel, t_mel = adn.ranger_texte(open(f_mel, encoding="utf-8").read(), d)
+t_mel["introns"] = [(n, x) if n not in ("source", "sceau", "compilateur") else
+                    (n, src_i.replace("\r\n", "\n").split("\n")) if n == "source" else
+                    (n, ["12345"]) if n == "compilateur" else
+                    (n, [f"source|{adn.sceller(src_i.replace(chr(13) + chr(10), chr(10)).split(chr(10)))}"])
+                    for n, x in t_mel["introns"]]
+f_change = os.path.join(d, "change.adn")
+adn.ecrire_adn(f_change, m_mel, mol_mel, t_mel)
+r6 = lugus("transcrire", f_change, os.path.join(d, "i6.mots"))
+e6, q6 = adn.retrotranscrire(m_mel, t_mel, d)
+verifier("le sceau : un texte retouché est faux même sous un autre compilateur ; un texte intact dont les mots ont changé avec "
+         "le compilateur est vrai (les deux lecteurs)",
+         "le texte : faux, il a été retouché depuis le rangement" in r5.stderr and e5 == adn.FAUX and "retouché" in q5
+         and "le texte : vrai, son sceau le reconnaît ; le compilateur a changé" in r6.stderr and e6 == adn.VRAI and "sceau" in q6,
+         r5.stderr[-200:] + r6.stderr[-300:] + q5 + q6)
 e_p, q_p = adn.retrotranscrire(*[adn.lire_adn(autre)[i] for i in (0, 2)], d)
 verifier("la référence Python dit la même chose (inconnu)", e_p == adn.INCONNU, q_p)
 

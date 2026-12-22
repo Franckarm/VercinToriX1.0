@@ -1,0 +1,9 @@
+// essai
+importer "vtxc128.vtx";
+importer "../chimie/adn_lecteur.vtx" comme adn;
+importer "../lugus/lugus.vtx";
+fonction adn_compiler_le_texte(t) { retour 0 - 1; }
+fonction principal() {
+    ecrire_texte(1, "bonjour\n");
+    pilote();
+}

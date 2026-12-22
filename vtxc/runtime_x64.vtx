@@ -478,7 +478,11 @@ fonction __x_mere(): texte {
 }
 
 fonction ranger_cube(etage, f) {
-    retour __x_ranger_cube(cube_adresse(etage, f, 0));
+    soit r = __x_ranger_cube(cube_adresse(etage, f, 0));
+    si r > 65536 {
+        retour 0 - 1;                        // (0.939 : le -1 du runtime, à toute la largeur, est celui du programme)
+    }
+    retour r;
 }
 
 // 0.864 : l'état des cubes relus du disque, depuis le dernier appel
@@ -872,8 +876,9 @@ fonction __x_points(chemin: texte, pk, pv) {
 fonction __x_page_disque(k) {
     soit e = k >> 48;
     soit f = (k & 281474976710655) >> 8;
-    // le code et le tas du programme ne viennent pas d'un cube (et le tas ne peut pas servir pendant qu'il se prend)
-    si e == 0 || (e == 3 && f == 0) {
+    // le code, la pile (les fréquences 0 à 127 de l'étage Đ) et le tas du programme ne viennent pas d'un cube (et le tas ne
+    // peut pas servir pendant qu'il se prend) ; 0.939 : le cube d'un programme rangé (l'étage Đ, 440 d'habitude) se relit
+    si (e == 0 && f < 128) || (e == 3 && f == 0) {
         retour 0;
     }
     soit m = marquer_tas();

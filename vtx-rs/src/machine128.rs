@@ -122,7 +122,7 @@ pub fn compiler128(compilateur: &[u128], source: &str, base: &str, mode: Mode128
 /// arrête la compilation.
 pub fn compiler128_prov(compilateur: &[u128], source: &str, base: &str, mode: Mode128, lignes: bool, provenance: bool)
                         -> Result<(Vec<u128>, Vec<u128>, Vec<u128>, String), String> {
-    let (code, prov, ex, _, _, carte) = passer_vtxc128(compilateur, source, base, mode, lignes, provenance, false)?;
+    let Passe { mots: code, prov, ex, carte, .. } = passer_vtxc128(compilateur, source, base, mode, lignes, provenance, false)?;
     if !ex.trim().is_empty() {
         rejouer_exemples(compilateur, source, base, mode, &ex)?;
     }
@@ -141,7 +141,7 @@ pub fn compiler128_prov(compilateur: &[u128], source: &str, base: &str, mode: Mo
 /// symboles.rs lit) ; les exemples sont rejoués comme pour compiler128.
 pub fn compiler128_dbg(compilateur: &[u128], source: &str, base: &str, mode: Mode128)
                        -> Result<(Vec<u128>, Vec<u128>, String), String> {
-    let (code, _, ex, _, sym, _) = passer_vtxc128(compilateur, source, base, mode, true, false, false)?;
+    let Passe { mots: code, ex, sym, .. } = passer_vtxc128(compilateur, source, base, mode, true, false, false)?;
     if !ex.trim().is_empty() {
         rejouer_exemples(compilateur, source, base, mode, &ex)?;
     }
@@ -156,13 +156,20 @@ pub fn compiler128_dbg(compilateur: &[u128], source: &str, base: &str, mode: Mod
 /// vtxc128 écrit dans code.iso pour les réactions qui portent un atome lourd (« -> a lourd »).
 pub fn compiler128_iso(compilateur: &[u128], source: &str, base: &str, mode: Mode128)
                        -> Result<(Vec<u128>, Vec<(String, usize)>), String> {
-    compiler128_carte(compilateur, source, base, mode).map(|(m, i, _)| (m, i))
+    compiler128_carte(compilateur, source, base, mode).map(|c| (c.mots, c.isotopes))
 }
 
-/// les mots, les isotopes, et code.carte (0.6p : « nom|mot » pour chaque fonction gardée)
-pub fn compiler128_carte(compilateur: &[u128], source: &str, base: &str, mode: Mode128)
-                         -> Result<(Vec<u128>, Vec<(String, usize)>, String), String> {
-    let (code, _, ex, iso, _, carte) = passer_vtxc128(compilateur, source, base, mode, false, false, false)?;
+/// Un programme compilé pour l'ADN : ses mots, ses isotopes, code.carte (0.6p : « nom|mot » pour chaque fonction gardée), et
+/// son texte avec ses modules (0.939 ; vide s'il n'importe rien)
+pub struct PourAdn {
+    pub mots: Vec<u128>,
+    pub isotopes: Vec<(String, usize)>,
+    pub carte: String,
+    pub assemble: String,
+}
+
+pub fn compiler128_carte(compilateur: &[u128], source: &str, base: &str, mode: Mode128) -> Result<PourAdn, String> {
+    let Passe { mots: code, ex, iso, carte, assemble, .. } = passer_vtxc128(compilateur, source, base, mode, false, false, false)?;
     if !ex.trim().is_empty() {
         rejouer_exemples(compilateur, source, base, mode, &ex)?;
     }
@@ -174,13 +181,14 @@ pub fn compiler128_carte(compilateur: &[u128], source: &str, base: &str, mode: M
         let (n, a) = l.trim_end_matches('\r').split_once('|')?;
         Some((n.to_string(), a.parse::<usize>().ok()?))
     }).collect();
-    Ok((mots, isotopes, carte.replace('\r', "")))
+    Ok(PourAdn { mots, isotopes, carte: carte.replace('\r', ""), assemble: assemble.replace('\r', "") })
 }
 
 /// La rétrotranscription : le texte gardé dans l'ADN (son intron « source »), recompilé par vtxc128, redonne-t-il les
 /// mots ? (état de Belnap : vrai, faux pour un autre texte, inconnu sans texte ; et le message, comme chimie/adn.py)
 pub fn retrotranscrire(t: &crate::adn::Temoins, mots: &[u128], base: &str) -> (u8, String) {
-    let src = match t.intron("source") {
+    // 0.939 : le texte avec ses modules s'il y est (les fichiers importés ont pu changer depuis, ou manquer)
+    let src = match t.intron("assemble").or_else(|| t.intron("source")) {
         Some(l) => l.join("\n"),
         None => return (crate::adn::INCONNU, "l'ADN ne garde pas de texte".into()),
     };
@@ -293,8 +301,8 @@ pub fn adn_en_vtx_texte(entrees: &[String], dossier: Option<&std::path::Path>) -
 /// Ranger un programme compilé par le lecteur d'ADN écrit en vtx (0.6p) : les mots, les isotopes et les noms des
 /// fonctions (code.carte) posés dans un dossier de travail, puis « ranger » (l'ADN) ou « arnc » (l'ARNc) ; le texte
 /// est lu dans `source` (le fichier du programme). Rend l'état du lecteur.
-pub fn ranger_par_le_lecteur(verbe: &str, mots: &[u128], isotopes: &[(String, usize)], carte: &str, source: &str,
-                             sortie: &str) -> Result<u8, String> {
+pub fn ranger_par_le_lecteur(verbe: &str, p: &PourAdn, source: &str, sortie: &str) -> Result<u8, String> {
+    let (mots, isotopes, carte) = (&p.mots, &p.isotopes, &p.carte);
     let travail = std::env::temp_dir().join(format!("vtx-ranger-{}-{}", std::process::id(),
                                                      std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                                                          .map(|d| d.as_nanos()).unwrap_or(0)));
@@ -316,6 +324,12 @@ pub fn ranger_par_le_lecteur(verbe: &str, mots: &[u128], isotopes: &[(String, us
                        {
                            let f_avant = travail.join("avant");
                            if std::fs::copy(sortie, &f_avant).is_ok() { f_avant.to_string_lossy().into_owned() } else { String::new() }
+                       },
+                       // 0.939 : le texte avec ses modules
+                       if p.assemble.is_empty() { String::new() } else {
+                           let f_ass = travail.join("code.src");
+                           std::fs::write(&f_ass, &p.assemble).map_err(|e| e.to_string())?;
+                           f_ass.to_string_lossy().into_owned()
                        }];
     let r = adn_en_vtx(&entrees);
     let _ = std::fs::remove_dir_all(&travail);
@@ -330,7 +344,7 @@ pub fn compiler_pour_lecteur(source: &str, dossier: &std::path::Path) -> String 
     let base = base.strip_prefix(r"\\?\").unwrap_or(&base).to_string();
     // 0.6p : après les mots, les noms des fonctions (« nom|mot » par ligne) : la carte se refait et se compare
     match compiler128_carte(&nombres128(VTXC128), source, &base, COMPLET128) {
-        Ok((m, _, carte)) => format!("{};\n{}", m.iter().map(|w| w.to_string()).collect::<Vec<_>>().join(","), carte),
+        Ok(p) => format!("{};\n{}", p.mots.iter().map(|w| w.to_string()).collect::<Vec<_>>().join(","), p.carte),
         Err(e) => format!("!{}", e.trim_end()),
     }
 }
@@ -349,9 +363,21 @@ pub fn chemin_absolu(x: &str) -> String {
         .trim_start_matches(r"\\?\").to_string()
 }
 
-/// une passe de vtxc128 dans un dossier de travail : (code.mots, code.prov, code.ex, code.iso), ou les messages d'erreur
+/// Ce qu'une passe de vtxc128 laisse dans son dossier de travail (code.mots, code.prov, code.ex, code.iso, code.sym,
+/// code.carte ; 0.939 : code.src, le texte avec ses modules, vide pour un programme qui n'importe rien)
+struct Passe {
+    mots: String,
+    prov: String,
+    ex: String,
+    iso: String,
+    sym: String,
+    carte: String,
+    assemble: String,
+}
+
+/// une passe de vtxc128 dans un dossier de travail, ou les messages d'erreur
 fn passer_vtxc128(compilateur: &[u128], source: &str, base: &str, mode: Mode128, lignes: bool, provenance: bool,
-                  exemples: bool) -> Result<(String, String, String, String, String, String), String> {
+                  exemples: bool) -> Result<Passe, String> {
     let dossier = std::env::temp_dir().join(format!("vtxc128-{}-{}", std::process::id(),
                                                      std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                                                          .map(|d| d.as_nanos()).unwrap_or(0)));
@@ -372,13 +398,14 @@ fn passer_vtxc128(compilateur: &[u128], source: &str, base: &str, mode: Mode128,
     let iso = std::fs::read_to_string(dossier.join("code.iso")).unwrap_or_default();
     let sym = std::fs::read_to_string(dossier.join("code.sym")).unwrap_or_default();
     let carte = std::fs::read_to_string(dossier.join("code.carte")).unwrap_or_default();
+    let assemble = std::fs::read_to_string(dossier.join("code.src")).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dossier);
     let messages: String = s.texte.iter().filter_map(|&v| char::from_u32((v & 0x1F_FFFF) as u32)).collect();
     if let Err(e) = r {
         return Err(format!("{}{}\n", messages, e));
     }
     match code {
-        Ok(t) => Ok((t, prov, ex, iso, sym, carte)),
+        Ok(mots) => Ok(Passe { mots, prov, ex, iso, sym, carte, assemble }),
         Err(_) => Err(messages),
     }
 }
@@ -468,7 +495,7 @@ fn rejouer_exemples(compilateur: &[u128], source: &str, base: &str, mode: Mode12
         return Ok(());
     }
     let mode_ex = Mode128 { prelude: mode.prelude, optim: mode.optim, partition: false };
-    let (code, _, _, _, _, _) = passer_vtxc128(compilateur, source, base, mode_ex, false, false, true)?;
+    let code = passer_vtxc128(compilateur, source, base, mode_ex, false, false, true)?.mots;
     let mut m = Spu128::nouveau();
     m.charger(&nombres128(code.split(';').next().unwrap_or("")));
     if let Err(e) = m.executer(50_000_000) {

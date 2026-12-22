@@ -489,6 +489,29 @@ def signature_compilateur():
     return signature([int(x) for x in texte.split(",") if x.strip()])
 
 
+def sceller(lignes):
+    """0.939 : le sceau d'un texte gardé : l'empreinte de ses caractères (le compilateur change, le sceau reste)"""
+    t = "\n".join(lignes)
+    h = melanger(6215904648730267136 ^ len(t))
+    for ch in t:
+        h = melanger(h ^ ord(ch))
+    return h
+
+
+def sceau_vrai(t):
+    """VRAI, FAUX (le texte a été retouché), INCONNU (un brin d'avant la 0.939, sans sceau)"""
+    src, sceau = intron(t, "source"), intron(t, "sceau")
+    if src is None or sceau is None:
+        return INCONNU
+    dit = dict(x.split("|", 1) for x in sceau if "|" in x)
+    if "source" not in dit:
+        return INCONNU
+    if dit["source"] != str(sceller(src)):
+        return FAUX
+    ass = intron(t, "assemble")
+    return VRAI if ass is None else INCONNU if "assemble" not in dit else VRAI if dit["assemble"] == str(sceller(ass)) else FAUX
+
+
 def retrotranscrire(mots, t, dossier):
     """le texte gardé dans l'ADN, recompilé, redonne-t-il ses mots ? (VRAI, FAUX : un autre texte, INCONNU : pas de
     texte, ou le compilateur a changé depuis le rangement), et le message"""
@@ -497,14 +520,24 @@ def retrotranscrire(mots, t, dossier):
         return INCONNU, "l'ADN ne garde pas de texte"
     comp = intron(t, "compilateur")
     change = comp is not None and comp[:1] != [str(signature_compilateur())]
+    sceau = sceau_vrai(t)
+    if sceau == FAUX:
+        return FAUX, "il a été retouché depuis le rangement (son sceau ne le reconnaît pas)"
     try:
-        m2, _, _ = molecules_et_isotopes("\n".join(src), dossier)
+        # 0.939 : le texte avec ses modules s'il y est (les fichiers importés ont pu changer depuis, ou manquer)
+        m2, _, _ = molecules_et_isotopes("\n".join(intron(t, "assemble") or src), dossier)
     except Exception as e:      # noqa: BLE001
+        if sceau == VRAI:
+            return VRAI, f"son sceau le reconnaît, mais il ne compile plus : {e}"
         if change:
             return INCONNU, "le compilateur a changé depuis le rangement : le texte ne peut pas être vérifié"
         return FAUX, f"le texte gardé ne compile plus : {e}"
     if m2 == mots:
         return VRAI, "le texte gardé redonne les mots, un pour un"
+    if sceau == VRAI:
+        return VRAI, ("son sceau le reconnaît ; le compilateur a changé depuis le rangement : ses mots d'aujourd'hui sont autres" if change
+                      else "son sceau le reconnaît ; ses mots d'aujourd'hui sont autres : un fichier qu'il importe a changé, ou le "
+                           "compilateur")
     if change:
         return INCONNU, "le compilateur a changé depuis le rangement : le texte ne peut pas être vérifié"
     ecarts = sum(a != b for a, b in zip(m2, mots)) + abs(len(m2) - len(mots))
@@ -523,6 +556,12 @@ def ranger_texte(src, dossier, ancien=None):
         t["introns"].append(("isotopes", [f"{n}|{a}" for n, a in isotopes]))
     lignes = src.replace("\r\n", "\n").split("\n")
     t["introns"].append(("source", lignes))
+    # 0.939 : le texte avec ses modules (l'ADN ne dépend plus d'aucun fichier), puis le sceau des deux
+    import vtx128
+    assemble = vtx128.texte_assemble("\n".join(lignes), dossier)
+    if assemble is not None:
+        t["introns"].append(("assemble", assemble))
+    t["introns"].append(("sceau", [f"source|{sceller(lignes)}"] + ([f"assemble|{sceller(assemble)}"] if assemble else [])))
     t["introns"].append(("compilateur", [str(signature_compilateur())]))
     t["introns"].append(("faces", faire_carte(mots, molecules, noms, lignes, ancien)))
     return mots, molecules, t

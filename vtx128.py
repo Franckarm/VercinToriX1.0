@@ -2845,10 +2845,42 @@ class Analyseur:
                 return f[op]()
         raise VtxError(f"ligne {l} : expression constante attendue")
 
+    def retirer_principaux(self):
+        """0.939 : un programme est aussi un module : quand le programme a son « principal », celui d'un fichier importé est
+        laissé de côté (ses jetons retirés) ; un programme sans le sien prend celui du fichier, comme avant."""
+        t = self.t
+        ici, prof = [], 0
+        for q in range(len(t) - 2):
+            if t[q][:2] == ("op", "{"):
+                prof += 1
+            elif t[q][:2] == ("op", "}"):
+                prof -= 1
+            elif prof == 0 and t[q][:2] in (("kw", "fonction"), ("id", "reaction")) and t[q + 1][:2] == ("id", "principal") \
+                    and t[q + 2][:2] == ("op", "("):
+                ici.append((q, lieu_mot(t[q][2]) >> 16))
+        if not any(m == 0 for _, m in ici) or not any(m for _, m in ici):
+            return
+        for q, m in reversed(ici):
+            if m:
+                k, fin = 0, q
+                while t[fin][0] != "eof":
+                    if t[fin][:2] == ("op", "{"):
+                        k += 1
+                    elif t[fin][:2] == ("op", "}"):
+                        k -= 1
+                        if k == 0:
+                            fin += 1
+                            break
+                    fin += 1
+                del t[q:fin]
+                if len(getattr(t, "bruts", [])) >= fin:
+                    del t.bruts[q:fin]
+
     def programme(self):
         fonctions = []
         self.tabconsts, self.tabemploi = [], set()
         if not self.en_prelude:
+            self.retirer_principaux()
             self.mode_b = any(j[0] == "id" and j[1] in ("echouer", "échouer", "essayer") for j in self.t)
             self.tracer = False
             # les fonctions du programme (« fonction NOM ( » hors de toute accolade) : leurs appels sont vérifiés
@@ -2898,7 +2930,12 @@ class Analyseur:
                 continue
             if k == "id" and v == "dunon" and self.regard(1)[:2] == ("op", ";"):
                 # 0.833 : « dunon; » : tout le programme (prélude compris) compte en 64 bits, comme Taranis et le C++
-                if fonctions:
+                if lieu_mot(l) >> 16:
+                    # 0.939 : le « dunon; » d'un fichier importé : la largeur est celle du programme
+                    if ENTIER_LARGE:
+                        raise VtxError(f"ligne {l} : ce module compte en 64 bits (« dunon; »), pas le programme : « dunon; » en "
+                                       f"tête du programme, ou un module écrit pour les deux largeurs")
+                elif fonctions:
                     raise VtxError(f"ligne {l} : « dunon; » se met au début du programme, avant les fonctions")
                 self.suivant()
                 self.fin()
@@ -8002,7 +8039,9 @@ def resoudre_carte(src, dossier, nom="programme", vus=None, racine=None, chaine=
         # propres modules)
         ch_mod = chaine + "\x01" + a if a else chaine
         if (chemin, ch_mod) in vus:
-            lignes.append("")
+            # (0.939 : la fin d'un module d'avant s'écrit sur cette ligne vide, comme vtxc128)
+            lignes.append("".join(attente))
+            attente.clear()
             carte.append((nom, i))
             continue
         vus.add((chemin, ch_mod))
@@ -8021,8 +8060,41 @@ def resoudre_carte(src, dossier, nom="programme", vus=None, racine=None, chaine=
         carte += sc
     if haut and attente:
         lignes.append("".join(attente))
-        carte.append((nom, len(carte) + 1))
+        carte.append((nom, src.count("\n") + 2))
         attente.clear()
+    return lignes, carte
+
+
+def texte_assemble(src, dossier):
+    """0.939 : le texte assemblé : le programme avec ses modules, lisible à lui seul (l'ADN le garde : il ne dépend plus
+    d'aucun fichier) ; None s'il n'importe rien. « __segment N NOM » annonce le fichier et la ligne de ce qui suit (sans
+    nom : le programme) ; compilé, il redonne les mêmes mots et les mêmes messages. Le même texte que vtxc128."""
+    if not IMPORT.search(src):
+        return None
+    nom = "\0"
+    lignes, carte = resoudre_carte(src, dossier, nom)
+    if all(f == nom for f, _ in carte):
+        return None
+    r, avant = [], None
+    for l, (f, n) in zip(lignes, carte):
+        if avant != (f, n - 1):
+            r.append(f"__segment {n}" + ("" if f == nom else " " + f.replace(os.sep, "/")))
+        avant = (f, n)
+        r.append(l)
+    return r
+
+
+def lire_assemble(src, nom):
+    """un texte assemblé -> ses lignes et leur carte (fichier, ligne), comme resoudre_carte"""
+    lignes, carte, f, n = [], [], nom, 1
+    for l in src.split("\n"):
+        if l.startswith("__segment "):
+            m = re.match(r"__segment (\d*)(?: (.*))?$", l)
+            f, n = m.group(2) or nom, int(m.group(1) or 0)
+            continue
+        lignes.append(l)
+        carte.append((f, n))
+        n += 1
     return lignes, carte
 
 
@@ -8064,7 +8136,10 @@ def compiler(src, prelude=True, optim=True, dossier=None, partition=True, melang
 
 def compiler_complet(src, prelude=True, optim=True, dossier=None, nom="programme", partition=True, melange=None):
     """Compile ; rend l'assembleur, la carte des lignes (fichier, ligne) et les lignes du texte assemblé."""
-    if "importer" in src:
+    if src.startswith("__segment "):
+        lignes, carte = lire_assemble(src, nom)          # 0.939 : un texte assemblé (celui d'un ADN)
+        src = "\n".join(lignes)
+    elif "importer" in src:
         lignes, carte = resoudre_carte(src, dossier, nom)
         src = "\n".join(lignes)
     else:

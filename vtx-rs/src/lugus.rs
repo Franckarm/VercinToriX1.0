@@ -772,11 +772,11 @@ fn lugus() {
             dire!("lecture de {} impossible : {}", args[2], e);
             sortir(1)
         });
-        let (mots, _, _) = machine128::compiler128_carte(&nombres128(VTXC128), &source, &dossier_de128(&args[2]), COMPLET128)
+        let mots = machine128::compiler128_carte(&nombres128(VTXC128), &source, &dossier_de128(&args[2]), COMPLET128)
             .unwrap_or_else(|e| {
                 eprint!("{}", e);
                 sortir(1)
-            });
+            }).mots;
         let travail = std::env::temp_dir().join(format!("vtx-morceaux-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&travail);
         let f = travail.join("code.mots");
@@ -846,14 +846,14 @@ fn lugus() {
             dire!("lecture de {} impossible : {}", args[2], e);
             sortir(1)
         });
-        let (mots, isotopes, carte) = machine128::compiler128_carte(&nombres128(VTXC128), &source, &dossier_de128(&args[2]), COMPLET128)
+        let compile = machine128::compiler128_carte(&nombres128(VTXC128), &source, &dossier_de128(&args[2]), COMPLET128)
             .unwrap_or_else(|e| {
                 eprint!("{}", e);
                 sortir(1)
             });
         let arnc = args[1] == "arnc";
         let sortie = if args.len() > 3 { args[3].clone() } else { std::path::Path::new(&args[2]).with_extension(if arnc { "arn" } else { "adn" }).to_string_lossy().into_owned() };
-        let etat = machine128::ranger_par_le_lecteur(&args[1], &mots, &isotopes, &carte, &args[2], &sortie).unwrap_or_else(|e| {
+        let etat = machine128::ranger_par_le_lecteur(&args[1], &compile, &args[2], &sortie).unwrap_or_else(|e| {
             dire!("{}", e);
             sortir(1)
         });
@@ -870,7 +870,7 @@ fn lugus() {
                 dire!("le texte : {}, {}", adn::nom_etat(e).split(' ').next().unwrap_or(""), quoi);
                 sortir(1);
             }
-            t.intron("source").map(|l| l.join("\n")).unwrap_or_default()
+            t.intron("assemble").or_else(|| t.intron("source")).map(|l| l.join("\n")).unwrap_or_default()
         } else {
             std::fs::read_to_string(&args[2]).unwrap_or_else(|e| {
                 dire!("lecture de {} impossible : {}", args[2], e);
