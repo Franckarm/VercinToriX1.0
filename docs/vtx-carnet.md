@@ -1498,9 +1498,11 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    *0.940 (22 décembre, livrée avec la 0.939, qui n'a pas été essayée seule) : (1) L'autonomie, second pas : `pourquoi`,
    `apprendre`, `oublier`, `eprouver` dans l'outil ; les souvenirs d'un lancement à l'autre en code machine ; un ADN rangé de
    nouveau hérite de ses épreuves ; la patrouille : un exécutable se relit au départ et à la fin, une réaction à isotope lourd à
-   chaque entrée et sortie. Plus rien n'attend la machine Rust. (2) Deux erreurs silencieuses, anciennes, trouvées en route : les
-   souvenirs des réactions et les copies des tableaux cumulés partageaient un cube (0.859l) ; un tableau de flottants ou de
-   textes, un relatif, pris par une fonction sans nom, y perdait son type (0.859n) : la case rendait ses bits. (3) Le langage :
+   chaque entrée et sortie. Plus rien n'attend la machine Rust. (2) Trois erreurs silencieuses, anciennes, trouvées en
+   route : les souvenirs des réactions et les copies des tableaux cumulés partageaient un cube (0.859l) ; un tableau de flottants ou
+   de textes, un relatif, pris par une fonction sans nom, y perdait son type (0.859n) : la case rendait ses bits ; une variable qui
+   reçoit une fonction n'en prenait pas le type (0.6w) : `soit g = moitie; g(5.0)` rendait un nombre faux. (3) Le langage : `b.geste(2.0)`,
+   `compose(f, g)` ; une virgule est demandée entre deux arguments ;
    la portée d'une variable est son bloc ; une récursion sans fin s'arrête et dit sa ligne ; un tableau, une structure, une
    énumération se montrent comme ils s'écrivent ; `[p, q]` est un `Point[]` ; `entier[]` écrit se souvient d'être un tableau ;
    le message d'une valeur du mauvais type dit les deux types. Reste noté : le tableau d'une énumération (`Outil[]`), « pourquoi »

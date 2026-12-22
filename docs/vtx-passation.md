@@ -2595,6 +2595,10 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Les boîtes des fonctions sans nom gardent le nom de leur variable (« d·x », `bn` et `bx` d'un Noeud). `typer_relatifs` et
   `typer_textes` les ouvrent (`sortir_des_boites`), typent, puis les referment (`rentrer_dans_les_boites`) ; l'ordre des
   fonctions : celle qui entoure avant celles qu'elle écrit (`fonctions_dans_l_ordre`).
+- Les fonctions en valeur : `resoudre_valeurs` passe avant `typer_relatifs`, qui donne leur type aux variables (`sig_de` ;
+  `sig_donnee` et `sig_cible` dans vtxc128) ; `rendu(h)` : le type que rend un appel par valeur. `appels_de_valeurs` : une fonction
+  sans nom appelle une fonction que tient une variable d'autour. `__lire_sig:`, `__ranger_sig:` : sa place dans une boîte.
 - Une passe qui refait l'arbre avant typer_textes (vtx128.py) rend un `EnumNombre` tel quel, sinon Outil.x perd son nom.
-- Tests : `test_epreuves`, `test_patrouille_x64`, `test_portee`, `test_recursion`, `test_montrer`, `test_sans_nom`.
+- Tests : `test_epreuves`, `test_patrouille_x64`, `test_portee`, `test_recursion`, `test_montrer`, `test_sans_nom`,
+  `test_fonctions_valeurs`.
 - Version 940.

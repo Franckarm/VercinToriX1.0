@@ -1158,7 +1158,8 @@ compilateurs donnent les mêmes mots ; Lugus et le code machine les jouent.
 Depuis la 0.940 : ce qu'une fonction sans nom prend **garde ce qu'il tient** : un tableau de flottants, de textes, de logiques, de
 structures, un tableau de tableaux, un texte, un relatif, une énumération, une structure se lisent et s'écrivent dedans comme autour.
 (Avant, sans rien dire, la case d'un tableau de flottants ou de textes y rendait ses bits, et un relatif s'y comparait sans son
-signe ; une structure était refusée.) Un nombre dont le type vient d'un appel s'écrit : `soit x: flottant = f();` ; le compilateur le
+signe ; une structure était refusée.) Elle appelle aussi les fonctions que tiennent les variables d'autour :
+`fonction compose(f, g) { retour fonction(x) { retour f(g(x)); }; }`. Un nombre dont le type vient d'un appel s'écrit : `soit x: flottant = f();` ; le compilateur le
 demande (« une fonction sans nom prend « x » : écrivez son type »). Test : `tests/test_sans_nom.py`.
 
 Une variable qui reçoit une fonction (une fonction sans nom, le nom d'une fonction, ou une variable qui en tient une)
@@ -1739,3 +1740,35 @@ Test : `tests/test_epreuves.py`.
   Lugus aussi s'arrête (quatre millions de mots).
 
 Tests : `tests/test_patrouille_x64.py`, `tests/test_recursion.py`.
+
+## 27. Une fonction en valeur garde son type (0.940)
+
+Une variable qui reçoit une fonction, nommée ou sans nom, prend **tout son type** : ses arguments sont convertis, son résultat garde
+le sien. Rien à écrire :
+
+```
+fonction moitie(x: flottant): flottant { retour x / 2.0; }
+fonction noms(n): texte[] { retour ["a" + n, "b"]; }
+
+soit g = moitie;            // g : fonction(flottant): flottant
+afficher(g(5));             // 2.5 : le 5 est converti
+soit r = noms;
+afficher(r(3)[0], r(4));    // a3 ["a4", "b"]
+soit f = fonction(x: flottant) { afficher(x * 2.0); };
+f(3);                       // 6.0
+```
+
+Avant, sans type écrit, un flottant passait par là comme un entier et en revenait de même : `g(5.0)` rendait un nombre faux, sans
+rien dire. C'est la plus vieille des erreurs trouvées en décembre (0.6w).
+
+- **Un champ, un résultat** qui tient une fonction s'appelle directement : `bouton.geste(2.0)`, `choisir()(4.0)`. Une case de tableau ne
+  dit pas le type de ce qu'elle tient : `soit f: fonction(flottant): texte = fs[1];`, puis `f(2.0)` (le compilateur le demande).
+- Une fonction donnée là où un autre type est attendu est refusée, sans nom comprise : « cette fonction sans nom ne convient pas à
+  fonction(flottant): flottant : elle est fonction(entier): entier ».
+- Un paramètre sans type (`fonction repete(n, geste)`) reçoit n'importe quelle fonction ; ses arguments passent tels quels : écrivez
+  son type dès qu'un flottant, un texte ou un tableau y passe.
+- **Une virgule entre deux arguments** : `f(a b)` est refusé (il passait deux arguments, sans rien dire).
+- `selon f() { vrai(v) { … } }` : `v` vit dans sa branche ; deux `selon` peuvent prendre le même nom pour des valeurs de types
+  différents. Une fonction à état (`: T?`) rend aussi un tableau, un texte, une structure.
+
+Test : `tests/test_fonctions_valeurs.py`.
