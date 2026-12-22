@@ -1,0 +1,32 @@
+// machine : lugus
+// 0.940 : une structure se montre comme elle s'écrit, une valeur d'une énumération par son nom. Ce qui n'a jamais été posé se voit :
+// « nul » ou « inconnu ». Le compilateur écrit lui-même la fonction qui montre chaque structure, seulement si le programme s'en sert.
+enumeration Metal { bronze, fer, argent }
+structure Lieu { x: flottant, y: flottant }
+structure Epee { nom: texte, metal: Metal, longueur: flottant, forge: Lieu, coups: entier[], affutee: logique }
+structure Maillon { rang, suivant: Maillon }
+
+fonction chaine(n): Maillon {
+    soit m: Maillon = nul;
+    pour i dans 0..n { m = Maillon { rang: n - i, suivant: m }; }
+    retour m;
+}
+
+fonction principal() {
+    soit bibracte = Lieu { x: 46.92, y: 4.04 };
+    soit e = Epee { nom: "Nertos", metal: Metal.fer, longueur: 0.92, forge: bibracte, coups: [3, 5, 8], affutee: vrai };
+    afficher(e);
+    afficher("elle est de", e.metal, "et vient de", e.forge);
+
+    soit ebauche = Epee { nom: "sans nom" };              // le reste n'a jamais été posé
+    afficher(ebauche);
+
+    soit deux = [bibracte, Lieu { x: 47.0, y: 3.9 }];     // un tableau de structures
+    afficher(deux);
+    afficher(longueur(texte(e)), "caractères");
+
+    afficher(chaine(3));
+    soit ronde = chaine(1);
+    ronde.suivant = ronde;                                // elle tourne en rond : quatre maillons, puis « … »
+    afficher(ronde);
+}

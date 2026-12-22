@@ -19,7 +19,7 @@ importer "epreuves.vtx";
 
 // la signature des mots de vtxc128 (vtxc/vtxc128.mots) : l'intron « compilateur » des ADN rangés par cet outil. Écrite par
 // vtxc/signature_vtx.py, ou par « vtx construire » (vtx signer) ; elle ne sert à rien d'autre.
-constante SIGNATURE_COMPILATEUR = 3674515098874715920;
+constante SIGNATURE_COMPILATEUR = 10870903866104942495;
 
 // ce que l'outil retient (l'étage 2, le cube 2500)
 constante O_DOSSIER = 41943040000;      // le dossier où se cherchent les modules d'un texte gardé (l'adresse d'un texte)

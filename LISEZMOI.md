@@ -1,4 +1,4 @@
-# Vercintorix (vtx) 0.939
+# Vercintorix (vtx) 0.940
 
 Un langage de programmation en français, écrit en lui-même. Il s'inspire de la biologie, de la physique et de la chimie : un programme
 a un ADN, ses fonctions sont des molécules, la mémoire est un cube de couleurs, et la logique a quatre valeurs.
@@ -16,6 +16,9 @@ vtx exemples128/roue.vtx                     jugé (ses exemples, ses promesses)
 vtx ranger exemples128/roue.vtx roue.adn     son ADN : ses mots, leurs témoins, son texte et ses modules
 vtx roue.adn 70                              l'ADN se lance seul, ailleurs ; vérifié et réparé d'abord
 vtx carte exemples128/roue.vtx               ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle
+vtx eprouver roue.adn 70                     ce qu'il rend, noté dans l'ADN ; « vtx eprouver roue.adn » le rejoue et le compare
+vtx apprendre roue.adn                       ses souvenirs, gardés d'un lancement à l'autre
+vtx pourquoi exemples128/chute.vtx           d'où vient une valeur, jusqu'aux constantes et aux entrées
 vtx construire .                             vtx refait vtx, jusqu'à ce que l'enfant soit identique à son parent
 vtx aide                                     tous les verbes
 ```
@@ -35,14 +38,17 @@ vtx aide                                     tous les verbes
 - **La carte graphique** : `taranis;` en tête d'un programme `dunon;` envoie à la carte les boucles qui peuvent y aller, en noyaux écrits
   par le compilateur (Windows, Vulkan).
 - **L'ADN** : trois témoins (la signature, l'ombre, les neutrons) voient ce qui s'est abîmé et le réparent, pour 6 % de place environ.
+- **Un programme se surveille** : il se relit avant de partir et à la fin (un seul bit changé, et il ne part pas), une récursion sans
+  fin s'arrête et dit sa ligne, un ADN sait ce qu'il doit rendre et le dit quand cela change.
+- **Une valeur se montre comme elle s'écrit** : `[1, 2]`, `Point { x: 1.0, y: inconnu }`, `gomme` ; ce qui n'a jamais été posé se voit.
 - **Les erreurs parlent** : la ligne du bon fichier, ce qui ne va pas, et le nom le plus proche (« vouliez-vous dire … ? »).
 
 `exemples128/LISEZMOI.md` présente une cinquantaine de programmes.
 
-## Ce qui n'est pas encore dans vtx seul
+## Et la machine Rust ?
 
-La patrouille et les témoins pendant l'exécution, les souvenirs (éprouver, apprendre, oublier) et `pourquoi` (d'où vient une valeur)
-passent encore par la machine Rust (`vtx-rs`, `cargo build --release`), qui sert aussi de témoin.
+Depuis la 0.940, plus rien ne l'attend pour se servir de vtx. `vtx-rs` et `vtx128.py` restent les témoins : les vérifications
+comparent, mot pour mot, ce que vtx dit de lui-même à ce qu'ils disent. Le pas à pas est dans Ogmios.
 
 ## Ce que contient le paquet
 

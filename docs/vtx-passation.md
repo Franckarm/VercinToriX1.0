@@ -2581,3 +2581,20 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Tests : `test_programme_module.py`, `test_outil_vtx.py`. L'exécutable Windows s'essaie sous Wine avec un environnement vide
   (`env -i HOME=… PATH=/usr/bin:/bin /usr/lib/wine/wine64 vtx.exe …`).
 - Version 939.
+
+## 0.940 : les souvenirs, les épreuves, « pourquoi », la patrouille ; les types de tout ce qui se montre et se prend
+- `vtxc/pourquoi.vtx`, `vtxc/epreuves.vtx` (neufs, importés par l'outil) ; introns `epigenome` et `epreuves`
+  (`docs/vtx-reactions.md`, section 122). `SOUVENIRS_DEBUT` 17825792 (@3[#1100000]), après les copies des cumulés.
+- La patrouille, dans `vtxc128.vtx` : `x_temoin`, `x_relire`, `x_routine_relire`, `x_sceau`. La récursion : `recursives`,
+  `x_borner_pile` (PILE_FOND 0x7FBF dans les autres machines).
+- La portée : `portees` réécrit les jetons (« x·2 ») avant l'analyse, dans les deux compilateurs ; `nom_ecrit` rend « x ».
+- Montrer : `tab_montre`, `montrer` (typer_textes) choisissent la fonction du prélude (`__ecrire_tab_*`) ; pour une structure ou une
+  énumération, `fonction_montre` et `fonction_enum` écrivent la fonction à la fin de typer_textes (« __texte_st_NOM »,
+  « __texte_ts_NOM », « __nom_NOM »), seulement si elle sert. `type_ref`, `type_champ` : la structure d'une expression.
+  `tabe`, `tabe_r`, `tabe_champs` : ce qui est écrit `entier[]` (un entier dans les mots).
+- Les boîtes des fonctions sans nom gardent le nom de leur variable (« d·x », `bn` et `bx` d'un Noeud). `typer_relatifs` et
+  `typer_textes` les ouvrent (`sortir_des_boites`), typent, puis les referment (`rentrer_dans_les_boites`) ; l'ordre des
+  fonctions : celle qui entoure avant celles qu'elle écrit (`fonctions_dans_l_ordre`).
+- Une passe qui refait l'arbre avant typer_textes (vtx128.py) rend un `EnumNombre` tel quel, sinon Outil.x perd son nom.
+- Tests : `test_epreuves`, `test_patrouille_x64`, `test_portee`, `test_recursion`, `test_montrer`, `test_sans_nom`.
+- Version 940.

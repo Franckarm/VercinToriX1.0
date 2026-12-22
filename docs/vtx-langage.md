@@ -1155,6 +1155,12 @@ fonctions sans nom (un aiguillage sur leurs numéros). Pas encore : une variable
 (refusée en le disant) ; plus de 64 variables prises dans une même fonction. Les deux
 compilateurs donnent les mêmes mots ; Lugus et le code machine les jouent.
 
+Depuis la 0.940 : ce qu'une fonction sans nom prend **garde ce qu'il tient** : un tableau de flottants, de textes, de logiques, de
+structures, un tableau de tableaux, un texte, un relatif, une énumération, une structure se lisent et s'écrivent dedans comme autour.
+(Avant, sans rien dire, la case d'un tableau de flottants ou de textes y rendait ses bits, et un relatif s'y comparait sans son
+signe ; une structure était refusée.) Un nombre dont le type vient d'un appel s'écrit : `soit x: flottant = f();` ; le compilateur le
+demande (« une fonction sans nom prend « x » : écrivez son type »). Test : `tests/test_sans_nom.py`.
+
 Une variable qui reçoit une fonction (une fonction sans nom, le nom d'une fonction, ou une variable qui en tient une)
 s'appelle elle-même, même si une fonction du prélude ou intégrée porte son nom (`soit bas = fonction() { … }; bas();`).
 Pas encore pour un paramètre : un paramètre qui porte le nom d'une fonction du prélude appelle la fonction.
@@ -1454,7 +1460,8 @@ compilateurs, qui disent les mêmes refus.
 **Le nom, l'entier, le texte (0.938).** Trois mots, pour chaque énumération :
 
 ```
-afficher(Outil.nom(o));             // « gomme » ; « inconnu » pour 0 ; « ? » pour un nombre qui n'est à personne
+afficher(o);                        // « gomme » (0.940 : une valeur se montre par son nom) ; entier(o) : son nombre
+afficher(Outil.nom(o));             // le même texte ; « inconnu » pour 0 ; « ? » pour un nombre qui n'est à personne
 soit lu: Outil = Outil.de(7);       // l'entier 7 en Outil : pipette ; inconnu si aucune valeur ne vaut 7
 soit dit: Outil = Outil.du_nom("gomme");   // le texte en Outil ; inconnu si aucun nom ne convient
 ```
@@ -1659,21 +1666,37 @@ fonction signe(n): texte {
 Les deux compilateurs font la même réécriture des jetons (`portees`) : la deuxième variable s'appelle « x·2 » pour eux, et les
 messages disent toujours `x`. Test : `tests/test_portee.py`.
 
-## 24. Un tableau se montre comme il s'écrit (0.940)
+## 24. Une valeur se montre comme elle s'écrit (0.940)
 
-`afficher`, `ecrire`, `texte` et `+` avec un texte montrent ce que tient un tableau :
+`afficher`, `ecrire`, `texte` et `+` avec un texte montrent ce que tient un tableau, une structure, une énumération :
 
 ```
 afficher([1, 2, 3]);                    // [1, 2, 3]
 afficher(["un", "deux"], [1.5, 2.0]);   // ["un", "deux"] [1.5, 2.0]
 afficher([[1, 2], [3]]);                // [[1, 2], [3]]
-soit d = "t = " + t;                    // t = [1, 2, 3]
+
+structure Point { x: flottant, y: flottant }
+structure Trait { de: Point, vers: Point, outil: Outil, nom: texte }
+soit t = Trait { de: Point { x: 1.0, y: 2.0 }, outil: Outil.gomme };
+afficher(t);                            // Trait { de: Point { x: 1.0, y: 2.0 }, vers: nul, outil: gomme, nom: nul }
+afficher([t.de, Point { x: 3.0 }]);     // [Point { x: 1.0, y: 2.0 }, Point { x: 3.0, y: inconnu }]
+soit d = "de " + t.de + " avec " + t.outil;
 ```
 
-Le compilateur le sait par le type de la variable (`flottant[]`, `texte[]`, `logique[]`, les tableaux de tableaux) ou, pour des
-entiers, parce que la variable a reçu un tableau écrit, `tableau(n)` ou une copie. Une poignée qu'il ne connaît pas comme un tableau
-(un paramètre sans type) s'écrit toujours comme un nombre : donnez-lui son type. Pas encore : un tableau de structures.
-Exemple : `exemples128/montrer_tableaux.vtx`. Test : `tests/test_montrer.py`.
+- **Un tableau** : le compilateur le sait par le type de la variable (`flottant[]`, `texte[]`, `logique[]`, `entier[]`, `relatif[]`,
+  les tableaux de tableaux), d'un paramètre, d'un résultat, d'un champ ; ou parce qu'elle a reçu un tableau écrit, `tableau(n)`, une
+  copie. Une poignée qu'il ne connaît pas comme un tableau (un paramètre sans type) s'écrit comme un nombre : donnez-lui son type.
+- **Une structure** : son nom, puis chaque champ. Un texte est entre guillemets ; ce qui n'a jamais été posé se voit : `nul` pour une
+  référence, un texte, un tableau ; `inconnu` pour un flottant, un logique, une énumération. Une structure dans une autre se montre
+  aussi, sur quatre niveaux ; au-delà, `Noeud { … }` : une chaîne qui tourne en rond ne fait pas tourner le programme.
+- **Une énumération** : le nom de sa valeur (`gomme`) ; `entier(o)` donne son nombre.
+- `[p, q]`, où `p` et `q` sont des `Point`, est un `Point[]`.
+- Montrer une structure ne laisse rien dans le tas : les morceaux de texte sont rendus.
+
+Les fonctions qui montrent une structure ne sont écrites que si le programme en montre une : un programme qui n'en montre pas garde
+ses mots. Une valeur qui n'est pas du type attendu le dit avec les deux types : « une valeur de type flottant ne va pas là où l'on
+attend un entier : entier(…) la convertit ». Exemples : `exemples128/montrer_tableaux.vtx`, `exemples128/montrer_structures.vtx`.
+Test : `tests/test_montrer.py`.
 
 ## 25. Ce qu'un ADN garde de ses lancements (0.940)
 

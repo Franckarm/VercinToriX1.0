@@ -4879,3 +4879,30 @@ faux, ses mots sont joués par la machine des mots écrite en vtx, et vtx dit po
 
 Les deux lecteurs (chimie/adn_lecteur.vtx et chimie/adn.py) écrivent le même ADN, octet pour octet : 236 programmes du dépôt. Tests :
 `tests/test_programme_module.py`, `tests/test_outil_vtx.py`, `tests/test_adn_chemin.py`.
+
+## 122. Les souvenirs, les épreuves et « pourquoi » sans Rust ; une erreur des souvenirs corrigée (22 décembre, 0.940)
+
+**L'erreur.** Depuis la 0.859l, les copies privées des tableaux « en segments cumulant » occupent `@3[#1000000]` à `@3[#10FFFFF]`.
+Les souvenirs des atomes lourds commençaient au même endroit. Un programme qui avait les deux pouvait lire le compte d'un cœur comme
+un souvenir : `scene(1)` rendait 2 au lieu de 2686701, sans rien dire, dans les deux compilateurs et toutes les machines. Les
+souvenirs commencent maintenant à `@3[#1100000]` (`SOUVENIRS_DEBUT`), après les copies. Tests : `tests/test_reactions.py` (19),
+`tests/test_epreuves.py`.
+
+**Les souvenirs d'un lancement à l'autre, en code machine.** `vtx apprendre PROG.adn` : l'exécutable, en finissant, range ses
+souvenirs dans `EXE.souvenirs` ; l'outil les met dans l'intron `epigenome`, le même que celui de la machine Rust (la clé : la
+signature des mots et le nombre de mots ; une signature à lui). Au lancement suivant, l'outil les pose à côté de l'exécutable, qui les
+reprend avant son premier atome (`__x_souv_reprendre`, runtime_x64.vtx). Abîmés, ou ceux d'un autre programme : oubliés, tous.
+
+**Les épreuves.** L'intron `epreuves` : une épreuve par lancement noté : le code de sortie, la longueur et l'empreinte de ce que le
+programme écrit, la date, ses arguments, ses deux cents premières lignes. `vtx ranger` par-dessus un ADN du même nom garde les
+épreuves de l'ancien : c'est l'hérédité, un programme changé se compare à ce qu'il rendait avant. Une épreuve est jouée deux fois
+avant d'être notée : ce qui change d'une fois à l'autre ne se note pas.
+
+**« Pourquoi »** (vtxc/pourquoi.vtx) : le programme compilé avec sa trace, joué par la machine des mots écrite en vtx, puis l'état relu :
+les mêmes phrases que `lugus pourquoi` ; en mieux, un entier négatif se lit `-7`, et un tableau montre ses cases.
+
+**La patrouille du code machine.** Un exécutable porte deux sortes de témoins : la signature de tout son code, et celle de chaque
+réaction qui a un isotope lourd (`-> a lourd`). Il se relit avant de partir et à la fin ; une réaction à isotope lourd se relit à
+chaque entrée et à chaque sortie. Un seul bit changé dans le fichier, et il ne part pas (soixante avaries au hasard sur soixante).
+Son coût ne se mesure pas : un code de 40 Ko se relit en quelques microsecondes. Tests : `tests/test_patrouille_x64.py`.
+

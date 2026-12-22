@@ -1495,6 +1495,16 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    première version de l'outil. Reste, pour la 0.940 : la patrouille et les témoins pendant l'exécution, les souvenirs
    (éprouver, apprendre, oublier), « pourquoi ». Notés : le tableau d'une énumération (`Outil[]`), la récursion sans fin,
    quelques messages qui diffèrent entre les deux compilateurs, les cubes sur disque dans la machine des mots.*
+   *0.940 (22 décembre, livrée avec la 0.939, qui n'a pas été essayée seule) : (1) L'autonomie, second pas : `pourquoi`,
+   `apprendre`, `oublier`, `eprouver` dans l'outil ; les souvenirs d'un lancement à l'autre en code machine ; un ADN rangé de
+   nouveau hérite de ses épreuves ; la patrouille : un exécutable se relit au départ et à la fin, une réaction à isotope lourd à
+   chaque entrée et sortie. Plus rien n'attend la machine Rust. (2) Deux erreurs silencieuses, anciennes, trouvées en route : les
+   souvenirs des réactions et les copies des tableaux cumulés partageaient un cube (0.859l) ; un tableau de flottants ou de
+   textes, un relatif, pris par une fonction sans nom, y perdait son type (0.859n) : la case rendait ses bits. (3) Le langage :
+   la portée d'une variable est son bloc ; une récursion sans fin s'arrête et dit sa ligne ; un tableau, une structure, une
+   énumération se montrent comme ils s'écrivent ; `[p, q]` est un `Point[]` ; `entier[]` écrit se souvient d'être un tableau ;
+   le message d'une valeur du mauvais type dit les deux types. Reste noté : le tableau d'une énumération (`Outil[]`), « pourquoi »
+   pour tout le code, `vtx refaire` (un ADN abîmé au-delà de ses témoins, dont le texte est vrai), l'heure locale.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

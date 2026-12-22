@@ -119,11 +119,13 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
 - reçoit : les boucles en segments.
 - transmet : les tableaux cumulés.
 
-**L'outil vtx (vtxc/vtx.vtx, 0.939)**
+**L'outil vtx (vtxc/vtx.vtx ; vtxc/epreuves.vtx, vtxc/pourquoi.vtx)**
 - couche : logiciel
 - rôle : le seul exécutable : juge (exemples, promesses), forge, lance ; range, relit, transcrit et lance un ADN ; s'installe et
   se reconstruit. Il importe vtxc128, le lecteur d'ADN et la machine des mots, et ne fait que les mener.
-- possède : le cube 2500 de l'étage 2 ; l'atelier (`~/.vercintorix/arn` : une forme par nom, et son témoin).
+- possède : les cubes 2500 à 2506 de l'étage 2 (2501 les souvenirs, 2504 ce que rend un programme éprouvé, 2505 et 2506 les
+  épreuves) ; l'atelier (`~/.vercintorix/arn` : une forme par nom, son témoin, ses souvenirs) ; les introns `epigenome` et
+  `epreuves` d'un ADN (0.940 : `vtxc/epreuves.vtx`).
 - reçoit : la ligne de commande.
 - transmet : les mots de vtxc128 au lecteur d'ADN (en mémoire, sans fichier) ; les exécutables au système.
 

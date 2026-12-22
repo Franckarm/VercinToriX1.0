@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.939)
+# Commencer avec Vercintorix (0.940)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -27,12 +27,16 @@ vtx_neuf.exe ranger programme.vtx           programme.adn
 vtx_neuf.exe programme.adn [ARGUMENTS…]     vérifié, réparé s'il le faut, puis lancé
 vtx_neuf.exe relire programme.adn saine.adn ce qui était abîmé, et la copie saine
 vtx_neuf.exe carte programme.adn            ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle
+vtx_neuf.exe eprouver programme.adn 70      ce qu'il rend avec 70, noté dans l'ADN ; sans argument : tout ce qui est noté, rejoué
+vtx_neuf.exe apprendre programme.adn        ses souvenirs (ce que ses réactions ont déjà calculé) gardés pour la fois suivante
 ```
+
+**D'où vient une valeur** : `vtx_neuf.exe pourquoi programme.vtx` lance un programme à réactions, puis remonte chaque liaison
+jusqu'aux nombres et aux entrées dont elle vient.
 
 **vtx lui-même** : `vtx_neuf.exe construire .` le refait depuis ses sources ; `vtx_neuf.exe version` dit sa version.
 
-Pas encore dans vtx (0.939) : la patrouille et les témoins pendant l'exécution, les souvenirs (éprouver, apprendre, oublier) et
-« pourquoi ». Ils viennent ensuite ; jusque-là ils restent dans la machine Rust (`vtx-rs`), que l'essai ne construit plus.
+Tout cela se fait sans Rust ni Python. La machine Rust (`vtx-rs`) ne sert plus que de témoin, dans les vérifications.
 
 Une erreur donne la ligne et ce qui ne va pas (`erreur ligne 3 : symbole attendu : « ; »`) ; un « ; » oublié est
 signalé à la ligne suivante.
@@ -117,7 +121,7 @@ fonction principal() {
 - Le cube : le point de matière `#RRGGBB` (`p.r`, `p.v`, `p.b`, `p.etat`…), les quits (`x.q(i)`, `<<q`, `min4`…), les tableaux `de quits` et `de logique` (64 valeurs par mot sur Lugus).
 - La logique : `vrai`, `faux`, `inconnu`, `variable`, et `et4`, `ou4`, `non4`, `anti`, `fusion`, `consensus`, `selon`.
 - Plusieurs cœurs : `pour i dans 0..n en segments { … }`, ou simplement plusieurs appels de fonctions à la suite : le compilateur range lui-même dans des accords ce qui peut tourner en même temps.
-- `afficher(x)` écrit un résultat en clair (`afficher(a, b, c)` : plusieurs sur une ligne) ; un texte se colle avec `+` (`"n = " + n`) ; maths : `racine sinus cosinus tangente exponentielle logarithme puissance arctangente plancher plafond pi()` ; hasard : `hasard(n)`, `hasard_entre(a, b)`, `hasard_flottant()`, `graine(n)` (reproductible) ou `graine_bruit()` (imprévisible), `bruit()`, `bruit_logique()`.
+- `afficher(x)` écrit un résultat en clair (`afficher(a, b, c)` : plusieurs sur une ligne) ; un tableau, une structure, une énumération se montrent comme ils s'écrivent (`[1, 2]`, `Point { x: 1, y: 2 }`, `gomme`) ; un texte se colle avec `+` (`"n = " + n`) ; maths : `racine sinus cosinus tangente exponentielle logarithme puissance arctangente plancher plafond pi()` ; hasard : `hasard(n)`, `hasard_entre(a, b)`, `hasard_flottant()`, `graine(n)` (reproductible) ou `graine_bruit()` (imprévisible), `bruit()`, `bruit_logique()`.
 - `importer "fichier.vtx" comme f;` reprend un autre fichier (`f.aire(2.0)`) ; un programme s'importe aussi, son `principal` est laissé de côté.
 - `exemple aire(1.0) == pi();` : un exemple, rejoué avant chaque forge ; faux, il arrête tout.
 

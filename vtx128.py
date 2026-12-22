@@ -2816,7 +2816,8 @@ class Analyseur:
         self.masques.append(masque)
         # 0.859v : une fonction sans nom qui rend autre chose qu'un entier donne son type à la variable qui la reçoit
         # (soit f = fonction(): flottant { … } : f() est un flottant)
-        sig = faire_sig(ptypes, rtype, None) if rtype != "e" else None
+        # 0.940 : ses paramètres aussi : f(3) convertit 3 pour un paramètre flottant (avant, il y passait comme un entier)
+        sig = faire_sig(ptypes, rtype, None) if any(t != "e" for t in ptypes + [rtype]) else None
         if not pvars:
             e = ("appel", "__fermer", [("fref", nom, l), ("nombre", vit), ("nombre", dure), boite, ("nombre", masque),
                                        ("emasque", len(self.masques) - 1)], l)
@@ -7009,6 +7010,16 @@ class Generateur:
                 raise VtxError(f"ligne {e[2]} : « {e[1]} » ne convient pas à {nom_sig(voulu)} : {dit}")
             self.expr_e(e)
             return voulu
+        if est_sig(voulu) and e[0] == "appel" and isinstance(e[1], str) and e[1].startswith("__fermer"):
+            # 0.940 : une fonction sans nom, de même
+            fr = e
+            while fr[0] == "appel":
+                fr = fr[2][0]
+            f = self.fonctions.get(fr[1]) or self.reserve.get(fr[1])
+            sf = faire_sig(f.ptypes, f.rtype or "e")
+            if sig_base(sig_norm(sf)) != sig_base(sig_norm(voulu)):
+                raise VtxError(f"ligne {ligne_de(e)} : cette fonction sans nom ne convient pas à {nom_sig(voulu)} : elle est "
+                               f"{nom_sig(sf)}")
         if e[0] == "blit":
             e = ("qnombre", e[1]) if voulu == "q" else ("nombre", e[2])
         if est_ref(voulu) and e == ("nombre", 0):
@@ -8777,6 +8788,23 @@ def prendre_autour(boites, d, ensembles, tables):
             ici.update((f"{k}·{x}", t) for x, t in la.items() if not x[0].isdigit())
 
 
+def cible_de(h):
+    """0.940 : la variable qui tient la fonction qu'appelle h (("appelv", …), par __resoudre ou non) ; None : autre chose"""
+    if not isinstance(h, tuple) or not h or h[0] != "appelv":
+        return None
+    c = h[1][2][0] if h[1][0] == "appel" and h[1][1] == "__resoudre" else h[1]
+    return c[1] if c[0] == "var" else None
+
+
+def sig_sans_relatif(t):
+    """un type de fonction, ses relatifs devenus des entiers"""
+    if not est_sig(t):
+        return t
+    ps, r = sig_parts(t)
+    n = lambda x: sig_sans_relatif(x) if est_sig(x) else "e" if x in ("z", "Z") or fin_z(x) else x
+    return faire_sig([n(x) for x in ps], n(r), sig_promesse(t))
+
+
 def typer_relatifs(fs, types_champs, lignes_champs):
     """0.874 (vtxc128), 0.936 ici : les entiers relatifs naturels. Un relatif est un entier dont <, <=, >, >=, /, % et >>
     sont signés : une variable, un paramètre ou une fonction écrits « relatif », un « soit » posé d'un calcul relatif,
@@ -8805,6 +8833,22 @@ def typer_relatifs(fs, types_champs, lignes_champs):
     rel_f = {f.nom for f in fs if f.rtype == "z"}
     tabrel_f = {f.nom for f in fs if f.rtype == "Z"}
     du_prelude = {f.nom for f in fs if getattr(f, "origine", "") == "prélude"}
+    # 0.940 : une variable qui reçoit une fonction nommée prend son type (« soit g = moitie; » : g est une fonction(flottant):
+    # flottant) : ses arguments sont convertis, son résultat garde le sien. Avant, sans type écrit, un flottant y passait comme un
+    # entier et en revenait de même, sans rien dire
+    par_nom, sigs = {f.nom: f for f in fs}, {}
+
+    def sig_de(v):
+        if isinstance(v, tuple) and v and v[0] == "fref":
+            f = par_nom.get(v[1])
+            if f is not None and any(t != "e" for t in f.ptypes + [f.rtype or "e"]):
+                return faire_sig(f.ptypes, f.rtype or "e")
+        return sigs.get(v[1]) if isinstance(v, tuple) and v and v[0] == "var" else None
+
+    def rendu(h):
+        # le type que rend l'appel d'une fonction en valeur ; None : autre chose
+        t = sigs.get(cible_de(h))
+        return sig_parts(t)[1] if t is not None else None
 
     def poignee(e):
         # la case d'un tableau dynamique : (lire 3 (+ (lire 3 (+ h 2)) i)) -> h
@@ -8824,6 +8868,8 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             return anid_v.get(h[1])
         if h[0] == "champ_ref":
             return anid_champs.get(h[2])
+        if h[0] == "appelv":
+            return rendu(h) if fin_z(rendu(h)) else None
         if h[0] == "appel" and isinstance(h[1], str):
             if h[1] in ("copie", "retirer", "enlever") and h[1] in du_prelude and h[2]:
                 t = anid(h[2][0])
@@ -8844,6 +8890,8 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             return h[1] in tenv
         if h[0] == "champ_ref":
             return h[2] in tabrel_champs
+        if h[0] == "appelv":
+            return rendu(h) == "Z"
         if h[0] == "appel" and isinstance(h[1], str):
             return h[1] in tabrel_f
         return False
@@ -8862,6 +8910,8 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             return e[1] in ("abs", "__min_relatif", "__max_relatif") or e[1] in rel_f
         if g == "champ_ref":
             return e[2] in rel_champs
+        if g == "appelv":
+            return rendu(e) == "z"
         h = poignee(e)
         return h is not None and est_tabrel(h, tenv)
 
@@ -8875,6 +8925,10 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             return 0
         if x[0] == "soit" and isinstance(x[1], str):
             t = x[4] if len(x) > 4 else None
+            sv = t if est_sig(t) else sig_de(x[2]) if t is None else None
+            if sv is not None and x[1] not in sigs:
+                sigs[x[1]] = sv
+                n += 1
             if x[1] not in env and (t == "z" or (t in (None, "e") and est_relatif(x[2], env, tenv))):
                 env.add(x[1])
                 n += 1
@@ -8926,6 +8980,8 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             y = ("appel", "__min_relatif" if y[1] == "min" else "__max_relatif") + y[2:]
         if y[0] == "soit" and len(y) > 4 and (y[4] in ("z", "Z") or fin_z(y[4])):
             y = y[:4] + (None,) + y[5:]
+        elif y[0] == "soit" and len(y) > 4 and (est_sig(y[4]) or (y[4] is None and sig_de(y[2]) is not None)):
+            y = y[:4] + (sig_sans_relatif(y[4] or sig_de(y[2])),) + y[5:]
         return y
 
     boites = {}
@@ -8936,23 +8992,27 @@ def typer_relatifs(fs, types_champs, lignes_champs):
         tenv = {p for p, t in zip(f.params, f.ptypes) if t == "Z"}
         anid_v.clear()
         anid_v.update((p, t) for p, t in zip(f.params, f.ptypes) if fin_z(t))
-        prendre_autour(boites, f.prof, (env, tenv), (anid_v,))
+        sigs.clear()
+        sigs.update((p, t) for p, t in zip(f.params, f.ptypes) if est_sig(t))
+        prendre_autour(boites, f.prof, (env, tenv), (anid_v, sigs))
         if f.boites:
             f.corps = sortir_des_boites(f.corps, f.prof)
         while soits(f.corps, env, tenv) > 0:
             pass
-        boites[f.prof] = (set(env), set(tenv)), (dict(anid_v),)
+        boites[f.prof] = (set(env), set(tenv)), (dict(anid_v), dict(sigs))
         f.corps = signer(f.corps, env, tenv, [0])
         if f.boites:
             f.corps = rentrer_dans_les_boites(f.corps, f.prof, {})
     for f in fs:
         if f.rtype in ("z", "Z") or fin_z(f.rtype):
             f.rtype = "e"
-        f.ptypes = ["e" if t in ("z", "Z") or fin_z(t) else t for t in f.ptypes]
+        f.rtype = sig_sans_relatif(f.rtype)
+        f.ptypes = ["e" if t in ("z", "Z") or fin_z(t) else sig_sans_relatif(t) for t in f.ptypes]
     for st, cs in types_champs.items():
         for c in cs:
             if cs[c] in ("z", "Z") or fin_z(cs[c]):
                 cs[c] = "e"
+            cs[c] = sig_sans_relatif(cs[c])
 
 
 def typer_textes(fs, types_champs, montre=None):
@@ -8972,6 +9032,11 @@ def typer_textes(fs, types_champs, montre=None):
               if getattr(f, "origine", "") != "prélude" and "t" in f.ptypes}
     rsig = {f.nom: f.rtype for f in fs if est_sig(f.rtype)}   # 0.6x : les fonctions qui rendent une fonction
     sigv = {}                                                # 0.6x : les variables d'un type de fonction
+
+    def rendu(h):
+        """0.940 : le type que rend l'appel d'une fonction en valeur ; None : autre chose"""
+        t = sigv.get(cible_de(h))
+        return sig_parts(t)[1] if t is not None else None
     du_prelude = {f.nom for f in fs if getattr(f, "origine", "") == "prélude"}
     champs = {}
     for _st, cs in types_champs.items():
@@ -9034,6 +9099,8 @@ def typer_textes(fs, types_champs, montre=None):
         if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
             t = champs_tab.get(h[2])
             return None if est_tabref(t) else t
+        if h[0] == "appelv":
+            return rendu(h) if est_anid(rendu(h)) else None
         p = poignee(h)
         t = anid(p) if p is not None else None
         return t[2:] if est_anid(t) and est_tab(t[2:]) else None
@@ -9102,6 +9169,14 @@ def typer_textes(fs, types_champs, montre=None):
             if est_anid(t) and est_tab(t[2:]):
                 meme_tab(t[2:], x[3], x[4], "cette case")
                 return x[:3] + (attendu(t[2:], x[3]),) + x[4:]
+        if g == "appelv" and cible_de(x) in sigv:
+            # 0.940 : les arguments d'une fonction en valeur : un tableau écrit prend le type attendu
+            ps = sig_parts(sigv[cible_de(x)])[0]
+            if len(x[2]) == len(ps):
+                for i, (t, a) in enumerate(zip(ps, x[2])):
+                    if est_tab(t):
+                        meme_tab(t, a, x[3], f"l'argument {i + 1} de {cible_de(x)}")
+                return x[:2] + ([attendu(t, a) for t, a in zip(ps, x[2])],) + x[3:]
         if g == "appel" and isinstance(x[1], str):
             if x[1] in ptab and len(x[2]) == len(ptab[x[1]]):
                 for i, (t, a) in enumerate(zip(ptab[x[1]], x[2])):
@@ -9141,6 +9216,8 @@ def typer_textes(fs, types_champs, montre=None):
         if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
             t = type_champ(h)[0]
             return t[2:] if est_ref(t) else None
+        if h[0] == "appelv":
+            return rendu(h)[2:] if est_ref(rendu(h)) else None
         p = poignee(h)
         return tableau_ref(p) if p is not None else None
 
@@ -9183,7 +9260,7 @@ def typer_textes(fs, types_champs, montre=None):
             return rtabref.get(h[1]) or literal_refs(h)
         if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
             return champs_ref.get(h[2])
-        return None
+        return rendu(h)[2:] if est_tabref(rendu(h)) else None
 
     def en_ref(nom, v, l=0):
         return ("appel", "__ranger_ref:" + nom, [v], ligne_de(v) or l)
@@ -9212,7 +9289,7 @@ def typer_textes(fs, types_champs, montre=None):
             if h[1] == "copie" and "copie" in du_prelude and len(h[2]) == 1:
                 return tableau_logique(h[2][0])
             return h[1] in rtablog or literal_logique(h)
-        return False
+        return rendu(h) == "L"
 
     def en_code(v):
         # un logique rangé dans un tableau de logiques : son code (vrai et faux écrits : 2 et 1, pas 1 et 0)
@@ -9244,7 +9321,7 @@ def typer_textes(fs, types_champs, montre=None):
             if h[1] == "copie" and "copie" in du_prelude and len(h[2]) == 1:
                 return tableau_flottant(h[2][0])
             return h[1] in rtabflot or literal_flottant(h)
-        return False
+        return rendu(h) == "F"
 
     def tableau_entiers(h):
         """0.940 : un tableau d'entiers, à coup sûr : écrit ([1, 2]), neuf (tableau(n)), une copie, une variable qui en tient un, une
@@ -9371,11 +9448,7 @@ def typer_textes(fs, types_champs, montre=None):
             return e[2] in champs_texte
         if g == "bin" and e[1] == "+":
             return est_texte(e[2], env) or est_texte(e[3], env)
-        if g == "appelv" and e[1][0] == "var":
-            # 0.6x : l'appel d'une valeur de fonction dont le type dit qu'elle rend un texte
-            sv = sigv.get(e[1][1])
-            return sv is not None and sig_parts(sv)[1] == "t"
-        return False
+        return rendu(e) == "t"                 # 0.6x : l'appel d'une valeur de fonction dont le type dit qu'elle rend un texte
 
     def soits(x, acc):
         if isinstance(x, list):
@@ -9543,7 +9616,7 @@ def typer_textes(fs, types_champs, montre=None):
         sigv.update((p, t) for p, t in zip(f.params, f.ptypes) if est_sig(t))
         # 0.940 : les variables des fonctions autour gardent ce qu'elles tiennent (avant, un tableau de flottants ou de textes pris par
         # une fonction sans nom se lisait comme des entiers)
-        tables = (tabn, tabref, tabent, refs, enumv, env)
+        tables = (tabn, tabref, tabent, refs, enumv, sigv, env)
         prendre_autour(boites, f.prof, ensembles, tables)
         if f.boites:
             f.corps = sortir_des_boites(f.corps, f.prof)
@@ -9827,8 +9900,8 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
             f.origine = "prélude"
         fs = fs + pre
     montre = ce_qui_se_montre(a)
+    trampoline = resoudre_valeurs(fs)          # 0.940 : d'abord : le type d'une fonction en valeur peut être relatif
     typer_relatifs(fs, a.types_champs, a.lignes_champs)
-    trampoline = resoudre_valeurs(fs)
     typer_textes(fs, a.types_champs, montre)
     if not COMPAT_64 and ENTIER_LARGE:         # 0.939 : « dunon; » : flottant(), pi()… restent ceux de 64 bits
         vers_lugus(fs)

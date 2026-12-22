@@ -14,13 +14,14 @@ s'y ouvrent de toute façon).
 | Programme | Ce qu'il montre |
 |---|---|
 | `cercle.vtx`, `roue.vtx` | 0.939 : un programme qui est aussi un module, et un programme qui l'importe ; des exemples et des promesses jugés avant chaque forge ; l'ADN de `roue.vtx` porte aussi `cercle.vtx` |
+| `montrer_tableaux.vtx`, `montrer_structures.vtx` | 0.940 : une valeur se montre comme elle s'écrit : tableaux, structures, énumérations ; ce qui n'a jamais été posé se voit (`nul`, `inconnu`) |
 | `abimer.vtx` | 0.939 : change un chiffre dans quelques mots d'un ADN, pour voir vtx le réparer (`vtx relire`) ; lire et écrire un fichier |
 | `bonjour128.vtx` | pi à 33 chiffres, 30 ! en entier_petuar, un point de matière et un mélange |
 | `degrade128.vtx` | une image de points de matière, la transparence qui descend de gauche à droite |
 | `panel.vtx` | une réaction : un panel d'atomes rangés par vagues, l'élément déduit de la valence (`python vtx128.py molecule`) |
 | `mandel_reaction.vtx` | Mandelbrot en réaction : les atomes lourds d'une même vague forgés sur plusieurs cœurs |
-| `scene_incrementale.vtx` | le calcul incrémental : une scène rappelée 60 fois, seuls les atomes dont une entrée a changé réagissent (10 fois moins d'instructions) ; `python vtx128.py run` |
-| `alternance.vtx` | les souvenirs rangés comme Fischer : cinq décors qui alternent, le calcul lourd ne réagit que cinq fois sur soixante (`lugus pourquoi exemples128/alternance.vtx image.fond`) |
+| `scene_incrementale.vtx` | le calcul incrémental : une scène rappelée 60 fois, seuls les atomes dont une entrée a changé réagissent (10 fois moins d'instructions) ; rangé, `vtx apprendre` garde ses souvenirs pour le lancement suivant |
+| `alternance.vtx` | les souvenirs rangés comme Fischer : cinq décors qui alternent, le calcul lourd ne réagit que cinq fois sur soixante (`vtx pourquoi exemples128/alternance.vtx image.fond`) |
 | `chute.vtx` | une réaction avec unités physiques (m, m/s², s), contrats (`exige`, `garantit`) et exemples vérifiés à la compilation |
 | `releves.vtx` | des tableaux dans une réaction (`pour chaque`, `garder`), deux résultats (`-> moyenne, ecart`), `selon`, une division réparée (`reparer … par`) ; s'ouvre sur la paillasse d'Ogmios |
 | `freinage.vtx` | l'ADN vivant : `-> a lourd` (un isotope lourd), relu par la patrouille à chaque entrée et sortie ; `lugus ranger`, puis `LUGUS_AVARIE=1000050:15:100 lugus exemples128/freinage.adn` (réparé) ou `LUGUS_AVARIE=1000001:20:70 …` (l'apoptose) |
