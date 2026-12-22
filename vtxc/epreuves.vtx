@@ -1,0 +1,588 @@
+// epreuves.vtx (0.940) : ce qu'un ADN garde de ses lancements. Inséré dans l'outil (vtx.vtx).
+//   vtx apprendre PROG.adn [ARGUMENTS…]   lancé, puis ses souvenirs gardés (l'intron « epigenome ») : les atomes lourds des
+//                                         réactions, pour les mêmes entrées, ne réagiront plus, même au lancement suivant
+//   vtx oublier PROG.adn                  ses souvenirs retirés
+//   vtx eprouver PROG.adn ARGUMENTS…      lancé, et ce qu'il a rendu noté dans l'ADN (l'intron « epreuves »)
+//   vtx eprouver PROG.adn                 toutes ses épreuves rejouées : rend-il encore la même chose ?
+//   vtx eprouver PROG.adn --refaire       ses épreuves notées de nouveau, comme il est aujourd'hui ;  --oublier : retirées
+// Un ADN rangé de nouveau hérite des épreuves de celui d'avant (adn.heriter_des_epreuves).
+
+constante O_LU = 41943040001;           // (2500 << 24 : l'outil) où s'arrête une lecture
+constante O_CODE = 41943040002;         // le dernier programme joué : son code de sortie, l'empreinte de ce qu'il a écrit
+constante O_EMPREINTE = 41943040003;
+constante O_ATTENDU = 41943040004;      // une épreuve : code, longueur, empreinte, date, lignes gardées
+constante SOUV = 41959817216;           // 2501 << 24 : les souvenirs, l'adresse et le mot
+constante SORTIE = 42010148864;         // 2504 << 24 : ce qu'il a écrit
+constante EPRA = 42026926080;           // 2505 << 24 : les épreuves de l'ADN
+constante EPR = 42043703296;            // 2506 << 24 : celles qui s'écrivent
+
+// ------------------------------------------------------------------------------------------ l'exécutable, lancé et attendu
+// un mot de la ligne de commande, tel quel pour le système : rien n'y est remplacé (ni « $ », ni « ` » sous Linux)
+fonction mot_du_systeme(t: texte): texte {
+    si systeme() == 2 {
+        retour guillemets(t);
+    }
+    retour "'" + remplacer(t, "'", "'\\''") + "'";
+}
+
+fonction commande_de(exe: texte): texte {
+    si systeme() == 2 {
+        retour guillemets(remplacer(exe, "/", "\\"));       // Windows : pas de « / » dans le nom d'un programme lancé
+    }
+    si commence_par(exe, "/") == 0 {
+        retour mot_du_systeme("./" + exe);
+    }
+    retour mot_du_systeme(exe);
+}
+
+// les mots de la ligne de commande depuis le mot k, pour le système
+fonction suite_de(k): texte {
+    soit t: texte = "";
+    pour i dans k..nombre_arguments() {
+        t = t + " " + mot_du_systeme(mot_de_ligne(i));
+    }
+    retour t;
+}
+
+// une variable posée pour ce lancement-là
+fonction avec_variable(nom: texte, valeur: texte): texte {
+    si systeme() == 2 {
+        retour "set " + nom + "=" + valeur + "&& ";
+    }
+    retour nom + "=" + valeur + " ";
+}
+
+// un brin ouvert, vérifié (réparé et réécrit s'il le faut) ; rend le nombre de ses mots
+fonction ouvrir_le_brin(chemin: texte) {
+    present_ou_quitter(chemin);
+    preparer_adn(chemin);
+    si finit_par(chemin, ".cub") {
+        soit mere: texte = nom_de_mere(chemin);
+        si commence_par(nom_seul(chemin), "cube128-" + mere) {
+            cube_mere(mere);
+        }
+    }
+    soit etat = adn.verbe_ouvrir(chemin);
+    si etat != adn.E_VRAI && etat != adn.E_FAUX {
+        quitter(1);
+    }
+    soit n = @2[adn.G + adn.G_N];
+    si n == 0 {
+        ecrire("vtx : " + chemin + " ne porte aucun mot\n");
+        quitter(1);
+    }
+    retour n;
+}
+
+// son exécutable, ou la raison pour laquelle il n'en a pas, dite ; l'ADN seul garde quelque chose de ses lancements
+fonction exe_pour(chemin: texte, verbe: texte): texte {
+    si finit_par(chemin, ".adn") == 0 {
+        ecrire("vtx " + verbe + " : " + chemin + " n'est pas un ADN (vtx ranger PROG.vtx en fait un)\n");
+        quitter(1);
+    }
+    ouvrir_le_brin(chemin);
+    soit e: texte = forme_du_brin(chemin);
+    si car(e, 0) == '!' {
+        ecrire("vtx " + verbe + " : " + chemin + " ne se forge pas : " + sous_texte(e, 1, longueur(e)) + "\n");
+        quitter(1);
+    }
+    retour e;
+}
+
+// ------------------------------------------------------------------------------------------ les souvenirs
+// un nombre écrit dans un texte de l'étage 2, à partir de a ; O_LU : où il s'arrête
+fonction nombre_a(a, fin) {
+    soit v = 0;
+    soit i = a;
+    tantque i < fin && @2[i] >= '0' && @2[i] <= '9' {
+        v = v * 10 + @2[i] - '0';
+        i = i + 1;
+    }
+    @2[O_LU] = i;
+    retour v;
+}
+
+// l'empreinte de n mots de 128 bits (SOUV) : celle de vtx-rs (signature_souvenirs), l'adresse puis le mot
+fonction signature_des_souvenirs(n) {
+    soit h = adn.brasser(6215904648730267136 ^ (2 * n));
+    pour i dans 0..2 * n {
+        h = adn.brasser(h ^ (@2[SOUV + i] & 18446744073709551615));
+        h = adn.brasser(h ^ (@2[SOUV + i] >> 64));
+    }
+    retour h & 18446744073709551615;
+}
+
+// l'épigénome du brin ouvert, lu dans SOUV (adresse, mot…) ; rend le nombre des souvenirs ; 0 s'il n'en a pas, ou s'ils ne
+// valent plus rien (d'un autre programme, abîmés : oubliés, jamais lus de travers)
+fonction lire_epigenome() {
+    si adn.trouver_section("epigenome") == 0 {
+        retour 0;
+    }
+    soit i = adn.INTR + @2[adn.G + adn.G_SDEB];
+    soit fin = adn.INTR + @2[adn.G + adn.G_SFIN];
+    // cle|SIGNATURE DES MOTS|SIGNATURE DES SOUVENIRS
+    si fin < i + 4 || @2[i] != 'c' || @2[i + 3] != '|' {
+        ecrire("vtx : l'épigénome est illisible : oublié\n");
+        retour 0;
+    }
+    si nombre_a(i + 4, fin) != adn.signature(0, @2[adn.G + adn.G_N]) {
+        ecrire("vtx : l'épigénome est celui d'un autre programme : oublié\n");
+        retour 0;
+    }
+    soit sceau = nombre_a(@2[O_LU] + 1, fin);
+    soit n = 0;
+    i = @2[O_LU] + 1;
+    tantque i < fin {
+        @2[SOUV + 2 * n] = nombre_a(i, fin);
+        @2[SOUV + 2 * n + 1] = nombre_a(@2[O_LU] + 1, fin);
+        n = n + 1;
+        i = @2[O_LU] + 1;
+    }
+    si signature_des_souvenirs(n) != sceau {
+        ecrire("vtx : l'épigénome est abîmé : oublié\n");
+        retour 0;
+    }
+    retour n;
+}
+
+// les souvenirs de l'ADN posés à côté de son exécutable (EXE.souvenirs), où il les reprend ; ceux que l'ADN n'a pas s'en vont
+fonction poser_les_souvenirs(exe: texte) {
+    soit nom: texte = exe + ".souvenirs";
+    soit n = lire_epigenome();
+    si n == 0 {
+        si fichier_present(nom) {
+            ouvrir_lecture("efface:" + nom);
+        }
+        retour;
+    }
+    soit f = ouvrir_ecriture(nom);
+    si f == 0 - 1 {
+        retour;
+    }
+    pour i dans 0..n {
+        ecrire_texte(f, texte(@2[SOUV + 2 * i]) + ":" + texte(@2[SOUV + 2 * i + 1]) + "\n");
+    }
+    fermer(f);
+}
+
+fonction apprendre() {
+    soit brin: texte = mot_de_ligne(1);
+    soit exe: texte = exe_pour(brin, "apprendre");
+    // ce qu'il sait déjà est repris : il apprend encore
+    poser_les_souvenirs(exe);
+    soit code = lancer(avec_variable("VTX_APPRENDRE", "oui") + commande_de(exe) + suite_de(2));
+    si code != 0 {
+        ecrire("vtx : " + brin + " a fini avec le code " + texte(code) + " : rien n'est appris\n");
+        quitter(code);
+    }
+    // ce qu'il a écrit à la fin : « adresse:mot » par ligne
+    soit n = 0;
+    soit f = ouvrir_lecture(exe + ".souvenirs");
+    si f != 0 - 1 {
+        soit v = 0;
+        soit x = lire_car(f);
+        tantque x != 0 - 1 {
+            si x >= '0' && x <= '9' {
+                v = v * 10 + x - '0';
+            } sinon si x == ':' {
+                @2[SOUV + 2 * n] = v;
+                v = 0;
+            } sinon si x == 10 {
+                @2[SOUV + 2 * n + 1] = v;
+                v = 0;
+                n = n + 1;
+            }
+            x = lire_car(f);
+        }
+        fermer(f);
+    }
+    adn.retirer_section("epigenome");
+    si n == 0 {
+        ecrire("vtx : " + brin + " n'a pas de souvenirs : aucune de ses réactions n'a d'atome lourd (l'appel d'une fonction pure qui boucle)\n");
+        retour;
+    }
+    adn.intron_texte("GU epigenome " + texte(n + 1) + "\ncle|" + texte(adn.signature(0, @2[adn.G + adn.G_N])) + "|"
+                     + texte(signature_des_souvenirs(n)) + "\n");
+    pour i dans 0..n {
+        adn.intron_texte(texte(@2[SOUV + 2 * i]) + ":" + texte(@2[SOUV + 2 * i + 1]) + "\n");
+    }
+    adn.intron_texte("AG\n");
+    si @2[adn.G + adn.G_ERR] != 0 {
+        ecrire("vtx : trop de souvenirs pour " + brin + " : il est gardé tel quel\n");
+        quitter(1);
+    }
+    adn.ecrire_adn(brin);
+    ecrire("l'épigénome : " + texte(n) + " mots de souvenirs rangés dans " + brin + "\n");
+}
+
+fonction oublier() {
+    soit brin: texte = mot_de_ligne(1);
+    soit n = ouvrir_le_brin(brin);
+    si finit_par(brin, ".adn") == 0 || adn.retirer_section("epigenome") == 0 {
+        ecrire("vtx : " + brin + " n'a pas de souvenirs\n");
+        retour;
+    }
+    adn.ecrire_adn(brin);
+    soit s: texte = nom_de_forme(brin) + ".souvenirs";
+    si fichier_present(s) {
+        ouvrir_lecture("efface:" + s);
+    }
+    ecrire("l'épigénome est oublié\n");
+}
+
+// ------------------------------------------------------------------------------------------ les épreuves
+// Dans l'intron « epreuves », une épreuve est une ligne « epreuve|CODE|LONGUEUR|EMPREINTE|DATE|LIGNES|COMBIEN|ARGUMENTS » (les
+// arguments séparés par des tabulations), puis ce que le programme a écrit, chaque ligne précédée de « > » : les deux cents
+// premières ; la longueur et l'empreinte sont celles de tout. Les retours chariot ne comptent pas : la même épreuve sous Windows
+// et sous Linux.
+constante LIGNES_GARDEES = 200;
+
+// les épreuves lues (EPRA) et celles qui s'écrivent (EPR) : une longueur, puis des caractères
+fonction epr_car(x) {
+    soit n = @2[EPR] + 1;
+    @2[EPR + n] = x;
+    @2[EPR] = n;
+}
+fonction epr_texte(t: texte) {
+    pour i dans 0..longueur(t) {
+        epr_car(car(t, i));
+    }
+}
+
+fonction lire_epreuves() {
+    @2[EPRA] = 0;
+    @2[EPR] = 0;
+    si adn.trouver_section("epreuves") == 1 {
+        soit d = @2[adn.G + adn.G_SDEB];
+        soit f = @2[adn.G + adn.G_SFIN];
+        pour i dans d..f {
+            @2[EPRA + 1 + i - d] = @2[adn.INTR + i];
+        }
+        @2[EPRA + 1 + f - d] = 10;
+        @2[EPRA] = f - d + 1;
+    }
+}
+
+// l'ADN réécrit avec les épreuves d'EPR (aucune : l'intron s'en va)
+fonction ranger_epreuves(brin: texte) {
+    adn.retirer_section("epreuves");
+    soit n = @2[EPR];
+    si n > 0 {
+        soit l = 0;
+        pour i dans 1..n + 1 {
+            si @2[EPR + i] == 10 {
+                l = l + 1;
+            }
+        }
+        adn.intron_texte("GU epreuves " + texte(l) + "\n");
+        pour j dans 1..n + 1 {
+            adn.intron_car(@2[EPR + j]);
+        }
+        adn.intron_texte("AG\n");
+    }
+    si @2[adn.G + adn.G_ERR] != 0 {
+        ecrire("vtx : trop d'épreuves pour " + brin + " : il est gardé tel quel\n");
+        quitter(1);
+    }
+    adn.ecrire_adn(brin);
+}
+
+// le programme lancé avec ces arguments (déjà écrits pour le système), sans clavier ; ce qu'il écrit dans SORTIE (une
+// longueur, puis ses caractères), son code dans O_CODE, l'empreinte de tout dans O_EMPREINTE
+fonction jouer_epreuve(exe: texte, args: texte) {
+    soit tampon: texte = exe + ".epreuve";
+    soit rien: texte = "/dev/null";
+    si systeme() == 2 {
+        rien = "nul";
+    }
+    @2[O_CODE] = lancer(commande_de(exe) + args + " > " + mot_du_systeme(tampon) + " 2>&1 < " + rien);
+    soit f = ouvrir_lecture(tampon);
+    soit h = 14695981039346656037;
+    soit n = 0;
+    si f != 0 - 1 {
+        soit x = lire_car(f);
+        tantque x != 0 - 1 {
+            si x != 13 {
+                h = ((h ^ x) * 1099511628211) & 18446744073709551615;
+                n = n + 1;
+                si n <= 4000000 {
+                    @2[SORTIE + n] = x;
+                }
+            }
+            x = lire_car(f);
+        }
+        fermer(f);
+        ouvrir_lecture("efface:" + tampon);
+    }
+    @2[SORTIE] = n;
+    @2[O_EMPREINTE] = h;
+}
+
+// l'épreuve jouée, écrite dans EPR ; args : comme dans l'intron (« COMBIEN|a<tab>b »)
+fonction noter_epreuve(args: texte, date) {
+    soit n = min(@2[SORTIE], 4000000);
+    soit lignes = 0;
+    soit fin = 0;
+    pour i dans 1..n + 1 {
+        si lignes < LIGNES_GARDEES {
+            fin = i;
+            si @2[SORTIE + i] == 10 || i == n {
+                lignes = lignes + 1;
+            }
+        }
+    }
+    epr_texte("epreuve|" + texte(@2[O_CODE]) + "|" + texte(@2[SORTIE]) + "|" + texte(@2[O_EMPREINTE]) + "|" + texte(date) + "|"
+              + texte(lignes) + "|" + args + "\n");
+    soit debut = 1;
+    pour j dans 1..fin + 1 {
+        si debut == 1 {
+            epr_car('>');
+        }
+        debut = @2[SORTIE + j] == 10;
+        epr_car(@2[SORTIE + j]);
+    }
+    si fin > 0 && debut == 0 {
+        epr_car(10);
+    }
+}
+
+// la ligne qui commence en a (jusqu'à fin), entre guillemets
+fonction ligne_dite(a, fin): texte {
+    si a >= fin {
+        retour "(rien : la fin)";
+    }
+    soit t: texte = "« ";
+    soit i = a;
+    tantque i < fin && @2[i] != 10 && i < a + 160 {
+        t = t + car_texte(@2[i]);
+        i = i + 1;
+    }
+    si i < fin && @2[i] != 10 {
+        t = t + "…";
+    }
+    retour t + " »";
+}
+
+fonction apres_ligne(a, fin) {
+    soit i = a;
+    tantque i < fin && @2[i] != 10 {
+        i = i + 1;
+    }
+    retour min(i + 1, fin);
+}
+
+// les arguments d'une épreuve : pour le système (sys = 1), ou pour les dire
+fonction arguments_dits(args: texte, sys): texte {
+    soit p = position(args, "|");
+    si sous_texte(args, 0, p) == "0" {
+        retour "";
+    }
+    soit t: texte = "";
+    soit m: texte = "";
+    pour i dans p + 1..longueur(args) + 1 {
+        si i < longueur(args) && car(args, i) != 9 {
+            m = m + car_texte(car(args, i));
+        } sinon {
+            si sys == 1 {
+                t = t + " " + mot_du_systeme(m);
+            } sinon si longueur(m) == 0 || position(m, " ") != 0 - 1 {
+                t = t + " " + guillemets(m);
+            } sinon {
+                t = t + " " + m;
+            }
+            m = "";
+        }
+    }
+    retour t;
+}
+
+// l'épreuve qui commence en a dans EPRA, lue : ses nombres en O_ATTENDU (code, longueur, empreinte, date, lignes), ses
+// arguments rendus ; O_LU : le début de ce qu'elle a gardé
+fonction lire_epreuve(a): texte {
+    soit fin = EPRA + 1 + @2[EPRA];
+    @2[O_LU] = a + 7;
+    pour k dans 0..5 {
+        @2[O_ATTENDU + k] = nombre_a(@2[O_LU] + 1, fin);
+    }
+    soit t: texte = "";
+    soit i = @2[O_LU] + 1;
+    tantque i < fin && @2[i] != 10 {
+        t = t + car_texte(@2[i]);
+        i = i + 1;
+    }
+    @2[O_LU] = i + 1;
+    retour t;
+}
+
+// ce qui vient d'être joué est-il ce que l'épreuve attend ? sinon, la première ligne qui diffère est dite
+fonction epreuve_tenue(garde_en): entier {
+    si @2[O_CODE] == @2[O_ATTENDU] && @2[SORTIE] == @2[O_ATTENDU + 1] && @2[O_EMPREINTE] == @2[O_ATTENDU + 2] {
+        retour 1;
+    }
+    ecrire("faux\n");
+    si @2[O_CODE] != @2[O_ATTENDU] {
+        ecrire("    le code de sortie : attendu " + texte(@2[O_ATTENDU]) + ", obtenu " + texte(@2[O_CODE]) + "\n");
+    }
+    si @2[SORTIE] == @2[O_ATTENDU + 1] && @2[O_EMPREINTE] == @2[O_ATTENDU + 2] {
+        retour 0;
+    }
+    soit a = garde_en;                       // les lignes gardées, chacune après son « > »
+    soit fa = EPRA + 1 + @2[EPRA];
+    soit b = SORTIE + 1;
+    soit fb = SORTIE + 1 + min(@2[SORTIE], 4000000);
+    pour l dans 0..@2[O_ATTENDU + 4] {
+        soit pareil = 1;
+        soit i = a + 1;
+        soit j = b;
+        tantque pareil == 1 && i < fa && @2[i] != 10 {
+            si j >= fb || @2[j] != @2[i] {
+                pareil = 0;
+            }
+            i = i + 1;
+            j = j + 1;
+        }
+        si pareil == 1 && j < fb && @2[j] != 10 {
+            pareil = 0;
+        }
+        si pareil == 0 {
+            ecrire("    ligne " + texte(l + 1) + ", attendu : " + ligne_dite(a + 1, fa) + "\n");
+            ecrire("    ligne " + texte(l + 1) + ", obtenu  : " + ligne_dite(b, fb) + "\n");
+            retour 0;
+        }
+        a = apres_ligne(a, fa);
+        b = apres_ligne(b, fb);
+    }
+    si @2[O_ATTENDU + 4] < LIGNES_GARDEES {
+        ecrire("    ligne " + texte(@2[O_ATTENDU + 4] + 1) + ", attendu : (rien : la fin)\n");
+        ecrire("    ligne " + texte(@2[O_ATTENDU + 4] + 1) + ", obtenu  : " + ligne_dite(b, fb) + "\n");
+    } sinon {
+        ecrire("    la différence est après la ligne " + texte(LIGNES_GARDEES) + " (l'empreinte de toute la sortie)\n");
+    }
+    retour 0;
+}
+
+// toutes les épreuves rejouées ; refaire : notées de nouveau, comme le programme est aujourd'hui ; seule : la k-ième (0 : toutes)
+fonction rejouer_epreuves(brin: texte, exe: texte, refaire, seule) {
+    soit a = EPRA + 1;
+    soit fin = EPRA + 1 + @2[EPRA];
+    soit k = 0;
+    soit tenues = 0;
+    soit jouees = 0;
+    tantque a < fin {
+        k = k + 1;
+        soit args: texte = lire_epreuve(a);
+        soit corps = @2[O_LU];
+        si seule == 0 || seule == k {
+            jouees = jouees + 1;
+            ecrire("l'épreuve " + texte(k) + ", " + nom_court(brin) + arguments_dits(args, 0) + " : ");
+            jouer_epreuve(exe, arguments_dits(args, 1));
+            si epreuve_tenue(corps) == 1 {
+                tenues = tenues + 1;
+                ecrire("vrai, ce qu'il rendait le " + date_texte(@2[O_ATTENDU + 3]) + "\n");
+            }
+            si refaire == 1 {
+                noter_epreuve(args, maintenant());
+            }
+        }
+        a = corps;
+        pour l dans 0..@2[O_ATTENDU + 4] {
+            a = apres_ligne(a, fin);
+        }
+    }
+    si refaire == 1 {
+        ranger_epreuves(brin);
+        ecrire("les épreuves de " + brin + " : " + texte(jouees) + " notée(s) de nouveau, dont " + texte(jouees - tenues) + " changée(s)\n");
+        retour;
+    }
+    si seule == 0 {
+        ecrire("les épreuves de " + brin + " : " + texte(tenues) + " tenue(s) sur " + texte(jouees) + "\n");
+    }
+    si tenues < jouees {
+        quitter(1);
+    }
+}
+
+fonction nom_court(p: texte): texte {
+    retour sous_texte(p, debut_du_nom(p), longueur(p));
+}
+
+fonction eprouver() {
+    soit brin: texte = mot_de_ligne(1);
+    soit n = nombre_arguments();
+    soit refaire = n == 3 && mot_de_ligne(2) == "--refaire";
+    soit exe: texte = exe_pour(brin, "eprouver");
+    poser_les_souvenirs(exe);
+    lire_epreuves();
+    si n == 3 && mot_de_ligne(2) == "--oublier" {
+        ranger_epreuves(brin);
+        ecrire("les épreuves de " + brin + " sont oubliées\n");
+        retour;
+    }
+    si @2[EPRA] > 0 && (n == 2 || refaire) {
+        rejouer_epreuves(brin, exe, refaire, 0);
+        retour;
+    }
+    si refaire {
+        ecrire("vtx eprouver : " + brin + " n'a pas d'épreuve à refaire\n");
+        quitter(1);
+    }
+    // une épreuve de plus : ses arguments, comme l'intron les garde
+    soit args: texte = texte(n - 2) + "|";
+    pour i dans 2..n {
+        soit m: texte = mot_de_ligne(i);
+        si position(m, "\t") != 0 - 1 || position(m, "\n") != 0 - 1 {
+            ecrire("vtx eprouver : un argument avec une tabulation ou une fin de ligne ne se note pas\n");
+            quitter(1);
+        }
+        si i > 2 {
+            args = args + "\t";
+        }
+        args = args + m;
+    }
+    // la même est déjà notée : elle est rejouée, seule
+    soit a = EPRA + 1;
+    soit fin = EPRA + 1 + @2[EPRA];
+    soit k = 0;
+    tantque a < fin {
+        k = k + 1;
+        soit la: texte = lire_epreuve(a);
+        si la == args {
+            rejouer_epreuves(brin, exe, 0, k);
+            retour;
+        }
+        a = @2[O_LU];
+        pour l dans 0..@2[O_ATTENDU + 4] {
+            a = apres_ligne(a, fin);
+        }
+    }
+    // jouée deux fois : ce qui change d'une fois à l'autre (l'heure, le hasard) ne serait jamais tenu
+    jouer_epreuve(exe, arguments_dits(args, 1));
+    soit code = @2[O_CODE];
+    soit nb = @2[SORTIE];
+    soit h = @2[O_EMPREINTE];
+    jouer_epreuve(exe, arguments_dits(args, 1));
+    pour z dans 1..min(@2[SORTIE], 4000000) + 1 {
+        ecrire_car(1, @2[SORTIE + z]);
+    }
+    si @2[SORTIE] > 0 && @2[SORTIE + min(@2[SORTIE], 4000000)] != 10 {
+        ecrire("\n");
+    }
+    si code != @2[O_CODE] || nb != @2[SORTIE] || h != @2[O_EMPREINTE] {
+        ecrire("vtx eprouver : ce qu'il écrit change d'un lancement à l'autre (l'heure, une durée, le hasard) : rien n'est noté\n");
+        quitter(1);
+    }
+    @2[EPR] = 0;
+    pour y dans 1..@2[EPRA] + 1 {
+        epr_car(@2[EPRA + y]);
+    }
+    noter_epreuve(args, maintenant());
+    ranger_epreuves(brin);
+    ecrire("l'épreuve " + texte(k + 1) + " est notée dans " + brin + " : ce qu'il rend" );
+    si n > 2 {
+        ecrire(" avec" + arguments_dits(args, 0));
+    }
+    si code != 0 {
+        ecrire(", le code de sortie " + texte(code));
+    }
+    ecrire(" (vtx eprouver " + brin + " la rejoue)\n");
+}

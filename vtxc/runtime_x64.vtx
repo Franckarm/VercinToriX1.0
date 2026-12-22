@@ -3229,6 +3229,75 @@ fonction __x_exe_dossier(): texte {
     retour texte_de_caracteres(r);
 }
 
+// ---- 0.940 : les souvenirs d'un lancement à l'autre. Les atomes lourds des réactions gardent les leurs dans le cube 1 de
+// l'étage 3 : pour les mêmes entrées, ils ne réagissent plus. EXE.souvenirs (« adresse:mot », un par ligne) est repris au début
+// d'un lancement, et réécrit à la fin de celui qui apprend (VTX_APPRENDRE : « vtx apprendre »). Seul un programme qui a des
+// souvenirs appelle ces fonctions. La zone est notée dans le brouillon (880 : son début, 881 : sa fin).
+fonction __x_souv_nom(): texte {
+    soit l = tableau(0);
+    soit k = 0;
+    soit base = 4294967295 << 32;
+    soit x = __service(38, base | k);
+    tantque x != (0 - 1) && k < 1000 {
+        ajouter(l, x);
+        k = k + 1;
+        x = __service(38, base | k);
+    }
+    retour __texte_plus(texte_de_caracteres(l), ".souvenirs");
+}
+
+fonction __x_souv_reprendre(debut, fin) {
+    soit b = __x_brouillon() + 880;
+    @[b] = debut;
+    @[b + 1] = fin;
+    soit f = ouvrir_lecture(__x_souv_nom());
+    si f == (0 - 1) {
+        retour;
+    }
+    soit a = 0;
+    soit v = 0;
+    soit x = lire_car(f);
+    tantque x != (0 - 1) {
+        si x >= 48 && x <= 57 {
+            v = v * 10 + x - 48;
+        } sinon si x == 58 {
+            a = v;
+            v = 0;
+        } sinon si x == 10 {
+            si a >= debut && a < fin {
+                @3[a] = v;
+            }
+            a = 0;
+            v = 0;
+        }
+        x = lire_car(f);
+    }
+    fermer(f);
+}
+
+fonction __x_souv_garder() {
+    soit b = __x_brouillon() + 880;
+    soit debut = @[b];
+    @[b] = 0;
+    si debut == 0 || longueur(__x_env("VTX_APPRENDRE")) == 0 {
+        retour;
+    }
+    soit f = ouvrir_ecriture(__x_souv_nom());
+    si f == (0 - 1) {
+        retour;
+    }
+    pour a dans debut..@[b + 1] {
+        soit v = @3[a];
+        si v != 0 {
+            ecrire_nombre(f, a);
+            ecrire_car(f, 58);
+            ecrire_nombre(f, v);
+            ecrire_car(f, 10);
+        }
+    }
+    fermer(f);
+}
+
 // ---- 0.899 : le Vergobret tient son carnet dans le programme même (le tandem avec Taranis). Le programme fini, ses
 // temps deviennent des preuves (la loi de Gutuater : gutuater/synapse.vtx, la preuve tremblée, l'usure, la borne), le
 // carnet et l'ARN du gène « carte » sont réécrits, et le lancement suivant les lit : plus besoin d'un programme à côté.

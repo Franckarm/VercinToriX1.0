@@ -941,11 +941,12 @@ def symbole_unite(k, v):
 
 # ------------------------------------------------------------------------------------------------ les souvenirs
 # Le calcul incrémental : un atome lourd (l'appel d'une fonction pure du programme) garde le souvenir de sa dernière
-# réaction, ses entrées et ce qu'il a donné, dans le cube 1 de l'étage 3 (@3[#1000000..#1FFFFFF] : le cube 0 garde le tas,
-# les copies et le journal des hypothèses, qui commence à #F00000). Quand la réaction est rappelée avec
+# réaction, ses entrées et ce qu'il a donné, dans le cube 1 de l'étage 3 (@3[#1100000..#1FFFFFF] : le cube 0 garde le tas
+# et le journal des hypothèses, qui commence à #F00000 ; 0.940 : après les copies des tableaux cumulés, @3[#1000000..#10FFFFF],
+# qui les effaçaient en silence : un souvenir de 1, 1, 1 passait pour vrai). Quand la réaction est rappelée avec
 # les mêmes entrées pour lui, il ne réagit pas : il redonne son souvenir ; et ce qui en dépend voit les mêmes entrées.
 SOUVENIRS = os.environ.get("VTX_SOUVENIRS", "1") != "0"     # VTX_SOUVENIRS=0 : sans (pour mesurer)
-SOUVENIRS_DEBUT, SOUVENIRS_FIN = 0x1000000, 0x2000000
+SOUVENIRS_DEBUT, SOUVENIRS_FIN = 0x1100000, 0x2000000
 ENV_COURANT = 16777211       # 0.859n : @3[…] : la fermeture appelée (lue à l'entrée de sa fonction)
 TYPES_BOITE = ("e", "i", "l", "f", "s", "x", "w", "p", "q", "t")   # 0.859n : __boite_lire_T, __boite_ecrire_T du prélude
 TYPE_LITTERAL = {"fnombre": "f", "snombre": "s", "inombre": "i", "wnombre": "w", "xnombre": "x", "qnombre": "q",

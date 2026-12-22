@@ -14,6 +14,8 @@
 importer "vtxc128.vtx" comme vtxc;
 importer "../chimie/adn_lecteur.vtx" comme adn;
 importer "../lugus/lugus.vtx";
+importer "pourquoi.vtx";
+importer "epreuves.vtx";
 
 // la signature des mots de vtxc128 (vtxc/vtxc128.mots) : l'intron « compilateur » des ADN rangés par cet outil. Écrite par
 // vtxc/signature_vtx.py, ou par « vtx construire » (vtx signer) ; elle ne sert à rien d'autre.
@@ -496,16 +498,7 @@ fonction maison(): texte {
 
 // l'exécutable lancé avec les mots de la ligne de commande depuis le mot k ; son code de sortie devient celui de vtx (0.859w)
 fonction lancer_exe(exe: texte, k) {
-    soit ligne: texte = guillemets(exe);
-    si systeme() == 2 {
-        ligne = guillemets(remplacer(exe, "/", "\\"));       // Windows : pas de « / » dans le nom d'un programme lancé
-    } sinon si commence_par(exe, "/") == 0 {
-        ligne = guillemets("./" + exe);
-    }
-    pour i dans k..nombre_arguments() {
-        ligne = ligne + " " + guillemets(mot_de_ligne(i));
-    }
-    quitter(lancer(ligne));
+    quitter(lancer(commande_de(exe) + suite_de(k)));        // (epreuves.vtx)
 }
 
 // ------------------------------------------------------------------------------------------ l'ADN
@@ -897,60 +890,63 @@ fonction empreintes() {
 // L'exécutable est gardé dans l'atelier, au nom du brin et de la signature de ses mots : la fois suivante, il est relu
 // (son empreinte) et lancé aussitôt.
 fonction lancer_brin(chemin: texte) {
-    present_ou_quitter(chemin);
-    preparer_adn(chemin);
-    si finit_par(chemin, ".cub") {
-        soit mere: texte = nom_de_mere(chemin);
-        si commence_par(nom_seul(chemin), "cube128-" + mere) {
-            cube_mere(mere);
-        }
+    soit n = ouvrir_le_brin(chemin);
+    soit exe: texte = forme_du_brin(chemin);
+    si car(exe, 0) != '!' {
+        poser_les_souvenirs(exe);
+        lancer_exe(exe, 1);
     }
-    soit etat = adn.verbe_ouvrir(chemin);
-    si etat != adn.E_VRAI && etat != adn.E_FAUX {
-        quitter(1);
-    }
-    soit n = @2[adn.G + adn.G_N];
-    si n == 0 {
-        ecrire("vtx : " + chemin + " ne porte aucun mot\n");
-        quitter(1);
-    }
+    ecrire("vtx : " + chemin + " est joué mot à mot par la machine écrite en vtx, plus lente : " + sous_texte(exe, 1, longueur(exe)) + "\n");
+    jouer_les_mots(n);
+}
+
+// le nom de l'exécutable d'un brin ouvert, dans l'atelier : le nom du brin, la signature de ses mots ; vide : pas d'atelier
+fonction nom_de_forme(chemin: texte): texte {
     soit a: texte = atelier();
-    soit exe: texte = a + nom_seul(chemin) + "-" + en_hexa(adn.signature(0, n), 16);
+    si longueur(a) == 0 {
+        retour "";
+    }
+    soit exe: texte = a + nom_seul(chemin) + "-" + en_hexa(adn.signature(0, @2[adn.G + adn.G_N]), 16);
     si systeme() == 2 {
         exe = exe + ".exe";
     }
-    si longueur(a) > 0 && garde(exe) {
-        lancer_exe(exe, 1);
+    retour exe;
+}
+
+// l'exécutable d'un brin ouvert : celui que garde l'atelier, ou forgé de son texte ; s'il n'y en a pas, « ! » et la raison
+fonction forme_du_brin(chemin: texte): texte {
+    soit exe: texte = nom_de_forme(chemin);
+    si longueur(exe) > 0 && garde(exe) {
+        retour exe;
     }
-    soit pourquoi: texte = "";
     si adn.prendre_texte() == 0 {
-        pourquoi = "il ne porte pas de texte";
-    } sinon si adn.sceau_du_texte() == adn.E_FAUX {
-        pourquoi = "son texte a été retouché depuis le rangement (son sceau ne le reconnaît pas)";
-    } sinon {
-        compiler_le_texte(adn.ETAGE2 + adn.TEXTE);
-        soit sceau = adn.sceau_du_texte();
-        si @2[adn.G + adn.G_CN] == adn.RIEN {
-            pourquoi = "son texte ne compile plus";
-        } sinon si adn.ecarts_du_texte() > 0 && sceau != adn.E_VRAI {
-            pourquoi = "son texte ne redonne pas ses mots, et rien ne dit s'il est le sien (un brin d'avant les sceaux, 0.939)";
-        } sinon si longueur(a) == 0 {
-            pourquoi = "l'atelier de vtx (~/.vercintorix/arn) ne s'écrit pas";
-        } sinon {
-            si adn.ecarts_du_texte() > 0 {
-                ecrire("vtx : le compilateur a changé depuis le rangement ; " + chemin + " est reforgé de son texte (son sceau le reconnaît)\n");
-            }
-            adn.prendre_texte();
-            si forger(charger(chemin, 1), exe, 0) == 0 {
-                quitter(1);
-            }
-            retenir(exe);
-            faire_de_la_place(a, nom_seul(chemin), exe);
-            lancer_exe(exe, 1);
-        }
+        retour "!il ne porte pas de texte";
     }
-    ecrire("vtx : " + chemin + " est joué mot à mot par la machine écrite en vtx, plus lente : " + pourquoi + "\n");
-    jouer_les_mots(n);
+    si adn.sceau_du_texte() == adn.E_FAUX {
+        retour "!son texte a été retouché depuis le rangement (son sceau ne le reconnaît pas)";
+    }
+    compiler_le_texte(adn.ETAGE2 + adn.TEXTE);
+    soit sceau = adn.sceau_du_texte();
+    si @2[adn.G + adn.G_CN] == adn.RIEN {
+        retour "!son texte ne compile plus";
+    }
+    si adn.ecarts_du_texte() > 0 && sceau != adn.E_VRAI {
+        retour "!son texte ne redonne pas ses mots, et rien ne dit s'il est le sien (un brin d'avant les sceaux, 0.939)";
+    }
+    si longueur(exe) == 0 {
+        retour "!l'atelier de vtx (~/.vercintorix/arn) ne s'écrit pas";
+    }
+    si adn.ecarts_du_texte() > 0 {
+        ecrire("vtx : le compilateur a changé depuis le rangement ; " + chemin + " est reforgé de son texte (son sceau le reconnaît)\n");
+    }
+    adn.prendre_texte();
+    si forger(charger(chemin, 1), exe, 0) == 0 {
+        quitter(1);
+    }
+    retenir(exe);
+    soit a: texte = atelier();
+    faire_de_la_place(a, nom_seul(chemin), exe);
+    retour exe;
 }
 
 // l'exécutable gardé est-il entier, et de ce vtx-ci ? (EXE.temoin : la version, le nombre d'octets, leur empreinte)
@@ -1018,7 +1014,7 @@ fonction faire_de_la_place(a: texte, nom: texte, exe: texte) {
                     }
                 }
                 soit fin: texte = sous_texte(m, n + 17, longueur(m));
-                si hexa == 1 && (fin == "" || fin == ".temoin" || fin == ".exe" || fin == ".exe.temoin") {
+                si hexa == 1 && (fin == "" || fin == ".temoin" || fin == ".exe" || fin == ".exe.temoin" || fin == ".souvenirs" || fin == ".exe.souvenirs") {
                     ligne = ligne + " " + guillemets(a + m);
                 }
             }
@@ -1320,12 +1316,16 @@ constante VERBES = [
     "# l'ADN",
     "ranger PROG.vtx [PROG.adn]|ses mots et leurs trois témoins, son texte, ses modules, sa carte",
     "relire PROG.adn [COPIE.adn]|vérifié, réparé ; la copie est saine",
+    "eprouver PROG.adn [ARGUMENTS…]|ce qu'il rend, noté dans l'ADN ; sans arguments : ses épreuves rejouées",
+    "apprendre PROG.adn [ARGUMENTS…]|lancé, et ses souvenirs gardés dans l'ADN pour les lancements suivants",
+    "oublier PROG.adn|ses souvenirs retirés",
     "transcrire PROG.adn [PROG.arn]|vérifié, réparé, transcrit (en .mots ou en .arn) ; son texte vérifié",
     "arnc PROG.vtx [PROG.arn]|le programme né en ARN",
     "retrotranscrire PROG.arn [PROG.adn]|l'ARN rendu à l'ADN",
     "hex BRIN [PROG.hex]|chaque mot à sa place du cube",
     "cube BRIN [FRÉQUENCE]|le brin dans le cube : le cube, l'anti-cube et l'ombre de chaque étage",
     "carte PROG [--tout]|ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle",
+    "pourquoi PROG [LIAISON] [ENTRÉES…]|d'où vient une valeur : ses réactions remontées jusqu'aux entrées",
     "# les modules",
     "cataloguer DOSSIER|ses modules, leurs empreintes, leurs molécules",
     "empreinte MODULE.vtx…|ce qu'on écrit pour importer ce module-là, et pas un autre",
@@ -1482,6 +1482,22 @@ fonction principal() {
     }
     si cmd == "empreinte" && n >= 2 {
         empreintes();
+        retour;
+    }
+    si cmd == "eprouver" && n >= 2 {
+        eprouver();
+        retour;
+    }
+    si cmd == "apprendre" && n >= 2 {
+        apprendre();
+        retour;
+    }
+    si cmd == "oublier" && n >= 2 {
+        oublier();
+        retour;
+    }
+    si cmd == "pourquoi" && n >= 2 {
+        pourquoi();
         retour;
     }
     si cmd == "installer" {

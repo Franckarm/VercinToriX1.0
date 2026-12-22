@@ -1,0 +1,432 @@
+// pourquoi.vtx (0.940) : d'où vient cette valeur ? Le programme est compilé avec sa trace (chaque réaction range ses liaisons
+// dans le cube 2 de l'étage 3 : la dernière valeur, combien de fois elle a réagi, ce qu'elle porte), joué par la machine des
+// mots, puis chaque liaison est remontée d'atome en atome, jusqu'aux constantes et aux entrées. Les mêmes phrases que la machine
+// Rust (vtx-rs/src/provenance.rs). Inséré dans l'outil (vtx.vtx) : vtxc est le compilateur, lg_… la machine des mots.
+
+// une case de la trace, une fois le programme joué
+fonction trace(a) {
+    retour lg_lire((3 << 62) | a);
+}
+
+// 10 puissance k
+fonction dix_puissance(k): flottant {
+    soit p: flottant = 1.0;
+    pour i dans 0..k {
+        p = p * 10.0;
+    }
+    retour p;
+}
+
+// x sur quinze chiffres, sans zéro de trop : 2.01927510938461, 42, 1.5e-07
+fonction quinze_chiffres(x0: flottant): texte {
+    soit x: flottant = x0;
+    soit signe: texte = "";
+    si x < 0.0 {
+        signe = "-";
+        x = 0.0 - x;
+    }
+    si x == 0.0 {
+        retour "0";
+    }
+    // la place du premier chiffre : 10^e <= x < 10^(e + 1) (e signé : ses comparaisons s'écrivent avec un point)
+    soit e = 0;
+    tantque x >= dix_puissance(e + 1) && e < 4000 {
+        e = e + 1;
+    }
+    tantque e .<= 0 && x * dix_puissance(0 - e) < 1.0 && 0 - e < 4000 {
+        e = e - 1;
+    }
+    soit n = 0;
+    si e .> 14 {
+        n = arrondi(x / dix_puissance(e - 14));
+    } sinon {
+        n = arrondi(x * dix_puissance(14 - e));
+    }
+    si n >= 1000000000000000 {
+        n = n / 10;
+        e = e + 1;
+    }
+    // les zéros de la fin s'en vont
+    soit nb = 15;
+    tantque nb > 1 && n % 10 == 0 {
+        n = n / 10;
+        nb = nb - 1;
+    }
+    soit c: texte = texte(n);
+    si e .>= 0 - 4 && e .< 15 {
+        si e .< 0 {
+            retour signe + "0." + repeter("0", 0 - e - 1) + c;
+        }
+        si nb <= e + 1 {
+            retour signe + c + repeter("0", e + 1 - nb);
+        }
+        retour signe + sous_texte(c, 0, e + 1) + "." + sous_texte(c, e + 1, nb);
+    }
+    soit t: texte = signe + sous_texte(c, 0, 1);
+    si nb > 1 {
+        t = t + "." + sous_texte(c, 1, nb);
+    }
+    soit ea = e;
+    si e .< 0 {
+        t = t + "e-";
+        ea = 0 - e;
+    } sinon {
+        t = t + "e";
+    }
+    si ea < 10 {
+        t = t + "0";
+    }
+    retour t + texte(ea);
+}
+
+// un nombre de 128 bits avec son signe
+fonction signe_dit(v): texte {
+    si v .< 0 {
+        retour "-" + texte(0 - v);
+    }
+    retour texte(v);
+}
+
+// une adresse de texte plausible : dans le tas ou avec le code, une longueur raisonnable, des caractères
+fonction texte_en(a) {
+    si (a >> 64) != 0 || a == 0 || ((a >> 62) != 3 && (a >> 62) != 0) {
+        retour 0;
+    }
+    soit n = lg_lire(a);
+    si n >= 100000 {
+        retour 0;
+    }
+    pour i dans 0..min(n, 8) {
+        soit x = lg_lire(a + 1 + i);
+        si x == 0 || x >= 1114112 {
+            retour 0;
+        }
+    }
+    retour 1;
+}
+
+// une case d'un tableau, dont le type ne se dit pas : on regarde (un flottant se reconnaît à ses deux premiers bits, un
+// texte à ce qu'il y a à son adresse)
+fonction case_dite(v): texte {
+    si (v >> 126) == 1 || (v >> 126) == 2 {
+        retour quinze_chiffres(comme_flottant_petuar(v));
+    }
+    si texte_en(v) == 1 && (v >> 62) == 3 {
+        soit t: texte = "\"";
+        pour i dans 0..min(lg_lire(v), 60) {
+            t = t + car_texte(lg_lire(v + 1 + i));
+        }
+        si lg_lire(v) > 60 {
+            t = t + "…";
+        }
+        retour t + "\"";
+    }
+    retour signe_dit(v);
+}
+
+// un entier, ou la poignée d'un tableau (le type ne le dit pas ; un entier de l'étage 3, plus grand que 2^63, serait rare) :
+// le tableau se montre, ses douze premières cases
+fonction entier_dit(v): texte {
+    si (v >> 62) != 3 {
+        retour signe_dit(v);
+    }
+    soit e3 = 3 << 62;
+    soit p = v & 16777215;
+    soit n = lg_lire(e3 | p);
+    soit cap = lg_lire(e3 | (p + 1));
+    soit d = lg_lire(e3 | (p + 2));
+    si n > cap || cap == 0 || cap > 16777216 || d > 16777215 {
+        retour signe_dit(v);
+    }
+    soit t: texte = "[";
+    pour i dans 0..min(n, 12) {
+        si i > 0 {
+            t = t + ", ";
+        }
+        t = t + case_dite(lg_lire(e3 | (d + i)));
+    }
+    si n > 12 {
+        t = t + ", … (" + texte(n) + " cases)";
+    }
+    retour t + "]";
+}
+
+// une valeur de la trace, écrite selon son type (les types de vtxc128)
+fonction valeur_dite(v, t): texte {
+    si t == vtxc.T_X || t == vtxc.T_F || t == vtxc.T_S {
+        soit l = 128;
+        si t == vtxc.T_F {
+            l = 64;
+        }
+        si t == vtxc.T_S {
+            l = 32;
+        }
+        soit e = lg_etat(v & lg_masque(l), l);
+        si e == 0 && (v & lg_masque(l)) != 0 {
+            retour "inconnu";
+        }
+        si e == 3 {
+            retour "variable";
+        }
+        retour quinze_chiffres(flottant(lg_vers128(v, l)));
+    }
+    si t == vtxc.T_LOG {
+        soit noms = ["inconnu", "faux", "vrai", "variable"];
+        soit mot: texte = noms[v & 3];
+        retour mot;
+    }
+    si t == vtxc.T_P {
+        retour "#" + majuscules(en_hexa(v, 32));
+    }
+    si t == vtxc.T_I {
+        si (v & 4294967295) >= 2147483648 {
+            retour "-" + texte(4294967296 - (v & 4294967295));
+        }
+        retour texte(v & 4294967295);
+    }
+    retour entier_dit(v);
+}
+
+// l'élément d'un atome, par sa valence (le nombre de ses liaisons) : H, O, N, C, puis des chaînes de carbone
+fonction element_de(a: vtxc.Atome): texte {
+    soit v = a.entrees.n + a.sorties.n;
+    si v <= 1 {
+        retour "H";
+    }
+    si v == 2 {
+        retour "O";
+    }
+    si v == 3 {
+        retour "N";
+    }
+    si v == 4 {
+        retour "C";
+    }
+    retour repeter("C", (v + 1) / 2);
+}
+
+// le rang d'un nom dans la trace d'une réaction ; -1 : il n'y est pas
+fonction rang_de(m: vtxc.Molecule, nom) {
+    pour i dans 0..m.traces.n / 2 {
+        si vtxc.egal(vtxc.elem(m.traces, 2 * i), nom) {
+            retour i;
+        }
+    }
+    retour 0 - 1;
+}
+
+// la valeur du nom de rang i, avec son unité
+fonction valeur_du_rang(m: vtxc.Molecule, i, avec_unite): texte {
+    soit t = 0;
+    si m.types != nul && i < m.types.n {
+        t = vtxc.elem(m.types, i);
+    }
+    soit d: texte = valeur_dite(trace(vtxc.elem(m.traces, 2 * i + 1)), t);
+    si avec_unite == 1 && m.u_env != nul {
+        soit u = vtxc.u_lire(m.u_env, vtxc.elem(m.traces, 2 * i));
+        si u != 0 && u != 0 - 1 && u != vtxc.U_NEUTRE {
+            soit w: texte = vtxc.unite_texte(u);
+            si longueur(w) > 0 {
+                d = d + " " + w;
+            }
+        }
+    }
+    retour d;
+}
+
+fonction remonter(m: vtxc.Molecule, liaison, prefixe: texte, vus: vtxc.Liste) {
+    soit nom: texte = liaison;
+    soit i = rang_de(m, liaison);
+    soit a: vtxc.Atome = m.atomes;
+    tantque a != nul && !vtxc.dans_noms(a.sorties, liaison) {
+        a = a.suivant;
+    }
+    si a == nul {
+        soit vu: texte = "";
+        si i != 0 - 1 && trace(vtxc.elem(m.traces, 2 * i + 1) + 2) != 0 {
+            vu = " = " + valeur_du_rang(m, i, 1);
+        }
+        soit nr: texte = m.nom;
+        ecrire(prefixe + nom + vu + "   ← une entrée de la réaction " + nr + "\n");
+        retour;
+    }
+    soit reagi = 0;
+    soit porte = 0;
+    si i != 0 - 1 {
+        reagi = trace(vtxc.elem(m.traces, 2 * i + 1) + 1);
+        porte = trace(vtxc.elem(m.traces, 2 * i + 1) + 2);
+    }
+    soit quoi: texte = "jamais calculée";
+    si reagi != 0 {
+        si porte == 0 {
+            quoi = "porte faux (sa branche n'a pas réagi ; la valeur calculée : " + valeur_du_rang(m, i, 0) + ")";
+        } sinon si porte == 3 {
+            quoi = "variable (une erreur, une division par zéro, non réparée ; la valeur calculée : " + valeur_du_rang(m, i, 0) + ")";
+        } sinon {
+            quoi = "= " + valeur_du_rang(m, i, 1);
+        }
+    }
+    soit fois: texte = "";
+    si vtxc.dans_noms(m.souv, vtxc.elem(a.sorties, 0)) {
+        fois = ", souvenir : réagi " + texte(reagi) + " fois sur " + texte(trace(m.appels)) + " appels";
+    } sinon si reagi > 1 {
+        fois = ", réagi " + texte(reagi) + " fois";
+    }
+    soit na: texte = "";
+    si a.nom != 0 {
+        na = a.nom;
+        na = na + " : ";
+    }
+    soit dit: texte = a.texte;
+    ecrire(prefixe + nom + " " + quoi + "   ← " + na + dit + "   (ligne ");
+    ecrire(texte(a.ligne) + ", " + element_de(a) + fois + ")");
+    si vtxc.dans_noms(vus, liaison) {
+        ecrire("   [vu plus haut]\n");
+        retour;
+    }
+    ecrire("\n");
+    vtxc.ajouter(vus, liaison);
+    pour k dans 0..a.entrees.n {
+        remonter(m, vtxc.elem(a.entrees, k), prefixe + "    ", vus);
+    }
+}
+
+// les liaisons à expliquer dans une réaction : celle qu'on demande (« liaison », ou « réaction.liaison »), sinon ce qu'elle
+// rend, sinon ce que lisent ses atomes de bout de chaîne
+fonction cibles_de(m: vtxc.Molecule, quoi: texte): vtxc.Liste {
+    soit l = vtxc.liste();
+    si longueur(quoi) > 0 {
+        soit p = position(quoi, ".");
+        soit nr: texte = m.nom;
+        si p == 0 - 1 {
+            vtxc.ajouter(l, quoi);
+        } sinon si sous_texte(quoi, 0, p) == nr {
+            vtxc.ajouter(l, sous_texte(quoi, p + 1, longueur(quoi)));
+        }
+    } sinon si m.resultat != 0 && rang_de(m, m.resultat) != 0 - 1 {
+        vtxc.ajouter(l, m.resultat);
+    } sinon {
+        soit a: vtxc.Atome = m.atomes;
+        tantque a != nul {
+            si a.sorties.n == 0 {
+                pour k dans 0..a.entrees.n {
+                    si !vtxc.dans_noms(l, vtxc.elem(a.entrees, k)) {
+                        vtxc.ajouter(l, vtxc.elem(a.entrees, k));
+                    }
+                }
+            }
+            a = a.suivant;
+        }
+    }
+    retour l;
+}
+
+fonction pourquoi() {
+    soit prog: texte = mot_de_ligne(1);
+    present_ou_quitter(prog);
+    // le mot 2 : une liaison, ou déjà une entrée
+    soit quoi: texte = mot_de_ligne(2);
+    soit premier = 3;
+    si longueur(quoi) == 0 || sans_nombre_final(quoi, longueur(quoi)) == 0 {
+        quoi = "";
+        premier = 2;
+    }
+    soit brin = 0;
+    si finit_par(prog, ".adn") || finit_par(prog, ".arn") {
+        // le texte d'un brin, s'il est bien le sien
+        preparer_adn(prog);
+        soit etat = adn.verbe_ouvrir(prog);
+        si etat != adn.E_VRAI && etat != adn.E_FAUX {
+            quitter(1);
+        }
+        si adn.prendre_texte() == 0 || adn.sceau_du_texte() == adn.E_FAUX {
+            ecrire("vtx : " + prog + " ne porte pas de texte vrai : rien à expliquer\n");
+            quitter(1);
+        }
+        brin = 1;
+    }
+    soit c = charger(prog, brin);
+    si c.erreur == 0 {
+        c.provenance = 1;
+        c.optim = 1;
+        c.partition = 1;
+        vtxc.compiler_tout(c, 1);
+    }
+    si c.erreur != 0 {
+        arreter_ici();
+    }
+    lg_neuve();
+    lg_monde(premier);
+    pour i dans 0..nombre_de_mots(c) {
+        lg_ecrire_mem(i, (moitie(c, i, 0) << 64) | moitie(c, i, 1));
+    }
+    pour k dans premier..nombre_arguments() {
+        soit w: texte = mot_de_ligne(k);
+        si longueur(w) > 0 && sans_nombre_final(w, longueur(w)) == 0 {
+            lg_entrer(nombre(w));
+        }
+    }
+    tantque lg_reg(LG_ARRET) == 0 {
+        lg_jouer(1000000);
+    }
+    // ce que le programme a rendu et dit, sur une ligne chacun
+    pour s dans 0..lg_reg(LG_NSOR) {
+        si s == 0 {
+            ecrire("sorties : ");
+        } sinon {
+            ecrire(", ");
+        }
+        ecrire(@2[LG_SOR + s]);
+    }
+    si lg_reg(LG_NSOR) > 0 {
+        ecrire("\n");
+    }
+    soit nt = lg_reg(LG_NTXT);
+    si nt > 0 {
+        tantque nt > 0 && @2[LG_TXT + nt - 1] == 10 {
+            nt = nt - 1;
+        }
+        ecrire("texte : ");
+        pour z dans 0..nt {
+            si @2[LG_TXT + z] == 10 {
+                ecrire(" / ");
+            } sinon {
+                ecrire_car(1, @2[LG_TXT + z]);
+            }
+        }
+        ecrire("\n");
+    }
+    si lg_reg(LG_ARRET) == 2 {
+        soit err: texte = lg_reg(LG_ERR);
+        ecrire("erreur : " + err + "\n");
+    }
+    // chaque réaction, et ses liaisons remontées
+    soit dites = 0;
+    soit f: vtxc.Fonction = c.fonctions;
+    tantque f != nul {
+        si f.mol != nul && !f.prelude {
+            soit cib = cibles_de(f.mol, quoi);
+            soit titre = 0;
+            pour j dans 0..cib.n {
+                si rang_de(f.mol, vtxc.elem(cib, j)) != 0 - 1 {
+                    si titre == 0 {
+                        soit nf: texte = f.mol.nom;
+                        ecrire("\nréaction " + nf + " :\n");
+                        titre = 1;
+                        dites = dites + 1;
+                    }
+                    remonter(f.mol, vtxc.elem(cib, j), "  ", vtxc.liste());
+                }
+            }
+        }
+        f = f.suivant;
+    }
+    si dites == 0 {
+        si longueur(quoi) > 0 {
+            ecrire("vtx : aucune réaction n'a de liaison « " + quoi + " »\n");
+        } sinon {
+            ecrire("vtx : aucune réaction dans ce programme : « pourquoi » remonte les liaisons (->) des réactions\n");
+        }
+        quitter(1);
+    }
+}

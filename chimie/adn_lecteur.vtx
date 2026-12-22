@@ -125,6 +125,10 @@ constante CMH = 200000000;       // ses mots : les 64 bits hauts, les 64 bits ba
 constante CMB = 201000000;
 constante CDIT = 202000000;      // ce que dit le compilateur qui s'arrête (une longueur, puis ses caractères)
 constante G_ASSEMBLE = 28;       // 0.939 : le texte avec ses modules (son chemin, POSE, ou 0 : le programme n'importe rien)
+constante G_NANC = 30;           // 0.940 : le brin d'avant : ses caractères ; une de ses sections : son début, sa fin, ses lignes
+constante G_ADEB = 31;
+constante G_AFIN = 32;
+constante G_ANL = 33;
 constante G_HCOPIE = 24;         // 1 : l'histoire est recopiée des faces gardées (pour les comparer), pas refaite
 
 constante COLONNE = 251;
@@ -1938,6 +1942,10 @@ fonction ranger(mots, adn, source, isotopes, compilateur, noms, ancien) {
     }
     garder_compilateur(compilateur);
     garder_carte(noms, ancien);
+    soit heritees = 0;
+    si ancien != 0 {
+        heritees = heriter_des_epreuves();
+    }
     si @2[G + G_ERR] != 0 {
         retour;
     }
@@ -1971,6 +1979,14 @@ fonction ranger(mots, adn, source, isotopes, compilateur, noms, ancien) {
     ecrire_t(voix(), " -> ");
     ecrire_t(voix(), adn);
     ecrire_car(voix(), 10);
+    si heritees > 0 {
+        ecrire_u64(voix(), heritees);
+        ecrire_t(voix(), " épreuve(s) héritée(s) de l'ADN d'avant, à rejouer : ");
+        ecrire_t(voix(), nom_outil());
+        ecrire_t(voix(), " eprouver ");
+        ecrire_t(voix(), adn);
+        ecrire_car(voix(), 10);
+    }
     si @2[G + G_ARN] == 1 {
         ecrire_t(voix(), "l'ADNc : l'ARN rétrotranscrit, ses mots et ses témoins");
         si @2[G + G_TEM] == 0 {
@@ -2946,6 +2962,28 @@ fonction trouver_section(nom) {
     retour 0;
 }
 
+// 0.940 : la section « nom » des introns s'en va, avec son en-tête et sa fin : ce qui la suit prend sa place ; 1 si elle y était
+fonction retirer_section(nom) {
+    si trouver_section(nom) == 0 {
+        retour 0;
+    }
+    soit d = @2[G + G_SDEB] - 1;                 // le retour à la ligne de « GU nom N »
+    tantque d > 0 && @2[INTR + d - 1] != 10 {
+        d = d - 1;
+    }
+    soit f = @2[G + G_SFIN];
+    si @2[INTR + f] == 10 {
+        f = f + 1;
+    }
+    f = f + 3;                                   // « AG\n »
+    soit ni = @2[G + G_NI];
+    pour i dans f..ni {
+        @2[INTR + d + i - f] = @2[INTR + i];
+    }
+    @2[G + G_NI] = ni - (f - d);
+    retour 1;
+}
+
 // la carte gardée, refaite des mots, du texte et des noms que vient de donner le compilateur : la même ?
 fonction verifier_carte() {
     si trouver_section("faces") == 0 {
@@ -3622,6 +3660,7 @@ fonction anciens_lignes(a, b) {
 // le brin rangé avant : ses faces (la section « faces »), s'il en a
 fonction lire_anciens(chemin) {
     @2[G + G_NA] = 4294967295;
+    @2[G + G_NANC] = 0;
     si chemin == 0 {
         retour;
     }
@@ -3635,7 +3674,15 @@ fonction lire_anciens(chemin) {
         n = n + 1;
     }
     fermer(f);
-    soit tete = "GU faces ";
+    @2[G + G_NANC] = n;
+    si ancienne_section("GU faces ") == 1 {
+        anciens_lignes(ANCT + @2[G + G_ADEB], ANCT + @2[G + G_AFIN]);
+    }
+}
+
+// une section du brin d'avant (tete : « GU nom ») : ses lignes, de G_ADEB à G_AFIN (dans ANCT) ; 1 si elle y est
+fonction ancienne_section(tete) {
+    soit n = @2[G + G_NANC];
     soit i = 0;
     tantque i < n {
         soit ok = 1;
@@ -3652,7 +3699,7 @@ fonction lire_anciens(chemin) {
                 j = j + 1;
             }
             j = j + 1;
-            soit d = j;
+            @2[G + G_ADEB] = j;
             soit vues = 0;
             tantque j < n && vues < nl {
                 si @2[ANCT + j] == 10 {
@@ -3660,8 +3707,9 @@ fonction lire_anciens(chemin) {
                 }
                 j = j + 1;
             }
-            anciens_lignes(ANCT + d, ANCT + j);
-            retour;
+            @2[G + G_AFIN] = j;
+            @2[G + G_ANL] = nl;
+            retour 1;
         }
         // à la ligne suivante
         tantque i < n && @2[ANCT + i] != 10 {
@@ -3669,6 +3717,33 @@ fonction lire_anciens(chemin) {
         }
         i = i + 1;
     }
+    retour 0;
+}
+
+// 0.940 : les épreuves notées dans l'ADN d'avant (« vtx eprouver ») passent au nouveau : le programme a changé, ce qu'il doit
+// rendre, non ; « vtx eprouver » les rejoue. Rend leur nombre.
+fonction heriter_des_epreuves() {
+    si trouver_section("epreuves") == 1 || ancienne_section("GU epreuves ") == 0 {
+        retour 0;
+    }
+    intron_texte("GU epreuves ");
+    intron_nombre(@2[G + G_ANL]);
+    intron_car(10);
+    soit nb = 0;
+    soit debut = 1;
+    pour i dans @2[G + G_ADEB]..@2[G + G_AFIN] {
+        soit x = @2[ANCT + i];
+        si debut == 1 && x == 'e' {
+            nb = nb + 1;
+        }
+        debut = 0;
+        si x == 10 {
+            debut = 1;
+        }
+        intron_car(x);
+    }
+    intron_texte("AG\n");
+    retour nb;
 }
 
 // la ligne d'avant de même clé que celle qui s'écrit (CARTEB : la ligne commence en ls, le nom de f1 à f2 - 1, le
