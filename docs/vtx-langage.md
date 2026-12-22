@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.939)
+# Vercintorix (vtx) : référence du langage (version 0.940)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -1596,6 +1596,9 @@ forge lui-même (`vtx construire`). Il ne demande ni Rust, ni Python, ni assembl
 | `vtx compiler PROG.vtx [PROG.mots]` | les mots de 128 bits |
 | `vtx ranger PROG.vtx [PROG.adn]` | l'ADN : les mots, leurs trois témoins, le texte, les modules, la carte |
 | `vtx relire PROG.adn [COPIE.adn]` | vérifié et réparé ; la copie est saine |
+| `vtx eprouver PROG.adn [ARGUMENTS…]` | ce qu'il rend, noté dans l'ADN ; sans arguments : ses épreuves rejouées (section 25) |
+| `vtx apprendre PROG.adn [ARGUMENTS…]`, `vtx oublier PROG.adn` | ses souvenirs gardés dans l'ADN pour les lancements suivants, ou retirés (section 25) |
+| `vtx pourquoi PROG [LIAISON] [ENTRÉES…]` | d'où vient une valeur : les réactions remontées jusqu'aux constantes et aux entrées |
 | `vtx transcrire PROG.adn [PROG.mots \| PROG.arn]` | vérifié, réparé, transcrit ; son texte et sa carte vérifiés |
 | `vtx arnc PROG.vtx`, `vtx retrotranscrire PROG.arn` | le programme né en ARN, puis rendu à l'ADN |
 | `vtx hex BRIN`, `vtx cube BRIN [FRÉQUENCE]` | chaque mot à sa place du cube ; le brin rangé dans des cubes |
@@ -1628,7 +1631,88 @@ les mots recompilés diffèrent, mais le texte est toujours celui du rangement. 
 **Un mot mal écrit** se dit : « vtx : « rangr » n'est ni un verbe, ni un programme … vouliez-vous dire « ranger » ? ». Une
 commande qui échoue rend le code 1 ; `vtx PROG.vtx` et `vtx PROG.adn` rendent le code du programme.
 
-Pas encore dans l'outil : la patrouille et les témoins pendant l'exécution, les souvenirs (éprouver, apprendre, oublier),
-`pourquoi` et le débogueur. Ils restent dans la machine Rust.
+Pas encore dans l'outil : le débogueur (Ogmios l'a : `vtx pas`), et la patrouille pendant qu'un ADN est joué mot à mot.
 
 Tests : `tests/test_outil_vtx.py`, `tests/test_construire.py`.
+
+## 23. La portée d'une variable : son bloc (0.940)
+
+Une variable vit dans le bloc où `soit` (ou `pour`) la déclare. **Une fois ce bloc fermé, son nom peut resservir**, avec un autre
+type s'il le faut : c'est une autre variable.
+
+```
+fonction signe(n): texte {
+    si n == 0 { soit t = "zéro"; retour t; }
+    si n > 5 { soit t = 2 * n; retour "grand " + t; }
+    soit t = 1.5;
+    retour "petit " + t;
+}
+```
+
+- Deux `soit x` dont le premier vit encore (dans le même bloc, ou dans un bloc qui l'entoure) sont refusés : « variable déjà
+  déclarée ». C'est voulu : `soit` écrit par erreur à la place de `x = …` ne passe pas inaperçu. Un paramètre compte comme une
+  variable du bloc de la fonction.
+- Deux boucles `pour x dans …` peuvent prendre le même nom sur des tableaux de types différents.
+- **Une variable lue hors de son bloc** (`si c { soit y = 1; } afficher(y);`) reste permise, comme avant : dans cette fonction, ce
+  nom-là garde l'ancienne règle, un seul `soit`.
+
+Les deux compilateurs font la même réécriture des jetons (`portees`) : la deuxième variable s'appelle « x·2 » pour eux, et les
+messages disent toujours `x`. Test : `tests/test_portee.py`.
+
+## 24. Un tableau se montre comme il s'écrit (0.940)
+
+`afficher`, `ecrire`, `texte` et `+` avec un texte montrent ce que tient un tableau :
+
+```
+afficher([1, 2, 3]);                    // [1, 2, 3]
+afficher(["un", "deux"], [1.5, 2.0]);   // ["un", "deux"] [1.5, 2.0]
+afficher([[1, 2], [3]]);                // [[1, 2], [3]]
+soit d = "t = " + t;                    // t = [1, 2, 3]
+```
+
+Le compilateur le sait par le type de la variable (`flottant[]`, `texte[]`, `logique[]`, les tableaux de tableaux) ou, pour des
+entiers, parce que la variable a reçu un tableau écrit, `tableau(n)` ou une copie. Une poignée qu'il ne connaît pas comme un tableau
+(un paramètre sans type) s'écrit toujours comme un nombre : donnez-lui son type. Pas encore : un tableau de structures.
+Exemple : `exemples128/montrer_tableaux.vtx`. Test : `tests/test_montrer.py`.
+
+## 25. Ce qu'un ADN garde de ses lancements (0.940)
+
+**Les épreuves.** `vtx eprouver roue.adn 70` lance le programme, montre ce qu'il rend, et le note dans l'ADN avec ses arguments.
+`vtx eprouver roue.adn` rejoue tout ce qui est noté :
+
+```
+l'épreuve 1, roue.adn : vrai, ce qu'il rendait le 22 décembre 2026
+l'épreuve 2, roue.adn 70 : faux
+    ligne 2, attendu : « et 455 tours par kilomètre »
+    ligne 2, obtenu  : « et 455 tours au kilomètre »
+les épreuves de roue.adn : 1 tenue(s) sur 2
+```
+
+- Ce qui est comparé : le code de sortie et tout ce que le programme écrit (l'empreinte), ligne par ligne pour les deux cents
+  premières. Le code de `vtx eprouver` est 1 si une épreuve n'est pas tenue.
+- Une épreuve est jouée deux fois avant d'être notée : ce qui change d'une fois à l'autre (l'heure, une durée, le hasard) ne se note
+  pas.
+- **L'hérédité** : `vtx ranger` d'un programme changé garde les épreuves de l'ADN d'avant. On change le programme, on range, on
+  éprouve : ce qui a bougé se voit. `--refaire` prend le nouveau résultat pour juste, `--oublier` retire les épreuves ; `""` note un
+  lancement avec un argument vide.
+- L'ADN les porte : elles se rejouent sur une autre machine, sous Windows comme sous Linux.
+
+**Les souvenirs.** Un atome lourd d'une réaction (l'appel d'une fonction pure qui boucle) garde ce qu'il a déjà calculé. `vtx apprendre
+PROG.adn` lance le programme et range ces souvenirs dans l'ADN (l'intron `epigenome`) : au lancement suivant, en code machine, rien
+de ce qui a déjà été calculé ne l'est de nouveau. Ils sont liés à la signature des mots, et ont la leur : un souvenir abîmé fait oublier
+tout l'épigénome, il n'est jamais lu de travers. `vtx oublier PROG.adn` les retire.
+
+Test : `tests/test_epreuves.py`.
+
+## 26. Un programme en code machine se surveille (0.940)
+
+- **Il se relit avant de partir** : tout son code contre sa signature (un vingtième de milliseconde pour un petit programme). Un seul
+  bit changé dans le fichier, et il ne part pas : « cet exécutable est abîmé ». Il se relit à la fin : un code abîmé en mémoire
+  pendant l'exécution, et le résultat n'est pas rendu pour bon.
+- **Un isotope lourd** (`-> a lourd`) : la réaction qui le porte se relit chaque fois qu'on y entre et qu'on en sort ; abîmée, elle
+  arrête le programme.
+- **Une récursion sans fin** s'arrête : « trop d'appels les uns dans les autres (une récursion sans fin ?) », avec sa ligne, et ce que
+  le programme avait écrit sort. Avant, il tombait sans un mot. La pile a huit millions d'octets : à peu près cent mille appels.
+  Lugus aussi s'arrête (quatre millions de mots).
+
+Tests : `tests/test_patrouille_x64.py`, `tests/test_recursion.py`.

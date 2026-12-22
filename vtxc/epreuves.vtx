@@ -478,7 +478,7 @@ fonction rejouer_epreuves(brin: texte, exe: texte, refaire, seule) {
             jouer_epreuve(exe, arguments_dits(args, 1));
             si epreuve_tenue(corps) == 1 {
                 tenues = tenues + 1;
-                ecrire("vrai, ce qu'il rendait le " + date_texte(@2[O_ATTENDU + 3]) + "\n");
+                ecrire("vrai, ce qu'il rendait le " + jour_dit(@2[O_ATTENDU + 3]) + "\n");
             }
             si refaire == 1 {
                 noter_epreuve(args, maintenant());
@@ -500,6 +500,14 @@ fonction rejouer_epreuves(brin: texte, exe: texte, refaire, seule) {
     si tenues < jouees {
         quitter(1);
     }
+}
+
+constante MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
+                  "décembre"];
+
+// 22 décembre 2026
+fonction jour_dit(s): texte {
+    retour texte(date_jour(s)) + " " + MOIS[date_mois(s) - 1] + " " + texte(date_annee(s));
 }
 
 fonction nom_court(p: texte): texte {

@@ -61,7 +61,13 @@ for nom, attendu_ok in (("bon", True), ("mauvais", False), ("lit", False)):
     ref = subprocess.run([lugus, prog], capture_output=True, text=True, cwd=d).stdout.strip()
     un = subprocess.run([exe], capture_output=True, text=True, cwd=d, env=dict(os.environ, VTX_COEURS="1"))
     verifier(f"en bandes, {nom} sur 1 cœur : la sortie de Lugus", un.stdout.strip() == ref, un.stdout + un.stderr)
-    r = subprocess.run([exe], capture_output=True, text=True, cwd=d, env=dict(os.environ, VTX_COEURS="3"))
+    # 0.940 : la boucle est donnée aux cœurs morceau par morceau : sur une machine chargée, un seul peut tout prendre avant que
+    # les autres n'arrivent. Il la joue alors dans l'ordre, juste, et il n'y a rien à dire. L'essai recommence donc jusqu'à ce que
+    # deux cœurs y soient ; un résultat faux, lui, n'est jamais permis.
+    for _ in range(1 if attendu_ok else 40):
+        r = subprocess.run([exe], capture_output=True, text=True, cwd=d, env=dict(os.environ, VTX_COEURS="3"))
+        if r.returncode != 0 or r.stdout.strip() != ref:
+            break
     if attendu_ok:
         verifier(f"en bandes, {nom} sur 3 cœurs : la sortie de Lugus", r.stdout.strip() == ref, r.stdout + r.stderr)
     else:
