@@ -1,6 +1,6 @@
 constante N = 4;
 constante VIDE = 1;
-constante VIDE = 2;
+constante VIDE = 1;
 
 fonction juger(l: logique) {
     selon l {

@@ -22,3 +22,5 @@ vergobret.savoir
 code.x[dm]
 *.pdb
 ogmios/ogmios_nem.txt
+# 0.941 : le rythme que le Druide pose à côté d'un exemple forgé
+exemples128/*.druide

@@ -1,0 +1,18 @@
+// machine : lugus
+// 0.941 : principal d'abord, le reste ensuite : l'ordre des déclarations ne compte pas.
+// Et nul, ce qui n'a jamais été posé : il se montre, il se compare ; il n'a ni champ, ni longueur. La dernière ligne lit le chef d'un
+// guerrier qui n'en a pas : le programme s'arrête et dit sa ligne (avec « oser » pour argument).
+fonction principal() {
+    soit chef = Guerrier { nom: "Vercingétorix", arme: Arme.epee };
+    soit g = Guerrier { arme: ARME_DE_DEPART, chef: chef };
+    afficher("son nom :", g.nom);                    // nul
+    si g.nom == "Lucterios" { afficher("c'est lui"); } sinon { afficher("on ne sait pas qui c'est"); }
+    afficher("son chef :", g.chef.nom, "le chef de son chef :", g.chef.chef);
+    g.nom = "Lucterios";
+    afficher(g);
+    si nombre_arguments() > 0 { afficher(g.chef.chef.nom); }
+}
+
+structure Guerrier { nom: texte, arme: Arme, chef: Guerrier }
+constante ARME_DE_DEPART = Arme.lance;
+enumeration Arme { epee, lance, arc }

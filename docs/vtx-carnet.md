@@ -1507,6 +1507,13 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    énumération se montrent comme ils s'écrivent ; `[p, q]` est un `Point[]` ; `entier[]` écrit se souvient d'être un tableau ;
    le message d'une valeur du mauvais type dit les deux types. Reste noté : le tableau d'une énumération (`Outil[]`), « pourquoi »
    pour tout le code, `vtx refaire` (un ADN abîmé au-delà de ses témoins, dont le texte est vrai), l'heure locale.*
+   *0.941 (22 décembre, livrée avec la 0.939 et la 0.940) : (1) `nul` : lire ou écrire un champ d'une référence nulle, la
+   longueur d'un texte jamais posé, s'arrête et dit sa ligne, dans les six machines (avant : Lugus y lisait le code du programme,
+   le code machine zéro). Les 64 premiers mots de l'étage 0 ne se lisent pas. Trouvé parce que le compilateur lui-même lisait le
+   nom d'un appel qui n'en a pas (`b.geste(5)` par la forge en Rust : une boucle sans fin). Chasse faite ensuite : l'outil sur 324
+   programmes, et 240 programmes joués, aucune référence nulle. (2) L'ordre des déclarations ne compte pas ; une constante écrite
+   deux fois avec deux valeurs est refusée ; une constante d'énumération garde son type. (3) Le pont d'un père d'avant la 0.939
+   trouve `pourquoi.vtx` et `epreuves.vtx`.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

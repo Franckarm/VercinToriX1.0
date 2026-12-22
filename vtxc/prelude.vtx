@@ -85,6 +85,8 @@ fonction changer_car(t, i, c) {
     @[t + 1 + i] = c;
 }
 fonction texte_egal(a, b) {
+    si a == b { retour 1; }
+    si a == 0 || b == 0 { retour 0; }              // 0.941 : nul n'est égal qu'à nul (nul n'a pas de longueur)
     soit n = longueur(a);
     si n != longueur(b) {
         retour 0;
@@ -1256,7 +1258,7 @@ fonction __afficher_q(x: logique) {
     ecrire_car(1, 10);
 }
 fonction __afficher_t(t) {
-    ecrire_texte(1, t);
+    __ecrire_t(t);
     ecrire_car(1, 10);
 }
 fonction ecrire(x) {
@@ -1275,9 +1277,10 @@ fonction __ecrire_q(x: logique) {
     ecrire_logique(1, x);
 }
 fonction __ecrire_t(t) {
-    ecrire_texte(1, t);
+    ecrire_texte(1, __texte_t(t));
 }
 fonction __texte_t(t): texte {
+    si t == 0 { retour "nul"; }                    // 0.941 : un texte jamais posé se montre, comme dans une structure
     retour t;
 }
 fonction __texte_fin(t): texte {
@@ -1427,7 +1430,8 @@ fonction __place_tab(t, p, g) {
         si p > 1 {
             s = s + 2 + __place_tab(t[i], p - 1, g);
         } sinon si g == 0 {
-            s = s + 4 + 2 * longueur(t[i]);
+            soit m = t[i];
+            si m == 0 { s = s + 5; } sinon { s = s + 4 + 2 * longueur(m); }
         } sinon {
             s = s + 2 + g;
         }

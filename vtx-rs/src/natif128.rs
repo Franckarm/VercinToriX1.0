@@ -179,6 +179,23 @@ impl Asm {
         self.sorties.push((self.o.len(), k));
         self.d32(0);
     }
+    /// 0.941 : l'adresse rsi:rdx tombe dans les 64 premiers mots de l'étage 0 (nul, ou un champ de nul) : on sort, et Lugus
+    /// rejoue l'instruction p pour dire l'erreur
+    fn pas_nulle(&mut self, p: usize) {
+        self.b(&[0x48, 0x85, 0xD2]); // test rdx, rdx
+        self.b(&[0x0F, 0x85]); // jnz : une adresse longue
+        let j1 = self.o.len();
+        self.d32(0);
+        self.b(&[0x48, 0x83, 0xFE, 0x40]); // cmp rsi, 64
+        self.b(&[0x0F, 0x83]); // jae
+        let j2 = self.o.len();
+        self.d32(0);
+        self.b(&[0xB8]); // mov eax, p
+        self.d32(p as u32);
+        self.jmp_sortie(0);
+        self.ici(j1);
+        self.ici(j2);
+    }
     /// Le début commun d'un accès rapide (0.6j) : l'adresse est en rsi:rdx. Si elle est courte et que sa page est
     /// gardée (natif_cache, la case (adresse >> 16) & 63), rax reçoit l'adresse du mot ; sinon on saute au chemin de
     /// Lugus. rdi sert de brouillon. Rend les deux places de saut à corriger.
@@ -756,7 +773,10 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
             }
             (0, 0x20 | 0x25 | 0x28) => {
                 match op {
-                    0x20 => adresse(&mut a, s, false),
+                    0x20 => {
+                        adresse(&mut a, s, false);
+                        a.pas_nulle(p);
+                    }
                     0x25 => adresse(&mut a, 13, true),
                     _ => {
                         a.charger(RSI, reg(14));
@@ -790,6 +810,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                 match op {
                     0x21 => {
                         adresse(&mut a, d, false);
+                        a.pas_nulle(p);
                         a.charger(RCX, reg(s));
                         a.charger(R8, reg(s) + 8);
                     }

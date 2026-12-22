@@ -117,6 +117,14 @@ def assembler(texte, avec_etiquettes=False):
             nom, ligne = ligne.split(":", 1)
             noms.append(nom.strip().upper())
             ligne = ligne.strip()
+        if ligne and ligne.split()[0].upper() == ".DEPUIS":
+            # 0.941 : « .depuis 64 » : ce qui suit ne commence pas avant ce mot (des mots nuls jusque-là)
+            h += h & 1
+            manque = int(ligne.split()[1]) - h // 2
+            if manque > 0:
+                lignes.append(".MOT " + ",".join(["0"] * manque))
+                h += 2 * manque
+            continue
         if ligne and ligne.split()[0].upper() == ".MOT":
             h += h & 1
             for n in noms:
@@ -311,6 +319,13 @@ class CPU:
         """0.940 : la pile (elle descend de 2^31 - 1) arrive à la page 0x7FBF : quatre millions de mots d'appels"""
         if self.r[14] >> 16 == 0x7FBF:
             raise Erreur("trop d'appels les uns dans les autres (une récursion sans fin ?)")
+
+    def pas_nulle(self, adr):
+        """0.941 : les 64 premiers mots de l'étage 0 (le début du code) ne se lisent ni ne s'écrivent par un programme : une
+        adresse qui y tombe est nul, ou un champ, une case de nul"""
+        if adr & M128 < 64:
+            raise Erreur("une référence nulle : nul n'a ni champ, ni case, ni longueur")
+        return adr
 
     def ecrire_mem(self, adr, v):
         e, i = self.place(adr)
@@ -801,13 +816,13 @@ class CPU:
                 self.ecrire_mem(o + i, acc & m)
         # --- mémoire, pile, sauts, canaux, brin
         elif op == 0x20:
-            self.poser(d, self.lire(S + si))
+            self.poser(d, self.lire(self.pas_nulle(S + si)))
         elif op == 0x21:
-            self.ecrire_mem(D + si, S)
+            self.ecrire_mem(self.pas_nulle(D + si), S)
         elif op == 0x29:
-            self.poser(d, self.lire(S + T))
+            self.poser(d, self.lire(self.pas_nulle(S + T)))
         elif op == 0x2A:
-            self.ecrire_mem(D + T, S)
+            self.ecrire_mem(self.pas_nulle(D + T), S)
         elif op in (0x2C, 0x2D):
             # 0.70 : LDT / STT, la case T d'un tableau, vérifiée (la poignée : S pour LDT, D pour STT ; imm : la ligne)
             def etage3(x):

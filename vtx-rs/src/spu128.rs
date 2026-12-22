@@ -12,6 +12,10 @@ const M32: u128 = 0xFFFF_FFFF;
 const PAGE: usize = 65536;
 /// 0.940 : la page où la pile s'arrête (2^31 - 2^22, moins une page), et ce qui se dit alors (les trois machines le même mot)
 const PILE_FOND: u128 = 0x7FBF;
+/// 0.941 : les 64 premiers mots de l'étage 0 (le début du code) ne se lisent ni ne s'écrivent par un programme : une adresse
+/// qui y tombe est nul, ou un champ, une case de nul (avant, on y lisait le code du programme : un nombre faux, en silence)
+pub const NULLE: &str = "une référence nulle : nul n'a ni champ, ni case, ni longueur";
+pub const NULLES: u128 = 64;
 pub const TROP_D_APPELS: &str = "trop d'appels les uns dans les autres (une récursion sans fin ?)";
 /// la case d'une page parmi les seize : son numéro plié par quatre bits (des pages qui se suivent gardent des cases
 /// différentes, comme avant ; des pages espacées de 16, 64 ou 256, comme les neuf directions d'un grand fluide,
@@ -1464,7 +1468,13 @@ impl Spu128 {
                 }
                 0x20 | 0x25 | 0x28 => {
                     let v = match op {
-                        0x20 => self.lire(self.r[s].wrapping_add(si)),
+                        0x20 => {
+                            let a = self.r[s].wrapping_add(si);
+                            if a < NULLES {
+                                return Err(NULLE.into());
+                            }
+                            self.lire(a)
+                        }
                         0x25 => self.lire(self.r[13].wrapping_add(si) & M120),
                         _ => {
                             let v = self.lire(self.r[14]);
@@ -1483,7 +1493,13 @@ impl Spu128 {
                 }
                 0x21 | 0x26 | 0x27 => {
                     match op {
-                        0x21 => self.ecrire_mem(self.r[d].wrapping_add(si), self.r[s])?,
+                        0x21 => {
+                            let a = self.r[d].wrapping_add(si);
+                            if a < NULLES {
+                                return Err(NULLE.into());
+                            }
+                            self.ecrire_mem(a, self.r[s])?
+                        }
                         0x26 => self.ecrire_mem(self.r[13].wrapping_add(si) & M120, self.r[d])?,
                         _ => {
                             let v = self.r[s];
@@ -1671,16 +1687,21 @@ impl Spu128 {
                     self.ecrire_mem(o.wrapping_add(i), acc & m)?;
                 }
             }
-            0x20 => {
-                let v = self.lire(sv.wrapping_add(si));
+            0x20 | 0x29 => {
+                let a = sv.wrapping_add(if op == 0x20 { si } else { tv });
+                if a < NULLES {
+                    return Err(NULLE.into());
+                }
+                let v = self.lire(a);
                 self.poser(d, v, false, 128);
             }
-            0x21 => self.ecrire_mem(dv.wrapping_add(si), sv)?,
-            0x29 => {
-                let v = self.lire(sv.wrapping_add(tv));
-                self.poser(d, v, false, 128);
+            0x21 | 0x2A => {
+                let a = dv.wrapping_add(if op == 0x21 { si } else { tv });
+                if a < NULLES {
+                    return Err(NULLE.into());
+                }
+                self.ecrire_mem(a, sv)?
             }
-            0x2A => self.ecrire_mem(dv.wrapping_add(tv), sv)?,
             // 0.70 : LDT / STT, la case T d'un tableau, vérifiée (la poignée : S pour LDT, D pour STT ; imm : la ligne).
             // À la largeur L : la longueur M[étage3(P)], l'adresse des données M[étage3(P + 2)], la case
             // M[étage3(données + T)] ; T hors de 0..longueur (sans signe) : la machine s'arrête et dit la ligne.

@@ -2268,6 +2268,10 @@ class Analyseur:
         self.tabe_champs = {}             # 0.940 : (structure, champ) -> combien de « [] » après « entier » (pour se montrer)
         self.structs, self.tableaux = {}, {}
         self.enums = {}                   # 0.935 : énumération -> [(nom, valeur)] dans l'ordre écrit
+        self.decl, self.decl_fin, self.decl_cours = {}, {}, set()      # 0.941 : les déclarations lues d'avance
+        self.consts_enum = {}
+        self.consts_ecrites = set()                                    # les constantes du programme (pas celles du langage)
+        self.type_enum, self.type_tabe = None, 0
         self.lignes_champs = {}           # 0.936 : (structure, champ) -> sa ligne (un champ relatif ambigu est dit)
         self.tab_auto, self.tab_auto_base = [], 0     # 0.913 (vtxc128), 0.934 ici : les tableaux de principal posés d'office
         self.ctx, self.nhyp = [], 0
@@ -3074,6 +3078,8 @@ class Analyseur:
                 self.type_tabe = t.count("A:") + 1
                 return t
             return "z"
+        if k == "id" and hasattr(self, "enums"):
+            self.declaration_de(v)
         if k == "id" and v in getattr(self, "enums", {}):
             if self.est_op("["):
                 raise VtxError(f"ligne {l} : pas de tableau de {v} : un tableau d'entiers")
@@ -3210,8 +3216,12 @@ class Analyseur:
                     # la machine (un indice hors du tableau, une référence nulle) y passent
                     self.mode_b = self.tracer = True
             self.lire_enums_d_avance()
+            self.lire_les_declarations()
         while self.regard()[0] != "eof":
             k, v, l = self.regard()
+            if self.i in self.decl_fin:
+                self.i = self.decl_fin[self.i]           # 0.941 : une déclaration déjà lue
+                continue
             if k == "kw" and v == "constante":
                 self.suivant()
                 self.une_constante(l)
@@ -3259,27 +3269,7 @@ class Analyseur:
                 continue
             if k == "id" and v == "structure":
                 self.suivant()
-                nom = self.identifiant()
-                self.attendre("{")
-                champs = []
-                self.structs[nom] = champs        # connue dès maintenant : un champ peut désigner la structure elle-même
-                types = self.types_champs.setdefault(nom, {})
-                while not self.est_op("}"):
-                    lc = self.regard()[2]
-                    c = self.identifiant()
-                    champs.append(c)
-                    self.lignes_champs[(nom, c)] = lc
-                    types[c] = self.type_opt() or "e"
-                    self.enum_champ_pose(nom, c, self.type_enum, lc)
-                    if self.type_tabe:
-                        self.tabe_champs[(nom, c)] = self.type_tabe
-                    if self.est_op(";", ","):
-                        self.suivant()
-                self.attendre("}")
-                if self.est_op(";"):
-                    self.suivant()
-                self.structs[nom] = champs
-                declarer_tableau_de(nom)
+                self.une_structure()
                 continue
             if k == "id" and v == "tableau":
                 self.suivant()
@@ -3679,6 +3669,84 @@ class Analyseur:
             raise VtxError(f"ligne {l} : l'énumération {nom} n'a aucune valeur")
         self.enums[nom] = vals
 
+    def une_structure(self):
+        l = self.regard()[2]
+        nom = self.identifiant()
+        self.attendre("{")
+        champs = self.structs.setdefault(nom, [])     # connue dès maintenant : un champ peut désigner la structure elle-même
+        types = self.types_champs.setdefault(nom, {})
+        while not self.est_op("}"):
+            lc = self.regard()[2]
+            c = self.identifiant()
+            if c in champs:
+                raise VtxError(f"ligne {lc} : le champ « {c} » est écrit deux fois dans la structure {lisible(nom)}")
+            champs.append(c)
+            self.lignes_champs[(nom, c)] = lc
+            types[c] = self.type_opt() or "e"
+            self.enum_champ_pose(nom, c, self.type_enum, lc)
+            if self.type_tabe:
+                self.tabe_champs[(nom, c)] = self.type_tabe
+            if self.est_op(";", ","):
+                self.suivant()
+        self.attendre("}")
+        if self.est_op(";"):
+            self.suivant()
+        declarer_tableau_de(nom)
+
+    def lire_les_declarations(self):
+        """0.941 : l'ordre des déclarations ne compte pas. Les constantes, les structures, les énumérations et les tableaux
+        du programme sont lus d'abord, où qu'ils soient écrits ; puis les fonctions. Une déclaration peut en nommer une
+        autre, écrite plus loin : elle est lue à ce moment-là (declaration_de) ; une constante qui se définit par
+        elle-même est refusée."""
+        t, prof, places = self.t, 0, []
+        for q in range(len(t) - 2):
+            if t[q][0] == "op" and t[q][1] in ("{", "(", "["):
+                prof += 1
+            elif t[q][0] == "op" and t[q][1] in ("}", ")", "]"):
+                prof -= 1
+            elif prof == 0 and t[q][:2] == ("id", "dunon") and t[q + 1][:2] == ("op", ";") and not lieu_mot(t[q][2]) >> 16:
+                regler_largeur(False)                    # la largeur du programme, avant ses constantes
+            elif prof == 0 and t[q + 1][0] == "id" and (t[q][:2] == ("kw", "constante")
+                                                        or (t[q][0] == "id" and t[q][1] in ("structure", "tableau", "enumeration"))):
+                places.append(q)
+                if t[q][1] == "structure":
+                    nom = t[q + 1][1]
+                    if nom in self.structs:
+                        raise VtxError(f"ligne {t[q][2]} : la structure {lisible(nom)} est écrite deux fois")
+                    self.structs[nom] = []
+                elif t[q][1] != "tableau":
+                    self.decl.setdefault(t[q + 1][1], q)
+        for q in places:
+            self.lire_declaration(q)
+        self.decl = {}
+
+    def lire_declaration(self, q):
+        if q in self.decl_fin:
+            return
+        garde = self.i, self.type_enum, self.type_tabe
+        k, v, l = self.t[q]
+        nom = self.t[q + 1][1]
+        if q in self.decl_cours:
+            raise VtxError(f"ligne {l} : « {lisible(nom)} » se définit par elle-même")
+        self.decl_cours.add(q)
+        self.i = q + 1
+        if v == "constante":
+            self.une_constante(l)
+        elif v == "structure":
+            self.une_structure()
+        elif v == "enumeration":
+            self.une_enumeration(l)
+        else:
+            self.un_tableau(l)
+        self.decl_cours.discard(q)
+        self.decl_fin[q] = self.i
+        self.i, self.type_enum, self.type_tabe = garde
+
+    def declaration_de(self, nom):
+        """une constante ou une énumération écrite plus loin, nommée par la déclaration que l'on lit : lue maintenant"""
+        if nom in self.decl and nom not in self.consts and nom not in self.enums:
+            self.lire_declaration(self.decl[nom])
+
     def lire_enums_d_avance(self):
         """0.937 : sur les jetons, avant de lire les fonctions : les énumérations, et pour chaque fonction, l'énumération
         de son résultat et de chacun de ses paramètres (une fonction peut être appelée avant d'être écrite)"""
@@ -3920,12 +3988,21 @@ class Analyseur:
                 raise VtxError(f"ligne {l} : « {lisible(nom)} » : le type d'une constante tableau est un tableau")
             if len(self.tabconsts) >= 256:
                 raise VtxError(f"ligne {l} : plus de 256 constantes tableaux")
+            if nom in self.consts_ecrites:
+                raise VtxError(f"ligne {l} : la constante « {lisible(nom)} » est écrite deux fois")
+            self.consts_ecrites.add(nom)
             self.consts[nom] = ("tab", len(self.tabconsts))
             self.tabconsts.append((nom, t if t is not None else self.tab_genre(e), e, l))
             return
         if t is not None:
             raise VtxError(f"ligne {l} : « {lisible(nom)} » : seul le type d'une constante tableau s'écrit")
-        self.consts[nom] = self.cval(e, l)
+        val = self.cval(e, l)
+        if nom in self.consts_ecrites and self.consts[nom] != val:      # (CPU, DISQUE… du langage se remplacent)
+            raise VtxError(f"ligne {l} : la constante « {lisible(nom)} » est écrite deux fois, avec deux valeurs")
+        self.consts_ecrites.add(nom)
+        self.consts[nom] = val
+        if isinstance(e, EnumNombre):
+            self.consts_enum[nom] = e.enum     # 0.941 : constante DEPART = Outil.gomme : elle reste un Outil
 
     def un_tableau(self, l):
         nom = self.identifiant()
@@ -5154,6 +5231,7 @@ class Analyseur:
                 return ("blit", LOGIQUES[v], 1 if v == "vrai" else 0)
             if v in LOGIQUES:
                 return ("qnombre", LOGIQUES[v])
+            self.declaration_de(v)
             if v in self.enums and self.est_op(".") and self.t[self.i + 1][:2] in ENUM_MOTS \
                     and self.t[self.i + 2][:2] == ("op", "("):
                 return self.enum_mot(v, l)
@@ -5207,6 +5285,8 @@ class Analyseur:
                 if isinstance(c, tuple):
                     return {"f": "fnombre", "s": "snombre", "i": "inombre", "w": "wnombre", "x": "xnombre",
                             "p": "pnombre"}[c[0]], c[1]
+                if v in self.consts_enum:
+                    return enum_nombre(c, self.consts_enum[v])
                 return ("nombre", c)
             return ("var", v, l)
         if k == "op" and v == "(":
@@ -6224,6 +6304,8 @@ class Generateur:
             for f in list(self.fonctions.values()):
                 if getattr(f, "reference", False):
                     self.emettre(f"CALL {self.etq(f.nom)}")
+        if self.blobs or self.textes:
+            self.emettre(".depuis 64")         # 0.941 : les 64 premiers mots ne se lisent pas (une référence nulle y tombe)
         for i, (et, adr, vals) in enumerate(self.blobs):
             self.etiquette(f"DONNEES{i}")
             for k in range(0, len(vals), 8):

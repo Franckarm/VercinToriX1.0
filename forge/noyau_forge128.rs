@@ -1126,6 +1126,9 @@ impl Ctx {
     }
     #[inline(always)]
     fn lire(&mut self, a: u128) -> u128 {
+        if a < spu128::NULLES {
+            nulle(self);
+        }
         let (k, j) = Spu128::cle_page(a);
         let h = case(k);
         if k == self.cl[h] {
@@ -1194,6 +1197,9 @@ impl Ctx {
     }
     #[inline(always)]
     fn ecrire(&mut self, a: u128, v: u128) {
+        if a < spu128::NULLES {
+            nulle(self);
+        }
         let (k, j) = Spu128::cle_page(a);
         let h = case(k);
         if k == self.ce[h] {
@@ -1369,6 +1375,13 @@ impl Ctx {
 }
 
 /// Une erreur de la machine (écriture dans un mot ADN…) : la ligne du corpus « ERREUR … », ou le message.
+/// 0.941 : une référence nulle lue ou écrite (les 64 premiers mots de l'étage 0) : ce qui était écrit sort, puis l'erreur
+#[cold]
+#[inline(never)]
+fn nulle(c: &mut Ctx) -> ! {
+    arreter(c, spu128::NULLE)
+}
+
 fn arreter(c: &mut Ctx, e: &str) -> ! {
     (c.vider)(c);
     if std::env::var("FORGE_LIGNE").is_ok() {

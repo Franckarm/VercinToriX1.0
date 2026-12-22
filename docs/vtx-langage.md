@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.940)
+# Vercintorix (vtx) : référence du langage (version 0.941)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -1775,3 +1775,56 @@ rien dire. C'est la plus vieille des erreurs trouvées en décembre (0.6w).
   différents. Une fonction à état (`: T?`) rend aussi un tableau, un texte, une structure.
 
 Test : `tests/test_fonctions_valeurs.py`.
+
+## 28. L'ordre des déclarations ne compte pas (0.941)
+
+Une fonction pouvait déjà en appeler une autre écrite plus loin. C'est vrai de tout le reste : constantes, structures, énumérations,
+tableaux. On peut commencer par `principal`, et ranger les réglages à la fin :
+
+```
+fonction principal() {
+    soit s = Salle { nom: "forge", mode: Mode.nuit };
+    afficher(s, LARGEUR);
+}
+structure Salle { nom: texte, mode: Mode }
+enumeration Mode { jour, nuit }
+constante LARGEUR = MARGE * 2 + 10;
+constante MARGE = 5;
+```
+
+- Le compilateur lit d'abord toutes les déclarations du programme, où qu'elles soient, puis les fonctions. Une déclaration qui en nomme
+  une autre, plus loin, la fait lire à ce moment-là.
+- **Ce qui est refusé** : une constante qui se définit par elle-même (« « A » se définit par elle-même ») ; une structure écrite deux
+  fois ; un champ écrit deux fois dans une structure ; une constante écrite deux fois avec deux valeurs (avant, la seconde remplaçait la
+  première à partir de sa ligne, sans rien dire). La même valeur deux fois passe : deux modules peuvent avoir la même constante. Les
+  constantes du langage (`CPU`, `GPU`, `PARTAGE`, `DISQUE`) se remplacent.
+- Une constante d'énumération garde son type : `constante DEPART = Outil.gomme;` est un `Outil`.
+- Les programmes d'avant restent acceptés.
+
+Test : `tests/test_ordre.py`.
+
+## 29. nul : une référence nulle s'arrête, et dit sa ligne (0.941)
+
+`nul` est ce qui n'a jamais été posé : une référence, un texte, un tableau sans valeur. Il se montre (« nul »), il se compare (il n'est
+égal qu'à `nul`). Il n'a ni champ, ni case, ni longueur :
+
+```
+structure P { nom: texte, suite: P }
+soit p = P { };
+afficher(p.nom);                 // nul
+si p.nom == "Paul" { … }         // faux
+afficher(p.suite.nom);           // erreur : une référence nulle : nul n'a ni champ, ni case, ni longueur
+                                 //   ligne 5
+```
+
+Avant, Lugus lisait là le début du code du programme (un nombre faux, sans rien dire), et le code machine lisait zéro ; une écriture
+allait à l'adresse 0. Les six machines disent maintenant la même chose : la machine Rust et sa traduction, la machine Python, la machine
+écrite en vtx, le code machine (avec la ligne), la forge en Rust.
+
+- **Comment** : les 64 premiers mots de l'étage 0 (le début du code) ne se lisent ni ne s'écrivent par un programme. L'adresse de `nul`
+  est 0 ; un champ de `nul` tombe dans ces 64 mots. Le code machine regarde l'adresse dans la routine qui lit la mémoire : deux
+  instructions. Les textes d'un programme tout petit commencent au mot 64.
+- `tracer;` fait de cette erreur une erreur qui se rattrape.
+- Le 65e champ d'une très grande structure n'est pas vu.
+
+Test : `tests/test_nul.py`.

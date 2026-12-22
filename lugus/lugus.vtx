@@ -197,6 +197,15 @@ fonction lg_borner_pile() {
     }
 }
 
+// 0.941 : les 64 premiers mots de l'étage 0 (le début du code) ne se lisent ni ne s'écrivent par un programme : une adresse
+// qui y tombe est nul, ou un champ, une case de nul
+fonction lg_pas_nulle(a) {
+    si a < 64 {
+        lg_erreur("une référence nulle : nul n'a ni champ, ni case, ni longueur");
+    }
+    retour a;
+}
+
 // une machine neuve (0.939 : à part, pour qui y met ses mots lui-même, par lg_ecrire_mem, et ses entrées, par lg_entrer)
 fonction lg_neuve() {
     lg_vider();
@@ -932,13 +941,13 @@ fonction lg_pas() {
         soit kq = (tv % nq) * 2;
         lg_ecrire_mem(aq, (lg_lire(aq) & (340282366920938463463374607431768211455 ^ (3 << kq))) | ((dv & 3) << kq));
     } sinon si op == 32 {
-        lg_poser(d, lg_lire(sv + si_), 0, 128);
+        lg_poser(d, lg_lire(lg_pas_nulle(sv + si_)), 0, 128);
     } sinon si op == 33 {
-        lg_ecrire_mem(dv + si_, sv);
+        lg_ecrire_mem(lg_pas_nulle(dv + si_), sv);
     } sinon si op == 41 {
-        lg_poser(d, lg_lire(sv + tv), 0, 128);
+        lg_poser(d, lg_lire(lg_pas_nulle(sv + tv)), 0, 128);
     } sinon si op == 42 {
-        lg_ecrire_mem(dv + tv, sv);
+        lg_ecrire_mem(lg_pas_nulle(dv + tv), sv);
     } sinon si op == 44 || op == 45 {
         soit hm = (3 << (l - 2));
         soit poignee = sv;
