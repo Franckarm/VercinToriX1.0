@@ -317,10 +317,11 @@ structure Ctx {
     tablog: Liste,      // typer_textes : les variables qui contiennent un tableau de logiques
     refs: Liste,        // 0.940 : ses variables qui désignent une structure (nom, le numéro de la structure)
     ordre: Liste,       // 0.940 : les fonctions dans l'ordre où leurs types se cherchent (fonctions_dans_l_ordre)
-    autour: Liste,      // 0.940 : ce que tiennent les variables des fonctions autour, neuf listes par profondeur
+    autour: Liste,      // 0.940 : ce que tiennent les variables des fonctions autour, dix listes par profondeur
     enumv_n: Liste, enumv_e: Liste,   // 0.940 : ses variables d'une énumération (nom ; son énumération, ou 0)
     type_tabe,          // 0.940 : le type lu était « entier[] », « entier[][] »… : combien de tableaux (0 : non)
     tabe_vars: Liste,   // 0.940 : les variables de la fonction en cours écrites « entier[] » (nom, combien)
+    rel_sigs: Liste,    // 0.940 : ses variables qui tiennent une fonction (nom, son type), dans typer_relatifs
     montrees: Liste,    // 0.940 : les fonctions qui montrent les structures, à écrire (sorte, numéro ou énumération, nom)
     tabent: Liste,      // 0.940 : celles qui contiennent un tableau d'entiers (nom, combien les uns dans les autres), pour les montrer
     ajouts: Liste,      // 0.940 : les « ajouter(t, x) » de la fonction (t, x)
@@ -5630,8 +5631,15 @@ fonction fonction_sans_nom(c: Ctx, l): Noeud {
     av.suivant = Noeud { genre: N_EMASQUE, val: c.masques.n, ligne: l };
     ajouter(c.masques, masque);
     // 0.859v : une fonction sans nom qui rend autre chose qu'un entier donne son type à la variable qui la reçoit
+    // (0.940 : ses paramètres aussi : f(3) convertit 3 pour un paramètre flottant ; avant, il y passait comme un entier)
     c.lambda_sig = 0;
-    si f.rtype != 0 {
+    soit type_sn = f.rtype;
+    soit ptn = f.params;
+    tantque ptn != nul {
+        type_sn = type_sn | ptn.type;
+        ptn = ptn.suivant;
+    }
+    si type_sn != 0 {
         soit ls = liste();
         ajouter(ls, f.nb);
         soit pq = f.params;
@@ -5831,7 +5839,7 @@ fonction reboiter_k(n: Noeud, caps: Liste, types: Liste, pris: Liste, b, kenv, d
             adr.suivant = v;
             soit ecrit = 0;
             si n.genre == N_SOIT {
-                ecrit = 1 + n.val;
+                ecrit = 1 + n.val + (n.expl << 40);
             }
             n.a = Noeud { genre: N_APPEL, nom: nom_boite("__boite_ecrire_", elem(types, k2)), premier: adr, ligne: n.ligne,
                           bn: n.nom, bx: (d + 1) | (elem(types, k2) << 8) | (ecrit << 16) };
@@ -13538,6 +13546,23 @@ fonction gen_v(c: Ctx, e: Noeud, voulu) {
         }
         expr_e(c, e);
         retour voulu;
+    }
+    si est_sig(voulu) && e.genre == N_APPEL && commence(e.nom, "__fermer") {
+        // 0.940 : une fonction sans nom, de même
+        soit fr = e;
+        tantque fr.genre == N_APPEL {
+            fr = fr.premier;
+        }
+        soit sfs = sig_fonction(fonction_de(c, fr.nom));
+        si !sig_meme(c, sfs, sig_de(c, voulu)) {
+            soit m3 = liste();
+            ajouter_texte(m3, "cette fonction sans nom ne convient pas à ");
+            ajouter_texte(m3, nom_sig(c, sig_de(c, voulu)));
+            ajouter_texte(m3, " : elle est ");
+            ajouter_texte(m3, nom_sig(c, sfs));
+            erreur(c, e.ligne, texte_de(m3, 0, m3.n));
+            retour voulu;
+        }
     }
     si e.genre == N_BLIT {
         si voulu == T_LOG {
@@ -33641,6 +33666,13 @@ fonction anid(c: Ctx, h: Noeud) {
         }
         retour tch;
     }
+    si h.genre == N_APPELV {
+        soit trv = rendu(c, c.sigv, h);
+        si est_anid(trv) {
+            retour trv;
+        }
+        retour 0;
+    }
     soit ph = poignee(h);
     si ph == nul {
         retour 0;
@@ -33723,6 +33755,33 @@ fonction meme_tab(c: Ctx, t, x: Noeud, l, quoi) {
 
 // les places qui attendent un tableau : soit, =, retour, argument, champ, case, ajouter (comme attentes de vtx128.py)
 fonction attentes(c: Ctx, x: Noeud) {
+    si x.genre == N_APPELV && type_note(c.sigv, cible_de(x)) != 0 {
+        // 0.940 : les arguments d'une fonction en valeur : un tableau écrit prend le type attendu
+        soit lv = sig_de(c, type_note(c.sigv, cible_de(x)));
+        soit av = x.premier;
+        soit nv = 0;
+        tantque av != nul {
+            nv = nv + 1;
+            av = av.suivant;
+        }
+        si nv != elem(lv, 0) {
+            retour;
+        }
+        av = x.premier;
+        pour iv dans 0..nv {
+            si est_tab(elem(lv, 1 + iv)) {
+                soit mv = liste();
+                ajouter_texte(mv, "l'argument ");
+                ajouter_decimal(mv, iv + 1);
+                ajouter_texte(mv, " de ");
+                ajouter_texte(mv, cible_de(x));
+                meme_tab(c, elem(lv, 1 + iv), av, x.ligne, texte_de(mv, 0, mv.n));
+                attendu(c, elem(lv, 1 + iv), av);
+            }
+            av = av.suivant;
+        }
+        retour;
+    }
     si x.genre == N_SOIT && est_tab(x.val) {
         meme_tab(c, x.val, x.a, x.ligne, quoi_nom("« ", x.nom, " »"));
         attendu(c, x.val, x.a);
@@ -33864,7 +33923,7 @@ fonction tableau_flottant(c: Ctx, h: Noeud) {
         soit f = fonction_de(c, h.nom);
         retour (f != nul && f.rtype == T_TF) || literal_flottant(c, h);
     }
-    retour 0;
+    retour h.genre == N_APPELV && rendu(c, c.sigv, h) == T_TF;
 }
 
 // ---- les tableaux de logiques : lus comme logiques, écrits par leurs codes (comme vtx128.py)
@@ -33897,7 +33956,7 @@ fonction tableau_logique(c: Ctx, h: Noeud) {
         soit f = fonction_de(c, h.nom);
         retour (f != nul && f.rtype == T_TL) || literal_logique(c, h);
     }
-    retour 0;
+    retour h.genre == N_APPELV && rendu(c, c.sigv, h) == T_TL;
 }
 
 // ---- 0.933 : les tableaux de structures (Nom[]) : lus comme des Nom, et seul un Nom y entre (comme vtx128.py)
@@ -33997,6 +34056,13 @@ fonction type_ref(c: Ctx, h: Noeud) {
         }
         retour 0;
     }
+    si h.genre == N_APPELV {
+        soit tv = rendu(c, c.sigv, h);
+        si est_struct(tv) {
+            retour tv;
+        }
+        retour 0;
+    }
     soit p = poignee(h);
     si p == nul {
         retour 0;
@@ -34040,6 +34106,9 @@ fonction tableau_ref(c: Ctx, h: Noeud) {
     }
     si h.genre == N_CHAMP {
         retour champ_ref(c, h.nom);
+    }
+    si h.genre == N_APPELV && est_tabref(rendu(c, c.sigv, h)) {
+        retour rendu(c, c.sigv, h) - T_TS;
     }
     retour 0;
 }
@@ -34363,15 +34432,8 @@ fonction est_texte(c: Ctx, e: Noeud, env: Liste) {
     si e.genre == N_BIN && egal(e.op, "+") {
         retour est_texte(c, e.a, env) || est_texte(c, e.b, env);
     }
-    si e.genre == N_APPELV && e.a.genre == N_VAR {
-        // 0.6x : l'appel d'une valeur de fonction dont le type dit qu'elle rend un texte
-        soit sv = sig_var(c, e.a.nom);
-        si est_sig(sv) {
-            soit ls = sig_de(c, sv);
-            retour elem(ls, 1 + elem(ls, 0)) == T_T;
-        }
-    }
-    retour 0;
+    // 0.6x : l'appel d'une valeur de fonction dont le type dit qu'elle rend un texte
+    retour e.genre == N_APPELV && rendu(c, c.sigv, e) == T_T;
 }
 
 // 0.6x : le type de fonction d'une variable (0 si elle n'en a pas)
@@ -35939,6 +36001,13 @@ fonction anid_rel(c: Ctx, h: Noeud) {
     si h.genre == N_VAR {
         retour type_note(c.rel_tn, h.nom);
     }
+    si h.genre == N_APPELV {
+        soit tr = rendu(c, c.rel_sigs, h);
+        si fin_z(c, tr) {
+            retour tr;
+        }
+        retour 0;
+    }
     si h.genre == N_CHAMP {
         si h.nom == 0 || egal(h.nom, "r") || egal(h.nom, "v") || egal(h.nom, "b") || egal(h.nom, "a") {
             retour 0;
@@ -35993,6 +36062,9 @@ fonction est_tabrel(c: Ctx, h: Noeud, tenv: Liste) {
     si h.genre == N_CHAMP {
         retour champ_rel(c, h, 2);
     }
+    si h.genre == N_APPELV {
+        retour rendu(c, c.rel_sigs, h) == T_TR;
+    }
     si h.genre == N_APPEL && h.nom != 0 {
         soit f = fonction_de(c, h.nom);
         retour f != nul && f.rtype == T_TR;
@@ -36025,6 +36097,9 @@ fonction est_relatif(c: Ctx, e: Noeud, env: Liste) {
     si e.genre == N_CHAMP {
         retour champ_rel(c, e, 1);
     }
+    si e.genre == N_APPELV {
+        retour rendu(c, c.rel_sigs, e) == T_R;
+    }
     soit h = poignee_case(e);
     retour h != nul && est_tabrel(c, h, c.rel_tenv);
 }
@@ -36033,6 +36108,19 @@ fonction est_relatif(c: Ctx, e: Noeud, env: Liste) {
 fonction soits_relatifs(c: Ctx, s: Noeud, env: Liste) {
     soit n = 0;
     tantque s != nul {
+        si s.genre == N_SOIT && type_note(c.rel_sigs, s.nom) == 0 {
+            soit tsv = 0;
+            si est_sig(s.val) {
+                tsv = s.val;
+            } sinon si s.val == 0 && s.expl == 0 {
+                tsv = sig_donnee(c, s.a);
+            }
+            si tsv != 0 {
+                ajouter(c.rel_sigs, s.nom);
+                ajouter(c.rel_sigs, tsv);
+                n = n + 1;
+            }
+        }
         si s.genre == N_SOIT && !dans_liste(env, s.nom) && (s.val == T_R || (s.val == 0 && est_relatif(c, s.a, env))) {
             ajouter(env, s.nom);
             n = n + 1;
@@ -36119,9 +36207,87 @@ fonction signer_relatifs(c: Ctx, s: Noeud, env: Liste, cpt: Liste) {
         }
         si s.genre == N_SOIT && (s.val == T_R || s.val == T_TR || fin_z(c, s.val)) {
             s.val = 0;
+        } sinon si s.genre == N_SOIT && est_sig(s.val) {
+            s.val = sig_sans_relatif(c, s.val);
+        } sinon si s.genre == N_SOIT && s.val == 0 && s.expl == 0 && sig_donnee(c, s.a) != 0 {
+            s.val = sig_sans_relatif(c, sig_donnee(c, s.a));
         }
         s = s.suivant;
     }
+}
+
+// ---- 0.940 : une variable qui reçoit une fonction nommée prend son type (« soit g = moitie; » : g est une fonction(flottant):
+// flottant) : ses arguments sont convertis, son résultat garde le sien. Avant, sans type écrit, un flottant y passait comme un
+// entier et en revenait de même, sans rien dire
+// la variable qui tient la fonction qu'appelle h (N_APPELV, par __resoudre ou non) ; 0 : autre chose
+fonction cible_de(h: Noeud) {
+    si h == nul || h.genre != N_APPELV {
+        retour 0;
+    }
+    soit t = h.a;
+    si t.genre == N_APPEL && egal(t.nom, "__resoudre") {
+        t = t.premier;
+    }
+    si t.genre != N_VAR {
+        retour 0;
+    }
+    retour t.nom;
+}
+// le type que rend cet appel ; -1 : ce n'est pas l'appel d'une fonction en valeur d'un type connu
+fonction rendu(c: Ctx, sigs: Liste, h: Noeud) {
+    soit t = type_note(sigs, cible_de(h));
+    si t == 0 {
+        retour 0 - 1;
+    }
+    soit l = sig_de(c, t);
+    retour elem(l, 1 + elem(l, 0));
+}
+// un type de fonction, ses relatifs devenus des entiers
+fonction sig_sans_relatif(c: Ctx, t) {
+    si !est_sig(t) {
+        retour t;
+    }
+    soit l = sig_de(c, t);
+    soit m = liste();
+    pour i dans 0..l.n {
+        soit x = elem(l, i);
+        si i > 0 && i < l.n - 1 {
+            si x == T_R || x == T_TR || fin_z(c, x) {
+                x = 0;
+            }
+            x = sig_sans_relatif(c, x);
+        }
+        ajouter(m, x);
+    }
+    retour sig_numero(c, m);
+}
+// le type de la fonction que donne v à une variable sans type écrit ; 0 : pas une fonction, ou des entiers seulement
+fonction sig_donnee(c: Ctx, v: Noeud) {
+    si v == nul {
+        retour 0;
+    }
+    si v.genre == N_VAR {
+        retour type_note(c.rel_sigs, v.nom);
+    }
+    si v.genre != N_FREF {
+        retour 0;
+    }
+    soit f = fonction_de(c, v.nom);
+    soit t = f.rtype;
+    soit l = liste();
+    ajouter(l, f.nb);
+    soit p = f.params;
+    tantque p != nul {
+        t = t | p.type;
+        ajouter(l, p.type);
+        p = p.suivant;
+    }
+    si t == 0 {
+        retour 0;
+    }
+    ajouter(l, f.rtype);
+    ajouter(l, 3);
+    retour sig_numero(c, l);
 }
 
 // ---- 0.940 : pendant que les types d'une fonction se cherchent, ses accès aux boîtes (reboiter) redeviennent des variables
@@ -36155,7 +36321,8 @@ fonction sortir_des_boites(n: Noeud, d) {
             n.genre = N_AFFECTER;
             si (e.bx >> 16) != 0 {
                 n.genre = N_SOIT;
-                n.val = (e.bx >> 16) - 1;
+                n.val = ((e.bx >> 16) & 1099511627775) - 1;
+                n.expl = e.bx >> 56;
             }
             n.nom = nom_ici(e, d);
             n.a = v;
@@ -36191,7 +36358,8 @@ fonction rentrer_dans_les_boites(c: Ctx, n: Noeud, refs: Liste) {
                 v = en_ref(c, k2, v);
             }
             si n.genre == N_SOIT {
-                e.bx = (e.bx & 65535) | ((n.val + 1) << 16);
+                e.bx = (e.bx & 65535) | ((n.val + 1 + (n.expl << 40)) << 16);
+                n.expl = 0;
             }
             e.genre = N_APPEL;
             e.premier.suivant = v;
@@ -36237,11 +36405,11 @@ fonction fonctions_dans_l_ordre(c: Ctx) {
 fonction chiffre_devant(t) {
     retour longueur(t) > 0 && car(t, 0) >= '0' && car(t, 0) <= '9';
 }
-// les variables des fonctions autour (c.autour : neuf listes par profondeur ; la k-ième), sous le nom « d·x », dans la liste l ; pas : 1 des
+// les variables des fonctions autour (c.autour : dix listes par profondeur ; la k-ième), sous le nom « d·x », dans la liste l ; pas : 1 des
 // noms, 2 des noms et ce qu'ils tiennent
 fonction prendre_autour(c: Ctx, d, k, l: Liste, pas) {
     pour q dans 0..d {
-        soit la: Liste = elem(c.autour, 9 * q + k);
+        soit la: Liste = elem(c.autour, 10 * q + k);
         soit i = 0;
         tantque i < la.n {
             si !chiffre_devant(elem(la, i)) {
@@ -36255,10 +36423,10 @@ fonction prendre_autour(c: Ctx, d, k, l: Liste, pas) {
     }
 }
 fonction laisser_autour(c: Ctx, d, k, l: Liste) {
-    tantque c.autour.n < 9 * (d + 1) {
+    tantque c.autour.n < 10 * (d + 1) {
         ajouter(c.autour, bits(liste()));
     }
-    poser(c.autour, 9 * d + k, bits(l));
+    poser(c.autour, 10 * d + k, bits(l));
 }
 
 fonction genre_rel(c: Ctx, t) {
@@ -36323,8 +36491,13 @@ fonction typer_relatifs(c: Ctx) {
             soit env = liste();
             c.rel_tenv = liste();
             c.rel_tn = liste();
+            c.rel_sigs = liste();
             soit p = f.params;
             tantque p != nul {
+                si est_sig(p.type) {
+                    ajouter(c.rel_sigs, p.nom);
+                    ajouter(c.rel_sigs, p.type);
+                }
                 si p.type == T_R {
                     ajouter(env, p.nom);
                 }
@@ -36340,6 +36513,7 @@ fonction typer_relatifs(c: Ctx) {
             prendre_autour(c, f.prof, 0, env, 1);
             prendre_autour(c, f.prof, 1, c.rel_tenv, 1);
             prendre_autour(c, f.prof, 2, c.rel_tn, 2);
+            prendre_autour(c, f.prof, 3, c.rel_sigs, 2);
             si f.boites != 0 {
                 sortir_des_boites(f.corps, f.prof);
             }
@@ -36349,6 +36523,7 @@ fonction typer_relatifs(c: Ctx) {
                 laisser_autour(c, f.prof, 0, env);
                 laisser_autour(c, f.prof, 1, c.rel_tenv);
                 laisser_autour(c, f.prof, 2, c.rel_tn);
+                laisser_autour(c, f.prof, 3, c.rel_sigs);
             }
             signer_relatifs(c, f.corps, env, liste());
             si f.boites != 0 {
@@ -36362,11 +36537,13 @@ fonction typer_relatifs(c: Ctx) {
         si ff.rtype == T_R || ff.rtype == T_TR || fin_z(c, ff.rtype) {
             ff.rtype = 0;
         }
+        ff.rtype = sig_sans_relatif(c, ff.rtype);
         soit p2 = ff.params;
         tantque p2 != nul {
             si p2.type == T_R || p2.type == T_TR || fin_z(c, p2.type) {
                 p2.type = 0;
             }
+            p2.type = sig_sans_relatif(c, p2.type);
             p2 = p2.suivant;
         }
         ff = ff.suivant;
@@ -36375,6 +36552,7 @@ fonction typer_relatifs(c: Ctx) {
     tantque st != nul {
         soit ch = st.champs;
         tantque ch != nul {
+            ch.type = sig_sans_relatif(c, ch.type);
             si ch.type == T_R || ch.type == T_TR || fin_z(c, ch.type) {
                 ch.type = 0;
             }
@@ -36454,8 +36632,9 @@ fonction typer_textes(c: Ctx) {
                 prendre_autour(c, f.prof, 5, c.tabent, 2);
                 prendre_autour(c, f.prof, 6, c.refs, 2);
                 prendre_autour(c, f.prof, 7, env, 1);
+                prendre_autour(c, f.prof, 9, c.sigv, 2);
                 pour kd dans 0..f.prof {
-                    soit la: Liste = elem(c.autour, 9 * kd + 8);
+                    soit la: Liste = elem(c.autour, 10 * kd + 8);
                     pour ka dans 0..la.n / 2 {
                         ajouter(c.enumv_n, cle_boite(kd, elem(la, 2 * ka)));
                         ajouter(c.enumv_e, elem(la, 2 * ka + 1));
@@ -36479,6 +36658,7 @@ fonction typer_textes(c: Ctx) {
                 laisser_autour(c, f.prof, 5, c.tabent);
                 laisser_autour(c, f.prof, 6, c.refs);
                 laisser_autour(c, f.prof, 7, env);
+                laisser_autour(c, f.prof, 9, c.sigv);
                 soit siens = liste();
                 pour kx dans 0..c.enumv_n.n {
                     si !chiffre_devant(elem(c.enumv_n, kx)) {
@@ -36630,8 +36810,8 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
         c.tableaux = tableaux;
     }
     si c.erreur == 0 {
+        resoudre_valeurs(c);             // 0.940 : d'abord : le type d'une fonction en valeur peut être relatif
         typer_relatifs(c);
-        resoudre_valeurs(c);
         typer_textes(c);
         vers_lugus(c);
     }
