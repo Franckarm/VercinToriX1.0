@@ -321,40 +321,8 @@ fonction cibles_de(m: vtxc.Molecule, quoi: texte): vtxc.Liste {
     retour l;
 }
 
-fonction pourquoi() {
-    soit prog: texte = mot_de_ligne(1);
-    present_ou_quitter(prog);
-    // le mot 2 : une liaison, ou déjà une entrée
-    soit quoi: texte = mot_de_ligne(2);
-    soit premier = 3;
-    si longueur(quoi) == 0 || sans_nombre_final(quoi, longueur(quoi)) == 0 {
-        quoi = "";
-        premier = 2;
-    }
-    soit brin = 0;
-    si finit_par(prog, ".adn") || finit_par(prog, ".arn") {
-        // le texte d'un brin, s'il est bien le sien
-        preparer_adn(prog);
-        soit etat = adn.verbe_ouvrir(prog);
-        si etat != adn.E_VRAI && etat != adn.E_FAUX {
-            quitter(1);
-        }
-        si adn.prendre_texte() == 0 || adn.sceau_du_texte() == adn.E_FAUX {
-            ecrire("vtx : " + prog + " ne porte pas de texte vrai : rien à expliquer\n");
-            quitter(1);
-        }
-        brin = 1;
-    }
-    soit c = charger(prog, brin);
-    si c.erreur == 0 {
-        c.provenance = 1;
-        c.optim = 1;
-        c.partition = 1;
-        vtxc.compiler_tout(c, 1);
-    }
-    si c.erreur != 0 {
-        arreter_ici();
-    }
+// les mots du programme dans la machine, et ses entrées (les mots de la ligne à partir de « premier »)
+fonction poser_et_donner(c: vtxc.Ctx, premier) {
     lg_neuve();
     lg_monde(premier);
     pour i dans 0..nombre_de_mots(c) {
@@ -366,10 +334,10 @@ fonction pourquoi() {
             lg_entrer(nombre(w));
         }
     }
-    tantque lg_reg(LG_ARRET) == 0 {
-        lg_jouer(1000000);
-    }
-    // ce que le programme a rendu et dit, sur une ligne chacun
+}
+
+// ce que le programme a rendu et dit, sur une ligne chacun
+fonction dire_le_rendu() {
     pour s dans 0..lg_reg(LG_NSOR) {
         si s == 0 {
             ecrire("sorties : ");
@@ -400,8 +368,1092 @@ fonction pourquoi() {
         soit err: texte = lg_reg(LG_ERR);
         ecrire("erreur : " + err + "\n");
     }
+}
+
+// ------------------------------------------------------------------------------------------ tout le code (0.942)
+// « vtx pourquoi PROG [NOM] » pour un programme sans réaction, ou pour une variable d'une fonction : la machine des mots porte
+// une ombre : pour chaque registre et chaque mot de la mémoire, le numéro de l'événement qui a fait sa valeur. Un événement :
+//     @2[OM_E + 2 k] = sa place dans les mots (32 bits), son instruction, sa première source, sa seconde (32 bits chacune)
+//     @2[OM_E + 2 k + 1] = sa valeur
+// Une « instruction » est une ligne du programme jouée une fois : son premier événement, dont la première source est le saut
+// de la condition qui la garde. Une fonction du prélude est un seul événement, dont les sources sont ses arguments. Rien n'est
+// ajouté au programme : c'est la machine qui regarde. Les huit derniers millions d'événements sont gardés.
+constante OM_M = 50667192320;      // (3020 << 24) : l'ombre de la mémoire, case pour case de la table des mots (LG_F)
+constante OM_R = 50683969536;      // (3021 << 24) : l'ombre des registres (16), puis l'état
+constante OM_PC = 50700746752;     // (3022 << 24) : pour chaque place : la ligne notée + 1 (24 bits), 1 << 24 : elle y commence,
+                                   // la fonction qui y commence (25 : au programme, 26 : au prélude), ses paramètres (<< 32)
+constante OM_P = 50717523968;      // (3023 << 24) : la pile des appels
+constante OM_S = 50725912576;      // (3023 << 24) + 2^23 : par ligne notée + 1 : sa ligne, sa garde, son dernier saut
+constante OM_E = 50734301184;      // (3024 << 24) : les événements
+constante OM_TOUR = 8388608;
+constante OM_FANION = 16;          // l'ombre des drapeaux (la dernière comparaison)
+constante OM_N = 17;               // le prochain événement
+constante OM_INST = 18;            // l'instruction en cours, et sa ligne notée
+constante OM_SEG = 19;
+constante OM_PRE = 20;             // dans le prélude : l'événement de l'appel (0 : dans le programme)
+constante OM_SP = 21;
+constante OM_ND = 22;              // les instructions qui ont montré quelque chose
+constante OM_D = 256;              // les 256 dernières : l'instruction, son dernier événement, ce qu'elle a écrit (du, au)
+constante OM_NK = 23;              // ce que « ramasser » a trouvé, et les événements déjà vus
+constante OM_NV = 24;
+constante OM_K = 4096;
+constante OM_V = 8192;
+constante OM_LIGNES = 25;          // les lignes écrites
+
+fonction om_noter(pc, inst, p1, p2, v) {
+    soit id = @2[OM_R + OM_N];
+    @2[OM_R + OM_N] = id + 1;
+    soit k = OM_E + 2 * (id & (OM_TOUR - 1));
+    @2[k] = (pc << 96) | (inst << 64) | (p1 << 32) | p2;
+    @2[k + 1] = v;
+    retour id;
+}
+fonction om_la(e) { retour e != 0 && e + OM_TOUR > @2[OM_R + OM_N]; }
+fonction om_mot(e) { retour @2[OM_E + 2 * (e & (OM_TOUR - 1))]; }
+fonction om_val(e) { retour @2[OM_E + 2 * (e & (OM_TOUR - 1)) + 1]; }
+fonction om_pc(e) { retour om_mot(e) >> 96; }
+fonction om_inst(e) { retour (om_mot(e) >> 64) & 4294967295; }
+fonction om_p1(e) { retour (om_mot(e) >> 32) & 4294967295; }
+fonction om_p2(e) { retour om_mot(e) & 4294967295; }
+
+// le programme est compilé (c.remonte) et chargé dans la machine des mots : la carte de ses places
+fonction om_preparer(c: vtxc.Ctx) {
+    pour i dans 0..64 {
+        @2[OM_R + i] = 0;
+    }
+    @2[OM_R + OM_N] = 1;
+    soit f: vtxc.Fonction = c.fonctions;
+    tantque f != nul {
+        si f.garde {
+            soit pl = vtxc.elem(c.lugus_place, vtxc.elem(c.etiq, f.etiq));
+            soit np = 0;
+            soit pa: vtxc.Param = f.params;
+            tantque pa != nul {
+                np = np + 1;
+                pa = pa.suivant;
+            }
+            soit genre = 1 << 25;
+            si f.prelude {
+                genre = 1 << 26;
+            }
+            @2[OM_PC + pl] = @2[OM_PC + pl] | genre | (np << 32);
+        }
+        f = f.suivant;
+    }
+    pour j dans 0..c.dbg.n / 2 {
+        soit pj = OM_PC + vtxc.elem(c.lugus_place, vtxc.elem(c.dbg, 2 * j));
+        @2[pj] = ((@2[pj] >> 24) << 24) | (1 << 24) | (j + 1);
+        @2[OM_S + 4 * (j + 1)] = vtxc.elem(c.dbg, 2 * j + 1);
+        @2[OM_S + 4 * (j + 1) + 1] = vtxc.elem(c.dbg_garde, j);
+    }
+    soit cour = 0;
+    pour q dans 0..c.lugus_demis.n {
+        soit x = @2[OM_PC + q];
+        si ((x >> 24) & 1) == 1 {
+            cour = x & 16777215;
+        } sinon si ((x >> 25) & 3) != 0 {
+            cour = 0;
+        }
+        @2[OM_PC + q] = ((x >> 24) << 24) | cour;
+    }
+}
+
+// une ligne du programme commence : son instruction, gardée par le dernier saut de sa condition dans le même appel
+fonction om_ligne(pc, sg) {
+    soit g = @2[OM_S + 4 * sg + 1];
+    soit b = 0;
+    si g != 0 {
+        b = @2[OM_S + 4 * g + 2];
+        tantque om_la(b) && om_val(b) != lg_reg(13) {
+            b = om_p2(b);
+        }
+    }
+    @2[OM_R + OM_INST] = om_noter(pc, @2[OM_R + OM_N], b, 0, 0);
+    @2[OM_R + OM_SEG] = sg;
+}
+
+// quelque chose a été écrit (la console, une sortie) de d0 à d1 : l'instruction en cours l'a montré
+fonction om_montre(d0, d1, sorte) {
+    soit nd = @2[OM_R + OM_ND];
+    soit inst = @2[OM_R + OM_INST];
+    soit z = OM_R + OM_D + 8 * ((nd - 1) & 255);
+    si nd == 0 || @2[z] != inst || @2[z + 4] != sorte {
+        z = OM_R + OM_D + 8 * (nd & 255);
+        @2[OM_R + OM_ND] = nd + 1;
+        @2[z] = inst;
+        @2[z + 2] = d0;
+        @2[z + 4] = sorte;
+    }
+    @2[z + 1] = @2[OM_R + OM_N];
+    @2[z + 3] = d1;
+}
+
+fonction om_jouer() {
+    tantque @2[LG_R + LG_ARRET] == 0 {
+        soit pc = @2[LG_R + LG_PC];
+        soit h = lg_demi(pc);
+        soit op = h >> 48;
+        soit d = (h >> 44) & 15;
+        soit sr = (h >> 40) & 15;
+        soit tr = (h >> 36) & 15;
+        soit imm = h & 4294967295;
+        soit si_ = imm;
+        si (imm >> 31) == 1 {
+            si_ = imm | 340282366920938463463374607427473244160;
+        }
+        soit sg = @2[OM_PC + pc] & 16777215;
+        soit pre = @2[OM_R + OM_PRE];
+        si pre == 0 {
+            si sg == 0 {
+                @2[OM_R + OM_SEG] = 0;
+            } sinon si sg != @2[OM_R + OM_SEG] || ((@2[OM_PC + pc] >> 24) & 1) == 1 {
+                om_ligne(pc, sg);
+            }
+        }
+        soit inst = @2[OM_R + OM_INST];
+        soit oa = @2[OM_R + sr];
+        soit ob = @2[OM_R + tr];
+        // la mémoire touchée : acc 1 lue, 2 écrite ; adr ; poids : l'ombre de l'adresse ; oval : celle de la valeur
+        soit acc = 0;
+        soit adr = 0;
+        soit poids = 0;
+        soit oval = 0;
+        si op == 37 || op == 38 {
+            adr = (lg_reg(13) + si_) & LG_M120;
+            acc = op - 36;
+            oval = @2[OM_R + d];
+        } sinon si op == 32 {
+            adr = lg_reg(sr) + si_;
+            acc = 1;
+            poids = oa;
+        } sinon si op == 33 {
+            adr = lg_reg(d) + si_;
+            acc = 2;
+            poids = @2[OM_R + d];
+            oval = oa;
+        } sinon si op == 41 || op == 42 || op == 44 || op == 45 {
+            // une case : l'adresse et l'indice ; 44 et 45 (t[i], vérifié) passent par la poignée du tableau
+            soit autre = oa;
+            adr = lg_reg(sr);
+            acc = 1;
+            si op == 42 || op == 45 {
+                adr = lg_reg(d);
+                acc = 2;
+                oval = oa;
+                autre = @2[OM_R + d];
+            }
+            si op >= 44 {
+                adr = (3 << 62) | (lg_lire((3 << 62) | ((adr + 2) & LG_M48)) & LG_M48);
+            }
+            adr = adr + lg_reg(tr);
+            poids = ob;
+            si pre == 0 && autre != 0 {
+                poids = autre;
+                si ob != 0 {
+                    poids = om_noter(pc, inst, autre, ob, adr);
+                }
+            }
+        } sinon si op == 39 {
+            adr = (lg_reg(14) - 1) & LG_M120;
+            acc = 2;
+        } sinon si op == 40 {
+            adr = lg_reg(14);
+            acc = 1;
+        } sinon si op == 84 || op == 85 {
+            adr = lg_reg(sr) + lg_reg(tr) / (lg_largeur((h >> 32) & 15) / 2);
+            acc = op - 83;
+            poids = ob;
+            oval = @2[OM_R + d];
+        }
+        soit cl = 0;
+        si acc != 0 {
+            cl = OM_M + (lg_case(lg_cle(adr)) - (LG_F << 24)) / 2;
+        }
+        si op == 51 {
+            // un appel : l'instruction, sa ligne et où l'on était
+            soit sp = @2[OM_R + OM_SP];
+            @2[OM_P + 2 * sp] = (pre << 64) | (@2[OM_R + OM_SEG] << 32) | inst;
+            @2[OM_P + 2 * sp + 1] = lg_reg(14);
+            @2[OM_R + OM_SP] = sp + 1;
+            soit cible = @2[OM_PC + imm];
+            si pre == 0 && ((cible >> 26) & 1) == 1 {
+                // le prélude : un événement, ses arguments (sur la pile)
+                soit np = (cible >> 32) & 255;
+                soit ea = 0;
+                pour k dans 0..np {
+                    soit oc = @2[OM_M + (lg_case(lg_cle(lg_reg(14) + np - 1 - k)) - (LG_F << 24)) / 2];
+                    si oc != 0 {
+                        ea = om_noter(pc, inst, ea, oc, 0);
+                    }
+                }
+                @2[OM_R + OM_PRE] = om_noter(pc, inst, ea, 0, 0);
+            }
+        }
+        soit nt = @2[LG_R + LG_NTXT];
+        soit ns = @2[LG_R + LG_NSOR];
+        lg_pas();
+        si @2[LG_R + LG_NTXT] != nt {
+            om_montre(nt, @2[LG_R + LG_NTXT], 0);
+        }
+        si @2[LG_R + LG_NSOR] != ns {
+            om_montre(ns, @2[LG_R + LG_NSOR], 1);
+        }
+        soit neuf = 0;
+        si acc == 1 {
+            neuf = @2[cl];
+            si pre == 0 && op != 40 {
+                neuf = om_noter(pc, inst, neuf, poids, lg_reg(d));
+            } sinon si neuf == 0 {
+                neuf = pre;
+            }
+            si d != 0 {
+                @2[OM_R + d] = neuf;
+            }
+        } sinon si acc == 2 {
+            si op == 39 {
+                neuf = oa;
+            } sinon si pre == 0 {
+                neuf = om_noter(pc, inst, oval, poids, lg_lire(adr));
+            } sinon {
+                neuf = oval;
+                si oval == 0 {
+                    neuf = pre;
+                }
+            }
+            @2[cl] = neuf;
+        } sinon si op == 11 {
+            si d != 0 {
+                @2[OM_R + d] = oa;
+            }
+        } sinon si op == 14 || op == 15 {
+            si pre == 0 {
+                @2[OM_R + OM_FANION] = om_noter(pc, inst, oa, ob, 0);
+            }
+        } sinon si op >= 48 && op <= 54 {
+            si op == 52 {
+                soit s2 = @2[OM_R + OM_SP];
+                soit saute = 0;
+                si s2 > 0 {
+                    // l'aiguillage d'une valeur de fonction empile son adresse et « revient » dedans : un saut, pas un retour
+                    saute = @2[OM_P + 2 * s2 - 1] > lg_reg(14);
+                }
+                si saute == 1 && ((@2[OM_PC + lg_reg(16)] >> 25) & 1) == 1 {
+                    @2[OM_R + OM_PRE] = 0;
+                    @2[OM_R + OM_SEG] = 0;
+                }
+                si s2 > 0 && saute == 0 {
+                    @2[OM_R + OM_SP] = s2 - 1;
+                    soit av = @2[OM_P + 2 * s2 - 2];
+                    si pre != 0 && (av >> 64) == 0 {
+                        // le prélude a fini : sa valeur (si elle vient telle quelle d'ailleurs, son origine aussi)
+                        soit o1 = @2[OM_R + 1];
+                        si o1 != 0 && o1 != pre {
+                            o1 = om_noter(om_pc(pre), av & 4294967295, pre, o1, lg_reg(1));
+                        } sinon {
+                            o1 = pre;
+                            @2[OM_E + 2 * (pre & (OM_TOUR - 1)) + 1] = lg_reg(1);
+                        }
+                        @2[OM_R + 1] = o1;
+                    }
+                    @2[OM_R + OM_PRE] = av >> 64;
+                    @2[OM_R + OM_SEG] = (av >> 32) & 4294967295;
+                    @2[OM_R + OM_INST] = av & 4294967295;
+                }
+            } sinon {
+                si pre == 0 && op != 48 && op != 51 && sg != 0 {
+                    @2[OM_S + 4 * sg + 2] = om_noter(pc, inst, @2[OM_R + OM_FANION], @2[OM_S + 4 * sg + 2], lg_reg(13));
+                }
+                si @2[LG_R + LG_PC] == imm && ((@2[OM_PC + imm] >> 25) & 1) == 1 {
+                    // une fonction du programme (appelée par lui, ou par le prélude : appliquer, filtrer…)
+                    @2[OM_R + OM_PRE] = 0;
+                    @2[OM_R + OM_SEG] = 0;
+                }
+            }
+        } sinon si op != 0 && op != 36 && op != 82 && op != 63 && op != 57 && op != 94 && d != 0 {
+            neuf = pre;
+            si pre == 0 {
+                si (op == 10 || op == 24 || op == 25) && sg != 0 {
+                    // le 0 ou le 1 d'une comparaison : le saut qui vient de le choisir, dans la même instruction
+                    oa = @2[OM_S + 4 * sg + 2];
+                    si oa != 0 && om_inst(oa) != inst {
+                        oa = 0;
+                    }
+                }
+                neuf = om_noter(pc, inst, oa, ob, lg_reg(d));
+                @2[OM_R + OM_FANION] = neuf;
+            }
+            @2[OM_R + d] = neuf;
+        }
+        // le cadre et la pile : des adresses à la machine, qui ne disent rien du programme
+        @2[OM_R + 13] = 0;
+        @2[OM_R + 14] = 0;
+    }
+}
+
+// la fonction du programme où est cette place
+fonction om_fonction(c: vtxc.Ctx, pc): vtxc.Fonction {
+    soit r: vtxc.Fonction = nul;
+    soit mieux = 0;
+    soit f: vtxc.Fonction = c.fonctions;
+    tantque f != nul {
+        si f.garde {
+            soit pl = vtxc.elem(c.lugus_place, vtxc.elem(c.etiq, f.etiq));
+            si pl <= pc && (r == nul || pl >= mieux) {
+                r = f;
+                mieux = pl;
+            }
+        }
+        f = f.suivant;
+    }
+    retour r;
+}
+
+// la variable que lit ou écrit le mot de cette place (dans le cadre de sa fonction) ; nul : une autre case
+fonction om_variable(c: vtxc.Ctx, pc): vtxc.Var {
+    soit h = lg_demi(pc);
+    soit op = h >> 48;
+    si op != 37 && op != 38 && !(op == 32 && ((h >> 40) & 15) == 13) && !(op == 33 && ((h >> 44) & 15) == 13) {
+        retour nul;
+    }
+    soit off = h & 4294967295;
+    si (off >> 31) == 1 {
+        off = off | 340282366920938463463374607427473244160;
+    }
+    soit f = om_fonction(c, pc);
+    si f == nul {
+        retour nul;
+    }
+    soit v: vtxc.Var = f.dbg_v;
+    tantque v != nul {
+        si v.off == off {
+            retour v;
+        }
+        v = v.suivant;
+    }
+    retour nul;
+}
+
+fonction om_cachee(v: vtxc.Var) {
+    retour vtxc.commence_par_qq(v.nom);
+}
+
+fonction om_texte_dit(v): texte {
+    si v == 0 {
+        retour "nul";
+    }
+    soit n = lg_lire(v);
+    soit t: texte = "\"";
+    pour i dans 0..min(n, 60) {
+        soit x = lg_lire(v + 1 + i);
+        si x == 10 {
+            t = t + "\\n";
+        } sinon {
+            t = t + car_texte(x);
+        }
+    }
+    si n > 60 {
+        t = t + "…";
+    }
+    retour t + "\"";
+}
+
+fonction om_enum_dite(c: vtxc.Ctx, en, v): texte {
+    soit e: vtxc.Enumeration = c.enums;
+    tantque e != nul {
+        si vtxc.egal(e.nom, en) {
+            soit k: vtxc.Constante = e.vals;
+            tantque k != nul {
+                si k.val == v {
+                    soit nk: texte = k.nom;
+                    retour nk;
+                }
+                k = k.suivant;
+            }
+        }
+        e = e.suivant;
+    }
+    si v == 0 {
+        retour "inconnu";
+    }
+    retour signe_dit(v);
+}
+
+// un tableau d'une énumération : ses douze premières cases
+fonction om_enums_dites(c: vtxc.Ctx, en: texte, h): texte {
+    si (h >> 62) != 3 {
+        retour entier_dit(h);
+    }
+    soit n = lg_lire(h);
+    soit base = lg_lire(h + 2);
+    soit t: texte = "[";
+    pour i dans 0..min(n, 12) {
+        si i > 0 {
+            t = t + ", ";
+        }
+        soit x = lg_lire((3 << 62) | (base + i));
+        si finit_par(en, "[]") {
+            t = t + om_enums_dites(c, sous_texte(en, 0, longueur(en) - 2), x);
+        } sinon {
+            t = t + om_enum_dite(c, en, x);
+        }
+    }
+    si n > 12 {
+        t = t + ", … (" + texte(n) + " cases)";
+    }
+    retour t + "]";
+}
+
+// une valeur de ce type et de cette énumération (0 : aucune) ; est_t : 1 un texte
+fonction om_dite(c: vtxc.Ctx, x, type, en, est_t, prof): texte {
+    si est_t == 1 {
+        retour om_texte_dit(x);
+    }
+    si en != 0 && type == 0 {
+        soit ne: texte = en;
+        si finit_par(ne, "[]") {
+            retour om_enums_dites(c, sous_texte(ne, 0, longueur(ne) - 2), x);
+        }
+        retour om_enum_dite(c, en, x);
+    }
+    si vtxc.est_struct(type) {
+        soit st = vtxc.struct_numero(c, type);
+        soit t: texte = st.nom;
+        si x == 0 {
+            retour "nul";
+        }
+        si prof >= 2 {
+            retour t + " { … }";
+        }
+        t = t + " { ";
+        soit ch: vtxc.Champ = st.champs;
+        soit k = 0;
+        tantque ch != nul && k < 8 {
+            soit nc: texte = ch.nom;
+            si k > 0 {
+                t = t + ", ";
+            }
+            t = t + nc + ": " + om_dite(c, lg_lire(x + k), ch.type, ch.en, ch.ecrit == vtxc.T_T, prof + 1);
+            k = k + 1;
+            ch = ch.suivant;
+        }
+        si ch != nul {
+            t = t + ", …";
+        }
+        retour t + " }";
+    }
+    si type == 0 && (x >> 62) != 3 {
+        retour case_dite(x);
+    }
+    retour valeur_dite(x, type);
+}
+
+// la valeur de l'événement e, lue par la variable v de la fonction f (nul : pas une variable)
+fonction om_valeur(c: vtxc.Ctx, e, f: vtxc.Fonction, v: vtxc.Var): texte {
+    si v == nul {
+        soit x = om_val(e);
+        si texte_en(x) == 1 && (x >> 62) == 3 && (lg_lire(x) > lg_lire(x + 1) || lg_lire(x + 1) > 0) && lg_lire(x) > 0
+                && lg_lire(x + 1) >= 32 {
+            retour om_texte_dit(x);
+        }
+        si (x >> 126) == 1 || (x >> 126) == 2 {
+            retour quinze_chiffres(comme_flottant_petuar(x));
+        }
+        retour entier_dit(x);
+    }
+    soit so: texte = vtxc.sorte_dbg(f, v);
+    retour om_dite(c, om_val(e), v.type, vtxc.ens_trouver(f.en_n, f.en_e, v.nom), so == "t", 0);
+}
+
+// le texte de la ligne (du programme, ou du module) où est cet événement
+fonction om_texte_ligne(c: vtxc.Ctx, ligne): texte {
+    soit src: vtxc.Liste = c.src_prog;
+    si src == nul {
+        src = c.src;
+    }
+    soit i = 0;
+    soit l = 1;
+    tantque i < src.n && l < ligne {
+        si vtxc.elem(src, i) == 10 {
+            l = l + 1;
+        }
+        i = i + 1;
+    }
+    soit fin = i;
+    tantque fin < src.n && vtxc.elem(src, fin) != 10 && vtxc.elem(src, fin) != 13 {
+        fin = fin + 1;
+    }
+    soit t: texte = "";
+    soit t0: texte = vtxc.texte_de(src, i, fin);
+    t = nettoyer(t0);
+    // le commentaire de fin de ligne, une accolade ouverte : pour l'œil, ils ne disent rien
+    soit pc = position(t, " // ");
+    si pc != 0 - 1 {
+        t = nettoyer(sous_texte(t, 0, pc));
+    }
+    si finit_par(t, " {") {
+        t = sous_texte(t, 0, longueur(t) - 2);
+    } sinon si finit_par(t, ";") {
+        t = sous_texte(t, 0, longueur(t) - 1);
+    }
+    si longueur(t) > 100 {
+        t = sous_texte(t, 0, 100) + "…";
+    }
+    retour t;
+}
+
+fonction om_seg(e) {
+    retour @2[OM_PC + om_pc(e)] & 16777215;
+}
+
+// la ligne d'une boucle « pour » : sa variable avance toute seule
+fonction om_est_pour(c: vtxc.Ctx, seg) {
+    retour commence_par(om_texte_ligne(c, @2[OM_S + 4 * seg]), "pour ");
+}
+
+fonction om_lieu(c: vtxc.Ctx, seg): texte {
+    soit l = @2[OM_S + 4 * seg];
+    soit li: vtxc.Liste = vtxc.lieu_de(c, l);
+    soit t: texte = vtxc.texte_de(li, 0, li.n);
+    retour t + " : " + om_texte_ligne(c, l);
+}
+
+// ce que l'instruction « inst » a lu pour faire l'événement e : OM_K (l'événement, la place de la lecture qui le nomme)
+// adr : 1 si e a servi à une adresse (l'indice compte, pas la poignée du tableau)
+fonction om_ramasser(c: vtxc.Ctx, e, inst, place, adr, lu) {
+    si !om_la(e) || e == inst {
+        retour;
+    }
+    si om_inst(e) == inst {
+        soit nv = @2[OM_R + OM_NV];
+        pour i dans 0..nv {
+            si @2[OM_R + OM_V + i] == e {
+                retour;
+            }
+        }
+        si nv >= 2000 {
+            retour;
+        }
+        @2[OM_R + OM_V + nv] = e;
+        @2[OM_R + OM_NV] = nv + 1;
+        soit op = lg_demi(om_pc(e)) >> 48;
+        si op == 32 || op == 37 || op == 41 || op == 44 || op == 84 {
+            om_ramasser(c, om_p1(e), inst, om_pc(e), adr, e);
+            om_ramasser(c, om_p2(e), inst, 0, 1, 0);
+        } sinon si op == 33 || op == 42 || op == 45 || op == 85 {
+            om_ramasser(c, om_p1(e), inst, 0, adr, 0);
+            om_ramasser(c, om_p2(e), inst, 0, 1, 0);
+        } sinon {
+            om_ramasser(c, om_p1(e), inst, 0, adr, 0);
+            // la seconde source d'un saut est le saut d'avant (om_ligne) : il ne compte que dans la même instruction (a < b)
+            si op < 48 || op > 54 || op == 51 || (om_la(om_p2(e)) && om_inst(om_p2(e)) == inst) {
+                om_ramasser(c, om_p2(e), inst, 0, adr, 0);
+            }
+        }
+        retour;
+    }
+    soit v: vtxc.Var = nul;
+    si place != 0 {
+        v = om_variable(c, place);
+    }
+    si v == nul {
+        v = om_variable(c, om_pc(e));
+        place = 0;
+        si v != nul && om_la(om_p1(e)) && om_cachee(v) == 0 {
+            soit ope = lg_demi(om_pc(e)) >> 48;
+            si ope == 37 || ope == 32 {
+                // « retour t » : la valeur de t telle quelle ; ce qui compte est la ligne qui l'a faite
+                om_ramasser(c, om_p1(e), inst, om_pc(e), adr, 0);
+                retour;
+            }
+        }
+    }
+    si v != nul && om_cachee(v) == 1 {
+        om_ramasser(c, e, om_inst(e), 0, adr, 0);
+        retour;
+    }
+    si adr == 1 && (om_val(e) >> 62) == 3 {
+        // la poignée d'un tableau ne dit rien de sa case ; celle d'une structure dit laquelle
+        si v == nul {
+            retour;
+        }
+        si !vtxc.est_struct(v.type) {
+            retour;
+        }
+    }
+    soit n = @2[OM_R + OM_NK];
+    pour j dans 0..n {
+        si @2[OM_R + OM_K + 2 * j] == e && @2[OM_R + OM_K + 2 * j + 1] == place {
+            retour;
+        }
+        // la même variable lue deux fois par la ligne (à deux places)
+        si @2[OM_R + OM_K + 2 * j] == e && place != 0 && @2[OM_R + OM_K + 2 * j + 1] != 0
+                && (@2[OM_R + OM_K + 2 * j + 1] >> 64) == 0 {
+            soit w = om_variable(c, @2[OM_R + OM_K + 2 * j + 1]);
+            si w != nul && vtxc.egal(w.nom, v.nom) {
+                retour;
+            }
+        }
+    }
+    si n < 40 {
+        @2[OM_R + OM_K + 2 * n] = e;
+        @2[OM_R + OM_K + 2 * n + 1] = place;
+        si place == 0 && lu != 0 {
+            @2[OM_R + OM_K + 2 * n + 1] = lu | (1 << 64);      // la lecture elle-même : le champ d'une structure (om_champ)
+        }
+        @2[OM_R + OM_NK] = n + 1;
+    }
+}
+
+// les sources d'un événement (ou, tout = 1, de tous ceux de son instruction jusqu'à « au ») : e, place, e, place…
+fonction om_sources(c: vtxc.Ctx, e, tout, au): entier[] {
+    @2[OM_R + OM_NK] = 0;
+    @2[OM_R + OM_NV] = 0;
+    si tout == 0 {
+        om_ramasser(c, e, om_inst(e), 0, 0, 0);
+    } sinon {
+        pour x dans e + 1..au {
+            si om_la(x) && om_inst(x) == e {
+                soit op = lg_demi(om_pc(x)) >> 48;
+                si op == 51 || op == 36 || op == 82 || tout == 2 {
+                    om_ramasser(c, x, e, 0, 0, 0);
+                }
+            }
+        }
+    }
+    soit t = tableau(0);
+    pour i dans 0..2 * @2[OM_R + OM_NK] {
+        ajouter(t, @2[OM_R + OM_K + i]);
+    }
+    retour t;
+}
+
+// « b.prix = 8 » : la lecture (ou l'écriture) l d'un champ d'une structure que désigne une variable ; "" : autre chose
+fonction om_champ(c: vtxc.Ctx, l, e): texte {
+    soit h = lg_demi(om_pc(l));
+    soit op = h >> 48;
+    si (op != 32 && op != 33) || !om_la(om_p2(l)) {
+        retour "";
+    }
+    soit x = om_p2(l);
+    si om_inst(x) != om_inst(l) {
+        retour "";
+    }
+    soit v: vtxc.Var = om_variable(c, om_pc(x));
+    si v == nul {
+        retour "";
+    }
+    si !vtxc.est_struct(v.type) || om_cachee(v) == 1 {
+        retour "";
+    }
+    soit st = vtxc.struct_numero(c, v.type);
+    soit ch: vtxc.Champ = st.champs;
+    soit k = 0;
+    tantque ch != nul && k < (h & 4294967295) {
+        k = k + 1;
+        ch = ch.suivant;
+    }
+    si ch == nul {
+        retour "";
+    }
+    soit nv: texte = vtxc.nom_ecrit(v.nom);
+    soit nc: texte = ch.nom;
+    retour nv + "." + nc + " = " + om_dite(c, om_val(e), ch.type, ch.en, ch.ecrit == vtxc.T_T, 0);
+}
+
+// « prix = 7 » : la valeur, avec le nom de la variable (du champ) qui la lit (place) ou qui la porte
+fonction om_nommee(c: vtxc.Ctx, e, place): texte {
+    si (place >> 64) != 0 {
+        soit cl: texte = om_champ(c, place & 18446744073709551615, e);
+        si longueur(cl) > 0 {
+            retour cl;
+        }
+        place = 0;
+    }
+    soit p = place;
+    soit v: vtxc.Var = nul;
+    si p != 0 {
+        v = om_variable(c, p);
+    }
+    si v == nul {
+        p = om_pc(e);
+        v = om_variable(c, p);
+    }
+    si v == nul {
+        retour om_champ(c, e, e) + om_sans_nom(c, e);
+    }
+    si om_cachee(v) == 1 {
+        retour om_valeur(c, e, nul, nul);
+    }
+    soit n: texte = vtxc.nom_ecrit(v.nom);
+    retour n + " = " + om_valeur(c, e, om_fonction(c, p), v);
+}
+fonction om_sans_nom(c: vtxc.Ctx, e): texte {
+    si longueur(om_champ(c, e, e)) > 0 {
+        retour "";
+    }
+    retour om_valeur(c, e, nul, nul);
+}
+
+// 1 : la variable d'un « pour », sur la ligne du « pour » : elle avance toute seule
+fonction om_avance(c: vtxc.Ctx, e) {
+    soit v = om_variable(c, om_pc(e));
+    si v == nul {
+        retour 0;
+    }
+    soit n: texte = vtxc.nom_ecrit(v.nom);
+    retour commence_par(om_texte_ligne(c, @2[OM_S + 4 * om_seg(e)]), "pour " + n + " ");
+}
+
+// la condition qui a laissé passer cette instruction : « (car ligne 6 : si t > 10, t = 12) »
+fonction om_garde(c: vtxc.Ctx, inst): texte {
+    si !om_la(inst) {
+        retour "";
+    }
+    soit b = om_p1(inst);
+    si !om_la(b) {
+        retour "";
+    }
+    // tout sur une ligne : elle se lit déjà, ses valeurs suffisent
+    soit meme = @2[OM_S + 4 * om_seg(b)] == @2[OM_S + 4 * om_seg(inst)];
+    soit t: texte = "   (car " + om_lieu(c, om_seg(b));
+    si om_est_pour(c, om_seg(b)) == 1 {
+        t = "   (tour";
+    } sinon si meme == 1 {
+        t = "   (";
+    }
+    @2[OM_R + OM_NK] = 0;
+    @2[OM_R + OM_NV] = 0;
+    om_ramasser(c, b, om_inst(b), 0, 0, 0);
+    // (la structure dont on lit un champ : le champ suffit)
+    soit n = 0;
+    pour i dans 0..@2[OM_R + OM_NK] {
+        soit x = @2[OM_R + OM_K + 2 * i];
+        soit dit: texte = om_nommee(c, x, @2[OM_R + OM_K + 2 * i + 1]);
+        si ((om_val(x) >> 62) != 3 || texte_en(om_val(x)) == 1)
+                && (position(dit, " = ") != 0 - 1 || (om_est_pour(c, om_seg(b)) == 0 && meme == 0)) {
+            si n > 0 || (om_est_pour(c, om_seg(b)) == 0 && meme == 0) {
+                t = t + ",";
+            }
+            n = n + 1;
+            si n <= 4 {
+                si n > 1 || meme == 0 || om_est_pour(c, om_seg(b)) == 1 {
+                    t = t + " ";
+                }
+                t = t + dit;
+            }
+        }
+    }
+    si n == 0 && (om_est_pour(c, om_seg(b)) == 1 || meme == 1) {
+        retour "";
+    }
+    retour t + ")";
+}
+
+fonction om_ecrire(t: texte) {
+    ecrire(t + "\n");
+    @2[OM_R + OM_LIGNES] = @2[OM_R + OM_LIGNES] + 1;
+}
+
+// l'arbre d'un événement ; vus : ceux déjà montrés ; suite : combien de fois de suite la même ligne
+fonction om_montrer(c: vtxc.Ctx, e, place, prefixe: texte, vus: vtxc.Liste, suite) {
+    si @2[OM_R + OM_LIGNES] >= 60 {
+        si @2[OM_R + OM_LIGNES] == 60 {
+            om_ecrire(prefixe + "…");
+        }
+        retour;
+    }
+    soit sg = om_seg(e);
+    soit t: texte = prefixe + om_nommee(c, e, place) + "   ← " + om_lieu(c, sg) + om_garde(c, om_inst(e));
+    pour i dans 0..vus.n {
+        si vtxc.elem(vus, i) == e {
+            t = om_nommee(c, e, place);
+            si (om_val(e) >> 62) == 3 && commence_par(t, "[") == 0 && position(t, " = [") == 0 - 1 && texte_en(om_val(e)) == 0 {
+                retour;                      // une structure déjà dite
+            }
+            si longueur(t) > 40 && position(t, " = ") != 0 - 1 {
+                t = sous_texte(t, 0, position(t, " = "));
+            }
+            om_ecrire(prefixe + t + "   [vu plus haut]");
+            retour;
+        }
+    }
+    om_ecrire(t);
+    vtxc.ajouter(vus, e);
+    si om_avance(c, e) == 1 {
+        retour;
+    }
+    soit s: entier[] = om_sources(c, e, 0, 0);
+    soit plus: texte = prefixe + "    ";
+    si suite == 2 {
+        // une boucle qui s'ajoute à elle-même : sauter à son début
+        soit x = e;
+        soit k = 0;
+        soit y = om_meme_ligne(s, sg);
+        tantque y != 0 - 1 {
+            x = s[y];
+            place = s[y + 1];
+            k = k + 1;
+            s = om_sources(c, x, 0, 0);
+            y = om_meme_ligne(s, sg);
+        }
+        si k > 1 {
+            om_ecrire(plus + "… la même ligne, encore " + texte(k - 1) + " fois …");
+            om_montrer(c, x, place, plus, vus, 3);
+            retour;
+        }
+        s = om_sources(c, e, 0, 0);
+    }
+    pour j dans 0..longueur(s) / 2 {
+        soit su = 0;
+        si om_seg(s[2 * j]) == sg {
+            su = suite + 1;
+        }
+        si om_du_tour(c, om_inst(e), s[2 * j]) == 0 {
+            om_montrer(c, s[2 * j], s[2 * j + 1], plus, vus, su);
+        }
+    }
+}
+
+// parmi des sources, celle qui vient de la même ligne ; -1 : aucune
+fonction om_meme_ligne(s: entier[], sg) {
+    pour i dans 0..longueur(s) / 2 {
+        si om_seg(s[2 * i]) == sg {
+            retour 2 * i;
+        }
+    }
+    retour 0 - 1;
+}
+
+// 1 si cette source est la variable du « pour » qui garde l'instruction : « (tour i = 2) » l'a déjà dit
+fonction om_du_tour(c: vtxc.Ctx, inst, e) {
+    si !om_la(inst) || !om_la(om_p1(inst)) {
+        retour 0;
+    }
+    soit g = om_seg(om_p1(inst));
+    retour om_avance(c, e) == 1 && @2[OM_S + 4 * g] == @2[OM_S + 4 * om_seg(e)];
+}
+
+// une instruction entière (celle qui a montré quelque chose, celle où le programme s'est arrêté), puis ses sources ; les
+// morceaux d'un même « afficher » sont autant d'instructions : z0 à z1 dans la liste de ce qui a été montré (z1 0 : inst seule)
+fonction om_instruction(c: vtxc.Ctx, inst, au, tout, quoi: texte, vus: vtxc.Liste, k0, k1) {
+    ecrire("\n");
+    om_ecrire(om_lieu(c, om_seg(inst)) + om_garde(c, inst) + quoi);
+    pour k dans k0..k1 {
+        si k > k0 {
+            soit z = OM_R + OM_D + 8 * (k & 255);
+            inst = @2[z];
+            au = @2[z + 1];
+        }
+        soit s: entier[] = om_sources(c, inst, tout, au);
+        pour j dans 0..longueur(s) / 2 {
+            si om_du_tour(c, inst, s[2 * j]) == 0 {
+                om_montrer(c, s[2 * j], s[2 * j + 1], "    ", vus, 0);
+            }
+        }
+    }
+}
+
+// ce qu'une instruction a écrit, sur une ligne, entre guillemets
+fonction om_ecrit(sorte, du, au): texte {
+    soit t: texte = "";
+    soit base = LG_TXT;
+    si sorte == 1 {
+        base = LG_SOR;
+    }
+    pour i dans du..au {
+        si sorte == 1 {
+            si i > du {
+                t = t + ", ";
+            }
+            t = t + signe_dit(@2[base + i]);
+        } sinon si @2[base + i] == 10 {
+            si i + 1 < au {
+                t = t + " / ";
+            }
+        } sinon {
+            t = t + car_texte(@2[base + i]);
+        }
+        si longueur(t) > 80 {
+            retour "   montre « " + t + "… »";
+        }
+    }
+    retour "   montre « " + t + " »";
+}
+
+// tout le code : le nom demandé (« x », « f.x »), ou ce que le programme a montré (les huit dernières lignes)
+fonction pourquoi_tout(prog: texte, brin, quoi: texte, premier) {
+    soit c = charger(prog, brin);
+    si c.erreur == 0 {
+        c.remonte = 1;
+        c.lignes_dbg = 1;
+        vtxc.compiler_tout(c, 1);
+    }
+    si c.erreur != 0 {
+        arreter_ici();
+    }
+    poser_et_donner(c, premier);
+    om_preparer(c);
+    om_jouer();
+    dire_le_rendu();
+    soit fini = @2[OM_R + OM_N];
+    si longueur(quoi) == 0 {
+        soit vus: vtxc.Liste = vtxc.liste();
+        si lg_reg(LG_ARRET) == 2 && @2[OM_R + OM_INST] != 0 {
+            om_instruction(c, @2[OM_R + OM_INST], fini, 2, "   s'arrête là", vus, 0, 1);
+            retour;
+        }
+        soit nd = @2[OM_R + OM_ND];
+        si nd == 0 {
+            ecrire("vtx : ce programme ne montre rien : « vtx pourquoi PROG NOM » dit d'où vient une variable\n");
+            quitter(1);
+        }
+        // les groupes : la même ligne, le même tour, ce qu'elle écrit d'un seul tenant
+        soit k0 = 0;
+        si nd > 256 {
+            k0 = nd - 256;
+        }
+        soit gr = tableau(0);
+        pour k dans k0..nd {
+            soit z = OM_R + OM_D + 8 * (k & 255);
+            soit y = OM_R + OM_D + 8 * ((k - 1) & 255);
+            si om_la(@2[z]) {
+                si longueur(gr) == 0 || k == k0 || !om_la(@2[y]) || @2[z + 4] != @2[y + 4] || @2[z + 2] != @2[y + 3]
+                        || @2[OM_S + 4 * om_seg(@2[z])] != @2[OM_S + 4 * om_seg(@2[y])] || om_p1(@2[z]) != om_p1(@2[y]) {
+                    ajouter(gr, k);
+                }
+            }
+        }
+        ajouter(gr, nd);
+        soit ng = longueur(gr) - 1;
+        soit g = 0;
+        si ng > 8 {
+            g = ng - 8;
+            ecrire("\n(les huit dernières lignes montrées ; « vtx pourquoi PROG NOM » pour une variable)\n");
+        }
+        tantque g < ng {
+            soit za = OM_R + OM_D + 8 * (gr[g] & 255);
+            soit zb = OM_R + OM_D + 8 * ((gr[g + 1] - 1) & 255);
+            om_instruction(c, @2[za], @2[za + 1], 1, om_ecrit(@2[za + 4], @2[za + 2], @2[zb + 3]), vus, gr[g], gr[g + 1]);
+            g = g + 1;
+        }
+        retour;
+    }
+    // la dernière fois que ce nom a été écrit, ou lu (un paramètre) ; avec sa fonction : « f.x »
+    soit nom: texte = quoi;
+    soit de: texte = "";
+    soit pt = position(quoi, ".");
+    si pt != 0 - 1 {
+        de = sous_texte(quoi, 0, pt);
+        nom = sous_texte(quoi, pt + 1, longueur(quoi));
+    }
+    soit places = tableau(0);
+    pour q dans 0..c.lugus_demis.n {
+        si (@2[OM_PC + q] & 16777215) != 0 {
+            soit v = om_variable(c, q);
+            si v != nul {
+                soit nv: texte = vtxc.nom_ecrit(v.nom);
+                si nv == nom {
+                    soit fq = om_fonction(c, q);
+                    soit nf: texte = fq.nom;
+                    si longueur(de) == 0 || nf == de {
+                        ajouter(places, q);
+                    }
+                }
+            }
+        }
+    }
+    si longueur(places) == 0 {
+        ecrire("vtx : aucune variable « " + quoi + " » dans ce programme\n");
+        quitter(1);
+    }
+    pour q2 dans 0..longueur(places) {
+        @2[OM_PC + places[q2]] = @2[OM_PC + places[q2]] | (1 << 48);
+    }
+    soit x = fini - 1;
+    tantque om_la(x) {
+        si ((@2[OM_PC + om_pc(x)] >> 48) & 1) == 1 && om_inst(x) != x {
+            soit opx = lg_demi(om_pc(x)) >> 48;
+            soit vr = x;
+            soit pr = 0;
+            si opx == 37 || opx == 32 {
+                pr = om_pc(x);
+                vr = om_p1(x);
+            }
+            si om_la(vr) {
+                ecrire("\n");
+                om_montrer(c, vr, pr, "", vtxc.liste(), 0);
+                retour;
+            }
+        }
+        x = x - 1;
+    }
+    ecrire("vtx : « " + quoi + " » n'a rien reçu pendant ce programme (sa ligne n'a pas été jouée)\n");
+    quitter(1);
+}
+
+fonction reaction_visee(c: vtxc.Ctx, quoi: texte) {
+    soit f: vtxc.Fonction = c.fonctions;
+    tantque f != nul {
+        si f.mol != nul && !f.prelude {
+            soit cib = cibles_de(f.mol, quoi);
+            pour j dans 0..cib.n {
+                si rang_de(f.mol, vtxc.elem(cib, j)) != 0 - 1 {
+                    retour 1;
+                }
+            }
+        }
+        f = f.suivant;
+    }
+    retour 0;
+}
+
+fonction pourquoi() {
+    soit prog: texte = mot_de_ligne(1);
+    present_ou_quitter(prog);
+    // le mot 2 : une liaison, ou déjà une entrée
+    soit quoi: texte = mot_de_ligne(2);
+    soit premier = 3;
+    si longueur(quoi) == 0 || sans_nombre_final(quoi, longueur(quoi)) == 0 {
+        quoi = "";
+        premier = 2;
+    }
+    soit brin = 0;
+    si finit_par(prog, ".adn") || finit_par(prog, ".arn") {
+        // le texte d'un brin, s'il est bien le sien
+        preparer_adn(prog);
+        soit etat = adn.verbe_ouvrir(prog);
+        si etat != adn.E_VRAI && etat != adn.E_FAUX {
+            quitter(1);
+        }
+        si adn.prendre_texte() == 0 || adn.sceau_du_texte() == adn.E_FAUX {
+            ecrire("vtx : " + prog + " ne porte pas de texte vrai : rien à expliquer\n");
+            quitter(1);
+        }
+        brin = 1;
+    }
+    soit marque = vtxc.compilation_marquer();
+    soit c = charger(prog, brin);
+    si c.erreur == 0 {
+        c.provenance = 1;
+        c.optim = 1;
+        c.partition = 1;
+        vtxc.compiler_tout(c, 1);
+    }
+    si c.erreur != 0 {
+        arreter_ici();
+    }
+    // une réaction (celle de la liaison demandée) : ses liaisons ; sinon tout le code, variable par variable
+    si reaction_visee(c, quoi) == 0 {
+        vtxc.compilation_rendre(marque);
+        pourquoi_tout(prog, brin, quoi, premier);
+        retour;
+    }
+    poser_et_donner(c, premier);
+    tantque lg_reg(LG_ARRET) == 0 {
+        lg_jouer(1000000);
+    }
+    dire_le_rendu();
     // chaque réaction, et ses liaisons remontées
-    soit dites = 0;
     soit f: vtxc.Fonction = c.fonctions;
     tantque f != nul {
         si f.mol != nul && !f.prelude {
@@ -413,20 +1465,11 @@ fonction pourquoi() {
                         soit nf: texte = f.mol.nom;
                         ecrire("\nréaction " + nf + " :\n");
                         titre = 1;
-                        dites = dites + 1;
                     }
                     remonter(f.mol, vtxc.elem(cib, j), "  ", vtxc.liste());
                 }
             }
         }
         f = f.suivant;
-    }
-    si dites == 0 {
-        si longueur(quoi) > 0 {
-            ecrire("vtx : aucune réaction n'a de liaison « " + quoi + " »\n");
-        } sinon {
-            ecrire("vtx : aucune réaction dans ce programme : « pourquoi » remonte les liaisons (->) des réactions\n");
-        }
-        quitter(1);
     }
 }

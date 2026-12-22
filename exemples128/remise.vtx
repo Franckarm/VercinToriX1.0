@@ -1,0 +1,21 @@
+// d'où viennent un prix, un tableau, le reste d'une boucle : « vtx pourquoi exemples128/remise.vtx »
+structure Article { nom: texte, prix, nombre }
+
+fonction remise(montant, seuil) {
+    si montant > seuil {
+        retour montant - montant / 10;
+    }
+    retour montant;
+}
+
+fonction principal() {
+    soit panier: Article[] = [];
+    ajouter(panier, Article { nom: "bouclier", prix: 40, nombre: 2 });
+    ajouter(panier, Article { nom: "torque", prix: 25, nombre: 1 });
+    soit total = 0;
+    pour a dans panier {
+        total = total + a.prix * a.nombre;
+    }
+    soit du = remise(total, 100);
+    afficher("à payer :", du);
+}

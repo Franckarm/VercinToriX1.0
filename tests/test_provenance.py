@@ -120,7 +120,7 @@ fonction principal() { afficher(ecart(3, 10)); }
 code, t = pourquoi_vtx(src)
 verifier("vtx pourquoi : un nombre négatif se lit -7, un tableau montre ses cases", "d = -7   ← a - b" in t and "[3, 10, -3]" in t, t)
 code, t = pourquoi_vtx(ex("bonjour128.vtx"))
-verifier("vtx pourquoi d'un programme sans réaction : dit simplement", code != 0 and "réaction" in t, t)
+verifier("0.942 : vtx pourquoi d'un programme sans réaction : tout le code (tests/test_pourquoi_tout.py)", code == 0 and "montre «" in t, t)
 shutil.rmtree(os.path.dirname(src), ignore_errors=True)
 print("provenance : " + ("tout est conforme" if not echecs else f"{len(echecs)} échec(s)"))
 sys.exit(1 if echecs else 0)

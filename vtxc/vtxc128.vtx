@@ -333,6 +333,9 @@ structure Ctx {
     ajouts: Liste,      // 0.940 : les « ajouter(t, x) » de la fonction (t, x)
     tabref: Liste,      // 0.933, typer_textes : les tableaux de structures (nom, numéro de la structure), deux par deux
     dbg: Liste,
+    // 0.942 : « vtx pourquoi » pour tout le code : 1 : noter les lignes de tous les fichiers (celles du texte assemblé) ; pour
+    // chaque ligne notée, celle du « si », du « tantque », du « pour » qui la garde (son rang plus un, 0 : aucune) ; celle du moment
+    remonte, dbg_garde: Liste, garde_cour,
     segs_prog: Liste,
     src_prog: Liste,                              // 0.867 : le texte du programme (c.src devient celui du prélude)
     kconst,             // 1 : les constantes du prélude (table à part)
@@ -15779,6 +15782,12 @@ fonction noter_ligne(c: Ctx, ligne) {
     si ligne == 0 || c.fcour == nul || c.fcour.prelude {
         retour;
     }
+    si c.remonte == 1 {
+        ajouter(c.dbg, c.code.n);
+        ajouter(c.dbg, ligne);
+        ajouter(c.dbg_garde, c.garde_cour);
+        retour;
+    }
     soit l = ligne;
     si c.segs_prog != nul {
         soit k = 0 - 1;
@@ -15841,8 +15850,16 @@ fonction ranger(c: Ctx, v: Var) {
     }
 }
 
+// 0.942 : ce qui suit est gardé par la condition de la dernière ligne notée (« vtx pourquoi »)
+fonction garder_par(c: Ctx) {
+    si c.remonte == 1 && c.fcour != nul && !c.fcour.prelude {
+        c.garde_cour = c.dbg.n / 2;
+    }
+}
+
 fonction instr(c: Ctx, s: Noeud) {
     soit g = s.genre;
+    soit garde_avant = c.garde_cour;
     si c.lignes_dbg == 1 && c.sans_ligne == 0 {
         noter_ligne(c, s.ligne);
     }
@@ -15907,6 +15924,7 @@ fonction instr(c: Ctx, s: Noeud) {
         soit sinon_ = nouvelle_etiquette(c);
         soit fin = nouvelle_etiquette(c);
         saut_faux(c, s.a, sinon_);
+        garder_par(c);
         instrs(c, s.premier);
         si s.val == 1 {
             saut(c, 48, fin);
@@ -15916,14 +15934,17 @@ fonction instr(c: Ctx, s: Noeud) {
             instrs(c, s.deuxieme);
             poser_etiquette(c, fin);
         }
+        c.garde_cour = garde_avant;
     } sinon si g == N_TANTQUE {
         soit haut = nouvelle_etiquette(c);
         soit fin2 = nouvelle_etiquette(c);
         poser_etiquette(c, haut);
         saut_faux(c, s.a, fin2);
+        garder_par(c);
         c.boucles = Boucle { haut: haut, fin: fin2, suivant: c.boucles };
         instrs(c, s.premier);
         c.boucles = c.boucles.suivant;
+        c.garde_cour = garde_avant;
         saut(c, 48, haut);
         poser_etiquette(c, fin2);
     } sinon si g == N_POUR {
@@ -15943,10 +15964,15 @@ fonction instr(c: Ctx, s: Noeud) {
             noter_ligne(c, s.ligne);
         }
         saut_faux(c, bin("<", Noeud { genre: N_VAR, nom: s.nom, ligne: s.ligne }, s.b, s.ligne), fin3);
+        garder_par(c);
         c.boucles = Boucle { haut: suite, fin: fin3, suivant: c.boucles };
         instrs(c, s.premier);
         c.boucles = c.boucles.suivant;
+        c.garde_cour = garde_avant;
         poser_etiquette(c, suite);
+        si c.remonte == 1 {
+            noter_ligne(c, s.ligne);                  // le pas de la boucle est à elle, pas à la dernière ligne de son corps
+        }
         si vp.reg != 0 {
             rri(c, 6, vp.reg, vp.reg, s.val);        // la variable de boucle en registre : un seul pas
         } sinon {
@@ -32284,6 +32310,7 @@ fonction fonction_code(c: Ctx, f: Fonction) {
     c.vars = nul;
     table_jeter(K_VARS);
     c.boucles = nul;
+    c.garde_cour = 0;
     soit o = placer(c, f.params, f.ligne);
     soit nl = locales(c, f.corps, 0);
     si c.lignes_dbg == 1 {
@@ -36324,6 +36351,22 @@ fonction noms_des_soits(s: Noeud, l: Liste) {
     }
 }
 
+fonction soits_a_zero(s: Noeud, l: Liste) {
+    tantque s != nul {
+        si s.genre == N_SOIT && s.a != nul && s.val == 0 {
+            si s.a.genre == N_NOMBRE && s.a.val == 0 && !dans_liste(l, s.nom) && (s.c == nul || s.c.genre != N_BOITE) {
+                ajouter(l, s.nom);
+            }
+        }
+        soits_a_zero(s.a, l);
+        soits_a_zero(s.b, l);
+        soits_a_zero(s.c, l);
+        soits_a_zero(s.premier, l);
+        soits_a_zero(s.deuxieme, l);
+        s = s.suivant;
+    }
+}
+
 // 1 si toutes les valeurs que reçoit le nom (soit, affectation) sont des nombres sûrs
 fonction toutes_sures(s: Noeud, nom, ent: Liste) {
     tantque s != nul {
@@ -36383,6 +36426,59 @@ fonction fautes_texte(c: Ctx, s: Noeud, ent: Liste, faute: Liste) {
         fautes_texte(c, s.deuxieme, ent, faute);
         s = s.suivant;
     }
+}
+
+// 0.942 : « soit s = 0; » (ou nul) puis « s = "abc"; » : s est un texte, qui n'est pas encore posé (comme zeros_puis_textes de
+// vtx128.py). recu[0] : combien de zéros ; recu[1] : combien de textes ; recu[2] : 1 s'il reçoit autre chose, ou si son type est écrit
+fonction ce_que_recoit(c: Ctx, s: Noeud, nom, env: Liste, recu: Liste) {
+    tantque s != nul && elem(recu, 2) == 0 {
+        si (s.genre == N_SOIT || s.genre == N_AFFECTER) && egal(s.nom, nom) {
+            si s.genre == N_SOIT && (s.val != 0 || s.expl == 1) {
+                poser(recu, 2, 1);
+            } sinon si s.a != nul && s.a.genre == N_NOMBRE && s.a.val == 0 && s.a.expl == 0 {
+                poser(recu, 0, 1);
+            } sinon si est_texte(c, s.a, env) {
+                poser(recu, 1, 1);
+            } sinon {
+                poser(recu, 2, 1);
+            }
+        }
+        ce_que_recoit(c, s.a, nom, env, recu);
+        ce_que_recoit(c, s.b, nom, env, recu);
+        ce_que_recoit(c, s.c, nom, env, recu);
+        ce_que_recoit(c, s.premier, nom, env, recu);
+        ce_que_recoit(c, s.deuxieme, nom, env, recu);
+        s = s.suivant;
+    }
+}
+
+fonction zeros_puis_textes(c: Ctx, f: Fonction, noms: Liste, env: Liste) {
+    soit trouves = liste();
+    pour k dans 0..noms.n {
+        soit v = elem(noms, k);
+        soit libre = !dans_liste(env, v);
+        soit p = f.params;
+        tantque p != nul {
+            si egal(p.nom, v) {
+                libre = 0;
+            }
+            p = p.suivant;
+        }
+        si libre {
+            soit recu = liste();
+            ajouter(recu, 0);
+            ajouter(recu, 0);
+            ajouter(recu, 0);
+            ce_que_recoit(c, f.corps, v, env, recu);
+            si elem(recu, 0) == 1 && elem(recu, 1) == 1 && elem(recu, 2) == 0 {
+                ajouter(trouves, v);
+            }
+        }
+    }
+    pour j dans 0..trouves.n {
+        ajouter(env, elem(trouves, j));
+    }
+    retour trouves.n;
 }
 
 fonction nombre_pour_texte(c: Ctx, f: Fonction, env: Liste) {
@@ -37198,7 +37294,10 @@ fonction typer_textes(c: Ctx) {
                 sortir_des_boites(f.corps, f.prof);
             }
             noter_sigv(c, f.corps);
-            tantque soits_textes(c, f.corps, env, 0) > 0 {
+            // (les noms d'un « soit x = 0; » seuls : les autres ne peuvent pas devenir un texte ainsi)
+            soit zeros = liste();
+            soits_a_zero(f.corps, zeros);
+            tantque zeros_puis_textes(c, f, zeros, env) + soits_textes(c, f.corps, env, 0) > 0 {
             }
             c.ajouts = liste();
             noter_ajouts(c, f.corps);
@@ -37289,6 +37388,7 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
         x_debut(c);
     }
     c.dbg = liste();
+    c.dbg_garde = liste();
     c.marques = liste();
     constantes_predefinies(c);
     lexer(c);

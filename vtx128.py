@@ -8897,6 +8897,38 @@ def epissage_sur(i, fin, corps):
     return retirer(corps)
 
 
+def zeros_puis_textes(f, liste, env, est_texte):
+    """0.942 : « soit s = 0; » (ou nul) puis « s = "abc"; » : s est un texte, qui n'est pas encore posé (nul) ; avant, il se montrait et
+    se comparait comme un nombre (son adresse). Seulement si tout ce qu'il reçoit est 0 ou un texte, et sans type écrit ; rend les
+    noms trouvés"""
+    en_boite = {st[1] for st in liste if len(st) == 8}
+    ecrits = {st[1] for st in liste if len(st) > 4 and st[4]}
+    recus = {}
+    for st in liste:
+        recus.setdefault(st[1], []).append(st[2])
+
+    def affs(x):
+        if isinstance(x, list):
+            for y in x:
+                affs(y)
+        elif isinstance(x, tuple) and x:
+            if x[0] == "affecter" and x[1] in recus:
+                recus[x[1]].append(x[2])
+            for y in x[1:]:
+                if isinstance(y, (list, tuple)):
+                    affs(y)
+    affs(f.corps)
+    zero = lambda e: e[:2] == ("nombre", 0) and not isinstance(e, EnumNombre)  # noqa: E731
+    r = set()
+    for v, es in recus.items():
+        if v in en_boite or v in ecrits or v in f.params or env.get(v):
+            continue
+        t = [e for e in es if not zero(e)]
+        if t and len(t) < len(es) and all(isinstance(e, tuple) and est_texte(e, env) for e in t):
+            r.add(v)
+    return r
+
+
 def nombre_pour_texte(f, liste, env, ptexte):
     """0.69b : un nombre sûr (un nombre écrit, un calcul, une variable qui n'en reçoit pas d'autre) ne va pas là où l'on a
     écrit « texte » (un soit, un paramètre) : la machine prendrait le nombre pour l'adresse d'un texte. La plus petite
@@ -9921,6 +9953,9 @@ def typer_textes(fs, types_champs, montre=None):
             change = True
             while change:
                 change = False
+                for v in zeros_puis_textes(f, liste, env, est_texte):
+                    env[v] = True
+                    change = True
                 for st in liste:
                     t = st[4] == "t" if len(st) > 4 and st[4] else est_texte(st[2], env)
                     if t and not env.get(st[1]):

@@ -1325,7 +1325,7 @@ constante VERBES = [
     "hex BRIN [PROG.hex]|chaque mot à sa place du cube",
     "cube BRIN [FRÉQUENCE]|le brin dans le cube : le cube, l'anti-cube et l'ombre de chaque étage",
     "carte PROG [--tout]|ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle",
-    "pourquoi PROG [LIAISON] [ENTRÉES…]|d'où vient une valeur : ses réactions remontées jusqu'aux entrées",
+    "pourquoi PROG [NOM] [ENTRÉES…]|d'où vient ce qu'il montre (ou la variable NOM, f.NOM), de ligne en ligne",
     "# les modules",
     "cataloguer DOSSIER|ses modules, leurs empreintes, leurs molécules",
     "empreinte MODULE.vtx…|ce qu'on écrit pour importer ce module-là, et pas un autre",
