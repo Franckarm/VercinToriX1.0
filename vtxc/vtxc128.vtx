@@ -13057,6 +13057,14 @@ fonction type_logique(c: Ctx, a: Noeud) {
     retour typ(c, a);
 }
 
+// 0.940 : un type comme on l'écrit dans le programme
+fonction type_dit(c: Ctx, t) {
+    si t == T_F && c.dunon == 1 {
+        retour "flottant";
+    }
+    retour nom_type_sig(c, t);
+}
+
 fonction refuser_logique(c: Ctx, e: Noeud) {
     si typ(c, e) == T_LOG {
         erreur(c, e.ligne, "un logique a quatre valeurs et ne sert pas de condition : utilisez « selon », ou comparez (x == vrai)");
@@ -13123,7 +13131,18 @@ fonction conv(c: Ctx, t, voulu, e: Noeud) {
     } sinon si voulu == T_I && t == 0 && e != nul && e.genre == N_NOMBRE && e.val <= 4294967295 {
         retour;                                  // un nombre écrit qui tient dans 32 bits
     } sinon {
-        erreur(c, e.ligne, "conversion implicite impossible : utilisez entier(), entier_32(), flottant(), flottant_32(), entier_petuar(), flottant_petuar() ou logique()");
+        // 0.940 : les deux types, et comment convertir (pas_convertie de vtx128.py)
+        soit m2 = liste();
+        ajouter_texte(m2, "une valeur de type ");
+        ajouter_texte(m2, type_dit(c, t));
+        ajouter_texte(m2, " ne va pas là où l'on attend un ");
+        ajouter_texte(m2, type_dit(c, voulu));
+        si !est_struct(t) && !est_struct(voulu) && voulu != T_P {
+            ajouter_texte(m2, " : ");
+            ajouter_texte(m2, type_dit(c, voulu));
+            ajouter_texte(m2, "(…) la convertit");
+        }
+        erreur(c, e.ligne, texte_de(m2, 0, m2.n));
     }
 }
 
@@ -14578,6 +14597,22 @@ fonction appel(c: Ctx, e: Noeud) {
     soit nom = e.nom;
     soit a = e.premier;
     soit l = e.ligne;
+    si e.bx != 0 && egal(nom, "__boite_ecrire_e") {
+        // 0.940 : le type d'une variable prise par une fonction sans nom se décide avant que le calcul qui la pose ne soit connu
+        soit tbx = typ(c, a.suivant);
+        si tbx != 0 && tbx != T_I && tbx != T_L && !est_sig(tbx) && !est_struct(tbx) {
+            soit mb = liste();
+            ajouter_texte(mb, "une fonction sans nom prend « ");
+            ajouter_texte(mb, nom_ecrit(e.bn));
+            ajouter_texte(mb, " » : écrivez son type (soit ");
+            ajouter_texte(mb, nom_ecrit(e.bn));
+            ajouter_texte(mb, ": ");
+            ajouter_texte(mb, type_dit(c, tbx));
+            ajouter_texte(mb, " = …)");
+            erreur(c, l, texte_de(mb, 0, mb.n));
+            retour;
+        }
+    }
     si egal(nom, "__code_logique") {
         si type_logique(c, a) != T_LOG {
             erreur(c, l, "un tableau de logique reçoit des logiques (vrai, faux, inconnu, variable) : utilisez logique() ou comme_logique()");

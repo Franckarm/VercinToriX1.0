@@ -1054,6 +1054,21 @@ TAS_DEBUT, TAS_FIN, TAS_POINTEUR = 0x800000, 0xDFFFF0, 0xDFFFF8   # étage 3 : l
 def est_ref(t):
     return isinstance(t, str) and t.startswith("r:")
 
+
+def type_dit(t):
+    """0.940 : un type comme on l'écrit dans le programme"""
+    if est_ref(t):
+        return t[2:]
+    return {"e": "entier", "i": "entier_32", "l": "entier_64", "s": "flottant_32", "q": "logique", "w": "entier_128", "x": "flottant",
+            "p": "point", "f": "flottant_64" if ENTIER_LARGE and not COMPAT_64 else "flottant"}.get(t, "?")
+
+
+def pas_convertie(t, voulu):
+    """0.940 : le message d'une valeur qui ne va pas là où elle est écrite : les deux types, et comment convertir"""
+    m = f"une valeur de type {type_dit(t)} ne va pas là où l'on attend un {type_dit(voulu)}"
+    return m if est_ref(t) or est_ref(voulu) or voulu == "p" else m + f" : {type_dit(voulu)}(…) la convertit"
+
+
 # Logique à quatre valeurs (Belnap) : un quit = deux bits de preuve, v (bit 1 : preuve du vrai) et f (bit 0 : preuve du faux).
 LOGIQUES = {"inconnu": 0, "faux": 1, "vrai": 2, "variable": 3}
 NOM_LOGIQUE = {v: k for k, v in LOGIQUES.items()}
@@ -6395,16 +6410,13 @@ class Generateur:
             self.emettre("ITOF R1,R1")
             self.emettre("FTOS R1,R1")
         elif voulu == "l" and t in ("f", "s"):
-            raise VtxError(f"ligne {ligne} : conversion implicite impossible de {NOM_TYPE[t]} vers entier_64 : "
-                           f"utilisez entier_64()")
+            raise VtxError(f"ligne {ligne} : " + pas_convertie(t, voulu))
         elif voulu == "w" and t in ENTIERS:
             return                                   # l'entier de 64 bits est déjà étendu par des zéros
         elif voulu == "i" and t == "e" and e is not None and e[0] == "nombre" and e[1] <= MASK32:
             return                                   # un nombre écrit qui tient dans 32 bits
         else:
-            raise VtxError(f"ligne {ligne} : conversion implicite impossible de {NOM_TYPE[t]} vers {NOM_TYPE[voulu]} : "
-                           f"utilisez entier(), entier_32(), flottant(), flottant_32(), entier_petuar(), "
-                           f"flottant_petuar() ou logique()")
+            raise VtxError(f"ligne {ligne} : " + pas_convertie(t, voulu))
 
     def charger_l(self, reg, v):
         """Une constante de 128 bits : celle de 64 bits si elle y tient, LDIS sur 128 bits si elle est un petit négatif,
@@ -7438,6 +7450,12 @@ class Generateur:
         elif ng is not None and e[1] == "arrondi":
             e = ("appel", ng) + e[2:]
         nom, args, ligne = e[1], e[2], e[3]
+        if nom == "__boite_ecrire_e" and len(e) > 5:
+            # 0.940 : le type d'une variable prise par une fonction sans nom se décide avant que le calcul qui la pose ne soit connu
+            t = self.typ(args[1])
+            if t not in ("e", "i", "l") and not est_sig(t) and not est_ref(t):
+                x = e[4].split("·")[1]
+                raise VtxError(f"ligne {ligne} : une fonction sans nom prend « {x} » : écrivez son type (soit {x}: {type_dit(t)} = …)")
         if nom == "__code_logique":
             ta = "q" if args[0][0] == "blit" else self.typ(args[0])
             if ta != "q":
