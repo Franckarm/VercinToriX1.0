@@ -2718,6 +2718,14 @@ class Analyseur:
             self.type_enum = None
         return t
 
+    def suite_tab(self, t):
+        """0.938 : les « [] » qui suivent encore un type : flottant[][], texte[], Nom[][] : « A:X », un tableau de X"""
+        while self.est_op("["):
+            self.suivant()
+            self.attendre("]")
+            t = "A:" + t
+        return t
+
     def un_type(self, touche_ok=True):
         """Un type écrit ; 0.6w bis : « fonction(T1, T2): R », le type d'une fonction passée en valeur (« g:T1,T2>R »)."""
         self.type_enum = None
@@ -2747,14 +2755,14 @@ class Analyseur:
                 # typer_textes ; ses cases se lisent comme des Nom, et seul un Nom y entre)
                 self.suivant()
                 self.attendre("]")
-                return "R:" + v
+                return self.suite_tab("R:" + v)
             return "r:" + v                    # référence à une structure : adresse d'un bloc (le tas)
         if k == "id" and v in ("relatif", "entier_relatif"):
             # 0.936 : le relatif (0.874 dans vtxc128 seul), et le tableau de relatifs : typer_relatifs les rend entiers
             if self.est_op("["):
                 self.suivant()
                 self.attendre("]")
-                return "Z"
+                return self.suite_tab("Z")
             return "z"
         if k == "id" and v in getattr(self, "enums", {}):
             if self.est_op("["):
@@ -2768,12 +2776,17 @@ class Analyseur:
             # flottant[] : un tableau dynamique de flottants
             self.suivant()
             self.attendre("]")
-            return "F"
+            return self.suite_tab("F")
         if v == "logique" and self.est_op("["):
             # logique[] : un tableau dynamique de logiques (chaque case : le code 0 inconnu, 1 faux, 2 vrai, 3 variable)
             self.suivant()
             self.attendre("]")
-            return "L"
+            return self.suite_tab("L")
+        if v == "texte" and self.est_op("["):
+            return self.suite_tab("t")         # 0.938 : texte[] : « A:t »
+        if v == "entier" and self.est_op("["):
+            self.suite_tab("e")                # 0.938 : entier[], entier[][] : la poignée est un entier, ses cases aussi
+            return "e"
         if v == "flottant" and not getattr(self, "compat", True):
             return "x"                         # Lugus : le flottant par défaut a 128 bits
         if v in ("entier_64", "long") and ENTIER_LARGE and (not getattr(self, "compat", True)
@@ -3742,6 +3755,16 @@ class Analyseur:
                 if hasattr(self, "declarees"):
                     self.declarees[nom] = "pour"
                 getattr(self, "enum_vars", {}).pop(nom, None)
+                rang = None
+                if self.est_op(","):
+                    # 0.938 : pour i, x dans t { … } : i le rang, x la case
+                    self.suivant()
+                    rang, nom = nom, self.nom_variable()
+                    if hasattr(self, "declarees"):
+                        self.declarees[nom] = "pour"
+                    if hasattr(self, "types_pour"):
+                        self.types_pour[rang] = "e"
+                    getattr(self, "enum_vars", {}).pop(nom, None)
                 annot = self.type_opt()
                 if hasattr(self, "types_pour"):
                     self.types_pour[nom] = annot or "e"     # 0.859u : le type d'une variable de boucle capturée
@@ -3765,7 +3788,10 @@ class Analyseur:
                         el = ("appel", "comme_flottant_petuar", [el], l)
                     x = ("soit", nom, el, l, annot, "chaque")
                     return [("soit", tt, a, l, None),
-                            ("pour", kk, ("nombre", 0), ("appel", "longueur", [("var", tt, l)], l), [x] + corps, l, 1)]
+                            ("pour", kk, ("nombre", 0), ("appel", "longueur", [("var", tt, l)], l),
+                             ([("soit", rang, ("var", kk, l), l, None, "chaque")] if rang else []) + [x] + corps, l, 1)]
+                if rang is not None:
+                    raise VtxError(f"ligne {l} : « pour {rang}, {nom} dans … » parcourt un tableau (le rang, la case)")
                 if annot is not None:
                     raise VtxError(f"ligne {l} : une boucle entre deux bornes compte en entiers : pas de type ici")
                 self.attendre("..")
@@ -7437,13 +7463,14 @@ def sig_norm(t):
     """le type de fonction tel que la génération le voit : les textes et les tableaux sont des entiers (typer_textes) ;
     un type de fonction imbriqué, de même"""
     ps, r = sig_parts(t)
-    n = lambda x: sig_norm(x) if est_sig(x) else ("e" if x in ("t", "F", "L") else x)
+    n = lambda x: sig_norm(x) if est_sig(x) else ("e" if x in ("t", "F", "L") or est_tabref(x) or est_anid(x) else x)
     return faire_sig([n(x) for x in ps], n(r), sig_promesse(t))
 
 
 def nom_sig(t):
     ps, r = sig_parts(t)
-    nm = lambda x: nom_sig(x) if est_sig(x) else (x[2:] if x.startswith("r:") else NOMS_SIG.get(x, x))
+    nm = lambda x: nom_sig(x) if est_sig(x) else (x[2:] if x.startswith("r:") else dire_type(x) if est_tabref(x) or est_anid(x)
+                                                  else NOMS_SIG.get(x, x))
     k = sig_promesse(t)
     return "fonction(" + ", ".join(nm(x) for x in ps) + "): " + nm(r) + ("" if k == 3 else " touche " +
                                                                            NIVEAUX_TOUCHE[k])
@@ -8054,20 +8081,24 @@ def typer_relatifs(fs, types_champs, lignes_champs):
     opérateurs en .<, .<=, .>, .>=, ./, .%, .>> puis rend le type à l'entier : les trois générations n'en voient rien.
     Le moins seul ne rend pas relatif. Un nom de champ relatif dans une structure et pas dans une autre est refusé (le
     signe se perdrait sans le dire). Comme vtxc128 (typer_relatifs)."""
-    genre_de, rel_champs, tabrel_champs = {}, set(), set()
+    genre_de, rel_champs, tabrel_champs, anid_champs = {}, set(), set(), {}
     dire = {"z": "relatif", "Z": "un tableau de relatifs", "e": "d'un autre type"}
     for st, cs in types_champs.items():
         for c, t in cs.items():
-            k = t if t in ("z", "Z") else "e"
+            k = t if t in ("z", "Z") or fin_z(t) else "e"
             if c in genre_de and genre_de[c][0] != k:
                 k0, st0 = genre_de[c]
-                raise VtxError(f"ligne {lignes_champs.get((st, c), 0)} : le champ « {c} » est {dire[k]} dans {st} et "
-                               f"{dire[k0]} dans {st0} : donne-leur deux noms")
+                raise VtxError(f"ligne {lignes_champs.get((st, c), 0)} : le champ « {c} » est {dire.get(k, dire['Z'])} dans {st} et "
+                               f"{dire.get(k0, dire['Z'])} dans {st0} : donne-leur deux noms")
             genre_de.setdefault(c, (k, st))
             if k == "z":
                 rel_champs.add(c)
             elif k == "Z":
                 tabrel_champs.add(c)
+            elif k != "e":
+                anid_champs[c] = k
+    anid_f = {f.nom: f.rtype for f in fs if fin_z(f.rtype)}
+    anid_v = {}
     rel_f = {f.nom for f in fs if f.rtype == "z"}
     tabrel_f = {f.nom for f in fs if f.rtype == "Z"}
     du_prelude = {f.nom for f in fs if getattr(f, "origine", "") == "prélude"}
@@ -8082,9 +8113,30 @@ def typer_relatifs(fs, types_champs, lignes_champs):
                 return d[2][2]
         return None
 
+    def anid(h):
+        # 0.938 : le type d'un tableau de tableaux de relatifs (relatif[][]) : « A:Z »…, sinon None
+        if not isinstance(h, tuple) or not h:
+            return None
+        if h[0] == "var":
+            return anid_v.get(h[1])
+        if h[0] == "champ_ref":
+            return anid_champs.get(h[2])
+        if h[0] == "appel" and isinstance(h[1], str):
+            if h[1] in ("copie", "retirer", "enlever") and h[1] in du_prelude and h[2]:
+                t = anid(h[2][0])
+                return t if h[1] == "copie" or t is None else t[2:]
+            return anid_f.get(h[1])
+        p = poignee(h)
+        t = anid(p) if p is not None else None
+        return t[2:] if t and t[2:] else None
+
     def est_tabrel(h, tenv):
         if not isinstance(h, tuple) or not h:
             return False
+        if anid(h) == "Z":
+            return True
+        if h[0] == "appel" and h[1] == "copie" and "copie" in du_prelude and len(h[2]) == 1:
+            return est_tabrel(h[2][0], tenv)
         if h[0] == "var":
             return h[1] in tenv
         if h[0] == "champ_ref":
@@ -8102,6 +8154,8 @@ def typer_relatifs(fs, types_champs, lignes_champs):
         if g == "bin" and e[1] in REL_CALCUL:
             return est_relatif(e[2], env, tenv) or est_relatif(e[3], env, tenv)
         if g == "appel" and isinstance(e[1], str):
+            if e[1] in ("retirer", "enlever") and e[1] in du_prelude and e[2] and est_tabrel(e[2][0], tenv):
+                return True                    # 0.938 : la valeur retirée d'un tableau de relatifs
             return e[1] in ("abs", "__min_relatif", "__max_relatif") or e[1] in rel_f
         if g == "champ_ref":
             return e[2] in rel_champs
@@ -8123,6 +8177,10 @@ def typer_relatifs(fs, types_champs, lignes_champs):
                 n += 1
             if x[1] not in tenv and (t == "Z" or (t in (None, "e") and est_tabrel(x[2], tenv))):
                 tenv.add(x[1])
+                n += 1
+            ta = t if fin_z(t) else (anid(x[2]) if t in (None, "e") else None)
+            if ta and ta != "Z" and x[1] not in anid_v:
+                anid_v[x[1]] = ta
                 n += 1
         if x[0] == "pour" and x[1] not in env and (est_relatif(x[2], env, tenv) or est_relatif(x[3], env, tenv)):
             env.add(x[1])
@@ -8161,7 +8219,7 @@ def typer_relatifs(fs, types_champs, lignes_champs):
         if (y[0] == "appel" and y[1] in ("min", "max") and len(y[2]) >= 2 and y[1] in du_prelude
                 and (est_relatif(y[2][0], env, tenv) or est_relatif(y[2][1], env, tenv))):
             y = ("appel", "__min_relatif" if y[1] == "min" else "__max_relatif") + y[2:]
-        if y[0] == "soit" and len(y) > 4 and y[4] in ("z", "Z"):
+        if y[0] == "soit" and len(y) > 4 and (y[4] in ("z", "Z") or fin_z(y[4])):
             y = y[:4] + (None,) + y[5:]
         return y
 
@@ -8170,16 +8228,18 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             continue
         env = {p for p, t in zip(f.params, f.ptypes) if t == "z"}
         tenv = {p for p, t in zip(f.params, f.ptypes) if t == "Z"}
+        anid_v.clear()
+        anid_v.update((p, t) for p, t in zip(f.params, f.ptypes) if fin_z(t))
         while soits(f.corps, env, tenv) > 0:
             pass
         f.corps = signer(f.corps, env, tenv, [0])
     for f in fs:
-        if f.rtype in ("z", "Z"):
+        if f.rtype in ("z", "Z") or fin_z(f.rtype):
             f.rtype = "e"
-        f.ptypes = ["e" if t in ("z", "Z") else t for t in f.ptypes]
+        f.ptypes = ["e" if t in ("z", "Z") or fin_z(t) else t for t in f.ptypes]
     for st, cs in types_champs.items():
         for c in cs:
-            if cs[c] in ("z", "Z"):
+            if cs[c] in ("z", "Z") or fin_z(cs[c]):
                 cs[c] = "e"
 
 
@@ -8214,6 +8274,124 @@ def typer_textes(fs, types_champs):
     champs_ref = {c: next(iter(v)) for c, v in champs_r.items() if len(v) == 1 and None not in v}
     ptabref = {f.nom: [t[2:] if est_tabref(t) else None for t in f.ptypes] for f in fs if any(map(est_tabref, f.ptypes))}
 
+    # 0.938 : les tableaux de tableaux et texte[] : le type de chaque variable, de chaque résultat, de chaque champ
+    tabn = {}
+    rtab = {f.nom: f.rtype for f in fs if est_tab(f.rtype)}
+    ptab = {f.nom: list(f.ptypes) for f in fs if getattr(f, "origine", "") != "prélude" and any(map(est_tab, f.ptypes))}
+    champs_a = {}
+    for _st, cs in types_champs.items():
+        for c, t in cs.items():
+            champs_a.setdefault(c, set()).add(t if est_tab(t) else None)
+    champs_tab = {c: next(iter(v)) for c, v in champs_a.items() if len(v) == 1 and None not in v}
+    faits, courante = {}, ["e"]
+
+    def anid(h):
+        # le type d'une expression, trouvé par une place « A:X », un champ ou une case de tableau de tableaux
+        if not isinstance(h, tuple) or not h:
+            return None
+        if h[0] == "var":
+            return tabn.get(h[1])
+        if h[0] == "appel" and isinstance(h[1], str):
+            if h[1] in ("copie", "retirer", "enlever") and h[1] in du_prelude and h[2]:
+                t = anid(h[2][0])
+                if t is None and h[1] == "copie" and tableau_de_textes(h[2][0]):
+                    return "A:t"
+                if h[1] == "copie" or t is None:
+                    return t
+                return t[2:] if est_anid(t) and est_tab(t[2:]) else None
+            if est_anid(rtab.get(h[1])):
+                return rtab[h[1]]
+            e = h
+            while e[0] == "appel" and e[1] == "__remplir" and "__remplir" in du_prelude:
+                t = type_tab(e[2][2])
+                if t:
+                    return "A:" + t
+                e = e[2][0]
+            return None
+        if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
+            t = champs_tab.get(h[2])
+            return None if est_tabref(t) else t
+        p = poignee(h)
+        t = anid(p) if p is not None else None
+        return t[2:] if est_anid(t) and est_tab(t[2:]) else None
+
+    def type_tab(h):
+        t = anid(h)
+        if t:
+            return t
+        if tableau_flottant(h):
+            return "F"
+        if tableau_logique(h):
+            return "L"
+        if tableau_ref(h):
+            return "R:" + tableau_ref(h)
+        if isinstance(h, tuple) and h and tableau_de_textes(h):
+            return "A:t"
+        return None
+
+    def attendu(t, x, l=0, quoi=""):
+        # l'expression x là où l'on attend un tableau de type t : un tableau écrit est rangé selon ce type
+        if not est_tab(t) or not isinstance(x, tuple) or not x or x[0] != "appel":
+            return x
+        if x[1] == "tableau" and len(x[2]) == 1 and t == "F" and "tableau" in du_prelude:
+            return ("appel", "__tableau_z", [x[2][0], en_bits(("nombre", 0))], x[3])
+        if x[1] != "__remplir" or "__remplir" not in du_prelude or id(x) in faits:
+            return x
+        v = x[2][2]
+        if t == "F":
+            v = en_bits(v)
+        elif t == "L":
+            v = en_code(v)
+        elif est_tabref(t):
+            v = en_ref(t[2:], v, x[3])
+        else:
+            v = attendu(t[2:], v)
+        r = ("appel", "__remplir", [attendu(t, x[2][0]), x[2][1], v], x[3])
+        faits[id(r)] = r
+        return r
+
+    def meme_tab(t, x, l, quoi):
+        # une place d'un type de tableau de tableaux ne reçoit pas un tableau d'un autre type
+        d = type_tab(x)
+        if d and d != t and (est_anid(t) or est_anid(d)):
+            raise VtxError(f"ligne {l} : {quoi} attend un {dire_type(t)}, pas un {dire_type(d)}")
+
+    def attentes(x, rtype):
+        # les places qui attendent un tableau : soit, =, retour, argument, champ, case, ajouter
+        g = x[0]
+        if g == "soit" and len(x) > 4 and est_tab(x[4]):
+            meme_tab(x[4], x[2], x[3], f"« {x[1]} »")
+            return x[:2] + (attendu(x[4], x[2]),) + x[3:]
+        if g == "affecter":
+            t = type_tab(("var", x[1]))
+            if t:
+                meme_tab(t, x[2], x[3], f"« {x[1]} »")
+                return x[:2] + (attendu(t, x[2]),) + x[3:]
+        if g == "retour" and est_tab(rtype) and x[1] is not None:
+            return x[:1] + (attendu(rtype, x[1]),) + x[2:]
+        if g == "construire":
+            return x[:2] + ([(ch, attendu(champs_tab.get(ch), v)) for ch, v in x[2]],) + x[3:]
+        if g == "ecrire_champ" and champs_tab.get(x[2]):
+            meme_tab(champs_tab[x[2]], x[3], x[4], f"le champ « {x[2]} »")
+            return x[:3] + (attendu(champs_tab[x[2]], x[3]),) + x[4:]
+        if g == "ecrire" and x[1] == 3:
+            t = anid(adresse_poignee(x[2]))
+            if est_anid(t) and est_tab(t[2:]):
+                meme_tab(t[2:], x[3], x[4], "cette case")
+                return x[:3] + (attendu(t[2:], x[3]),) + x[4:]
+        if g == "appel" and isinstance(x[1], str):
+            if x[1] in ptab and len(x[2]) == len(ptab[x[1]]):
+                for i, (t, a) in enumerate(zip(ptab[x[1]], x[2])):
+                    if est_tab(t):
+                        meme_tab(t, a, x[3], f"l'argument {i + 1} de {x[1]}")
+                return x[:2] + ([attendu(t, a) for t, a in zip(ptab[x[1]], x[2])],) + x[3:]
+            if x[1] in ("ajouter", "inserer") and x[1] in du_prelude and len(x[2]) >= 2:
+                t = anid(x[2][0])
+                if est_anid(t) and est_tab(t[2:]):
+                    meme_tab(t[2:], x[2][-1], x[3], x[1])
+                    return x[:2] + (x[2][:-1] + [attendu(t[2:], x[2][-1])],) + x[3:]
+        return x
+
     def literal_refs(e):
         # [Nom { … }, Nom { … }] : un tableau écrit dont toutes les valeurs sont construites de la même structure
         nom = None
@@ -8228,6 +8406,8 @@ def typer_textes(fs, types_champs):
     def tableau_ref(h):
         if not isinstance(h, tuple) or not h:
             return None
+        if est_tabref(anid(h)):
+            return anid(h)[2:]
         if h[0] == "var":
             return tabref.get(h[1])
         if h[0] == "appel":
@@ -8238,8 +8418,8 @@ def typer_textes(fs, types_champs):
             return champs_ref.get(h[2])
         return None
 
-    def en_ref(nom, v):
-        return ("appel", "__ranger_ref:" + nom, [v], ligne_de(v))
+    def en_ref(nom, v, l=0):
+        return ("appel", "__ranger_ref:" + nom, [v], ligne_de(v) or l)
 
     def en_refs_litteral(nom, x):
         if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir":
@@ -8257,6 +8437,8 @@ def typer_textes(fs, types_champs):
     def tableau_logique(h):
         if not isinstance(h, tuple) or not h:
             return False
+        if anid(h) == "L":
+            return True
         if h[0] == "var":
             return h[1] in tablog
         if h[0] == "appel":
@@ -8287,6 +8469,8 @@ def typer_textes(fs, types_champs):
     def tableau_flottant(h):
         if not isinstance(h, tuple) or not h:
             return False
+        if anid(h) == "F":
+            return True
         if h[0] == "var":
             return h[1] in tabflot
         if h[0] == "appel":
@@ -8323,7 +8507,7 @@ def typer_textes(fs, types_champs):
     def tableau_de_textes(h):
         return ((h[0] == "var" and h[1] in tabtextes)
                 or (h[0] == "appel" and h[1] in TABLEAUX_DE_TEXTES and h[1] in du_prelude)
-                or literal_texte(h))
+                or literal_texte(h) or anid(h) == "A:t")
 
     def est_texte(e, env):
         if not isinstance(e, tuple) or not e:
@@ -8339,6 +8523,8 @@ def typer_textes(fs, types_champs):
         if g == "appel":
             if e[1] in ("fixer", "copier_arn") and len(e[2]) == 1 and e[1] in du_prelude:
                 return est_texte(e[2][0], env)
+            if e[1] in ("retirer", "enlever") and e[1] in du_prelude and e[2]:
+                return tableau_de_textes(e[2][0])      # 0.938 : la valeur retirée d'un tableau de textes
             return e[1] in rtexte
         if g in ("champ_ref", "champ") and len(e) >= 3 and isinstance(e[2], str):
             return e[2] in champs_texte
@@ -8365,25 +8551,16 @@ def typer_textes(fs, types_champs):
         return e if est_texte(e, env) else ("appel", "texte", [e], ligne_de(e))
 
     def rw(x, env):
-        if (isinstance(x, tuple) and x and x[0] == "soit" and len(x) > 4 and x[4] == "F" and isinstance(x[2], tuple)
-                and x[2][0] == "appel" and x[2][1] == "__remplir" and "__remplir" in du_prelude):
-            x = x[:2] + (en_bits_litteral(x[2]),) + x[3:]
-        if (isinstance(x, tuple) and x and x[0] == "soit" and len(x) > 4 and x[4] == "F" and isinstance(x[2], tuple)
-                and x[2][0] == "appel" and x[2][1] == "tableau" and len(x[2][2]) == 1 and "tableau" in du_prelude):
-            # 0.921 (vtxc128 : soits_textes) : « soit t: flottant[] = tableau(n) » : n fois 0.0 (un mot nul est inconnu)
-            x = x[:2] + (("appel", "__tableau_z", [x[2][2][0], en_bits(("nombre", 0))], x[2][3]),) + x[3:]
+        if isinstance(x, tuple) and x and isinstance(x[0], str):
+            x = attentes(x, courante[0])
+            if x[0] == "appel" and x[1] == "__remplir" and id(x) not in faits and est_anid(anid(x)) and anid(x) != "A:t":
+                x = attendu(anid(x), x)
         if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir" and literal_flottant(x):
             # un littéral de flottants : chaque valeur rangée par ses bits (les entiers écrits deviennent des flottants)
             x = en_bits_litteral(x)
-        if (isinstance(x, tuple) and x and x[0] == "soit" and len(x) > 4 and x[4] == "L" and isinstance(x[2], tuple)
-                and x[2][0] == "appel" and x[2][1] == "__remplir" and "__remplir" in du_prelude):
-            x = x[:2] + (en_codes_litteral(x[2]),) + x[3:]
         if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir" and literal_logique(x):
             # un littéral de logiques : chaque valeur rangée par son code
             x = en_codes_litteral(x)
-        if (isinstance(x, tuple) and x and x[0] == "soit" and len(x) > 4 and est_tabref(x[4]) and isinstance(x[2], tuple)
-                and x[2][0] == "appel" and x[2][1] == "__remplir" and "__remplir" in du_prelude):
-            x = x[:2] + (en_refs_litteral(x[4][2:], x[2]),) + x[3:]
         if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir" and literal_refs(x):
             # 0.933 : un littéral de structures : chaque valeur passe par __ranger_ref
             x = en_refs_litteral(literal_refs(x), x)
@@ -8439,6 +8616,13 @@ def typer_textes(fs, types_champs):
                 return ("appel", "__lire_ref:" + nr, [x], x[3])
             if x[1] in ("somme", "trier"):
                 raise VtxError(f"ligne {x[3]} : « {x[1]} » ne s'applique pas à un tableau de {nr}")
+        # 0.938 : les tableaux de textes : cherchés et triés par ce qu'ils disent
+        if g == "appel" and x[2] and x[1] in ("trier", "indice", "contient", "somme") and x[1] in du_prelude \
+                and tableau_de_textes(x[2][0]):
+            if x[1] == "somme":
+                raise VtxError(f"ligne {x[3]} : « somme » ne s'applique pas à un tableau de textes (joindre les met bout à bout)")
+            if x[1] == "trier" or (len(x[2]) == 2 and est_texte(x[2][1], env)):
+                return ("appel", f"__{x[1]}_t", x[2], x[3])
         # les tableaux de logiques : lus comme logiques, écrits par leurs codes
         if h is not None and tableau_logique(h):
             return ("appel", "comme_logique", [x], ligne_de(x))
@@ -8472,6 +8656,9 @@ def typer_textes(fs, types_champs):
         return x
 
     for f in fs:
+        courante[0] = f.rtype
+        tabn.clear()
+        tabn.update((p, t) for p, t in zip(f.params, f.ptypes) if est_anid(t))
         tabtextes.clear()
         tabflot.clear()
         tabflot.update(p for p, t in zip(f.params, f.ptypes) if t == "F")
@@ -8498,6 +8685,10 @@ def typer_textes(fs, types_champs):
                     if t and not env.get(st[1]):
                         env[st[1]] = True
                         change = True
+                    ta = st[4] if len(st) > 4 and est_anid(st[4]) else anid(st[2])
+                    if est_anid(ta) and st[1] not in tabn:
+                        tabn[st[1]] = ta
+                        change = True
                     if st[1] not in tabtextes and tableau_de_textes(st[2]):
                         tabtextes.add(st[1])
                         change = True
@@ -8515,14 +8706,36 @@ def typer_textes(fs, types_champs):
             nombre_pour_texte(f, liste, env, ptexte)
             f.corps = rw(f.corps, env)
         # pour la génération du code, un texte (et la poignée d'un tableau de flottants) est un entier
-        f.ptypes = ["e" if t in ("t", "F", "L") or est_tabref(t) else t for t in f.ptypes]
-        if f.rtype in ("t", "F", "L") or est_tabref(f.rtype):
+        f.ptypes = ["e" if t == "t" or est_tab(t) else t for t in f.ptypes]
+        if f.rtype == "t" or est_tab(f.rtype):
             f.rtype = "e"
         f.corps = sans_type_texte(f.corps)
     for cs in types_champs.values():
         for c in cs:
-            if cs[c] == "t" or est_tabref(cs[c]):
+            if cs[c] == "t" or est_tab(cs[c]):
                 cs[c] = "e"
+
+
+def est_anid(t):
+    """0.938 : le type d'un tableau de tableaux, ou de textes : « A:X » (A:F : flottant[][] ; A:t : texte[])."""
+    return isinstance(t, str) and t.startswith("A:")
+
+
+def fin_z(t):
+    """relatif[][]… : « A:Z », « A:A:Z »"""
+    return est_anid(t) and t.endswith(":Z")
+
+
+def est_tab(t):
+    return t in ("F", "L") or est_tabref(t) or est_anid(t)
+
+
+def dire_type(t):
+    if est_anid(t):
+        return dire_type(t[2:]) + "[]"
+    if est_tabref(t):
+        return t[2:] + "[]"
+    return {"F": "flottant[]", "L": "logique[]", "t": "texte"}.get(t, "entier")
 
 
 def est_tabref(t):
@@ -8579,7 +8792,7 @@ def sans_type_texte(x):
     if isinstance(x, list):
         return [sans_type_texte(y) for y in x]
     if isinstance(x, tuple) and x:
-        if x[0] == "soit" and len(x) > 4 and (x[4] in ("t", "F", "L") or est_tabref(x[4])):
+        if x[0] == "soit" and len(x) > 4 and (x[4] == "t" or est_tab(x[4])):
             x = x[:4] + ("e",) + x[5:]
         return tuple(sans_type_texte(y) if isinstance(y, (list, tuple)) else y for y in x)
     return x

@@ -2681,6 +2681,38 @@ fonction indice(t, v) {
 fonction contient(t, v) {
     retour indice(t, v) != (0 - 1);
 }
+// 0.938 : les tableaux de textes : comparés par ce qu'ils disent (pas par leur adresse)
+fonction __indice_t(t, v) {
+    soit p = t & 16777215;
+    soit d = @3[p + 2];
+    pour k dans 0..@3[p] {
+        si texte_egal(@3[d + k], v) == 1 {
+            retour k;
+        }
+    }
+    retour (0 - 1);
+}
+fonction __contient_t(t, v) {
+    retour __indice_t(t, v) != (0 - 1);
+}
+fonction __trier_t(t) {
+    soit p = t & 16777215;
+    soit d = @3[p + 2];
+    soit n = @3[p];
+    soit ecart = n / 2;
+    tantque ecart > 0 {
+        pour i dans ecart..n {
+            soit x = @3[d + i];
+            soit j = i;
+            tantque j >= ecart && comparer_textes(@3[d + j - ecart], x) == 1 {
+                @3[d + j] = @3[d + j - ecart];
+                j = j - ecart;
+            }
+            @3[d + j] = x;
+        }
+        ecart = ecart / 2;
+    }
+}
 fonction somme(t) {
     soit p = t & 16777215;
     soit d = @3[p + 2];
