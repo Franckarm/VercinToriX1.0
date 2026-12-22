@@ -4569,7 +4569,7 @@ fonction decalage_local() {
         }
         retour w - 1000000;
     }
-    retour __fuseau_de(environnement("TZ"), maintenant());
+    retour __fuseau_de(environnement(__lettres(23124)), maintenant());
 }
 // une variable du système (« HOME », « TZ », « PATH »…) ; le texte vide si elle n'existe pas
 fonction environnement(nom: texte): texte {
@@ -4603,11 +4603,13 @@ fonction __fuseau_de(tz: texte, s) {
     si longueur(nom) > 0 && car(nom, 0) == 58 {
         nom = sous_texte(nom, 1, longueur(nom));
     }
-    soit chemin = "octets:/etc/localtime";
+    // « octets:/etc/localtime », « octets:/usr/share/zoneinfo/NOM » ou « octets:/un/chemin »
+    soit chemin = __texte_plus(__texte_plus(__lettres(3403159412187358063), __lettres(7017575154815562853)), __lettres(435627324524));
     si longueur(nom) > 0 {
-        chemin = __texte_plus("octets:/usr/share/zoneinfo/", nom);
+        chemin = __texte_plus(__texte_plus(__lettres(3403159412187358063), __lettres(8241983636991275893)),
+                              __texte_plus(__texte_plus(__lettres(7956001741717778277), __lettres(3108710)), nom));
         si car(nom, 0) == 47 {
-            chemin = __texte_plus("octets:", nom);
+            chemin = __texte_plus(__lettres(16452492404745071), nom);
         }
     }
     soit c = ouvrir_lecture(chemin);
@@ -4628,6 +4630,19 @@ fonction __fuseau_de(tz: texte, s) {
         ajouter(r, car(nom, i));
     }
     retour __tz_regle(r, s);
+}
+// huit lettres au plus, rangées dans un nombre (la première dans les bits bas) : un texte écrit entre guillemets dans le prélude
+// serait gardé par tous les programmes, même ceux qui ne demandent pas l'heure
+fonction __lettres(v): texte {
+    soit n = 0;
+    tantque n < 8 && ((v >> (8 * n)) & 255) != 0 {
+        n = n + 1;
+    }
+    soit t = texte_neuf(n);
+    pour i dans 0..n {
+        changer_car(t, i, (v >> (8 * i)) & 255);
+    }
+    retour t;
 }
 fonction __tz_mot(o, p, n) {
     soit v = 0;

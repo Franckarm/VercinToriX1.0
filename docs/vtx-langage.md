@@ -1868,7 +1868,7 @@ ligne 20 : afficher("à payer :", du)   montre « à payer : 95 »
 ```
 
 - `vtx pourquoi PROG total` : la dernière valeur de la variable `total` ; `vtx pourquoi PROG remise.montant` : celle de cette
-  fonction. Les nombres qui suivent sont les entrées du programme.
+  fonction. Les nombres qui suivent sont les entrées du programme ; un mot : `vtx pourquoi PROG "" oser`.
 - Sont suivis : les variables, les paramètres, les résultats, les champs, les cases d'un tableau (même trié), les dictionnaires, les
   fonctions données à une autre, les modules (« outils.vtx, ligne 2 »). « (car ligne 5 : si …) » : la condition qui a laissé passer la
   ligne, avec ce que valaient ses variables ; « (tour i = 2) » : le tour d'un `pour`.

@@ -1363,7 +1363,7 @@ fonction pourquoi_tout(prog: texte, brin, quoi: texte, premier) {
         }
     }
     si longueur(places) == 0 {
-        ecrire("vtx : aucune variable « " + quoi + " » dans ce programme\n");
+        ecrire("vtx : aucune variable « " + quoi + " » dans ce programme (pour lui donner ce mot : vtx pourquoi PROG \"\" " + quoi + ")\n");
         quitter(1);
     }
     pour q2 dans 0..longueur(places) {
@@ -1414,8 +1414,9 @@ fonction pourquoi() {
     soit quoi: texte = mot_de_ligne(2);
     soit premier = 3;
     si longueur(quoi) == 0 || sans_nombre_final(quoi, longueur(quoi)) == 0 {
+        // un mot vide, puis les entrées : « vtx pourquoi PROG "" oser »
+        premier = 2 + (longueur(quoi) == 0 && nombre_arguments() > 2);
         quoi = "";
-        premier = 2;
     }
     soit brin = 0;
     si finit_par(prog, ".adn") || finit_par(prog, ".arn") {
