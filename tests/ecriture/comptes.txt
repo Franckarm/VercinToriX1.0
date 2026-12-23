@@ -1,0 +1,7 @@
+déposé 15.5
+refusé 15.5
+retiré 15.0
+2 comptes, 30.00 en tout Compte { nom: "Ana", solde: 15.0, mouvements: [5.5, 100.0, 0.5] }
+depot déposé
+retrait retiré
+rien rien

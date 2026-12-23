@@ -1,0 +1,2 @@
+fonction g(x) { retour x; }
+fonction principal() { afficher(g(3) sinon 4); }

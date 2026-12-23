@@ -1,0 +1,6 @@
+structure Rect { l, h }
+enumeration Sens { haut, bas }
+constante PETIT = 3;
+fonction aire(r: Rect, marge = PETIT) { retour (r.l + marge) * (r.h + marge); }
+fonction carre(c) { retour Rect { l: c, h: c }; }
+fonction coins(r: Rect): (entier, entier) { retour (r.l, r.h); }

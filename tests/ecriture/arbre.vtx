@@ -1,0 +1,26 @@
+structure Noeud { val, g: Noeud, d: Noeud }
+fonction inserer_dans(n: Noeud, v): Noeud { si n == nul { retour Noeud { val: v }; } si v < n.val { n.g = inserer_dans(n.g, v); } sinon { n.d = inserer_dans(n.d, v); } retour n; }
+fonction parcourir(n: Noeud, r) { si n == nul { retour; } parcourir(n.g, r); ajouter(r, n.val); parcourir(n.d, r); }
+fonction hauteur(n: Noeud) { si n == nul { retour 0; } retour 1 + max(hauteur(n.g), hauteur(n.d)); }
+fonction est_ok(x) { retour logique(x > 3); }
+fonction cube3(x) { retour x * x * x; }
+fonction melanger2(a, b, t = 0.5) { retour a * (1.0 - t) + b * t; }
+fonction mots_longs(phrase, n) { retour filtrer(mots(phrase), fonction(m) { retour longueur(m) >= n; }); }
+fonction inverse_mots(phrase) { soit r = []; pour m dans mots(phrase) par -1 { ajouter(r, m); } retour joindre(r, " "); }
+fonction table_de(n) { soit t = []; pour i dans 1..=3 { soit l = []; pour j dans 1..=n { ajouter(l, i * j); } ajouter(t, l); } retour t; }
+fonction lire_paire(t) { soit (k, v) = couper(t, "="); retour (k, nombre(v)); }
+fonction couper(t, s): (texte, texte) { soit p = decouper(t, s); retour (p[0], p[1]); }
+fonction principal() {
+    soit r: Noeud = nul;
+    pour v dans [5, 2, 8, 1, 9] { r = inserer_dans(r, v); }
+    soit t = []; parcourir(r, t);
+    afficher(t, hauteur(r));
+    selon est_ok(4) { vrai { afficher("ok"); } faux { afficher("non"); } }
+    afficher(cube3(3), cube3(0.5), melanger2(1.0, 3.0), melanger2(1.0, 3.0, 0.25));
+    afficher(mots_longs("le petit chat noir", 4), inverse_mots("un deux trois"));
+    afficher(table_de(4));
+    soit (k, v) = lire_paire("age=42");
+    afficher(k, v + 1);
+    soit x: relatif = 0 - 7;
+    afficher(f"[{x}] [{racine(2.0):.4}]");
+}

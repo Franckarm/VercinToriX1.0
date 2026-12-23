@@ -254,3 +254,14 @@ Belenos) ; la subdivision et le chanfrein (il leur faut un maillage) ; AgX ; un 
 | ADN, ARN (Biopython Seq) | `transcrire`, `retro_transcrire`, `brin_complementaire`, `brin_oppose`, `appariement` (vrai Watson-Crick, variable le wobble G-U, faux, inconnu), `teneur_gc_sequence`, `temperature_fusion` (Wallace, Marmur-Doty), `masse_brin`, `muter`, `ecart_sequences` |
 | Protéines (code génétique standard, ProtParam) | `acide_amine`, `traduire`, `premier_cadre`, `masse_proteine`, `hydrophobie` (Kyte-Doolittle), `indice_gravy` |
 | La gravité dans les grands cubes (512, 1 024, jusqu'à 4 096) | `gravite_cote`, `gravite_arbre_cote`, `gravite_pas_cote`, `cle_case_cote` (« #100.100.100 (2) » par texte_case), `texte_point_cote`, `depuis_centre_cote`, `gravite_centre_cote` |
+
+## Trier, lire un dictionnaire, montrer un nombre (0.943)
+
+| Mots | Ce qu'ils font |
+|---|---|
+| `trier_avec(t, avant)` | trie `t` ; `avant(a, b)` dit si `a` passe avant `b` (Rust `sort_by`). `trier_par(t, cle)` trie d'après une clé, un nombre ou un texte |
+| `valeurs(d)` | les valeurs d'un dictionnaire, dans l'ordre de `cles(d)` |
+| `decimales(x, n)` | `x` en texte, avec `n` chiffres après la virgule (`f"{x:.2}"` s'en sert) |
+
+`transformer`, `filtrer`, `plier`, `trier_par`, `premier`, `maximum`, `tranche`, `fenetres`… prennent des tableaux de flottants, de
+textes et de structures, et rendent le bon type (`docs/vtx-langage.md`, section 34).

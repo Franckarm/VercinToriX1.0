@@ -1,0 +1,7 @@
+[1, 2, 3, 5, 8, 9] 3
+1 0
+Dyh Yhuflqjhwrula Alea
+Tache { nom: "a", rang: 1, faite: vrai }
+Tache { nom: "b", rang: 2, faite: faux }
+[Tache { nom: "a", rang: 1, faite: vrai }, Tache { nom: "b", rang: 2, faite: faux }]
+1 tâche

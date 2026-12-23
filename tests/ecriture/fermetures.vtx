@@ -1,0 +1,36 @@
+// une bibliothèque de petites fonctions, à la Rust
+fonction compose(f, g) { retour fonction(x) { retour g(f(x)); }; }
+fonction double(x) { retour 2 * x; }
+fonction un_de_plus(x) { retour x + 1; }
+fonction repeter_(n, f) { pour i dans 0..n { f(i); } }
+fonction compteur() { soit n = 0; retour fonction() { n += 1; retour n; }; }
+fonction sous_ensembles(t) {
+    si longueur(t) == 0 { retour [[]]; }
+    soit reste_ = sous_ensembles(t[1..]);
+    soit r = [];
+    pour s dans reste_ { ajouter(r, s); }
+    pour s dans reste_ { soit c = [t[0]]; pour x dans s { ajouter(c, x); } ajouter(r, c); }
+    retour r;
+}
+fonction fondre(a, b) {
+    soit r = []; soit (i, j) = (0, 0);
+    tantque i < longueur(a) && j < longueur(b) {
+        si a[i] <= b[j] { ajouter(r, a[i]); i += 1; } sinon { ajouter(r, b[j]); j += 1; }
+    }
+    pour x dans a[i..] { ajouter(r, x); }
+    pour x dans b[j..] { ajouter(r, x); }
+    retour r;
+}
+fonction tri_fusion(t) {
+    soit n = longueur(t);
+    si n < 2 { retour t; }
+    retour fondre(tri_fusion(t[..n / 2]), tri_fusion(t[n / 2..]));
+}
+fonction principal() {
+    soit h = compose(double, un_de_plus);
+    afficher(h(5));
+    soit c = compteur(); c(); afficher(c());
+    repeter_(3, fonction(i) { ecrire(i * i, ""); }); afficher();
+    afficher(sous_ensembles([1, 2, 3]));
+    afficher(tri_fusion([5, 2, 9, 1, 5]), tri_fusion(["chat", "âne", "bœuf", "aigle"]), tri_fusion([2.5, 0.5]));
+}

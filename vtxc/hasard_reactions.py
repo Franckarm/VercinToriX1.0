@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Des réactions tirées au hasard (pour comparer vtxc128 à vtx128.py) : des atomes de chaque genre (calcul, appel d'une
 fonction lourde, légère ou impure, si … alors [sinon], rendez-vous, pont, effets, pour chaque), des liaisons qui ne
-reviennent jamais sur elles-mêmes, des « apres », des contrats, des unités, et les lignes mélangées."""
+reviennent jamais sur elles-mêmes, des « apres », des contrats, des unités, et les lignes mélangées. 0.943 : un tableau
+(pour chaque sans réduction, garder) ne se donne plus là où l'on attend un nombre, ni un nombre à « dans » : vtx le refuse."""
 import random
 
 TETE = """fonction lourd(n) { soit s = 0; pour i dans 0..n % 50 { s = s + (i * 7 + n) % 11; } retour s; }
@@ -19,6 +20,7 @@ class R:
         g = self.g
         params = [] if principal else ["a", "b"]
         dispo = list(params) or []
+        tabs = []                                 # les liaisons qui portent un tableau
         lignes, noms_atomes = [], []
         gardees = set()   # les liaisons qui peuvent porter faux (un si sans sinon, et ce qui en dépend)
         k = 0
@@ -33,9 +35,16 @@ class R:
                 x = g.choice(dispo)
                 lues.append(x)
                 return x
+
+            def pris_tab():
+                x = g.choice(tabs)
+                lues.append(x)
+                return x
             s = f"l{k}"
             genre = g.choice(["bin", "bin", "lourd", "leger", "lit", "si", "sinon", "rdv", "pont", "effet", "chaque",
                               "flou", "unite", "div", "reparer", "erreur", "tab", "tabdans", "garder", "somdans", "selon"])
+            if genre in ("tabdans", "garder", "somdans") and not tabs:
+                genre = "tab"
             nom_at = f"n{i}" if g.random() < 0.25 else None
             pref = f"{nom_at} = " if nom_at else "= "
             apres = ""
@@ -69,7 +78,10 @@ class R:
                 if sortie:
                     dispo.append(s)
             elif genre == "effet":
-                lignes.append(f"{pref}{g.choice(['sortie', 'afficher'])}({pris()}){apres}")
+                if tabs and g.random() < 0.3:
+                    lignes.append(f"{pref}afficher({pris_tab()}){apres}")
+                else:
+                    lignes.append(f"{pref}{g.choice(['sortie', 'afficher'])}({pris()}){apres}")
             elif genre == "chaque":
                 red = g.choice(["somme", "min", "max"])
                 lignes.append(f"{pref}{red} pour chaque i dans 0..{g.randrange(2, 9)} : i * {pris()} -> {s}{apres}")
@@ -86,17 +98,17 @@ class R:
                 lignes.append(f"{pref}si erreur({x}) alors {g.randrange(0, 9)} sinon {x} + 1 -> {s}{apres}")
                 dispo.append(s)
             elif genre == "tab":
-                # un tableau : une case par i (les tableaux ne sont comparés qu'en mots : leur sens importe peu ici)
+                # un tableau : une case par i
                 lignes.append(f"{pref}pour chaque i dans 0..{g.randrange(1, 6)} : i * {pris()} -> {s}{apres}")
-                dispo.append(s)
+                tabs.append(s)
             elif genre == "tabdans":
-                lignes.append(f"{pref}pour chaque x dans {pris()} : x + {pris()} -> {s}{apres}")
-                dispo.append(s)
+                lignes.append(f"{pref}pour chaque x dans {pris_tab()} : x + {pris()} -> {s}{apres}")
+                tabs.append(s)
             elif genre == "garder":
-                lignes.append(f"{pref}garder x dans {pris()} si x > {pris()} -> {s}{apres}")
-                dispo.append(s)
+                lignes.append(f"{pref}garder x dans {pris_tab()} si x > {pris()} -> {s}{apres}")
+                tabs.append(s)
             elif genre == "somdans":
-                lignes.append(f"{pref}{g.choice(['somme', 'min', 'max'])} pour chaque x dans {pris()} : x * 2 -> {s}{apres}")
+                lignes.append(f"{pref}{g.choice(['somme', 'min', 'max'])} pour chaque x dans {pris_tab()} : x * 2 -> {s}{apres}")
                 dispo.append(s)
             elif genre == "selon":
                 autre = f" ; autre: {pris()}" if g.random() < 0.6 else ""
@@ -107,7 +119,7 @@ class R:
                 lignes.append(f"{pref}{g.randrange(1, 9)} {g.choice(['km', 'm', 'min', 'h', 's', 'm/s', 'kg·m/s²'])} -> {s}{apres}")
                 lignes.append(f"= sortie({s})")
             if genre == "si" or (genre == "selon" and "autre" not in lignes[-1]) or any(x in gardees for x in lues):
-                gardees.update(x for x in dispo[len(dispo) - 2:] if x.startswith(s))
+                gardees.update(x for x in dispo[-2:] + tabs[-1:] if x.startswith(s))
             if nom_at:
                 noms_atomes.append(nom_at)
             k += 1

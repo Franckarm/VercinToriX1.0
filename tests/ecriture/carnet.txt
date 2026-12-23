@@ -1,0 +1,5 @@
+ligne ignorée : mauvaise
+Bibracte   Dumno
+Lutèce     Ambi, Eppo
+le plus vieux : Ambi 34.0
+["AMBI", "DUMNO"]

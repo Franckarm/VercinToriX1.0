@@ -1,0 +1,10 @@
+// un entier_32 avec un entier fait un entier ; une fonction sans types prend ce qu'on lui donne
+constante K = 7;
+fonction t(x) { afficher(x); retour x; }
+structure P { x, y }
+fonction principal() {
+    soit e = 7;
+    t(5S + e); t(5S + 1); t(-5S); t(1S + K); t(5S + 2S); t(2.5S + 1); t(2.5S * 2.5); t(5LL + e); t("a");
+    soit p = P { x: 5S + e, y: 2.5S };
+    afficher(p.x + t(5S), p.y * 2.0, p);
+}

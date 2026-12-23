@@ -1,0 +1,2 @@
+fonction remplir_f(t: flottant[]) { pour i dans 0..3 { ajouter(t, flottant(i) / 2.0); } }
+fonction principal() { soit t = []; remplir_f(t); afficher(t); soit u = tableau(2); pour i dans 0..2 { u[i] = "n" + i; } afficher(u); soit p = fonction(a, b) { retour a + b; }; afficher(p(1, 2)); trier_avec(u, fonction(a, b) { retour a > b; }); afficher(u); }

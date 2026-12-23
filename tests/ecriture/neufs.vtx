@@ -1,0 +1,7 @@
+enumeration Outil { pinceau, gomme }
+fonction principal() {
+    soit t = tableau(3); t[1] = 1.5; afficher(t);
+    soit o = [Outil.gomme, Outil.pinceau]; afficher(premier(o), o[1]);
+    soit u = []; ajouter(u, 3S); afficher(longueur(u));
+    pour x dans tranche(o, 0, 1) { afficher(x); }
+}

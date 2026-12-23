@@ -1,0 +1,15 @@
+importer "geo.vtx" comme geo;
+adn fonction lourd(n) { soit s = 0; pour i dans 1..=n { s += i; } retour s; }
+fonction dire(quoi, combien = 1, fin = "") { pour i dans 0..combien { ecrire(quoi); } afficher(fin); }
+exemple geo.aire(geo.carre(2)) == 25;
+exemple lourd(4) == 10;
+fonction principal() {
+    soit r = geo.carre(4);
+    afficher(geo.aire(r), geo.aire(r, marge: 0));
+    soit (l, h) = geo.coins(geo.Rect { h: 7, ..r });
+    afficher(l, h, lourd(100), lourd(100));
+    pour s dans geo.Sens { afficher(s); }
+    dire("ha", combien: 3); dire(1.5, fin: "!"); dire([1, 2], 2);
+    soit geo.Rect { l: a, h: _ } = r;
+    afficher(a);
+}

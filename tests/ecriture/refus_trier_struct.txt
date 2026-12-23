@@ -1,0 +1,2 @@
+ligne 2 : « trier_decroissant » ne s'applique pas à un tableau de P (trier_par le trie par une clé)
+ligne 2 : « trier_decroissant » ne s'applique pas à un tableau de P (trier_par le trie par une clé)

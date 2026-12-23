@@ -1,0 +1,32 @@
+// analyse d'une expression
+structure Lecteur { texte, i }
+fonction voir(l: Lecteur) { retour si l.i < longueur(l.texte) { l.texte[l.i] } sinon { 0 }; }
+fonction facteur(l: Lecteur): flottant {
+    si voir(l) == '(' { l.i += 1; soit v = somme_(l); l.i += 1; retour v; }
+    si voir(l) == '-' { l.i += 1; retour 0.0 - facteur(l); }
+    soit d = l.i;
+    tantque (voir(l) >= '0' && voir(l) <= '9') || voir(l) == '.' { l.i += 1; }
+    retour lire_flottant(l.texte[d..l.i]);
+}
+fonction produit(l: Lecteur) {
+    soit v = facteur(l);
+    tantque voir(l) == '*' || voir(l) == '/' {
+        soit op = voir(l); l.i += 1;
+        soit w = facteur(l);
+        v = si op == '*' { v * w } sinon { v / w };
+    }
+    retour v;
+}
+fonction somme_(l: Lecteur) {
+    soit v = produit(l);
+    tantque voir(l) == '+' || voir(l) == '-' {
+        soit op = voir(l); l.i += 1;
+        si op == '+' { v += produit(l); } sinon { v -= produit(l); }
+    }
+    retour v;
+}
+fonction calculer(t) { retour somme_(Lecteur { texte: remplacer(t, " ", ""), i: 0 }); }
+exemple calculer("1+1") == 2.0;
+fonction principal() {
+    pour e dans ["1 + 2 * 3", "(1 + 2) * 3", "10 / 4 - 1", "-(2 + 3) * 2"] { afficher(f"{e:<14} = {calculer(e):.2}"); }
+}

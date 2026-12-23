@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.942)
+# Vercintorix (vtx) : référence du langage (version 0.943)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -1827,7 +1827,8 @@ allait à l'adresse 0. Les six machines disent maintenant la même chose : la ma
   est 0 ; un champ de `nul` tombe dans ces 64 mots. Le code machine regarde l'adresse dans la routine qui lit la mémoire : deux
   instructions. Les textes d'un programme tout petit commencent au mot 64.
 - `tracer;` fait de cette erreur une erreur qui se rattrape.
-- Le 65e champ d'une très grande structure n'est pas vu.
+- Le 65e champ d'une très grande structure n'est pas vu : il tombe après ces 64 mots. Le voir demanderait une lecture de plus à chaque
+  accès à un tel champ, dans tous les programmes, pour un cas qui ne se rencontre guère.
 
 Test : `tests/test_nul.py`.
 
@@ -1890,9 +1891,133 @@ Test : `tests/test_pourquoi_tout.py`.
   touché : c'est la preuve. Un texte touché aussi : rien n'est refait.
 - **`heure_locale()`** : `maintenant()` à l'heure d'ici, pour les fonctions `date_…` ; `decalage_local()` : l'écart, en secondes, l'heure
   d'été comprise. Sous Windows, le système le tient à jour ; ailleurs, vtx lit le fuseau (la variable `TZ`, sinon `/etc/localtime`).
-  La machine des mots sous Windows ne le sait pas encore : elle rend le temps universel.
+  Toutes les machines le savent (0.943 : la machine des mots aussi, sous Windows).
 - **`soit s = 0;` puis `s = "abc";`** : `s` est un texte, pas encore posé (`nul`), si tout ce qu'il reçoit est 0, `nul` ou un texte.
   Avant, il se montrait comme un nombre (son adresse), et `s == "abc"` comparait des adresses. Un type écrit garde le dernier mot.
 - **La machine Rust** (`lugus.exe`) dit, sous une erreur, dans quelle fonction elle s'est arrêtée.
 
 Test : `tests/test_refaire_heure.py`.
+
+## 33. Écrire comme en Rust (0.943)
+
+`exemples128/village.vtx` les montre ensemble. Tout ceci se réécrit dans le langage d'avant : aucune machine n'a changé, un programme
+qui n'en use pas garde ses mots.
+
+**Affecter**
+
+```
+x += 1;   t[i] *= 2;   p.force -= 0.5;          // += -= *= /= %= &= |= ^= <<= >>= ; t[f()] += 1 n'appelle f qu'une fois
+soit (q, r) = diviser(17, 5);                   // plusieurs valeurs d'un coup
+(a, b) = (b, a);                                // un échange ; « _ » pour ce que l'on ne garde pas
+soit Point { x, y: hauteur } = p;               // les champs d'une structure
+```
+
+**Une valeur qui se choisit** : `si`, `selon` et un bloc rendent leur dernière expression, partout où l'on attend une valeur.
+
+```
+soit prix = si age < 12 { 5 } sinon { 9 };
+soit mot = selon n { 0 { "rien" } 1..=3 { "peu" } autre { "beaucoup" } };
+soit k = { soit a = 2; a * a };
+soit bit = si n & 1 == 1 { "1" } sinon { "0" } + suite;        // et la valeur continue
+```
+
+**Les boucles**
+
+```
+pour i dans 1..=5 { … }                         // 5 compris
+pour i dans 0..n par -1 { … }                   // les mêmes valeurs, à rebours ; aussi un tableau, un texte
+dehors: pour a dans t { pour b dans u { si a == b { arreter dehors; } } }     // et « continuer dehors; »
+pour o dans Outil { … }                         // chaque valeur d'une énumération
+```
+
+**`selon`** : un texte, un intervalle (`1..5`, `1..=5`), une condition en plus (`7 si x > 3 { … }`, `_ si … { … }`).
+
+**Les fonctions**
+
+```
+fonction naitre(nom, age = 20, force = 1.0) { … }          // des valeurs par défaut
+naitre("Epona", force: 3.5)                                 // un argument par son nom
+fonction bornes(t): (entier, entier) { … retour (petit, grand); }
+trouver_nom(gens, "César") sinon personne                   // un résultat `T?` : la valeur, ou celle-ci
+```
+
+**Les textes**
+
+```
+f"{nom} a {age} ans, force {force:.2}"          // {n:5} {n:<5} {n:^5} {n:05} ; {{ et }} pour les accolades
+"\u{e9}"                                         // un caractère par son numéro ; un texte peut tenir sur plusieurs lignes
+afficher();                                      // une ligne vide ; ecrire(a, b, c) : comme afficher, sans aller à la ligne
+```
+
+**Les morceaux** : `t[a..b]`, `t[..b]`, `t[a..]`, `t[a..=b]`, d'un tableau ou d'un texte (une copie). `[0; 10]` : dix zéros.
+
+**Les structures** : `Point { x, y }` (le nom suffit), `Point { x: 5, ..p }` (le reste comme `p`).
+
+**Et aussi** : `type Age = entier;`, `constante K = 3;` dans une fonction, `/* … */` les uns dans les autres.
+
+Refusé, avec la ligne et la raison : une cible qui est un appel (`f().x += 1` jouerait `f` deux fois) ; `3..0 par -1` (les bornes
+s'écrivent à l'endroit) ; un argument nommé qui n'existe pas, ou donné deux fois ; un uplet qui n'a pas le bon nombre de noms.
+
+Test : `tests/test_ecriture.py`.
+
+## 34. Les types que l'on n'écrit pas (0.943)
+
+Avant, un paramètre sans type était un entier, et `filtrer(textes, …)` rendait des nombres : le programme se trompait sans le dire. vtx
+**devine** maintenant : il lit tout le programme, et donne à chaque nom sans type celui de ce qu'il reçoit.
+
+```
+fonction plus_grand(a, b) { retour si a > b { a } sinon { b }; }
+afficher(plus_grand(3, 7), plus_grand(2.5, 0.5), plus_grand("chêne", "gui"));      // 7 2.5 gui
+```
+
+- **D'où il le tire** : le résultat d'une fonction, de ses `retour` ; un paramètre, de tous ses appels ; un champ, de tout ce qu'on y
+  range ; un tableau neuf (`[]`), de ce qu'on y ajoute ; la fonction donnée à `transformer`, `filtrer`, `trier_par`…, du tableau.
+- **`[]` va avec n'importe quel tableau** : `retour [];` dans une branche et `retour noms;` dans l'autre, `f([])`, `soit w = [];` puis
+  `w = ["a"];`. Une fonction qui s'appelle elle-même (un tri, un arbre, des permutations) suit ses autres `retour`.
+- **Une version par type** : `plus_grand` appelée avec des nombres, des flottants et des textes devient trois fonctions, chacune juste
+  et aussi rapide que si elle avait été écrite pour son type.
+- **Un type écrit garde le dernier mot.** Rien n'est deviné sur ce qui est écrit.
+- **Ce qui se contredit est refusé**, à la ligne : une variable, un tableau, un dictionnaire, un champ qui reçoit un texte puis un nombre
+  (« « n » reçoit un nombre (ligne 4), puis un texte : une seule sorte de valeurs ») ; une fonction qui rend tantôt l'un, tantôt l'autre ;
+  une fonction donnée qui n'a pas le bon nombre de paramètres.
+- **Chaque valeur à sa place**, comme en Rust. Avant, vtx montrait une adresse, ou zéro, ou s'arrêtait en route. Il refuse maintenant :
+
+| On écrit | vtx dit |
+|---|---|
+| `noms = ["un"]; ajouter(noms, 2);` | un texte[] ne range pas un entier (texte(n) écrit un nombre en texte) |
+| `majuscules(3)`, `longueur(3)`, `sinus("4")` | « majuscules » attend un texte : il ne reçoit pas un nombre… |
+| `contient("abc", "b")` | « contient » attend un tableau : il ne reçoit pas un texte (contient_texte cherche dans un texte) |
+| `S { nom: ["a"] }` (`nom: texte`) | le champ « nom » de S est un texte : il ne reçoit pas un texte[] |
+| `ranger(dico(), 3, "a")` | une clé de ce dictionnaire est un texte : elle n'est pas un nombre (dico_nombres() a des nombres pour clés) |
+| `"a" - 1`, `[1] + [2]`, `"a" == ["a"]` | « - » ne s'applique pas à un texte… |
+| `si "a" { … }` | une condition n'est pas un texte (comparez-le : t != nul, longueur(t) > 0) |
+| `t["a"]` | une case se désigne par un nombre : pas par un texte |
+| `[1] == [1]` | « == » ne compare pas encore deux tableaux, case par case… |
+
+  Un champ écrit `: entier` prend aussi l'adresse d'un texte : c'est la façon, voulue, d'y ranger tantôt l'un, tantôt l'autre.
+- **`vrai` et `faux` donnés ou rendus sans type restent 1 et 0** : un `si` les lit. `: logique` les garde comme logiques (« vrai »,
+  « faux »).
+- **Quand il ne sait pas**, il ne devine pas : un mot lu directement dans le cube (`@2[5]`) peut être un nombre ou une adresse. Une
+  fonction qui en reçoit un garde une seule version ; écrivez alors les types.
+- **Mots nouveaux** : `trier_avec(t, avant)` (la fonction dit si `a` passe avant `b`), `valeurs(d)`, `decimales(x, n)`.
+- **Les dictionnaires ont un type** : `dico[texte]`, `dico_nombres[flottant]` ; ils se montrent `{"a": 1}`.
+- **Un texte se parcourt** : `pour c dans texte`, `s[i]` donnent le numéro du caractère, comme `car` ; `car_texte(c)` en refait un
+  texte. `"a" < "b"` compare dans l'ordre des caractères.
+
+**Face à Rust.** Soixante-six façons d'écrire de Rust ont été essayées (dossier `tests/ecriture` pour celles qui passent) : un quart
+passait avant, les deux tiers maintenant (quelques-unes sous une autre forme : `dico[texte]` pour `dico<texte>`). Ce qui manque encore :
+
+| Il manque | Rust | Prévu |
+|---|---|---|
+| une énumération dont les valeurs portent des données | `enum Forme { Rond(f64), … }` | 0.944 |
+| un uplet rangé dans un tableau ou donné à une fonction : `[(0, 1), (2, 3)]`, `pour (x, y) dans t` | `Vec<(i32, i32)>` | 0.944 |
+| les méthodes, `p.norme()` | `impl` | 0.944 |
+| une structure pour tous les types | `struct Pile<T>` | 0.944 |
+| les interfaces | `trait` | 0.944 |
+| `?` qui rend l'absence à qui appelle | `?` | 0.944 |
+| les opérateurs, l'égalité et la copie d'une structure, l'égalité de deux tableaux | `Add`, `PartialEq`, `Clone` | 0.944 |
+| les ensembles, les files, le JSON, les entiers de 8 et 16 bits | `HashSet`, `VecDeque`, `serde`, `u8` | 0.945 |
+| les fils et les canaux | `thread`, `mpsc` | 0.945 |
+| les avertissements (variable inutile, code jamais joué) | `rustc` | 0.945 |
+
+Test : `tests/test_ecriture.py`, `tests/test_places.py` (110 valeurs, à leur place ou non).

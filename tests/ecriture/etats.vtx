@@ -1,0 +1,20 @@
+structure P { x, y }
+fonction age(n): entier? { si n == 0 { retour inconnu; } retour n * 2; }
+fonction nom(n): texte? { si n == 0 { retour inconnu; } retour "n" + n; }
+fonction pt(n): P? { si n == 0 { retour inconnu; } retour P { x: n, y: 2 }; }
+fonction moitie(n): flottant? { si n == 0 { retour inconnu; } retour flottant(n) / 2.0; }
+fonction deux(a): (entier, texte)? { si a == 0 { retour inconnu; } retour (a, "x" + a); }
+fonction principal() {
+    afficher(age(3) sinon 7, age(0) sinon 7);
+    afficher(nom(3) sinon "rien", nom(0) sinon "rien");
+    afficher(pt(3) sinon P { x: 0, y: 0 }, pt(0) sinon P { x: 0, y: 0 });
+    afficher(moitie(3) sinon 7.5, moitie(0) sinon 7.5);
+    soit (a, b) = deux(4) sinon deux(5);
+    afficher(a, b);
+    soit z = (age(0) sinon 1) + 2;
+    si (age(0) sinon 0) == 0 { afficher("nul"); }
+    soit x = 3;
+    x += age(1) sinon 5;
+    afficher(z, x);
+    selon deux(3) { vrai(d) { afficher(d.c0, d.c1); } autre { } }
+}

@@ -1,0 +1,2 @@
+ligne 2 : un type ne peut pas se nommer lui-même
+ligne 2 : un type ne peut pas se nommer lui-même

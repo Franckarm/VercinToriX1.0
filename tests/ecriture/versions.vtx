@@ -1,0 +1,14 @@
+fonction f(n) { si n == 0 { retour "fin"; } retour g(n - 1); }
+fonction g(n) { retour f(n); }
+fonction h(x, y) { retour (x, y); }
+fonction id(x) { retour x; }
+fonction max3(a, b, c) { soit m = a; si b > m { m = b; } si c > m { m = c; } retour m; }
+fonction dernier_de(t) { retour t[longueur(t) - 1]; }
+fonction double_tout(t) { retour transformer(t, fonction(x) { retour x + x; }); }
+fonction principal() {
+    afficher(f(3), id(id("a")), id([1.5]), id(id(2)));
+    soit (a, b) = h(1, 2);
+    afficher(a + b, max3(1, 5, 2), max3("b", "a", "c"), max3(0.5, 0.25, 0.75));
+    afficher(dernier_de(["x", "y"]), dernier_de([[1], [2, 3]]), dernier_de([1.5]));
+    afficher(double_tout([1, 2]));
+}

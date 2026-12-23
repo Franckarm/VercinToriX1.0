@@ -1,0 +1,17 @@
+structure A { nom: texte, v: flottant }
+structure B { nom: entier, v: entier }
+fonction fa(): A { retour A { nom: "un", v: 1.5 }; }
+fonction montre(a: A) { afficher(a.nom, a.v); }
+fonction principal() {
+    soit a = fa();
+    soit b = B { nom: 3, v: 2 };
+    afficher(a.nom, a.v);
+    afficher(b.nom, b.v);
+    montre(a);
+    soit n = a.nom;
+    afficher(n);
+    soit w = a.v;
+    afficher(w);
+    afficher(fa().nom);
+    si a.nom == "un" { afficher("egal"); }
+}

@@ -1,0 +1,4 @@
+fonction f(c, t) { retour si c == 1 { "un" } sinon { "autre" } + t; }
+fonction g(n) { soit x = selon n { 0 { 10 } autre { 20 } } * 2 + si n > 0 { 1 } sinon { 0 }; x = si x > 30 { x } sinon { 0 - 1 } .> 0; retour x; }
+fonction h(n) { retour si n > 3 { 1 } sinon { 0 } == 1 && n < 10; }
+fonction principal() { afficher(f(1, "!"), f(2, "?"), g(0), g(3), h(5), h(12)); soit t = [si 1 == 1 { 4 } sinon { 5 }, 6]; afficher(t); }

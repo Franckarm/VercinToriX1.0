@@ -1,0 +1,2 @@
+ligne 1 : cette branche ne rend pas de valeur (sa dernière expression s'écrit sans « ; »)
+ligne 1 : cette branche ne rend pas de valeur (sa dernière expression s'écrit sans « ; »)

@@ -1,0 +1,3 @@
+Ana a 3
+Perso { nom: "Ana", age: 3, notes: [4.0, 2.5], chef: nul }
+clé 4 3

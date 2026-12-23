@@ -1,0 +1,5 @@
+bon erreur : vide
+98
+s[7] est hors du tableau (sa longueur : 3)
+1.5 x
+t[9] est hors du tableau (sa longueur : 2)

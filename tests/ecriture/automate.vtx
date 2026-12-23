@@ -1,0 +1,34 @@
+// un automate, une file, un plus court chemin
+enumeration Etat { attente, marche, panne }
+structure Machine { etat: Etat, pannes, journal }
+fonction avancer(m: Machine, signal) {
+    soit avant = m.etat;
+    m.etat = selon m.etat {
+        attente { si signal == "go" { Etat.marche } sinon { Etat.attente } }
+        marche { selon signal { "stop" { Etat.attente } "boum" { m.pannes += 1; Etat.panne } autre { Etat.marche } } }
+        panne { Etat.attente }
+        autre { Etat.panne }
+    };
+    si avant != m.etat { ajouter(m.journal, f"{avant} -> {m.etat}"); }
+}
+structure Arete { vers, poids }
+fonction dijkstra(g, depart) {
+    soit INFINI = 1000000;
+    soit dist = [INFINI; longueur(g)];
+    soit vu = [0; longueur(g)];
+    dist[depart] = 0;
+    pour _tour dans 0..longueur(g) {
+        soit u = longueur(g);
+        pour i dans 0..longueur(g) { si vu[i] == 0 && (u == longueur(g) || dist[i] < dist[u]) { u = i; } }
+        vu[u] = 1;
+        pour a dans g[u] { si dist[u] + a.poids < dist[a.vers] { dist[a.vers] = dist[u] + a.poids; } }
+    }
+    retour dist;
+}
+fonction principal() {
+    soit m = Machine { etat: Etat.attente, pannes: 0, journal: [] };
+    pour s dans ["rien", "go", "va", "boum", "?", "go", "stop"] { avancer(m, s); }
+    afficher(m);
+    soit g = [[Arete { vers: 1, poids: 7 }, Arete { vers: 2, poids: 3 }], [Arete { vers: 3, poids: 1 }], [Arete { vers: 1, poids: 2 }], []];
+    afficher(dijkstra(g, 0));
+}

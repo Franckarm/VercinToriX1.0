@@ -1,0 +1,7 @@
+fonction f() { afficher(); afficher("f"); }
+fonction principal() {
+    afficher("a"); afficher(); si 1 == 1 { afficher(); } f();
+    pour i dans 3..=5 { ecrire(f"{i} "); }
+    afficher();
+    afficher("fin");
+}

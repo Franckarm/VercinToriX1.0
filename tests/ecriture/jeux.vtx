@@ -1,0 +1,46 @@
+fonction compter(t) { soit d = dico(); pour x dans t { ranger(d, x, (trouver(d, x) sinon 0) + 1); } retour d; }
+fonction fact(n) { retour si n < 2 { 1 } sinon { n * fact(n - 1) }; }
+fonction fibo(n) { soit (a, b) = (0, 1); pour i dans 0..n { (a, b) = (b, a + b); } retour a; }
+fonction pgcd2(a, b) { tantque b != 0 { (a, b) = (b, a % b); } retour a; }
+fonction signe2(x) { retour si x .< 0 { "moins" } sinon si x == 0 { "zéro" } sinon { "plus" }; }
+fonction classe(n) {
+    retour selon n {
+        0 { "rien" }
+        1..10 { soit k = n * n; f"petit {k}" }
+        10..=99 si n % 2 == 0 { "moyen pair" }
+        10..=99 { "moyen" }
+        autre { si n > 1000 { "énorme" } sinon { "grand" } }
+    };
+}
+fonction principal() {
+    soit d = compter(mots("un deux un trois un deux"));
+    afficher(trouver(d, "un"), trouver(d, "deux"), trouver(d, "zut") sinon 0);
+    pour c dans cles(d) { ecrire(c + " "); }
+    afficher("");
+    afficher(fact(10), fibo(20), pgcd2(48, 18), signe2(0 - 4), signe2(0), signe2(3));
+    pour n dans [0, 3, 12, 13, 500, 5000] { ecrire(classe(n) + ", "); }
+    afficher("");
+    soit trouve = 0;
+    grille: pour i dans 1..=9 par -1 {
+        pour j dans 1..=i {
+            si i * j == 42 { trouve = i * 100 + j; arreter grille; }
+            si j > 7 { continuer grille; }
+        }
+    }
+    afficher(trouve);
+    soit s = "Vercingétorix";
+    afficher(s[0..5], s[5..], s[..3] + s[10..=12], longueur(s[2..2]));
+    soit voyelles = 0;
+    pour c dans minuscules(s) { si contient(['a', 'e', 'i', 'o', 'é'], c) { voyelles += 1; } }
+    afficher(voyelles);
+    soit m = [[0; 3], [1; 3]];
+    m[0][1] += 5;
+    m[1][2] *= 7;
+    afficher(m);
+    soit etat = "marche";
+    selon etat { "arret" { afficher("stop"); } "marche", "course" si voyelles > 3 { afficher("va vite"); } autre { afficher("va"); } }
+    constante MAX = 3;
+    soit n = 0;
+    tantque n < MAX { n += 1; }
+    afficher(n, "a" < "b", "b" <= "a", "Zoé" > "Ana");
+}

@@ -1,0 +1,1 @@
+fonction principal() { soit x = 3; si x == "a" { afficher(1); } }

@@ -1,0 +1,2 @@
+fonction g(t: entier) { afficher(t); }
+fonction principal() { g("x"); }

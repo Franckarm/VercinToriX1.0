@@ -1,0 +1,2 @@
+structure P { fusion }
+fonction principal() { afficher(1); }

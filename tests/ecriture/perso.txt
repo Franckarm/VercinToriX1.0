@@ -1,0 +1,9 @@
+Ana (31 ans, 2 amis)
+Bob (19 ans, 0 amis)
+Cléa (8 ans, 0 amis)
+["Cléa", "Bob", "Ana"]
+BOB+ANA
+Bob (19 ans, 0 amis) personne (0 ans, 0 amis)
+2 9 0.25 1.5 1.5 0.0
+58
+Point { x: 2.5, y: 9.0 } Point { x: 2.5, y: 0.0 }

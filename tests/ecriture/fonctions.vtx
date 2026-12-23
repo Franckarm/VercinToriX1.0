@@ -1,0 +1,29 @@
+fonction appliquer(f: fonction(entier): entier, x) { retour f(x); }
+fonction deux_fois(g, x) { retour g(g(x)); }
+fonction compteur(depart = 0) { soit n = depart; retour fonction() { n += 1; retour n; }; }
+fonction pile_vide(t) { retour longueur(t) == 0; }
+fonction principal() {
+    soit k = 10;
+    soit ajoute = fonction(x) { retour x + k; };
+    afficher(appliquer(ajoute, 5), deux_fois(ajoute, 1));
+    soit c = compteur(5);
+    c(); c();
+    afficher(c());
+    soit cris = transformer(["a", "b"], fonction(s) { retour s + "!"; });
+    afficher(cris, longueur(cris[0]));
+    soit pile = [];
+    ajouter(pile, "x"); ajouter(pile, "y");
+    afficher(retirer(pile), pile, pile_vide(pile), pile_vide([1]));
+    soit sommes = [];
+    pour i, v dans [2.5, 3.5] { ajouter(sommes, v * flottant(i + 1)); }
+    afficher(sommes, somme(sommes));
+    soit carte = dico_nombres();
+    pour i dans 0..3 { ranger(carte, i, f"n{i}"); }
+    afficher(carte, trouver(carte, 2), valeurs(carte));
+    soit f = fonction(a, b) { retour a * b; };
+    afficher(f(6, 7));
+    essayer { soit z = [1, 2]; afficher(z[5 - 4]); echouer("oups"); } sinon (e) { afficher("rattrapé", e); }
+    soit w = selon f(2, 3) { 6 { essayer_vite() } autre { "non" } };
+    afficher(w);
+}
+fonction essayer_vite() { retour "oui"; }

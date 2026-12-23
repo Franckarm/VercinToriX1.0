@@ -1,0 +1,34 @@
+// un carnet d'adresses lu dans un texte, groupé, trié
+structure Fiche { nom, ville, age: entier }
+fonction lire_fiches(t) {
+    soit r = [];
+    pour l dans decouper(t, "\n") {
+        si est_vide(l) { continuer; }
+        soit p = decouper(l, ";");
+        si longueur(p) != 3 { afficher(f"ligne ignorée : {l}"); continuer; }
+        ajouter(r, Fiche { nom: p[0], ville: p[1], age: nombre(p[2]) });
+    }
+    retour r;
+}
+fonction par_ville(fs) {
+    soit d = dico();
+    pour f dans fs {
+        si existe(d, f.ville) == 0 { ranger(d, f.ville, []); }
+        ajouter(trouver(d, f.ville), f.nom);
+    }
+    retour d;
+}
+fonction principal() {
+    soit fs = lire_fiches("Ambi;Lutèce;41
+Dumno;Bibracte;33
+mauvaise
+Eppo;Lutèce;28
+");
+    soit d = par_ville(fs);
+    pour v dans cles(d) { afficher(f"{v:<10}", joindre(trouver(d, v), ", ")); }
+    soit vieux = fs[0];
+    pour f dans fs { si f.age > vieux.age { vieux = f; } }
+    afficher("le plus vieux :", vieux.nom, moyenne(transformer(fs, fonction(f) { retour f.age; })));
+    soit seuil = 30;
+    afficher(transformer(filtrer(fs, fonction(f) { retour f.age > seuil; }), fonction(f) { retour majuscules(f.nom); }));
+}

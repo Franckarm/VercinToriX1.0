@@ -1,0 +1,2 @@
+fonction principal() { soit t = [];
+ ajouter(t, "a"); ajouter(t, 4); afficher(t); }

@@ -52,10 +52,10 @@ REFUS = [
     ('fonction f(t: flottant[][]) { afficher(longueur(t)); }\n' + P % 'f([["a"]]);', "l'argument 1 de f attend un flottant[][], pas un texte[][]"),
     ('fonction f(t: texte[]) { afficher(longueur(t)); }\n' + P % "f([1.5]);", "l'argument 1 de f attend un texte[], pas un flottant[]"),
     (P % "soit t: texte[][] = [[1.5]];", "« t » attend un texte[][], pas un flottant[][]"),
-    (P % 'soit t = [[1.5]]; t[0] = ["a"];', "cette case attend un flottant[], pas un texte[]"),
-    (P % 'soit t = [[1.5]]; ajouter(t, ["a"]);', "ajouter attend un flottant[], pas un texte[]"),
+    (P % 'soit t = [[1.5]]; t[0] = ["a"];', "un flottant[][] ne range pas un texte[]"),
+    (P % 'soit t = [[1.5]]; ajouter(t, ["a"]);', "un flottant[][] ne range pas un texte[]"),
     (P % "soit t: Pt[][] = [[Pt { x: 1 }], [3]]; afficher(t[0][0].x);", "un tableau de Pt ne reçoit que des Pt, pas un entier"),
-    (P % 'soit g = G { m: 1 }; g.n = ["a"];', "le champ « n » attend un flottant[][], pas un texte[]"),
+    (P % 'soit g = G { m: 1 }; g.n = ["a"];', "le champ « n » de G est un flottant[][] : il ne reçoit pas un texte[]"),
     (P % 'afficher(somme(["a"]));', "« somme » ne s'applique pas à un tableau de textes"),
     (P % 'NOMS[0] = "z";', "« NOMS » est une constante : elle ne change pas (copie(NOMS) en donne une qui change)"),
     (P % 'NOMS = ["z"];', "« NOMS » est une constante"),
@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory() as d:
         mots, dit, ml, dit2 = deux(T + src)
         dire("refusé : " + attendu[:70], dit is not None and ml is None and attendu in dit and dit.strip() == dit2, (dit, dit2))
     # une écriture détournée (la constante passée à une fonction qui la change) : l'ADN arrête la machine
-    src = T + "fonction casse(t) { t[0] = 3; }\n" + P % 'casse(NOMS); afficher("perdu");'
+    src = T + "fonction casse(t) { t[0] = \"autre\"; }\n" + P % 'casse(NOMS); afficher("perdu");'
     deux(src)
     r = subprocess.run([LUGUS, p], capture_output=True, text=True)
     dire("une écriture détournée : la machine Rust s'arrête", "ADN" in r.stderr and "perdu" not in r.stdout, r.stdout + r.stderr)

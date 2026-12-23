@@ -1,0 +1,1 @@
+fonction principal() { soit s = "a"; afficher(s * 2); }

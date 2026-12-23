@@ -1,0 +1,18 @@
+structure File { cases, tete }
+structure Graphe { noms, liens }
+fonction file_neuve() { retour File { cases: tableau(0), tete: 0 }; }
+fonction enfiler(f: File, x) { ajouter(f.cases, x); }
+fonction defiler(f: File) { soit x = f.cases[f.tete]; f.tete += 1; retour x; }
+fonction vide(f: File) { retour f.tete >= longueur(f.cases); }
+fonction graphe(): Graphe { retour Graphe { noms: ["a", "b", "c", "d"], liens: [[1, 2], [3], [3], []] }; }
+fonction largeur(g: Graphe, depart) {
+    soit vus = [0; longueur(g.noms)]; soit f = file_neuve(); soit ordre = [];
+    enfiler(f, depart); vus[depart] = 1;
+    tantque !vide(f) {
+        soit k = defiler(f);
+        ajouter(ordre, g.noms[k]);
+        pour v dans g.liens[k] { si !vus[v] { vus[v] = 1; enfiler(f, v); } }
+    }
+    retour ordre;
+}
+fonction principal() { afficher(largeur(graphe(), 0), graphe()); }

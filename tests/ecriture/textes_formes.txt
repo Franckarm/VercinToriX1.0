@@ -1,0 +1,12 @@
+Point { x: 5, y: "deux", z: 1 } Point { x: 5, y: "deux", z: 9 }
+[0, 0, 0, 0] [1.5, 1.5] ["a", "a", "a"]
+pinceau
+gomme
+il y a 5 choses et deux, {ici}    6|5   |  5  |00005|
+1.23    2.500| 5.00
+O
+N
+O
+zero peu peu assez assez assez trop sept huit 
+1.5 2.5
+été 233

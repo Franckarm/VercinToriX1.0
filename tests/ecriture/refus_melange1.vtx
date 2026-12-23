@@ -1,0 +1,4 @@
+structure P { nom, age }
+fonction principal() { soit p = P { nom: "a", age: 1 };
+ p.nom = 4;
+ afficher(p); }

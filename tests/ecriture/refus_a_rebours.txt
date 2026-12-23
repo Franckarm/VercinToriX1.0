@@ -1,0 +1,2 @@
+ligne 1 : cette boucle ne fait aucun tour : à rebours, on écrit les mêmes bornes (0..5 par -1 : de 4 à 0)
+ligne 1 : cette boucle ne fait aucun tour : à rebours, on écrit les mêmes bornes (0..5 par -1 : de 4 à 0)

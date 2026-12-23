@@ -1,0 +1,2 @@
+ligne 2 : l'argument 1 de f attend un texte[], pas un entier[]
+ligne 2 : l'argument 1 de f attend un texte[], pas un entier[]

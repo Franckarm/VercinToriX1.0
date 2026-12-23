@@ -1,0 +1,41 @@
+// un jeu de la vie, des mots comptés, une pile
+type Grille = entier[][];
+constante TAILLE = 6;
+fonction voisins(g: Grille, y, x) {
+    soit n = 0;
+    pour dy dans 0..=2 { pour dx dans 0..=2 {
+        si dy == 1 && dx == 1 { continuer; }
+        n += g[(y + dy + TAILLE - 1) % TAILLE][(x + dx + TAILLE - 1) % TAILLE];
+    } }
+    retour n;
+}
+fonction suivante(g: Grille): Grille {
+    soit r = [];
+    pour y dans 0..TAILLE {
+        soit l = [0; TAILLE];
+        pour x dans 0..TAILLE { l[x] = selon voisins(g, y, x) { 2 { g[y][x] } 3 { 1 } autre { 0 } }; }
+        ajouter(r, l);
+    }
+    retour r;
+}
+fonction dessiner(g) { pour l dans g { soit t = ""; pour c dans l { t += si c == 1 { "#" } sinon { "." }; } afficher(t); } }
+fonction compter_mots(t) {
+    soit d = dico();
+    pour m dans decouper(t, " ") { ranger(d, m, (trouver(d, m) sinon 0) + 1); }
+    retour d;
+}
+fonction principal() {
+    soit g: Grille = [];
+    pour y dans 0..TAILLE { ajouter(g, [0; TAILLE]); }
+    pour p dans [[0, 1], [1, 2], [2, 0], [2, 1], [2, 2]] { g[p[0]][p[1]] = 1; }
+    pour t dans 0..4 { g = suivante(g); }
+    dessiner(g);
+    soit d = compter_mots("le gui le chêne le gui");
+    soit mots = cles(d);
+    trier_avec(mots, fonction(a, b) { retour trouver(d, a) > trouver(d, b) || (trouver(d, a) == trouver(d, b) && a < b); });
+    pour m dans mots { afficher(f"{m} : {trouver(d, m)}"); }
+    soit pile = [];
+    pour i dans 0..5 { ajouter(pile, i * i); }
+    tantque longueur(pile) > 0 { ecrire(retirer(pile), ""); }
+    afficher();
+}

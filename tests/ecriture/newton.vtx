@@ -1,0 +1,30 @@
+// des matrices, des moyennes, une interpolation
+fonction produit_m(a: flottant[][], b: flottant[][]) {
+    soit n = longueur(a); soit m = longueur(b[0]);
+    soit r = [];
+    pour i dans 0..n {
+        soit l = [];
+        pour j dans 0..m { soit s = 0.0; pour k dans 0..longueur(b) { s += a[i][k] * b[k][j]; } ajouter(l, s); }
+        ajouter(r, l);
+    }
+    retour r;
+}
+fonction derivee(f: fonction(flottant): flottant, x) { soit h = 0.0001; retour (f(x + h) - f(x - h)) / (2.0 * h); }
+fonction newton(f: fonction(flottant): flottant, x0, tours = 20) {
+    soit x = x0;
+    pour i dans 0..tours { soit d = derivee(f, x); si d == 0.0 { arreter; } x -= f(x) / d; }
+    retour x;
+}
+fonction histogramme(t, n) {
+    soit (bas, haut) = (minimum(t), maximum(t));
+    soit h = [0; n];
+    pour x dans t { h[min(n - 1, entier((x - bas) / (haut - bas) * flottant(n)))] += 1; }
+    retour h;
+}
+fonction principal() {
+    afficher(produit_m([[1.0, 2.0], [3.0, 4.0]], [[0.0, 1.0], [1.0, 0.0]]));
+    afficher(f"{newton(fonction(x: flottant): flottant { retour x * x - 2.0; }, 1.0):.6}");
+    pour i, k dans histogramme([0.1, 0.2, 0.25, 0.6, 0.9, 1.0], 3) { afficher(i, repeter("*", k)); }
+    soit angles = transformer([0.0, 90.0, 180.0], fonction(d) { retour sinus(d * 3.14159265358979 / 180.0); });
+    afficher(joindre(transformer(angles, fonction(a) { retour f"{a:.3}"; }), " | "));
+}

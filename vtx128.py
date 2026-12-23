@@ -18,6 +18,7 @@ Utilisation :
   python3 vtx128.py test                          la suite de tests
 """
 import bisect
+import copy
 import math
 import itertools
 import os
@@ -238,7 +239,7 @@ MOTS_CLES = {"fonction", "soit", "si", "sinon", "tantque", "retour", "constante"
 ALIAS = {"et": ("op", "&&"), "ou": ("op", "||"), "non": ("op", "!"), "entree": ("id", "entrée"),
          "données": ("kw", "donnees"), "arreter": ("kw", "arrêter"), "hypothese": ("kw", "hypothèse")}
 JETON = re.compile(
-    r"""(?P<ws>\s+)|(?P<comment>//[^\n]*)
+    r"""(?P<ws>\s+)|(?P<comment>//[^\n]*)|(?P<bloc>/\*)|(?P<fstr>f"(?:\\.|[^"\\])*")
     |(?P<cube4>\#[0-9A-Fa-f]{8}(?:_[0-9A-Fa-f]{8}){3})(?![0-9A-Za-z_])
     |(?P<cube2>\#[0-9A-Fa-f]{16}_[0-9A-Fa-f]{16})(?![0-9A-Za-z_])
     |(?P<profond>\#[0-9A-Fa-f]{16})(?![0-9A-Za-z_])
@@ -251,9 +252,9 @@ JETON = re.compile(
     |(?P<wlg>(?:0x[0-9A-Fa-f_]+|\d[\d_]*)LL)(?![0-9A-Za-z_])
     |(?P<lng>(?:0x[0-9A-Fa-f_]+|\d[\d_]*)L)(?![0-9A-Za-z_])|(?P<hex>0x[0-9A-Fa-f_]+)
     |(?P<flt>\d[\d_]*\.\d[\d_]*(?:[eE][-+]?\d+)?|\d[\d_]*[eE][-+]?\d+)|(?P<dec>\d[\d_]*)
-    |(?P<car>'(?:\\.|[^'\\\n])')|(?P<str>"(?:\\.|[^"\\\n])*")
+    |(?P<car>'(?:\\u\{[0-9A-Fa-f]*\}|\\.|[^'\\\n])')|(?P<str>"(?:\\.|[^"\\])*")
     |(?P<id>[^\W\d]\w*)
-    |(?P<op><<q|>>q|->|<<|>>|<=|>=|==|!=|&&|\|\||\.>>|\.<=|\.>=|\.<|\.>|\./|\.%|\.\.|[-+*/%&|^~<>=@\[\](){};,.!:?×÷°·])""",
+    |(?P<op><<q|>>q|<<=|>>=|\.\.=|\+=|-=|\*=|/=|%=|&=|\|=|\^=|->|<<|>>|<=|>=|==|!=|&&|\|\||\.>>|\.<=|\.>=|\.<|\.>|\./|\.%|\.\.|[-+*/%&|^~<>=@\[\](){};,.!:?×÷°·])""",
     re.X,
 )
 
@@ -300,6 +301,14 @@ def echappements(t, ligne):
     out, i = [], 0
     while i < len(t):
         if t[i] == "\\":
+            if t[i + 1:i + 2] == "u":
+                # 0.943 : \u{e9} : un caractère par son numéro (en base 16)
+                m = re.match(r"\{([0-9A-Fa-f]{1,6})\}", t[i + 2:])
+                if not m or int(m.group(1), 16) > 0x10FFFF:
+                    raise VtxError(f"ligne {ligne} : \\u{{…}} : un numéro de caractère en base 16 (\\u{{e9}})")
+                out.append(chr(int(m.group(1), 16)))
+                i += 2 + m.end()
+                continue
             if i + 1 >= len(t) or t[i + 1] not in ECHAPPEMENTS:
                 raise VtxError(f"ligne {ligne} : échappement inconnu dans « {t} »")
             out.append(ECHAPPEMENTS[t[i + 1]])
@@ -319,7 +328,83 @@ def lexer(src, compat=None, prelude=False):
     # 0.939 : le programme commence par « dunon; » : 1.5 est un flottant de 64 bits (comme vtxc128 depuis la 0.859b)
     f64 = not compat and DEBUT_DUNON.match(src) is not None
     src = ADN_LIT.sub(_adn_valeur, src)
-    jetons, pos, ligne = Jetons(), 0, 1
+    jetons = Jetons()
+    ligne = jetons_de(src, jetons, 1, compat, f64)
+    jetons.append(("eof", None, ligne))
+    jetons.bruts.append("")
+    if not prelude and src is not PRELUDE:
+        jetons = modules(jetons)
+        jetons = fonctions_adn(jetons)
+        jetons = ecriture(jetons)
+        jetons = regions(jetons)
+        jetons = portees(jetons)
+    return cubes_nommes(jetons)
+
+
+FORME = re.compile(r":([<>^]?)(0?)(\d*)(?:\.(\d+))?$")
+
+
+def texte_forme(t, jetons, ligne, compat, f64):
+    """0.943 : f"il y a {n} choses, à {x:.2} près" : ("il y a " + texte(n) + " choses, à " + decimales(x, 2) + " près") ; {n:5} : sur
+    cinq places, à droite (< à gauche, ^ au milieu, 05 : des zéros devant) ; {{ et }} : les accolades elles-mêmes"""
+    def mettre(*js):
+        for k, v in js:
+            jetons.append((k, v, ligne))
+            jetons.bruts.append(str(v))
+    mettre(("op", "("))
+    i, mot, vide = 0, "", True
+    while i <= len(t):
+        c = t[i:i + 1]
+        if c == "\\":
+            mot += t[i:i + 2]
+            i += 2
+            continue
+        if c in ("{", "}") and c and t[i + 1:i + 2] == c:
+            mot += c
+            i += 2
+            continue
+        if c == "}":
+            raise VtxError(f"ligne {ligne} : « }} » seul dans un texte f\"…\" (écrivez }}}} )")
+        if c not in ("", "{"):
+            mot += c
+            i += 1
+            continue
+        if mot or not c and vide:
+            mettre(*([] if vide else [("op", "+")]), ("str", echappements(mot, ligne)))
+            mot, vide = "", False
+        if not c:
+            break
+        f, prof = i + 1, 1
+        while f < len(t):
+            prof += (t[f] in "{([") - (t[f] in "})]")
+            if prof == 0:
+                break
+            f += 1
+        dedans = t[i + 1:f]
+        if f == len(t) or not dedans.strip():
+            raise VtxError(f"ligne {ligne} : « {{ » sans valeur ou sans « }} » dans un texte f\"…\" (écrivez {{{{ pour l'accolade)")
+        m = FORME.search(dedans)
+        cote, zero, large, apres = m.groups() if m else ("", "", "", None)
+        if m:
+            dedans = dedans[:m.start()]
+        if not vide:
+            mettre(("op", "+"))
+        vide = False
+        if large:
+            mettre(("id", "completer_gauche" if zero else "aligner_gauche" if cote == "<" else "centrer" if cote == "^" else "aligner_droite"),
+                   ("op", "("))
+        mettre(("id", "texte" if apres is None else "decimales"), ("op", "("))
+        jetons_de(dedans, jetons, ligne, compat, f64)
+        mettre(*([("op", ","), ("num", int(apres))] if apres is not None else []), ("op", ")"))
+        if large:
+            mettre(("op", ","), ("num", int(large)), *([("op", ","), ("num", 48)] if zero else []), ("op", ")"))
+        i = f + 1
+    mettre(("op", ")"))
+
+
+def jetons_de(src, jetons, ligne, compat, f64):
+    """les jetons d'un texte, à la suite ; rend la ligne où il finit"""
+    pos = 0
     while pos < len(src):
         if len(jetons.bruts) < len(jetons):
             jetons.bruts.append(texte)
@@ -329,6 +414,21 @@ def lexer(src, compat=None, prelude=False):
         genre, texte = m.lastgroup, m.group()
         pos = m.end()
         if genre in ("ws", "comment"):
+            ligne += texte.count("\n")
+            continue
+        if genre == "bloc":
+            # 0.943 : /* … */, l'un dans l'autre s'il le faut
+            debut, prof = ligne, 1
+            while prof:
+                m = re.compile(r"/\*|\*/|\n").search(src, pos)
+                if not m:
+                    raise VtxError(f"ligne {debut} : commentaire « /* » sans « */ »")
+                pos = m.end()
+                ligne += m.group() == "\n"
+                prof += {"/*": 1, "*/": -1}.get(m.group(), 0)
+            continue
+        if genre == "fstr":
+            texte_forme(texte[2:-1], jetons, ligne, compat, f64)
             ligne += texte.count("\n")
             continue
         if genre == "id":
@@ -343,6 +443,7 @@ def lexer(src, compat=None, prelude=False):
             jetons.append(("num", ord(echappements(texte[1:-1], ligne)), ligne))
         elif genre == "str":
             jetons.append(("str", echappements(texte[1:-1], ligne), ligne))
+            ligne += texte.count("\n")            # 0.943 : un texte sur plusieurs lignes (comme vtxc128)
         elif genre == "flt" and not compat and not f64:
             # Lugus : un nombre à virgule est un flottant de 128 bits (le flottant par défaut) ; 1.5D en garde 64
             jetons.append(("pqf", bits_petuar_decimal(texte.replace("_", ""), ligne), ligne))
@@ -392,14 +493,920 @@ def lexer(src, compat=None, prelude=False):
             jetons.append(("num", v, ligne))
     if len(jetons.bruts) < len(jetons):
         jetons.bruts.append(texte)
-    jetons.append(("eof", None, ligne))
-    jetons.bruts.append("")
-    if not prelude and src is not PRELUDE:
-        jetons = modules(jetons)
-        jetons = fonctions_adn(jetons)
-        jetons = regions(jetons)
-        jetons = portees(jetons)
-    return cubes_nommes(jetons)
+    return ligne
+
+
+AFFECTE = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "&=": "&", "|=": "|", "^=": "^", "<<=": "<<", ">>=": ">>"}
+FERME = {"(": ")", "[": "]", "{": "}"}
+
+
+def ecriture(jetons):
+    """0.943 : l'écriture de tous les jours, comme en Rust. Une réécriture des jetons, avant tout le reste ; les deux compilateurs
+    font la même, et rien d'autre ne change : x += 1 ; pour i dans 1..=5, 0..n par -1 ; une étiquette (dehors: pour … arrêter
+    dehors;) ; soit y = si c { 1 } sinon { 2 }; (selon et un bloc aussi) ; soit (q, r) = f(); fonction f(): (entier, texte) ;
+    soit Point { x, y } = p; ; constante x = 3; dans une fonction ; fonction f(a, b = 2), f(1, b: 3) ; type Age = entier;"""
+    if not ecriture_utile(jetons):
+        return jetons
+    t = [Ecrit(x) for x in jetons]
+    for x, b in zip(t, jetons.bruts):
+        x.brut = b
+    t = Ecriture(t).tout()
+    n = Jetons()
+    n.extend(tuple(x) for x in t)
+    n.bruts = [getattr(x, "brut", str(x[1])) for x in t]
+    return n
+
+
+class Ecrit(tuple):
+    """un jeton et son texte écrit (pour les messages)"""
+
+
+def recopie(x, l):
+    y = Ecrit((x[0], x[1], l))
+    y.brut = getattr(x, "brut", str(x[1]))
+    return y
+
+
+def ecriture_utile(t):
+    """y a-t-il quelque chose à réécrire ? (large : une fausse alerte ne coûte que du temps)"""
+    prof, noms = 0, set()
+    for i in range(len(t) - 1):
+        k, v = t[i][:2]
+        k2, v2 = t[i + 1][:2]
+        if k == "op":
+            if v == "[":
+                j, p = i + 1, 0
+                while t[j][0] != "eof" and p >= 0 and t[j][:2] != ("op", ";"):
+                    p += (t[j][0] == "op" and t[j][1] in FERME) - (t[j][0] == "op" and t[j][1] in (")", "]", "}"))
+                    j += 1
+                if p >= 0:
+                    return True                    # [v; n]
+            if v in FERME:
+                prof += 1
+            elif v in (")", "]", "}"):
+                prof -= 1
+            elif v == "..=" or v in AFFECTE:
+                return True
+            elif v == "=" and k2 == "op" and v2 == "{" and prof > 0:
+                return True
+            if k2 == "kw" and v2 in ("si", "selon") and prof > 0 and v not in ("{", "}", ";"):
+                return True
+            elif v == ":" and ((k2 == "op" and v2 == "(") or (k2 == "kw" and v2 in ("pour", "tantque"))):
+                return True
+            if v in ("(", ",") and k2 == "id" and t[i + 2][:2] == ("op", ":") and prof > 1:
+                return True
+            if v in ("{", ",") and k2 == "op" and v2 == ".." and prof > 1:
+                return True
+        elif k == "kw":
+            if v == "constante" and prof > 0:
+                return True
+            if v == "soit" and ((k2 == "op" and v2 == "(") or (k2 == "id" and t[i + 2][:2] == ("op", "{"))):
+                return True
+            if v == "retour" and ((k2 == "op" and v2 == "{") or (k2 == "kw" and v2 in ("si", "selon")) or (k2 == "op" and v2 == "(")):
+                return True
+            if v in ("arrêter", "continuer") and k2 == "id":
+                return True
+            if v == "fonction" and k2 == "id" and prof == 0:
+                j = i + 2
+                while t[j][0] != "eof" and t[j][:2] not in (("op", "{"), ("op", "=")):
+                    j += 1
+                if t[j][:2] == ("op", "="):
+                    return True
+        elif k == "id":
+            if v == "par" and k2 == "op" and v2 == "-":
+                return True
+            if v in ("structure", "enumeration") and k2 == "id" and prof == 0:
+                noms.add(v2)
+            elif v in noms and k2 == "op" and v2 == "{" and prof > 0 and (t[i - 1][:2] == ("kw", "dans") or t[i + 2][:2] == ("op", "..")
+                                                                         or t[i + 3][:2] != ("op", ":") and t[i + 2][0] == "id"):
+                return True
+            if v == "type" and k2 == "id" and prof == 0 and t[i + 2][:2] == ("op", "="):
+                return True
+    return False
+
+
+class Ecriture:
+    def __init__(self, t):
+        self.t = t
+        self.uplets = []          # les types de chaque uplet : (clé, nom, [jetons du type de chaque place])
+        self.sig = {}             # fonction -> [paramètres, {rang: jetons par défaut}, combien de fois écrite]
+        self.n = 0                # les noms fabriqués : __v1, __e2…
+        self.champs = {}          # structure -> ses champs
+        self.valeurs = {}         # énumération -> ses valeurs
+        self.boucles = []
+        self.fixes = []           # les constantes d'une fonction : (nom, ligne)
+        self.f_uplet = None
+
+    # ---- lire
+    def op(self, i, *v):
+        return self.t[i][0] == "op" and self.t[i][1] in v
+
+    def kw(self, i, *v):
+        return self.t[i][0] == "kw" and self.t[i][1] in v
+
+    def idt(self, i, *v):
+        return self.t[i][0] == "id" and (not v or self.t[i][1] in v)
+
+    def erreur(self, i, m):
+        raise VtxError(f"ligne {self.t[i][2]} : {m}")
+
+    def groupe(self, i):
+        """la place du crochet qui ferme celui qui s'ouvre en i"""
+        d, p = i, 0
+        while True:
+            if self.op(i, "(", "[", "{"):
+                p += 1
+            elif self.op(i, ")", "]", "}"):
+                p -= 1
+                if p == 0:
+                    return i
+            elif self.t[i][0] == "eof":
+                self.erreur(d, f"« {FERME[self.t[d][1]]} » manquant")
+            i += 1
+
+    def jusqua(self, i, *v):
+        """la place du premier de ces signes, à cette profondeur (ou d'un crochet qui ferme)"""
+        while not (self.op(i, *v) or self.op(i, ")", "]", "}") or self.t[i][0] == "eof"):
+            i = self.groupe(i) + 1 if self.op(i, "(", "[", "{") else i + 1
+        return i
+
+    def places(self, a, b):
+        """les morceaux entre virgules de t[a:b] : [(début, fin)…]"""
+        r, d, i = [], a, a
+        while i < b:
+            if self.op(i, "(", "[", "{"):
+                i = self.groupe(i)
+            elif self.op(i, ","):
+                r.append((d, i))
+                d = i + 1
+            i += 1
+        if d < b:
+            r.append((d, b))
+        return r
+
+    # ---- écrire
+    def faits(self, texte, l):
+        """des jetons écrits en clair, un blanc entre deux"""
+        return [("kw", m, l) if m in MOTS_CLES else ("num", int(m), l) if m.isdigit()
+                else ("id", m, l) if (m[0].isalpha() or m[0] == "_") else ("op", m, l) for m in texte.split()]
+
+    def mettre(self, a, b, neufs):
+        self.t[a:b] = neufs
+
+    def nom(self, lettre):
+        self.n += 1
+        return f"__{lettre}{self.n}"
+
+    # ---- le programme
+    def tout(self):
+        self.alias()
+        # les en-têtes d'abord : un appel peut précéder sa fonction
+        i = 0
+        while self.t[i][0] != "eof":
+            if self.kw(i, "fonction") and self.idt(i + 1) and self.op(i + 2, "("):
+                i = self.entete(i)
+            elif self.idt(i, "structure") and self.idt(i + 1) and self.op(i + 2, "{"):
+                self.types_uplets(i + 2, self.groupe(i + 2))
+                f = self.groupe(i + 2)
+                self.champs[self.t[i + 1][1]] = [self.t[x][1] for x, _y in self.places(i + 3, f)]
+                i = f
+            elif self.idt(i, "enumeration") and self.idt(i + 1) and self.op(i + 2, "{"):
+                f = self.groupe(i + 2)
+                self.valeurs[self.t[i + 1][1]] = [self.t[x][1] for x, _y in self.places(i + 3, f)]
+                i = f
+            elif self.op(i, "{", "(", "["):
+                i = self.groupe(i)
+            i += 1
+        tout, r, i = self.t, [], 0
+        while tout[i][0] != "eof":
+            # une fonction à la fois, dans sa liste à elle
+            self.t = tout
+            if self.kw(i, "fonction") and self.idt(i + 1) or self.idt(i, "reaction") and self.idt(i + 1):
+                j = i
+                while tout[j][0] != "eof" and not self.op(j, "{"):
+                    j = self.groupe(j) + 1 if self.op(j, "(") else j + 1
+                f = self.groupe(j) if self.op(j, "{") else j
+                self.t = tout[i:f + 1] + [("eof", None, tout[min(f, len(tout) - 1)][2])]
+                if self.kw(0, "fonction"):
+                    self.fonction(j - i)
+                elif self.op(j - i, "{"):
+                    self.expr(j - i + 1, "}")
+                r += self.t[:-1]
+                i = f + 1
+            elif self.idt(i) and self.op(i + 1, "(") and self.t[i][1] in self.sig:
+                # exemple f(1) == 3; : l'appel complété, comme dans une fonction
+                f = self.groupe(i + 1)
+                self.t = tout[i:f + 1] + [("eof", None, tout[f][2])]
+                self.appel(0, False)
+                r += self.t[:-1]
+                i = f + 1
+            else:
+                r.append(tout[i])
+                i += 1
+        fin = tout[i]
+        for _cle, nom, types in self.uplets:
+            r += self.faits(f"structure {nom} {{", fin[2])
+            for k, ty in enumerate(types):
+                if k:
+                    r.append(("op", ",", fin[2]))
+                r.append(("id", f"c{k}", fin[2]))
+                if ty:
+                    r += [("op", ":", fin[2])] + [recopie(x, fin[2]) for x in ty]
+            r.append(("op", "}", fin[2]))
+        return r + [fin]
+
+    def alias(self):
+        """type Age = entier; : le nom vaut le type, partout (pas après un point, ni devant « : », un champ)"""
+        noms, i = {}, 0
+        while self.t[i][0] != "eof":
+            if self.op(i, "{", "(", "["):
+                i = self.groupe(i)
+            elif self.idt(i, "type") and self.idt(i + 1) and self.op(i + 2, "="):
+                f = i + 3
+                while not self.op(f, ";"):
+                    if self.t[f][0] == "eof":
+                        self.erreur(i, "« ; » manquant après « type »")
+                    f += 1
+                if self.t[i + 1][1] in noms:
+                    self.erreur(i, f"type déjà défini : « {self.t[i + 1][1]} »")
+                if f == i + 3:
+                    self.erreur(i, "un type est attendu après « = »")
+                noms[self.t[i + 1][1]] = self.t[i + 3:f]
+                self.mettre(i, f + 1, [])
+                continue
+            i += 1
+        if not noms:
+            return
+        for _ in range(8):               # un type peut en nommer un autre
+            r, change = [], False
+            for q, x in enumerate(self.t):
+                if x[0] == "id" and x[1] in noms and not (q > 0 and self.op(q - 1, ".")) and not self.op(q + 1, ":"):
+                    r += [recopie(y, x[2]) for y in noms[x[1]]]
+                    change = True
+                else:
+                    r.append(x)
+            self.t = r
+            if not change:
+                return
+        self.erreur(0, "un type ne peut pas se nommer lui-même")
+
+    def uplet(self, types):
+        cle = " , ".join(" ".join(str(x[1]) for x in ty) for ty in types)
+        for c, nom, _ in self.uplets:
+            if c == cle and any(types):
+                return nom
+        self.uplets.append((cle, f"__uplet{len(self.uplets) + 1}", types))
+        return self.uplets[-1][1]
+
+    def types_uplets(self, a, b):
+        """« : (T1, T2) » entre a et b : une structure à elle, une par liste de types ; rend b, déplacé"""
+        i = a
+        while i < b:
+            if self.op(i, ":") and self.op(i + 1, "("):
+                f = self.groupe(i + 1)
+                b -= f
+                b += self.types_uplets(i + 2, f)        # un uplet dans un uplet
+                f = self.groupe(i + 1)
+                pl = self.places(i + 2, f)
+                if len(pl) < 2:
+                    self.erreur(i, "plusieurs résultats : au moins deux types entre parenthèses")
+                nom = self.uplet([self.t[x:y] for x, y in pl])
+                self.mettre(i + 1, f + 1, [("id", nom, self.t[i][2])])
+                b -= f - (i + 1)
+            i += 1
+        return b
+
+    def entete(self, i):
+        """fonction f(a, b: T = 2): (T1, T2) { : les valeurs par défaut notées et retirées, les uplets nommés"""
+        nom, f = self.t[i + 1][1], self.groupe(i + 2)
+        params, defauts, retirer = [], {}, []
+        for x, y in self.places(i + 3, f):
+            e = self.jusqua(x, "=")
+            if self.idt(x):
+                params.append(self.t[x][1])
+            if e < y:
+                defauts[len(params) - 1] = self.t[e + 1:y]
+                retirer.append((e, y))
+            elif defauts:
+                self.erreur(x, f"« {self.t[x][1]} » vient après un paramètre qui a une valeur par défaut : donnez-lui-en une aussi")
+        for e, y in reversed(retirer):
+            self.mettre(e, y, [])
+        if nom in self.sig:
+            self.sig[nom][2] += 1
+            if defauts or self.sig[nom][1]:
+                self.erreur(i, f"« {nom} » est écrite plusieurs fois : pas de valeur par défaut")
+        else:
+            self.sig[nom] = [params, defauts, 1]
+        f = self.groupe(i + 2)
+        self.types_uplets(i + 3, f)
+        f = self.groupe(i + 2)
+        c = self.jusqua(f + 1, "{")
+        c = self.types_uplets(f + 1, c)
+        return self.groupe(c) if self.op(c, "{") else c - 1
+
+    def fonction(self, j):
+        """le corps commence en j"""
+        self.boucles, self.fixes, self.f_uplet = [], [], None
+        if not self.op(j, "{"):
+            return
+        f = self.groupe(2)
+        if self.op(f + 1, ":") and self.idt(f + 2) and self.t[f + 2][1].startswith("__uplet"):
+            self.f_uplet = self.t[f + 2][1]
+        elif not self.op(f + 1, ":"):
+            # sans type écrit : « retour (a, b); » en fait un uplet d'entiers
+            k = j + 1
+            while self.t[k][0] != "eof":
+                if self.kw(k, "fonction") and self.op(k + 1, "("):
+                    k = self.jusqua(self.groupe(k + 1) + 1, "{")
+                    k = self.groupe(k) if self.op(k, "{") else k
+                elif self.kw(k, "retour") and self.op(k + 1, "(") and self.op(self.groupe(k + 1) + 1, ";"):
+                    n = len(self.places(k + 2, self.groupe(k + 1)))
+                    if n > 1:
+                        self.f_uplet = self.uplet([[] for _ in range(n)])
+                        self.mettre(f + 1, f + 1, self.faits(f": {self.f_uplet}", self.t[f][2]))
+                        j += 2
+                        break
+                k += 1
+        self.bloc(j)
+
+    # ---- les instructions : chacune rend la place qui suit la sienne
+    def bloc(self, i):
+        """t[i] est « { » ; rend la place de « } »"""
+        n = len(self.fixes)
+        i += 1
+        while not self.op(i, "}"):
+            if self.t[i][0] == "eof":
+                return i - 1
+            i = self.instruction(i)
+        del self.fixes[n:]
+        return i
+
+    def instruction(self, i):
+        l = self.t[i][2]
+        etiquette = None
+        if self.idt(i) and self.op(i + 1, ":") and self.kw(i + 2, "pour", "tantque"):
+            etiquette = self.t[i][1]
+            if any(b[0] == etiquette for b in self.boucles):
+                self.erreur(i, f"l'étiquette « {etiquette} » est déjà celle d'une boucle autour")
+            self.mettre(i, i + 2, [])
+        if self.kw(i, "si"):
+            return self.si(i)
+        if self.kw(i, "tantque"):
+            return self.boucle(i, self.expr(i + 1, "{"), etiquette, i)
+        if self.kw(i, "pour"):
+            return self.pour(i, etiquette)
+        if self.kw(i, "selon"):
+            return self.selon(i)
+        if self.kw(i, "hypothèse") and self.op(i + 1, "{"):
+            return self.bloc(i + 1) + 1
+        if self.idt(i, "essayer") and self.op(i + 1, "{"):
+            i = self.bloc(i + 1) + 1
+            if self.kw(i, "sinon"):
+                i += 1
+                if self.op(i, "("):
+                    i = self.groupe(i) + 1
+                if self.op(i, "{"):
+                    i = self.bloc(i) + 1
+            return i
+        if self.idt(i, "supposons") and self.idt(i + 1) and self.idt(i + 2, "parmi"):
+            i = self.expr(i + 3, "{")
+            if self.op(i, "{"):
+                i = self.bloc(i) + 1
+            if self.idt(i, "retenir"):
+                i += 2
+                if self.op(i, ";"):
+                    return i + 1
+            if self.idt(i, "alors") and self.op(i + 1, "{"):
+                i = self.bloc(i + 1) + 1
+                if self.kw(i, "sinon") and self.op(i + 1, "{"):
+                    i = self.bloc(i + 1) + 1
+            return i
+        if self.kw(i, "arrêter", "continuer") and self.idt(i + 1):
+            return self.sortir(i)
+        if self.kw(i, "constante"):
+            if not (self.idt(i + 1) and self.op(i + 2, "=", ":")):
+                self.erreur(i, "constante NOM = valeur;")
+            self.mettre(i, i + 1, [("kw", "soit", l)])
+            nom = self.t[i + 1][1]
+            j = self.instruction(i)
+            self.fixes.append((nom, l))
+            return j
+        d = self.une_valeur_dedans(i)
+        if d is not None:
+            # f(1, si c { 2 } sinon { 3 }); x *= selon y { … }; : la valeur d'abord, dans une variable cachée
+            v, l = self.nom("v"), self.t[d][2]
+            f, _ = self.fin_instruction(d)
+            dedans = self.t[d:f]
+            self.mettre(d, f, [("id", v, l)])
+            self.mettre(i, i, self.faits(f"soit {v} =", l) + dedans + [("op", ";", l)])
+            return self.instruction(self.instruction(i))
+        if self.kw(i, "soit"):
+            if self.op(i + 1, "(") or self.idt(i + 1) and self.op(i + 2, "{"):
+                self.destructurer(i)
+            e = self.jusqua(i + 1, "=", ";")
+            if self.op(e, "="):
+                e = self.types_uplets(i + 1, e)
+                if self.valeur_ici(e + 1):
+                    v = self.nom("v")
+                    nom, ty = self.t[i + 1], self.t[i + 2:e]
+                    self.mettre(i, e + 1, [])
+                    pf = [self.faits(f"soit {v}", l) + ty + [("op", "=", l)], self.faits(f"{v} =", l)]
+                    f = self.valeur(i, pf, [0])
+                    self.fin_valeur(f)
+                    self.mettre(f, f + 1, [("kw", "soit", l), nom] + ty + self.faits(f"= {v} ;", l))
+                    return f + len(ty) + 5
+                return self.fin(self.expr(e + 1, ";"))
+        if self.kw(i, "retour"):
+            if self.valeur_ici(i + 1):
+                self.mettre(i, i + 1, [])
+                pf = [("kw", "retour", l)]
+                f = self.valeur(i, [pf, pf], [0])
+                self.fin_valeur(f)
+                self.mettre(f, f + 1, [])
+                return f
+            if self.op(i + 1, "("):
+                g = self.groupe(i + 1)
+                pl = self.places(i + 2, g)
+                if self.op(g + 1, ";") and len(pl) > 1:
+                    if self.f_uplet is None:
+                        self.erreur(i, "plusieurs résultats : écrivez leurs types dans l'en-tête, « : (entier, texte) »")
+                    self.construire(i + 1, g, pl, self.f_uplet)
+            return self.fin(self.expr(i + 1, ";"))
+        if self.op(i, "(") and self.op(self.groupe(i) + 1, "="):
+            self.echanger(i)
+            return self.instruction(i)
+        e = self.jusqua(i, "=", ";", *AFFECTE)
+        if self.op(e, *AFFECTE):
+            # x += v : x = x + (v)
+            q, case = i, -1
+            while q < e:
+                if self.op(q, "["):
+                    case = q
+                if self.op(q, "(") and q > i and (self.idt(q - 1) or self.op(q - 1, ")", "]")):
+                    if case < 0:
+                        self.erreur(i, f"« {self.t[e][1]} » relirait un appel : rangez-le d'abord dans une variable")
+                    # t[f()] += v : le numéro de la case d'abord, dans une variable cachée
+                    v, l, g = self.nom("v"), self.t[case][2], self.groupe(case)
+                    dedans = self.t[case + 1:g]
+                    self.mettre(case + 1, g, [("id", v, l)])
+                    self.mettre(i, i, self.faits(f"soit {v} =", l) + dedans + [("op", ";", l)])
+                    return self.instruction(self.instruction(i))
+                if case >= 0 and q == self.groupe(case):
+                    case = -1
+                q += 1
+            f = self.jusqua(e + 1, ";")
+            le = self.t[e][2]
+            neufs = [("op", "=", le)] + self.t[i:e] + [("op", AFFECTE[self.t[e][1]], le), ("op", "(", le)] + self.t[e + 1:f] \
+                + [("op", ")", le)]
+            self.mettre(e, f, neufs)
+        if self.op(e, "="):
+            if e == i + 1 and self.idt(i):
+                for nom, lf in reversed(self.fixes):
+                    if nom == self.t[i][1]:
+                        self.erreur(i, f"« {nom} » est une constante (ligne {lf}) : elle ne change plus")
+            if self.valeur_ici(e + 1):
+                pf = self.t[i:e + 1]
+                self.mettre(i, e + 1, [])
+                f = self.valeur(i, [pf, pf], [0])
+                self.fin_valeur(f)
+                self.mettre(f, f + 1, [])
+                return f
+            self.expr(i, "=")
+            e = self.jusqua(i, "=", ";")
+            return self.fin(self.expr(e + 1, ";"))
+        return self.fin(self.expr(i, ";", debut=True))
+
+    def une_valeur_dedans(self, i):
+        """un « si » ou un « selon » dans l'expression de l'instruction qui commence en i, ailleurs qu'à la place de sa valeur"""
+        e = i if self.kw(i, "retour") else self.jusqua(i, "=", ";")
+        if self.kw(i, "retour") or self.op(e, "="):
+            if self.valeur_ici(e + 1):
+                # soit t = si c { "1" } sinon { "0" } + t; : la valeur continue, elle passe par une variable cachée
+                f = self.fin_instruction(e + 1)[0]
+                suit = self.kw(e + 1, "si", "selon") and self.t[f][0] == "op" and not self.op(f, ";", "}")
+                return e + 1 if suit else None
+        prof = 0
+        while self.t[i][0] != "eof" and not (prof == 0 and self.op(i, ";", "}")):
+            if self.op(i, "(", "[", "{"):
+                prof += 1
+            elif self.op(i, ")", "]", "}"):
+                prof -= 1
+            elif self.kw(i, "fonction") and self.op(i + 1, "("):
+                i = self.sauter_sans_nom(i)
+                continue
+            elif self.kw(i, "si", "selon"):
+                return i
+            i += 1
+        return None
+
+    def fin(self, i):
+        """après le « ; » (s'il manque, c'est l'analyse qui le dira) ; jamais sur place"""
+        return i + 1 if self.op(i, ";") else i
+
+    # ---- si, selon, un bloc : une valeur
+    def valeur_ici(self, i):
+        return self.kw(i, "si", "selon") or self.op(i, "{")
+
+    def fin_valeur(self, f):
+        if not self.op(f, ";"):
+            self.erreur(f, "« ; » attendu après la valeur (« si … { … } sinon { … }; »)")
+
+    def valeur(self, i, pf, etat):
+        """t[i] commence si, selon ou un bloc ; pf : ce qui reçoit la première valeur, puis les autres ; rend la place après"""
+        if self.op(i, "{"):
+            self.mettre(i, i, self.faits("si 1", self.t[i][2]))
+            return self.valeur_bloc(i + 2, pf, etat) + 1
+        if self.kw(i, "si"):
+            d = i
+            i = self.valeur_bloc(self.expr(i + 1, "{"), pf, etat) + 1
+            if not self.kw(i, "sinon"):
+                self.erreur(d, "un « si » qui rend une valeur a son « sinon »")
+            if self.kw(i + 1, "si"):
+                return self.valeur(i + 1, pf, etat)
+            return self.valeur_bloc(i + 1, pf, etat) + 1
+        i = self.selon_tete(i)
+        while not self.op(i, "}"):
+            i = self.valeur_bloc(self.selon_etiquettes(i), pf, etat) + 1
+        return i + 1
+
+    def valeur_bloc(self, i, pf, etat):
+        """un bloc dont la dernière expression, sans « ; », est la valeur ; rend la place de « } »"""
+        if not self.op(i, "{"):
+            self.erreur(i, "« { » attendu")
+        n, sort, d = len(self.fixes), False, i
+        i += 1
+        while True:
+            if self.t[i][0] == "eof":
+                self.erreur(d, "« } » manquant")
+            if self.op(i, "}"):
+                if not sort:
+                    self.erreur(d, "cette branche ne rend pas de valeur (sa dernière expression s'écrit sans « ; »)")
+                break
+            f, reste = self.fin_instruction(i)
+            if reste and self.valeur_ici(i):
+                i = self.valeur(i, pf, etat)
+                break
+            if reste:
+                l = self.t[i][2]
+                p = [recopie(x, l) for x in pf[0 if etat[0] == 0 else 1]]
+                etat[0] = 1
+                self.mettre(f, f, [("op", ";", l)])
+                self.mettre(i, i, p)
+                i = self.instruction(i)
+                break
+            sort = self.kw(i, "retour", "arrêter", "continuer") or self.idt(i, "echouer", "échouer", "quitter")
+            i = self.instruction(i)
+        if not self.op(i, "}"):
+            self.erreur(i, "« } » attendu après la valeur d'un bloc")
+        del self.fixes[n:]
+        return i
+
+    def fin_instruction(self, i):
+        """la place après l'instruction qui commence en i, et vrai si c'est la valeur du bloc (rien ne la suit)"""
+        if self.kw(i, "si"):
+            f = self.jusqua(i + 1, "{")
+            f = self.groupe(f) + 1 if self.op(f, "{") else f
+            while self.kw(f, "sinon"):
+                f = self.jusqua(f + 1, "{")
+                f = self.groupe(f) + 1 if self.op(f, "{") else f
+            return f, self.op(f, "}")
+        if self.kw(i, "selon") or self.op(i, "{"):
+            f = i
+            if self.kw(i, "selon"):
+                f = self.groupe(i + 1) + 1 if self.op(i + 1, "{") else self.jusqua(i + 1, "{")
+            f = self.groupe(f) + 1 if self.op(f, "{") else f
+            return f, self.op(f, "}")
+        if self.kw(i, "tantque", "pour", "hypothèse") or self.idt(i, "essayer") and self.op(i + 1, "{") \
+                or self.idt(i) and self.op(i + 1, ":") and self.kw(i + 2, "pour", "tantque"):
+            f = self.jusqua(i + 1, "{")
+            f = self.groupe(f) + 1 if self.op(f, "{") else f
+            if self.kw(f, "sinon"):
+                f = self.jusqua(f + 1, "{")
+                f = self.groupe(f) + 1 if self.op(f, "{") else f
+            return f, False
+        f = self.jusqua(i, ";")
+        return (f + 1, False) if self.op(f, ";") else (f, True)
+
+    def si(self, i):
+        i = self.expr(i + 1, "{")
+        if not self.op(i, "{"):
+            return i + 1
+        i = self.bloc(i) + 1
+        if self.kw(i, "sinon"):
+            if self.kw(i + 1, "si"):
+                return self.si(i + 1)
+            if self.op(i + 1, "{"):
+                return self.bloc(i + 1) + 1
+        return i
+
+    def selon_tete(self, i):
+        """rend la première place dans les accolades du selon qui commence en i"""
+        i = self.groupe(i + 1) + 1 if self.op(i + 1, "{") else self.expr(i + 1, "{")
+        if not self.op(i, "{"):
+            self.erreur(i, "« { » attendu")
+        return i + 1
+
+    def selon_etiquettes(self, i):
+        """rend la place du « { » de la branche qui commence en i (ses étiquettes : {vrai, _}, (a, b), 1..5, x si c)"""
+        if self.op(i, "{"):
+            i = self.groupe(i) + 1
+            while self.op(i, ",") and self.op(i + 1, "{"):
+                i = self.groupe(i + 1) + 1
+            return i
+        while not self.op(i, "{"):
+            if self.t[i][0] == "eof" or self.op(i, "}", ";"):
+                self.erreur(i, "« { » attendu")
+            if self.kw(i, "si"):
+                return self.expr(i + 1, "{")
+            i = self.groupe(i) + 1 if self.op(i, "(", "[") else i + 1
+        return i
+
+    def selon(self, i):
+        i = self.selon_tete(i)
+        while not self.op(i, "}"):
+            i = self.bloc(self.selon_etiquettes(i)) + 1
+        return i + 1
+
+    # ---- les boucles
+    def boucle(self, debut, i, etiquette, l0):
+        """t[i] est le « { » du corps ; debut : la place de « pour » ou « tantque »"""
+        l = self.t[debut][2]
+        if not self.op(i, "{"):
+            return i + 1
+        b = [etiquette, None, []]              # son étiquette, sa variable de sortie, celles des boucles autour qu'elle quitte
+        self.boucles.append(b)
+        i = self.bloc(i) + 1
+        self.boucles.pop()
+        for cible in b[2]:
+            if self.boucles and self.boucles[-1] is cible:
+                n = self.faits(f"si {cible[1]} == 1 {{ arrêter ; }} si {cible[1]} == 2 {{ {cible[1]} = 0 ; continuer ; }}", l)
+            else:
+                n = self.faits(f"si {cible[1]} != 0 {{ arrêter ; }}", l)
+            self.mettre(i, i, n)
+            i += len(n)
+        if b[1] is not None:
+            self.mettre(debut, debut, self.faits(f"soit {b[1]} = 0 ;", l))
+            i += 5
+        return i
+
+    def sortir(self, i):
+        """arrêter dehors; continuer dehors; : la boucle de cette étiquette, d'où que l'on soit dedans"""
+        mot, nom, l = self.t[i][1], self.t[i + 1][1], self.t[i][2]
+        k = len(self.boucles) - 1
+        while k >= 0 and self.boucles[k][0] != nom:
+            k -= 1
+        if k < 0:
+            self.erreur(i, f"aucune boucle autour ne porte l'étiquette « {nom} »")
+        if k == len(self.boucles) - 1:
+            self.mettre(i + 1, i + 2, [])
+            return self.fin(i + 1)
+        cible = self.boucles[k]
+        if cible[1] is None:
+            cible[1] = self.nom("e")
+        for b in self.boucles[k + 1:]:
+            if not any(x is cible for x in b[2]):
+                b[2].append(cible)
+        self.mettre(i, i + 2, self.faits(f"{cible[1]} = {1 if mot == 'arrêter' else 2} ; {mot}", l))
+        return self.fin(i + 5)
+
+    def pour(self, i, etiquette):
+        l, debut = self.t[i][2], i
+        d = i + 1
+        while not (self.kw(d, "dans") or self.op(d, "{", ";") or self.t[d][0] == "eof"):
+            d += 1
+        if not self.kw(d, "dans"):
+            return self.boucle(debut, self.jusqua(d, "{"), etiquette, l)
+        if self.idt(d + 1) and self.t[d + 1][1] in self.valeurs and self.op(d + 2, "{"):
+            # pour o dans Outil { : toutes ses valeurs
+            nom = self.t[d + 1][1]
+            self.mettre(d + 1, d + 2, self.faits("[ " + " , ".join(f"{nom} . {x}" for x in self.valeurs[nom]) + " ]", self.t[d + 1][2]))
+        # les bornes : a..b, a..=b, ou un tableau ; puis « par k », « en … segments »
+        q = d + 1
+        pts = None
+        while not (self.op(q, "{") or self.idt(q, "par") or self.t[q][0] == "eof" or self.idt(q, "en") and pts is not None):
+            if self.op(q, "..", "..="):
+                pts = q
+            q = self.groupe(q) + 1 if self.op(q, "(", "[") else self.sauter_sans_nom(q)
+        if pts is not None and self.op(pts, "..="):
+            self.mettre(q, q, self.faits(") + 1", l))
+            self.mettre(pts, pts + 1, self.faits(".. (", l))
+            q += 4
+        if self.idt(q, "par") and self.op(q + 1, "-"):
+            if self.t[q + 2][0] != "num" or self.t[q + 2][1] == 0 or not self.op(q + 3, "{"):
+                self.erreur(q, "à rebours : « par -1 » (un nombre écrit), sans segments")
+            if pts is not None and pts == d + 2 and q == pts + 2 and self.t[d + 1][0] == "num" and self.t[pts + 1][0] == "num" \
+                    and self.t[d + 1][1] >= self.t[pts + 1][1]:
+                a, b = self.t[d + 1][1], self.t[pts + 1][1]
+                self.erreur(q, f"cette boucle ne fait aucun tour : à rebours, on écrit les mêmes bornes ({b}..{a} par -1 : de {a - 1} à {b})")
+            pas = self.t[q + 2][1]
+            a, b, r = self.nom("a"), self.nom("b"), self.nom("r")
+            noms = self.t[i + 1:d]
+            if pts is not None:
+                avant = self.faits(f"soit {a} =", l) + self.t[d + 1:pts] + self.faits(f"; soit {b} =", l) + self.t[pts + 1:q] \
+                    + self.faits(";", l)
+                corps = self.faits("soit", l) + noms + self.faits(f"= {b} - 1 - {r} * {pas} ;", l)
+                bornes = f"__rang ( {a} , {b} , {pas} )"
+            else:
+                avant = self.faits(f"soit {a} =", l) + self.t[d + 1:q] + self.faits(f"; soit {b} = longueur ( {a} ) ;", l)
+                bornes = f"__rang ( 0 , {b} , {pas} )"
+                if len(noms) >= 3 and noms[1][:2] == ("op", ","):
+                    rang, noms = noms[0], noms[2:]
+                else:
+                    rang = ("id", self.nom("i"), l)
+                corps = [("kw", "soit", l), rang] + self.faits(f"= {b} - 1 - {r} * {pas} ; soit", l) + noms \
+                    + self.faits(f"= {a} [", l) + [rang] + self.faits("] ;", l)
+            tete = self.faits(f"pour {r} dans 0 .. {bornes} {{", l)
+            self.mettre(i, q + 4, avant + tete + corps)
+            debut = i + len(avant)
+            f = self.boucle(debut, debut + len(tete) - 1, etiquette, l)
+            return f
+        q = self.expr(d + 1, "{")
+        return self.boucle(debut, q, etiquette, l)
+
+    def sauter_sans_nom(self, i):
+        """après le jeton i ; une fonction sans nom se saute d'un coup (son corps a des accolades)"""
+        if self.kw(i, "fonction") and self.op(i + 1, "("):
+            f = self.jusqua(self.groupe(i + 1) + 1, "{")
+            return self.groupe(f) + 1 if self.op(f, "{") else f
+        return i + 1
+
+    # ---- plusieurs valeurs à la fois
+    def construire(self, a, g, pl, nom):
+        """(x, y) de a à g : la structure de l'uplet"""
+        l = self.t[a][2]
+        n = next(len(ty) for _c, m, ty in self.uplets if m == nom)
+        if n != len(pl):
+            self.erreur(a, f"{len(pl)} valeurs rendues, {n} annoncées")
+        neufs = self.faits(f"{nom} {{", l)
+        for k, (x, y) in enumerate(pl):
+            neufs += self.faits(("" if k == 0 else ", ") + f"c{k} :", l) + self.t[x:y]
+        self.mettre(a, g + 1, neufs + [("op", "}", l)])
+
+    def cibles(self, i, soit):
+        """les noms de « (a, b, _) » ou « Point { x, y: b } » : [(jetons du nom ou None, champ)…]"""
+        g = self.groupe(i)
+        r = []
+        for k, (x, y) in enumerate(self.places(i + 1, g)):
+            champ = f"c{k}"
+            if self.op(i, "{"):
+                if not self.idt(x):
+                    self.erreur(x, "un nom de champ est attendu")
+                champ = self.t[x][1]
+                if y - x == 3 and self.op(x + 1, ":"):
+                    x += 2
+            cible = self.t[x:y]
+            if soit and not (len(cible) == 1 and cible[0][0] == "id"):
+                self.erreur(x, "un nom de variable est attendu")
+            r.append((None if len(cible) == 1 and cible[0][1] == "_" else cible, champ))
+        return r, g
+
+    def destructurer(self, i):
+        """soit (a, b) = f(); soit Point { x, y } = p; : une variable cachée, puis un « soit » par nom"""
+        l = self.t[i][2]
+        o = i + 1 if self.op(i + 1, "(") else i + 2
+        cibles, g = self.cibles(o, True)
+        if not self.op(g + 1, "="):
+            self.erreur(g, "« = » attendu après les noms")
+        f = self.jusqua(g + 2, ";")
+        if self.op(o, "(") and self.op(g + 2, "(") and self.groupe(g + 2) == f - 1 and len(self.places(g + 3, f - 1)) > 1:
+            # soit (a, b) = (1, 2); : place par place
+            pl = self.places(g + 3, f - 1)
+            if len(pl) != len(cibles):
+                self.erreur(i, f"{len(cibles)} noms pour {len(pl)} valeurs")
+            avant, apres = [], []
+            for (c, _), (x, y) in zip(cibles, pl):
+                v = self.nom("u")
+                avant += self.faits(f"soit {v} =", l) + self.t[x:y] + self.faits(";", l)
+                if c is not None:
+                    apres += self.faits("soit", l) + c + self.faits(f"= {v} ;", l)
+            self.mettre(i, f + 1, avant + apres)
+            return
+        v = self.nom("u")
+        neufs = []
+        for c, champ in cibles:
+            if c is not None:
+                neufs += self.faits("soit", l) + c + self.faits(f"= {v} . {champ} ;", l)
+        ty = [] if self.op(o, "(") else [("op", ":", l), self.t[i + 1]]
+        self.mettre(f + 1, f + 1, neufs)
+        self.mettre(i + 1, g + 1, [("id", v, l)] + ty)
+
+    def echanger(self, i):
+        """(a, b) = (b, a); (q, r) = f(); : tout est lu avant d'écrire"""
+        l = self.t[i][2]
+        cibles, g = self.cibles(i, False)
+        f = self.jusqua(g + 2, ";")
+        avant, apres = [], []
+        if self.op(g + 2, "(") and self.groupe(g + 2) == f - 1 and len(self.places(g + 3, f - 1)) > 1:
+            pl = self.places(g + 3, f - 1)
+            if len(pl) != len(cibles):
+                self.erreur(i, f"{len(cibles)} places pour {len(pl)} valeurs")
+            for (c, _), (x, y) in zip(cibles, pl):
+                v = self.nom("u")
+                avant += self.faits(f"soit {v} =", l) + self.t[x:y] + self.faits(";", l)
+                if c is not None:
+                    apres += c + self.faits(f"= {v} ;", l)
+        else:
+            v = self.nom("u")
+            avant = self.faits(f"soit {v} =", l) + self.t[g + 2:f] + self.faits(";", l)
+            for c, champ in cibles:
+                if c is not None:
+                    apres += c + self.faits(f"= {v} . {champ} ;", l)
+        self.mettre(i, f + 1, avant + apres)
+
+    # ---- les expressions
+    def expr(self, i, fin, debut=False):
+        """d'ici au signe « fin » de cette profondeur : les appels complétés, le corps des fonctions sans nom réécrit"""
+        d = i
+        while not (self.op(i, fin) or self.op(i, ")", "]", "}") or self.t[i][0] == "eof"):
+            if self.kw(i, "fonction") and self.op(i + 1, "("):
+                i = self.sans_nom(i)
+            elif self.idt(i) and self.op(i + 1, "(") and self.t[i][1] in self.sig and not (i > 0 and self.op(i - 1, ".")):
+                i = self.appel(i, debut and i == d)
+            elif self.idt(i) and self.op(i + 1, "{") and self.t[i][1] in self.champs:
+                self.construction(i)
+                i += 1
+            elif self.op(i, "[") and self.op(self.jusqua(i + 1, ";"), ";"):
+                # [v; n] : n fois la valeur v
+                p, l = self.jusqua(i + 1, ";"), self.t[i][2]
+                g = self.groupe(i)
+                self.mettre(g, g + 1, [("op", ")", l)])
+                self.mettre(p, p + 1, self.faits("] ,", l))
+                self.mettre(i, i, self.faits("__etendre (", l))
+                i += 1
+            elif self.op(i, "(", "[", "{"):
+                i = self.expr(i + 1, FERME[self.t[i][1]]) + 1
+            else:
+                i += 1
+        return i
+
+    def construction(self, i):
+        """P { x, y } : x: x, y: y ; P { x: 5, ..p } : les autres champs sont ceux de p"""
+        g, l = self.groupe(i + 1), self.t[i][2]
+        dits, r = [], []
+        for x, y in self.places(i + 2, g):
+            if self.op(x, ".."):
+                base = self.t[x + 1:y]
+                if y != g and not (y == g - 1 and self.op(y, ",")):
+                    self.erreur(x, "« ..autre » vient en dernier")
+                if not base or any(b[:2] != ("op", ".") if k % 2 else b[0] != "id" for k, b in enumerate(base)) or len(base) % 2 == 0:
+                    self.erreur(x, "« ..autre » nomme une variable ou un champ (rangez-le d'abord dans une variable)")
+                for c in self.champs[self.t[i][1]]:
+                    if c not in dits:
+                        r += ([("op", ",", l)] if r else []) + self.faits(f"{c} :", l) + base + self.faits(f". {c}", l)
+                continue
+            dits.append(self.t[x][1])
+            r += ([("op", ",", l)] if r else []) + (self.t[x:y] if y - x > 1 or not self.idt(x) else
+                                                    [self.t[x], ("op", ":", self.t[x][2]), self.t[x]])
+        self.mettre(i + 2, g, r)
+
+    def sans_nom(self, i):
+        g = self.groupe(i + 1)
+        j = self.jusqua(g + 1, "{")
+        if not self.op(j, "{"):
+            return g + 1
+        j = self.types_uplets(i + 2, j)
+        g = self.groupe(i + 1)
+        garde = (self.boucles, self.f_uplet)
+        self.boucles, self.f_uplet = [], None
+        if self.op(g + 1, ":") and self.idt(g + 2) and self.t[g + 2][1].startswith("__uplet"):
+            self.f_uplet = self.t[g + 2][1]
+        f = self.bloc(j) + 1
+        self.boucles, self.f_uplet = garde
+        return f
+
+    def appel(self, i, serie):
+        """f(1, b: 3) : les arguments à leur place, les valeurs par défaut à la leur"""
+        g = self.groupe(i + 1)
+        params, defauts, fois = self.sig[self.t[i][1]]
+        pl = self.places(i + 2, g)
+        nommes = any(self.idt(x) and x + 1 < y and self.op(x + 1, ":") for x, y in pl)
+        if nommes or len(pl) < len(params) and defauts and not (serie and self.op(g + 1, ":")):
+            l, nom = self.t[i][2], self.t[i][1]
+            if nommes and fois > 1:
+                self.erreur(i, f"« {nom} » est écrite plusieurs fois : pas d'argument nommé")
+            places, vus = {}, False
+            for k, (x, y) in enumerate(pl):
+                if self.idt(x) and x + 1 < y and self.op(x + 1, ":"):
+                    vus = True
+                    p = self.t[x][1]
+                    if p not in params:
+                        self.erreur(x, f"« {nom} » n'a pas de paramètre « {p} »")
+                    if params.index(p) in places:
+                        self.erreur(x, f"« {p} » est donné deux fois")
+                    places[params.index(p)] = self.t[x + 2:y]
+                else:
+                    if vus:
+                        self.erreur(x, "un argument sans nom ne vient pas après un argument nommé")
+                    places[k] = self.t[x:y]
+            neufs = []
+            for k in range(max(len(params), len(pl))):
+                if k not in places:
+                    if k not in defauts:
+                        self.erreur(i, f"« {nom} » : il manque « {params[k]} »")
+                    places[k] = [recopie(x, l) for x in defauts[k]]
+                neufs += ([("op", ",", l)] if k else []) + places[k]
+            self.mettre(i + 2, g, neufs)
+        return self.expr(i + 2, ")") + 1
 
 
 def portees(jetons):
@@ -668,7 +1675,7 @@ def modules(jetons):
                 prof -= 1
             elif (prof == 0 and q + 1 < len(corps) and corps[q + 1][0] == "id"
                   and ((k == "kw" and v in ("fonction", "constante"))
-                       or (k == "id" and v in ("structure", "tableau", "reaction", "enumeration", "cube", "region")))):
+                       or (k == "id" and v in ("structure", "tableau", "reaction", "enumeration", "cube", "region", "type")))):
                 noms.add(corps[q + 1][1])
         pile, nouveau = [], []
         for q, (k, v, l) in enumerate(corps):
@@ -1167,6 +2174,7 @@ class Fonction:
         # 0.940 : ses variables écrites « entier[] » (combien de tableaux les uns dans les autres), et son résultat ; celles d'une
         # énumération : pour se montrer
         self.tabe, self.tabe_r, self.enum_v = {}, 0, {}
+        self.libre = None                      # 0.943 : ce que le programme n'écrit pas : (chaque paramètre, le résultat) (deviner)
         self.prof = 0                          # 0.940 : une fonction sans nom : combien de fonctions autour d'elle
 
 
@@ -2510,7 +3518,11 @@ class Analyseur:
             if mode == "entier":
                 self.i -= 1
                 labs = self.etiquettes_entieres()
-                branches_e.append((labs, self.bloc(), l2))
+                garde = None
+                if self.regard()[:2] == ("kw", "si"):
+                    self.suivant()                 # 0.943 : 7 si x > 3 { … } : une condition de plus
+                    garde = self.expr()
+                branches_e.append((labs, self.bloc(), l2, garde))
                 continue
             lien = None
             if k2 == "id" and v2 == "vrai" and self.est_op("("):
@@ -2599,7 +3611,15 @@ class Analyseur:
         labs = []
         while True:
             k, v, l = self.regard()
-            if k == "id" and v == "inconnu":
+            if k == "id" and v == "_" and self.regard(1)[:2] in (("op", ","), ("op", "{"), ("kw", "si")):
+                self.suivant()
+                labs.append(("tout", l))        # 0.943 : _ si … { … } : n'importe quelle valeur
+            elif k == "str":
+                e = self.expr()
+                if e[0] != "etiq":
+                    raise VtxError(f"ligne {l} : une branche de « selon » est un texte écrit")
+                labs.append(("texte", e, l))    # 0.943 : selon s { "oui" { … } }
+            elif k == "id" and v == "inconnu":
                 self.suivant()
                 labs.append(("inc", l))         # 0.936 : la valeur jamais posée d'une énumération (0)
             elif k == "id" and v in LOGIQUES:
@@ -2609,7 +3629,7 @@ class Analyseur:
             elif k == "id" and v in self.enums and self.regard(1)[:2] == ("op", "."):
                 self.suivant()
                 labs.append(("enum", v, self.valeur_enum(v, l), l))
-            elif k == "id" and v not in self.consts and self.regard(1)[:2] in (("op", ","), ("op", "{")):
+            elif k == "id" and v not in self.consts and self.regard(1)[:2] in (("op", ","), ("op", "{"), ("kw", "si")):
                 self.suivant()
                 labs.append(("nu", v, l))
             else:
@@ -2617,7 +3637,23 @@ class Analyseur:
                 if variables_de(x, []):
                     raise VtxError(f"ligne {l} : une branche de « selon » est une valeur écrite (un nombre, une "
                                    f"constante, une valeur d'énumération)")
-                labs.append(("val", self.ce(x, l), l))
+                if self.est_op("..", "..="):
+                    # 0.943 : 1..5, 1..=5 : un intervalle
+                    un = self.suivant()[1] == "..="
+                    y = self.expr()
+                    if variables_de(y, []):
+                        raise VtxError(f"ligne {l} : une branche de « selon » est une valeur écrite (un nombre, une "
+                                       f"constante, une valeur d'énumération)")
+                    a, b = self.ce(x, l), self.ce(y, l)
+                    if a >= SIGNE:
+                        a -= MASK + 1
+                    if b >= SIGNE:
+                        b -= MASK + 1
+                    if a > b or a == b and not un:
+                        raise VtxError(f"ligne {l} : cet intervalle est vide")
+                    labs.append(("plage", a, b, "<=" if un else "<", l))
+                else:
+                    labs.append(("val", self.ce(x, l), l))
             if not self.est_op(","):
                 break
             self.suivant()
@@ -2627,6 +3663,12 @@ class Analyseur:
         """0.935 : selon x { 1, 2 { … } N { … } autre { … } } : la valeur calculée une fois, la première branche qui la
         nomme est jouée (une suite de si). Sur une énumération, sans « autre », chaque valeur doit avoir sa branche."""
         explicites, nus = [], []
+        gardes = [b[3] for b in branches]
+        branches = [b[:3] for b in branches]
+        autres = [x for labs, _c, _l in branches for x in labs if x[0] in ("texte", "plage")]
+        if autres and (ten is not None or any(x[0] in ("enum", "nu", "inc") for labs, _c, _l in branches for x in labs)
+                       or any(x[0] == "texte" for x in autres) and any(x[0] in ("val", "plage") for labs, _c, _l in branches for x in labs)):
+            raise VtxError(f"ligne {autres[0][-1]} : ce « selon » mêle des textes, des nombres ou une énumération")
         for labs, _c, _l in branches:
             for x in labs:
                 if x[0] == "enum" and x[1] not in explicites:
@@ -2662,9 +3704,16 @@ class Analyseur:
                                f"écris {cands[0]}.{nus[0][1]}")
             en = cands[0]
         vus, faites = set(), []
-        for labs, corps, lb in branches:
+        for (labs, corps, lb), garde in zip(branches, gardes):
             vals = []
             for x in labs:
+                if x[0] in ("texte", "plage", "tout"):
+                    if x[0] == "texte" and garde is None:
+                        if x[1] in vus:
+                            raise VtxError(f"ligne {x[-1]} : cette valeur a déjà sa branche")
+                        vus.add(x[1])
+                    vals.append(x)
+                    continue
                 if x[0] == "nu":
                     d = dict(self.enums[en])
                     if x[1] not in d:
@@ -2679,9 +3728,10 @@ class Analyseur:
                     v = x[2] if x[0] == "enum" else x[1]
                 if v in vus:
                     raise VtxError(f"ligne {x[-1]} : cette valeur a déjà sa branche")
-                vus.add(v)
+                if garde is None:
+                    vus.add(v)
                 vals.append(v)
-            faites.append((vals, corps, lb))
+            faites.append((vals, corps, lb, garde))
         if en is not None and autre is None:
             manque = ([] if 0 in vus else ["inconnu"]) + [x for x, y in self.enums[en] if y not in vus]
             if manque:
@@ -2690,11 +3740,24 @@ class Analyseur:
         self.nselon = getattr(self, "nselon", 0) + 1
         tmp = f"__selon{self.nselon}"
         chaine = autre
-        for vals, corps, lb in reversed(faites):
+        for vals, corps, lb, garde in reversed(faites):
             cond = None
             for v in vals:
-                t = ("bin", "==", ("var", tmp, lb), ("nombre", v))
+                x = ("var", tmp, lb)
+                if isinstance(v, int):
+                    t = ("bin", "==", x, ("nombre", v))
+                elif v[0] == "texte":
+                    t = ("bin", "==", x, v[1])
+                elif v[0] == "tout":
+                    t = ("nombre", 1)
+                else:
+                    signe = "." if v[1] < 0 else ""
+                    t = ("bin", signe + v[3], x, ("nombre", v[2] & MASK))
+                    if v[1] != 0:
+                        t = ("bin", "&&", ("bin", signe + ">=", x, ("nombre", v[1] & MASK)), t)
                 cond = t if cond is None else ("bin", "||", cond, t)
+            if garde is not None:
+                cond = ("bin", "&&", cond, garde)
             chaine = [("si", cond, corps, chaine, lb)]
         return [("soit", tmp, e, l, None)] + (chaine or [])
 
@@ -2712,8 +3775,10 @@ class Analyseur:
         params, ptypes, tabe = [], [], {}
         enums_autour = getattr(self, "enum_vars", {})
         enums_siennes = dict(enums_autour)       # 0.940 : ses variables d'une énumération sont à elle (celles d'autour s'y voient)
+        libres = []
         while not self.est_op(")"):
             params.append(self.nom_variable())
+            libres.append(not self.est_op(":"))
             ptypes.append(self.type_opt() or "e")
             if self.type_tabe:
                 tabe[params[-1]] = self.type_tabe
@@ -2724,6 +3789,7 @@ class Analyseur:
             if self.est_op(","):
                 self.suivant()
         self.attendre(")")
+        libre_r = not self.est_op(":")
         rtype = self.type_opt(False) or "e"
         tabe_r, tabe_autour = self.type_tabe, getattr(self, "tabe_vars", {})
         self.tabe_vars, self.enum_vars = tabe, enums_siennes
@@ -2868,6 +3934,7 @@ class Analyseur:
         corps = prologue + corps
         f = Fonction(nom, params, self.abaisser(corps), l, ptypes, rtype)
         f.touche, f.tabe, f.tabe_r, f.enum_v, f.prof = None, tabe, tabe_r, enums_siennes, prof
+        f.libre = None if self.en_prelude else (libres, libre_r)
         self.lambdas.append(f)
         boite = ("var", "__boite", l) if self.captures else ("nombre", 0)
         self.masques.append(masque)
@@ -3112,6 +4179,14 @@ class Analyseur:
                 self.attendre("]")
                 return self.suite_tab("R:" + v)
             return "r:" + v                    # référence à une structure : adresse d'un bloc (le tas)
+        if k == "id" and v in ("dico", "dico_nombres") and self.est_op("["):
+            # 0.943 : dico[texte], dico_nombres[P] : un dictionnaire, et ce qu'il range (dans les mots, un entier : typer_textes)
+            self.suivant()
+            t = self.un_type()
+            t += "[]" * self.type_tabe
+            self.type_enum, self.type_tabe = None, 0
+            self.attendre("]")
+            return ("D:" if v == "dico" else "N:") + t
         if k == "id" and v in ("relatif", "entier_relatif"):
             # 0.936 : le relatif (0.874 dans vtxc128 seul), et le tableau de relatifs : typer_relatifs les rend entiers
             if self.est_op("["):
@@ -3342,8 +4417,10 @@ class Analyseur:
             params, ptypes = [], []
             self.enum_vars = {}
             self.tabe_vars, self.vals_f = {}, set()
+            libres = []
             while not self.est_op(")"):
                 params.append(self.nom_variable())
+                libres.append(not self.est_op(":"))
                 ptypes.append(self.type_opt() or "e")
                 if self.type_tabe:
                     self.tabe_vars[params[-1]] = self.type_tabe
@@ -3352,12 +4429,14 @@ class Analyseur:
                 if self.est_op(","):
                     self.suivant()
             self.attendre(")")
+            libre_r = not self.est_op(":")
             rtype = self.type_opt(False) or "e"
             self.enum_ret, tabe_r = self.type_enum, self.type_tabe
             # 0.859n : « : T? » : une fonction à état ; son résultat a un état (vrai : là ; inconnu : absent ; variable :
             # une contradiction, une erreur ; faux : refusé), rangé à part (ETAT_RESULTAT), lu par « selon … vrai(v) »
             self.f_etat, self.f_rtype = False, rtype
             if self.est_op("?"):
+                self.noms_etat = getattr(self, "noms_etat", set()) | {nom}
                 self.suivant()
                 self.f_etat = True
             self.declarees = dict(zip(params, ptypes))
@@ -3386,6 +4465,7 @@ class Analyseur:
                 corps = self.vectoriser(corps)
             fonctions.append(Fonction(nom, params, self.abaisser(corps), l, ptypes, rtype))
             fonctions[-1].touche = touche
+            fonctions[-1].libre = None if self.en_prelude or nom.endswith("__adn") else (libres, libre_r)
             fonctions[-1].tabe, fonctions[-1].tabe_r, fonctions[-1].enum_v = self.tabe_vars, tabe_r, dict(self.enum_vars)
             # 0.859n : les fonctions sans nom écrites dans celle-ci, à sa suite (comme vtxc128)
             fonctions.extend(self.lambdas)
@@ -3410,6 +4490,9 @@ class Analyseur:
                 f.molecule.texte_de = lambda t: ("etiq", f"TEXTE{self.textes.setdefault(t, len(self.textes))}")
                 f.corps = self.abaisser(f.molecule.corps(f.resultat, f.rtype))
                 self.souvenir_place = f.molecule.souvenir_place
+        for nom, l in getattr(self, "ou_sinon", ()):
+            if nom not in getattr(self, "noms_etat", ()) and not (nom == "trouver" and all(f.nom != nom for f in fonctions)):
+                raise VtxError(f"ligne {l} : « sinon » suit l'appel d'une fonction à état (« : T? ») ou trouver(…) : « {nom} » n'en est pas une")
         if getattr(self, "cumul_utilise", False):
             for nom, (et, base, taille, struct) in self.tableaux.items():
                 n_mots = self.mots_tableau(taille, struct)
@@ -3536,6 +4619,7 @@ class Analyseur:
             if self.regard()[:2] != ("id", "alors"):
                 raise VtxError(f"ligne {l} : « alors » attendu dans « si … alors … »")
             self.suivant()
+            self.si_alors = True                  # le « sinon » qui suit est celui du « si »
             x = self.expr()
             y = None
             if self.regard()[:2] == ("kw", "sinon"):
@@ -3728,6 +4812,8 @@ class Analyseur:
                 raise VtxError(f"ligne {lc} : le champ « {c} » est écrit deux fois dans la structure {lisible(nom)}")
             champs.append(c)
             self.lignes_champs[(nom, c)] = lc
+            if not self.est_op(":") and not self.en_prelude:
+                self.champs_libres = getattr(self, "champs_libres", set()) | {(nom, c)}       # 0.943 : son type se devine
             types[c] = self.type_opt() or "e"
             self.enum_champ_pose(nom, c, self.type_enum, lc)
             if self.type_tabe:
@@ -4549,7 +5635,7 @@ class Analyseur:
                     tmp = f"__etat{self.netat}"
                     # (0.940 : un tableau, un texte, une structure : du type écrit dans l'en-tête, comme sans état)
                     t = self.f_rtype
-                    t = t if t == "t" or t == "Z" or est_tab(t) or est_ref(t) else None
+                    t = t if t == "t" or t == "Z" or est_tab(t) or est_ref(t) or est_dico(t) else None
                     return [("soit", tmp, e, l, t), ("ecrire", 3, place, ("nombre", 2), l),
                             ("retour", ("var", tmp, l), l)]
                 return ("retour", e, l)
@@ -5167,6 +6253,24 @@ class Analyseur:
         return ("mem", e, a, l)
 
     def expr(self, niveau=0):
+        if niveau == 0 and not self.en_prelude:
+            du_si, self.si_alors = getattr(self, "si_alors", False), False
+            e = self.expr(1)
+            while self.est_op(*NIVEAUX[0]):
+                j = self.suivant()
+                e = self.binaire(j[1], e, self.expr(1), j[2])
+            if du_si:
+                return e
+            if self.regard()[:2] == ("kw", "sinon") and self.regard(1)[:2] not in (("op", "{"), ("kw", "si"), ("op", "(")) \
+                    or self.regard()[:2] == ("kw", "sinon") and self.regard(1)[:2] == ("op", "(") and e[0] == "appel":
+                # 0.943 : ce que rend une fonction à état (« : T? ») ou trouver, ou bien l'autre valeur si elle ne rend rien
+                l = self.suivant()[2]
+                if e[0] != "appel":
+                    raise VtxError(f"ligne {l} : « sinon » suit l'appel d'une fonction à état (« : T? ») ou trouver(…)")
+                self.nappels += 1
+                e = ("appel", "__ou_sinon", [e, self.expr()], l)
+                self.ou_sinon = getattr(self, "ou_sinon", []) + [(e[2][0][1], l)]
+            return e
         if niveau == len(NIVEAUX):
             return self.unaire()
         gauche = self.expr(niveau + 1)
@@ -5207,7 +6311,15 @@ class Analyseur:
                 # t[i] d'un tableau dynamique (tableau(n), [a, b, c]) : la case i de son bloc de données
                 lb = self.regard()[2]
                 self.suivant()
-                i = self.expr()
+                i = ("nombre", 0) if self.est_op("..", "..=") else self.expr()
+                if self.est_op("..", "..="):
+                    # 0.943 : t[1..3], t[2..], t[..=4] : un morceau du tableau ou du texte (typer_textes dit lequel)
+                    un = self.suivant()[1] == "..="
+                    j = ("nombre", 0x7FFFFFFF) if self.est_op("]") else self.expr()
+                    self.attendre("]")
+                    self.nappels += 1
+                    e = ("appel", "__tranche", [e, i, ("bin", "+", j, ("nombre", 1)) if un else j], lb)
+                    continue
                 self.attendre("]")
                 # 0.69b : l'indice passe par __borne (hors du tableau : la machine s'arrête et dit la ligne), quand la
                 # poignée se relit sans rien changer (une variable, ou la case d'un tableau : t[i][j]) ; pas dans le
@@ -8356,7 +9468,8 @@ def fonction_enum(mot, en, vals, textes):
 def ce_qui_se_montre(a):
     """0.940 : ce qu'il faut pour montrer une structure : ses champs et leurs types écrits, avant qu'ils ne deviennent des entiers"""
     return {"structs": a.structs, "types": {st: dict(cs) for st, cs in a.types_champs.items()}, "textes": a.textes, "enums": a.enums,
-            "tabe_champs": a.tabe_champs, "enum_champs": getattr(a, "enum_champs", {}), "enum_fret": getattr(a, "enum_fret", {})}
+            "tabe_champs": a.tabe_champs, "enum_champs": getattr(a, "enum_champs", {}), "enum_fret": getattr(a, "enum_fret", {}),
+            "champs_libres": set(getattr(a, "champs_libres", ()))}
 
 
 def fonction_montre(nom, d, a_montrer):
@@ -8791,7 +9904,9 @@ DERNIERE_PARTITION = {"accords": [], "notes": {}}
 # Lugus : dans le programme (pas dans le prélude, écrit pour le flottant de 64 bits), le flottant par défaut a 128 bits
 RENOMS_128 = {"flottant": "flottant_petuar", "comme_flottant": "comme_flottant_petuar", "flottant_signe": "flottant_petuar_signe",
               "pi": "pi_128", "__somme_f": "__somme_x", "__trier_f": "__trier_x", "ecrire_flottant": "ecrire_flottant_petuar",
-              "__ecrire_tab_f": "__ecrire_tab_x", "__afficher_tab_f": "__afficher_tab_x", "__texte_tab_f": "__texte_tab_x"}
+              **{f"__{n}_f": f"__{n}_x" for n in ("maximum", "minimum", "produit", "cumul", "differences", "moyenne", "mediane",
+                                                  "trier_decroissant", "est_trie", "trier_par")},
+              "__texte_dico_f": "__texte_dico_x", "__ecrire_tab_f": "__ecrire_tab_x", "__afficher_tab_f": "__afficher_tab_x", "__texte_tab_f": "__texte_tab_x"}
 MATHS_128 = {"sinus", "cosinus", "tangente", "exponentielle", "exp2", "logarithme", "puissance", "arctangente",
              "arctangente2", "arcsinus", "arccosinus", "plancher", "plafond"}
 
@@ -8929,10 +10044,9 @@ def zeros_puis_textes(f, liste, env, est_texte):
     return r
 
 
-def nombre_pour_texte(f, liste, env, ptexte):
-    """0.69b : un nombre sûr (un nombre écrit, un calcul, une variable qui n'en reçoit pas d'autre) ne va pas là où l'on a
-    écrit « texte » (un soit, un paramètre) : la machine prendrait le nombre pour l'adresse d'un texte. La plus petite
-    ligne fautive est dite (vtxc128 dit la même)."""
+def nombres_surs(f, liste, env):
+    """0.69b : ce qui est un nombre à coup sûr : un nombre écrit, un calcul, une variable qui n'en reçoit pas d'autre ; rend la
+    question (sur(e))"""
     params = set(f.params)
     defs = {}
     en_boite = {st[1] for st in liste if len(st) == 8}      # 0.940 : une fonction sans nom peut l'écrire : on ne sait pas
@@ -8961,6 +10075,9 @@ def nombre_pour_texte(f, liste, env, ptexte):
             return True
         if e[0] == "bin" and e[1] == "+":
             return sur(e[2]) and sur(e[3])
+        # 0.943 : une comparaison, ce que rendent ces quatre mots
+        if e[0] in ("bin", "non_log") or e[0] == "appel" and e[1] in ("longueur", "position", "nombre", "hasard"):
+            return True
         return e[0] == "var" and e[1] in ent
     change = True
     while change:
@@ -8969,28 +10086,103 @@ def nombre_pour_texte(f, liste, env, ptexte):
             if not all(sur(x) for x in defs[v]):
                 ent.discard(v)
                 change = True
+    return sur
+
+
+def sans_version(n):
+    """le nom écrit d'une fonction (f__v2 : une version de f)"""
+    return re.sub(r"__v\d+$", "", n)
+
+
+def nombre_pour_texte(f, liste, env, ptexte, pentier, est_texte, rangees, mal_range, sorte, mal_place, version_de):
+    """0.69b : un nombre sûr ne va pas là où l'on a écrit « texte » (un soit, un paramètre) : la machine prendrait le nombre pour
+    l'adresse d'un texte. 0.943 : ni un texte là où l'on a écrit « entier », ni un texte et un nombre dans une comparaison, ni un
+    texte dans une multiplication. La plus petite ligne fautive est dite (vtxc128 dit la même)."""
+    sur = nombres_surs(f, liste, env)
     fautes = []
     for st in liste:
         if len(st) > 4 and st[4] == "t" and sur(st[2]):
             fautes.append((st[3], f"ligne {st[3]} : « {st[1]} » est un texte : il ne reçoit pas un nombre "
                                   f"(texte(n) écrit un nombre en texte)"))
 
+    # les variables que le programme dit entières (« soit n: entier »)
+    entiers = {st[1] for st in liste if len(st) > 4 and st[4] == "e" and st[1] not in f.tabe and st[1] not in f.enum_v}
+
     def appels(x):
         if isinstance(x, list):
             for y in x:
                 appels(y)
         elif isinstance(x, tuple) and x:
+            x = version_de(x)
             if x[0] == "appel" and x[1] in ptexte:
                 for k, (a, (pn, est)) in enumerate(zip(x[2], ptexte[x[1]])):
                     if est and sur(a):
-                        fautes.append((x[3], f"ligne {x[3]} : « {x[1]} » attend un texte (son paramètre « {pn} ») : "
+                        fautes.append((x[3], f"ligne {x[3]} : « {sans_version(x[1])} » attend un texte (son paramètre « {pn} ») : "
                                              f"il ne reçoit pas un nombre (texte(n) écrit un nombre en texte)"))
+            if x[0] == "appel" and x[1] in pentier:
+                for a, (pn, est) in zip(x[2], pentier[x[1]]):
+                    if est and est_texte(a, env):
+                        fautes.append((x[3], f"ligne {x[3]} : « {sans_version(x[1])} » attend un entier (son paramètre « {pn} ») : "
+                                             f"il ne reçoit pas un texte (nombre(t) lit un nombre écrit dans un texte)"))
+            if x[0] == "affecter" and env.get(x[1]) and sur(x[2]) and x[2] != ("nombre", 0):
+                fautes.append((x[3], f"ligne {x[3]} : « {lisible(x[1].split('·')[0])} » est un texte : il ne reçoit pas un nombre "
+                                     f"(texte(n) écrit un nombre en texte)"))
+            if x[0] in ("affecter", "soit") and x[1] in entiers and est_texte(x[2], env):
+                fautes.append((x[3], f"ligne {x[3]} : « {lisible(x[1].split('·')[0])} » est un entier : il ne reçoit pas un texte "
+                                     f"(nombre(t) lit un nombre écrit dans un texte)"))
+            for l, m in mal_place(f, x, env, sur):
+                l = l or ligne_de(x) or f.ligne
+                fautes.append((l, f"ligne {l} : {m}"))
+            m = mal_range(f, x, env, sur, liste)
+            if m is not None:
+                fautes.append((m[0], f"ligne {m[0]} : {m[1]}"))
+            if x[0] == "bin" and x[1] in ("==", "!=", "<", "<=", ">", ">=", "*", "/", "%"):
+                for a, b in ((x[2], x[3]), (x[3], x[2])):
+                    if x[1] in ("*", "/", "%"):
+                        if est_texte(a, env):
+                            fautes.append((ligne_de(x) or f.ligne, f"ligne {ligne_de(x) or f.ligne} : « {x[1]} » ne s'applique pas à un texte"))
+                    elif est_texte(a, env) and sur(b) and b != ("nombre", 0):
+                        fautes.append((ligne_de(x) or f.ligne, f"ligne {ligne_de(x) or f.ligne} : un texte ne se compare pas à un nombre "
+                                                               f"(nombre(t) lit un nombre écrit dans un texte)"))
             for y in x[1:]:
                 if isinstance(y, (list, tuple)):
                     appels(y)
     appels(f.corps)
+    # 0.943 : un tableau, un dictionnaire qui reçoit des textes et des nombres
+    for v, l in sorted({(v, l) for v, _x, l in rangees}):
+        siens = [x for v_, x, _l in rangees if v_ == v]
+        if any(est_texte(x, env) for x in siens) and any(sur(x) and x != ("nombre", 0) for v_, x, l2 in rangees if (v_, l2) == (v, l)):
+            fautes.append((l, f"ligne {l} : « {lisible(v.split('·')[0])} » range des textes et des nombres : un tableau, un dictionnaire "
+                              f"range une seule sorte de valeurs (une structure en range plusieurs)"))
+    if not fautes:
+        # une variable, ce que range un tableau ou un dictionnaire : une seule sorte de valeurs
+        recus = []                            # (nom, valeur, ligne), dans l'ordre du programme
+
+        def lire(x):
+            if isinstance(x, list):
+                for y in x:
+                    lire(y)
+            elif isinstance(x, tuple) and x:
+                if x[0] in ("soit", "affecter"):
+                    recus.append((x[1], x[2], x[3]))
+                for y in x[1:]:
+                    if isinstance(y, (list, tuple)):
+                        lire(y)
+        lire(f.corps)
+        for liste_, dit in ((recus, "reçoit"), (rangees, "range")):
+            vus = {}
+            for v, x, l in liste_:
+                t = sorte(x, env, sur)
+                if t is None:
+                    continue
+                if v not in vus:
+                    vus[v] = t, l
+                elif t != vus[v][0] and not (t[:2] == "e[" and est_tab(vus[v][0])) and not (est_tab(t) and vus[v][0][:2] == "e["):
+                    a, b = ("nombre" if u == "e" else dire_rendu(u) for u in (vus[v][0], t))
+                    fautes.append((l, f"ligne {l} : « {lisible(v.split('·')[0])} » {dit} un {a} (ligne {vus[v][1]}), puis un {b} : "
+                                      f"une seule sorte de valeurs"))
     if fautes:
-        raise VtxError(min(fautes)[1])
+        raise VtxError(min(fautes, key=lambda x: x[0])[1])
 
 
 REL_SIGNE = {"<": ".<", "<=": ".<=", ">": ".>", ">=": ".>=", "/": "./", "%": ".%", ">>": ".>>"}
@@ -9319,6 +10511,50 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             cs[c] = sig_sans_relatif(cs[c])
 
 
+# 0.943 : ce que rendent les mots de la bibliothèque sur les tableaux, pour les types : « meme » : un tableau comme le premier
+# argument ; « case » : une de ses cases ; « de » : un tableau de tableaux comme lui ; « aplati » : une case, qui est un tableau ;
+# « fonction » : un tableau de ce que rend la fonction donnée ; « pli » : ce qu'elle rend
+BIBLIO = {**{n: "meme" for n in ("copie", "tranche", "__tranche", "filtrer", "concatener", "sans_doublons", "__sans_doublons_t",
+                                 "__etendre", "entrelacer", "repeter_tableau", "cumul", "differences", "__ou_sinon")},
+          **{n: "case" for n in ("retirer", "enlever", "premier", "dernier", "piocher", "trouver_si", "maximum", "minimum",
+                                 "aplatir")}, "valeurs": "valeurs",
+          **{n: "de" for n in ("fenetres", "paquets", "separer", "zipper", "combinaisons", "permutations")},
+          "transformer": "fonction", "plier": "pli"}
+# ceux qui prennent une fonction : elle reçoit une case (plier : ce qu'elle a déjà plié, puis une case ; trier_avec : deux cases)
+BIBLIO_FONCTION = {**{n: "c" for n in ("transformer", "filtrer", "tous", "au_moins_un", "aucun", "trouver_si", "rang_si", "compter_si",
+                                       "pour_chacun", "garder_si", "trier_par")}, "plier": "pc", "trier_avec": "cc"}
+# 0.943 : ce qu'attendent les mots de la bibliothèque : t un texte, n un nombre, T un tableau, L un texte ou un tableau, D un dictionnaire,
+# c une clé de ce dictionnaire, x n'importe quoi (vtxc128 a le même texte)
+SIGNES = ("majuscules t;minuscules t;nettoyer t;commence_par t t;finit_par t t;repeter t n;decouper t t;remplacer t t t;position t t;nombre t;"
+          "sous_texte t n n;car t n;lire_flottant t;est_vide L;contient_texte t t;position_derniere t t;rogner_debut t;rogner_fin t;"
+          "sans_prefixe t t;sans_suffixe t t;remplacer_premier t t t;lignes t;mots t;couper_en_deux t t;caracteres t;egal_sans_casse t t;"
+          "comparer_textes t t;lire_base t n;completer_gauche t n n;completer_droite t n n;texte_egal t t;joindre T t;longueur L;"
+          "ajouter T x;retirer T;inserer T n x;enlever T n;vider T;indice T x;contient T x;somme T;maximum T;minimum T;combien T x;"
+          "tranche T n n;sans_doublons T;brasser T;piocher T;trier T;copie T;premier T;dernier T;inverser T;echanger T n n;remplir T x;"
+          "tourner_tableau T n;tourner_tableau_droite T n;est_trie T;trier_decroissant T;recherche_dichotomique T x;produit T;moyenne T;"
+          "mediane T;cumul T;differences T;fenetres T n;paquets T n;aplatir T;concatener T T;prolonger T T;dedoublonner T;separer T n;"
+          "zipper T T;entrelacer T T;position_max T;position_min T;chercher_dernier T x;tronquer_tableau T n;repeter_tableau T n;"
+          "combinaisons T n;permutations T;transformer T x;filtrer T x;plier T x x;tous T x;au_moins_un T x;aucun T x;trouver_si T x;"
+          "rang_si T x;compter_si T x;pour_chacun T x;garder_si T x;trier_par T x;trier_avec T x;trouver D c;existe D c;ranger D c x;"
+          "nier D c;cles D;valeurs D;abs n;min n n;max n n;borne n n n;hasard n;hasard_entre n n;pgcd n n;ppcm n n;carre n;ecart n n;"
+          "car_texte n;tableau n;factorielle n;est_premier n;puissance_entiere n n;racine_entiere n;partie_entiere n;est_pair n;"
+          "est_impair n;est_chiffre n;est_lettre n;est_espace n;est_majuscule n;est_minuscule n;decimales n n;racine n;")
+SIGNE_DE = {l.split()[0]: l.split()[1:] for l in SIGNES.split(";") if l}
+SIGNE_DIT = {"t": "un texte", "n": "un nombre", "T": "un tableau", "L": "un texte ou un tableau", "D": "un dictionnaire"}
+SIGNE_AIDE = {"contient": "contient_texte cherche dans un texte", "indice": "position cherche dans un texte",
+              "inverser": "inverser_texte retourne un texte"}
+# les autres mots du prélude rendent un nombre, sauf ceux-ci (une adresse, une valeur rangée) : deviner, prob
+PAS_UN_NOMBRE = {"copier", "copier_arn", "copier_arn_tableau", "tableau", "dico", "dico_ouvert", "dico_nombres", "dico_nombres_ouvert",
+                 "trouver", "texte_neuf", "cles", "nouveau", "parmi", "sauver_bloc", "charger_bloc", "marquer_tas", "tas_marque", "cube_mere",
+                 "cube_adresse"}
+# ceux qui comptent ou comparent les cases : leur version pour les flottants, pour les textes ; les autres refusent des textes
+BIBLIO_F = ("somme", "trier", "maximum", "minimum", "produit", "cumul", "differences", "moyenne", "mediane", "trier_decroissant",
+            "est_trie")
+BIBLIO_T = ("trier", "indice", "contient", "maximum", "minimum", "trier_decroissant", "est_trie", "sans_doublons", "dedoublonner",
+            "combien", "recherche_dichotomique", "chercher_dernier")
+BIBLIO_PAS_T = {"somme": " (joindre les met bout à bout)", "produit": "", "cumul": "", "differences": "", "moyenne": "", "mediane": ""}
+
+
 def typer_textes(fs, types_champs, montre=None):
     montre = montre or {"structs": {}, "types": {}, "textes": {}, "enums": {}, "tabe_champs": {}, "enum_champs": {}, "enum_fret": {}}
     enumv = {}                                # 0.940 : les variables d'une énumération, et laquelle
@@ -9327,9 +10563,13 @@ def typer_textes(fs, types_champs, montre=None):
     rref = {f.nom: f.rtype[2:] for f in fs if est_ref(f.rtype)}
     rtabe = {f.nom: f.tabe_r for f in fs if f.tabe_r}
     types_de = {}                             # champ -> ses types écrits, dans toutes les structures qui en ont un de ce nom
-    for st_, cs in montre["types"].items():
-        for c, t in cs.items():
-            types_de.setdefault(c, set()).add((t, montre["tabe_champs"].get((st_, c), 0)))
+
+    def refaire_types():
+        types_de.clear()
+        for st_, cs in montre["types"].items():
+            for c, t in cs.items():
+                types_de.setdefault(c, set()).add((t, montre["tabe_champs"].get((st_, c), 0)))
+    refaire_types()
     rtexte = {f.nom for f in fs if f.rtype == "t"}
     # 0.69b : les paramètres déclarés texte, avant que les types de textes deviennent des entiers
     ptexte = {f.nom: [(p, t == "t") for p, t in zip(f.params, f.ptypes)] for f in fs
@@ -9352,14 +10592,11 @@ def typer_textes(fs, types_champs, montre=None):
     def rendu(h):
         """0.940 : le type que rend l'appel d'une fonction en valeur ; None : autre chose"""
         t = sig_cible(cible_de(h))
+        if t is None and cible_de(h) is not None:
+            f = fonction_de_valeur(cible_de(h))        # 0.943 : une fonction du programme que l'on connaît
+            return f.rtype if f is not None and f.rtype != "e" else None
         return sig_parts(t)[1] if t is not None else None
     du_prelude = {f.nom for f in fs if getattr(f, "origine", "") == "prélude"}
-    champs = {}
-    for _st, cs in types_champs.items():
-        for c, t in cs.items():
-            champs.setdefault(c, set()).add(t == "t")
-    champs_texte = {c for c, v in champs.items() if v == {True}}
-
     TABLEAUX_DE_TEXTES = {"decouper", "cles", "lignes", "mots", "couper_en_deux", "lister_dossier"}
     TEXTES_RANGES = {"ajouter", "inserer", "ranger", "affirmer", "nier", "__remplir"}   # rangent leurs arguments
     tabtextes = set()
@@ -9371,50 +10608,131 @@ def typer_textes(fs, types_champs, montre=None):
     # 0.933 : les tableaux de structures (Nom[]) : chaque variable, la structure de ses cases
     tabref = {}
     rtabref = {f.nom: f.rtype[2:] for f in fs if est_tabref(f.rtype)}
-    champs_r = {}
-    for _st, cs in types_champs.items():
-        for c, t in cs.items():
-            champs_r.setdefault(c, set()).add(t[2:] if est_tabref(t) else None)
-    champs_ref = {c: next(iter(v)) for c, v in champs_r.items() if len(v) == 1 and None not in v}
     ptabref = {f.nom: [t[2:] if est_tabref(t) else None for t in f.ptypes] for f in fs if any(map(est_tabref, f.ptypes))}
 
     # 0.938 : les tableaux de tableaux et texte[] : le type de chaque variable, de chaque résultat, de chaque champ
+    FLT = "x" if ENTIER_LARGE and not COMPAT_64 else "f"
+    numv = {}                                 # 0.943 : les variables qui tiennent un flottant, un logique, un entier_128… (sa lettre)
     tabn = {}
     rtab = {f.nom: f.rtype for f in fs if est_tab(f.rtype)}
     ptab = {f.nom: list(f.ptypes) for f in fs if getattr(f, "origine", "") != "prélude" and any(map(est_tab, f.ptypes))}
-    champs_a = {}
-    for _st, cs in types_champs.items():
-        for c, t in cs.items():
-            champs_a.setdefault(c, set()).add(t if est_tab(t) else None)
-    champs_tab = {c: next(iter(v)) for c, v in champs_a.items() if len(v) == 1 and None not in v}
+    rdico = {f.nom: f.rtype for f in fs if est_dico(f.rtype)}
+    neufs = set()                             # 0.943 : celles d'un tableau neuf dont la fonction ne dit rien
     faits, courante = {}, ["e", {}]           # courante : le résultat et les variables de la fonction en cours
 
-    def anid(h):
-        # le type d'une expression, trouvé par une place « A:X », un champ ou une case de tableau de tableaux
+    par_nom = {f.nom: f for f in fs}
+    versions = {}                             # 0.943 : les versions d'une fonction, par ce qu'elle reçoit (deviner)
+    rempli_de_nombres = set()                 # 0.943 : les variables qui naissent [1, 2…] (mal_place)
+    fonv = {}                                 # 0.943 : les variables qui tiennent une fonction du programme, et laquelle
+
+    def fonction_de_valeur(c):
+        """0.943 : la fonction du programme que désigne cette valeur (une fonction sans nom, le nom d'une fonction, une variable qui
+        en tient une) ; None : on ne sait pas"""
+        while isinstance(c, tuple) and c and c[0] == "appel" and isinstance(c[1], str) and (c[1].startswith("__fermer") or c[1] == "__resoudre"):
+            c = c[2][0]
+        if not isinstance(c, tuple) or not c:
+            return None
+        f = par_nom.get(c[1] if c[0] == "fref" else fonv.get(c[1]) if c[0] == "var" else None)
+        return f if f is not None and f.nom not in du_prelude else None
+
+    def version_de(h):
+        if not (isinstance(h, tuple) and h and h[0] == "appel" and h[1] in versions):
+            return h
+        f = par_nom[h[1]]
+        if len(h[2]) != len(f.params):
+            return h
+        recus = [type_de(a, courante[1]) if l_ else "" for a, l_ in zip(h[2], f.libre[0])]
+        for sg, g in versions[h[1]].items():
+            if all(k == t or t is None and (k == "n" or est_ref(k) and a == ("nombre", 0))
+                   or (k == "v" or est_tab(k) or k[:2] == "e[") and a[0] == "appel" and a[1] == "tableau" and a[1] in du_prelude
+                   for k, t, a in zip(sg, recus, h[2])):
+                return h[:1] + (g.nom,) + h[2:]
+        return h
+
+    def poignee_de(x):
+        """le « t + 2 » que lit ou écrit la case t[i]"""
+        if x[0] == "lire" and poignee(x) is not None:
+            return x[2][2][2]
+        return x[2][2][2] if x[0] == "ecrire" and x[1] == 3 and adresse_poignee(x[2]) is not None else None
+
+    def une_case(h):
+        return ("lire", 3, ("bin", "+", ("lire", 3, ("bin", "+", h, ("nombre", 2))), ("nombre", 0)))
+
+    def liste_de(v, l=0):
+        return ("appel", "__remplir", [("appel", "tableau", [("nombre", 1)], l), ("nombre", 0), v], l)
+
+    def vue(h):
+        """0.943 : un mot de la bibliothèque sur un tableau vaut, pour les types, une expression plus simple (BIBLIO) ; l'appel d'une
+        fonction qui a plusieurs versions est celui de la sienne"""
+        if versions:
+            h = version_de(h)
+        while isinstance(h, tuple) and h and h[0] == "appel" and h[1] in BIBLIO and h[1] in du_prelude and h[2]:
+            q, a = BIBLIO[h[1]], h[2]
+            if q == "meme":
+                h = a[0]
+                continue
+            if q == "case":
+                return une_case(a[0])
+            if q == "de":
+                return liste_de(a[0], h[3])
+            if q == "valeurs":
+                t = (dico_de(a[0]) or "D:?")[2:]
+                return liste_de(("type", t), h[3]) if t not in ("?", "e") else liste_de(("nombre", 0), h[3])
+            if len(a) < 2:
+                return h
+            v = ("appelv", a[1], [], h[3])
+            return liste_de(v, h[3]) if q == "fonction" else v
+        if isinstance(h, tuple) and h and h[0] == "appel" and h[1] in ("trouver", "__trouver_ou") and h[1] in du_prelude and h[2]:
+            t = dico_de(h[2][0])
+            if t is not None and t[2:] not in ("?", "e"):
+                return ("type", t[2:])
+            if h[1] == "__trouver_ou":
+                return vue(h[2][2])
+        return h
+
+    dicos = {}                                # 0.943 : les variables qui tiennent un dictionnaire : « D:T » (N:T : des clés nombres)
+
+    def dico_de(h):
+        """0.943 : le type du dictionnaire h (« D:t » : des textes rangés par des textes ; « N:… » : par des nombres ; « D:? » : on ne
+        sait pas ce qu'il range) ; None : ce n'en est pas un, à notre connaissance"""
         if not isinstance(h, tuple) or not h:
             return None
         if h[0] == "var":
+            return dicos.get(h[1])
+        if h[0] == "appel" and h[1] in ("dico", "dico_ouvert", "dico_nombres", "dico_nombres_ouvert") and h[1] in du_prelude:
+            return "N:?" if "nombres" in h[1] else "D:?"
+        if h[0] == "appel" and isinstance(h[1], str):
+            return rdico.get(h[1])
+        if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
+            t = type_champ(h)[0]
+            return t if est_dico(t) else None
+        return None
+
+    def anid(h):
+        # le type d'une expression, trouvé par une place « A:X », un champ ou une case de tableau de tableaux
+        h = vue(h)
+        if not isinstance(h, tuple) or not h:
+            return None
+        if h[0] == "type":
+            return h[1] if est_tab(h[1]) else None
+        if h[0] == "var":
             return tabn.get(h[1])
         if h[0] == "appel" and isinstance(h[1], str):
-            if h[1] in ("copie", "retirer", "enlever") and h[1] in du_prelude and h[2]:
-                t = anid(h[2][0])
-                if t is None and h[1] == "copie" and tableau_de_textes(h[2][0]):
-                    return "A:t"
-                if h[1] == "copie" or t is None:
-                    return t
-                return t[2:] if est_anid(t) and est_tab(t[2:]) else None
             if est_anid(rtab.get(h[1])):
                 return rtab[h[1]]
-            e = h
+            e, vus = h, set()
             while e[0] == "appel" and e[1] == "__remplir" and "__remplir" in du_prelude:
-                t = type_tab(e[2][2])
-                if t:
-                    return "A:" + t
+                v = e[2][2]
+                t = type_tab(v)
+                if t is None and tableau_entiers(v) and not neuf(v) and v[1] not in ("tableau", "__remplir"):
+                    t = "e"                   # ([[1, 2], [1.5]] : les entiers écrits deviennent des flottants)
+                vus.add(t)
                 e = e[2][0]
-            return None
+            vus.discard(None)                 # 0.943 : [r, textes] : deux tableaux différents : on ne dit rien
+            return "A:" + vus.pop() if len(vus) == 1 and vus != {"e"} else None
         if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
-            t = champs_tab.get(h[2])
-            return None if est_tabref(t) else t
+            t = type_champ(h)[0]
+            return t if est_tab(t) and not est_tabref(t) else None
         if h[0] == "appelv":
             return rendu(h) if est_anid(rendu(h)) else None
         p = poignee(h)
@@ -9461,6 +10779,13 @@ def typer_textes(fs, types_champs, montre=None):
         d = type_tab(x)
         if d and d != t and (est_anid(t) or est_anid(d)):
             raise VtxError(f"ligne {l} : {quoi} attend un {dire_type(t)}, pas un {dire_type(d)}")
+        n = 0 if d or t == "A:Z" or fin_z(t) else tableau_entiers(x)
+        if n and not (x[0] == "appel" and (x[1] == "tableau" or x[1] == "__remplir" and t[-1] in "FL")) and not neuf(x):
+            raise VtxError(f"ligne {l} : {quoi} attend un {dire_type(t)}, pas un entier{'[]' * n}")
+
+    def neuf(x):
+        """0.943 : une variable qui ne tient qu'un tableau neuf (« [] », tableau(n)) : la fonction ne dit pas ce qu'elle y range"""
+        return x[0] == "var" and x[1] in neufs
 
     def attentes(x, rtype):
         # les places qui attendent un tableau : soit, =, retour, argument, champ, case, ajouter
@@ -9468,6 +10793,8 @@ def typer_textes(fs, types_champs, montre=None):
         if g == "soit" and len(x) > 4 and est_tab(x[4]):
             meme_tab(x[4], x[2], x[3], f"« {x[1]} »")
             return x[:2] + (attendu(x[4], x[2]),) + x[3:]
+        if g == "soit" and (len(x) < 5 or not x[4]) and x[1] in tabflot and x[2][0] == "appel" and x[2][1] == "tableau" and len(x[2][2]) == 1:
+            return x[:2] + (attendu("F", x[2]),) + x[3:]       # 0.943 : un tableau neuf de flottants : des 0.0
         if g == "affecter":
             t = type_tab(("var", x[1]))
             if t:
@@ -9476,10 +10803,12 @@ def typer_textes(fs, types_champs, montre=None):
         if g == "retour" and est_tab(rtype) and x[1] is not None:
             return x[:1] + (attendu(rtype, x[1]),) + x[2:]
         if g == "construire":
-            return x[:2] + ([(ch, attendu(champs_tab.get(ch), v)) for ch, v in x[2]],) + x[3:]
-        if g == "ecrire_champ" and champs_tab.get(x[2]):
-            meme_tab(champs_tab[x[2]], x[3], x[4], f"le champ « {x[2]} »")
-            return x[:3] + (attendu(champs_tab[x[2]], x[3]),) + x[4:]
+            ts = montre["types"].get(x[1], {})
+            return x[:2] + ([(ch, attendu(ts.get(ch), v)) for ch, v in x[2]],) + x[3:]
+        if g == "ecrire_champ" and est_tab(type_champ(x)[0]):
+            t = type_champ(x)[0]
+            meme_tab(t, x[3], x[4], f"le champ « {x[2]} »")
+            return x[:3] + (attendu(t, x[3]),) + x[4:]
         if g == "ecrire" and x[1] == 3:
             t = anid(adresse_poignee(x[2]))
             if est_anid(t) and est_tab(t[2:]):
@@ -9517,8 +10846,11 @@ def typer_textes(fs, types_champs, montre=None):
 
     def type_ref(h):
         """0.940 : la structure que désigne cette expression (construite, une variable, un champ, une case, un résultat) ; None sinon"""
+        h = vue(h)
         if not isinstance(h, tuple) or not h:
             return None
+        if h[0] == "type":
+            return h[1][2:] if est_ref(h[1]) else None
         if h[0] in ("construire", "nouveau_de"):
             return h[1]
         if h[0] == "var":
@@ -9526,8 +10858,6 @@ def typer_textes(fs, types_champs, montre=None):
         if h[0] == "appel" and isinstance(h[1], str):
             if h[1].startswith("__lire_ref:"):
                 return h[1][11:]
-            if h[1] in ("retirer", "enlever") and h[1] in du_prelude and h[2]:
-                return tableau_ref(h[2][0])
             return rref.get(h[1])
         if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
             t = type_champ(h)[0]
@@ -9541,6 +10871,7 @@ def typer_textes(fs, types_champs, montre=None):
         """0.940 : l'énumération de cette valeur (Outil.x, une variable, un champ, un résultat) ; None : un entier (comme enum_de)"""
         if isinstance(h, EnumNombre):
             return h.enum
+        h = vue(h)
         if not isinstance(h, tuple) or not h:
             return None
         if h[0] == "var":
@@ -9565,6 +10896,7 @@ def typer_textes(fs, types_champs, montre=None):
         return nom
 
     def tableau_ref(h):
+        h = vue(h)
         if not isinstance(h, tuple) or not h:
             return None
         if est_tabref(anid(h)):
@@ -9572,11 +10904,10 @@ def typer_textes(fs, types_champs, montre=None):
         if h[0] == "var":
             return tabref.get(h[1])
         if h[0] == "appel":
-            if h[1] == "copie" and "copie" in du_prelude and len(h[2]) == 1:
-                return tableau_ref(h[2][0])
             return rtabref.get(h[1]) or literal_refs(h)
         if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
-            return champs_ref.get(h[2])
+            t = type_champ(h)[0]
+            return t[2:] if est_tabref(t) else None
         return rendu(h)[2:] if est_tabref(rendu(h)) else None
 
     def en_ref(nom, v, l=0):
@@ -9590,12 +10921,13 @@ def typer_textes(fs, types_champs, montre=None):
     def literal_logique(e):
         # [a, b, c] avec au moins un logique écrit (vrai, faux, inconnu, variable) : un tableau de logiques
         while isinstance(e, tuple) and e and e[0] == "appel" and e[1] == "__remplir" and "__remplir" in du_prelude:
-            if e[2][2][0] in ("blit", "qnombre"):
+            if e[2][2][0] in ("blit", "qnombre") or nombre_de(e[2][2]) == "q":
                 return True
             e = e[2][0]
         return False
 
     def tableau_logique(h):
+        h = vue(h)
         if not isinstance(h, tuple) or not h:
             return False
         if anid(h) == "L":
@@ -9603,8 +10935,6 @@ def typer_textes(fs, types_champs, montre=None):
         if h[0] == "var":
             return h[1] in tablog
         if h[0] == "appel":
-            if h[1] == "copie" and "copie" in du_prelude and len(h[2]) == 1:
-                return tableau_logique(h[2][0])
             return h[1] in rtablog or literal_logique(h)
         return rendu(h) == "L"
 
@@ -9622,12 +10952,13 @@ def typer_textes(fs, types_champs, montre=None):
     def literal_flottant(e):
         # [a, b, c] avec au moins un flottant écrit en chiffres : un tableau de flottants
         while isinstance(e, tuple) and e and e[0] == "appel" and e[1] == "__remplir" and "__remplir" in du_prelude:
-            if flottant_ecrit(e[2][2]):
-                return True
+            if flottant_ecrit(e[2][2]) or nombre_de(e[2][2]) in FLOTTANTS:
+                return True                    # 0.943 : aussi un flottant calculé ([x, 2 * x])
             e = e[2][0]
         return False
 
     def tableau_flottant(h):
+        h = vue(h)
         if not isinstance(h, tuple) or not h:
             return False
         if anid(h) == "F":
@@ -9635,16 +10966,17 @@ def typer_textes(fs, types_champs, montre=None):
         if h[0] == "var":
             return h[1] in tabflot
         if h[0] == "appel":
-            if h[1] == "copie" and "copie" in du_prelude and len(h[2]) == 1:
-                return tableau_flottant(h[2][0])
             return h[1] in rtabflot or literal_flottant(h)
         return rendu(h) == "F"
 
     def tableau_entiers(h):
         """0.940 : un tableau d'entiers, à coup sûr : écrit ([1, 2]), neuf (tableau(n)), une copie, une variable qui en tient un, une
         case d'un tableau de tableaux ; rend combien ils sont les uns dans les autres (0 : pas un tableau)"""
+        h = vue(h)
         if not isinstance(h, tuple) or not h:
             return 0
+        if h[0] == "type":
+            return h[1].count("[]")
         if h[0] == "var":
             return tabent.get(h[1], 0)
         if h[0] == "appel" and h[1] in rtabe:
@@ -9652,9 +10984,8 @@ def typer_textes(fs, types_champs, montre=None):
         if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
             return type_champ(h)[1]
         if h[0] == "appel" and h[1] in du_prelude:
-            if h[1] in ("copie", "retirer", "enlever") and h[2]:
-                n = tableau_entiers(h[2][0])
-                return n if h[1] == "copie" else max(n - 1, 0)
+            if h[1] == "cles" and (dico_de(h[2][0]) or "D")[0] == "N":
+                return 1
             if h[1] == "__remplir":
                 dedans, e = set(), h
                 while isinstance(e, tuple) and e[0] == "appel" and e[1] == "__remplir":
@@ -9662,6 +10993,9 @@ def typer_textes(fs, types_champs, montre=None):
                     e = e[2][0]
                 return 1 + (dedans.pop() if len(dedans) == 1 else 0)
             return 1 if h[1] == "tableau" else 0
+        if h[0] == "appelv":
+            f = fonction_de_valeur(cible_de(h))
+            return f.tabe_r if f is not None else 0
         p = poignee(h)
         return max(tableau_entiers(p) - 1, 0) if p is not None else 0
 
@@ -9695,11 +11029,20 @@ def typer_textes(fs, types_champs, montre=None):
             return "st", type_ref(h)
         return ("en", type_enum(h)) if type_enum(h) is not None else None
 
+    def montrer_dico(quoi, h, l):
+        """0.943 : un dictionnaire se montre comme on l'écrirait : {"a": 1, "b": 2}"""
+        d = dico_de(h)
+        if d is None or "__texte_dico_e" not in du_prelude:
+            return None
+        t = {"?": "e", "t": "t", "x": "x", "f": "f", "q": "q"}.get(d[2:], "e" if d[2:] == "e" else "n")
+        e = ("appel", "__texte_dico_" + t, [h, ("nombre", int(d[0] == "N"))], l)
+        return e if quoi == "texte" else ("appel", f"__{quoi}_colle", [e], l)
+
     def montrer(quoi, h, l, m):
         """afficher, ecrire ou texte d'un tableau : la fonction du prélude qui le montre ; None sinon (m : tab_montre, regardé
         avant que ses cases écrites ne deviennent des bits)"""
         if m is None or "__texte_tab_e" not in du_prelude:
-            return None
+            return montrer_dico(quoi, h, l)
         if m[0] in ("st", "ts", "te"):
             nom = f"__texte_{m[0]}_{m[1]}"
             if nom not in a_montrer:
@@ -9743,14 +11086,20 @@ def typer_textes(fs, types_champs, montre=None):
         return vu
 
     def tableau_de_textes(h):
+        h = vue(h)
+        if h[0] == "appel" and h[1] == "cles" and (dico_de(h[2][0]) or "D")[0] == "N":
+            return False                       # 0.943 : les clés d'un dico_nombres() sont des nombres
         return ((h[0] == "var" and h[1] in tabtextes)
                 or (h[0] == "appel" and h[1] in TABLEAUX_DE_TEXTES and h[1] in du_prelude)
                 or literal_texte(h) or anid(h) == "A:t")
 
     def est_texte(e, env):
+        e = vue(e)
         if not isinstance(e, tuple) or not e:
             return False
         g = e[0]
+        if g == "type":
+            return e[1] == "t"
         if poignee(e) is not None:
             # t[i] d'un tableau de textes (decouper, cles)
             return tableau_de_textes(poignee(e))
@@ -9761,11 +11110,13 @@ def typer_textes(fs, types_champs, montre=None):
         if g == "appel":
             if e[1] in ("fixer", "copier_arn") and len(e[2]) == 1 and e[1] in du_prelude:
                 return est_texte(e[2][0], env)
-            if e[1] in ("retirer", "enlever") and e[1] in du_prelude and e[2]:
-                return tableau_de_textes(e[2][0])      # 0.938 : la valeur retirée d'un tableau de textes
+            if e[1] == "__tranche" and e[2]:
+                return est_texte(e[2][0], env)         # 0.943 : s[1..3]
+            if e[1].startswith(("__nom_", "__texte_st_", "__texte_ts_", "__texte_te_", "__texte_tab_", "__texte_dico_")):
+                return True                            # (« "a " + texte(o) » : ce que montrer a déjà écrit)
             return e[1] in rtexte
         if g in ("champ_ref", "champ") and len(e) >= 3 and isinstance(e[2], str):
-            return e[2] in champs_texte
+            return type_champ(e)[0] == "t"
         if g == "bin" and e[1] == "+":
             return est_texte(e[2], env) or est_texte(e[3], env)
         return rendu(e) == "t"                 # 0.6x : l'appel d'une valeur de fonction dont le type dit qu'elle rend un texte
@@ -9790,10 +11141,310 @@ def typer_textes(fs, types_champs, montre=None):
                 if isinstance(y, (list, tuple)):
                     ajouts(y, acc)
 
+    def nombre_de(h):
+        """0.943 : la lettre du nombre que vaut cette expression (« x », « f », « s », « w », « i », « q ») ; None : un entier, un
+        texte, un tableau, ou on ne sait pas. FLT : le flottant ordinaire"""
+        h = vue(h)
+        if not isinstance(h, tuple) or not h:
+            return None
+        g = h[0]
+        if g in NOMBRES_ECRITS:
+            return NOMBRES_ECRITS[g]
+        if g == "type":
+            return h[1] if h[1] in LETTRES_NOMBRES else None
+        if g == "var":
+            return numv.get(h[1])
+        if g == "bin":
+            if h[1] in ARITH:
+                a, b = nombre_de(h[2]), nombre_de(h[3])
+                for t in ("x", "f", "s", "w"):
+                    if t in (a, b):
+                        return t
+                return "i" if a == b == "i" else None      # (un entier_32 avec un entier : un entier)
+            return None
+        if g == "non":
+            return nombre_de(h[1])
+        t = None
+        if g == "appel" and isinstance(h[1], str):
+            n = h[1]
+            if n in par_nom:
+                t = par_nom[n].rtype
+                if n in du_prelude:
+                    a = next((x for x in map(nombre_de, h[2]) if x in GEN_ORDRE), None)
+                    if a is not None and f"__{n}_{a}" in par_nom:
+                        t = par_nom[f"__{n}_{a}"].rtype
+                    elif t == "f":
+                        t = FLT
+            elif n in ("racine", "bits") and len(h[2]) == 1:
+                t = nombre_de(h[2][0])
+                t = ("w" if t == "x" else None) if n == "bits" else t if t in ("x", "s") else "f"
+            elif n in ("logique", "comme_logique") or n in OPS_LOGIQUES and any(a[0] == "blit" or nombre_de(a) == "q" for a in h[2]):
+                t = "q"
+            elif n in RETOURS:
+                t = RETOURS[n]
+                if t == "f" and n in RENOMS_128:
+                    t = FLT
+        elif g in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
+            t = type_champ(h)[0]
+        elif g == "appelv":
+            t = rendu(h)
+        elif poignee(h) is not None:
+            t = FLT if tableau_flottant(poignee(h)) else "q" if tableau_logique(poignee(h)) else None
+        return t if t in LETTRES_NOMBRES else None
+
+    def type_de(h, env):
+        """0.943 : le type de cette expression, comme on l'écrirait (« t », « F », « r:Nom », « A:t », « D:t », « x »…) ; « e[] » : un
+        tableau d'entiers ; None : un entier, ou on ne sait pas"""
+        if est_texte(h, env):
+            return "t"
+        t = type_tab(h) or dico_de(h)
+        if t is not None:
+            return t
+        if type_ref(h) is not None:
+            return "r:" + type_ref(h)
+        return nombre_de(h) or ("e" + "[]" * tableau_entiers(h) if tableau_entiers(h) else None)
+
+    def commun(vs, env):
+        """le type que toutes ces valeurs ont ; None : aucune, ou pas le même (0, nul, se tait devant une référence ; « [] » devant un
+        tableau)"""
+        pleins = [v for v in vs if not (v[0] == "appel" and v[1] == "tableau" and "tableau" in du_prelude)]
+        if pleins and len(pleins) < len(vs):
+            t = commun(pleins, env)
+            return t if t is not None and (est_tab(t) or t[:2] == "e[") else None
+        ts = {type_de(v, env) for v in vs}
+        if len(ts) == 2 and None in ts and est_ref(next(iter(ts - {None}))):
+            ts = {type_de(v, env) for v in vs if v != ("nombre", 0)}
+        return next(iter(ts)) if len(ts) == 1 else None
+
+    def sous_type(t):
+        """le type d'une case d'un tableau de type t"""
+        return {"F": FLT, "L": "q"}.get(t) or ("r:" + t[2:] if est_tabref(t) else t[2:])
+
+    def sorte(v, env, sur):
+        """« t », « e » (un nombre, quel qu'il soit), le type d'un tableau, d'une structure, d'un dictionnaire ; None : on ne sait pas"""
+        if v is None or v == ("nombre", 0) or v[0] == "appel" and v[1] == "tableau" and v[1] in du_prelude:
+            return None
+        t = type_de(v, env)
+        return ("e" if sur(v) else None) if t is None else None if t == "q" else "e" if t in LETTRES_NOMBRES else t[:2] if est_dico(t) else t
+
+    def certain(h, env, sur):
+        """un tableau d'entiers à coup sûr : écrit, et qui commence par un nombre"""
+        return h[0] == "appel" and h[1] == "__remplir" and h[1] in du_prelude and sur(h[2][2]) or h[0] == "var" and h[1] in rempli_de_nombres
+
+    def pas_ca(t, v, env, sur):
+        """v n'est pas ce que l'on attend (un type t) : ce qu'il est ; None : c'est cela, ou on ne sait pas"""
+        k = sorte(v, env, sur)
+        if k is None or est_ref(k) or est_ref(t):
+            return None
+        tableau = lambda u: est_tab(u) or u[:2] == "e["
+        if t == "t":
+            va = k == "t"
+        elif t in ("e", "l", "z") or t in LETTRES_NOMBRES:
+            va = k == "e"
+        elif t == "T":
+            va = tableau(k)
+        elif t == "L":
+            va = tableau(k) or k == "t"
+        elif est_dico(t):
+            va = k == t[:2]
+        elif not tableau(t):
+            return None
+        else:
+            va = tableau(k) and (k == t or t[:2] == "e[" or k[:2] == "e["
+                                 and not (v[0] == "appel" and v[1] == "__remplir" and v[1] in du_prelude and sur(v[2][2])))
+        return None if va else "un nombre" if k == "e" else "un " + dire_rendu(k)
+
+    def mal_place(f, x, env, sur):
+        """0.943 : les valeurs qui ne sont pas à leur place : (la ligne, None si l'expression la dit ; ce qu'on en dit)"""
+        r = []
+        g = x[0]
+        if g == "appel" and x[1] in par_nom and x[1] not in du_prelude:
+            h = par_nom[x[1]]
+            if h.libre and len(x[2]) == len(h.ptypes):
+                for p, t, a, l_ in zip(h.params, h.ptypes, x[2], h.libre[0]):
+                    t = "e" + "[]" * h.tabe[p] if p in h.tabe else t
+                    if est_sig(t) or p in h.enum_v or t == "e" and l_:
+                        continue
+                    k = pas_ca(t, a, env, sur)
+                    if k is None or t == "t" and sur(a) or t == "e" and k == "un texte" or (est_tab(t) or t[:2] == "e[") and k[-2:] == "[]":
+                        continue                      # (dit ailleurs)
+                    r.append((x[3], f"« {lisible(sans_version(x[1]))} » attend {'un nombre' if t == 'e' or t in LETTRES_NOMBRES else 'un ' + dire_rendu(t)} "
+                                    f"(son paramètre « {p} ») : il ne reçoit pas {k}"))
+        elif g == "appel" and x[1] == "__borne":
+            k = pas_ca("e", x[2][0], env, sur)
+            if k is not None:
+                r.append((x[3], f"une case se désigne par un nombre : pas par {k}"))
+        elif g == "appel" and (x[1] in du_prelude or x[1] == "racine"):
+            cs = SIGNE_DE.get(x[1])
+            if cs is None and x[1] in par_nom:
+                cs = ["t" if t == "t" else "n" if t in LETTRES_NOMBRES and t != "q" else "x" for t in par_nom[x[1]].ptypes]
+            for c, a in zip(cs or (), x[2]):
+                if c == "x":
+                    # contient(t, x) : ce que range le tableau
+                    t = type_de(x[2][0], env)
+                    if x[1] in ("contient", "indice", "combien", "chercher_dernier", "recherche_dichotomique") and t is not None \
+                            and (t == "A:t" and sorte(a, env, sur) == "e" or t == "e[]" and sorte(a, env, sur) == "t" and certain(x[2][0], env, sur)):
+                        r.append((x[3], f"« {x[1]} » cherche {'un nombre' if t == 'A:t' else 'un texte'} dans un {dire_rendu(t)}"))
+                    continue
+                if c == "T" and x[1] in ("joindre", "assembler") and type_de(a, env) == "e[]" and certain(a, env, sur):
+                    r.append((x[3], "« joindre » attend des textes : il ne reçoit pas un entier[] (transformer(t, fonction(x) { retour texte(x); }) les écrit)"))
+                    continue
+                if c == "D":
+                    k = sorte(a, env, sur)
+                    k = None if k is None or est_dico(k) or est_ref(k) else "un nombre" if k == "e" else "un " + dire_rendu(k)
+                elif c == "c":
+                    d = dico_de(x[2][0])
+                    if d is None:
+                        continue
+                    k = pas_ca("t" if d[0] == "D" else "e", a, env, sur)
+                    if k is not None:
+                        r.append((x[3], f"une clé de ce dictionnaire est {'un texte' if d[0] == 'D' else 'un nombre'} : elle n'est pas {k}"
+                                  + (" (dico_nombres() a des nombres pour clés)" if d[0] == "D" and k == "un nombre" else "")))
+                    continue
+                else:
+                    k = pas_ca("e" if c == "n" else c, a, env, sur)
+                if k is not None:
+                    aide = SIGNE_AIDE.get(x[1]) if k == "un texte" else None
+                    r.append((x[3], f"« {x[1]} » attend {SIGNE_DIT[c]} : il ne reçoit pas {k}" + (f" ({aide})" if aide else "")))
+        elif g in ("construire", "ecrire_champ"):
+            for st, c, v in [(x[1], c, v) for c, v in x[2]] if g == "construire" else [(type_ref(x[1]), x[2], x[3])]:
+                t = montre["types"].get(st, {}).get(c) if st is not None else None
+                if t is None or (st, c) in montre.get("champs_libres", ()) or est_sig(t) or c in montre["enum_champs"].get(st, {}):
+                    continue
+                n = montre["tabe_champs"].get((st, c), 0)
+                if t == "e" and not n:
+                    continue                          # (« nom: entier » : l'adresse d'un texte y va aussi)
+                k = pas_ca("e" + "[]" * n if n else t, v, env, sur)
+                if k is not None:
+                    r.append((x[4], f"le champ « {c} » de {lisible(st)} est {'un nombre' if t in LETTRES_NOMBRES else 'un ' + dire_rendu('e' + '[]' * n if n else t)} : "
+                                    f"il ne reçoit pas {k}"))
+        elif g == "bin" and x[1] in ("-", "*", "/", "%", "+", "==", "!=", "<", "<=", ">", ">="):
+            a, b = sorte(x[2], env, sur), sorte(x[3], env, sur)
+            tableau = lambda u: u is not None and (est_tab(u) or u[:2] == "e[" or est_dico(u))
+            if x[1] in ("-", "*", "/", "%"):
+                if x[1] == "-" and (a == "t" or b == "t"):
+                    r.append((None, "« - » ne s'applique pas à un texte"))
+                elif tableau(a) or tableau(b):
+                    r.append((None, f"« {x[1]} » ne s'applique pas à un {dire_rendu(a if tableau(a) else b)}"))
+            elif x[1] == "+":
+                if tableau(a) and tableau(b):
+                    r.append((None, f"« + » ne s'applique pas à un {dire_rendu(a)} (concatener(a, b) met deux tableaux bout à bout)"))
+            elif tableau(a) and tableau(b) and x[1] in ("==", "!="):
+                r.append((None, f"« {x[1]} » ne compare pas encore deux tableaux, case par case (comparez leurs longueurs, puis leurs cases)"))
+            elif a == "t" and tableau(b) or b == "t" and tableau(a):
+                r.append((None, f"un texte ne se compare pas à un {dire_rendu(b if a == 't' else a)}"))
+        if g in ("lire", "ecrire") and x[1] == 3 and adresse_poignee(x[2]) is not None:
+            k = pas_ca("L", adresse_poignee(x[2]), env, sur)
+            if g == "ecrire" and sorte(adresse_poignee(x[2]), env, sur) == "t":
+                r.append((x[4], "une lettre d'un texte ne se change pas ainsi : fabriquez un texte neuf (remplacer, t[..i] + \"z\" + t[i + 1..])"))
+            elif x[2][3][0] != "appel" and pas_ca("e", x[2][3], env, sur) is not None:
+                r.append((None, f"une case se désigne par un nombre : pas par {pas_ca('e', x[2][3], env, sur)}"))
+            elif k is not None:
+                r.append((x[4] if g == "ecrire" else None, f"« t[i] » lit un texte ou un tableau : pas {k}"))
+        cond = [x[1]] if g in ("si", "tantque", "non_log") else [x[2], x[3]] if g == "bin" and x[1] in ("&&", "||") else []
+        for c in cond:
+            k = sorte(c, env, sur)
+            if k is not None and k != "e" and not est_ref(k):
+                r.append((None, f"une condition n'est pas un {dire_rendu(k)} (comparez-le : t != nul, longueur(t) > 0)"))
+        return r
+
+    def mal_range(f, x, env, sur, liste):
+        """0.943 : ce qui n'a pas sa place dans ce tableau, ce dictionnaire : (la ligne, ce qu'on en dit) ; None : rien à dire"""
+        nul = ("nombre", 0)
+        tableau = lambda u: est_tab(u) or u[:2] == "e["
+        if x[0] == "appel" and x[1] == "__remplir" and x[1] in du_prelude:
+            # ["un", 2] : un texte écrit et un nombre dans le même tableau ([etat, pourquoi], deux variables : un uplet d'avant, laissé)
+            y, vs = x, []
+            while y[0] == "appel" and y[1] == "__remplir":
+                vs.append(y[2][2])
+                y = y[2][0]
+            t = next((v for v in vs if v[0] == "etiq"), None)
+            n = next((v for v in vs if sur(v) and v != nul or nombre_de(v)), None)
+            return (x[3], "un texte et un nombre dans le même tableau : il range une seule sorte de valeurs (une structure en range plusieurs)") \
+                if t is not None and n is not None else None
+        if x[0] == "appel" and x[1] in ("ajouter", "inserer", "ranger") and x[1] in du_prelude and len(x[2]) >= 2:
+            h, v, l = x[2][0], x[2][-1], x[3]
+        elif x[0] == "ecrire" and x[1] == 3 and adresse_poignee(x[2]) is not None:
+            h, v, l = adresse_poignee(x[2]), x[3], x[4]
+        else:
+            return None
+        if v == nul or h[0] == "appel" and h[1] == "trouver" and x[1] == "ranger":
+            return None
+        t = type_de(h, env)
+        if t is None or est_tabref(t) or t == "t" or est_ref(t) or t in LETTRES_NOMBRES:
+            return None
+        if est_dico(t):
+            c = t[2:]
+            if c == "?":
+                return None
+        elif t[:2] == "e[":
+            # (« [] », tableau(n) : on ne sait pas toujours ce qu'il range ; un tableau écrit, un type écrit : si)
+            if h[0] == "var" and not (h[1] in f.tabe and not (h[1] in f.params and f.libre and f.libre[0][f.params.index(h[1])])
+                                      or any(st[1] == h[1] and st[2][0] == "appel" and st[2][1] == "__remplir"
+                                             and (sur(st[2][2][2]) or tableau(type_de(st[2][2][2], env) or "")) for st in liste)):
+                return None
+            c = t[:-2]
+        else:
+            c = sous_type(t)
+        tv = type_de(v, env) or ("e" if sur(v) else None)
+        if tv is None or tv == c or tv[:2] == "e[" and tableau(c):
+            return None
+        if c == "e" and tv != "t" and not tableau(tv) or c in LETTRES_NOMBRES and tv != "t" and not tableau(tv) and not est_ref(tv) and not est_dico(tv):
+            return None
+        d = f"{'dico' if t[0] == 'D' else 'dico_nombres'}[{dire_rendu(c)}]" if est_dico(t) else dire_rendu(t)
+        return l, f"un {d} ne range pas un {dire_rendu(tv)}" + (" (texte(n) écrit un nombre en texte)" if c == "t" and (tv == "e" or tv in LETTRES_NOMBRES)
+                                                               else " (nombre(t) lit un nombre écrit dans un texte)" if c == "e" and tv == "t" else "")
+
+    def affectations(x, acc):
+        if isinstance(x, tuple) and x and x[0] == "affecter":
+            acc.append((x[1], x[2]))
+        if isinstance(x, (list, tuple)) and not isinstance(x, EnumNombre):
+            for y in x:
+                if isinstance(y, (list, tuple)):
+                    affectations(y, acc)
+
+    def rangements(x, acc):
+        # 0.943 : ce qu'une fonction range dans ses variables : ajouter(t, x), inserer(t, i, x), t[i] = x, ranger(d, c, x)
+        if isinstance(x, tuple) and x:
+            if x[0] == "appel" and x[1] in ("ajouter", "inserer", "ranger") and len(x[2]) >= 2 and x[2][0][0] == "var":
+                acc.append((x[2][0][1], x[2][-1], x[3]))
+            elif x[0] == "appel" and x[1] in ("ajouter", "inserer") and len(x[2]) >= 2:
+                # ajouter(t[i], x), ajouter(trouver(d, c), x) : t (d) range des tableaux de ce qu'est x
+                h = x[2][0]
+                h = h[2][0] if h[0] == "appel" and h[1] == "trouver" and h[2] else adresse_poignee(h[2]) if h[0] == "lire" and h[1] == 3 else None
+                if h is not None and h[0] == "var":
+                    acc.append((h[1], liste_de(x[2][-1], x[3]), x[3]))
+            elif x[0] == "appel" and x[1] in par_nom and x[1] not in du_prelude and len(x[2]) == len(par_nom[x[1]].ptypes):
+                acc += [(a[1], ("type", sous_type(t)), x[3]) for a, t in zip(x[2], par_nom[x[1]].ptypes) if a[0] == "var" and est_tab(t)]
+            elif x[0] == "ecrire" and x[1] == 3 and (adresse_poignee(x[2]) or ("", 0))[0] == "var":
+                acc.append((adresse_poignee(x[2])[1], x[3], x[4]))
+        if isinstance(x, (list, tuple)) and not isinstance(x, EnumNombre):
+            for y in x:
+                if isinstance(y, (list, tuple)):
+                    rangements(y, acc)
+
     def vers_texte(e, env, m=None):
         return e if est_texte(e, env) else montrer("texte", e, ligne_de(e), m) or ("appel", "texte", [e], ligne_de(e))
 
+    def en_mot(t, v, l):
+        """0.943 : une valeur de type t, là où la bibliothèque range un mot (un dictionnaire, le départ de plier)"""
+        if t in FLOTTANTS:
+            return en_bits(v)
+        if t == "q":
+            return en_code(v)
+        return en_ref(t[2:], v, l) if est_ref(t) else attendu(t, v)
+
+    def en_valeur(t, x):
+        """0.943 : ce mot, lu comme une valeur de type t"""
+        if t in FLOTTANTS:
+            return ("appel", "comme_flottant", [x], x[3])
+        if t == "q":
+            return ("appel", "comme_logique", [x], x[3])
+        return ("appel", "__lire_ref:" + t[2:], [x], x[3]) if est_ref(t) else x
+
     def rw(x, env):
+        if versions:
+            x = version_de(x)
         if isinstance(x, tuple) and x and isinstance(x[0], str):
             x = attentes(x, courante[0])
             if x[0] == "appel" and x[1] == "__remplir" and id(x) not in faits and est_anid(anid(x)) and anid(x) != "A:t":
@@ -9811,18 +11462,25 @@ def typer_textes(fs, types_champs, montre=None):
             r = []
             for y in x:
                 mt = []
-                if isinstance(y, tuple) and y and y[0] == "expr" and y[1][0] == "appel" and y[1][1] == "afficher":
+                if isinstance(y, tuple) and y and y[0] == "expr" and y[1][0] == "appel" and y[1][1] in ("afficher", "ecrire"):
                     mt = [tab_montre(a) for a in y[1][2]]
                 y = rw(y, env)
-                # afficher(a, b, c) : écrire a, une espace, b, une espace, puis afficher c (avec le retour à la ligne)
+                # 0.943 : afficher() : une ligne vide
                 if (isinstance(y, tuple) and y[0] == "expr" and y[1][0] == "appel" and y[1][1] == "afficher"
-                        and len(y[1][2]) >= 2 and "afficher" in du_prelude):
+                        and not y[1][2] and "afficher" in du_prelude):
+                    r.append(("expr", ("appel", "ecrire_car", [("nombre", 1), ("nombre", 10)], y[1][3]), y[2]))
+                    continue
+                # afficher(a, b, c) : écrire a, une espace, b, une espace, puis afficher c (avec le retour à la ligne)
+                # (0.943 : ecrire(a, b, c) : de même, sans le retour à la ligne)
+                if (isinstance(y, tuple) and y[0] == "expr" and y[1][0] == "appel" and y[1][1] in ("afficher", "ecrire")
+                        and len(y[1][2]) >= 2 and y[1][1] in du_prelude):
+                    mot = y[1][1]
                     args, l = y[1][2], y[1][3]
                     for a, m in zip(args[:-1], mt):
                         r.append(("expr", montrer("ecrire", a, l, m) or ("appel", "__ecrire_t" if est_texte(a, env) else "ecrire", [a], l), y[2]))
                         r.append(("expr", ("appel", "ecrire_car", [("nombre", 1), ("nombre", 32)], l), y[2]))
                     der = args[-1]
-                    r.append(("expr", montrer("afficher", der, l, mt[-1]) or ("appel", "__afficher_t" if est_texte(der, env) else "afficher", [der], l), y[2]))
+                    r.append(("expr", montrer(mot, der, l, mt[-1]) or ("appel", f"__{mot}_t" if est_texte(der, env) else mot, [der], l), y[2]))
                     continue
                 r.append(y)
             return r
@@ -9833,21 +11491,47 @@ def typer_textes(fs, types_champs, montre=None):
             mt = [tab_montre(x[2]), tab_montre(x[3])]
         elif x[0] == "appel" and x[1] in ("afficher", "ecrire", "texte") and len(x[2]) == 1:
             mt = [tab_montre(x[2][0]), None]
+        # 0.943 : le tableau d'un mot de la bibliothèque, d'une case : regardé avant que ses cases écrites ne deviennent des bits
+        a0 = x[2][0] if x[0] == "appel" and isinstance(x[1], str) and x[1] in du_prelude and x[2] else None
+        b0 = x[2][1] if x[0] == "appel" and x[1] == "__ou_sinon" else None
+        h = poignee(x)
         x = tuple(rw(y, env) if isinstance(y, (list, tuple)) else y for y in x)
         g = x[0]
+        # 0.943 : s[i], une lettre d'un texte (son code, comme car) ; s[a..b], un morceau du texte
+        if h is not None and est_texte(h, env):
+            i = x[2][3]
+            if i[0] == "appel" and i[1] in ("__borne", "__borne_b"):
+                return ("appel", "__car_t", [h, i[2][0], ("nombre", lieu_mot(i[3]))], i[3])
+            return ("appel", "car", [h, i], ligne_de(x))
+        if g == "appel" and x[1] == "__borne_b" and est_texte(x[2][1], env):
+            return x[:1] + ("__borne_bt",) + x[2:]      # (« tracer; » : la place est regardée avant)
+        if g == "ecrire" and x[1] == 3 and adresse_poignee(x[2]) is not None and est_texte(adresse_poignee(x[2]), env):
+            raise VtxError(f"ligne {x[4]} : une lettre d'un texte ne se change pas ainsi : fabriquez un texte neuf (remplacer, "
+                           f"s[0..2] + \"…\")")
+        if g == "appel" and x[1] == "__tranche" and est_texte(a0, env):
+            return ("appel", "sous_texte", x[2], x[3])
+        # 0.943 : les dictionnaires : une valeur y entre et en sort selon ce qu'il range
+        if g == "appel" and x[1] in ("ranger", "trouver") and x[1] in du_prelude and len(x[2]) == 3 - (x[1] == "trouver"):
+            t = (dico_de(a0) or "D:?")[2:]
+            if x[1] == "trouver":
+                return en_valeur(t, x)
+            if t not in ("?", "t") and t[:1] != "e":
+                k = x[2][1]
+                if est_texte(k, env) and "__texte_tas" in du_prelude:
+                    k = ("appel", "__texte_tas", [k], x[3])
+                return x[:2] + ([x[2][0], k, en_mot(t, x[2][2], x[3])],) + x[3:]
         # les tableaux de flottants : lus comme flottants, écrits par leurs bits
-        h = poignee(x)
         if h is not None and tableau_flottant(h):
             return ("appel", "comme_flottant", [x], ligne_de(x))
         if g == "ecrire" and x[1] == 3 and tableau_flottant(adresse_poignee(x[2])):
             return x[:3] + (en_bits(x[3]),) + x[4:]
-        if g == "appel" and x[2] and tableau_flottant(x[2][0]) and x[1] in du_prelude:
+        if a0 is not None and tableau_flottant(a0):
             if x[1] in ("ajouter", "inserer", "indice", "contient") and len(x[2]) >= 2:
                 return ("appel", x[1], x[2][:-1] + [en_bits(x[2][-1])], x[3])
-            if x[1] in ("retirer", "enlever"):
-                return ("appel", "comme_flottant", [x], x[3])
-            if x[1] in ("somme", "trier") and len(x[2]) == 1:
+            if x[1] in BIBLIO_F and len(x[2]) == 1:
                 return ("appel", "__" + x[1] + "_f", x[2], x[3])
+            if BIBLIO.get(x[1]) == "case" and x[1] != "aplatir":
+                return ("appel", "comme_flottant", [x], x[3])
         # 0.940 : une fonction sans nom qui prend par valeur une structure (la variable d'une boucle)
         if g == "appel" and x[1] == "__fermer_v_e" and type_ref(x[2][2]) is not None:
             return x[:2] + (x[2][:2] + [en_ref(type_ref(x[2][2]), x[2][2])],) + x[3:]
@@ -9862,36 +11546,65 @@ def typer_textes(fs, types_champs, montre=None):
                 if n_ and tableau_ref(a_) and tableau_ref(a_) != n_:
                     raise VtxError(f"ligne {x[3]} : « {x[1]} » attend un tableau de {n_}, pas un tableau de "
                                    f"{tableau_ref(a_)}")
-        if g == "appel" and x[2] and tableau_ref(x[2][0]) and x[1] in du_prelude:
-            nr = tableau_ref(x[2][0])
+        if a0 is not None and tableau_ref(a0):
+            nr = tableau_ref(a0)
             if x[1] in ("ajouter", "inserer", "indice", "contient") and len(x[2]) >= 2:
                 return ("appel", x[1], x[2][:-1] + [en_ref(nr, x[2][-1])], x[3])
-            if x[1] in ("retirer", "enlever"):
+            if x[1] in BIBLIO_F:
+                raise VtxError(f"ligne {x[3]} : « {x[1]} » ne s'applique pas à un tableau de {nr}"
+                               + (" (trier_par le trie par une clé)" if x[1].startswith("trier") else ""))
+            if BIBLIO.get(x[1]) == "case" and x[1] != "aplatir":
                 return ("appel", "__lire_ref:" + nr, [x], x[3])
-            if x[1] in ("somme", "trier"):
-                raise VtxError(f"ligne {x[3]} : « {x[1]} » ne s'applique pas à un tableau de {nr}")
         # 0.938 : les tableaux de textes : cherchés et triés par ce qu'ils disent
-        if g == "appel" and x[2] and x[1] in ("trier", "indice", "contient", "somme") and x[1] in du_prelude \
-                and tableau_de_textes(x[2][0]):
-            if x[1] == "somme":
-                raise VtxError(f"ligne {x[3]} : « somme » ne s'applique pas à un tableau de textes (joindre les met bout à bout)")
-            if x[1] == "trier" or (len(x[2]) == 2 and est_texte(x[2][1], env)):
+        if a0 is not None and (x[1] in BIBLIO_T or x[1] in BIBLIO_PAS_T) and tableau_de_textes(a0):
+            if x[1] in BIBLIO_PAS_T:
+                raise VtxError(f"ligne {x[3]} : « {x[1]} » ne s'applique pas à un tableau de textes{BIBLIO_PAS_T[x[1]]}")
+            if len(x[2]) == 1 or (len(x[2]) == 2 and est_texte(x[2][1], env)):
                 return ("appel", f"__{x[1]}_t", x[2], x[3])
+        if g == "appel" and x[1] in BIBLIO_FONCTION and x[1] in du_prelude and len(x[2]) >= 2:
+            f_, n_ = fonction_de_valeur(x[2][1]), len(BIBLIO_FONCTION[x[1]])
+            if f_ is not None and len(f_.params) != n_:
+                raise VtxError(f"ligne {x[3]} : « {x[1]} » donne {n_} valeur{'s' * (n_ > 1)} à sa fonction, qui en attend {len(f_.params)}"
+                               + (" (trier_avec compare deux cases)" if x[1] == "trier_par" else ""))
+        # 0.943 : f(x) sinon 7 (une fonction à état), trouver(d, c) sinon 7
+        if g == "appel" and x[1] == "__ou_sinon":
+            t = type_de(a0, env) or type_de(b0, env)
+            v = en_mot(t, x[2][1], x[3]) if t is not None else x[2][1]
+            if a0[0] == "appel" and a0[1] == "trouver" and "trouver" in du_prelude:
+                while x[2][0][1] != "trouver":
+                    x = x[:2] + ([x[2][0][2][0]],) + x[3:]
+                r = ("appel", "__trouver_ou", x[2][0][2] + [v], x[3])
+            else:
+                r = ("appel", "__ou_sinon", [x[2][0] if t is None or t in ("t",) or est_tab(t) else en_mot(t, x[2][0], x[3]), v], x[3])
+            return r if t is None or t == "t" or est_tab(t) else en_valeur(t, r)
+        # 0.943 : trier par une clé : un flottant, un texte
+        if g == "appel" and x[1] == "trier_par" and x[1] in du_prelude and len(x[2]) == 2:
+            t = rendu(("appelv", x[2][1], [], x[3]))
+            if t in ("t", FLT):
+                return ("appel", "__trier_par_t" if t == "t" else "__trier_par_f", x[2], x[3])
+        # 0.943 : plier : ce qui est plié est ce que rend la fonction
+        if g == "appel" and x[1] == "plier" and x[1] in du_prelude and len(x[2]) == 3:
+            t = rendu(("appelv", x[2][1], [], x[3]))
+            if t is not None:
+                return en_valeur(t, x[:2] + (x[2][:2] + [en_mot(t, x[2][2], x[3])],) + x[3:])
         # les tableaux de logiques : lus comme logiques, écrits par leurs codes
         if h is not None and tableau_logique(h):
             return ("appel", "comme_logique", [x], ligne_de(x))
         if g == "ecrire" and x[1] == 3 and tableau_logique(adresse_poignee(x[2])):
             return x[:3] + (en_code(x[3]),) + x[4:]
-        if g == "appel" and x[2] and tableau_logique(x[2][0]) and x[1] in du_prelude:
+        if a0 is not None and tableau_logique(a0):
             if x[1] in ("ajouter", "inserer", "indice", "contient") and len(x[2]) >= 2:
                 return ("appel", x[1], x[2][:-1] + [en_code(x[2][-1])], x[3])
-            if x[1] in ("retirer", "enlever"):
+            if BIBLIO.get(x[1]) == "case" and x[1] != "aplatir":
                 return ("appel", "comme_logique", [x], x[3])
         if g == "bin" and x[1] == "+" and (est_texte(x[2], env) or est_texte(x[3], env)):
             return ("appel", "__texte_plus", [vers_texte(x[2], env, mt[0]), vers_texte(x[3], env, mt[1])], ligne_de(x))
         if g == "bin" and x[1] in ("==", "!=") and est_texte(x[2], env) and est_texte(x[3], env):
             c = ("appel", "texte_egal", [x[2], x[3]], ligne_de(x))
             return c if x[1] == "==" else ("bin", "==", c, ("nombre", 0))
+        if g == "bin" and x[1] in ("<", "<=", ">", ">=") and est_texte(x[2], env) and est_texte(x[3], env):
+            # 0.943 : l'ordre des textes : celui du dictionnaire (comparer_textes : -1, 0 ou 1)
+            return ("bin", "." + x[1], ("appel", "comparer_textes", [x[2], x[3]], ligne_de(x)), ("nombre", 0))
         if g == "appel" and len(x[2]) == 1 and x[1] in ("afficher", "ecrire", "texte") and x[1] in du_prelude \
                 and montrer(x[1], x[2][0], x[3], mt[0]) is not None:
             return montrer(x[1], x[2][0], x[3], mt[0])
@@ -9913,7 +11626,10 @@ def typer_textes(fs, types_champs, montre=None):
         return x
 
     ensembles, boites = (tabtextes, tabflot, tablog), {}
-    for f in fonctions_dans_l_ordre(fs):
+
+    def entrer(f):
+        """les variables de cette fonction, et ce que chacune tient ; rend ses « soit » et ses textes"""
+        liste = []
         courante[0] = f.rtype
         tabn.clear()
         tabn.update((p, t) for p, t in zip(f.params, f.ptypes) if est_anid(t))
@@ -9936,83 +11652,157 @@ def typer_textes(fs, types_champs, montre=None):
         sigv.update((p, t) for p, t in zip(f.params, f.ptypes) if est_sig(t))
         # 0.940 : les variables des fonctions autour gardent ce qu'elles tiennent (avant, un tableau de flottants ou de textes pris par
         # une fonction sans nom se lisait comme des entiers)
-        tables = (tabn, tabref, tabent, refs, enumv, sigv, env)
+        numv.clear()
+        numv.update((p, t) for p, t in zip(f.params, f.ptypes) if t in LETTRES_NOMBRES)
+        neufs.clear()
+        dicos.clear()
+        dicos.update((p, t) for p, t in zip(f.params, f.ptypes) if est_dico(t))
+        fonv.clear()
+        tables = (tabn, tabref, tabent, refs, enumv, sigv, env, numv, dicos, fonv)
         prendre_autour(boites, f.prof, ensembles, tables)
         if f.boites:
             f.corps = sortir_des_boites(f.corps, f.prof)
         if getattr(f, "origine", "") != "prélude":
-            liste = []
             soits(f.corps, liste)
             appels_ajouter = []
             ajouts(f.corps, appels_ajouter)
+            rangees = []
+            rangements(f.corps, rangees)
+            affectes = []
+            affectations(f.corps, affectes)
             for st in liste:
+                g_ = fonction_de_valeur(st[2])
+                if g_ is not None:
+                    fonv[st[1]] = g_.nom
                 if len(st) > 4 and est_sig(st[4]):
                     sigv[st[1]] = st[4]
                 elif isinstance(st[2], tuple) and st[2][0] == "appel" and est_sig(rsig.get(st[2][1])):
                     sigv[st[1]] = rsig[st[2][1]]
-            change = True
-            while change:
-                change = False
-                for v in zeros_puis_textes(f, liste, env, est_texte):
-                    env[v] = True
-                    change = True
-                for st in liste:
-                    t = st[4] == "t" if len(st) > 4 and st[4] else est_texte(st[2], env)
-                    if t and not env.get(st[1]):
-                        env[st[1]] = True
+            encore = True
+            while encore:                         # (0.943 : l'un peut apprendre à l'autre)
+                encore = False
+                change = True
+                while change:
+                    change = False
+                    for v in zeros_puis_textes(f, liste, env, est_texte):
+                        env[v] = True
                         change = True
-                    ta = st[4] if len(st) > 4 and est_anid(st[4]) else anid(st[2])
-                    if est_anid(ta) and st[1] not in tabn:
-                        tabn[st[1]] = ta
-                        change = True
-                    if st[1] not in tabtextes and tableau_de_textes(st[2]):
-                        tabtextes.add(st[1])
-                        change = True
-                    if st[1] not in tabflot and ((len(st) > 4 and st[4] == "F") or tableau_flottant(st[2])):
-                        tabflot.add(st[1])
-                        change = True
-                    if st[1] not in tablog and ((len(st) > 4 and st[4] == "L") or tableau_logique(st[2])):
-                        tablog.add(st[1])
-                        change = True
-                    if st[1] not in tabref:
-                        nr = st[4][2:] if len(st) > 4 and est_tabref(st[4]) else tableau_ref(st[2])
-                        if nr:
-                            tabref[st[1]] = nr
+                    for st in liste:
+                        t = st[4] == "t" if len(st) > 4 and st[4] else est_texte(st[2], env)
+                        if t and not env.get(st[1]):
+                            env[st[1]] = True
                             change = True
-                    if st[1] not in refs:
-                        nr = st[4][2:] if len(st) > 4 and est_ref(st[4]) else type_ref(st[2])
-                        if nr:
-                            refs[st[1]] = nr
+                        ta = st[4] if len(st) > 4 and est_anid(st[4]) else anid(st[2])
+                        if est_anid(ta) and st[1] not in tabn:
+                            tabn[st[1]] = ta
                             change = True
-            # 0.940 : les variables qui tiennent un tableau d'entiers (pour les montrer) : une fois les autres tableaux connus
-            change = True
-            while change:
-                change = False
-                for st in liste:
-                    v = ("var", st[1], 0)
-                    if tab_montre(st[2]) and tab_montre(st[2])[0] == "e" and not tableau_ref(v) \
-                            and (tab_montre(v) is None or st[1] in tabent) and tableau_entiers(st[2]) > tabent.get(st[1], 0):
-                        tabent[st[1]] = tableau_entiers(st[2])
-                        change = True
-                # ajouter(m, [1, 2]) : m est un tableau de tableaux
-                for a in appels_ajouter:
-                    if a[0][0] == "var" and a[0][1] in tabent and tab_montre(a[1]) and tab_montre(a[1])[0] == "e" \
-                            and tableau_entiers(a[1]) + 1 > tabent[a[0][1]] and tabent[a[0][1]] < 8:
-                        tabent[a[0][1]] = tableau_entiers(a[1]) + 1
-                        change = True
+                        if st[1] not in tabtextes and tableau_de_textes(st[2]):
+                            tabtextes.add(st[1])
+                            change = True
+                        if st[1] not in tabflot and ((len(st) > 4 and st[4] == "F") or tableau_flottant(st[2])):
+                            tabflot.add(st[1])
+                            change = True
+                        if st[1] not in tablog and ((len(st) > 4 and st[4] == "L") or tableau_logique(st[2])):
+                            tablog.add(st[1])
+                            change = True
+                        if st[1] not in tabref:
+                            nr = st[4][2:] if len(st) > 4 and est_tabref(st[4]) else tableau_ref(st[2])
+                            if nr:
+                                tabref[st[1]] = nr
+                                change = True
+                        if st[1] not in refs:
+                            nr = st[4][2:] if len(st) > 4 and est_ref(st[4]) else type_ref(st[2])
+                            if nr:
+                                refs[st[1]] = nr
+                                change = True
+                        if st[1] not in numv:
+                            t = st[4] if len(st) > 4 and st[4] else nombre_de(st[2])
+                            if t in LETTRES_NOMBRES:
+                                numv[st[1]] = t
+                                change = True
+                        d = dicos.get(st[1])
+                        if d is None:
+                            d = st[4] if len(st) > 4 and est_dico(st[4]) else dico_de(st[2])
+                            if d is not None:
+                                dicos[st[1]] = d
+                                change = True
+                        if d is not None and d.endswith(":?"):
+                            t = commun([v for t_, v, _l in rangees if t_ == st[1]], env)
+                            if t is not None:
+                                dicos[st[1]] = d[:2] + t
+                                change = True
+                        # 0.943 : un tableau neuf (« [] », tableau(n)) est ce que la fonction y range
+                        if (len(st) < 5 or not st[4]) and st[2][0] == "appel" and st[2][1] == "tableau" and "tableau" in du_prelude \
+                                and st[1] not in tabn and st[1] not in tabflot and st[1] not in tablog and st[1] not in tabref:
+                            t = commun([v for t_, v, _l in rangees if t_ == st[1]], env)
+                            if t is None:
+                                # soit w = []; w = ["a"]; : ou ce que la fonction y met d'un coup
+                                ts = {type_de(v, env) for w, v in affectes if w == st[1]}
+                                ts = {t for t in ts if t is not None and est_tab(t)}
+                                t = sous_type(ts.pop()) if len(ts) == 1 else None
+                            if t in FLOTTANTS:
+                                tabflot.add(st[1])
+                            elif t == "q":
+                                tablog.add(st[1])
+                            elif est_ref(t):
+                                tabref[st[1]] = t[2:]
+                            elif t == "t" or est_tab(t):
+                                tabn[st[1]] = "A:" + t
+                            else:
+                                t = None                 # un nombre, un tableau d'entiers : rien à dire
+                            change = change or t is not None
+                            (neufs.discard if any(t_ == st[1] for t_, v, _l in rangees) else neufs.add)(st[1])
+                # 0.940 : les variables qui tiennent un tableau d'entiers (pour les montrer) : une fois les autres tableaux connus
+                change = True
+                while change:
+                    change = False
+                    for st in liste:
+                        v = ("var", st[1], 0)
+                        if tab_montre(st[2]) and tab_montre(st[2])[0] == "e" and not tableau_ref(v) \
+                                and (tab_montre(v) is None or st[1] in tabent) and tableau_entiers(st[2]) > tabent.get(st[1], 0):
+                            tabent[st[1]] = tableau_entiers(st[2])
+                            change = encore = True
+                    # ajouter(m, [1, 2]) : m est un tableau de tableaux
+                    for a in appels_ajouter:
+                        if a[0][0] == "var" and a[0][1] in tabent and tab_montre(a[1]) and tab_montre(a[1])[0] == "e" \
+                                and tableau_entiers(a[1]) + 1 > tabent[a[0][1]] and tabent[a[0][1]] < 8:
+                            tabent[a[0][1]] = tableau_entiers(a[1]) + 1
+                            change = encore = True
             boites[f.prof] = [set(x) for x in ensembles], [dict(x) for x in tables]
-            nombre_pour_texte(f, liste, env, ptexte)
+        return liste, env
+
+    deviner(fs, du_prelude, entrer, versions, type_de, une_case, fonction_de_valeur, cible_de, vue, type_ref, poignee_de,
+            (adresse_poignee, tableau_entiers, dico_de), (types_champs, montre), (rtexte, rtab, rtabref, rtabflot, rtablog,
+                                                                                              rref, rtabe, rdico, refaire_types))
+    ptexte.update((f.nom, [(p, t == "t") for p, t in zip(f.params, f.ptypes)]) for f in fs
+                  if getattr(f, "origine", "") != "prélude" and "t" in f.ptypes)
+    ptab.update((f.nom, list(f.ptypes)) for f in fs if getattr(f, "origine", "") != "prélude" and any(map(est_tab, f.ptypes)))
+    ptabref.update((f.nom, [t[2:] if est_tabref(t) else None for t in f.ptypes]) for f in fs if any(map(est_tabref, f.ptypes)))
+    pentier = {f.nom: [(p, t == "e" and not l_ and p not in f.tabe and p not in f.enum_v) for p, t, l_ in zip(f.params, f.ptypes, f.libre[0])]
+               for f in fs if f.libre and not all(f.libre[0])}
+    boites.clear()
+    for f in fonctions_dans_l_ordre(fs):
+        liste, env = entrer(f)
+        if getattr(f, "origine", "") != "prélude":
+            rangees = []
+            rangements(f.corps, rangees)
+            sur_ = nombres_surs(f, liste, env)
+            rempli_de_nombres.clear()
+            rempli_de_nombres.update(st[1] for st in liste if st[2] is not None and st[2][0] == "appel" and st[2][1] == "__remplir" and sur_(st[2][2][2]))
+            nombre_pour_texte(f, liste, env, ptexte, pentier, est_texte,
+                              [q for q in rangees if q[0] not in tabn and q[0] not in tabflot and q[0] not in tablog and q[0] not in tabref], mal_range, sorte, mal_place, version_de)
             f.corps = rw(f.corps, env)
             if f.boites:
                 f.corps = rentrer_dans_les_boites(f.corps, f.prof, refs, sigv)
+    for f in fs:
         # pour la génération du code, un texte (et la poignée d'un tableau de flottants) est un entier
-        f.ptypes = ["e" if t == "t" or est_tab(t) else t for t in f.ptypes]
-        if f.rtype == "t" or est_tab(f.rtype):
+        f.ptypes = ["e" if t == "t" or est_tab(t) or est_dico(t) else t for t in f.ptypes]
+        if f.rtype == "t" or est_tab(f.rtype) or est_dico(f.rtype):
             f.rtype = "e"
         f.corps = sans_type_texte(f.corps)
     for cs in types_champs.values():
         for c in cs:
-            if cs[c] == "t" or est_tab(cs[c]):
+            if cs[c] == "t" or est_tab(cs[c]) or est_dico(cs[c]):
                 cs[c] = "e"
     # 0.940 : les fonctions qui montrent les structures demandées, et celles qu'elles demandent à leur tour
     k = 0
@@ -10038,6 +11828,13 @@ def est_anid(t):
     return isinstance(t, str) and t.startswith("A:")
 
 
+def fin_plate(t):
+    """la lettre des cases d'un tableau de tableaux : « A:A:F » : F"""
+    while est_anid(t):
+        t = t[2:]
+    return t
+
+
 def fin_z(t):
     """relatif[][]… : « A:Z », « A:A:Z »"""
     return est_anid(t) and t.endswith(":Z")
@@ -10045,6 +11842,586 @@ def fin_z(t):
 
 def est_tab(t):
     return t in ("F", "L") or est_tabref(t) or est_anid(t)
+
+
+def deviner(fs, du_prelude, entrer, versions, type_de, une_case, fonction_de_valeur, cible_de, vue, type_ref, poignee_de, outils,
+            structs, tables):
+    """0.943 : les types que le programme n'écrit pas : le résultat d'une fonction (tous ses « retour » rendent la même chose), un
+    paramètre (tous les appels lui donnent la même chose), le paramètre d'une fonction sans nom donnée à un mot de la bibliothèque
+    (une case du tableau). « f.libre » dit ce qui n'est pas écrit ; une fonction qui calcule l'adresse de ce qu'elle reçoit garde un
+    entier. Les autres règles des types font le reste, comme si c'était écrit."""
+    rtexte, rtab, rtabref, rtabflot, rtablog, rref, rtabe, rdico, refaire_types = tables
+    adresse_poignee, tableau_entiers, dico_de = outils
+    miennes = [f for f in fonctions_dans_l_ordre(fs) if getattr(f, "origine", "") != "prélude"]
+    par_nom = {f.nom: f for f in miennes}
+    if not any(getattr(f, "libre", None) for f in miennes):
+        return
+    for f in miennes:
+        f.ptypes_ecrits, f.tabe_ecrits, f.r_ecrit = list(f.ptypes), dict(f.tabe), (f.rtype, f.tabe_r)
+    groupes = []                              # une fonction et ses fonctions sans nom : elles partagent des variables
+    for f in miennes:
+        if f.prof and groupes:
+            groupes[-1].append(f)
+        else:
+            groupes.append([f])
+    votes, appelants, sales = {}, {}, set(range(len(groupes)))
+    appels = {}                               # (fonction, groupe) -> ce que lui donne chacun de ses appels
+    nul = ("nombre", 0)
+
+    def noeuds(x, acc):
+        if isinstance(x, (list, tuple)) and not isinstance(x, EnumNombre):
+            if isinstance(x, tuple) and x and isinstance(x[0], str):
+                acc.append(x)
+            for y in x:
+                if isinstance(y, (list, tuple)):
+                    noeuds(y, acc)
+        return acc
+
+    def poser_type(f, i, t):
+        """le type t au paramètre i de f (i : None, son résultat)"""
+        n = t.count("[]") if t[:1] == "e" else 0
+        if i is None:
+            f.rtype = "e" if n else t
+            f.tabe_r = n
+            if n:
+                rtabe[f.nom] = n
+            elif t == "t":
+                rtexte.add(f.nom)
+            elif t == "F":
+                rtabflot.add(f.nom)
+            elif t == "L":
+                rtablog.add(f.nom)
+            elif est_tabref(t):
+                rtabref[f.nom] = t[2:]
+            elif est_ref(t):
+                rref[f.nom] = t[2:]
+            elif est_dico(t):
+                rdico[f.nom] = t
+            if est_tab(t):
+                rtab[f.nom] = t
+        else:
+            f.ptypes[i] = "e" if n else t
+            if n:
+                f.tabe[f.params[i]] = n
+
+    def homogene(x, env):
+        """un tableau écrit dont les cases ont toutes le même type ([ids, scores, 3] n'est pas un tableau de tableaux)"""
+        ts = set()
+        while x[0] == "appel" and x[1] == "__remplir":
+            if x[2][2][0] != "nombre":
+                ts.add(type_de(x[2][2], env))
+            x = x[2][0]
+        return len(ts) < 2
+
+    def bons(f, v):
+        """parmi (rang, type), ceux que f peut recevoir ainsi : on y rentre de nouveau, comme si ces types étaient écrits"""
+        while v:
+            avant = list(f.ptypes), dict(f.tabe)
+            for i, t in v:
+                poser_type(f, i, t)
+            for h in next(g for g in groupes if f in g):
+                garde = h.corps
+                _l, env = entrer(h)
+                if h is f:
+                    tous = noeuds(f.corps, [])
+                    r = [(i, t) for i, t in v if not adresse(f, f.params[i], t, tous, env)]
+                h.corps = garde
+                if h is f:
+                    break
+            f.ptypes, f.tabe = avant
+            if len(r) == len(v):
+                break
+            v = r
+        return v
+
+    def adresse(f, p, t, tous, env):
+        """la fonction calcule-t-elle avec ce paramètre comme avec une adresse, ou y met-elle autre chose ?"""
+        est = lambda x: x[0] == "var" and x[1] == p
+        cases = {id(h) for x in tous for h in [poignee_de(x)] if h is not None}       # t[i], s[i] : pas un calcul du programme
+        for x in tous:
+            if id(x) in cases:
+                continue
+            if x[0] == "bin" and x[1] in ("==", "!=") and t == "t" and (est(x[2]) or est(x[3])):
+                autre = x[3] if est(x[2]) else x[2]
+                if autre[0] == "nombre" and autre != nul:
+                    return True                       # si chemin == POSE : tantôt un texte, tantôt un numéro
+            if x[0] == "bin" and x[1] not in ("==", "!=", "&&", "||") and (est(x[2]) or est(x[3])):
+                autre = x[3] if est(x[2]) else x[2]
+                if t in LETTRES_NOMBRES or t == "t" and x[1] in ("+", "<", "<=", ">", ">=") and type_de(autre, env) == "t":
+                    continue
+                if x[1] == "+" and autre in (("nombre", 2), ("nombre", 1), nul) and not t == "t":
+                    continue                          # t[i] : la case d'un tableau
+                return True
+            if x[0] in ("lire", "ecrire") and est(x[2]):
+                return True
+            if x[0] == "affecter" and x[1] == p and not est(x[2]) and type_de(x[2], env) != t and not (est_ref(t) and x[2] == nul):
+                return True
+        return False
+
+    types_champs, montre = structs
+    libres = montre.get("champs_libres", set())
+    nombres = {}                              # (structure, champ) -> les lignes qui y mettent un nombre sûr
+    recus = {}                                # (structure, champ), groupe -> ce qu'on y met : (type, nul ?) ; « @ » : on y calcule une adresse
+
+    def tableau_de_cela(v, env, sur):
+        """le type d'un tableau qui range v"""
+        t = type_de(v, env) or ("e" if sur(v) else None)
+        return None if t is None else "F" if t in FLOTTANTS else "L" if t == "q" else "R:" + t[2:] if est_ref(t) else "A:" + t \
+            if t == "t" or est_tab(t) else t + "[]" if t[:1] == "e" else None
+
+    def case_de_champ(h, v, k, env, sur):
+        """ajouter(p.amis, v) : le champ est un tableau de ce qu'est v"""
+        st = type_ref(h[1])
+        t = tableau_de_cela(v, env, sur)
+        for q in [(st, h[2])] if st is not None else [q for q in libres if q[1] == h[2]]:
+            if q in libres:
+                recus.setdefault((q, k), []).append((t, False))
+
+    def neuf(v):
+        return v[0] == "appel" and v[1] == "tableau" and v[1] in du_prelude
+
+    def noter_champs(x, k, env, sur):
+        """ce que cette fonction met dans les champs sans type"""
+        if x[0] == "construire":
+            for c, v in x[2]:
+                if (x[1], c) in libres and not neuf(v):
+                    recus.setdefault(((x[1], c), k), []).append((type_de(v, env), v == nul))
+                    if sur(v) and v != nul:
+                        nombres.setdefault((x[1], c), set()).add(x[4])
+        elif x[0] == "appel" and x[1] in ("ajouter", "inserer") and x[1] in du_prelude and len(x[2]) >= 2 and x[2][0][0] == "champ_ref":
+            case_de_champ(x[2][0], x[2][-1], k, env, sur)
+        elif x[0] == "ecrire" and x[1] == 3 and poignee_de(x) is not None and poignee_de(x)[2][0] == "champ_ref":
+            case_de_champ(poignee_de(x)[2], x[3], k, env, sur)
+        elif x[0] == "ecrire_champ":
+            st = type_ref(x[1])
+            for q in [(st, x[2])] if st is not None else [q for q in libres if q[1] == x[2]]:
+                if q in libres and not (st is not None and neuf(x[3])):
+                    recus.setdefault((q, k), []).append((type_de(x[3], env) if st is not None else None, x[3] == nul and st is not None))
+                    if sur(x[3]) and x[3] != nul and st is not None:
+                        nombres.setdefault(q, set()).add(x[4])
+        elif x[0] == "bin" and x[1] not in ("==", "!=", "&&", "||"):
+            for a, b in ((x[2], x[3]), (x[3], x[2])):
+                if a[0] in ("champ_ref", "champ") and len(a) >= 3 and isinstance(a[2], str) and any(q[1] == a[2] for q in libres):
+                    st = type_ref(a[1])
+                    if x[1] in ("+", "<", "<=", ">", ">=") and type_de(b, env) == "t" or x[1] == "+" and b in (("nombre", 2), ("nombre", 1), nul):
+                        continue
+                    for q in libres:
+                        if q[1] == a[2] and st in (None, q[0]):
+                            recus.setdefault((q, k), []).append(("@", False))
+
+    ecrits = set(libres)
+
+    def uplets_neufs(g, f):
+        """une version de f rend ses uplets à elle : leurs places n'ont pas les mêmes types"""
+        noms = {}
+        for x in noeuds(g.corps, []):
+            if x[0] == "construire" and x[1].startswith("__uplet") and (x[1], montre["structs"][x[1]][0]) in ecrits:
+                noms.setdefault(x[1], x[1] + g.nom[len(f.nom):])
+        if not noms:
+            return
+        for a, b in noms.items():
+            montre["structs"][b] = list(montre["structs"][a])
+            types_champs[b] = {c: "e" for c in types_champs[a]}
+            montre["types"][b] = dict(types_champs[b])
+            libres.update((b, c) for c in types_champs[a])
+            declarer_tableau_de(b)
+
+        def refaire(x):
+            if isinstance(x, list):
+                return [refaire(y) for y in x]
+            if not isinstance(x, tuple) or isinstance(x, EnumNombre):
+                return x
+            x = tuple(refaire(y) if isinstance(y, (list, tuple)) else y for y in x)
+            return x[:1] + (noms[x[1]],) + x[2:] if x and x[0] == "construire" and x[1] in noms else x
+        g.corps = refaire(g.corps)
+        if est_ref(g.rtype) and g.rtype[2:] in noms:
+            g.rtype = "r:" + noms[g.rtype[2:]]
+            poser_type(g, None, g.rtype)
+        refaire_types()
+
+    def champs():
+        """0.943 : un champ dont le type n'est pas écrit prend celui de tout ce que le programme y met"""
+        r = {}
+        for (q, _k), v in recus.items():
+            r.setdefault(q, []).extend(v)
+        change = False
+        for q in sorted(r):
+            ts = {t for t, z in r[q] if not z and t != "@"}
+            if len(ts) != 1 or None in ts or any(map(pas_encore, ts)):
+                continue
+            t = next(iter(ts))
+            nombre = t in LETTRES_NOMBRES
+            if any(t_ == "@" for t_, _z in r[q]) and not nombre or any(z for _t, z in r[q]) and not est_ref(t) or t.endswith(":?"):
+                continue
+            n = t.count("[]") if t[:1] == "e" else 0
+            libres.discard(q)
+            if n:
+                montre["tabe_champs"][q] = n
+            else:
+                types_champs[q[0]][q[1]] = montre["types"][q[0]][q[1]] = t
+            change = True
+        if change:
+            refaire_types()
+            sales.update(range(len(groupes)))
+        return change
+
+    def signature(g, args, env, sur, ici, ou):
+        """ce que reçoit chaque paramètre sans type de g : son type, « n » un nombre (ou ce dont il dépend, voir prob), « 0 » nul, « v » [], « ? » on ne sait pas, « = » elle
+        s'appelle elle-même (on ne sait pas non plus, mais ce n'est pas une autre version)"""
+        return tuple("" if not l_ else "0" if a == nul else "v" if neuf(a) else type_de(a, env)
+                     or ("n" if sur(a) else "=" if ici else "…" if attend(a) else prob(a, ou, sur, env)) for a, l_ in zip(args, g.libre[0]))
+
+    def prob(h, f, sur, env):
+        """dans f, h est-il un nombre ? « n » oui ; « ? » on ne sait pas ; sinon ce dont il dépend : ("p", f, i) son paramètre i, ("v", f, x)
+        sa variable x, ("r", g) ce que rend g, ("+", a, b) l'un et l'autre"""
+        h = vue(h)
+        g = h[0]
+        if g in ("nombre", "non", "non_log", "blit") or sur(h) or g == "bin" and h[1] != "+":
+            return "n"
+        t = type_de(h, env)
+        if t:
+            return "n" if t in LETTRES_NOMBRES else "?"
+        if g == "bin":
+            a, b = prob(h[2], f, sur, env), prob(h[3], f, sur, env)
+            return "?" if "?" in (a, b) else a if b == "n" else b if a == "n" else ("+", a, b)
+        if g == "appelv" or g == "var" and f.prof:
+            return "n"
+        if g == "var":
+            if h[1] in f.params:
+                i = f.params.index(h[1])
+                return ("p", f.nom, i) if f.libre and f.libre[0][i] else "n"
+            return ("v", f.nom, h[1])
+        if g == "appel" and h[1] in par_nom:
+            k = par_nom[h[1]]
+            return ("r", h[1]) if k.libre and k.libre[1] else "n"
+        if g == "appel":
+            return "n" if h[1] in du_prelude and h[1] not in PAS_UN_NOMBRE and h[1] not in BIBLIO and not h[1].startswith("__") \
+                or h[1] in ("entier", "entier_signe", "bits", "entrée") \
+                or h[1] == "trouver" and h[1] in du_prelude and (dico_de(h[2][0]) or "D:t")[2:] in ("e", "?") else "?"
+        if g == "lire" and h[1] == 3 and adresse_poignee(h[2]) is not None:
+            return "n" if tableau_entiers(adresse_poignee(h[2])) or type_de(adresse_poignee(h[2]), env) == "t" else "?"
+        if g in ("champ", "champ_ref") and len(h) >= 3 and isinstance(h[2], str):
+            return "n" if type_ref(h[1]) is not None else "?"
+        return "?"
+
+    def nombres_partout(par_fonction):
+        """parmi ce dont un nombre peut dépendre, ce qui en est un partout : on retire, jusqu'au bout, ce qui ne l'est pas"""
+        d = {("p", n, i): [sg[i] for _l, sg in v] for n, v in par_fonction.items() for i in range(len(v[0][1]))}
+        for f in par_nom.values():
+            d.update({("v", f.nom, x): v for x, v in getattr(f, "prob_v", {}).items()})
+            d["r", f.nom] = getattr(f, "prob_r", [])
+        faux, change = set(), True
+
+        def bon(t):
+            return t in ("n", "0", "=") or isinstance(t, tuple) and (bon(t[1]) and bon(t[2]) if t[0] == "+" else t not in faux and (
+                t in d or t[0] == "p"))
+        while change:
+            change = False
+            for q, v in d.items():
+                if q not in faux and not all(map(bon, v)):
+                    faux.add(q)
+                    change = True
+        return bon
+
+    def attend(x):
+        """l'appel d'une fonction du programme dont le résultat n'est ni écrit, ni (encore) deviné : cette fonction ; None sinon"""
+        x = vue(x)
+        f = par_nom.get(x[1]) if x[0] == "appel" else None
+        return f if f is not None and f.libre and f.libre[1] and f.rtype == "e" and not f.tabe_r else None
+
+    tableau = lambda t: est_tab(t) or t[:2] == "e["
+
+    def range_dans(nom, tous, env, sur):
+        """ce que la fonction range dans sa variable « nom » (ajouter, inserer) : les types que cela en fait"""
+        c = [tableau_de_cela(y[2][-1], env, sur) for y in tous if y[0] == "appel" and y[1] in ("ajouter", "inserer")
+             and y[1] in du_prelude and len(y[2]) >= 2 and y[2][0][:2] == ("var", nom)]
+        return [t for t in c if t is not None]
+
+    def rendus(f, tous, env, sur):
+        """ce que rendent les « retour » de f : leurs types, y a-t-il un nul, les fonctions que l'on attend. « retour []; » va avec
+        n'importe quel tableau ; ce qui dépend du résultat de f elle-même (r = f(n - 1), h(f(a), f(b))) suit les autres « retour »"""
+        ts, qui, vides, siens, nul_ = {}, set(), [], [], False          # (ts : un dictionnaire, pour l'ordre du programme)
+        f.rend_nombre = False
+        for x in [x[1] for x in tous if x[0] == "retour" and x[1] is not None and not (x[1][0] == "appel" and x[1][1] == f.nom)]:
+            g = attend(x)
+            if x == nul:
+                nul_ = True
+            elif g is f:
+                pass
+            elif neuf(x):
+                vides.append(x)
+            elif depend(x, f):
+                siens.append(x)
+            elif g:
+                qui.add(g.nom)
+            else:
+                t = type_de(x, env) if homogene(x, env) else None
+                a = [attend(d[2]) for d in tous if d[0] in ("soit", "affecter") and d[1] == x[1] and d[2] is not None] \
+                    if t is None and x[0] == "var" else []
+                if any(a):
+                    # r = f(n - 1); ajouter(r, "x"); retour r; : ce qu'on y range
+                    c = range_dans(x[1], tous, env, sur)
+                    ts.update(dict.fromkeys(c))
+                    if not c:
+                        qui.update(b.nom for b in a if b and b is not f)
+                else:
+                    ts[t] = None
+                    f.rend_nombre = f.rend_nombre or t is None and sur(x)
+        if not ts:
+            for x in siens:
+                if attend(x):
+                    qui.add(attend(x).nom)
+                else:
+                    ts[type_de(x, env)] = None
+        if vides and (any(t is not None and not tableau(t) for t in ts) or not ts and (tard[0] or not qui)):
+            ts[type_de(vides[0], env)] = None
+            qui = set()
+        f.rend_types = ts
+        return set(ts), nul_, sorted(qui)
+
+    def tableaux_rendus():
+        """un « retour » rend un tableau de type connu, un autre un tableau dont le contenu dépend encore d'elle : le même type"""
+        change = False
+        for f in par_nom.values():
+            if f.libre and f.libre[1] and f.rtype == "e" and not f.tabe_r and hasattr(f, "rend_types") and not f.rend_nombre:
+                ts = {t for t in f.rend_types if t is not None and not pas_encore(t)}
+                if len(ts) == 1 and len(f.rend_types) > 1 and est_tab(next(iter(ts))):
+                    poser_type(f, None, next(iter(ts)))
+                    change = True
+                    sales.update(appelants.get(f.nom, set()) | {k for k, g in enumerate(groupes) if f in g})
+        return change
+
+    def depend(x, f):
+        """un appel dont le résultat dépend de ce que rend f"""
+        x = vue(x)
+        g = par_nom.get(x[1]) if x[0] == "appel" else None
+        return g is not None and bool(g.libre) and g.libre[1] and any(l_ and attend(a) is f for a, l_ in zip(x[2], g.libre[0]))
+
+    def ensemble():
+        """des fonctions qui s'appellent l'une l'autre : le type que rendent leurs autres « retour », s'ils sont d'accord"""
+        c = {}                                # fonction -> son type, None on ne sait pas encore, False non
+        for f in par_nom.values():
+            ts, faux, _l = getattr(f, "rendus", (set(), True, []))
+            if f.libre and f.libre[1] and f.rtype == "e" and not f.tabe_r:
+                c[f.nom] = False if faux or len(ts) > 1 else next(iter(ts), None)
+        bouge = True
+        while bouge:
+            bouge = False
+            for n in c:
+                for g in par_nom[n].rendus[2]:
+                    t = c.get(g, False)
+                    if c[n] is not False and t is not None and t != c[n]:
+                        c[n] = t if c[n] is None and t is not False else False
+                        bouge = True
+        change = False
+        for n, t in c.items():
+            if t and par_nom[n].rendus[2]:
+                poser_type(par_nom[n], None, t)
+                change = True
+                sales.update(appelants.get(n, set()) | {k for k, g in enumerate(groupes) if par_nom[n] in g})
+        return change
+
+    tard = [False]                            # les tableaux d'entiers en dernier : « [] » en est un tant qu'on ne sait pas ce qu'on y range
+    pas_encore = lambda t: t is not None and t[:2] == "e[" and not tard[0]
+
+    depuis = set()                            # les groupes revus depuis que « tard » a été vrai
+    for _tour in range(4096):
+        change = False
+        for k in sorted(sales):
+            for q in [q for q in votes if q[2] == k]:
+                del votes[q]
+            for q in [q for q in appels if q[1] == k]:
+                del appels[q]
+            for q in [q for q in recus if q[1] == k]:
+                del recus[q]
+        faits, sales = sales, set()
+        if not tard[0]:
+            depuis |= faits
+        for k in sorted(faits):
+            for f in groupes[k]:
+                garde = f.corps
+                liste, env = entrer(f)
+                sur = nombres_surs(f, liste, env)
+                tous = noeuds(f.corps, [])
+                for x in tous:
+                    if x[0] == "appel" and x[1] in par_nom:
+                        appelants.setdefault(x[1], set()).add(k)
+                libre = getattr(f, "libre", None)
+                if libre and libre[1] and f.rtype == "e" and not f.tabe_r:
+                    ts, nul_, qui = rendus(f, tous, env, sur)
+                    # (un nul va avec un texte, une référence, un tableau, un logique ; pas avec un nombre)
+                    f.rendus = ts - {None}, None in ts or nul_ and any(t in LETTRES_NOMBRES and t != "q" for t in ts), qui
+                    if any(map(pas_encore, ts)):
+                        f.rendus = set(), True, []
+                        ts = {None}
+                    if not qui and len(ts) == 1 and None not in ts:
+                        t = ts.pop()
+                        if t in ("q",) or not (nul_ and not (est_ref(t) or t == "t" or est_tab(t))):
+                            poser_type(f, None, t)
+                            change = True
+                            sales |= appelants.get(f.nom, set()) | {k}
+                f.prob_r = [prob(x[1], f, sur, env) for x in tous if x[0] == "retour" and x[1] is not None and x[1] != nul]
+                f.prob_v = {}
+                for x in tous:
+                    if x[0] in ("soit", "affecter") and x[2] is not None and x[2] != nul:
+                        f.prob_v.setdefault(x[1], []).append("?" if type_de(x[2], env) else prob(x[2], f, sur, env))
+                    elif x[0] in ("pour", "segments"):
+                        f.prob_v.setdefault(x[1], []).append("n")
+                f.ranges = {i: set(range_dans(p, tous, env, sur)) for i, p in enumerate(f.params)
+                            if libre and libre[0][i] and f.ptypes[i] == "e" and p not in f.tabe}
+                if libres:
+                    for x in tous:
+                        noter_champs(x, k, env, sur)
+                for x in tous:
+                    if x[0] == "appel" and x[1] in par_nom:
+                        g, args = par_nom[x[1]], x[2]
+                        if g.libre and len(args) == len(g.params):
+                            sg = signature(g, args, env, sur, f.nom.split("__v")[0] == g.nom, f)
+                            for k_, g_ in versions.get(x[1], {}).items():
+                                if all(b == a or (b in ("0", "?") or isinstance(b, tuple)) and a == "n" or b == "0" and est_ref(a)
+                                       or b == "=" and g_ is f or b == "v" and tableau(a) for a, b in zip(k_, sg)):
+                                    g = g_
+                                    break
+                            appels.setdefault((g.nom, k), []).append((x[3], sg))
+                    elif x[0] == "appelv":
+                        g, args = fonction_de_valeur(cible_de(x)), x[2]
+                    elif x[0] == "appel" and x[1] in BIBLIO_FONCTION and x[1] in du_prelude and len(x[2]) >= 2:
+                        g, args = fonction_de_valeur(x[2][1]), []
+                        for c in BIBLIO_FONCTION[x[1]]:
+                            args.append(une_case(x[2][0]) if c == "c" else x[2][2] if len(x[2]) > 2 else nul)
+                    else:
+                        continue
+                    if g is None or not getattr(g, "libre", None) or len(args) != len(g.params):
+                        continue
+                    for i, a in enumerate(args):
+                        if g.libre[0][i] and not (g is f and (a[0] == "var" and a[1] == g.params[i]
+                                                             or a != nul and type_de(a, env) is None and not sur(a))):
+                            # (elle s'appelle elle-même avec un morceau de ce qu'elle reçoit : les autres appels le disent)
+                            votes.setdefault((g.nom, i, k), []).append((type_de(a, env), a == nul, neuf(a)))
+                    if x[0] == "appel" and x[1] not in par_nom:
+                        g.vue_biblio = True
+                f.a_fermetures = any(x[0] == "fref" and x[1].startswith("__ferme") for x in tous)
+                f.corps = garde
+        rassemble = {}
+        for (n, i, _k), v in votes.items():
+            rassemble.setdefault((n, i), []).extend(v)
+        devines = {}
+        dits = {q: {t for t, z, w in v if not z and not w} for q, v in rassemble.items()}
+        partage = {n for (n, _i), ts in dits.items() if len(ts) > 1}      # un autre paramètre reçoit plusieurs types : des versions
+        for (n, i), v in sorted(rassemble.items()):
+            f = par_nom[n]
+            if f.ptypes[i] != "e" or f.params[i] in f.tabe or (getattr(f, "reference", False) and not hasattr(f, "vue_biblio")
+                                                               and not f.prof):
+                continue
+            ts, vide = dits[n, i], any(w for _t, _z, w in v)
+            if n not in partage and (vide and not ts or any(map(pas_encore, ts)) and len(ts) == 1) and len(getattr(f, "ranges", {}).get(i, ())) == 1:
+                ts = f.ranges[i]                          # f([]) : ce que f y range
+            elif vide and (n in partage or any(t is not None and not tableau(t) for t in ts)):
+                continue                                  # (« [] » va avec n'importe quel tableau)
+            elif vide and not ts:
+                ts = {"e[]"}
+            if len(ts) != 1 or None in ts or any(map(pas_encore, ts)):
+                continue
+            t = next(iter(ts))
+            if t.endswith(":?") or any(z for _t, z, _w in v) and not est_ref(t):
+                continue
+            devines.setdefault(n, []).append((i, t))
+        for n, v in devines.items():
+            f = par_nom[n]
+            for i, t in bons(f, v):
+                poser_type(f, i, t)
+                change = True
+                sales |= {k for k, g in enumerate(groupes) if f in g}
+        if change or champs() or ensemble() or tableaux_rendus():
+            continue
+        if not tard[0]:
+            tard[0] = True
+            sales, depuis = depuis, set()
+            continue
+        # tout est deviné : une fonction qui reçoit tantôt un type, tantôt un autre a une version pour chacun
+        par_fonction = {}
+        for (n, _k), v in sorted(appels.items()):
+            par_fonction.setdefault(n, []).extend(v)
+        bon = nombres_partout(par_fonction)
+        for f in miennes:
+            if not f.libre or f.prof or getattr(f, "reference", False) or getattr(f, "surcharge", False) or f.nom == "principal" \
+                    or getattr(f, "origine", "") == "surcharge" or f.a_fermetures:
+                continue
+            siens = [(l, tuple(("n" if bon(t) else "?") if isinstance(t, tuple) else t for t in sg)) for l, sg in par_fonction.get(f.nom, [])]
+            if any("?" in sg for _l, sg in siens):
+                continue
+            mien = tuple("" if not l_ else "e" + "[]" * f.tabe[p] if p in f.tabe else "n" if t == "e" else t
+                         for p, t, l_ in zip(f.params, f.ptypes, f.libre[0]))
+            autres, pris = [], mien in [sg for _l, sg in siens]
+            simple = [all(sg[i] in ("", "v", "0", "=", "…") or tableau(sg[i]) for _l, sg in siens) for i in range(len(mien))]
+            for l, sg in sorted(siens, key=lambda x: x[0]):
+                if "=" in sg or "…" in sg:
+                    continue
+                va = all(a == b or a == "0" and (est_ref(b) or b == "n") or a == "v" and (tableau(b) or b == "n" and c)
+                         for a, b, c in zip(sg, mien, simple))
+                pris = pris or va and ("v" in sg or "n" in sg)
+                sg = tuple(a if a != "0" else b if est_ref(b) else "n" for a, b in zip(sg, mien))
+                if not va and sg not in autres and any(x not in ("", "n") for x in sg + mien):
+                    autres.append(sg)
+            if not pris and autres and all(x in ("", "n") for x in mien):
+                # aucun appel ne lui donne des nombres : elle est sa première version
+                for i, t in bons(f, [(i, t) for i, t in enumerate(autres[0]) if t not in ("", "n", "v")]):
+                    poser_type(f, i, t)
+                    change = True
+                autres = [] if change else autres[1:]
+            for sg in autres:
+                v = [(i, t) for i, t in enumerate(sg) if t not in ("", "n", "v")]
+                if len(bons(f, v)) != len(v):
+                    continue
+                g = copy.copy(f)
+                g.nom, g.ptypes, g.tabe = f"{f.nom}__v{len(versions.get(f.nom, {})) + 2}", list(f.ptypes_ecrits), dict(f.tabe_ecrits)
+                g.rtype, g.tabe_r = f.r_ecrit
+                g.ptypes_ecrits, g.tabe_ecrits, g.r_ecrit = f.ptypes_ecrits, f.tabe_ecrits, f.r_ecrit
+                for i, t in enumerate(sg):
+                    if t not in ("", "n", "v"):
+                        poser_type(g, i, t)
+                versions.setdefault(f.nom, {})[sg] = g
+                fs.append(g)
+                par_nom[g.nom] = g
+                uplets_neufs(g, f)
+                if g.rtype != "e":
+                    poser_type(g, None, g.rtype)
+                groupes.append([g])
+                sales.add(len(groupes) - 1)
+                if len(groupes) > 20000:
+                    raise VtxError(f"ligne {f.ligne} : « {f.nom} » a trop de versions : écrivez les types de ses paramètres")
+                change = True
+            if change:
+                sales |= appelants.get(f.nom, set()) | {k for k, g in enumerate(groupes) if f in g}
+                tard[0] = False
+                break
+        if not change:
+            break
+    for f in miennes:
+        ts = [t for t in getattr(f, "rend_types", ()) if t is not None]
+        if f.libre and f.libre[1] and f.rtype == "e" and not f.tabe_r and len(ts) + f.rend_nombre > 1 \
+                and any(t == "t" or t[:2] == "e[" or est_tab(t) for t in ts):
+            a, b = ([dire_rendu(t) for t in ts] + ["entier"])[:2]
+            raise VtxError(f"ligne {f.ligne} : « {f.nom} » rend tantôt un {a}, tantôt un {b} : une fonction rend une seule sorte de valeurs")
+    for q in sorted(libres & set(nombres)):
+        if any(t == "t" for (q_, _k), v in recus.items() if q_ == q for t, _z in v):
+            l = min(nombres[q])
+            raise VtxError(f"ligne {l} : le champ « {q[1]} » de {lisible(q[0])} reçoit des textes et des nombres : écrivez son type "
+                           f"({q[1]}: texte, ou {q[1]}: entier)")
+
+
+def dire_rendu(t):
+    return "entier" + t[1:] if t[:2] == "e[" else t[2:] if est_ref(t) else "dico" if t[:2] in ("D:", "N:") else "flottant" if t in FLOTTANTS \
+        else "logique" if t == "q" else dire_type(t)
+
+
+def est_dico(t):
+    """0.943 : le type d'un dictionnaire : « D:T » (dico[T]), « N:T » (dico_nombres[T])"""
+    return isinstance(t, str) and t[:2] in ("D:", "N:")
+
+
+NOMBRES_ECRITS = {"fnombre": "f", "snombre": "s", "inombre": "i", "wnombre": "w", "xnombre": "x", "qnombre": "q"}
+LETTRES_NOMBRES = ("x", "f", "s", "w", "i", "q")
 
 
 def dire_type(t):
@@ -10121,7 +12498,7 @@ def sans_type_texte(x):
     if isinstance(x, list):
         return [sans_type_texte(y) for y in x]
     if isinstance(x, tuple) and x:
-        if x[0] == "soit" and len(x) > 4 and (x[4] == "t" or est_tab(x[4])):
+        if x[0] == "soit" and len(x) > 4 and (x[4] == "t" or est_tab(x[4]) or est_dico(x[4])):
             x = x[:4] + ("e",) + x[5:]
         return tuple(sans_type_texte(y) if isinstance(y, (list, tuple)) else y for y in x)
     return x

@@ -1,0 +1,7 @@
+fonction noms(n) { si n == 0 { retour []; } soit r = []; ajouter(r, "a"); retour r; }
+fonction noms2(n) { si n == 0 { retour []; } retour ["a", "b"]; }
+fonction noms3(n) { si n == 0 { retour []; } retour noms2(n); }
+fonction noms4(n) { si n == 0 { retour []; } retour [1.5]; }
+fonction noms5(n) { si n == 0 { retour []; } retour [n]; }
+fonction noms6(n) { si n == 0 { retour []; } soit r = noms6(n - 1); ajouter(r, f"{n}"); retour r; }
+fonction principal() { afficher(noms(0), noms(1), noms2(0), noms2(1), noms3(0), noms3(1), noms4(0), noms4(1), noms5(0), noms5(1)); afficher(noms6(3)); }

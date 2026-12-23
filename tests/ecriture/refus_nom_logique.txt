@@ -1,0 +1,2 @@
+ligne 1 : « fusion » est un nom réservé de la logique à quatre valeurs
+ligne 1 : nom réservé de la logique à quatre valeurs : « fusion »

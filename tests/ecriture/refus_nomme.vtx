@@ -1,0 +1,2 @@
+fonction f(a, b = 1) { }
+fonction principal() { f(1, z: 1); }

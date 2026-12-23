@@ -1,0 +1,2 @@
+ligne 2 : « trier_par » donne 1 valeur à sa fonction, qui en attend 2 (trier_avec compare deux cases)
+ligne 2 : « trier_par » donne 1 valeur à sa fonction, qui en attend 2 (trier_avec compare deux cases)

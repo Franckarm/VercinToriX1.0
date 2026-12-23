@@ -1,0 +1,2 @@
+ligne 1 : un « si » qui rend une valeur a son « sinon »
+ligne 1 : un « si » qui rend une valeur a son « sinon »

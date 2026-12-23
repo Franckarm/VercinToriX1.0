@@ -1,0 +1,18 @@
+dunon;
+structure V { x: flottant, y: flottant }
+fonction norme(v: V) { retour racine(v.x * v.x + v.y * v.y); }
+fonction plus(a, b) { retour a + b; }
+fonction principal() {
+    soit v = V { x: 3.0, y: 4.0 };
+    afficher(norme(v), plus(1, 2), plus(1.5, 2.5), plus("a", "b"));
+    soit t = [1.5, 2.5, 0.5];
+    afficher(maximum(t), minimum(t), moyenne(t), tranche(t, 0, 2), premier(t));
+    soit d = dico();
+    ranger(d, "k", 2.25);
+    afficher(d, trouver(d, "k") sinon 1.0);
+    trier_par(t, fonction(x) { retour 0.0 - x; });
+    afficher(t, t[1..]);
+    soit u = tableau(2); u[0] = 7.5; afficher(u);
+    selon 0 - 3 { -5..0 { afficher("neg"); } 0..=5 { afficher("pos"); } autre { afficher("loin"); } }
+    afficher(f"{3.14159:.3} {t}");
+}

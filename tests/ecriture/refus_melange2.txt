@@ -1,0 +1,2 @@
+ligne 2 : « t » range des textes et des nombres : un tableau, un dictionnaire range une seule sorte de valeurs (une structure en range plusieurs)
+ligne 2 : « t » range des textes et des nombres : un tableau, un dictionnaire range une seule sorte de valeurs (une structure en range plusieurs)

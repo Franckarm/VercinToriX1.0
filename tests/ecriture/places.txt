@@ -1,0 +1,110 @@
+un texte[] ne range pas un entier (texte(n) écrit un nombre en texte)
+un texte[] ne range pas un entier (texte(n) écrit un nombre en texte)
+un texte[] ne range pas un entier (texte(n) écrit un nombre en texte)
+un texte[] ne range pas un entier (texte(n) écrit un nombre en texte)
+un texte[] ne range pas un flottant (texte(n) écrit un nombre en texte)
+un entier[] ne range pas un texte (nombre(t) lit un nombre écrit dans un texte)
+un entier[] ne range pas un texte (nombre(t) lit un nombre écrit dans un texte)
+un flottant[] ne range pas un texte
+accepté
+une valeur de type flottant ne va pas là où l'on attend un entier : entier(…) la convertit
+un texte[] ne range pas un entier (texte(n) écrit un nombre en texte)
+un entier[] ne range pas un texte (nombre(t) lit un nombre écrit dans un texte)
+un tableau de P ne reçoit que des P, pas un entier
+un entier[][] ne range pas un entier
+un texte et un nombre dans le même tableau : il range une seule sorte de valeurs (une structure en range plusieurs)
+un dico[texte] ne range pas un entier (texte(n) écrit un nombre en texte)
+un texte[] ne range pas un entier (texte(n) écrit un nombre en texte)
+accepté
+« t » est un texte : il ne reçoit pas un nombre (texte(n) écrit un nombre en texte)
+« s » est un texte : il ne reçoit pas un nombre (texte(n) écrit un nombre en texte)
+le champ « x » de P reçoit des textes et des nombres : écrivez son type (x: texte, ou x: entier)
+« n » est un entier : il ne reçoit pas un texte (nombre(t) lit un nombre écrit dans un texte)
+« n » reçoit un nombre (ligne 8), puis un texte : une seule sorte de valeurs
+« n » est un texte : il ne reçoit pas un nombre (texte(n) écrit un nombre en texte)
+accepté
+« d » range un texte (ligne 8), puis un texte[] : une seule sorte de valeurs
+un dico[flottant] ne range pas un texte
+un flottant[][] ne range pas un texte[]
+accepté
+un logique[] ne range pas un texte
+un texte[] ne range pas un entier[]
+un texte[] ne range pas un entier (texte(n) écrit un nombre en texte)
+un texte[] ne range pas un P
+« s » est un texte : il ne reçoit pas un nombre (texte(n) écrit un nombre en texte)
+accepté
+un entier[] ne range pas un texte (nombre(t) lit un nombre écrit dans un texte)
+« x » reçoit un nombre (ligne 8), puis un texte : une seule sorte de valeurs
+« x » reçoit un texte (ligne 8), puis un nombre : une seule sorte de valeurs
+« x » reçoit un entier[] (ligne 8), puis un texte : une seule sorte de valeurs
+« x » reçoit un texte (ligne 8), puis un entier[] : une seule sorte de valeurs
+« x » reçoit un P (ligne 8), puis un texte : une seule sorte de valeurs
+le champ « nom » de S est un texte : il ne reçoit pas un nombre
+le champ « nom » de S est un texte : il ne reçoit pas un nombre
+accepté
+accepté
+le champ « t » de S est un texte[] : il ne reçoit pas un texte
+le champ « t » de S est un texte[] : il ne reçoit pas un entier[]
+une valeur de type entier ne va pas là où l'on attend un P
+une valeur de type entier ne va pas là où l'on attend un P
+le champ « k » de S est un nombre : il ne reçoit pas un texte
+le champ « nom » de S est un texte : il ne reçoit pas un texte[]
+le champ « nom » de S est un texte : il ne reçoit pas un nombre
+une valeur de type P ne va pas là où l'on attend un entier
+« ft » attend un texte (son paramètre « t ») : il ne reçoit pas un texte[]
+une valeur de type P ne va pas là où l'on attend un entier
+« ft » attend un texte (son paramètre « t ») : il ne reçoit pas un nombre
+« fn » attend un nombre (son paramètre « n ») : il ne reçoit pas un texte[]
+une valeur de type P ne va pas là où l'on attend un entier
+« fa » attend un texte[] (son paramètre « t ») : il ne reçoit pas un texte
+l'argument 1 de fa attend un texte[], pas un entier[]
+« fa » attend un texte[] (son paramètre « t ») : il ne reçoit pas un nombre
+une valeur de type entier ne va pas là où l'on attend un P
+une valeur de type entier ne va pas là où l'on attend un P
+une valeur de type entier ne va pas là où l'on attend un P
+« - » ne s'applique pas à un texte
+accepté
+« + » ne s'applique pas à un entier[] (concatener(a, b) met deux tableaux bout à bout)
+« == » ne compare pas encore deux tableaux, case par case (comparez leurs longueurs, puis leurs cases)
+un texte ne se compare pas à un texte[]
+une référence se compare seulement (== ou !=) à une référence de même structure ou à nul
+une référence se compare seulement (== ou !=) à une référence de même structure ou à nul
+« * » ne s'applique pas à un entier[]
+« longueur » attend un texte ou un tableau : il ne reçoit pas un nombre
+une valeur de type P ne va pas là où l'on attend un entier
+« majuscules » attend un texte : il ne reçoit pas un nombre
+« joindre » attend des textes : il ne reçoit pas un entier[] (transformer(t, fonction(x) { retour texte(x); }) les écrit)
+« joindre » attend un tableau : il ne reçoit pas un texte
+« somme » attend un tableau : il ne reçoit pas un texte
+« t[i] » lit un texte ou un tableau : pas un nombre
+une lettre d'un texte ne se change pas ainsi : fabriquez un texte neuf (remplacer, t[..i] + "z" + t[i + 1..])
+une valeur de type P ne va pas là où l'on attend un entier
+« longueur » attend un texte ou un tableau : il ne reçoit pas un nombre
+une valeur de type P ne va pas là où l'on attend un entier
+une condition n'est pas un texte (comparez-le : t != nul, longueur(t) > 0)
+une condition n'est pas un entier[] (comparez-le : t != nul, longueur(t) > 0)
+une condition n'est pas un texte (comparez-le : t != nul, longueur(t) > 0)
+une condition n'est pas un texte (comparez-le : t != nul, longueur(t) > 0)
+une condition n'est pas un texte (comparez-le : t != nul, longueur(t) > 0)
+« racine » attend un nombre : il ne reçoit pas un texte
+« sinus » attend un nombre : il ne reçoit pas un texte
+« max » attend un nombre : il ne reçoit pas un texte
+« max » attend un nombre : il ne reçoit pas un texte
+« min » attend un nombre : il ne reçoit pas un texte
+« - » ne s'applique pas à un texte
+« decouper » attend un texte : il ne reçoit pas un nombre
+« remplacer » attend un texte : il ne reçoit pas un nombre
+« trouver » attend un dictionnaire : il ne reçoit pas un texte[]
+une clé de ce dictionnaire est un texte : elle n'est pas un nombre (dico_nombres() a des nombres pour clés)
+une clé de ce dictionnaire est un texte : elle n'est pas un nombre (dico_nombres() a des nombres pour clés)
+une clé de ce dictionnaire est un nombre : elle n'est pas un texte
+un texte ne se compare pas à un nombre (nombre(t) lit un nombre écrit dans un texte)
+un texte ne se compare pas à un nombre (nombre(t) lit un nombre écrit dans un texte)
+un texte ne se compare pas à un nombre (nombre(t) lit un nombre écrit dans un texte)
+une valeur de type flottant ne va pas là où l'on attend un entier : entier(…) la convertit
+une case se désigne par un nombre : pas par un texte
+accepté
+accepté
+« contient » cherche un nombre dans un texte[]
+« contient » cherche un texte dans un entier[]
+« indice » cherche un nombre dans un texte[]

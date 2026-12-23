@@ -1,0 +1,5 @@
+dunon;
+fonction principal() {
+    pour x dans [1.23456, 2.675, 0.005, 1234.5, 0.0, 99.999] { afficher(f"{x:.2} {x:.0} {x:.5} {0.0 - x:.1}"); }
+    afficher(decimales(3, 2), decimales(1.5S, 3), decimales(12, 0));
+}

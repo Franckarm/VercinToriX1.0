@@ -1,0 +1,2 @@
+fonction principal() { soit d = dico(); ranger(d, "k", 3);
+ ranger(d, "j", "x"); afficher(d); }

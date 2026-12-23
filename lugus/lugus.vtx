@@ -428,6 +428,9 @@ fonction lg_service(code, arg) {
     si code == 43 {
         retour systeme();
     }
+    si code == 62 {
+        retour __service(62, 0);                  // 0.943 : l'écart entre l'heure du lieu et le temps universel
+    }
     si code == 44 {
         @2[LG_R + LG_ARRET] = 1;
         @2[LG_R + LG_CODE] = arg;

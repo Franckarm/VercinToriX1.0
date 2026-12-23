@@ -1,0 +1,4 @@
+fonction f(t) { retour longueur(t); }
+fonction g(t) { afficher(t); }
+fonction h(a, t) { ajouter(t, a); retour t; }
+fonction principal() { afficher(f([]), f(["a"])); g([]); g(["a"]); g([1.5]); afficher(h("x", []), h("y", ["z"])); afficher(h(1, []), h(2.5, [])); }

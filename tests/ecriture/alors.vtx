@@ -1,0 +1,6 @@
+fonction double(x) { retour 2 * x; }
+reaction calcul(a) -> r {
+    = si a > 3 alors double(a) sinon a + 1 -> b
+    = si b < 2 alors b sinon double(b) + 1 -> r
+}
+fonction principal() { afficher(calcul(1), calcul(5)); soit d = dico(); ranger(d, "a", 4); afficher(trouver(d, "a") sinon 2, trouver(d, "z") sinon 2); }

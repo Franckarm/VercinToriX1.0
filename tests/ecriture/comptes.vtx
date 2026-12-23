@@ -1,0 +1,22 @@
+structure Compte { nom: texte, solde: flottant, mouvements: flottant[] }
+enumeration Action { depot, retrait, rien }
+fonction appliquer(c: Compte, a: Action, m: flottant): (Compte, texte) {
+    soit avis = selon a {
+        depot { c.solde += m; "déposé" }
+        retrait si c.solde >= m { c.solde -= m; "retiré" }
+        retrait { "refusé" }
+        rien, inconnu { "rien" }
+    };
+    ajouter(c.mouvements, m);
+    retour (c, avis);
+}
+fonction resume(cs) { soit s = 0.0; pour c dans cs { s += c.solde; } retour f"{longueur(cs)} comptes, {s:.2} en tout"; }
+fonction principal() {
+    soit c = Compte { nom: "Ana", solde: 10.0, mouvements: [] };
+    soit avis = "";
+    (c, avis) = appliquer(c, Action.depot, 5.5); afficher(avis, c.solde);
+    (_, avis) = appliquer(c, Action.retrait, 100.0); afficher(avis, c.solde);
+    (c, avis) = appliquer(c, Action.retrait, 0.5); afficher(avis, c.solde);
+    afficher(resume([c, Compte { nom: "Bob", ..c }]), c);
+    pour a dans Action { afficher(a, appliquer(c, a, 1.0).c1); }
+}

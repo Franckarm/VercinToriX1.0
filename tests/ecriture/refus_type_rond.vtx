@@ -1,0 +1,2 @@
+type A = B; type B = A;
+fonction principal() { soit x: A = 3; }

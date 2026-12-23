@@ -1,0 +1,2 @@
+fonction dire(n) { si n > 3 { retour "grand"; } retour 3; }
+fonction principal() { afficher(dire(4), dire(1)); }

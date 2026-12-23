@@ -1,0 +1,10 @@
+fonction principal() {
+    afficher([[], [1.5]]); afficher([["a"], []]); 
+    soit r = []; ajouter(r, []); ajouter(r[0], "x"); afficher(r);
+    soit c = 1;
+    soit v = si c == 1 { [] } sinon { ["a"] }; ajouter(v, "b"); afficher(v);
+    soit w = []; si c == 1 { w = ["z"]; } afficher(w);
+    soit u = ["z"]; u = []; ajouter(u, "k"); afficher(u);
+    soit g = []; afficher(g);
+    soit d = dico(); ranger(d, "a", []); ajouter(trouver(d, "a"), "x"); afficher(d);
+}

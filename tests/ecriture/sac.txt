@@ -1,0 +1,7 @@
+0 épée rangé en 1
+1 enclume trop lourd
+2 gui rangé en 2
+épée (3.5 kg), gui (0.2 kg) 3.7
+ enclume   100
+    épée    40
+145 80.0

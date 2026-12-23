@@ -1,0 +1,9 @@
+constante K = 7;
+fonction pg(a) { afficher(a); retour a; }
+fonction g(k) { retour k + 1; }
+fonction z(n: entier) { retour pg(n); }
+fonction w(n) { soit m = n * 2; soit k = m; retour pg(k); }
+fonction principal() {
+  soit a = [1, 2]; soit n = longueur(a); pour i dans 0..2 { pg(i); pg(a[i]); } pg(n); pg(g(n)); z(3); w(4); pg("a"); pg(2.5); pg([1, 2]); pg(["x"]); pg(K); pg(vrai);
+  soit c = "é"[0]; pg(c); pg(transformer(a, fonction(x) { retour pg(x) + 1; })); 
+}

@@ -1,0 +1,28 @@
+// un petit inventaire
+enumeration Sorte { arme, outil, potion }
+structure Objet { nom, sorte: Sorte, poids, prix }
+structure Sac { objets: Objet[], limite }
+fonction poids_total(s: Sac) { soit p = 0.0; pour o dans s.objets { p += o.poids; } retour p; }
+fonction mettre(s: Sac, o: Objet): entier? {
+    si poids_total(s) + o.poids > s.limite { retour inconnu; }
+    ajouter(s.objets, o);
+    retour longueur(s.objets);
+}
+fonction resume(s: Sac) {
+    soit noms = transformer(s.objets, fonction(o) { retour f"{o.nom} ({o.poids:.1} kg)"; });
+    retour joindre(noms, ", ");
+}
+fonction principal() {
+    soit sac = Sac { objets: [], limite: 10.0 };
+    soit tas = [Objet { nom: "épée", sorte: Sorte.arme, poids: 3.5, prix: 40 }, Objet { nom: "enclume", sorte: Sorte.outil, poids: 80.0, prix: 100 },
+                Objet { nom: "gui", sorte: Sorte.potion, poids: 0.2, prix: 5 }];
+    pour i, o dans tas {
+        soit place = mettre(sac, o) sinon 0;
+        afficher(i, o.nom, si place > 0 { f"rangé en {place}" } sinon { "trop lourd" });
+    }
+    afficher(resume(sac), poids_total(sac));
+    soit chers = filtrer(tas, fonction(o) { retour o.prix > 10; });
+    trier_par(chers, fonction(o) { retour o.nom; });
+    pour o dans chers { afficher(f"{o.nom:>8} {o.prix:5}"); }
+    afficher(plier(tas, fonction(acc, o) { retour acc + o.prix; }, 0), maximum(transformer(tas, fonction(o) { retour o.poids; })));
+}

@@ -1,0 +1,2 @@
+structure P { x, y }
+fonction principal() { soit t = [P { x: 3, y: 1 }, P { x: 1, y: 2 }]; trier_decroissant(t); afficher(t); }

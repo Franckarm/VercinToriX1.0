@@ -741,7 +741,13 @@ fn lugus() {
     } else if args.len() >= 3 && args[1] == "renouveler" {
         // vtxc128 se compile lui-même deux fois : les deux résultats doivent être les mêmes (point fixe)
         let m1 = compiler_ou_sortir(&nombres128(VTXC128), &args[2], COMPILATEUR128);
-        let m2 = compiler_ou_sortir(&m1, &args[2], COMPILATEUR128);
+        let mut m2 = compiler_ou_sortir(&m1, &args[2], COMPILATEUR128);
+        // 0.943 : quand le nouveau compilateur écrit d'autres mots que l'ancien (pour lui-même aussi), un tour de plus
+        let mut m1 = m1;
+        if m1 != m2 {
+            m1 = compiler_ou_sortir(&m2, &args[2], COMPILATEUR128);
+            std::mem::swap(&mut m1, &mut m2);
+        }
         if m1 != m2 {
             dire!("pas de point fixe : vtxc128.mots n'est pas renouvelé");
             sortir(1);

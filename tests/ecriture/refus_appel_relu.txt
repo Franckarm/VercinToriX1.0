@@ -1,0 +1,2 @@
+ligne 1 : « += » relirait un appel : rangez-le d'abord dans une variable
+ligne 1 : « += » relirait un appel : rangez-le d'abord dans une variable

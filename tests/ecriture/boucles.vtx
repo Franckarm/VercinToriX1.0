@@ -1,0 +1,21 @@
+fonction f(x, y = 3) { retour x * y; }
+fonction p(x): entier? { si x == 0 { retour inconnu; } retour 100 / x; }
+fonction q(a, b): texte? { selon p(a) { vrai(v) { retour f"{v + b}"; } autre { retour inconnu; } } }
+fonction somme_si(t, garde) { soit s = 0; pour x dans t { si garde(x) { s += x; } } retour s; }
+fonction quatre(l: logique) { retour selon l { vrai { "v" } faux { "f" } inconnu { "i" } variable { "x" } }; }
+fonction principal() {
+    afficher(q(4, 1) sinon "non", q(0, 1) sinon "non");
+    afficher(somme_si([1, 2, 3, 4], fonction(x) { retour x % 2 == 0; }));
+    afficher(quatre(vrai), quatre(inconnu), quatre(variable));
+    soit x = 10;
+    soit y = { soit z = x * 2; si z > 15 { z - 15 } sinon { 0 } };
+    x = selon y { 5 { selon x { 10 { 1 } autre { 2 } } } autre { 3 } };
+    afficher(x, y);
+    soit t = [[1, 2], [3, 4]];
+    pour i dans 0..2 { (t[i][0], t[i][1]) = (t[i][1], t[i][0]); }
+    afficher(t);
+    a: pour i dans 0..3 { b: pour j dans 0..3 { pour k dans 0..3 { si k == 1 { continuer b; } si j == 2 { continuer a; } si i == 2 { arreter a; } ecrire(f"{i}{j}{k} "); } } }
+    afficher("fin");
+    soit g = 7; g <<= 2; g ^= 5; g |= 64; g >>= 1; g &= 0xFF; g %= 50;
+    afficher(g, 0xFF, 'a', "\u{1F600}"[0]);
+}

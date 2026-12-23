@@ -1,0 +1,4 @@
+5
+raté : division par zéro
+1 22 0
+ligne 2 : « rien »

@@ -1,0 +1,49 @@
+// un petit interprète : jetons, piles, variables
+structure Jeton { genre, texte, valeur }
+fonction est_chiffre_(c) { retour c >= '0' && c <= '9'; }
+fonction jetons(src) {
+    soit r = []; soit i = 0; soit n = longueur(src);
+    tantque i < n {
+        soit c = src[i];
+        si c == ' ' { i += 1; continuer; }
+        si est_chiffre_(c) {
+            soit d = i;
+            tantque i < n && est_chiffre_(src[i]) { i += 1; }
+            ajouter(r, Jeton { genre: "nombre", texte: src[d..i], valeur: nombre(src[d..i]) });
+            continuer;
+        }
+        ajouter(r, Jeton { genre: "signe", texte: src[i..=i], valeur: 0 });
+        i += 1;
+    }
+    retour r;
+}
+fonction priorite(s) { retour selon s { "+" { 1 } "-" { 1 } "*" { 2 } "/" { 2 } autre { 0 } }; }
+fonction postfixe(js) {
+    soit sortie_ = []; soit pile = [];
+    pour j dans js {
+        si j.genre == "nombre" { ajouter(sortie_, j); }
+        sinon si j.texte == "(" { ajouter(pile, j); }
+        sinon si j.texte == ")" { tantque pile[longueur(pile) - 1].texte != "(" { ajouter(sortie_, retirer(pile)); } retirer(pile); }
+        sinon {
+            tantque longueur(pile) > 0 && priorite(pile[longueur(pile) - 1].texte) >= priorite(j.texte) { ajouter(sortie_, retirer(pile)); }
+            ajouter(pile, j);
+        }
+    }
+    tantque longueur(pile) > 0 { ajouter(sortie_, retirer(pile)); }
+    retour sortie_;
+}
+fonction evaluer(js) {
+    soit p = [];
+    pour j dans js {
+        si j.genre == "nombre" { ajouter(p, j.valeur); continuer; }
+        soit b = retirer(p); soit a = retirer(p);
+        ajouter(p, selon j.texte { "+" { a + b } "-" { a - b } "*" { a * b } "/" { a / b } autre { 0 } });
+    }
+    retour p[0];
+}
+fonction principal() {
+    pour e dans ["1 + 2 * 3", "(1 + 2) * 3", "100 / (2 + 3) - 4"] {
+        soit po = postfixe(jetons(e));
+        soit m = joindre(transformer(po, fonction(j) { retour j.texte; }), " "); afficher(f"{e:<20} -> {m:<18} = {evaluer(po)}");
+    }
+}

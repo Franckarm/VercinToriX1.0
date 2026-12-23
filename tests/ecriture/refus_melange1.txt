@@ -1,0 +1,2 @@
+ligne 3 : le champ « nom » de P reçoit des textes et des nombres : écrivez son type (nom: texte, ou nom: entier)
+ligne 3 : le champ « nom » de P reçoit des textes et des nombres : écrivez son type (nom: texte, ou nom: entier)

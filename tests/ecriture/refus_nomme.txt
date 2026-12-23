@@ -1,0 +1,2 @@
+ligne 2 : « f » n'a pas de paramètre « z »
+ligne 2 : « f » n'a pas de paramètre « z »

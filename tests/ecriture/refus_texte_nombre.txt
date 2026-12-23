@@ -1,0 +1,2 @@
+ligne 1 : un texte ne se compare pas à un nombre (nombre(t) lit un nombre écrit dans un texte)
+ligne 1 : un texte ne se compare pas à un nombre (nombre(t) lit un nombre écrit dans un texte)

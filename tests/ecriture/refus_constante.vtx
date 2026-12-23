@@ -1,0 +1,1 @@
+fonction principal() { constante A = 4; A = 5; }

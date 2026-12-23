@@ -1528,6 +1528,23 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    message que celui que l'essai attendait ; le critère de l'essai corrigé (arrêté, et aucun résultat), rejoué, conforme. Graine
    identique. Reste noté : le 65e champ de `nul` n'est pas vu ; la machine des mots sous Windows rend le temps universel (à la
    0.943, une fois que le père connaîtra le service 62) ; les cubes sur disque dans la machine des mots.*
+   *0.943 (23 décembre, les manques d'abord : « qu'il rivalise, dans sa richesse, avec Rust ») : 66 façons d'écrire de Rust essayées ;
+   un quart passait, les deux tiers maintenant. (1) L'écriture (docs/vtx-langage.md, section 33) : `+=`, `1..=5`, `par -1`, les
+   étiquettes de boucle, `si` et `selon` qui rendent une valeur n'importe où, plusieurs résultats, valeurs par défaut, arguments
+   nommés, `f"{x:.2}"`, `t[a..b]`, `Point { x, ..p }`, `f(x) sinon v`… : réécrits dans le langage d'avant, aucune machine n'a changé.
+   (2) Les types que l'on n'écrit pas (section 34) : devinés de tout le programme, une version par type (`plus_grand` pour des
+   nombres, des flottants, des textes) ; `[]` va avec n'importe quel tableau ; ce qui se contredit est refusé, à la ligne ; chaque
+   valeur à sa place (110 cas essayés : `majuscules(3)`, `ajouter(noms, 2)`, `si "a"`…, 100 refusés, avec la raison). Avant,
+   `filtrer` sur des textes, `retour [];` dans une branche, un tri fusion de textes montraient des adresses, sans rien dire. (3) Une
+   fonction ou un champ ne prend plus un nom de la logique (`fusion`). (4) Plus de 4 Go de mémoire : dit (avant, la table des pages
+   pleine se cherchait sans fin ; trouvé en compilant vtx par lui-même). (5) L'heure du lieu dans la machine des mots. Une trentaine de
+   petits programmes écrits comme en Rust ont trouvé la moitié de ces fautes ; les programmes au hasard en ont trouvé deux que les 407 du
+   dépôt ne voyaient pas (le `sinon` d'une réaction, un entier_32 avec un entier). La
+   vérification complète, jouée deux fois (326 min, puis 192 : l'outil n'est plus forgé à chaque étape) : 98 étapes sur 99 ; l'autre, les
+   tableaux de la 0.938 : son essai rangeait exprès un nombre dans un texte[], ce que vtx refuse maintenant ; l'essai corrigé, rejoué,
+   conforme. Graine identique. Restent à la 0.944 : l'énumération qui porte
+   des données, les méthodes, les structures pour tous les types, les interfaces, `?`, les opérateurs, un uplet dans un tableau ; à la
+   0.945 : ensembles, files, JSON, entiers de 8 et 16 bits, fils et canaux, avertissements.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -1,0 +1,10 @@
+tracer;
+fonction premier_mot(s) { soit m = mots(s); si longueur(m) == 0 { echouer("vide"); } retour m[0]; }
+fonction essai(s) { soit r = "?"; essayer { r = premier_mot(s); } sinon (e) { r = "erreur : " + e; } retour r; }
+fonction lettre(s, i) { retour s[i]; }
+fonction case(t, i) { retour t[i]; }
+fonction principal() {
+    afficher(essai("bon jour"), essai(""));
+    essayer { afficher(lettre("abc", 1)); afficher(lettre("abc", 7)); } sinon (e) { afficher(e); }
+    essayer { afficher(case([1.5], 0), case(["x"], 0)); afficher(case([1, 2], 9)); } sinon (e) { afficher(e); }
+}

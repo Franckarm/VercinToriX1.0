@@ -1,0 +1,2 @@
+ligne 2 : « g » attend un entier (son paramètre « t ») : il ne reçoit pas un texte (nombre(t) lit un nombre écrit dans un texte)
+ligne 2 : « g » attend un entier (son paramètre « t ») : il ne reçoit pas un texte (nombre(t) lit un nombre écrit dans un texte)

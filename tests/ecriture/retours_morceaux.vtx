@@ -1,0 +1,5 @@
+fonction parties(t) { si longueur(t) == 0 { retour [t]; } soit r = []; pour p dans parties(t[1..]) { ajouter(r, p); soit q = [t[0]]; pour x dans p { ajouter(q, x); } ajouter(r, q); } retour r; }
+fonction chemin(n) { si n == 0 { retour ["début"]; } soit r = []; pour x dans chemin(n - 1) { ajouter(r, x); } ajouter(r, texte(n)); retour r; }
+fonction chemin2(n) { si n == 0 { retour ["début"]; } soit r = []; pour x dans chemin2(n - 1) { ajouter(r, x); } retour r; }
+fonction hv(t) { si longueur(t) == 0 { retour [0.0]; } retour t; }
+fonction principal() { afficher(parties([1, 2])); afficher(parties(["a", "b"])); afficher(chemin(2), chemin2(2)); afficher(hv([1.5]), hv([])); }

@@ -1,0 +1,31 @@
+structure Point { x: flottant, y: flottant }
+structure Perso { nom: texte, age, amis: texte[], place: Point }
+type Notes = flottant[];
+fonction moyenne_de(n: Notes) { si longueur(n) == 0 { retour 0.0; } retour somme(n) / flottant(longueur(n)); }
+fonction neuf(nom, age = 18) { retour Perso { nom, age, amis: [], place: Point { x: 0.0, y: 0.0 } }; }
+fonction vieillir(p: Perso, de = 1) { p.age += de; retour p; }
+fonction decrire(p: Perso) { retour f"{p.nom} ({p.age} ans, {longueur(p.amis)} amis)"; }
+fonction chercher(ps, nom): Perso? { pour p dans ps { si p.nom == nom { retour p; } } retour inconnu; }
+fonction bornes(t) { soit (a, b) = (t[0], t[0]); pour x dans t { si x < a { a = x; } si x > b { b = x; } } retour (a, b); }
+fonction pire_et_mieux(t: flottant[]): (flottant, flottant) { retour (minimum(t), maximum(t)); }
+fonction principal() {
+    soit ps = [neuf("Ana", 30), neuf(nom: "Bob"), neuf("Cléa", age: 7)];
+    ajouter(ps[0].amis, "Bob");
+    ajouter(ps[0].amis, "Zoé");
+    pour p dans ps { afficher(decrire(vieillir(p))); }
+    trier_par(ps, fonction(p) { retour p.age; });
+    afficher(transformer(ps, fonction(p) { retour p.nom; }));
+    afficher(joindre(transformer(filtrer(ps, fonction(p) { retour p.age > 8; }), fonction(p) { retour majuscules(p.nom); }), "+"));
+    soit q = chercher(ps, "Bob") sinon neuf("personne");
+    soit r = chercher(ps, "Max") sinon neuf("personne", 0);
+    afficher(decrire(q), decrire(r));
+    soit (a, b) = bornes([4, 2, 9]);
+    soit (m, n) = pire_et_mieux([1.5, 0.25]);
+    afficher(a, b, m, n, moyenne_de([1.0, 2.0]), moyenne_de([]));
+    soit total = plier(ps, fonction(s, p) { retour s + p.age; }, 0);
+    afficher(total);
+    ps[1].place.x += 2.5;
+    soit pl = ps[1].place;
+    soit loin = Point { y: 9.0, ..pl };
+    afficher(loin, ps[1].place);
+}

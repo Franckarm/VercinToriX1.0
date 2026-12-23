@@ -1,0 +1,24 @@
+constante TVA = 0.2;
+constante JOURS = ["lun", "mar", "mer"];
+fonction ttc(ht, taux = TVA) { retour ht * (1.0 + taux); }
+fonction jour(n) { retour JOURS[n % longueur(JOURS)]; }
+fonction accumuler(fs, x) { pour f dans fs { x = f(x); } retour x; }
+fonction composer(f, g) { retour fonction(x) { retour g(f(x)); }; }
+fonction compte_a_rebours(n) { soit r = ""; pour i dans 1..=n par -1 { r += f"{i}… "; } retour r + "partez"; }
+fonction matrice(n, f) { soit m = []; pour i dans 0..n { soit l = []; pour j dans 0..n { ajouter(l, f(i, j)); } ajouter(m, l); } retour m; }
+fonction transposee(m) { soit r = []; pour j dans 0..longueur(m[0]) { soit l = []; pour ligne dans m { ajouter(l, ligne[j]); } ajouter(r, l); } retour r; }
+fonction principal() {
+    afficher(f"{ttc(100.0):.2} {ttc(100.0, 0.055):.2} {ttc(taux: 0.1, ht: 10.0)}");
+    afficher(jour(4), accumuler([fonction(x) { retour x + 1; }, fonction(x) { retour x * 10; }], 2));
+    soit h = composer(fonction(x) { retour x + 1; }, fonction(x) { retour x * x; });
+    afficher(h(4), compte_a_rebours(3));
+    soit m = matrice(3, fonction(i, j) { retour 10 * i + j; });
+    afficher(m, transposee(m), transposee([["a", "b"], ["c", "d"]]));
+    soit total = 0.0; soit noms = [];
+    pour_chacun([1.5, 2.5], fonction(x) { total += x; });
+    pour_chacun(["u", "v"], fonction(s) { ajouter(noms, s); });
+    afficher(total, longueur(noms));
+    soit s = "";
+    pour c dans "héé" par -1 { s += car_texte(c); }
+    afficher(s, s == "ééh");
+}

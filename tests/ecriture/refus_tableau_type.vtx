@@ -1,0 +1,2 @@
+fonction f(t: texte[]) { afficher(t); }
+fonction principal() { f([1, 2]); }

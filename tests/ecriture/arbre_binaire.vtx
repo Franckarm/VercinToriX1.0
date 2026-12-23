@@ -1,0 +1,39 @@
+// une file de tâches, des chaînes, des nombres relatifs
+structure Tache { nom: texte, rang: entier, faite: logique }
+structure Noeud { valeur, gauche: Noeud, droite: Noeud }
+fonction inserer_(n: Noeud, v): Noeud {
+    si n == nul { retour Noeud { valeur: v }; }
+    si v < n.valeur { n.gauche = inserer_(n.gauche, v); } sinon { n.droite = inserer_(n.droite, v); }
+    retour n;
+}
+fonction parcourir(n: Noeud, r) { si n == nul { retour; } parcourir(n.gauche, r); ajouter(r, n.valeur); parcourir(n.droite, r); }
+fonction hauteur(n: Noeud) { retour si n == nul { 0 } sinon { 1 + max(hauteur(n.gauche), hauteur(n.droite)) }; }
+fonction palindrome(t) {
+    soit (i, j) = (0, longueur(t));
+    tantque i + 1 < j { j -= 1; si t[i] != t[j] { retour faux; } i += 1; }
+    retour vrai;
+}
+fonction cesar(t, k) {
+    soit r = "";
+    pour c dans t {
+        r += selon c {
+            'a'..='z' { car_texte((c - 'a' + k) % 26 + 'a') }
+            'A'..='Z' { car_texte((c - 'A' + k) % 26 + 'A') }
+            autre { car_texte(c) }
+        };
+    }
+    retour r;
+}
+fonction principal() {
+    soit racine_: Noeud = nul;
+    pour v dans [5, 2, 8, 1, 9, 3] { racine_ = inserer_(racine_, v); }
+    soit r = []; parcourir(racine_, r); afficher(r, hauteur(racine_));
+    afficher(palindrome("radar"), palindrome("gaulois"));
+    afficher(cesar("Ave Vercingetorix", 3), cesar(cesar("Alea", 5), 21));
+    soit ts = [Tache { nom: "b", rang: 2, faite: faux }, Tache { nom: "a", rang: 1, faite: vrai }];
+    trier_par(ts, fonction(t) { retour t.rang; });
+    pour t dans ts { afficher(t); }
+    afficher(ts);
+    soit restantes = compter_si(ts, fonction(t) { retour t.faite == faux; });
+    soit s = si restantes > 1 { "s" } sinon { "" }; afficher(f"{restantes} tâche{s}");
+}

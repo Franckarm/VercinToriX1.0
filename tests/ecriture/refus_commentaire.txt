@@ -1,0 +1,2 @@
+ligne 1 : commentaire « /* » sans « */ »
+ligne 1 : commentaire « /* » sans « */ »

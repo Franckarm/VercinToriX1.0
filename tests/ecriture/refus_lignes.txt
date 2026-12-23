@@ -1,0 +1,2 @@
+ligne 2 : variable « z » inconnue
+ligne 2 : variable inconnue : « z »

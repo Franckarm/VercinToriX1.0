@@ -1,0 +1,11 @@
+structure Perso { nom, age, notes, chef: Perso }
+structure Boite { quoi, combien }
+fonction bavard(p: Perso) { afficher(p.nom + " a " + p.age); }
+fonction principal() {
+    soit a = Perso { nom: "Ana", age: 3, notes: [1.5, 2.5] };
+    a.notes[0] = 4.0;
+    bavard(a);
+    afficher(a);
+    soit b = Boite { quoi: "clé", combien: 2 };
+    afficher(b.quoi, b.combien * 2, longueur(b.quoi));
+}

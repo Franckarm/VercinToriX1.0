@@ -1,0 +1,2 @@
+Machine { etat: attente, pannes: 1, journal: ["attente -> marche", "marche -> panne", "panne -> attente", "attente -> marche", "marche -> attente"] }
+[0, 5, 3, 6]

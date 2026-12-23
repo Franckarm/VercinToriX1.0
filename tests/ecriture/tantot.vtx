@@ -1,0 +1,4 @@
+// un paramètre comparé à un numéro : tantôt un texte, tantôt un numéro, il reste un entier (chimie/adn_lecteur.vtx, charger)
+constante POSE = 12345;
+fonction charger(chemin) { si chemin == POSE { retour 1; } retour longueur(chemin); }
+fonction principal() { afficher(charger("abc"), charger(POSE)); }

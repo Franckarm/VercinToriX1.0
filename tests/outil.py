@@ -1,5 +1,5 @@
 """0.939 : l'outil vtx (vtxc/vtx.vtx) en code machine, pour les essais : forgé une fois par la machine Rust (deux minutes),
-gardé au nom de ses sources ; les essais suivants le reprennent.
+gardé au nom de ses sources ; les essais suivants le reprennent (verifier.py vide son dossier après chaque étape : VTX_OUTIL_DIR).
 
     from outil import outil
     vtx = outil()"""
@@ -18,7 +18,7 @@ def outil():
     h = hashlib.sha256()
     for f in SOURCES:
         h.update(open(os.path.join(racine, *f.split("/")), "rb").read())
-    d = os.path.join(tempfile.gettempdir(), "vtx-outil-" + h.hexdigest()[:16])
+    d = os.path.join(os.environ.get("VTX_OUTIL_DIR") or tempfile.gettempdir(), "vtx-outil-" + h.hexdigest()[:16])
     exe = os.path.join(d, "vtx" + EXT)
     if not os.path.exists(exe):
         os.makedirs(d, exist_ok=True)

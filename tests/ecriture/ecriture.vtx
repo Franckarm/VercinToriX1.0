@@ -1,0 +1,40 @@
+/* des mots /* dedans */ */
+structure Point { x, y }
+type Age = entier;
+enumeration Outil { pinceau, gomme }
+fonction divmod(a, b) { retour (a / b, a % b); }
+fonction info(k): (entier, texte) { retour si k == 1 { (1, "un") } sinon { (2, "deux") }; }
+fonction f(a, b = 2, c = 5) { afficher(a, b, c); retour a + b; }
+exemple f(1) == 3;
+fonction principal() {
+    soit x = 3; x += 1; x -= 2; x *= 5; x /= 2; x <<= 1; x |= 1; x ^= 2; x &= 255; x %= 100; x >>= 1;
+    afficher(x);
+    pour i dans 1..=3 { afficher(i); }
+    pour i dans 0..5 par -2 { afficher(i); }
+    soit t = [10, 20, 30];
+    t[1] += 5;
+    pour v dans t par -1 { afficher(v); }
+    pour i, v dans t par -1 { afficher(i, v); }
+    dehors: pour i dans 0..4 { pour j dans 0..3 { si j == 1 { continuer dehors; } si i == 2 { arreter dehors; } afficher(i, j); } }
+    haut: tantque x > 0 { x -= 1; pour j dans 0..2 { pour k dans 0..2 { si k == 1 { arreter haut; } } } }
+    soit (q, r) = divmod(17, 5);
+    (q, r) = (r, q);
+    soit (n, _) = divmod(7, 2);
+    afficher(q, r, n);
+    soit y = si x > 2 { soit k = 4; k * 3 } sinon si x == 0 { 5 } sinon { 20 };
+    soit z = selon x { 1 { 15 } 23 { 95 } autre { 25 } };
+    soit b = { soit a = 2; a * 3 };
+    afficher(y, z, b, f(1), f(1, c: 9), f(b: 7, a: 1));
+    constante K = 12;
+    soit Point { x: px, y: py } = Point { x: K, y: 2 };
+    soit y2 = 4;
+    soit p = Point { x, y: y2 };
+    soit p2 = Point { x: 9, ..p };
+    afficher(px, py, p2.y, p.x);
+    soit g: Age = 5;
+    afficher(g);
+    y = si y > 3 { 1 } sinon { 0 };
+    pour o dans Outil { afficher(entier(o)); }
+    soit m = fonction(a) { soit s = 0; pour i dans 0..=a { s += i; } retour s; };
+    afficher(m(4), "\u{e9}", '\u{e9}');
+}

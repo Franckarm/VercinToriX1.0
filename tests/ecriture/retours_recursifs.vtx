@@ -1,0 +1,23 @@
+fonction a(n) { si n == 0 { retour []; } retour b(n - 1); }
+fonction b(n) { retour a(n); }
+fonction c(n) { si n == 0 { retour []; } soit r = c(n - 1); ajouter(r, n); retour r; }
+fonction d(n) { si n == 0 { retour []; } soit r = e(n - 1); ajouter(r, "d"); retour r; }
+fonction e(n) { si n == 0 { retour []; } soit r = d(n - 1); ajouter(r, "e"); retour r; }
+fonction inverse(t) { si longueur(t) == 0 { retour []; } soit r = inverse(t[1..]); ajouter(r, t[0]); retour r; }
+fonction perm(t) {
+    si longueur(t) <= 1 { retour [t]; }
+    soit r = [];
+    pour i dans 0..longueur(t) {
+        soit autres = [];
+        pour j, x dans t { si j != i { ajouter(autres, x); } }
+        pour p dans perm(autres) { soit q = [t[i]]; pour x dans p { ajouter(q, x); } ajouter(r, q); }
+    }
+    retour r;
+}
+fonction mots(t) { si t == "" { retour []; } soit k = position(t, " "); si k > 1000 { retour [t]; } soit r = [t[..k]]; pour m dans mots(t[k + 1..]) { ajouter(r, m); } retour r; }
+fonction principal() {
+    afficher(a(3), c(3)); afficher(d(3));
+    afficher(inverse([1, 2, 3]), inverse(["x", "y"]), inverse([0.5, 1.5]));
+    afficher(perm([1, 2, 3])); afficher(perm(["a", "b"]));
+    afficher(mots("le gui du chêne"));
+}

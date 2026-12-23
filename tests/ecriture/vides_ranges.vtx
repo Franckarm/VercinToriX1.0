@@ -1,0 +1,13 @@
+fonction empiler(p, x) { ajouter(p, x); }
+fonction choisir(c) { soit r = []; si c == 1 { r = ["un"]; } sinon si c == 2 { r = [f"{c}"]; } retour r; }
+fonction lignes_de(n) { soit g = []; pour i dans 0..n { soit l = []; pour j dans 0..n { ajouter(l, si i == j { 1.0 } sinon { 0.0 }); } ajouter(g, l); } retour g; }
+fonction vides(n) { soit g = []; pour i dans 0..n { ajouter(g, []); } ajouter(g[1], "x"); retour g; }
+structure S { nom, tas }
+fonction neuve(nom) { retour S { nom, tas: [] }; }
+fonction principal() { afficher(vides(3));
+    soit p = []; empiler(p, "a"); empiler(p, "b"); afficher(p);
+    afficher(choisir(0), choisir(1), choisir(2)); afficher(lignes_de(2));
+    soit s = neuve("s"); ajouter(s.tas, "t"); afficher(s);
+    soit m = []; ajouter(m, []); ajouter(m, ["k"]); afficher(m);
+   
+}

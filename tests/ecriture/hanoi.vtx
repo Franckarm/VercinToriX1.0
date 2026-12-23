@@ -1,0 +1,22 @@
+// souvenirs, bits, dates, récursion croisée
+constante JOURS = ["lun", "mar", "mer"];
+fonction pair(n) { retour si n == 0 { 1 } sinon { impair(n - 1) }; }
+fonction impair(n) { retour si n == 0 { 0 } sinon { pair(n - 1) }; }
+fonction chemins(memo, x, y) {
+    si x == 0 || y == 0 { retour 1; }
+    soit k = f"{x},{y}";
+    si existe(memo, k) { retour trouver(memo, k); }
+    soit v = chemins(memo, x - 1, y) + chemins(memo, x, y - 1);
+    ranger(memo, k, v);
+    retour v;
+}
+fonction binaire(n) { soit t = ""; tantque n > 0 { t = si n & 1 == 1 { "1" } sinon { "0" } + t; n >>= 1; } retour si t == "" { "0" } sinon { t }; }
+fonction duree(s) { retour f"{s / 3600:02}:{s / 60 % 60:02}:{s % 60:02}"; }
+fonction hanoi(n, a, b, c, coups) { si n == 0 { retour; } hanoi(n - 1, a, c, b, coups); ajouter(coups, f"{a}→{c}"); hanoi(n - 1, b, a, c, coups); }
+fonction principal() {
+    afficher(pair(10), impair(7), chemins(dico(), 16, 16));
+    afficher(binaire(10), binaire(0), duree(3725));
+    pour i, j dans JOURS { ecrire(f"{i}:{j} "); } afficher();
+    soit coups = []; hanoi(3, "A", "B", "C", coups); afficher(longueur(coups), joindre(coups, " "));
+    soit x = 0xFF; x ^= 0x0F; x |= 1; x <<= 4; afficher(x, x % 7);
+}

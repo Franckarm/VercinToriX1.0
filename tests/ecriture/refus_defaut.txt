@@ -1,0 +1,2 @@
+ligne 1 : « b » vient après un paramètre qui a une valeur par défaut : donnez-lui-en une aussi
+ligne 1 : « b » vient après un paramètre qui a une valeur par défaut : donnez-lui-en une aussi

@@ -1,0 +1,24 @@
+/* un commentaire
+   /* l'un dans l'autre */ fini */
+enumeration Outil { pinceau, gomme }
+structure Point { x, y: texte, z }
+fonction age(n): entier? { si n == 0 { refuser; } retour n * 2; }
+fonction f(a, b = 2) { retour a + b; }
+exemple f(1) == 3;
+fonction principal() {
+    soit x = 5; soit y = "deux"; soit z = 9;
+    soit p = Point { x, y, z: 1 };
+    soit q = Point { z, ..p };
+    afficher(p, q);
+    soit t = [0; 4]; soit u = [1.5; 2]; soit v = ["a"; 3];
+    afficher(t, u, v);
+    pour o dans Outil { afficher(o); }
+    afficher(f"il y a {x} choses et {q.y}, {{ici}} {x + 1:4}|{x:<4}|{x:^5}|{x:05}|");
+    afficher(f"{1.23456:.2} {2.5:8.3}| {x:.2}");
+    pour s dans ["oui", "non", "si"] { selon s { "oui", "si" { afficher("O"); } "non" { afficher("N"); } autre { afficher("?"); } } }
+    pour i dans 0..9 { soit m = selon i { 0 { "zero" } 1..3 { "peu" } 3..=5 { "assez" } 7 si x > 3 { "sept" } _ si i == 8 { "huit" } autre { "trop" } }; ecrire(m + " "); }
+    afficher("");
+    soit d = dico(); ranger(d, "a", 1.5);
+    afficher(trouver(d, "a") sinon 0.0, trouver(d, "b") sinon 2.5);
+    afficher("\u{e9}t\u{E9}", '\u{e9}');
+}

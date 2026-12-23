@@ -1,0 +1,19 @@
+structure P { x, y }
+fonction plus_grand(a, b) { si a > b { retour a; } retour b; }
+fonction dire(a) { afficher("je dis", a); }
+fonction double(x) { retour x + x; }
+fonction premier_de(t) { retour t[0]; }
+fonction compte(t, v) { soit n = 0; pour x dans t { si x == v { n = n + 1; } } retour n; }
+fonction principal() {
+    afficher(plus_grand(3, 5), plus_grand("a", "b"), plus_grand(1.5, 0.5));
+    dire(1); dire("x"); dire(1.5); dire([1, 2]); dire(P { x: 1, y: 2 }); dire(["a"]);
+    afficher(double(4), double("ab"), double(1.25));
+    afficher(premier_de([7, 8]), premier_de(["u", "v"]), premier_de([[1], [2]]));
+    afficher(compte([1, 2, 1], 1), compte(["a", "b"], "a"));
+    soit d = dico(); ranger(d, "a", 1); ranger(d, "b", 2); afficher(d); afficher(valeurs(d));
+    soit e = dico(); ranger(e, "a", "é"); afficher(e, cles(e));
+    soit g = dico_nombres(); ranger(g, 3, 1.5); afficher(g); afficher(trouver(g, 3) * 2.0);
+    soit h: dico[P] = dico(); ranger(h, "k", P { x: 1, y: 2 }); afficher(trouver(h, "k").y);
+    soit s = "bonjour"; afficher(s[1..4], s[..3], s[3..], [1, 2, 3, 4][1..=2]);
+    afficher(trouver(e, "a") + "!");
+}

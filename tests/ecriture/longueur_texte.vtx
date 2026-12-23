@@ -1,0 +1,2 @@
+fonction pg(a) { afficher(a); retour a; }
+fonction principal() { soit s = "abc"; pg(longueur(s)); pg("a"); }

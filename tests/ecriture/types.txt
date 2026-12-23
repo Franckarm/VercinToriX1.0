@@ -1,0 +1,18 @@
+5 b 1.5
+je dis 1
+je dis x
+je dis 1.5
+je dis [1, 2]
+je dis P { x: 1, y: 2 }
+je dis ["a"]
+8 abab 2.5
+7 u [1]
+2 1
+{"b": 2, "a": 1}
+[2, 1]
+{"a": "é"} ["a"]
+{3: 1.5}
+3.0
+2
+onj bon jour [2, 3]
+é!

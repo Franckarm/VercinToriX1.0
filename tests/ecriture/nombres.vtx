@@ -1,0 +1,38 @@
+fonction fib(n) { retour si n < 2 { n } sinon { fib(n - 1) + fib(n - 2) }; }
+fonction pgcd_(a, b) { tantque b != 0 { (a, b) = (b, a % b); } retour a; }
+fonction premiers(n) {
+    soit crible = [1; n + 1];
+    soit r = [];
+    pour i dans 2..=n {
+        si crible[i] == 0 { continuer; }
+        ajouter(r, i);
+        soit j = i * i;
+        tantque j <= n { crible[j] = 0; j += i; }
+    }
+    retour r;
+}
+fonction moyenne_et_ecart(t) {
+    soit m = 0.0; pour x dans t { m += x; } m /= flottant(longueur(t));
+    soit v = 0.0; pour x dans t { v += (x - m) * (x - m); }
+    retour (m, racine(v / flottant(longueur(t))));
+}
+fonction dichotomie(t, x): entier? {
+    soit (a, b) = (0, longueur(t));
+    tantque a < b {
+        soit m = (a + b) / 2;
+        si t[m] == x { retour m; }
+        si t[m] < x { a = m + 1; } sinon { b = m; }
+    }
+    retour inconnu;
+}
+fonction principal() {
+    afficher(transformer([1, 5, 10, 20], fib), pgcd_(84, 36));
+    soit p = premiers(60);
+    afficher(p, somme(p));
+    soit (m, e) = moyenne_et_ecart([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]);
+    afficher(m, e);
+    afficher(dichotomie(p, 47) sinon 999, dichotomie(p, 48) sinon 999, dichotomie(["a", "f", "z"], "f") sinon 999);
+    soit n = 27; soit pas = 0;
+    tantque n != 1 { n = si n % 2 == 0 { n / 2 } sinon { 3 * n + 1 }; pas += 1; }
+    afficher(pas);
+}

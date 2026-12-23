@@ -524,6 +524,16 @@ fonction __borne_b(i, h, nom, mil, fin) {
     }
     retour i;
 }
+fonction __borne_bt(i, h, nom, mil, fin) {
+    si i >= longueur(h) {
+        si @3[16777209] == 0 {
+            soit m = __texte_plus(__texte_plus(__texte_plus(__texte_plus(nom, texte(i)), mil), texte(longueur(h))), fin);
+            __vb_echouer(m, texte_neuf(0));
+        }
+        retour 0;
+    }
+    retour i;
+}
 fonction __vb_lire(a) {
     si @3[a] == 0 {
         retour texte_neuf(0);
@@ -6805,6 +6815,192 @@ fonction trier_par(t, __fv) {
         t[j] = x;
     }
 }
+// ---- 0.943 : les mots des tableaux, quand le tableau tient des flottants (_f, _x) ou des textes (_t) : le compilateur les choisit
+fonction __maximum_f(t): flottant { si longueur(t) == 0 { retour comme_flottant(0); } soit m = comme_flottant(t[0]); pour x dans t { si comme_flottant(x) > m { m = comme_flottant(x); } } retour m; }
+fonction __minimum_f(t): flottant { si longueur(t) == 0 { retour comme_flottant(0); } soit m = comme_flottant(t[0]); pour x dans t { si comme_flottant(x) < m { m = comme_flottant(x); } } retour m; }
+fonction __produit_f(t): flottant { soit p = 1.0; pour x dans t { p = p * comme_flottant(x); } retour p; }
+fonction __moyenne_f(t): flottant { si longueur(t) == 0 { retour comme_flottant(0); } retour __somme_f(t) / flottant(longueur(t)); }
+fonction __mediane_f(t): flottant {
+    soit n = longueur(t);
+    si n == 0 { retour comme_flottant(0); }
+    soit c = copie(t);
+    __trier_f(c);
+    si n % 2 == 1 { retour comme_flottant(c[n / 2]); }
+    retour (comme_flottant(c[n / 2 - 1]) + comme_flottant(c[n / 2])) / 2.0;
+}
+fonction __cumul_f(t) { soit r = tableau(0); soit s = 0.0; pour x dans t { s = s + comme_flottant(x); ajouter(r, bits(s)); } retour r; }
+fonction __differences_f(t) { soit r = tableau(0); pour i dans 1..longueur(t) { soit s = comme_flottant(t[i]) - comme_flottant(t[i - 1]); ajouter(r, bits(s)); } retour r; }
+fonction __trier_decroissant_f(t) { __trier_f(t); inverser(t); }
+fonction __est_trie_f(t) { pour i dans 1..longueur(t) { si comme_flottant(t[i]) < comme_flottant(t[i - 1]) { retour 0; } } retour 1; }
+fonction __trier_par_f(t, __fv) {
+    pour i dans 1..longueur(t) {
+        soit x = t[i];
+        soit kx = comme_flottant(__fv(x));
+        soit j = i;
+        tantque j > 0 && comme_flottant(__fv(t[j - 1])) > kx { t[j] = t[j - 1]; j = j - 1; }
+        t[j] = x;
+    }
+}
+fonction __maximum_x(t): flottant_petuar { si longueur(t) == 0 { retour comme_flottant_petuar(0); } soit m = comme_flottant_petuar(t[0]); pour x dans t { si comme_flottant_petuar(x) > m { m = comme_flottant_petuar(x); } } retour m; }
+fonction __minimum_x(t): flottant_petuar { si longueur(t) == 0 { retour comme_flottant_petuar(0); } soit m = comme_flottant_petuar(t[0]); pour x dans t { si comme_flottant_petuar(x) < m { m = comme_flottant_petuar(x); } } retour m; }
+fonction __produit_x(t): flottant_petuar { soit p = 1.0Q; pour x dans t { p = p * comme_flottant_petuar(x); } retour p; }
+fonction __moyenne_x(t): flottant_petuar { si longueur(t) == 0 { retour comme_flottant_petuar(0); } retour __somme_x(t) / flottant_petuar(longueur(t)); }
+fonction __mediane_x(t): flottant_petuar {
+    soit n = longueur(t);
+    si n == 0 { retour comme_flottant_petuar(0); }
+    soit c = copie(t);
+    __trier_x(c);
+    si n % 2 == 1 { retour comme_flottant_petuar(c[n / 2]); }
+    retour (comme_flottant_petuar(c[n / 2 - 1]) + comme_flottant_petuar(c[n / 2])) / 2.0Q;
+}
+fonction __cumul_x(t) { soit r = tableau(0); soit s = 0.0Q; pour x dans t { s = s + comme_flottant_petuar(x); ajouter(r, __mot128(bits(s))); } retour r; }
+fonction __differences_x(t) { soit r = tableau(0); pour i dans 1..longueur(t) { soit s = comme_flottant_petuar(t[i]) - comme_flottant_petuar(t[i - 1]); ajouter(r, __mot128(bits(s))); } retour r; }
+fonction __trier_decroissant_x(t) { __trier_x(t); inverser(t); }
+fonction __est_trie_x(t) { pour i dans 1..longueur(t) { si comme_flottant_petuar(t[i]) < comme_flottant_petuar(t[i - 1]) { retour 0; } } retour 1; }
+fonction __trier_par_x(t, __fv) {
+    pour i dans 1..longueur(t) {
+        soit x = t[i];
+        soit kx = comme_flottant_petuar(__fv(x));
+        soit j = i;
+        tantque j > 0 && comme_flottant_petuar(__fv(t[j - 1])) > kx { t[j] = t[j - 1]; j = j - 1; }
+        t[j] = x;
+    }
+}
+fonction __maximum_t(t): texte { si longueur(t) == 0 { retour texte_neuf(0); } soit m = t[0]; pour x dans t { si comparer_textes(x, m) == 1 { m = x; } } retour m; }
+fonction __minimum_t(t): texte { si longueur(t) == 0 { retour texte_neuf(0); } soit m = t[0]; pour x dans t { si comparer_textes(m, x) == 1 { m = x; } } retour m; }
+fonction __trier_decroissant_t(t) { __trier_t(t); inverser(t); }
+fonction __est_trie_t(t) { pour i dans 1..longueur(t) { si comparer_textes(t[i - 1], t[i]) == 1 { retour 0; } } retour 1; }
+fonction __sans_doublons_t(t) { soit r = tableau(0); pour x dans t { si __contient_t(r, x) == 0 { ajouter(r, x); } } retour r; }
+fonction __dedoublonner_t(t) {
+    soit n = longueur(t);
+    si n < 2 { retour; }
+    soit w = 1;
+    pour i dans 1..n { si texte_egal(t[i], t[w - 1]) == 0 { t[w] = t[i]; w = w + 1; } }
+    tantque longueur(t) > w { retirer(t); }
+}
+fonction __combien_t(t, v) { soit k = 0; pour x dans t { si texte_egal(x, v) == 1 { k = k + 1; } } retour k; }
+fonction __chercher_dernier_t(t, v) {
+    soit i = longueur(t);
+    tantque i > 0 { i = i - 1; si texte_egal(t[i], v) == 1 { retour i; } }
+    retour (0 - 1);
+}
+fonction __recherche_dichotomique_t(t, v) {
+    soit a = 0;
+    soit b = longueur(t);
+    tantque a < b {
+        soit m = (a + b) / 2;
+        soit c = comparer_textes(t[m], v);
+        si c == 0 { retour m; }
+        si c == 1 { b = m; } sinon { a = m + 1; }
+    }
+    retour (0 - 1);
+}
+fonction __trier_par_t(t, __fv) {
+    pour i dans 1..longueur(t) {
+        soit x = t[i];
+        soit kx = __fv(x);
+        soit j = i;
+        tantque j > 0 && comparer_textes(__fv(t[j - 1]), kx) == 1 { t[j] = t[j - 1]; j = j - 1; }
+        t[j] = x;
+    }
+}
+// valeurs(d) : ce que range un dictionnaire, dans l'ordre de cles(d) (Rust values) ; un dictionnaire se montre comme il s'écrirait
+fonction valeurs(d) {
+    soit p = d & 16777215;
+    soit r = tableau(0);
+    soit vs = @3[p + 3];
+    pour k dans 0..@3[p + 1] { si __prise(p, k) { __ajouter(r, @3[vs + k]); } }
+    retour r;
+}
+fonction __entre(a, t, b): texte { retour __texte_plus(__texte_plus(car_texte(a), t), car_texte(b)); }
+// k : la clé ; nb : c'est un nombre ; v : sa valeur, déjà en texte ; r : ce qui précède
+fonction __dico_suite(r: texte, k, nb, v: texte): texte {
+    soit c: texte = k;
+    si nb { c = texte(k); } sinon { c = __entre('"', k, '"'); }
+    si longueur(r) > 1 { r = __texte_plus(r, __lettres(8236)); }
+    retour __texte_plus(r, __texte_plus(__texte_plus(c, __lettres(8250)), v));
+}
+fonction __texte_dico_e(d, nb): texte {
+    soit k = cles(d);
+    soit r = car_texte('{');
+    pour i, v dans valeurs(d) { r = __dico_suite(r, k[i], nb, texte(v)); }
+    retour __texte_plus(r, car_texte('}'));
+}
+fonction __texte_dico_t(d, nb): texte {
+    soit k = cles(d);
+    soit r = car_texte('{');
+    pour i, v dans valeurs(d) { r = __dico_suite(r, k[i], nb, __entre('"', v, '"')); }
+    retour __texte_plus(r, car_texte('}'));
+}
+fonction __texte_dico_x(d, nb): texte {
+    soit k = cles(d);
+    soit r = car_texte('{');
+    pour i, v dans valeurs(d) { r = __dico_suite(r, k[i], nb, texte(comme_flottant_petuar(v))); }
+    retour __texte_plus(r, car_texte('}'));
+}
+fonction __texte_dico_f(d, nb): texte {
+    soit k = cles(d);
+    soit r = car_texte('{');
+    pour i, v dans valeurs(d) { r = __dico_suite(r, k[i], nb, texte(comme_flottant(v))); }
+    retour __texte_plus(r, car_texte('}'));
+}
+fonction __texte_dico_q(d, nb): texte {
+    soit k = cles(d);
+    soit r = car_texte('{');
+    pour i, v dans valeurs(d) { r = __dico_suite(r, k[i], nb, texte(comme_logique(v))); }
+    retour __texte_plus(r, car_texte('}'));
+}
+fonction __texte_dico_n(d, nb): texte {
+    soit k = cles(d);
+    soit r = car_texte('{');
+    pour i, v dans valeurs(d) { r = __dico_suite(r, k[i], nb, car_texte(8230)); }
+    retour __texte_plus(r, car_texte('}'));
+}
+// f(x) sinon v : ce que rend une fonction à état, ou v si elle ne rend rien (Rust unwrap_or) ; trouver(d, c) sinon v
+fonction __ou_sinon(r, v) { si @3[16777210] == 2 { retour r; } retour v; }
+fonction __trouver_ou(d, cle, v) { si existe(d, cle) { retour trouver(d, cle); } retour v; }
+// decimales(x, n) : le nombre écrit avec n chiffres après la virgule (Rust format!("{:.2}", x)), arrondi au plus proche
+fonction decimales(x, n): texte {
+    si n == 0 { retour texte(x); }
+    retour __texte_plus(__texte_plus(texte(x), car_texte('.')), repeter(car_texte('0'), n));
+}
+fonction __decimales_f(x: flottant, n): texte {
+    soit r = __verifier(nouveau(80 + n));
+    ecrire_flottant(r, x, n);
+    retour __texte_fin(r);
+}
+fonction __decimales_s(x: flottant_32, n): texte { retour __decimales_f(flottant_64(x), n); }
+fonction __decimales_x(x: flottant_petuar, n): texte {
+    soit r = __verifier(nouveau(80 + n));
+    ecrire_flottant_petuar(r, x, n);
+    retour __texte_fin(r);
+}
+// trier_avec(t, avant) : Rust sort_by : avant(a, b) dit si a va avant b (1 ou 0) ; ce qui se vaut garde son ordre
+fonction trier_avec(t, __fv) {
+    pour i dans 1..longueur(t) {
+        soit x = t[i];
+        soit j = i;
+        tantque j > 0 && __fv(x, t[j - 1]) != 0 { t[j] = t[j - 1]; j = j - 1; }
+        t[j] = x;
+    }
+}
+// s[i] : la lettre i d'un texte ; hors du texte, la machine s'arrête et le dit
+fonction __car_t(t, i, ligne) {
+    si i >= longueur(t) {
+        __service(32, i);
+        __service(33, longueur(t) * 16777216 + ligne);
+    }
+    retour car(t, i);
+}
+// t[a..b] : un morceau d'un tableau ; [v; n] : n fois la valeur v ; pour … par -k : combien de tours
+fonction __tranche(t, a, b) { retour tranche(t, a, b); }
+fonction __etendre(t, n) {
+    si n == 0 { retirer(t); retour t; }
+    soit v = t[0];
+    pour i dans 1..n { ajouter(t, v); }
+    retour t;
+}
+fonction __rang(a, b, k) { si b .<= a { retour 0; } retour (b - a + k - 1) / k; }
 // les variantes pour le flottant de 64 et de 32 bits
 fonction __carre_f(v: flottant): flottant { retour flottant_64(__carre_x(flottant_petuar(v))); }
 fonction __carre_s(v: flottant_32): flottant_32 { retour flottant_32(__carre_x(flottant_petuar(v))); }

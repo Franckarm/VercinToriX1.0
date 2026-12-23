@@ -1,0 +1,2 @@
+ligne 2 : « sinon » suit l'appel d'une fonction à état (« : T? ») ou trouver(…) : « g » n'en est pas une
+ligne 2 : « sinon » suit l'appel d'une fonction à état (« : T? ») ou trouver(…) : « g » n'en est pas une

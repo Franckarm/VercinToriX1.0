@@ -1,0 +1,34 @@
+structure Point { x, y }
+type Age = entier;
+fonction divmod(a, b) { retour (a / b, a % b); }
+fonction info(k): (texte, flottant) { retour si k == 1 { ("un", 1.5) } sinon { ("autre", 2.5) }; }
+fonction f(a, b = 2, c: texte = "z") { afficher(a, b, c); retour a + b; }
+fonction __rang(a, b, k) { si b .<= a { retour 0; } retour (b - a + k - 1) / k; }
+fonction principal() {
+    soit x = 3; x += 1; x -= 2; x *= 5; x /= 2; x <<= 1; x |= 1;
+    afficher(x);
+    pour i dans 1..=3 { afficher(i); }
+    pour i dans 0..5 par -2 { afficher("r", i); }
+    soit t = [10, 20, 30];
+    t[1] += 5;
+    pour v dans t par -1 { afficher(v); }
+    pour i, v dans t par -1 { afficher(i, v); }
+    dehors: pour i dans 0..4 { pour j dans 0..3 { si j == 1 { continuer dehors; } si i == 2 { arreter dehors; } afficher(i, j); } }
+    soit (q, r) = divmod(17, 5);
+    (q, r) = (r, q);
+    soit (n, w) = info(1);
+    afficher(q, r, n, w);
+    soit y = si x > 2 { soit k = 4; k * 3 } sinon si x == 0 { 5 } sinon { 20 };
+    soit z: flottant = selon x { 1 { 1.5 } 23 { 9.5 } autre { 2.5 } };
+    soit b = { soit a = 2; a * 3 };
+    afficher(y, z, b, f(1), f(1, c: "k"), f(b: 7, a: 1));
+    constante K = 12;
+    soit Point { x: px, y: py } = Point { x: K, y: 2 };
+    afficher(px, py);
+    soit g: Age = 5;
+    afficher(g);
+    y = si y > 3 { 1 } sinon { 0 };
+    afficher(y);
+    soit m = fonction(a) { soit s = 0; pour i dans 0..=a { s += i; } retour s; };
+    afficher(m(4));
+}

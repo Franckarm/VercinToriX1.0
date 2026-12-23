@@ -1,0 +1,2 @@
+fonction principal() { afficher("un
+deux"); afficher(z); }

@@ -218,10 +218,10 @@ try:
     flux, _ = piloter(pas, [F7])
     g = ecran(flux)
     verifier("F7 : première ligne de principal (6) en vert", ligne_verte(g) == [6], str(ligne_verte(g)))
-    flux, _ = piloter(pas, [F7, F7, F7])
+    flux, _ = piloter(pas, [F7, ("ligne 6", 5), F7, ("ligne 7", 5), F7, ("ligne 2", 5)])
     g = ecran(flux)
     verifier("F7 trois fois : entre dans carre (ligne 2)", ligne_verte(g) == [2], str(ligne_verte(g)))
-    flux, _ = piloter(pas, [F7, F7, F8, F8])
+    flux, _ = piloter(pas, [F7, ("ligne 6", 5), F7, ("ligne 7", 5), F8, ("ligne 8", 5), F8, ("ligne 9", 5)])
     g = ecran(flux)
     t = texte(g)
     verifier("F8 : passe par-dessus carre et afficher (ligne 9), la console montre 9", ligne_verte(g) == [9] and "» 9" in t,

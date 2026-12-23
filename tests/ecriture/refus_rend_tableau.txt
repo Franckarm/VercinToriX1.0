@@ -1,0 +1,2 @@
+ligne 1 : « dire » rend tantôt un texte[], tantôt un texte : une fonction rend une seule sorte de valeurs
+ligne 1 : « dire » rend tantôt un texte[], tantôt un texte : une fonction rend une seule sorte de valeurs

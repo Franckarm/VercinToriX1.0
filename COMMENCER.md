@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.942)
+# Commencer avec Vercintorix (0.943)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.

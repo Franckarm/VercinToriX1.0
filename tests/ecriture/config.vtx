@@ -1,0 +1,18 @@
+// des erreurs qui se rattrapent, un fichier écrit puis relu
+tracer;
+fonction diviser(a, b) { si b == 0 { echouer("division par zéro"); } retour a / b; }
+fonction lire_config(t) {
+    soit d = dico();
+    pour i, l dans lignes(t) {
+        soit p = decouper(l, "=");
+        si longueur(p) == 2 { ranger(d, nettoyer(p[0]), nombre(nettoyer(p[1]))); } sinon { echouer(f"ligne {i + 1} : « {l} »"); }
+    }
+    retour d;
+}
+fonction principal() {
+    pour b dans [2, 0] { essayer { afficher(diviser(10, b)); } sinon (e) { afficher("raté :", e); } }
+    pour t dans ["a = 1\nb = 22", "a = 1\nrien"] {
+        essayer { soit d = lire_config(t); afficher(trouver(d, "a"), trouver(d, "b"), trouver(d, "c") sinon 0); }
+        sinon (e) { afficher(e); }
+    }
+}

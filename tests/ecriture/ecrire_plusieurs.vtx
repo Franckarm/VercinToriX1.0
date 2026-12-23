@@ -1,0 +1,8 @@
+enumeration E { a, b }
+structure P { x, nom }
+fonction principal() {
+    ecrire("a", 2, 3.5, "é"); ecrire(";"); afficher();
+    soit t = ["x", "y"]; soit p = P { x: 1, nom: "n" };
+    ecrire(t, p, E.b, [1.5], [E.a], vrai, dico()); afficher(); ecrire(1, t); afficher(2);
+    pour i dans 0..3 { si i > 0 { ecrire(i, ""); } } afficher("|");
+}

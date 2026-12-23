@@ -1,0 +1,2 @@
+structure P { nom: texte, age }
+fonction principal() { soit t = [P{nom:"a",age:9}, P{nom:"b",age:3}]; trier_par(t, fonction(a: P, b: P) { retour a.age < b.age; }); afficher(t); }
