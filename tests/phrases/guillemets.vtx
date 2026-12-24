@@ -1,0 +1,13 @@
+// 0.945 : « … » et “…” sont des textes ; un « ; » de trop ne dit rien
+afficher « Bonjour »
+afficher «Et “toi” ?», “oui”, "non";;
+;afficher « a\tb », longueur(« abc »)
+nom est « Ana »
+si nom est "Ana" :
+    ;afficher "la même"
+fonction double(x) { ;rend x * 2; }
+fonction dire_deux() {
+    ;afficher « deux », double(1);
+    afficher "fin";;
+}
+dire_deux()

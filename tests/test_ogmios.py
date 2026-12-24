@@ -20,8 +20,10 @@ sys.path.insert(0, racine)
 
 EXE = os.path.join(racine, "vtx-rs", "target", "release", "vtx" + (".exe" if os.name == "nt" else ""))
 LUGUS = os.path.join(racine, "vtx-rs", "target", "release", "lugus" + (".exe" if os.name == "nt" else ""))
-OGMIOS = os.path.join(racine, "ogmios", "ogmios.vtx")
 D = tempfile.mkdtemp(prefix="ogmios-")
+for d in ("ogmios", "lugus"):                    # 0.945 : Ogmios écrit à côté de lui (le dernier fichier ouvert) : une copie
+    shutil.copytree(os.path.join(racine, d), os.path.join(D, d))
+OGMIOS = os.path.join(D, "ogmios", "ogmios.vtx")
 echecs = []
 
 

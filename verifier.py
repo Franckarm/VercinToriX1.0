@@ -96,6 +96,8 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_carte.py")]))
     etapes.append(("Ogmios écrit en vtx : Ogmios sur Lugus (édition rejouée, Ctrl+S, F5 sur une machine fille)",
                    [sys.executable, os.path.join("tests", "test_ogmios.py")]))
+    etapes.append(("Écrire un programme : Ogmios, corriger, les réponses",
+                   [sys.executable, os.path.join("tests", "test_ecrire.py")]))
     etapes.append(("Fischer : le fil de Hilbert, la signature des molécules, le cube des molécules",
                    [sys.executable, os.path.join("tests", "test_fischer.py")]))
     etapes.append(("vtxc128 seul : le compilateur de Lugus sans Python (point fixe, les mêmes sorties que le témoin, trois réglages)",

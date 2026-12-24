@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.944)
+# Vercintorix (vtx) : référence du langage (version 0.945)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -2152,10 +2152,28 @@ vôtres diront le reste).
   contre). Une correction ne devient une preuve que si le programme compile ensuite.
 - Un programme qui compile n'est pas touché : deux noms qui se ressemblent trop y sont seulement montrés.
 
+**0.945 : les signes.** Un guillemet, une parenthèse ou un crochet oublié : la faute dit la ligne où il s'ouvre, et `corriger` essaie de
+gauche à droite les places où il peut se fermer (avant une virgule, un `+`, un `:`, la fin de la ligne…) ; il garde la première que le
+compilateur accepte, et montre la ligne telle qu'elle devient : `ligne 2 : « " » ajouté : afficher "à payer :", du`. Sur 167 signes
+ôtés au hasard dans les dix programmes, 162 remis à leur place. **À relire** :
+`afficher(a, b` peut vouloir dire deux choses, le compilateur n'en voit qu'une. Une fonction sans paramètre que rien n'appelle : l'appel est
+ajouté à la fin.
+
 Essayé sur les dix programmes de `exemples128/phrases`, une à trois fautes au hasard dans chacun : 253 programmes sur 260 réparés d'un seul
 coup, à la sortie près. Le reste : un nom dit une fois et relu une fois (rien ne dit lequel des deux est le bon), un paramètre mal écrit.
 
 Le compilateur, lui, ne devine jamais : il propose, et s'arrête.
+
+### Plus doux (0.945)
+
+- `« Bonjour »` et `“Bonjour”` sont des textes, comme `"Bonjour"` ; les blancs au bord des « » ne comptent pas.
+- Un `;` de trop (`;afficher 1`, `afficher 1;;`) ne dit rien ; `afficher "a";` est permis.
+- Un programme fait de fonctions que rien n'appelle : « il n'y a rien à lancer : « salut » est écrite, mais aucune phrase ne l'appelle
+  (écrivez « salut() » après elle, sans retrait) », à la ligne de la fonction ; un programme vide le dit aussi.
+- En code machine, **ce qui s'écrit paraît à mesure** : la question de `demander` avant la réponse, une ligne dès qu'elle est finie, ce qui
+  est écrit avant un `dormir`. Et le texte n'a plus de limite (il s'arrêtait à 16 Mo). Un programme qui emploie `sortie` garde son ordre :
+  les sorties d'abord, le texte à la fin, ou avant une question ou un `dormir`.
+- `vtx souffler REPONSES FIN` : pour Ogmios, il porte à un programme les réponses tapées dans la fenêtre.
 
 ### Trois refus de plus
 
@@ -2180,10 +2198,10 @@ s'appeler `est`.
 
 | Besoin | Rust | vtx | Prévu |
 |---|---|---|---|
-| plusieurs types acceptés | `trait`, `impl` | l'affinité : `fonction tracer(x avec surface, nom)` prend tout ce qui a une surface et un nom | 0.945 |
-| une valeur de plusieurs formes | `enum` à données | `forme Figure { cercle(rayon) ; rectangle(l, h) }`, lue par `?` | 0.945 |
-| une erreur qui remonte | `?` | le doute traverse la flèche ; on le traite au bout | 0.945 |
+| plusieurs types acceptés | `trait`, `impl` | l'affinité : `fonction tracer(x avec surface, nom)` prend tout ce qui a une surface et un nom | 0.946 |
+| une valeur de plusieurs formes | `enum` à données | `forme Figure { cercle(rayon) ; rectangle(l, h) }`, lue par `?` | 0.946 |
+| une erreur qui remonte | `?` | le doute traverse la flèche ; on le traite au bout | 0.946 |
 | `p.norme()` | `impl` | `p -> norme` | **0.944** |
-| l'égalité et la copie d'une structure, de deux tableaux, les opérateurs, un uplet dans un tableau | `derive`, `impl Add` | les mêmes, simplement | 0.945 |
-| ensembles, files, JSON, entiers de 8 et 16 bits, avertissements | | | 0.946 |
+| l'égalité et la copie d'une structure, de deux tableaux, les opérateurs, un uplet dans un tableau | `derive`, `impl Add` | les mêmes, simplement | 0.946 |
+| ensembles, files, JSON, entiers de 8 et 16 bits, avertissements | | | 0.947 |
 | des fils et des canaux | `spawn`, `channel` | les réactions : ce qui n'est pas lié se fait ensemble | à mesurer |

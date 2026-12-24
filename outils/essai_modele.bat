@@ -38,6 +38,9 @@ if not exist vtx_neuf.exe if not "%GRAINE_PRISE%"=="1" (echo le pere de l'essai 
 set GRAINE_PRISE=
 if not exist vtx_neuf.exe goto :sansvtx
 vtx_neuf.exe version 2>&1
+rem 0.945 : le vtx.exe d'avant la grammaire (Ogmios le prenait) : garde sous un autre nom, le neuf a sa place
+if exist vtx.exe if not exist vtx_ancien.exe move /y vtx.exe vtx_ancien.exe >nul
+copy /y vtx_neuf.exe vtx.exe >nul && echo vtx.exe : le neuf (l'ancien, s'il y en avait un : vtx_ancien.exe)
 rem 0.878 : la graine des mots : vtx refait vtxc128.mots ; comparee a celle du depot (un temoin, plus rien ne s'en sert)
 del /q graine.mots >nul 2>&1
 vtx_neuf.exe graine vtxc\vtxc128.vtx -o graine.mots 2>&1
@@ -54,7 +57,7 @@ vtx_neuf.exe forger gobatix\gobatix.vtx -o gobatix.exe 2>&1
 if exist gobatix.exe gobatix.exe --essai travail\ <nul 2>&1
 set DOS=%CD%
 if exist gobatix.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Gobatix.lnk')); $s.TargetPath=(Join-Path $env:DOS 'gobatix.exe'); $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.Save()"
-if exist ogmios_vtx.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Ogmios vtx.lnk')); $s.TargetPath=(Join-Path $env:DOS 'ogmios_vtx.exe'); $q=[char]34; $s.Arguments='essai.vtx '+$q+(Join-Path $env:DOS 'vtx_neuf.exe')+$q; $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.Save()"
+if exist ogmios_vtx.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Ogmios vtx.lnk')); $s.TargetPath=(Join-Path $env:DOS 'ogmios_vtx.exe'); $s.Arguments=''; $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.Save()"
 echo -- ce que l'antivirus de Windows dit avoir arrete (rien : bon signe)
 powershell -NoProfile -Command "try { Get-MpThreatDetection -ErrorAction Stop | Where-Object { ($_.Resources -join ' ') -match 'vtx|ogmios|Vercintorix' } | ForEach-Object { $i=$_.ThreatID; '' + $_.InitialDetectionTime + '  ' + (Get-MpThreat -ThreatID $i).ThreatName + '  ' + ($_.Resources -join ' ') } } catch { 'pas d acces au journal de Windows Defender' }"
 

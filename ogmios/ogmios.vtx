@@ -19,7 +19,6 @@ constante H = 900;
 constante CL = 8;
 constante HL = 17;
 constante MARGE = 5;
-constante NCOL = 63;
 constante NV = 33;
 constante NRAP = 12;
 constante Y_PAN = 62;
@@ -119,6 +118,18 @@ constante E_DNEM = 97;          // le nemeton
 constante E_DVU = 98;           // la dernière seconde regardée
 constante E_DOS = 90;           // 0.866 : le dossier montré par « Ouvrir », et la première ligne visible
 constante E_DOSH = 91;
+// 0.945 : la suite de l'état, à part (E_… plus haut remplissent leurs 100 places)
+constante PLUS = 15500000;
+constante E_OUVP = 15500000;    // 1 : la paillasse est ouverte (un programme sans réaction laisse toute la place au texte)
+constante E_ECRIT = 15500001;   // 1 : le fichier est tel que sur le disque quand rien n'a changé
+constante E_ERRT = 15500002;    // ce que dit le compilateur, à la ligne E_ERRL
+constante E_REP = 15500003;     // la réponse qu'on tape au programme
+constante E_REPS = 15500004;    // celles qui sont parties, une par ligne
+constante E_NREP = 15500005;
+constante E_PARLE = 15500006;   // 1 : le programme lancé pose des questions
+constante REPP = 15500100;      // où elles se placent dans ce que le programme écrit
+constante REPT = 15500400;
+constante MAXREP = 250;
 constante BOUT = 100;           // les zones sensibles (x, y, l, h, la commande)
 constante TXT = 1024;           // le programme, un caractère par mot
 constante MAXTXT = 900000;
@@ -161,6 +172,7 @@ constante BRAISE = 0xFF7040;
 constante GOUTTE = 0x5A6170;
 constante BARRE = 0x2A3040;
 constante OR = 0xFFD060;
+constante ORDRE = 0x90B8E0;      // l'aube
 
 fonction etat(k) { retour @2[k]; }
 
@@ -185,6 +197,11 @@ fonction poser_mots() {
     // 0.944 : les mots des phrases
     mot(60, "est"); mot(61, "devient"); mot(62, "rend"); mot(63, "pourquoi"); mot(64, "autre"); mot(65, "supposons");
     mot(66, "parmi"); mot(67, "retenir"); mot(68, "noter"); mot(69, "enumeration"); mot(70, "répéter"); mot(71, "fois");
+    mot(72, "tant"); mot(73, "que"); mot(74, "et"); mot(75, "ou"); mot(76, "non");
+    // 0.945 : les ordres de tous les jours
+    mot(80, "afficher"); mot(81, "ecrire"); mot(82, "demander"); mot(83, "nombre"); mot(84, "longueur"); mot(85, "ajouter");
+    mot(86, "retirer"); mot(87, "trier"); mot(88, "hasard"); mot(89, "racine"); mot(90, "arrondir"); mot(91, "majuscules");
+    mot(92, "minuscules"); mot(93, "decouper"); mot(94, "joindre"); mot(95, "contient");
 }
 
 // les caractères a..a+n du texte sont-ils le mot t ?
@@ -207,9 +224,14 @@ fonction sorte_du_mot(a, n) {
             retour 1;
         }
     }
-    pour k dans 60..72 {
+    pour k dans 60..77 {
         si pareil(a, n, @2[MOTS + k]) {
             retour 1;
+        }
+    }
+    pour k dans 80..96 {
+        si pareil(a, n, @2[MOTS + k]) {
+            retour 3;
         }
     }
     pour k dans 40..56 {
@@ -313,8 +335,10 @@ fonction charger() {
         }
         fermer(canal);
         poser(E_MSG, "ouvert");
+        poser(E_ECRIT, 1);
     } sinon {
         poser(E_MSG, "nouveau fichier");
+        poser(E_ECRIT, 0);
     }
     poser(E_N, n);
     poser(E_CRLF, crlf);
@@ -323,6 +347,11 @@ fonction charger() {
 }
 
 fonction enregistrer() {
+    // 0.945 : rien n'a changé : le fichier reste comme il est
+    si etat(E_MODIF) == 0 && etat(E_ECRIT) == 1 {
+        poser(E_MSG, "enregistré");
+        retour;
+    }
     soit canal = ouvrir_ecriture(etat(E_NOM));
     si canal == (0 - 1) {
         poser(E_MSG, "enregistrement impossible");
@@ -337,7 +366,9 @@ fonction enregistrer() {
     }
     fermer(canal);
     poser(E_MODIF, 0);
-    poser(E_MSG, "enregistré");
+    poser(E_ECRIT, 1);
+    poser(E_MSG, "enregistré : " + tx(etat(E_NOM)));
+    ecrire_simple("ogmios_dernier.txt", tx(etat(E_NOM)));
 }
 
 // une ligne du programme, en couleurs, à la ligne d'écran ly (dans le panneau du texte)
@@ -362,9 +393,13 @@ fonction dessiner_ligne(k, ly) {
         si ch == '/' && i + 1 < f && c_(i + 1) == '/' {
             n = f - i;
             couleur = NOTE;
-        } sinon si ch == '"' {
+        } sinon si ch == '"' || ch == 171 || ch == 8220 {
+            // "…", « … » et “…”
+            soit ferme = '"';
+            si ch == 171 { ferme = 187; }
+            si ch == 8220 { ferme = 8221; }
             n = 1;
-            tantque i + n < f && c_(i + n) != '"' {
+            tantque i + n < f && c_(i + n) != ferme {
                 n = n + 1;
             }
             si i + n < f {
@@ -393,11 +428,13 @@ fonction dessiner_ligne(k, ly) {
                 couleur = MOT;
             } sinon si s == 2 {
                 couleur = GENRE;
+            } sinon si s == 3 {
+                couleur = ORDRE;
             }
         }
         pour j dans i..i + n {
             soit col = j - d;
-            si col >= g && col < g + NCOL {
+            si col >= g && col < g + ncol() {
                 lettre((MARGE + col - g) * CL, y, c_(j), couleur);
             }
         }
@@ -619,16 +656,12 @@ fonction pas_commande(mode) {
 fonction pas_charger() {
     enregistrer();
     soit q = car_texte(34);
-    soit pilote = "vtx";
-    si nombre_arguments() > 1 {
-        pilote = argument(1);
-    }
     // un code.pas vide d'abord : une compilation qui échoue ne laisse pas jouer l'ancien
     soit cv = ouvrir_ecriture("code.pas");
     si cv != (0 - 1) {
         fermer(cv);
     }
-    lancer(q + pilote + q + " pas " + q + tx(etat(E_NOM)) + q + " > ogmios_pas.txt 2>&1");
+    lancer(q + pilote() + q + " pas " + q + tx(etat(E_NOM)) + q + " > ogmios_pas.txt 2>&1");
     soit canal = ouvrir_lecture("code.pas");
     soit mots = tableau(0);
     soit v = 0;
@@ -1517,6 +1550,19 @@ fonction accolades(k) {
 }
 
 // les réactions et les fonctions du texte : BLOCS + 4 i : la sorte (1, 2), la première ligne, la dernière, la place du nom
+fonction retrait_de(k) {
+    soit n = 0;
+    tantque debut_ligne(k) + n < fin_ligne(k) && c_(debut_ligne(k) + n) == ' ' { n = n + 1; }
+    retour n;
+}
+fonction est_vide_ligne(k) { retour retrait_de(k) == fin_ligne(k) - debut_ligne(k); }
+// une accolade sur la ligne k, ou au début de la suivante (« fonction f() » puis « { »)
+fonction ouvre_accolade(k) {
+    pour i dans debut_ligne(k)..fin_code(k) {
+        si c_(i) == '{' { retour 1; }
+    }
+    retour k + 1 < etat(E_NL) && c_(debut_ligne(k + 1) + retrait_de(k + 1)) == '{';
+}
 fonction lire_blocs() {
     soit nb = 0;
     soit k = 0;
@@ -1535,6 +1581,16 @@ fonction lire_blocs() {
             soit j = k;
             soit vu = 0;
             soit fini = 0;
+            si accolades(k) == 0 && !ouvre_accolade(k) {
+                // 0.945 : sans accolades : la fonction va jusqu'à la dernière ligne en retrait
+                soit marge = retrait_de(k);
+                soit z = k + 1;
+                tantque z < etat(E_NL) && (est_vide_ligne(z) || retrait_de(z) > marge) {
+                    si !est_vide_ligne(z) { j = z; }
+                    z = z + 1;
+                }
+                fini = 1;
+            }
             tantque j < etat(E_NL) && fini == 0 {
                 soit a = accolades(j);
                 prof = prof + a;
@@ -1707,11 +1763,11 @@ fonction lire_case(k, sorte) {
             eg = eg + 1;
         }
         si eg < f { @2[p + 1] = sauter_blancs(eg + 1, f); }
-    } sinon si pareil(d, 6, "retour") && !lettre_de_nom(c_(d + 6)) {
+    } sinon si (pareil(d, 6, "retour") && !lettre_de_nom(c_(d + 6))) || pareil(d, 5, "rend ") {
         @2[p + 5] = 4;
     } sinon si pareil(d, 5, "sinon") || pareil(d, 3, "si ") || pareil(d, 6, "selon ") {
         @2[p + 5] = 1;
-    } sinon si pareil(d, 8, "tantque ") {
+    } sinon si pareil(d, 8, "tantque ") || pareil(d, 9, "tant que ") || pareil(d, 8, "répéter ") {
         @2[p + 5] = 2;
     } sinon si pareil(d, 5, "pour ") {
         @2[p + 5] = 2;
@@ -1724,6 +1780,15 @@ fonction lire_case(k, sorte) {
             @2[p + 5] = 0;
             donner(p, d);
             @2[p + 1] = sauter_blancs(e2 + 1, f);
+        }
+        // 0.945 : « x est E », « x devient E »
+        soit dit = 0;
+        si pareil(e2, 4, "est ") { dit = 4; }
+        si pareil(e2, 8, "devient ") { dit = 8; }
+        si nn > 0 && dit > 0 && e2 > d + nn {
+            @2[p + 5] = 0;
+            donner(p, d);
+            @2[p + 1] = sauter_blancs(e2 + dit, f);
         }
     }
     retour 1;
@@ -1784,6 +1849,10 @@ fonction lire_bloc(b) {
     }
     @2[PR + 1] = p;
     @2[PR + 2] = long_nom(p);
+    // 0.945 : sans accolades : la dernière ligne en retrait est dedans
+    soit nu = sorte == 2 && accolades(deb) == 0 && !ouvre_accolade(deb);
+    fin = fin + nu;
+    @2[PR + 59] = nu;
     @2[PR + 42] = deb;
     @2[PR + 43] = fin;
     @2[PR + 45] = sorte;
@@ -1822,6 +1891,12 @@ fonction lire_bloc(b) {
         si dl < fin_ligne(k) && c_(dl) == '}' && np > 0 {
             np = np - 1;
             a = a + 1;
+        }
+        si nu && dl < fin_ligne(k) {
+            // ce qui la contient : la dernière ligne moins en retrait qu'elle
+            tantque np > 0 && retrait_de(@2[PAIL + 64 * (@2[SCR + np - 1] - 1)]) >= dl - debut_ligne(k) { np = np - 1; }
+            soit fc = fin_code(k);
+            si a == 0 && fc > dl && (c_(fc - 1) == ':' || c_(fc - 1) == '?') { a = 1; }
         }
         si lire_case(k, sorte) {
             soit i = @2[PR];
@@ -2022,8 +2097,14 @@ fonction relire_paillasse() {
 }
 
 // ---- les mesures : où est chaque case
-fonction x_pail() { retour X_PAIL; }
+// 0.945 : fermée, la paillasse laisse sa place au texte
+fonction x_pail() {
+    si etat(E_OUVP) == 1 { retour X_PAIL; }
+    retour X_CUBE;
+}
+fonction ncol() { retour (x_pail() - 4 - MARGE * CL - 8) / CL; }
 fonction l_pail() {
+    si etat(E_OUVP) == 0 { retour 0; }
     si etat(E_GRAND) == 1 { retour L - X_PAIL; }
     retour X_CUBE - X_PAIL - 4;
 }
@@ -2540,6 +2621,7 @@ fonction poser_case(c) {
 }
 
 fonction ajouter_reaction() {
+    poser(E_OUVP, 1);
     avant_geste(0);
     soit k = 1;
     soit nom = "reaction_" + texte(etat(E_NBL) + 1);
@@ -2639,29 +2721,32 @@ fonction aide_case(c): texte {
 // ---------------------------------------------------------------------------------------------- les menus
 // 1 Fichier, 2 Édition, 3 Exécuter, 4 Cube, 5 Cases (la palette, aussi au clic droit), 6 une case (clic droit), 7 Aide
 fonction menu_n(m) {
-    si m == 1 { retour 5; }
+    si m == 1 { retour 6; }
+    si m == 8 { retour NPHR; }
     si m == 2 { retour 8; }
-    si m == 3 { retour 7; }
-    si m == 4 { retour 6; }
+    si m == 3 { retour 8; }
+    si m == 4 { retour 7; }
     si m == 5 { retour NPAL; }
     si m == 6 { retour 5; }
     retour 4;
 }
 fonction menu_t(m, k): texte {
-    si m == 1 { soit a = ["Nouveau            Ctrl+N", "Ouvrir…            Ctrl+O", "Enregistrer        Ctrl+S", "Enregistrer sous…", "Quitter            Ctrl+Q"]; retour a[k]; }
+    si m == 8 { retour nom_phrase(k); }
+    si m == 1 { soit a = ["Nouveau            Ctrl+N", "Ouvrir…            Ctrl+O", "Exemples…", "Enregistrer        Ctrl+S", "Enregistrer sous…", "Quitter            Ctrl+Q"]; retour a[k]; }
     si m == 2 { soit b = ["Annuler            Ctrl+Z", "Refaire            Ctrl+Y", "Couper             Ctrl+X", "Copier             Ctrl+C", "Coller             Ctrl+V", "Tout sélectionner  Ctrl+A", "Chercher…          Ctrl+F", "Chercher le suivant    F3"]; retour b[k]; }
-    si m == 3 { soit c = ["Lancer                  F5", "Arrêter le programme    F6", "Pas à pas : une ligne   F7", "Par-dessus les appels   F8", "Jusqu'au bout           F9", "Compiler pour le cube", "Faire l'exécutable"]; retour c[k]; }
-    si m == 4 { soit d = ["Étage 0 (l'ADN)", "Étage 1 (l'image)", "Étage 2", "Étage 3 (le tas)", "À plat ou en perspective", "Paillasse en grand     F11"]; retour d[k]; }
+    si m == 3 { soit c = ["Lancer                  F5", "Arrêter le programme    F6", "Corriger (le Druide)", "Pas à pas : une ligne   F7", "Par-dessus les appels   F8", "Jusqu'au bout           F9", "Compiler pour le cube", "Faire l'exécutable"]; retour c[k]; }
+    si m == 4 { soit d = ["Étage 0 (l'ADN)", "Étage 1 (l'image)", "Étage 2", "Étage 3 (le tas)", "À plat ou en perspective", "Paillasse : ouvrir, fermer", "Paillasse en grand     F11"]; retour d[k]; }
     si m == 5 { retour nom_case(k); }
     si m == 6 { soit e = ["Éditer la ligne", "Dupliquer", "Monter la ligne", "Descendre la ligne", "Retirer       Suppr"]; retour e[k]; }
     soit f = ["La paillasse : les gestes", "Le clavier", "Les cases", "À propos d'Ogmios"];
     retour f[k];
 }
 fonction menu_c(m, k) {
-    si m == 1 { soit a = [14, 15, 19, 1001, 17]; retour a[k]; }
+    si m == 8 { retour 700 + k; }
+    si m == 1 { soit a = [14, 15, 312, 19, 1001, 17]; retour a[k]; }
     si m == 2 { soit b = [26, 25, 24, 3, 22, 1, 6, 65650]; retour b[k]; }
-    si m == 3 { soit c = [65652, 65653, 65654, 65655, 65656, 1002, 1003]; retour c[k]; }
-    si m == 4 { soit d = [100, 101, 102, 103, 110, 304]; retour d[k]; }
+    si m == 3 { soit c = [65652, 65653, 311, 65654, 65655, 65656, 1002, 1003]; retour c[k]; }
+    si m == 4 { soit d = [100, 101, 102, 103, 110, 310, 304]; retour d[k]; }
     si m == 5 { retour 400 + k; }
     retour 500 + 10 * (m - 6) + k;
 }
@@ -2778,10 +2863,9 @@ fonction choisir_nom(i) {
         poser(E_DOS, dossier() + a);
         retour 1;
     }
-    poser(E_NOM, dossier() + a);
     poser(E_FOCUS, 0);
-    titre_fenetre("Ogmios " + version() + " : " + tx(etat(E_NOM)));
-    ouvrir_fichier();
+    si etat(E_MODIF) == 1 { enregistrer(); }
+    ouvrir_nomme(dossier() + a);
     retour 1;
 }
 
@@ -2793,12 +2877,12 @@ fonction ouvrir_menu(m, x, y) {
 
 fonction dessiner_barre() {
     fond(0, 0, L, 24, 0x20242C);
-    soit noms = ["Fichier", "Édition", "Exécuter", "Cube", "Cases", "Aide"];
+    soit noms = ["Fichier", "Édition", "Phrases", "Exécuter", "Cube", "Cases", "Aide"];
+    soit nums = [1, 2, 8, 3, 4, 5, 7];
     soit x = 6;
-    pour i dans 0..6 {
+    pour i dans 0..7 {
         soit l = longueur(noms[i]) * CL + 20;
-        soit num = i + 1;
-        si i == 5 { num = 7; }
+        soit num = nums[i];
         si etat(E_MENU) == num && etat(E_MY) == 24 {
             fond(x, 0, l, 24, 0x2A303C);
         } sinon si dedans(etat(E_SX), etat(E_SY), x, 0, l, 24) {
@@ -2813,6 +2897,7 @@ fonction dessiner_barre() {
     ecrire_px(L - longueur(v) * CL - 12, 4, v, MOT, 200);
     fond(0, 24, L, Y_PAN - 26, BARRE);
     x = 8;
+    x = bouton_h(x, 29, 26, "Nouveau", 14, 0);
     x = bouton_h(x, 29, 26, "Ouvrir", 15, 0);
     x = bouton_h(x, 29, 26, "Enregistrer", 19, etat(E_MODIF));
     si etat(E_COURT) == 1 {
@@ -2820,10 +2905,12 @@ fonction dessiner_barre() {
     } sinon {
         x = bouton_h(x, 29, 26, "▸ Lancer", 65652, 0);
     }
+    x = bouton_h(x, 29, 26, "Corriger", 311, etat(E_ERRL) > 0);
     x = bouton_h(x, 29, 26, "Pas à pas", 65654, 0);
     x = bouton_h(x, 29, 26, "Annuler", 26, 0);
     x = bouton_h(x, 29, 26, "Refaire", 25, 0);
-    x = x + 14;
+    x = bouton_h(x, 29, 26, "Paillasse", 310, etat(E_OUVP));
+    x = x + 8;
     ecrire_px(x, 34, "Entrées", NOTE, 80);
     saisie(x + 64, 29, 220, 26, tx(etat(E_ENTREES)), 1, 1000);
     x = x + 300;
@@ -2833,11 +2920,46 @@ fonction dessiner_barre() {
 
 // ---------------------------------------------------------------------------------------------- lancer sans figer
 // le programme part à côté (un petit fichier de commandes) ; Ogmios regarde s'il a fini, et reste vivant
+// 0.945 : le vtx dit au lancement ; sinon celui qui est à côté d'Ogmios (le plus neuf d'abord), et seulement après, celui du système :
+// ouvert d'un double clic, Ogmios prenait un vtx d'avant la nouvelle grammaire
+fonction dossier_d_ogmios(): texte {
+    soit t = "";
+    soit k = 0;
+    soit fin = 0;
+    soit x = __service(38, 4294967295 << 32);
+    tantque x != (0 - 1) && k < 4096 {
+        t = t + car_texte(x);
+        k = k + 1;
+        si x == '/' || x == 92 { fin = k; }
+        x = __service(38, (4294967295 << 32) | k);
+    }
+    retour sous_texte(t, 0, fin);
+}
 fonction pilote(): texte {
     si nombre_arguments() > 1 {
         retour argument(1);
     }
+    soit d = dossier_d_ogmios();
+    si systeme() == 2 {
+        si fichier_ici(d + "vtx_neuf.exe") { retour d + "vtx_neuf.exe"; }
+        si fichier_ici(d + "vtx.exe") { retour d + "vtx.exe"; }
+    } sinon {
+        si fichier_ici(d + "vtx_neuf") { retour d + "vtx_neuf"; }
+        si fichier_ici(d + "vtx") { retour d + "vtx"; }
+    }
     retour "vtx";
+}
+fonction premiere_ligne(nom: texte): texte {
+    soit t = "";
+    soit c = ouvrir_lecture(nom);
+    si c == (0 - 1) { retour t; }
+    soit x = lire_car(c);
+    tantque x != (0 - 1) && x != 10 {
+        si x != 13 { t = t + car_texte(x); }
+        x = lire_car(c);
+    }
+    fermer(c);
+    retour t;
 }
 
 fonction ecrire_simple(nom: texte, t: texte) {
@@ -2867,33 +2989,103 @@ fonction lancer_f5() {
     soit nl = car_texte(10);
     ecrire_simple("ogmios_fini.txt", "");
     ecrire_simple("ogmios_sortie.txt", "");
+    ecrire_simple("ogmios_reponses.txt", "");
+    poser(E_REP, "");
+    poser(E_REPS, "");
+    poser(E_NREP, 0);
+    // 0.945 : un programme qui pose des questions : ce qu'on lui répond lui vient par un tube (« vtx souffler »)
+    soit parle = le_texte_a("demander") || le_texte_a("lire_ligne") || le_texte_a("lire_car");
+    poser(E_PARLE, parle);
+    soit souffle = q + pilote() + q + " souffler ogmios_reponses.txt ogmios_fini.txt | ";
     soit cmd = q + pilote() + q + " " + q + tx(etat(E_NOM)) + q + " " + tx(etat(E_ENTREES)) + " > ogmios_sortie.txt 2>&1";
     si systeme() == 2 {
         soit r = car_texte(13) + nl;
-        ecrire_simple("ogmios_lancer.cmd", "@echo off" + r + "chcp 65001 >nul" + r + cmd + r + "echo fini>ogmios_fini.txt" + r);
+        soit fin_ = r + "echo fini>ogmios_fini.txt" + r;
+        si parle {
+            ecrire_simple("ogmios_tourner.cmd", "@echo off" + r + cmd + fin_);
+            ecrire_simple("ogmios_lancer.cmd", "@echo off" + r + "chcp 65001 >nul" + r + souffle + "cmd /c ogmios_tourner.cmd" + r);
+        } sinon {
+            ecrire_simple("ogmios_lancer.cmd", "@echo off" + r + "chcp 65001 >nul" + r + cmd + fin_);
+        }
         lancer("start " + q + q + " /b cmd /c ogmios_lancer.cmd");
     } sinon {
-        lancer("( " + cmd + " ; echo fini > ogmios_fini.txt ) </dev/null >/dev/null 2>&1 &");
+        si !parle { souffle = ""; }
+        lancer("( " + souffle + "( " + cmd + " ; echo fini > ogmios_fini.txt ) ) </dev/null >/dev/null 2>&1 &");
     }
     poser(E_COURT, 1);
     poser(E_DEPART, horloge());
     poser(E_NRAP, 0);
     poser(E_RHAUT, 0);
     poser(E_MSG, "le programme tourne…");
+    si parle { poser(E_FOCUS, 7); }
+}
+fonction le_texte_a(m: texte) {
+    soit n = longueur(m);
+    soit fin = etat(E_N);
+    pour i dans 0..fin {
+        si c_(i) == car(m, 0) && i + n <= fin && pareil(i, n, m) { retour 1; }
+    }
+    retour 0;
+}
+// une réponse part au programme ; elle se verra à sa place dans ce qu'il écrit
+fonction repondre() {
+    si etat(E_COURT) == 0 || etat(E_NREP) >= MAXREP {
+        poser(E_FOCUS, 0);
+        retour;
+    }
+    soit t = tx(etat(E_REP));
+    soit n = 0;
+    soit c = ouvrir_lecture("ogmios_sortie.txt");
+    si c != (0 - 1) {
+        soit x = lire_car(c);
+        tantque x != (0 - 1) {
+            si x != 13 { n = n + 1; }
+            x = lire_car(c);
+        }
+        fermer(c);
+    }
+    soit k = etat(E_NREP);
+    @2[REPP + k] = n;
+    @2[REPT + k] = t;
+    poser(E_NREP, k + 1);
+    poser(E_REPS, tx(etat(E_REPS)) + t + car_texte(10));
+    ecrire_simple("ogmios_reponses.txt", tx(etat(E_REPS)));
+    poser(E_REP, "");
+    poser(E_VU, 0);
 }
 
+fonction mettre_reponse(n, k) {
+    soit t = tx(@2[REPT + k]);
+    pour i dans 0..longueur(t) {
+        @2[RAP + n] = car(t, i);
+        n = n + 1;
+    }
+    @2[RAP + n] = 10;
+    retour n + 1;
+}
 fonction lire_rapport(canal, echo) {
     soit n = 0;
+    soit lus = 0;
+    soit rep = 0;                                // les réponses déjà mises à leur place
     soit ch = lire_car(canal);
     tantque ch != (0 - 1) && n < 800000 {
         si ch != 13 {
+            tantque rep < etat(E_NREP) && @2[REPP + rep] <= lus {
+                n = mettre_reponse(n, rep);
+                rep = rep + 1;
+            }
             @2[RAP + n] = ch;
             si echo == 1 { ecrire_car(1, ch); }
             n = n + 1;
+            lus = lus + 1;
         }
         ch = lire_car(canal);
     }
     fermer(canal);
+    tantque rep < etat(E_NREP) && n < 800000 {
+        n = mettre_reponse(n, rep);
+        rep = rep + 1;
+    }
     poser(E_NRAP, n);
 }
 
@@ -2916,6 +3108,7 @@ fonction regarder_programme() {
     }
     si fini == 1 {
         poser(E_COURT, 0);
+        si etat(E_FOCUS) == 7 { poser(E_FOCUS, 0); }
         soit d = horloge() - etat(E_DEPART);
         soit c2 = ouvrir_lecture("ogmios_sortie.txt");
         si c2 != (0 - 1) {
@@ -2962,6 +3155,7 @@ fonction arreter_programme() {
 // une erreur dite par le compilateur (« erreur ligne N ») : le curseur y va, la ligne est rouge
 fonction apres_lancer() {
     poser(E_ERRL, 0);
+    poser(E_ERRT, 0);
     soit n = etat(E_NRAP);
     pour i dans 0..n {
         si etat(E_ERRL) == 0 && @2[RAP + i] == 'e' && rap_dit(i, "erreur ligne ") {
@@ -2974,7 +3168,14 @@ fonction apres_lancer() {
             si v > 0 && v <= etat(E_NL) {
                 aller_ligne(v - 1);
                 poser(E_ERRL, v);
-                poser(E_MSG, "le compilateur s'arrête à la ligne " + texte(v));
+                soit t = "";
+                j = j + 3;
+                tantque j < n && @2[RAP + j] != 10 {
+                    t = t + car_texte(@2[RAP + j]);
+                    j = j + 1;
+                }
+                poser(E_ERRT, t);
+                poser(E_MSG, "ligne " + texte(v) + " : à revoir (« Corriger » : le Druide relit les mots et les signes)");
             }
         }
     }
@@ -3305,7 +3506,13 @@ fonction dessiner_bas(k) {
                 ecrire_px(10, Y_CONT + 4, "F5 enregistre, compile et lance le programme ; ce qu'il écrit vient ici.", NOTE, lt - 10);
             }
         } sinon {
-            dessiner_long(RAP, etat(E_NRAP), 10, Y_CONT + 2, lt, NRAP, etat(E_RHAUT));
+            dessiner_long(RAP, etat(E_NRAP), 10, Y_CONT + 2, lt, NRAP - 2 * etat(E_COURT), etat(E_RHAUT));
+        }
+        si etat(E_COURT) == 1 && etat(E_PARLE) == 1 {
+            saisie(8, H - BAS - 32, lt - 12, 28, tx(etat(E_REP)), 7, 307);
+            si longueur(tx(etat(E_REP))) == 0 {
+                ecrire_px(26, H - BAS - 26, "la réponse au programme, puis Entrée (F6 l'arrête)", GOUTTE, lt - 60);
+            }
         }
     } sinon si etat(E_ONGLET) == 1 {
         dessiner_long(TERM, etat(E_NTERM), 10, Y_CONT + 2, lt, NRAP - 2, 0);
@@ -3404,6 +3611,13 @@ fonction dessiner_explications(k) {
     } sinon si etat(E_MENU) == 5 && etat(E_AIDEC) > 0 {
         y = ecrire_mots(x0 + 10, y, aide_case(etat(E_AIDEC) - 1), ENCRE, l);
         y = ecrire_mots(x0 + 10, y + 8, modele(etat(E_AIDEC) - 1, @2[PR + 45] == 1), MOT, l);
+    } sinon si etat(E_ERRL) > 0 && etat(E_ERRT) != 0 {
+        ecrire_px(x0 + 10, y, "ligne " + texte(etat(E_ERRL)), OR, l);
+        y = ecrire_mots(x0 + 10, y + HL, tx(etat(E_ERRT)), 0xFFA090, l);
+        y = ecrire_mots(x0 + 10, y + 6, "« Corriger » : le Druide relit le programme ; « Annuler » le remet comme avant.", NOTE, l);
+    } sinon si etat(E_OUVP) == 0 {
+        y = ecrire_mots(x0 + 10, y, "Entrée après « : » ouvre un bloc ; Retour arrière le referme. Tab finit le mot proposé.", ENCRE, l);
+        y = ecrire_mots(x0 + 10, y + 6, "Le menu « Phrases » écrit une tournure. F5 lance le programme.", ENCRE, l);
     } sinon si etat(E_PCHOIX) > 0 && etat(E_PCHOIX) <= @2[PR] {
         soit p = PAIL + 64 * (etat(E_PCHOIX) - 1);
         ecrire_px(x0 + 10, y, "case " + symbole(p) + ", ligne " + texte(@2[p] + 1), ENCRE, l);
@@ -3413,7 +3627,7 @@ fonction dessiner_explications(k) {
     } sinon si etat(E_PBLOC) > 0 {
         soit t = "La fonction ";
         si @2[PR + 45] == 1 { t = "La réaction "; }
-        y = ecrire_mots(x0 + 10, y, t + tx(nom_a(@2[PR + 1])) + " : " + texte(@2[PR]) + " case(s), " + texte(@2[PR + 44]) + " vague(s), lignes " + texte(@2[PR + 42] + 1) + " à " + texte(@2[PR + 43] + 1) + ".", ENCRE, l);
+        y = ecrire_mots(x0 + 10, y, t + tx(nom_a(@2[PR + 1])) + " : " + texte(@2[PR]) + " case(s), " + texte(@2[PR + 44]) + " vague(s), lignes " + texte(@2[PR + 42] + 1) + " à " + texte(@2[PR + 43] + 1 - @2[PR + 59]) + ".", ENCRE, l);
         y = ecrire_mots(x0 + 10, y + 6, "Les cases d'une même vague peuvent réagir ensemble.", NOTE, l);
     } sinon {
         y = ecrire_mots(x0 + 10, y, "Le programme : " + texte(etat(E_NBL)) + " fonction(s) et réaction(s). Double clic sur une case pour l'ouvrir.", ENCRE, l);
@@ -3539,21 +3753,22 @@ fonction dessiner() {
     relire_paillasse();
     dessiner_barre();
     // le texte
-    fond(0, Y_PAN, X_PAIL - 4, HH, FOND);
+    soit xp = x_pail();
+    fond(0, Y_PAN, xp - 4, HH, FOND);
     fond(0, Y_PAN, MARGE * CL - 4, HH, 0x181B20);
-    fond(X_PAIL - 4, Y_PAN - 2, 4, HH + 2, 0x0E1014);
+    fond(xp - 4, Y_PAN - 2, 4, HH + 2, 0x0E1014);
     soit h = etat(E_HAUT);
-    couper(0, Y_PAN, X_PAIL - 4, Y_PAN + HH);
+    couper(0, Y_PAN, xp - 4, Y_PAN + HH);
     pour ly dans 0..NV {
         soit li = h + ly;
         si li < etat(E_NL) {
             soit y = Y_PAN + 2 + ly * HL;
             si li + 1 == etat(E_ERRL) {
-                fond(MARGE * CL - 4, y, X_PAIL, HL, 0x4A2226);
+                fond(MARGE * CL - 4, y, xp, HL, 0x4A2226);
             } sinon si etat(E_PAS) == 1 && li + 1 == etat(E_PLIGNE) {
-                fond(MARGE * CL - 4, y, X_PAIL, HL, 0x3F3820);
+                fond(MARGE * CL - 4, y, xp, HL, 0x3F3820);
             } sinon si li == k {
-                fond(MARGE * CL - 4, y, X_PAIL, HL, 0x232830);
+                fond(MARGE * CL - 4, y, xp, HL, 0x232830);
             }
             si etat(E_SEL) == 1 {
                 soit a = sel_a();
@@ -3570,20 +3785,30 @@ fonction dessiner() {
                 }
             }
             dessiner_ligne(li, ly);
+            si li + 1 == etat(E_ERRL) && etat(E_ERRT) != 0 {
+                // 0.945 : ce qui ne va pas, au bout de la ligne
+                soit lf = fin_ligne(li) - debut_ligne(li);
+                si lf >= etat(E_GAUCHE) {
+                    soit xe = (MARGE + lf - etat(E_GAUCHE) + 3) * CL;
+                    si xe + 200 < xp { ecrire_px(xe, y, "← " + tx(etat(E_ERRT)), 0xFFA090, xp - 16 - xe); }
+                }
+            }
         }
     }
     soit col = cur - debut_ligne(k);
-    si k >= h && k < h + NV && col >= etat(E_GAUCHE) && col < etat(E_GAUCHE) + NCOL && etat(E_FOCUS) == 0 {
+    si k >= h && k < h + NV && col >= etat(E_GAUCHE) && col < etat(E_GAUCHE) + ncol() && etat(E_FOCUS) == 0 {
         fond((MARGE + col - etat(E_GAUCHE)) * CL, Y_PAN + 2 + (k - h) * HL, 2, HL, OR);
     }
     // l'ascenseur
     si etat(E_NL) > NV {
         soit hb = HH * NV / etat(E_NL);
         si hb < 20 { hb = 20; }
-        fond(X_PAIL - 10, Y_PAN + (HH - hb) * h / etat(E_NL), 5, hb, 0x454D5E);
+        fond(xp - 10, Y_PAN + (HH - hb) * h / etat(E_NL), 5, hb, 0x454D5E);
     }
+    si etat(E_N) == 0 { dessiner_page_vide(); }
+    dessiner_propose(k);
     tout_voir();
-    dessiner_paillasse();
+    si etat(E_OUVP) == 1 { dessiner_paillasse(); }
     si etat(E_GRAND) == 0 {
         fond(X_CUBE - 4, Y_PAN - 2, 4, HH + 2, 0x0E1014);
         dessiner_cube(k);
@@ -3603,7 +3828,7 @@ fonction dessiner() {
 // une touche, un bouton ou un menu ; rend 2 pour fermer
 fonction commander(cmd) {
     poser(E_MENU, 0);
-    si cmd >= 601 && cmd <= 607 {
+    si cmd >= 601 && cmd <= 608 {
         ouvrir_menu(cmd - 600, etat(E_MXS + cmd - 600), 24);
     } sinon si cmd >= 100 && cmd < 104 {
         poser(E_ETAGE, cmd - 100);
@@ -3620,11 +3845,30 @@ fonction commander(cmd) {
     } sinon si cmd == 303 {
         ajouter_reaction();
     } sinon si cmd == 304 {
-        poser(E_GRAND, 1 - etat(E_GRAND));
+        poser(E_GRAND, 1 - etat(E_GRAND) * etat(E_OUVP));
+        poser(E_OUVP, 1);
     } sinon si cmd == 305 {
         poser(E_FOCUS, 5);
     } sinon si cmd == 306 {
         poser(E_FOCUS, 6);
+    } sinon si cmd == 307 {
+        poser(E_FOCUS, 7);
+    } sinon si cmd == 310 {
+        // la paillasse, ouverte ou fermée
+        poser(E_OUVP, 1 - etat(E_OUVP));
+        poser(E_GRAND, 0);
+        suivre();
+    } sinon si cmd == 311 {
+        corriger_programme();
+    } sinon si cmd == 312 {
+        poser(E_FOCUS, 2);
+        poser(E_SOUS, 0);
+        poser(E_SAISIE, "");
+        poser(E_DOSH, 0);
+        poser(E_DOS, dossier_des_exemples());
+    } sinon si cmd >= 700 && cmd < 700 + NPHR {
+        poser(E_FOCUS, 0);
+        ecrire_phrase(cmd - 700);
     } sinon si cmd >= 400 && cmd < 400 + NPAL {
         poser_case(cmd - 400);
     } sinon si cmd >= 500 && cmd < 505 {
@@ -3689,6 +3933,7 @@ fonction touche_saisie(k) {
     si f == 4 { s = E_CHERCHE; }
     si f == 5 { s = E_TCMD; }
     si f == 6 { s = E_DCMD; }
+    si f == 7 { s = E_REP; }
     soit t = tx(etat(s));
     si k == 27 {
         poser(E_FOCUS, 0);
@@ -3706,6 +3951,7 @@ fonction touche_saisie(k) {
                 poser(E_NOM, t);
                 titre_fenetre("Ogmios " + version() + " : " + t);
                 si etat(E_SOUS) == 1 {
+                    poser(E_ECRIT, 0);
                     enregistrer();
                 } sinon {
                     ouvrir_fichier();
@@ -3718,6 +3964,8 @@ fonction touche_saisie(k) {
             terminal();
         } sinon si f == 6 {
             druide_envoyer();
+        } sinon si f == 7 {
+            repondre();
         } sinon {
             poser(E_FOCUS, 0);
         }
@@ -3738,8 +3986,42 @@ fonction touche_saisie(k) {
     retour 1;
 }
 
+// 0.945 : le nom d'une page neuve : jamais celui d'un fichier qui existe
+fonction nom_neuf(): texte {
+    si !fichier_ici("programme.vtx") { retour "programme.vtx"; }
+    soit k = 2;
+    tantque k < 1000 && fichier_ici("programme" + texte(k) + ".vtx") { k = k + 1; }
+    retour "programme" + texte(k) + ".vtx";
+}
+fonction fichier_ici(nom: texte) {
+    soit c = ouvrir_lecture(nom);
+    si c == (0 - 1) { retour 0; }
+    fermer(c);
+    retour 1;
+}
+fonction ouvrir_nomme(nom: texte) {
+    poser(E_NOM, nom);
+    titre_fenetre("Ogmios " + version() + " : " + nom);
+    ouvrir_fichier();
+}
+fonction page_neuve() {
+    si etat(E_MODIF) == 1 { enregistrer(); }
+    ouvrir_nomme(nom_neuf());
+    poser(E_MSG, "une page neuve : « " + tx(etat(E_NOM)) + " » (Fichier, Enregistrer sous : un autre nom)");
+}
+// le programme a-t-il une réaction ? (la paillasse s'ouvre pour elle)
+fonction a_une_reaction() {
+    lire_blocs();
+    pour i dans 0..etat(E_NBL) {
+        si @2[BLOCS + 4 * i] == 1 { retour 1; }
+    }
+    retour 0;
+}
+
 fonction ouvrir_fichier() {
     charger();
+    poser(E_OUVP, a_une_reaction());
+    si etat(E_ECRIT) == 1 { ecrire_simple("ogmios_dernier.txt", tx(etat(E_NOM))); }
     poser(E_MODIF, 0);
     poser(E_HAUT, 0);
     poser(E_GAUCHE, 0);
@@ -3752,6 +4034,235 @@ fonction ouvrir_fichier() {
     poser(E_NRAP, 0);
     poser(E_GEN, etat(E_GEN) + 1);
     charger_adn();
+}
+
+// ---- 0.945 : écrire sans peine
+// dans un texte entre guillemets, ou un commentaire, à la place p ?
+fonction dans_un_texte(p) {
+    soit dedans_ = 0;
+    pour i dans debut_ligne(ligne_de(p))..p {
+        si c_(i) == '"' { dedans_ = 1 - dedans_; }
+        si dedans_ == 0 && c_(i) == '/' && i + 1 < p && c_(i + 1) == '/' { retour 1; }
+    }
+    retour dedans_;
+}
+fonction ferme_de(k) {
+    si k == '(' { retour ')'; }
+    si k == '[' { retour ']'; }
+    si k == '"' { retour '"'; }
+    retour 0;
+}
+fonction est_paire(a, b) { retour ferme_de(a) != 0 && ferme_de(a) == b; }
+// rien, un blanc ou un signe qui ferme, après p
+fonction seul_apres(p) {
+    si p >= etat(E_N) { retour 1; }
+    soit x = c_(p);
+    retour x == 10 || x == ' ' || x == ')' || x == ']' || x == ',' || x == ':' || x == '}';
+}
+fonction lettres_avant(p) {
+    soit n = 0;
+    tantque p > n && lettre_de_nom(c_(p - n - 1)) { n = n + 1; }
+    retour n;
+}
+// le mot qu'on est en train d'écrire, fini : un nom du programme d'abord (le plus proche au-dessus), puis un mot du langage
+fonction mot_propose(): texte {
+    soit p = etat(E_CUR);
+    soit n = lettres_avant(p);
+    si n < 2 || etat(E_SEL) == 1 || etat(E_FOCUS) != 0 || (p < etat(E_N) && lettre_de_nom(c_(p))) || chiffre(c_(p - n)) || dans_un_texte(p) {
+        retour "";
+    }
+    soit d = p - n;
+    soit trouve = 0;
+    soit long = 0;
+    pour i dans 0..etat(E_N) {
+        si c_(i) == c_(d) && i != d && (i == 0 || !lettre_de_nom(c_(i - 1))) {
+            soit m = 0;
+            tantque m < n && i + m < etat(E_N) && c_(i + m) == c_(d + m) { m = m + 1; }
+            si m == n && i + n < etat(E_N) && lettre_de_nom(c_(i + n)) && (long == 0 || i < d) && !dans_un_texte(i) {
+                trouve = i;
+                long = long_nom(i);
+            }
+        }
+    }
+    si long > n {
+        soit t = texte_neuf(long);
+        pour j dans 0..long { changer_car(t, j, c_(trouve + j)); }
+        retour t;
+    }
+    si n < 3 { retour ""; }
+    soit liste_ = ["afficher", "demander", "nombre", "sinon", "alors", "répéter", "tant que", "fonction", "devient", "retour", "ajouter",
+                   "retirer", "longueur", "majuscules", "minuscules", "contient", "commence_par", "finit_par", "decouper", "joindre", "remplacer",
+                   "trier", "somme", "moyenne", "maximum", "minimum", "hasard", "racine", "arrondir", "decimales", "position", "pourquoi", "inconnu",
+                   "variable", "structure", "enumeration", "reaction", "importer", "arrêter", "continuer", "lire_fichier", "ecrire_fichier", "autre",
+                   "supposons", "constante", "logique", "flottant", "entier", "texte", "chaque"];
+    pour k dans 0..longueur(liste_) {
+        soit w: texte = liste_[k];
+        si longueur(w) > n {
+            soit pareils = 1;
+            pour z dans 0..n {
+                si sans_accent(car(w, z)) != sans_accent(c_(d + z)) { pareils = 0; }
+            }
+            si pareils == 1 { retour w; }
+        }
+    }
+    retour "";
+}
+fonction sans_accent(x) {
+    si x == 233 || x == 232 || x == 234 { retour 'e'; }
+    si x == 224 || x == 226 { retour 'a'; }
+    si x >= 'A' && x <= 'Z' { retour x + 32; }
+    retour x;
+}
+// la proposition, sous le mot
+fonction dessiner_propose(k) {
+    soit m = mot_propose();
+    si longueur(m) == 0 { retour; }
+    soit n = lettres_avant(etat(E_CUR));
+    soit x = (MARGE + etat(E_CUR) - n - debut_ligne(k) - etat(E_GAUCHE)) * CL - 6;
+    soit y = Y_PAN + 4 + (k - etat(E_HAUT) + 1) * HL;
+    soit l = (longueur(m) + 6) * CL + 10;
+    si x .< 0 || k < etat(E_HAUT) || k + 1 >= etat(E_HAUT) + NV || x + l > x_pail() { retour; }
+    carton(x, y, l, 21, 0x2A303C, 0x566075);
+    ecrire_px(x + 6, y + 2, m, ENCRE, l);
+    ecrire_px(x + 6, y + 2, sous_texte(m, 0, n), OR, l);
+    ecrire_px(x + 6 + (longueur(m) + 2) * CL, y + 2, "Tab", NOTE, 40);
+}
+// une page vide dit comment commencer (ces lignes ne sont pas dans le programme)
+fonction dessiner_page_vide() {
+    soit q = car_texte(34);
+    soit t = ["Écrire ici, puis F5 pour lancer. Par exemple :",
+              "",
+              "    nom est demander(" + q + "Ton nom ? " + q + ")",
+              "    afficher " + q + "Bonjour," + q + ", nom",
+              "",
+              "    pour i de 1 à 3 :",
+              "        afficher i",
+              "",
+              "Le menu « Phrases » écrit ces tournures. Fichier, « Exemples… » : des programmes entiers.",
+              "Une erreur : le bouton « Corriger » fait relire le programme par le Druide."];
+    pour i dans 0..longueur(t) {
+        ecrire_px((MARGE + 3) * CL, Y_PAN + 2 + (i + 2) * HL, t[i], 0x606A80, x_pail() - 80);
+    }
+}
+fonction dossier_des_exemples(): texte {
+    soit d = dossier_d_ogmios();
+    si systeme() == 2 && longueur(d) > 0 { d = sous_texte(d, 0, longueur(d) - 1) + "/"; }
+    d = d + "exemples128/phrases/";
+    si longueur(lister_dossier(d)) > 0 { retour d; }
+    si longueur(lister_dossier("exemples128/phrases/")) > 0 { retour "exemples128/phrases/"; }
+    si longueur(lister_dossier("../exemples128/phrases/")) > 0 { retour "../exemples128/phrases/"; }
+    retour "";
+}
+// « Corriger » : le Druide relit (vtx corriger) ; le texte corrigé remplace le nôtre, et Annuler le remet
+fonction corriger_programme() {
+    si etat(E_COURT) == 1 {
+        poser(E_MSG, "le programme tourne : F6 l'arrête");
+        retour;
+    }
+    enregistrer();
+    poser(E_ONGLET, 0);
+    poser(E_NREP, 0);
+    soit ligne = ligne_de(etat(E_CUR));
+    soit q = car_texte(34);
+    lancer(q + pilote() + q + " corriger " + q + tx(etat(E_NOM)) + q + " > ogmios_sortie.txt 2>&1");
+    soit r = ouvrir_lecture("ogmios_sortie.txt");
+    si r != (0 - 1) { lire_rapport(r, 0); }
+    soit c = ouvrir_lecture(etat(E_NOM));
+    si c != (0 - 1) {
+        soit n = 0;
+        soit change = 0;
+        soit x = lire_car(c);
+        tantque x != (0 - 1) && n < MAXTXT {
+            si x != 13 {
+                si n >= etat(E_N) || c_(n) != x { change = 1; }
+                @2[BROUIL + n] = x;
+                n = n + 1;
+            }
+            x = lire_car(c);
+        }
+        fermer(c);
+        si change == 1 || n != etat(E_N) {
+            avant_geste(0);
+            remplacer(0, etat(E_N), n);
+            poser(E_MODIF, 0);
+            aller_ligne(ligne);
+        }
+    }
+    apres_lancer();
+    si etat(E_ERRL) == 0 { poser(E_MSG, "le Druide a relu : ce qu'il a changé est dit en bas ; « Annuler » le remet"); }
+}
+
+// ---- les phrases toutes faites : le menu « Phrases » ; ce qui est entre deux | est choisi, prêt à être remplacé
+constante NPHR = 14;
+fonction nom_phrase(k): texte {
+    soit t = ["Dire              nom est …", "Montrer           afficher …", "Demander          demander(…)", "Demander un nombre",
+              "Changer           x devient …", "Si … sinon", "Compter           pour i de 1 à 10", "Répéter           répéter 3 fois",
+              "Tant que", "Une liste         [ … ]", "Pour chaque       pour x dans …", "Une question      … ?",
+              "Un témoignage     … d'après …", "Une fonction"];
+    retour t[k];
+}
+fonction texte_phrase(k): texte {
+    soit q = car_texte(34);
+    soit nl = car_texte(10);
+    si k == 0 { retour "nom est |" + q + "Brennos" + q + "|"; }
+    si k == 1 { retour "afficher |" + q + "Bonjour" + q + "|"; }
+    si k == 2 { retour "reponse est demander(" + q + "|Ton nom ? |" + q + ")"; }
+    si k == 3 { retour "age est nombre(demander(" + q + "|Ton âge ? |" + q + "))"; }
+    si k == 4 { retour "|x| devient x + 1"; }
+    si k == 5 { retour "si |x > 3| :" + nl + "    afficher " + q + "oui" + q + nl + "sinon :" + nl + "    afficher " + q + "non" + q; }
+    si k == 6 { retour "pour i de 1 à |10| :" + nl + "    afficher i"; }
+    si k == 7 { retour "répéter |3| fois :" + nl + "    afficher " + q + "encore" + q; }
+    si k == 8 { retour "tant que |x < 10| :" + nl + "    x devient x + 1"; }
+    si k == 9 { retour "fruits est [|" + q + "pomme" + q + ", " + q + "poire" + q + "|]"; }
+    si k == 10 { retour "pour f dans |fruits| :" + nl + "    afficher f"; }
+    si k == 11 { retour "|x| ?" + nl + "    1     : afficher " + q + "un" + q + nl + "    autre : afficher " + q + "autre chose" + q; }
+    si k == 12 { retour "attaque est vrai d'après " + q + "|le guetteur|" + q + nl + "pourquoi attaque"; }
+    retour "fonction |saluer|(nom: texte) :" + nl + "    afficher " + q + "Bonjour," + q + ", nom";
+}
+fonction ecrire_phrase(k) {
+    soit t = texte_phrase(k);
+    soit cur = etat(E_CUR);
+    soit l = ligne_de(cur);
+    soit marge = retrait_de(l);
+    soit f = fin_code(l);
+    soit vide = est_vide_ligne(l);
+    si vide {
+        // sur une ligne vide : là où est le curseur
+        marge = cur - debut_ligne(l);
+    } sinon si f > debut_ligne(l) && (c_(f - 1) == ':' || c_(f - 1) == '?' || c_(f - 1) == '{') {
+        marge = marge + 4;
+    }
+    avant_geste(0);
+    poser(E_SEL, 0);
+    soit n = 0;
+    soit a = 0 - 1;
+    soit b = 0;
+    soit pose = debut_ligne(l);
+    si !vide {
+        pose = fin_ligne(l);
+        @2[BROUIL] = 10;
+        n = 1;
+    }
+    soit neuve = 1;
+    pour i dans 0..longueur(t) {
+        si neuve == 1 {
+            pour z dans 0..marge { @2[BROUIL + n + z] = ' '; }
+            n = n + marge;
+            neuve = 0;
+        }
+        si car(t, i) == '|' {
+            si a == (0 - 1) { a = n; } sinon { b = n; }
+        } sinon {
+            @2[BROUIL + n] = car(t, i);
+            n = n + 1;
+            si car(t, i) == 10 { neuve = 1; }
+        }
+    }
+    remplacer(pose, fin_ligne(l), n);
+    poser(E_SELA, pose + a);
+    poser(E_CUR, pose + b);
+    poser(E_SEL, 1);
+    suivre();
 }
 
 fonction traiter(k) {
@@ -3782,15 +4293,7 @@ fonction traiter(k) {
         poser(E_SAISIE, "");
         retour 1;
     } sinon si k == 14 {
-        si etat(E_MODIF) == 1 { enregistrer(); }
-        poser(E_NOM, "nouveau.vtx");
-        avant_geste(0);
-        poser(E_N, 0);
-        poser(E_CUR, 0);
-        poser(E_SEL, 0);
-        remplacer(0, 0, brouillon("fonction principal() {" + car_texte(10) + "    afficher(" + car_texte(34) + "Bonjour" + car_texte(34) + ");" + car_texte(10) + "}" + car_texte(10)));
-        poser(E_HAUT, 0);
-        poser(E_MSG, "un programme neuf : « Enregistrer sous » pour le nommer");
+        page_neuve();
         retour 1;
     } sinon si k == 19 {
         enregistrer();
@@ -3825,7 +4328,8 @@ fonction traiter(k) {
         chercher();
         retour 1;
     } sinon si k == 65658 {
-        poser(E_GRAND, 1 - etat(E_GRAND));
+        poser(E_GRAND, 1 - etat(E_GRAND) * etat(E_OUVP));
+        poser(E_OUVP, 1);
         retour 1;
     } sinon si k == 65652 {
         poser(E_ONGLET, 0);
@@ -3863,7 +4367,12 @@ fonction traiter(k) {
             poser(E_SEL, 0);
         }
     }
-    si k == 8 {
+    si k == 8 && etat(E_SEL) == 0 && cur > 0 && cur < etat(E_N) && est_paire(c_(cur - 1), c_(cur)) {
+        // 0.945 : « () » vides : les deux à la fois
+        avant_geste(2);
+        poser(E_CUR, cur - 1);
+        remplacer(cur - 1, cur + 1, 0);
+    } sinon si k == 8 {
         avant_geste(2);
         si effacer_sel() == 0 && cur > 0 {
             // dans la marge, d'un cran (0.944 : c'est le retrait qui ferme un bloc) ; ailleurs, d'un caractère
@@ -3901,6 +4410,13 @@ fonction traiter(k) {
         }
         remplacer(cur, cur, r + 1);
         poser(E_CUR, cur + r + 1);
+    } sinon si k == 9 && longueur(mot_propose()) > 0 {
+        // 0.945 : le mot proposé
+        soit m = mot_propose();
+        soit deja = lettres_avant(cur);
+        avant_geste(0);
+        remplacer(cur - deja, cur, brouillon(m));
+        poser(E_CUR, cur - deja + longueur(m));
     } sinon si k == 9 {
         avant_geste(1);
         effacer_sel();
@@ -3931,10 +4447,18 @@ fonction traiter(k) {
         soit bas = l + NV;
         si bas >= etat(E_NL) { bas = etat(E_NL) - 1; }
         aller_colonne(bas, etat(E_COLV));
+    } sinon si k >= 32 && k < 65536 && etat(E_SEL) == 0 && cur < etat(E_N) && c_(cur) == k && (k == ')' || k == ']' || (k == '"' && dans_un_texte(cur))) {
+        // 0.945 : le signe est déjà là : on passe après lui
+        poser(E_CUR, cur + 1);
     } sinon si k >= 32 && k < 65536 {
         avant_geste(1);
         effacer_sel();
         inserer(k);
+        soit f2 = ferme_de(k);
+        si f2 != 0 && seul_apres(etat(E_CUR)) && !dans_un_texte(etat(E_CUR) - 1) {
+            inserer(f2);
+            poser(E_CUR, etat(E_CUR) - 1);
+        }
         // « } » seule sur sa ligne recule d'un cran
         si k == '}' {
             soit c2 = etat(E_CUR);
@@ -3966,8 +4490,8 @@ fonction place_texte(sx, sy) {
     poser(E_COLV, colonne());
 }
 
-fonction dans_texte(x, y) { retour dedans(x, y, 0, Y_PAN, X_PAIL - 4, HH); }
-fonction dans_pail(x, y) { retour dedans(x, y, x_pail(), Y_PAN + 30, l_pail(), HH - 30); }
+fonction dans_texte(x, y) { retour dedans(x, y, 0, Y_PAN, x_pail() - 4, HH); }
+fonction dans_pail(x, y) { retour etat(E_OUVP) == 1 && dedans(x, y, x_pail(), Y_PAN + 30, l_pail(), HH - 30); }
 
 // rend 0 rien, 1 redessiner, 2 fermer
 fonction souris_et_molette() {
@@ -3988,7 +4512,7 @@ fonction souris_et_molette() {
     // d'un menu de la barre à l'autre
     si bouge && etat(E_MENU) != 0 && etat(E_MY) == 24 {
         soit cm = commande_en(x, y);
-        si cm >= 601 && cm <= 607 && cm - 600 != etat(E_MENU) {
+        si cm >= 601 && cm <= 608 && cm - 600 != etat(E_MENU) {
             ouvrir_menu(cm - 600, etat(E_MXS + cm - 600), 24);
         }
     }
@@ -4168,11 +4692,11 @@ fonction suivre() {
     si k >= etat(E_HAUT) + NV { poser(E_HAUT, k + 1 - NV); }
     soit col = etat(E_CUR) - debut_ligne(k);
     si col < etat(E_GAUCHE) { poser(E_GAUCHE, col); }
-    si col >= etat(E_GAUCHE) + NCOL { poser(E_GAUCHE, col + 1 - NCOL); }
+    si col >= etat(E_GAUCHE) + ncol() { poser(E_GAUCHE, col + 1 - ncol()); }
 }
 
 fonction lignes_visibles() { retour NV; }
-fonction version(): texte { retour "0.5.1"; }         // 0.5 (vtx 0.906) : le chat du Druide ; 0.5.1 (0.908) : ses couleurs
+fonction version(): texte { retour "0.6"; }           // 0.6 (vtx 0.945) : écrire : le bon vtx, la page neuve, les phrases, « Corriger », les réponses ; 0.5 (vtx 0.906) : le chat du Druide ; 0.5.1 (0.908) : ses couleurs
 
 // ---------------------------------------------------------------------------------------------- Ogmios
 fonction principal() {
@@ -4182,9 +4706,15 @@ fonction principal() {
     pour z dans 0..100 {
         @2[z] = 0;
     }
+    pour z dans 0..800 {
+        @2[PLUS + z] = 0;
+    }
+    proteger_zone(cube_adresse(2, 0, PLUS), 800);
+    poser(E_REP, "");
+    poser(E_REPS, "");
     // 0.864 : le ramasse-miettes garde les textes rangés à l'étage 2 (l'état, les mots du langage, la carte de l'ADN)
     proteger_zone(cube_adresse(2, 0, 0), 100);
-    proteger_zone(cube_adresse(2, 0, MOTS), 100);
+    proteger_zone(cube_adresse(2, 0, MOTS), 200);
     proteger_zone(cube_adresse(2, 0, CNOM), CMOT - CNOM);
     poser(E_ENTREES, "");
     poser(E_SAISIE, "");
@@ -4196,11 +4726,11 @@ fonction principal() {
     poser(E_DOS, "");
     soit nom = lire_nom();
     si longueur(nom) == 0 {
-        nom = "nouveau.vtx";
+        // 0.945 : sans fichier : celui de la dernière fois, ou une page neuve
+        nom = premiere_ligne("ogmios_dernier.txt");
+        si longueur(nom) == 0 || !fichier_ici(nom) { nom = nom_neuf(); }
     }
-    poser(E_NOM, nom);
-    titre_fenetre("Ogmios " + version() + " : " + nom);
-    ouvrir_fichier();
+    ouvrir_nomme(nom);
     dessiner();
     soit fini = 0;
     soit neuf = 1;
@@ -4228,6 +4758,11 @@ fonction principal() {
                 neuf = 1;
             }
         }
+    }
+    // 0.945 : Ogmios se ferme : le programme qui tourne encore s'arrête, et ce qui lui portait les réponses aussi
+    si etat(E_COURT) == 1 {
+        arreter_programme();
+        ecrire_simple("ogmios_fini.txt", "fini");
     }
 }
 

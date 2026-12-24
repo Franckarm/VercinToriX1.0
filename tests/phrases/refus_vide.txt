@@ -1,0 +1,3 @@
+ligne 1 : le programme est vide : il n'y a rien à lancer
+ligne 1 : le programme est vide : il n'y a rien à lancer
+

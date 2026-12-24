@@ -1,0 +1,3 @@
+fonction double(x) rend x * 2
+fonction salut(nom: texte) :
+    afficher "salut", nom

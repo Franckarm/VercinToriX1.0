@@ -1567,6 +1567,19 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    L'essai Windows rejoué en entier sous Wine depuis le vtx 0.943. Point fixe de l'outil, graine identique. Reste à juger : le créateur n'a pas
    encore écrit son programme à lui dans cette grammaire. Viennent à la 0.945 : l'affinité, les valeurs à plusieurs formes, le doute qui traverse la flèche,
    l'égalité et la copie des structures ; à la 0.946 : ensembles, files, JSON, petits entiers, avertissements.*
+   *0.945 (24 décembre, 19 h 27 : « vu qu'Ogmios n'est pas fonctionnel avec ce programme, je ne peux pas essayer d'en écrire un ») : écrire
+   un programme, dans Ogmios 0.6. Ce qui l'arrêtait, lu dans son dossier : ouvert d'un double clic, Ogmios prenait le `vtx.exe` du
+   8 décembre, d'avant la grammaire ; « Nouveau » rouvrait un vieux `nouveau.vtx`. Son programme était `bonjour.vtx`, un guillemet effacé avec
+   le `\n` : c'est maintenant le premier essai de tests/test_ecrire.py. (1) Ogmios prend le vtx d'à côté, le plus neuf d'abord ; une page
+   neuve a un nom que personne n'a, et dit comment commencer ; le texte a toute la place tant qu'il n'y a pas de réaction (le bouton
+   « Paillasse » l'ouvre) ; le menu « Phrases » (14 tournures) ; Tab finit le mot ; les signes vont par deux ; la faute se lit au bout de sa
+   ligne ; « Corriger » fait relire le Druide, « Annuler » défait ; une case pour répondre à `demander` (« vtx souffler » porte la réponse par
+   un tube) ; la paillasse et le pas à pas lisent les blocs en retrait. (2) `corriger` remet un guillemet, une parenthèse, un crochet : il
+   essaie les places, le compilateur choisit (162 sur 167 ôtés au hasard ; la première façon, tout à la fin de la ligne : 39 sur 114) ; il
+   appelle une fonction que rien n'appelle. (3) `« Bonjour »`, `“Bonjour”`, un `;` de trop. (4) Trouvé en chemin, dans le code machine : tout
+   le texte attendait la fin du programme ; la question de `demander` paraissait après la réponse, et 16 Mo de texte arrêtaient tout. Il part
+   maintenant à mesure. Chez lui reste à voir : le tube sous le vrai Windows (Wine 9 joue un tube l'un après l'autre : essayé sous Linux, et
+   à moitié dans l'essai). Viennent à la 0.946 ce qui était promis à la 0.945 ; à la 0.947 les ensembles, les files, le JSON.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

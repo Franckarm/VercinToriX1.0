@@ -1,0 +1,3 @@
+ligne 2 : un texte s'ouvre ici et ne se ferme pas (« " » manquant)
+ligne 2 : un texte s'ouvre ici et ne se ferme pas (« " » manquant)
+

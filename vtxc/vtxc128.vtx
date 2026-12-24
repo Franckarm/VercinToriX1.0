@@ -407,6 +407,7 @@ structure Ctx {
     x_rnulle,                      // 0.941 : une référence nulle lue ou écrite
     x_flot, x_rf: Liste,           // 0.859g : les flottants (1 si une routine sert ; leurs étiquettes)
     x_rcar, x_rtrop,               // 0.859g : ecrire_car, le texte trop long
+    x_rtout, x_sorties,            // 0.945 : ce qui est écrit part ; 1 si le programme a des « sortie »
     x_sans_d, x_frais: Noeud, x_ombres: Liste, x_oreg: Liste, x_odisp: Liste,   // 0.859i : le déballage, les ombres
     x_reserve, x_sreg: Liste, x_sdisp: Liste, x_slibre: Liste,   // 0.859i : r10 et r11 au déballage en ligne ; les places xmm
     x_arn_off: Liste, x_releve: Liste, x_mesure, x_arn_so: Liste, x_tout, x_rate, x_arn_sov: Liste,
@@ -1737,8 +1738,9 @@ fonction bits_q(c: Ctx, n: Liste, k, p, ebits, biais) {
 // --------------------------------------------------------------------------------------------- analyse lexicale
 fonction lettre(x) {
     // × ÷ ° · sont des opérateurs (comme pour vtx128.py)
+    // (0.945 : ni « » “ ”, qui ouvrent et ferment un texte, ni les espaces qui les bordent)
     retour (x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || x == '_' || (x >= 128 && x != 215 && x != 247 && x != 176
-                                                                            && x != 183);
+                                                                            && x != 183 && x != 171 && x != 187 && x != 8220 && x != 8221 && x != 160 && x != 8239);
 }
 
 fonction chiffre(x) {
@@ -2267,6 +2269,46 @@ fonction apostrophe(s: Liste, d, i) {
     retour i;
 }
 
+// 0.945 : un texte ne se ferme pas : si une seule ligne du programme a un nombre impair de « " », c'est elle ; sinon, ligne
+fonction ligne_impaire(s: Liste, ligne) {
+    soit seule = 0;
+    soit n = 1;
+    soit k = 0;
+    soit i = 0;
+    tantque i <= s.n {
+        soit x = 10;
+        si i < s.n {
+            x = elem(s, i);
+        }
+        si x == 10 {
+            si k % 2 == 1 {
+                si seule != 0 {
+                    retour ligne;
+                }
+                seule = n;
+            }
+            n = n + 1;
+            k = 0;
+        } sinon si x == '\\' {
+            i = i + 1;
+        } sinon si x == '"' {
+            k = k + 1;
+        } sinon si x == '\'' && car_en(s, i + 1) == '"' && car_en(s, i + 2) == '\'' {
+            i = i + 2;
+        } sinon si x == '/' && k % 2 == 0 && car_en(s, i + 1) == '/' {
+            tantque i < s.n && elem(s, i) != 10 {
+                i = i + 1;
+            }
+            i = i - 1;
+        }
+        i = i + 1;
+    }
+    si seule != 0 {
+        retour seule;
+    }
+    retour ligne;
+}
+
 // les jetons du source de i à fin, à la suite du dernier ; rend le dernier (et la ligne où il finit dans c.lex_ligne)
 fonction lexer_de(c: Ctx, i, fin, ligne, dernier: Jeton): Jeton {
     soit s = c.src;
@@ -2276,7 +2318,7 @@ fonction lexer_de(c: Ctx, i, fin, ligne, dernier: Jeton): Jeton {
         soit x = elem(s, i);
         soit d0 = i;
         soit avant = dernier;
-        si x == ' ' || x == 9 || x == 13 || x == 65279 {
+        si x == ' ' || x == 9 || x == 13 || x == 65279 || x == 160 || x == 8239 {
             // 0.882d : 65279 : la marque d'ordre des octets (BOM) que des éditeurs de Windows mettent en tête
             i = i + 1;
             si x == ' ' {
@@ -2330,6 +2372,9 @@ fonction lexer_de(c: Ctx, i, fin, ligne, dernier: Jeton): Jeton {
                 ff = ff + 1;
             }
             si ff >= s.n {
+                si c.lex_forme == 0 {
+                    lf = ligne_impaire(s, lf);
+                }
                 erreur(c, lf, "un texte s'ouvre ici et ne se ferme pas (« \" » manquant)");
             }
             c.lex_forme = c.lex_forme + 1;
@@ -2447,11 +2492,24 @@ fonction lexer_de(c: Ctx, i, fin, ligne, dernier: Jeton): Jeton {
             }
             i = i + 1;
             dernier = nouveau_jeton(c, dernier, 3, v3, 0, ligne);
-        } sinon si x == '"' {
+        } sinon si x == '"' || x == 171 || x == 8220 {
+            // 0.945 : « Bonjour » (les blancs du bord ne comptent pas) et “Bonjour” sont des textes aussi
             soit l = liste();
             soit lt = ligne;
+            soit ferme = '"';
+            soit manque = "un texte s'ouvre ici et ne se ferme pas (« \" » manquant)";
             i = i + 1;
-            tantque i < s.n && elem(s, i) != '"' && c.erreur == 0 {
+            si x == 171 {
+                ferme = 187;
+                manque = "un texte s'ouvre ici et ne se ferme pas (« » » manquant)";
+            } sinon si x == 8220 {
+                ferme = 8221;
+                manque = "un texte s'ouvre ici et ne se ferme pas (« ” » manquant)";
+            }
+            si x != '"' && i < s.n && (elem(s, i) == ' ' || elem(s, i) == 160 || elem(s, i) == 8239) {
+                i = i + 1;
+            }
+            tantque i < s.n && elem(s, i) != ferme && c.erreur == 0 {
                 soit y = elem(s, i);
                 i = i + 1;
                 si y == '\\' {
@@ -2463,16 +2521,32 @@ fonction lexer_de(c: Ctx, i, fin, ligne, dernier: Jeton): Jeton {
                 ajouter(l, y);
             }
             si i >= s.n {
-                erreur(c, lt, "un texte s'ouvre ici et ne se ferme pas (« \" » manquant)");
+                si x == '"' && c.lex_forme == 0 {
+                    lt = ligne_impaire(s, lt);
+                }
+                erreur(c, lt, manque);
+            }
+            soit bord = elem(s, i - 1);
+            si x != '"' && l.n > 0 && (bord == ' ' || bord == 160 || bord == 8239) {
+                l.n = l.n - 1;
             }
             i = i + 1;
+            // un texte de plusieurs lignes, et un mot collé à sa fin : c'est à son début que le « " » manque
+            si ligne != lt && i < s.n && (lettre(elem(s, i)) || chiffre(elem(s, i))) {
+                si x == '"' && c.lex_forme == 0 {
+                    lt = ligne_impaire(s, lt);
+                }
+                erreur(c, lt, manque);
+            }
             dernier = nouveau_jeton(c, dernier, 5, 0, texte_de(l, 0, l.n), lt);
         } sinon {
             soit n = operateur(c, i);
             si n == 0 {
                 erreur(c, ligne, "caractère inattendu");
             }
-            si x == 215 {
+            si x == ';' && (dernier == nul || jeton_op(dernier, ";") || jeton_op(dernier, "{") || jeton_op(dernier, ":") || jeton_op(dernier, "?")) {
+                // 0.945 : un « ; » de trop ne dit rien
+            } sinon si x == 215 {
                 dernier = nouveau_jeton(c, dernier, 4, 0, "*", ligne);          // ×
             } sinon si x == 247 {
                 dernier = nouveau_jeton(c, dernier, 4, 0, "/", ligne);          // ÷
@@ -3880,7 +3954,7 @@ fonction h_utile(p: Phr) {
             }
         }
         si x.genre == 1 && pile.n > 0 && elem(pile, pile.n - 1) == 1 && h_valeur_ici(p, i + 1) && !h_neuve(p, i + 1)
-                && (h_op(p, i - 1, "{ } ;") || h_neuve(p, i)) && !h_de_place(x.texte) && !h_dans(x.texte, "afficher ecrire") {
+                && (h_op(p, i - 1, "{ } ;") || h_neuve(p, i)) && !h_de_place(x.texte) {
             retour 1;                             // deux mots de suite au début d'une phrase
         }
         soit avant = decl;
@@ -3942,9 +4016,11 @@ fonction h_debut_haut(p: Phr, i) {
             retour 0;
         }
     }
-    si h_valeur_ici(p, i + 1) && !h_neuve(p, i + 1) && !h_de_place(x.texte) && !h_op(p, i + 2, ";") {
+    si h_valeur_ici(p, i + 1) && !h_neuve(p, i + 1) && !h_de_place(x.texte) {
         h_langue(p);
-        si table_lire(K_PHR_L, x.texte) != 1 {
+        soit mot = table_lire(K_PHR_L, x.texte);
+        // (0.945 : afficher "a"; : un « ; » en trop n'y change rien)
+        si mot != 1 && (!h_op(p, i + 2, ";") || y.genre != 1 || mot != 0) {
             retour 0;                             // afficher "a", ou un mot que personne ne connaît (fonctio f() { … })
         }
     }
@@ -28617,7 +28693,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 944;         // 0.939 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 945;         // 0.939 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -28627,12 +28703,14 @@ constante XB_TXT = 65600;    // 0.859g : le texte écrit, montré à la fin apr�
 constante X_TXT_MAX = 16777216;
 // 0.859k : le bloc des fichiers (forge/x64/fichiers.s), puis les compteurs de la passe de mesure
 constante XB_IO = 65600 + 16777216 + 16;
-constante X_IO_TAILLE = 94960;   // 0.937 : + l'erreur captée (XB_ERRC, XB_ERRN, XB_ERRT : 4096 octets)
+constante X_IO_TAILLE = 94976;   // 0.945 : + XB_TSC ; 0.937 : + l'erreur captée (XB_ERRC, XB_ERRN, XB_ERRT : 4096 octets)
 constante XB_ERRC = 65600 + 16777216 + 16 + 90840;   // 0.937 : 1 pendant qu'une erreur de la machine s'écrit
 constante XB_ERRN = 65600 + 16777216 + 16 + 90848;   // ses octets captés
 constante XB_ERRT = 65600 + 16777216 + 16 + 90856;   // le texte de l'erreur (la sortie des erreurs), 4096 octets au plus
 //   // 0.891 : + les fonctions rendues par vkGetInstanceProcAddr (16 au plus) ;   // 0.881 : + le pont natif (A, B, les refus, 32 zones) ; 0.882 : le noyau posé (adresse, octets)
 constante XB_PAGES = 65600 + 16777216 + 16 + 94952;  // 0.943 : les pages de mémoire prises (la table en tient 4096)
+constante XB_TSC = 65600 + 16777216 + 16 + 94960;    // 0.945 : quand le texte est parti la dernière fois (rdtsc)
+constante XB_NLIG = 65600 + 16777216 + 16 + 94968;   // les lignes écrites
 constante XB_VUES = 65600 + 16777216 + 16 + 81920;   // 0.864 : 1024 clés de cubes
 constante X_OUT_MAX = 65000;
 
@@ -29822,6 +29900,7 @@ fonction x_expr(c: Ctx, e: Noeud) {
     si g == N_APPEL && egal(e.nom, "sortie") && e.premier != nul && e.premier.suivant == nul {
         x_expr(c, e.premier);
         x_hex(c, "31 D2");
+        c.x_sorties = 1;
         x_call(c, c.x_rsortie);
         retour;
     }
@@ -31652,6 +31731,7 @@ fonction x2_expr(c: Ctx, e: Noeud) {
     }
     si g == N_APPEL && egal(e.nom, "sortie") && e.premier != nul && e.premier.suivant == nul {
         x2_expr(c, e.premier);
+        c.x_sorties = 1;
         x_call(c, c.x_rsortie);
         retour;
     }
@@ -33032,7 +33112,8 @@ fonction x_service(c: Ctx, e: Noeud) {
         retour 1;
     }
     si code == 50 {
-        // 0.880 : dormir(ms) : sans prendre le processeur (io_dormir)
+        // 0.880 : dormir(ms) : sans prendre le processeur (io_dormir) ; 0.945 : ce qui est écrit part d'abord
+        x_call(c, c.x_rtout);
         x_call(c, elem(c.x_rio, XIO_DORMIR));
         x_io_haut(c);
         retour 1;
@@ -33064,17 +33145,7 @@ fonction x_service(c: Ctx, e: Noeud) {
         }
         x_call(c, c.x_rchemin);
         // la sortie déjà écrite (le tampon, et le texte du canal 1) sort avant celle de la commande
-        x_vider(c);
-        // 0.865 : x_vider_texte change des registres où vivent des variables
-        x_hex(c, "50 51 52 56 57 41 50 41 51 41 52 41 53");
-        x_vider_texte(c);
-        x_hex(c, "41 5B 41 5A 41 59 41 58 5F 5E 5A 59 58");
-        xo(c, 0x48);
-        xo(c, 0xC7);
-        xo(c, 0x04);
-        xo(c, 0x25);
-        x_abs(c, 1, XB_TXTN);
-        xo32(c, 0);
+        x_call(c, c.x_rtout);
         x_call(c, elem(c.x_rio, XIO_LANCER));
         x_io_haut(c);
         retour 1;
@@ -35323,6 +35394,12 @@ fonction x_fichiers(c: Ctx, e: Noeud) {
         x_call(c, elem(c.x_rio, XIO_NOMBRE));
         x_jmp(c, fin_);
         x_ici(c, fichier);
+        // 0.945 : le canal 1 (ce que l'on tape) : ce qui est écrit part d'abord ; sinon la question restait dans le tampon
+        soit pas_entree = x_lab(c);
+        x_hex(c, "48 83 F8 01");
+        x_jcc(c, 5, pas_entree);
+        x_call(c, c.x_rtout);
+        x_ici(c, pas_entree);
         x_call(c, elem(c.x_rio, XIO_LIRE));
         x_io_haut(c);
         x_ici(c, fin_);
@@ -36961,6 +37038,8 @@ fonction x_debut(c: Ctx) {
     c.x_rallouer = x_lab(c);
     c.x_flot = 0;
     c.x_rcar = x_lab(c);
+    c.x_rtout = x_lab(c);
+    c.x_sorties = 0;
     c.x_rtrop = x_lab(c);
     c.x_rf = liste();
     pour kf dans 0..XF_N {
@@ -37141,6 +37220,25 @@ fonction x_routines(c: Ctx) {
     x_ici(c, garde);
     x_hex(c, "41 59 41 58 5F 5E 5A 59 58 C3");
 
+    // 0.945 : R_TOUT : ce qui est écrit part (les sorties, puis le texte) ; tous les registres gardés
+    x_ici(c, c.x_rtout);
+    x_hex(c, "50 48 8B 04 25");
+    x_abs(c, 1, XB_TXTN);
+    x_hex(c, "48 0B 04 25");
+    x_abs(c, 1, XB_OUTN);
+    soit rien_a_dire = x_lab(c);
+    x_jcc(c, 4, rien_a_dire);
+    x_vider(c);
+    // (0.865 : x_vider_texte change des registres où vivent des variables)
+    x_hex(c, "51 52 56 57 41 50 41 51 41 52 41 53");
+    x_vider_texte(c);
+    x_hex(c, "41 5B 41 5A 41 59 41 58 5F 5E 5A 59");
+    x_hex(c, "48 C7 04 25");
+    x_abs(c, 1, XB_TXTN);
+    xo32(c, 0);
+    x_ici(c, rien_a_dire);
+    x_hex(c, "58 C3");
+
     // R_FIN : la fin de ligne si quelque chose est sorti, le tampon vidé, le code 0
     x_ici(c, c.x_rfin);
     // 0.940 : le code relu à la fin : un résultat calculé par un code abîmé n'est pas rendu pour bon
@@ -37284,23 +37382,53 @@ fonction x_routine_car(c: Ctx) {
     x_call(c, elem(c.x_rf, XF_UTF8));
     xo(c, 0x56);
     x_mabs(c, 0x48, 0x8B, 6, 1, XB_TXTN);
-    // cmp rsi, X_TXT_MAX ; jae trop
+    // cmp rsi, X_TXT_MAX ; jae trop (0.945 : le tampon plein part, et l'on continue)
+    soit suite = x_lab(c);
     x_hex(c, "48 81 FE");
     xo32(c, X_TXT_MAX);
     x_jcc(c, 3, c.x_rtrop);
+    x_ici(c, suite);
     // mov [rsi + texte], eax ; add rsi, rdx
     x_hex(c, "89 86");
     x_abs(c, 5, XB_TXT);
     x_hex(c, "48 01 D6");
     x_mabs(c, 0x48, 0x89, 6, 1, XB_TXTN);
     xo(c, 0x5E);
+    si c.x_sorties == 0 {
+        // 0.945 : une fin de ligne : le texte part. Les 200 premières, toujours ; ensuite, s'il n'est pas parti depuis trois millions de
+        // cycles (une milliseconde) : un programme qui écrit beaucoup ne fait pas un appel du système par ligne. Un programme qui a des
+        // « sortie » garde son ordre : elles d'abord, le texte à la fin
+        x_hex(c, "83 F8 0A");
+        x_jcc(c, 5, l0);
+        x_hex(c, "50 52 0F 31 48 C1 E2 20 48 09 D0 48 FF 04 25");
+        x_abs(c, 5, XB_NLIG);
+        x_hex(c, "48 81 3C 25");
+        x_abs(c, 5, XB_NLIG);
+        xo32(c, 200);
+        soit part = x_lab(c);
+        x_jcc(c, 2, part);
+        x_hex(c, "48 89 C2 48 2B 14 25");
+        x_abs(c, 5, XB_TSC);
+        x_hex(c, "48 81 FA");
+        xo32(c, 3000000);
+        soit bientot = x_lab(c);
+        x_jcc(c, 2, bientot);
+        x_ici(c, part);
+        x_call(c, c.x_rtout);
+        x_hex(c, "48 89 04 25");
+        x_abs(c, 5, XB_TSC);
+        x_ici(c, bientot);
+        x_hex(c, "5A 58");
+    }
     x_ici(c, l0);
     x_hex(c, "31 C0 C3");
     x_ici(c, l2);
     x_call(c, elem(c.x_rio, XIO_ECRIRE));
     x_hex(c, "31 C0 C3");
     x_ici(c, c.x_rtrop);
-    x_message_erreur(c, "vtx : le texte écrit dépasse 16 Mo (le code machine le garde pour la fin, comme Lugus)\n");
+    x_call(c, c.x_rtout);
+    x_hex(c, "31 F6");
+    x_jmp(c, suite);
 }
 
 fonction x_vider(c: Ctx) {
@@ -38926,10 +39054,37 @@ fonction elaguer(c: Ctx) {
     }
 }
 
+// 0.945 : un programme fait de fonctions que personne n'appelle : la faute nomme la dernière, et dit quoi écrire
+fonction rien_a_lancer(c: Ctx) {
+    soit f = c.fonctions;
+    soit la: Fonction = nul;
+    tantque f != nul {
+        si !f.prelude && f.ligne > 0 && !(lieu_mot(c, f.ligne) >> 16) && car(nom_ecrit(f.nom), 0) != '_' {
+            si la == nul || f.ligne > la.ligne {
+                la = f;
+            }
+        }
+        f = f.suivant;
+    }
+    si la == nul {
+        erreur(c, 1, "le programme est vide : il n'y a rien à lancer");
+        retour;
+    }
+    soit donne = "(";
+    si la.nb > 0 {
+        donne = "(…";
+    }
+    soit nom = nom_ecrit(la.nom);
+    soit m = joindre_textes("il n'y a rien à lancer : « ", nom);
+    m = joindre_textes(m, " » est écrite, mais aucune phrase ne l'appelle (écrivez « ");
+    m = joindre_textes(joindre_textes(m, nom), donne);
+    erreur(c, la.ligne, joindre_textes(m, ") » après elle, sans retrait)"));
+}
+
 fonction generer(c: Ctx) {
     soit p = fonction_de(c, "principal");
     si p == nul {
-        erreur(c, 0, "la fonction « principal » est absente");
+        rien_a_lancer(c);
         retour;
     }
     si p.nb != 0 {

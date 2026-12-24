@@ -1,0 +1,3 @@
+ligne 2 : il n'y a rien à lancer : « salut » est écrite, mais aucune phrase ne l'appelle (écrivez « salut(…) » après elle, sans retrait)
+ligne 2 : il n'y a rien à lancer : « salut » est écrite, mais aucune phrase ne l'appelle (écrivez « salut(…) » après elle, sans retrait)
+

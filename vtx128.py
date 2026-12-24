@@ -253,7 +253,7 @@ JETON = re.compile(
     |(?P<lng>(?:0x[0-9A-Fa-f_]+|\d[\d_]*)L)(?![0-9A-Za-z_])|(?P<hex>0x[0-9A-Fa-f_]+)
     |(?P<flt>\d[\d_]*\.\d[\d_]*(?:[eE][-+]?\d+)?|\d[\d_]*[eE][-+]?\d+)|(?P<dec>\d[\d_]*)
     |(?P<apres>[dD]['’][aA][pP][rR][èeÈEéÉêÊ][sS])(?!\w)|(?P<npas>[nN]['’][eE][sS][tT][ \t]+[pP][aA][sS])(?!\w)
-    |(?P<car>'(?:\\u\{[0-9A-Fa-f]*\}|\\.|[^'\\\n])')|(?P<str>"(?:\\.|[^"\\])*")
+    |(?P<car>'(?:\\u\{[0-9A-Fa-f]*\}|\\.|[^'\\\n])')|(?P<str>"(?:\\.|[^"\\])*")|(?P<strf>«(?:\\.|[^»\\])*»|“(?:\\.|[^”\\])*”)
     |(?P<id>[^\W\d]\w*)
     |(?P<op><<q|>>q|<<=|>>=|\.\.=|\+=|-=|\*=|/=|%=|&=|\|=|\^=|->|<<|>>|<=|>=|==|!=|&&|\|\||\.>>|\.<=|\.>=|\.<|\.>|\./|\.%|\.\.|[-+*/%&|^~<>=@\[\](){};,.!:?×÷°·])""",
     re.X,
@@ -405,6 +405,30 @@ def texte_forme(t, jetons, ligne, compat, f64):
     mettre(("op", ")"))
 
 
+def ligne_impaire(src, ligne):
+    """0.945 : un texte ne se ferme pas : si une seule ligne du programme a un nombre impair de « " », c'est elle ; sinon, ligne"""
+    seule, n, k, i = 0, 1, 0, 0
+    while i <= len(src):
+        x = src[i:i + 1]
+        if x in ("\n", ""):
+            if k % 2:
+                if seule:
+                    return ligne
+                seule = n
+            n, k = n + 1, 0
+        elif x == "\\":
+            i += 1
+        elif x == '"':
+            k += 1
+        elif x == "'" and src[i + 1:i + 3] == "\"'":
+            i += 2
+        elif x == "/" and k % 2 == 0 and src[i + 1:i + 2] == "/":
+            i = (src + "\n").index("\n", i)
+            continue
+        i += 1
+    return seule or ligne
+
+
 def jetons_de(src, jetons, ligne, compat, f64, colonnes=True):
     """les jetons d'un texte, à la suite ; rend la ligne où il finit"""
     pos, rang = 0, 0
@@ -413,8 +437,10 @@ def jetons_de(src, jetons, ligne, compat, f64, colonnes=True):
             jetons.bruts.append(texte)
         m = JETON.match(src, pos)
         if not m:
-            if src[pos] == '"' or src.startswith('f"', pos):
-                raise VtxError(f"ligne {ligne} : un texte s'ouvre ici et ne se ferme pas (« \" » manquant)")
+            if src[pos] in '"«“' or src.startswith('f"', pos):
+                ligne = ligne_impaire(src, ligne) if colonnes and src[pos] in 'f"' else ligne
+                ferme = {"«": "»", "“": "”"}.get(src[pos], '"')
+                raise VtxError(f"ligne {ligne} : un texte s'ouvre ici et ne se ferme pas (« {ferme} » manquant)")
             raise VtxError(f"ligne {ligne} : caractère inattendu {src[pos]!r}")
         genre, texte = m.lastgroup, m.group()
         pos = m.end()
@@ -450,12 +476,20 @@ def jetons_de(src, jetons, ligne, compat, f64, colonnes=True):
             else:
                 jetons.append(("kw" if texte in MOTS_CLES else "id", texte, ligne))
         elif genre == "op":
+            if texte == ";" and (not jetons or jetons[-1][0] == "op" and jetons[-1][1] in (";", "{", ":", "?")):
+                continue                          # 0.945 : un « ; » de trop ne dit rien
             jetons.append(("op", {"×": "*", "÷": "/"}.get(texte, texte), ligne))
         elif genre == "car":
             jetons.append(("num", ord(echappements(texte[1:-1], ligne)), ligne))
-        elif genre == "str":
+        elif genre in ("str", "strf"):
+            if genre == "strf":                   # 0.945 : « Bonjour » (les blancs du bord ne comptent pas), “Bonjour”
+                texte = texte[0] + re.sub(r"^[ \xa0\u202f]|[ \xa0\u202f]$", "", texte[1:-1]) + texte[-1]
             jetons.append(("str", echappements(texte[1:-1], ligne), ligne))
-            ligne += texte.count("\n")            # 0.943 : un texte sur plusieurs lignes (comme vtxc128)
+            # 0.945 : un texte de plusieurs lignes, et un mot collé à sa fin : c'est à son début que le « " » manque
+            if "\n" in texte and re.match(r"\w", src[pos:pos + 1]):
+                ligne = ligne_impaire(src, ligne) if colonnes and texte[0] == '"' else ligne
+                raise VtxError(f"ligne {ligne} : un texte s'ouvre ici et ne se ferme pas (« {texte[-1]} » manquant)")
+            ligne += m.group().count("\n")        # 0.943 : un texte sur plusieurs lignes (comme vtxc128)
         elif genre == "flt" and not compat and not f64:
             # Lugus : un nombre à virgule est un flottant de 128 bits (le flottant par défaut) ; 1.5D en garde 64
             jetons.append(("pqf", bits_petuar_decimal(texte.replace("_", ""), ligne), ligne))
@@ -933,7 +967,7 @@ class Phrases:
                 if (self.rend_ici(i) or x.v == "pourquoi" and self.idt(i + 1)) and i > 0 \
                         and (self.op(i - 1, "{", "}", ";", ":", ")") or self.neuve(i) or self.idt(i - 1)):
                     return True
-            if pile[-1:] == ["{"] and x.k == "id" and self.une_valeur(i + 1) and not self.neuve(i + 1) and x.v not in MOTS_DE_PLACE \
+            if pile[-1:] == ["{"] and x.k == "id" and self.une_valeur(i + 1) and not self.neuve(i + 1) and x.v not in MOTS_DE_PLACE_SEULS \
                     and (self.op(i - 1, "{", "}", ";") or self.neuve(i)):
                 return True                       # deux mots de suite au début d'une phrase
             decl = decl and not self.op(i, ";") or not pile and (self.kw(i, "constante") or self.idt(i, "tableau", "type", "region", "cube") and self.idt(i + 1))
@@ -966,7 +1000,7 @@ class Phrases:
         if self.op(i + 1, "(") and x.v not in ("exemple", "reaction") or self.op(i + 1, "{") and x.v not in langue()[0]:
             return 0
         if self.une_valeur(i + 1) and not self.neuve(i + 1) and x.v not in MOTS_DE_PLACE_SEULS and (x.v not in langue()[0] or x.v in langue()[1]) \
-                and not self.op(i + 2, ";"):
+                and (not self.op(i + 2, ";") or self.t[i + 1].k != "id" or x.v in langue()[1]):
             return 0                              # afficher "a", ou un mot que personne ne connaît (fonctio f() { … })
         if (self.neuve(i + 1) or self.eof(i + 1)) and x.v not in MOTS_DE_PLACE_SEULS:
             return 0                              # un mot seul sur sa ligne
@@ -8956,7 +8990,7 @@ class Generateur:
                 raise VtxError(f"ligne {f.ligne} : fonction « {f.nom} » déjà définie")
             self.fonctions[f.nom] = f
         if "principal" not in self.fonctions:
-            raise VtxError("la fonction « principal » est absente")
+            raise VtxError(RIEN_A_LANCER[0] or "ligne 1 : le programme est vide : il n'y a rien à lancer")
         if self.fonctions["principal"].params:
             raise VtxError("la fonction « principal » ne prend aucun paramètre")
         self.sortie, self.n = [], 0
@@ -14147,6 +14181,19 @@ def verifier_exemples(src, exemples, prelude, optim):
             raise VtxError(f"ligne {l} : l'exemple « {texte} » est faux{detail}")
 
 
+RIEN_A_LANCER = [""]
+
+
+def rien_a_lancer(fs):
+    """0.945 : un programme fait de fonctions que personne n'appelle : la faute nomme la dernière, et dit quoi écrire"""
+    siennes = [f for f in fs if f.nom[0] != "_" and f.ligne > 0 and not lieu_mot(f.ligne) >> 16]
+    RIEN_A_LANCER[0] = ""
+    if siennes:
+        f = max(siennes, key=lambda f: f.ligne)
+        RIEN_A_LANCER[0] = (f"ligne {f.ligne} : il n'y a rien à lancer : « {f.nom} » est écrite, mais aucune phrase ne l'appelle"
+                            f" (écrivez « {f.nom}({'…' if f.params else ''}) » après elle, sans retrait)")
+
+
 def _compiler(src, prelude=True, optim=True, partition=True, melange=None, remplacer=None):
     if remplacer is None:
         PROVENANCE_PLACE[0] = PROVENANCE_DEBUT
@@ -14154,6 +14201,7 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
     a = Analyseur(lexer(src))
     a.compat = COMPAT_64
     fs = a.programme()
+    rien_a_lancer(fs)
     surcharger(fs)
     if remplacer is not None:
         fs = remplacer(a, fs)

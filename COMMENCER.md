@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.944)
+# Commencer avec Vercintorix (0.945)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -10,7 +10,23 @@ comme père la première fois, puis le vtx de l'essai précédent : le père rec
 (`vtx_pere.exe construire .` : l'assembleur, le prélude, le runtime et Ogmios recopiés en vtx, puis le point fixe).
 Le nouveau est **`vtx_neuf.exe`**. Rien n'est construit par Rust ni par Python.
 
-## 2. Le premier programme
+## 2. Écrire dans Ogmios
+
+Ouvrez **Ogmios vtx** (le raccourci du Bureau, ou `ogmios_vtx.exe`). Une page neuve attend ; écrivez une ligne, puis **F5** :
+
+```
+afficher "Bonjour, Vercintorix !"
+```
+
+- **F5** enregistre, compile et lance ; ce que le programme écrit vient en bas, à mesure. S'il pose une question (`demander`), une case
+  s'ouvre pour la réponse.
+- Le menu **Phrases** écrit une tournure à votre place (dire, demander, compter, une fonction…) ; ce qu'il faut changer est déjà choisi.
+- **Tab** finit le mot proposé. Entrée après `:` ouvre un bloc, Retour arrière le referme.
+- Une erreur se lit au bout de sa ligne. **Corriger** fait relire le programme par le Druide : les mots mal écrits, le guillemet, la
+  parenthèse ou le crochet oublié. Il dit ce qu'il change ; **Annuler** le remet.
+- **Fichier, Exemples…** : dix programmes entiers à ouvrir et à changer.
+
+## 2 bis. Le premier programme
 
 Un fichier `guet.vtx`, sans rien d'autre que des phrases. La fin de la ligne finit la phrase, le retrait fait le bloc ; ni point-virgule, ni
 accolade. Les majuscules ne comptent pas.
@@ -53,7 +69,7 @@ pour i de 1 à guetteurs :
 Un mot mal écrit ? `vtx_neuf.exe corriger guet.vtx` le relit ; l'original reste à côté (`guet.vtx.avant`). Dix programmes écrits ainsi :
 `exemples128\phrases`. Tout le reste : `docs\vtx-langage.md`, section 35. L'écriture d'avant (`soit x = 3;`) marche toujours.
 
-## 2 bis. Lancer un programme
+## 2 ter. Lancer un programme
 
 ```
 vtx_neuf.exe programme.vtx [ARGUMENTS…]     jugé (ses exemples, ses promesses), forgé en code machine, puis lancé
@@ -83,7 +99,7 @@ jusqu'aux nombres et aux entrées dont cela vient ; `vtx_neuf.exe pourquoi progr
 Tout cela se fait sans Rust ni Python. La machine Rust (`vtx-rs`) ne sert plus que de témoin, dans les vérifications.
 
 Une erreur donne la ligne et ce qui ne va pas (`erreur ligne 3 : symbole attendu : « ; »`) ; un « ; » oublié est
-signalé à la ligne suivante.
+signalé à la ligne suivante. Un « ; » de trop ne dit rien.
 
 **`afficher` ou `sortie` ?** `afficher(x)` écrit en clair : un entier signé (`-2`), un flottant (`3.5`), un logique
 (`variable`), un texte. `sortie(x)` écrit le mot de la machine tel quel (sans signe : en 128 bits, −2 s'écrit

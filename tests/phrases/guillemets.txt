@@ -1,0 +1,6 @@
+Bonjour
+Et “toi” ? oui non
+a	b 3
+la même
+deux 2
+fin
