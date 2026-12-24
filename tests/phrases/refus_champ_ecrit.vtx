@@ -1,0 +1,7 @@
+structure Outil {
+    nom: texte
+    faire
+}
+fonction double(x) rend 2 * x
+o est Outil { nom: "maillet", faire: double }
+o.faires devient double

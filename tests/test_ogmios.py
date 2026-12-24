@@ -71,6 +71,15 @@ obtenu = open(f, encoding="utf-8", newline="").read()
 verifier("une édition puis Ctrl+S : le fichier attendu, fins de ligne \\r\\n gardées", obtenu == attendu,
          repr(obtenu[:200]) + " / " + r.stderr[-200:])
 
+# 2 bis. 0.944 : un bloc en retrait : « : » puis Entrée, un cran de plus ; Retour arrière dans la marge, un cran de moins
+g2 = os.path.join(D, "retrait.vtx")
+open(g2, "w", encoding="utf-8").write("\n")
+frappe = [ord(c) for c in "x est 4\rsi x > 3 :\rx ?\r4 : ecrire 1\r\b\bafficher x\rsinon :\rafficher 0"]
+_, r = jouer(g2, [(1 + i, "touche", k) for i, k in enumerate(frappe + [19])], images=len(frappe) + 4)
+obtenu = open(g2, encoding="utf-8").read()
+verifier("« : » puis Entrée ouvre un retrait, Retour arrière le ferme",
+         obtenu.rstrip("\n") == "x est 4\nsi x > 3 :\n    x ?\n        4 : ecrire 1\nafficher x\nsinon :\n    afficher 0", repr(obtenu) + r.stderr[-200:])
+
 # 3. F5 : la machine fille compile (vtxc128, exemples rejoués) et lance ; le compte rendu vient en bas
 open(f, "w", encoding="utf-8", newline="").write(ESSAI)
 duree5, r = jouer(f, [(2, "touche", 65652)], images=6)

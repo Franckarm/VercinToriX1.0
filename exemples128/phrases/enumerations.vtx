@@ -1,0 +1,46 @@
+// exemples128/enumerations.vtx dans la grammaire de vtx (0.944) : « ? » sur une énumération demande chaque valeur, et l'inconnu
+enumeration Outil { pinceau, gomme, pipette, remplir = 10 }
+enumeration Salle { forge, atelier, chaudron }
+constante RAYON_MAX = 500
+
+structure Geste :
+    outil: Outil
+    rayon
+
+fonction salle_de(o: Outil): Salle rend o ?
+    pinceau, gomme, remplir : Salle.atelier
+    pipette                 : Salle.chaudron
+    inconnu                 : Salle.inconnu
+
+fonction nom(s: Salle): texte rend s ?
+    forge    : "Forge"
+    atelier  : "Atelier"
+    chaudron : "Chaudron"
+    inconnu  : "nulle part"
+
+fonction taille(r): texte rend r ?
+    0         : "rien"
+    1, 2, 3   : "fin"
+    RAYON_MAX : "le plus grand"
+    autre     : "moyen"
+
+gestes: Geste[] est [
+    Geste { outil: Outil.pinceau, rayon: 2 }
+    Geste { outil: Outil.pipette, rayon: 0 }
+    Geste { outil: Outil.remplir, rayon: RAYON_MAX }
+    Geste { outil: Outil.gomme, rayon: 40 }
+    Geste { rayon: 1 }
+]
+pour g dans gestes : afficher g.outil, g.outil -> salle_de -> nom, taille(g.rayon)
+
+compte est 0
+pour i dans 0..12 :
+    si i est Outil.gomme ou i est Outil.remplir : compte devient compte + 1
+
+afficher "gomme et remplir :", compte
+
+choisi: Outil est Outil.inconnu
+pour g dans gestes :
+    si g.outil n'est pas Outil.inconnu : choisi devient g.outil
+
+afficher "dernier outil posé :", choisi

@@ -1,0 +1,37 @@
+// tout sur une ligne, et les vieilles écritures mêlées
+fonction signe(x: flottant): texte { x > 0.0 ? { vrai : rend "positif", faux : rend "non" } }
+fonction principal() {
+    soit a = 3; b est si a > 2 : 1, sinon : 2; afficher(b);
+    c est { d est a * 2; d + 1 }
+    afficher c
+    si a est 3 { afficher "trois" } sinon si a est 4 { afficher "quatre" } sinon { afficher "autre" }
+    selon a { 3 : afficher "selon 3", autre : afficher "selon autre" }
+    e est (a > 2 ? { vrai : 10, faux : 20 }) + 1
+    afficher e
+    signe(2.5) -> afficher
+    m est "abc"
+    m -> majuscules -> contient_texte("B") ? {
+        vrai : afficher "il y a un B"
+        faux : afficher "pas de B"
+    }
+    texte_long est "un, deux, trois"
+        + ", quatre"
+    texte_long
+        -> decouper(",")
+        -> longueur
+        -> afficher
+    selon a {
+        3 {
+            afficher "bloc 3"
+        }
+        autre { }
+    }
+    p est point_de(1)
+}
+fonction point_de(x) {
+    y est x
+    si y > 3 {
+        rend 5
+    }
+    rend y
+}

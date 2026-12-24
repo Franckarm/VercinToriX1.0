@@ -1,0 +1,3 @@
+constante PENTE = 3
+fonction f(pente) rend Pente + 1
+afficher f(2)

@@ -1,0 +1,19 @@
+fonction double(x) rend x * 2
+fonction plus(a, b) rend a + b
+notes est [12, 15, 9]
+notes -> somme -> total
+afficher total
+total / longueur(notes) -> double -> plus(1) -> afficher
+2, 3 -> plus -> afficher
+pour n dans notes : afficher(n -> double)
+pour i, n dans notes {
+    si n est 9 : continuer
+    ecrire i, n
+    ecrire " "
+}
+afficher()
+meilleur est notes -> maximum
+meilleur ? {
+    15 : afficher "quinze"
+    autre : afficher "autre"
+}

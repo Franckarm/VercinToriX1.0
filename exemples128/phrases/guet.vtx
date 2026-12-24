@@ -1,0 +1,38 @@
+// 0.944 : le guet d'Alésia, dans la grammaire de vtx : dire, changer, transformer, demander (docs/vtx-langage.md, section 35).
+// Pas de point-virgule, pas d'accolades (le retrait fait le bloc), pas de « principal » : le programme se lit de haut en bas.
+// Les majuscules ne comptent pas.
+structure Guetteur :
+    nom: texte
+    parole: logique
+
+fonction ordre(vue: logique, ouie: logique): texte :
+    attaque est vue  d'après "le guetteur du nord"
+    attaque est ouie d'après "le guetteur du sud"
+    rend attaque ?
+        vrai     : "aux remparts"
+        faux     : "on dort"
+        inconnu  : "on envoie un éclaireur"
+        variable : "on réunit le conseil"
+
+Afficher "deux guetteurs d'accord     :", ordre(vrai, vrai)
+Afficher "ils se contredisent         :", ordre(vrai, faux)
+Afficher "l'un des deux n'a rien vu   :", ordre(inconnu, faux)
+Afficher "personne n'a rien vu        :", ordre(inconnu, inconnu)
+
+// autant de témoins que l'on veut ; chacun s'ajoute, aucun n'efface
+guet est [
+    Guetteur { nom: "Ana", parole: vrai }
+    Guetteur { nom: "Bel", parole: inconnu }
+    Guetteur { nom: "Cid", parole: faux }
+]
+distance est 12
+pour g dans guet : danger est g.parole d'après g.nom
+danger est distance < 20 d'après "la mesure"
+pourquoi danger
+
+danger ?
+    vrai, variable : afficher "on se garde"
+    autre          : afficher "on dort"
+
+danger devient faux
+pourquoi danger

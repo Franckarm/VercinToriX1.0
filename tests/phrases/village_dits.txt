@@ -1,0 +1,12 @@
+Alésia : 120 feux
+Gergovie : 300 feux
+Bibracte : 80 feux
+166.7
+trouvé : 300
+Lutèce : inconnue
+2
+romains est variable
+    Alésia, ligne 36 : vrai
+    Gergovie, ligne 36 : inconnu
+    Bibracte, ligne 36 : faux
+    les marchands, ligne 37 : inconnu

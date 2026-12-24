@@ -1,0 +1,5 @@
+fonction dire(x) {
+    afficher "dit :", x
+}
+3 -> dire
+n est dire(4)

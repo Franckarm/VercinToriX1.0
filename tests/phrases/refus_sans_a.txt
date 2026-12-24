@@ -1,0 +1,3 @@
+ligne 1 : « pour i de A à B » : il manque « à » et sa valeur
+ligne 1 : « pour i de A à B » : il manque « à » et sa valeur
+

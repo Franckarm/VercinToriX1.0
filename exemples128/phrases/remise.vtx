@@ -1,0 +1,15 @@
+// exemples128/remise.vtx dans la grammaire de vtx (0.944)
+structure Article :
+    nom: texte
+    prix
+    nombre
+
+fonction remise(montant, seuil) rend si montant > seuil : montant - montant / 10, sinon : montant
+
+panier: Article[] est []
+ajouter(panier, Article { nom: "bouclier", prix: 40, nombre: 2 })
+ajouter(panier, Article { nom: "torque", prix: 25, nombre: 1 })
+total est 0
+pour a dans panier : total devient total + a.prix * a.nombre
+total -> remise(100) -> du
+afficher "à payer :", du

@@ -1,0 +1,19 @@
+constante MAX = 7
+structure Point3 {
+    x
+    y: flottant
+}
+nombres est [
+    1
+    2 + 3
+    MAX
+]
+p est Point3 {
+    x: 3
+    y: 1.5
+}
+afficher nombres, p.x, p.y
+afficher(
+    "fin"
+    max(1, 2)
+)

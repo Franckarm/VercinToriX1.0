@@ -1,0 +1,50 @@
+// exemples128/supposons.vtx dans la grammaire de vtx (0.944) : supposer, noter, retenir
+fonction cout(t) :
+    s est 0
+    pour i dans 0..longueur(t) : s devient s + car(t, i)
+    rend s
+
+// le plus petit diviseur propre de n parmi quelques nombres premiers, sans rien toucher
+fonction diviseur(n) touche rien :
+    supposons p parmi [2, 3, 5, 7, 11] :
+        exige n % p == 0
+        noter 0 - p
+    retenir r
+    rend r ? { vrai : p, autre : 0 }
+
+@3[100] devient 7
+supposons x parmi [3, 8, 5, 12] :
+    @3[100] devient x            // défait après chaque lecture
+    si x > 10 : ecarter
+    noter x
+retenir r
+afficher "le meilleur :", x, r, "; la mémoire :", @3[100]
+
+supposons mot parmi ["chat", "chien", "loup"] : noter 0 - cout(mot)
+retenir rm
+afficher mot, rm
+
+supposons z parmi [4, 6] : noter 1
+retenir rz
+afficher "ex aequo :", z, rz
+supposons w parmi [4, 6] : a est w
+retenir rw
+afficher "sans note :", w, rw
+supposons v parmi [4, 6] : ecarter
+retenir rv
+afficher "aucun :", v, rv
+
+afficher diviseur(35), diviseur(13), diviseur(12)
+
+@3[101] devient 0
+supposons c parmi [3, 8, 5] :
+    @3[101] devient c            // la lecture : défaite
+    exige c < 10
+    noter c
+retenir rc alors :
+    @3[101] devient c * 10       // l'action : gardée
+sinon :
+    afficher "pas de choix sûr :", rc
+
+afficher "gardé :", @3[101], rc
+supposons e parmi [4, 6] { noter 1 } retenir re alors { @3[101] devient 0 } sinon { afficher "ex aequo, rien n'est fait :", e, re }

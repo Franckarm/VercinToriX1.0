@@ -182,6 +182,9 @@ fonction poser_mots() {
     mot(40, "entier"); mot(41, "flottant"); mot(42, "logique"); mot(43, "texte"); mot(44, "point"); mot(45, "entier_32");
     mot(46, "flottant_32"); mot(47, "entier_64"); mot(48, "flottant_64"); mot(49, "entier_128"); mot(50, "flottant_128");
     mot(51, "petuar"); mot(52, "entier_petuar"); mot(53, "flottant_petuar"); mot(54, "long"); mot(55, "point_de_matiere");
+    // 0.944 : les mots des phrases
+    mot(60, "est"); mot(61, "devient"); mot(62, "rend"); mot(63, "pourquoi"); mot(64, "autre"); mot(65, "supposons");
+    mot(66, "parmi"); mot(67, "retenir"); mot(68, "noter"); mot(69, "enumeration"); mot(70, "répéter"); mot(71, "fois");
 }
 
 // les caractères a..a+n du texte sont-ils le mot t ?
@@ -200,6 +203,11 @@ fonction pareil(a, n, t) {
 // 1 : un mot du langage, 2 : un type, 0 : un nom
 fonction sorte_du_mot(a, n) {
     pour k dans 0..39 {
+        si pareil(a, n, @2[MOTS + k]) {
+            retour 1;
+        }
+    }
+    pour k dans 60..72 {
         si pareil(a, n, @2[MOTS + k]) {
             retour 1;
         }
@@ -3858,8 +3866,17 @@ fonction traiter(k) {
     si k == 8 {
         avant_geste(2);
         si effacer_sel() == 0 && cur > 0 {
-            poser(E_CUR, cur - 1);
-            remplacer(cur - 1, cur, 0);
+            // dans la marge, d'un cran (0.944 : c'est le retrait qui ferme un bloc) ; ailleurs, d'un caractère
+            soit d1 = debut_ligne(ligne_de(cur));
+            soit pas = 1;
+            si cur - d1 >= 4 && (cur - d1) % 4 == 0 {
+                pas = 4;
+                pour i1 dans d1..cur {
+                    si c_(i1) != ' ' { pas = 1; }
+                }
+            }
+            poser(E_CUR, cur - pas);
+            remplacer(cur - pas, cur, 0);
         }
     } sinon si k == 65582 {
         avant_geste(2);
@@ -3876,8 +3893,8 @@ fonction traiter(k) {
         tantque d + r < cur && c_(d + r) == ' ' {
             r = r + 1;
         }
-        // après « { », un cran de plus
-        si cur > d && c_(cur - 1) == '{' { r = r + 4; }
+        // après « { », « : » ou « ? » (0.944 : un bloc en retrait), un cran de plus
+        si cur > d && (c_(cur - 1) == '{' || c_(cur - 1) == ':' || c_(cur - 1) == '?') { r = r + 4; }
         @2[BROUIL] = 10;
         pour i dans 0..r {
             @2[BROUIL + 1 + i] = ' ';

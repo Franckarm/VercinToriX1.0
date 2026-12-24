@@ -1,0 +1,15 @@
+structure Guetteur { nom: texte, parole: logique }
+gens est [Guetteur { nom: "Ana", parole: vrai }, Guetteur { nom: "Bel", parole: inconnu }, Guetteur { nom: "Cid", parole: faux }]
+distance est 12
+pour g dans gens {
+    danger est g.parole d'après g.nom
+}
+danger est distance < 20 d’après "la mesure"
+danger est vrai
+pourquoi danger
+danger ? {
+    vrai, variable : afficher "on se garde"
+    autre : afficher "on dort"
+}
+danger devient inconnu
+pourquoi danger

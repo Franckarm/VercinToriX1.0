@@ -1,0 +1,9 @@
+// exemples128/freinage.vtx dans la grammaire de vtx (0.944) : une réaction garde sa forme, la phrase est autour
+reaction freinage(v: flottant, d: flottant) -> a: flottant {
+    = v * v / (2.0 * d)   -> a lourd
+}
+fonction bilan(s: flottant): flottant rend s / 1000.0 + 0.5
+
+s est 0.0
+pour k dans 0..40000 : s devient s + freinage(flottant(k % 50), 45.0)
+s -> bilan -> afficher

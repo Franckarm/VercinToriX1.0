@@ -1,0 +1,50 @@
+// exemples128/conseil.vtx dans la grammaire de vtx (0.944) : un tableau de logiques qui grandit, logique[]
+fonction nom4(l: logique): texte rend nommer(l, ["inconnu", "faux", "vrai", "variable"])
+
+// ce que tout le conseil sait : la fusion de tous les avis
+fonction rassembler(avis: logique[]): logique :
+    a est inconnu
+    pour x dans avis : a devient fusion(a, x)
+    rend a
+
+fonction combien_de(avis: logique[], v: logique) :
+    n est 0
+    pour x dans avis :
+        si x est v : n devient n + 1
+    rend n
+
+// les questions restées sans réponse : leurs numéros
+fonction a_demander(avis: logique[]) :
+    t est []
+    pour i, x dans avis :
+        si x est inconnu : ajouter(t, i)
+    rend t
+
+// un nouveau témoignage sur la question i : il s'ajoute à ce qu'on savait
+fonction temoigner(avis: logique[], i, parole: logique) :
+    avis[i] devient fusion(avis[i], parole)
+
+avis: logique[] est [inconnu, inconnu, inconnu, inconnu, inconnu]
+afficher "au début        :", nom4(avis[0]), nom4(avis[1]), nom4(avis[2]), nom4(avis[3]), nom4(avis[4])
+temoigner(avis, 0, vrai)
+temoigner(avis, 1, faux)
+temoigner(avis, 3, vrai)
+temoigner(avis, 3, faux)
+afficher "après le matin  :", nom4(avis[0]), nom4(avis[1]), nom4(avis[2]), nom4(avis[3]), nom4(avis[4])
+afficher "sues (vrai)     :", combien_de(avis, vrai), "; fausses :", combien_de(avis, faux), "; inconnues :",
+         combien_de(avis, inconnu), "; contradictions :", combien_de(avis, variable)
+reste est a_demander(avis)
+afficher "à demander      : questions", reste[0], "et", reste[1]
+// une sixième question arrive, déjà tranchée
+ajouter(avis, vrai)
+temoigner(avis, 2, vrai)
+afficher "le soir         :", nom4(avis[0]), nom4(avis[1]), nom4(avis[2]), nom4(avis[3]), nom4(avis[4]), nom4(avis[5])
+// la question 3, de plus près : les paroles des trois guetteurs qui en ont parlé
+paroles: logique[] est [vrai, inconnu, faux]
+afficher "question 3, les trois paroles rassemblées :", paroles -> rassembler -> nom4
+derniere est retirer(paroles)
+afficher "sans la dernière (" + nom4(derniere) + ") :", paroles -> rassembler -> nom4, "; il en reste", longueur(paroles)
+soir est copie(avis)
+soir[3] devient inconnu
+afficher "une copie où l'on oublie la question 3 :", nom4(soir[3]), "; la mémoire du conseil garde :", nom4(avis[3])
+afficher "la première contradiction est la question", indice(avis, variable), "; reste-t-il de l'inconnu ?", contient(avis, inconnu)

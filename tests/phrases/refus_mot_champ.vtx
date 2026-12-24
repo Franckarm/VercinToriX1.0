@@ -1,0 +1,3 @@
+structure P { nom: texte }
+p est P { nom: "a" }
+afficher p.nmo

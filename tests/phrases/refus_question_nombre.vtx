@@ -1,0 +1,5 @@
+a est 3
+a ? {
+ vrai : afficher "oui"
+ autre : afficher "non"
+}

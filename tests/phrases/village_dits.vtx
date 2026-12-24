@@ -1,0 +1,38 @@
+// le conseil d'Alésia, au complet
+structure Village {
+    nom: texte
+    feux
+    dit: logique
+}
+fonction resume(v: Village) rend f"{v.nom} : {v.feux} feux"
+fonction trouver_village(vs: Village[], nom: texte): Village? {
+    pour v dans vs {
+        si v.nom est nom : rend v
+    }
+}
+fonction moyenne_feux(vs: Village[]): flottant {
+    somme_feux est 0
+    pour v dans vs : somme_feux devient somme_feux + v.feux
+    rend flottant(somme_feux) / longueur(vs)
+}
+villages est [
+    Village { nom: "Alésia", feux: 120, dit: vrai },
+    Village { nom: "Gergovie", feux: 300, dit: inconnu },
+    Village { nom: "Bibracte", feux: 80, dit: faux }
+]
+pour v dans villages : resume(v) -> afficher
+villages -> moyenne_feux -> decimales(1) -> afficher
+trouver_village(villages, "Gergovie") ? {
+    vrai(v) : afficher "trouvé :", v.feux
+    autre : afficher "pas trouvé"
+}
+trouver_village(villages, "Lutèce") ? {
+    vrai(v) { afficher v.feux }
+    autre { afficher "Lutèce : inconnue" }
+}
+gros est filtrer(villages, fonction(v: Village) rend v.feux > 100)
+gros -> longueur -> afficher
+/* les Romains */
+pour v dans villages : romains est v.dit d'après v.nom
+romains est inconnu d'après "les marchands"
+pourquoi romains

@@ -13,6 +13,8 @@ s'y ouvrent de toute façon).
 
 | Programme | Ce qu'il montre |
 |---|---|
+| `phrases/guet.vtx` | 0.944 : la grammaire de vtx : dire (« est … d'après »), changer (« devient »), transformer (« -> »), demander (« ? ») ; sans point-virgule, ni accolades, ni principal |
+| `phrases/*.vtx` | 0.944 : dix programmes de ce dossier réécrits dans cette grammaire ; la même sortie |
 | `cercle.vtx`, `roue.vtx` | 0.939 : un programme qui est aussi un module, et un programme qui l'importe ; des exemples et des promesses jugés avant chaque forge ; l'ADN de `roue.vtx` porte aussi `cercle.vtx` |
 | `montrer_tableaux.vtx`, `montrer_structures.vtx` | 0.940 : une valeur se montre comme elle s'écrit : tableaux, structures, énumérations ; ce qui n'a jamais été posé se voit (`nul`, `inconnu`) |
 | `composer.vtx` | 0.940 : les fonctions sont des valeurs et gardent tout leur type : composer deux fonctions, un champ qui tient une fonction, une fonction sans nom qui remplit un tableau d'autour |

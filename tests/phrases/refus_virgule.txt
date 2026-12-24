@@ -1,0 +1,3 @@
+ligne 1 : un nombre s'écrit avec un point : 19.90, pas 19,90
+ligne 1 : un nombre s'écrit avec un point : 19.90, pas 19,90
+

@@ -1,0 +1,9 @@
+// sans fonction, sans point-virgule
+nom est "Brennos"
+age est 42
+Afficher "Bonjour", nom
+f"{nom} a {age} ans" -> afficher
+age devient age + 1
+AFFICHER(Age)
+si age > 18 : afficher "majeur"
+sinon : afficher "mineur"

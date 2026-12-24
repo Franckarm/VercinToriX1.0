@@ -1,0 +1,3 @@
+ligne 2 : un logique a quatre valeurs et ne sert pas de condition : « si x est vrai … », ou « x ? { … } »
+ligne 2 : un logique a quatre valeurs et ne sert pas de condition : « si x est vrai … », ou « x ? { … } »
+

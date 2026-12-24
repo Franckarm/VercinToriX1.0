@@ -1,0 +1,6 @@
+positif
+non
+3
+erreur : trop
+5 vrai
+choisi

@@ -1545,6 +1545,28 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    conforme. Graine identique. Restent à la 0.944 : l'énumération qui porte
    des données, les méthodes, les structures pour tous les types, les interfaces, `?`, les opérateurs, un uplet dans un tableau ; à la
    0.945 : ensembles, files, JSON, entiers de 8 et 16 bits, fils et canaux, avertissements.*
+   *0.944 (24 décembre : « VTX est un clone de Rust… comment faire de VercinToriX un langage bien à lui ? », « moins sensible à la casse ? voire
+   pas ? », « c'est surtout l'écriture qui me fait de la peine », « tu peux même utiliser le Druide pour ça ») : la grammaire de vtx
+   (docs/vtx-langage.md, section 35 ; docs/vtx-grammaire.md pour le pourquoi). Son principe : que sait-on, qui l'a dit, et que fait-on quand on
+   ne sait pas ? (1) Quatre phrases : dire (`x est E`, `x est E d'après S`), changer (`x devient E`), transformer (`E -> f -> x`), demander
+   (`x ? { … }`, les quatre réponses exigées) ; `pourquoi x`. (2) Écrire léger : la fin de la ligne finit la phrase, le retrait fait le bloc
+   (plus d'accolades), `rend`, `afficher "a", b`, pas de `principal`, les majuscules ne comptent plus, les accents sont tolérés ; `pour i de
+   1 à 5`, `répéter 3 fois`, `tant que`, `si … alors`, `demander`. Le retrait est venu d'une trentaine de programmes écrits comme un
+   débutant : deux lignes en retrait sous `si x > 3 :` passaient sans rien dire, et la seconde était toujours jouée. Un programme d'avant
+   garde exactement ses mots : 319 programmes sur 322, réécrits par une machine sans accolades, donnent les mêmes mots, les trois autres
+   étaient attendus. Tout est réécrit dans le langage d'avant : aucune machine n'a changé. (3) `vtx corriger` : le Druide relit les mots mal écrits
+   (la main, le clavier français, l'oreille), garde l'original, retient ce qui a marché ; le compilateur, lui, propose et ne devine
+   jamais. D'abord un mot à la fois, 38 programmes abîmés sur 100 réparés ; puis tous les mots relus d'un coup, avec la place de chacun : 253
+   sur 260 (des fautes simulées). (4) Trois erreurs qui passaient sans rien dire, trouvées en abîmant des programmes : la case d'une
+   fonction (`reste[0]`), la valeur d'une fonction qui ne rend rien, un champ inconnu qui arrêtait le compilateur. Dix programmes réécrits
+   à la main (exemples128/phrases) : la même sortie. Dans Ogmios, Entrée après `:` avance d'un cran, Retour arrière recule d'un cran. Le
+   prix : un gros programme se compile en environ un quart de temps de plus (Gobatix).
+   La vérification complète, jouée deux fois. La première : 98 étapes sur 100 ; la grammaire neuve prenait le mot `region`
+   pour une faute de frappe (avec `cumulant` et deux autres). Corrigé dans les deux compilateurs, tout refait. La seconde, en deux voies à la
+   fois (130 min) : 99 sur 100 ; l'autre, une promesse rompue sur trois cœurs, demande des cœurs libres : rejouée seule trois fois, conforme.
+   L'essai Windows rejoué en entier sous Wine depuis le vtx 0.943. Point fixe de l'outil, graine identique. Reste à juger : le créateur n'a pas
+   encore écrit son programme à lui dans cette grammaire. Viennent à la 0.945 : l'affinité, les valeurs à plusieurs formes, le doute qui traverse la flèche,
+   l'égalité et la copie des structures ; à la 0.946 : ensembles, files, JSON, petits entiers, avertissements.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

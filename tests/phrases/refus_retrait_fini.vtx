@@ -1,0 +1,3 @@
+x est 1
+si x > 0 : afficher "a"
+    afficher "b"

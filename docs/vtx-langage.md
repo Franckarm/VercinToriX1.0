@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.943)
+# Vercintorix (vtx) : référence du langage (version 0.944)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -2004,6 +2004,8 @@ afficher(plus_grand(3, 7), plus_grand(2.5, 0.5), plus_grand("chêne", "gui"));  
 - **Un texte se parcourt** : `pour c dans texte`, `s[i]` donnent le numéro du caractère, comme `car` ; `car_texte(c)` en refait un
   texte. `"a" < "b"` compare dans l'ordre des caractères.
 
+*(0.944 : la suite de ce tableau n'est plus prévue sous sa forme de Rust : voir la section 36.)*
+
 **Face à Rust.** Soixante-six façons d'écrire de Rust ont été essayées (dossier `tests/ecriture` pour celles qui passent) : un quart
 passait avant, les deux tiers maintenant (quelques-unes sous une autre forme : `dico[texte]` pour `dico<texte>`). Ce qui manque encore :
 
@@ -2021,3 +2023,167 @@ passait avant, les deux tiers maintenant (quelques-unes sous une autre forme : `
 | les avertissements (variable inutile, code jamais joué) | `rustc` | 0.945 |
 
 Test : `tests/test_ecriture.py`, `tests/test_places.py` (110 valeurs, à leur place ou non).
+
+## 35. La grammaire de vtx (0.944)
+
+*Le pourquoi : `docs/vtx-grammaire.md`.*
+
+Une grammaire est à soi quand elle pose sa propre question. Celle de vtx : **que sait-on, qui l'a dit, et que fait-on quand on ne sait
+pas ?** Quatre phrases y répondent. L'écriture d'avant marche toujours, et les deux se mêlent dans un même programme.
+
+```
+fonction ordre(vue: logique, ouie: logique): texte :
+    attaque est vue  d'après "le guetteur du nord"
+    attaque est ouie d'après "le guetteur du sud"
+    rend attaque ?
+        vrai     : "aux remparts"
+        faux     : "on dort"
+        inconnu  : "on envoie un éclaireur"
+        variable : "on réunit le conseil"
+
+ordre(vrai, faux) -> majuscules -> afficher          // ON RÉUNIT LE CONSEIL
+```
+
+### Dire : `est`
+
+- `x est E` : dit x, une fois (`soit x = E;`). `x: texte[] est []` : avec son type. `x est vrai` fait un logique.
+- Une seconde fois, c'est une faute : « x est déjà dit (ligne 1) ; pour le changer : « x devient … » ».
+- **`x est E d'après S`** : un témoignage. x est un logique ; chaque témoignage s'ajoute aux autres (`fusion`) sans en effacer aucun : deux
+  témoins contraires donnent `variable`. S est un texte ou n'importe quelle valeur (`d'après g.nom`). E est un logique, ou une comparaison
+  (`d est distance < 20 d'après "la mesure"`). x vit dans le plus petit bloc qui contient tout ce qu'on en dit : dit dans une boucle et
+  demandé après elle, il garde tous les tours.
+- **`pourquoi x`** montre x et chacun de ses témoins, avec sa ligne :
+  ```
+  attaque est variable
+      le guetteur du nord, ligne 2 : vrai
+      le guetteur du sud, ligne 3 : faux
+  ```
+- Dans une condition, `est` compare : `si nom est "Ana"`, `si o.outil n'est pas Outil.lime`.
+
+### Changer : `devient`
+
+`x devient E`, `p.age devient 4`, `t[i] devient 3`, `(a, b) devient (b, a)`. Un nom jamais dit est refusé. Sur un fait qui a des témoins :
+il repart de cette ligne-là.
+
+### Transformer : `->`
+
+- `E -> f -> g(2)` vaut `g(f(E), 2)`. En début de phrase, plusieurs valeurs : `2, 3 -> plus -> afficher`.
+- `E -> x`, en fin de phrase, avec un nom neuf : `x est E`. Le nom doit être relu plus loin (`-> affichr` n'est pas pris pour une variable).
+  Si le langage a une fonction de ce nom (`reste`, `bas`…), c'est elle qui est appelée : écrivez alors `reste est E`.
+- La flèche prend tout ce qui est à sa gauche ; une comparaison se met entre parenthèses : `(a > 2) -> afficher`.
+- Une flèche par ligne si l'on veut : une ligne qui commence par `->` continue la précédente.
+
+### Demander : `?`
+
+- `E ?`, puis une réponse par ligne, en retrait ; ou `E ? { réponse : phrase }`, sur une ligne. Rendue ou rangée, chaque réponse est une valeur : `m est n ? { 0 : "rien", autre : "un" }`.
+- **Sur un logique**, les quatre réponses, ou `autre` : « la question ne dit rien de : variable ».
+- **Sur une comparaison** (ou un mot qui répond par oui ou par non : `contient_texte`, `est_vide`…, une fonction dont tous les résultats
+  comparent), `vrai` et `faux`.
+- **Sur un nombre, un texte** : leurs valeurs, des intervalles, une garde (`1..=3 si x > 2 : …`), et `autre`.
+- **Sur une énumération** : toutes ses valeurs et `inconnu`, ou `autre`.
+- Un nombre là où l'on demande vrai ou faux est refusé (avec `selon`, 0 y valait vrai : un piège).
+
+### Le retrait fait le bloc
+
+- **Une ligne qui finit par `:`** (après `si`, `sinon`, `pour`, `tantque`, `répéter`, `supposons`, `retenir … alors`, `fonction`,
+  `structure`, `enumeration`, une réponse) **ou par `?`** ouvre un bloc : toutes les lignes en retrait qui la suivent.
+  ```
+  pour h dans gens :
+      si h.age > 60 :
+          afficher "Respect,", h.nom
+      sinon :
+          afficher "Salut", h.nom
+          h.age devient h.age + 1
+  afficher "fini"
+  ```
+  Le `:` peut manquer (`si x > 3`, puis des lignes en retrait) ; `alors` le remplace.
+- Les lignes d'un bloc commencent à la même colonne ; une tabulation va au multiple de 4 suivant.
+- **Rien n'est deviné** : une ligne en retrait sous une phrase déjà finie, un retrait qui ne tombe sous aucun bloc, un `:` que rien ne suit
+  sont refusés, à la ligne.
+- Les accolades marchent toujours, et les deux se mêlent : `si a { b }` sur une ligne, un bloc en retrait dans des accolades. Entre des
+  parenthèses ou des crochets, une fonction sans nom garde ses accolades, ou `rend`. Une réaction garde les siennes.
+- Dans Ogmios, Entrée après `:` ou `?` avance d'un cran ; Retour arrière, dans la marge, recule d'un cran.
+
+### Les tournures
+
+| On écrit | C'est |
+|---|---|
+| `pour i de 1 à 5 :` | `pour i dans 1..=5` ; `de 10 à 0` compte à rebours, `par 2` saute |
+| `répéter 3 fois :` | une boucle sans nom |
+| `tant que x > 0 :` | `tantque` |
+| `si x > 3 alors afficher "a" sinon afficher "b"` | `si x > 3 : …, sinon : …` |
+| `fonction salut :`, puis `salut` | sans parenthèses quand il n'y a rien à donner |
+| `nom est demander("Ton nom ? ")` | la question posée, la réponse lue ; `nombre(demander(…))` pour un nombre |
+
+`si x = 5` et `19,90` sont refusés avec ce qu'il faut écrire (`x est 5`, `19.90`). Un mot seul qui n'est pas une fonction aussi. Une fonction
+qui voudrait changer un nom dit hors d'elle : la faute dit de le lui donner, et de rendre la nouvelle valeur.
+
+### Écrire léger
+
+- **La fin de la ligne finit la phrase** : pas de `;`. Une ligne qui commence par un signe (`+`, `->`, `.`, `,`) ou par `sinon` continue la
+  précédente ; une ligne qui commence par `(`, `[` ou `@` en ouvre une neuve.
+- **Une seule phrase** après `si`, `sinon`, `pour`, `tantque`, `supposons` : sur la même ligne, après les deux-points. `si x > 3 : afficher "a"`,
+  `pour i dans 0..3 : ajouter(t, i)`, `m est si c : 1, sinon : 2`.
+- **`rend E`** (`retour`). Une fonction d'une valeur : `fonction double(x) rend x * 2`, et sans nom : `filtrer(t, fonction(x) rend x > 1)`.
+- **Un ordre sans parenthèses** : `afficher "total :", n`.
+- **Une valeur par ligne** dans une liste, une structure écrite, une structure déclarée : sans virgule.
+- **Pas de `principal`** : les phrases hors de toute fonction en font un, dans leur ordre. Importé, le fichier ne les joue pas.
+- **Les majuscules ne comptent pas** : `Afficher`, `NOM`, `nom`. Le nom garde l'écriture de sa déclaration ; dans `v.Nom` et
+  `Village { Nom: … }`, c'est le champ. Un nom de la fonction passe avant un mot du langage. Deux noms qui ne diffèrent que par là (`PENTE`
+  et `pente`) restent possibles s'ils sont écrits exactement ; une troisième écriture est refusée, avec les deux. Les textes entre
+  guillemets ne changent pas.
+- **Les accents** : un mot inconnu de trois lettres ou plus est lu sans eux, si un seul lui ressemble (`réaction`, `decision`).
+
+Un programme d'avant garde exactement ses mots : `H` et `h` y sont deux noms, comme toujours.
+
+### `vtx corriger`
+
+Un mot que personne ne connaît est dit, avec le plus proche. Proche au sens de la main : une lettre oubliée, doublée, deux lettres
+échangées, la touche d'à côté sur un clavier français, un accent, un son (`f` et `ph`, `é` et `ai`) coûtent moins qu'une lettre au hasard.
+Sur 1 600 fautes tirées au hasard dans nos programmes, 98 sur 100 retrouvées, contre 87 avec la règle d'avant (des fautes simulées : les
+vôtres diront le reste).
+
+- `vtx corriger PROG.vtx` : relit tout le programme, dit chaque correction ; l'original reste dans `PROG.vtx.avant`. Les mots qui font le
+  plan d'abord (`fonctyon`), les autres ensuite : un nom du programme passe avant un mot du langage, et la place compte (un type après
+  `x:`, `dans` après `pour x`, un champ après un point). Un mot écrit une seule fois, là où il est déclaré, et plusieurs fois autrement
+  ensuite : c'est la déclaration qui est fautive.
+- `vtx corriger PROG.vtx --annuler` : comme avant.
+- `vtx corriger PROG.vtx --sauf danger` : pas celui-là ; le Druide s'en souvient (`nemeton/druide.frappe` : une preuve pour, une preuve
+  contre). Une correction ne devient une preuve que si le programme compile ensuite.
+- Un programme qui compile n'est pas touché : deux noms qui se ressemblent trop y sont seulement montrés.
+
+Essayé sur les dix programmes de `exemples128/phrases`, une à trois fautes au hasard dans chacun : 253 programmes sur 260 réparés d'un seul
+coup, à la sortie près. Le reste : un nom dit une fois et relu une fois (rien ne dit lequel des deux est le bon), un paramètre mal écrit.
+
+Le compilateur, lui, ne devine jamais : il propose, et s'arrête.
+
+### Trois refus de plus
+
+En essayant tout cela, trois erreurs passaient sans rien dire, même en 0.943 :
+
+- **la case d'une fonction** : `reste[0]`, `pour x dans reste`, `longueur(reste)`, quand la variable s'appelait `rete` : `reste` est une
+  fonction du langage, et la machine lisait à côté. Refusé, avec la ligne ;
+- **la valeur d'une fonction qui ne rend rien** : `n est dire(4)` donnait 0. Refusé ; `3 -> dire` et `rend dire(x)` restent permis ;
+- **un champ inconnu à qui l'on donne une fonction** (`o.faires devient double`) arrêtait le compilateur. Il le nomme.
+
+### Vérifié
+
+`tests/test_phrases.py`. 322 programmes du dépôt ont été réécrits par une machine dans cette grammaire, leurs blocs en retrait
+(`tests/moderne.py`) : 319 donnent exactement les mêmes mots ; les trois autres le devaient (deux modules promis par leur empreinte, un
+`x est vrai` devenu logique). Dix ont été réécrits à la main (`exemples128/phrases`) : la même sortie. Des centaines de programmes abîmés au
+hasard, leurs marges aussi : toujours le même verdict des deux compilateurs.
+
+**Ce qui n'y est pas** : les réactions gardent leur forme. `est` avec témoins ne porte que sur un logique. Une variable ne devrait plus
+s'appeler `est`.
+
+## 36. Ce qui manque, à la façon de vtx
+
+| Besoin | Rust | vtx | Prévu |
+|---|---|---|---|
+| plusieurs types acceptés | `trait`, `impl` | l'affinité : `fonction tracer(x avec surface, nom)` prend tout ce qui a une surface et un nom | 0.945 |
+| une valeur de plusieurs formes | `enum` à données | `forme Figure { cercle(rayon) ; rectangle(l, h) }`, lue par `?` | 0.945 |
+| une erreur qui remonte | `?` | le doute traverse la flèche ; on le traite au bout | 0.945 |
+| `p.norme()` | `impl` | `p -> norme` | **0.944** |
+| l'égalité et la copie d'une structure, de deux tableaux, les opérateurs, un uplet dans un tableau | `derive`, `impl Add` | les mêmes, simplement | 0.945 |
+| ensembles, files, JSON, entiers de 8 et 16 bits, avertissements | | | 0.946 |
+| des fils et des canaux | `spawn`, `channel` | les réactions : ce qui n'est pas lié se fait ensemble | à mesurer |

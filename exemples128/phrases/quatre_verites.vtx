@@ -1,0 +1,71 @@
+// exemples128/quatre_verites.vtx dans la grammaire de vtx (0.944) : ce que la logique de Belnap sait dire et qu'un oui / non ne sait pas
+fonction nom(l: logique): texte rend nommer(l, ["inconnu ", "faux    ", "vrai    ", "variable"])
+
+fonction decision(l: logique): texte rend l ?
+    vrai     : "on garnit les remparts"
+    faux     : "on dort tranquille"
+    inconnu  : "personne n'a rien vu : on envoie un éclaireur"
+    variable : "les éclaireurs se contredisent : on réunit le conseil"
+
+fonction porte(p): texte rend p ?
+    0     : "porte du nord "
+    1     : "porte du sud  "
+    2     : "porte de l'est"
+    autre : "porte du gué  "
+
+// la table d'une opération sur les quatre valeurs
+fonction table(op: fonction(logique, logique): logique) :
+    pour i dans 0..4 :
+        ligne est i -> comme_logique -> nom
+        ligne devient ligne + "    "
+        pour j dans 0..4 : ligne devient ligne + (op(comme_logique(i), comme_logique(j)) -> nom) + "  "
+        afficher ligne
+
+afficher "=== Les quatre valeurs (deux preuves : une du oui, une du non) ==="
+afficher "inconnu  : aucune preuve        faux : une preuve du non"
+afficher "vrai     : une preuve du oui    variable : des preuves des deux côtés"
+afficher ""
+afficher "=== Rassembler deux témoignages : fusion(a, b) ==="
+afficher "            inconnu   faux      vrai      variable"
+table(fonction(a: logique, b: logique): logique rend fusion(a, b))
+afficher ""
+afficher "=== et4 : les deux à la fois ==="
+table(fonction(a: logique, b: logique): logique rend et4(a, b))
+afficher ""
+afficher "=== Le conseil d'Alésia : trois éclaireurs par porte ==="
+// les réponses : 0 sans nouvelles, 1 non, 2 oui
+reponses est [
+    2, 0, 2
+    1, 1, 0
+    0, 0, 0
+    2, 1, 0
+]
+pour p dans 0..4 :
+    dit est ""
+    pour e dans 0..3 :
+        l est comme_logique(reponses[p * 3 + e])
+        legions est l d'après f"l'éclaireur {e}"
+        dit devient dit + nom(l) + " "
+    afficher porte(p), ":", dit, "->", nom(legions), ":", decision(legions)
+
+afficher ""
+afficher "=== Ce qu'un oui / non aurait dit ==="
+afficher "Avec un booléen, « pas de nouvelles » devient non : la porte de l'est dormirait sans éclaireur,"
+afficher "et le gué, où l'un a vu les légions et l'autre non, prendrait le dernier avis (pas de nouvelles, donc non) : on dort."
+afficher "La porte du gué est le danger : Belnap le dit (variable), le binaire le cache."
+afficher ""
+afficher "=== Trente-deux portes d'un seul coup ==="
+// un entier range 32 logiques : une seule instruction fusionne 32 paires de témoignages
+a est 0
+b est 0
+pour k dans 0..32 :
+    a devient a | ((k % 4) << (2 * k))
+    b devient b | (((k / 4) % 4) << (2 * k))
+
+f est a | b
+n est 0
+pour k dans 0..32 :
+    si ((f >> (2 * k)) & 3) est 3 : n devient n + 1
+
+afficher "trente-deux fusions en une instruction (OU) :", n, "contradictions sur 32 (deux fois la table : 9 sur 16)"
+sortie(n)

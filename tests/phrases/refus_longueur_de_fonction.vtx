@@ -1,0 +1,2 @@
+fonction f(x) rend x + 1
+afficher longueur(f)

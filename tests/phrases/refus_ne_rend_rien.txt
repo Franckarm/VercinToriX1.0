@@ -1,0 +1,3 @@
+ligne 5 : une valeur est attendue ici, et cette fonction ne rend rien : « dire »
+ligne 5 : une valeur est attendue ici, et cette fonction ne rend rien : « dire »
+

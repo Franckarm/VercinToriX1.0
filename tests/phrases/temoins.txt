@@ -1,0 +1,9 @@
+danger est variable
+    Ana, ligne 5 : vrai
+    Bel, ligne 5 : inconnu
+    Cid, ligne 5 : faux
+    la mesure, ligne 7 : vrai
+    ligne 8 : vrai
+on se garde
+danger est inconnu
+    ligne 14 : inconnu

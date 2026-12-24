@@ -1,0 +1,2 @@
+x est 5
+si x = 5 : afficher "cinq"

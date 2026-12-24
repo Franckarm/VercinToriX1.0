@@ -1,0 +1,4 @@
+x est 0
+tantqe x < 3 {
+ x devient x + 1
+}

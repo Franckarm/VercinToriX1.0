@@ -1,4 +1,4 @@
-# Vercintorix (vtx) 0.943
+# Vercintorix (vtx) 0.944
 
 Un langage de programmation en français, écrit en lui-même. Il s'inspire de la biologie, de la physique et de la chimie : un programme
 a un ADN, ses fonctions sont des molécules, la mémoire est un cube de couleurs, et la logique a quatre valeurs.

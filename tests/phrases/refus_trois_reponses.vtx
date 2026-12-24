@@ -1,0 +1,6 @@
+a est 3
+a > 2 ? {
+ vrai : afficher "oui"
+ faux : afficher "non"
+ inconnu : afficher "?"
+}

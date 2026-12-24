@@ -1,0 +1,3 @@
+ligne 3 : en retrait sous une phrase déjà finie : pour un bloc, « : » finit la ligne, et toute la suite est en retrait
+ligne 3 : en retrait sous une phrase déjà finie : pour un bloc, « : » finit la ligne, et toute la suite est en retrait
+

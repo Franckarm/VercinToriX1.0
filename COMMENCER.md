@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.943)
+# Commencer avec Vercintorix (0.944)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -10,7 +10,50 @@ comme père la première fois, puis le vtx de l'essai précédent : le père rec
 (`vtx_pere.exe construire .` : l'assembleur, le prélude, le runtime et Ogmios recopiés en vtx, puis le point fixe).
 Le nouveau est **`vtx_neuf.exe`**. Rien n'est construit par Rust ni par Python.
 
-## 2. Lancer un programme
+## 2. Le premier programme
+
+Un fichier `guet.vtx`, sans rien d'autre que des phrases. La fin de la ligne finit la phrase, le retrait fait le bloc ; ni point-virgule, ni
+accolade. Les majuscules ne comptent pas.
+
+```
+nom est "Brennos"
+guetteurs est 3
+Afficher "Bonjour", nom
+guetteurs devient guetteurs + 1
+
+attaque est vrai d'après "le guetteur du nord"
+attaque est faux d'après "le guetteur du sud"
+attaque ?
+    vrai     : afficher "aux remparts"
+    faux     : afficher "on dort"
+    inconnu  : afficher "on envoie un éclaireur"
+    variable :
+        afficher "on réunit le conseil"
+        pourquoi attaque
+
+pour i de 1 à guetteurs :
+    si i == 2 :
+        afficher "le deuxième monte la garde"
+    sinon :
+        afficher i, "dort"
+```
+
+| Phrase | Ce qu'elle fait |
+|---|---|
+| `x est E` | dit x, une fois |
+| `x devient E` | change x |
+| `x est E d'après S` | un témoignage : il s'ajoute à ceux d'avant, il ne les efface pas |
+| `E -> f -> g(2)` | transforme : E passe par f, puis par g |
+| `E ?` et ses réponses en retrait | demande : chaque réponse possible a la sienne, ou la faute est dite |
+| `si … :`, `sinon :`, `tant que … :` | une condition ; la suite sur la même ligne, ou en retrait dessous |
+| `pour x dans liste :`, `pour i de 1 à 5 :`, `répéter 3 fois :` | recommencer |
+| `fonction f(a, b) :` … `rend E` | une fonction |
+| `pourquoi x` | les témoins de x |
+
+Un mot mal écrit ? `vtx_neuf.exe corriger guet.vtx` le relit ; l'original reste à côté (`guet.vtx.avant`). Dix programmes écrits ainsi :
+`exemples128\phrases`. Tout le reste : `docs\vtx-langage.md`, section 35. L'écriture d'avant (`soit x = 3;`) marche toujours.
+
+## 2 bis. Lancer un programme
 
 ```
 vtx_neuf.exe programme.vtx [ARGUMENTS…]     jugé (ses exemples, ses promesses), forgé en code machine, puis lancé

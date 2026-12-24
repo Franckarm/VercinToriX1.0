@@ -1,0 +1,5 @@
+enumeration O { m, s }
+o est O.m
+o ? {
+ m : afficher "m"
+}

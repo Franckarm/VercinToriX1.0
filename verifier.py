@@ -36,7 +36,7 @@ if TEMOIN:
     ENV["VTX_TEMOIN"] = "1"
 TOUT = DEUX or TEMOIN or "--tout" in sys.argv or "--depuis" in sys.argv
 COURTE = ("verifier_corpus128", "test_vtxc128_seul", "test_x64", "test_lugus_vtx", "test_fonctions_adn", "test_cubes_natif", "test_construire", "test_gobatix", "test_adn.py",
-          "test_quatre_verites", "test_modules", "test_cubes_nommes", "test_tableaux_structures", "test_enumerations", "test_tableaux_enumerations", "test_ecriture", "test_places", "test_pourquoi_tout", "test_refaire_heure", "test_ordre", "test_nul", "test_relatifs", "test_modules_cubes", "test_roles", "test_preuve_mort", "test_lignes_modules", "test_tableaux_938", "test_reactions.py", "test_programme_module", "test_outil_vtx", "test_epreuves", "test_patrouille_x64", "test_portee", "test_recursion", "test_montrer", "test_sans_nom", "test_fonctions_valeurs")
+          "test_quatre_verites", "test_modules", "test_cubes_nommes", "test_tableaux_structures", "test_enumerations", "test_tableaux_enumerations", "test_ecriture", "test_places", "test_phrases", "test_pourquoi_tout", "test_refaire_heure", "test_ordre", "test_nul", "test_relatifs", "test_modules_cubes", "test_roles", "test_preuve_mort", "test_lignes_modules", "test_tableaux_938", "test_reactions.py", "test_programme_module", "test_outil_vtx", "test_epreuves", "test_patrouille_x64", "test_portee", "test_recursion", "test_montrer", "test_sans_nom", "test_fonctions_valeurs")
 TEXTE = dict(capture_output=True, text=True, encoding="utf-8", errors="replace", env=ENV)
 try:
     sys.stdout.reconfigure(errors="replace")
@@ -76,6 +76,8 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_ecriture.py")]))
     etapes.append(("chaque valeur à sa place : 110 valeurs, les mêmes refus dans les deux compilateurs",
                    [sys.executable, os.path.join("tests", "test_places.py")]))
+    etapes.append(("la grammaire de vtx : dire, changer, transformer, demander ; les programmes d'avant réécrits, les mêmes mots ; vtx corriger",
+                   [sys.executable, os.path.join("tests", "test_phrases.py")]))
     etapes.append(("la fiabilité de l'ADN : signature, ombre, neutrons (avaries réparées, jamais de travers)",
                    [sys.executable, os.path.join("tests", "test_adn.py")]))
     etapes.append(("l'ADN vivant : patrouille, isotopes relus à l'entrée et à la sortie, apoptose, ARN (coiffe), la patrouille éteinte par défaut",

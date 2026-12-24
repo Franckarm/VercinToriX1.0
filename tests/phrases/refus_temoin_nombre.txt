@@ -1,0 +1,3 @@
+ligne 0 : une valeur de type entier ne va pas là où l'on attend un logique : logique(…) la convertit
+ligne 1 : une valeur de type entier ne va pas là où l'on attend un logique : logique(…) la convertit
+

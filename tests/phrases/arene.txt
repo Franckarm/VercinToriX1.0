@@ -1,0 +1,16 @@
+Lucterios a 20 points de vie et tient epee
+Labienus a 22 points de vie et tient lance
+Tour 1
+  Lucterios frappe Labienus : -8
+  Labienus frappe Lucterios : -6
+Tour 2
+  Lucterios frappe Labienus : -7
+  Labienus frappe Lucterios : -5
+Tour 3
+  Lucterios frappe Labienus : -7
+   Labienus tombe !
+Vainqueur : Lucterios
+on envoie quelqu'un voir
+butin est variable
+    le guetteur, ligne 47 : vrai
+    le marchand, ligne 48 : faux

@@ -1,0 +1,3 @@
+ligne 2 : « affichr » n'est ni une fonction, ni un nom relu plus loin
+ligne 2 : « affichr » n'est ni une fonction, ni un nom relu plus loin
+afficher

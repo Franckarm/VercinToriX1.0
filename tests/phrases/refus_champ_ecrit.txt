@@ -1,0 +1,3 @@
+ligne 7 : champ inconnu « faires » dans la structure Outil
+ligne 7 : champ inconnu dans la structure : « faires »
+faire

@@ -1,0 +1,19 @@
+total est 0
+tantque total < 10 {
+    total devient total + 3
+}
+afficher total
+dehors: pour i dans 0..3 {
+    pour j dans 0..3 {
+        si i * j est 2 : arrêter dehors
+        afficher i, j
+    }
+}
+carres est transformer([1, 2, 3], fonction(x) rend x * x)
+afficher carres
+grands est filtrer(carres, fonction(x) { rend x > 1 })
+grands -> afficher
+t est []
+pour i dans 0..4 : ajouter(t, i * i)
+t[2] devient 100
+afficher(t)

@@ -1,0 +1,3 @@
+ligne 1 : après « : », la suite est sur la même ligne, ou en retrait sur les lignes d'après
+ligne 1 : après « : », la suite est sur la même ligne, ou en retrait sur les lignes d'après
+

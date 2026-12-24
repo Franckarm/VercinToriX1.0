@@ -225,6 +225,7 @@ fonction etage_cache(y, k) {
             ranger_colonne(q, 0, jeu);
         }
     }
+    retour 0;                    // (deux appels se lient par cette valeur : voir l'étage E_ECRAN)
 }
 
 // l'image : le rayon de l'œil de chaque point de la rangée ; t (la distance du point touché) et la direction

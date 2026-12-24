@@ -1,0 +1,3 @@
+ligne 2 : « -> » prend tout ce qui est à sa gauche : mettez la comparaison entre parenthèses
+ligne 2 : « -> » prend tout ce qui est à sa gauche : mettez la comparaison entre parenthèses
+

@@ -1,0 +1,20 @@
+// un programme écrit trop vite
+structure Guetteur {
+    nom: texte
+    parole: logique
+}
+Fonctoin saluer(qui) rend f"Salut {qui}"
+gens est [
+    Guetteur { nom: "Ana", parolle: vrai }
+    Guetteur { nom: "Bel", parole: faux }
+]
+pour g dasn gens {
+    saluer(g.nmo) -> affcher
+    dangé est g.parole d'aprés g.nom
+}
+danger ? {
+    vrai : afficher "aux remparts"
+    faux : afficher "on dort"
+    inconu : afficher "un éclaireur"
+    varible : afficher "le conseil"
+}

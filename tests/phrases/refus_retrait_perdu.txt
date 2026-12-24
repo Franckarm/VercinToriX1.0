@@ -1,0 +1,3 @@
+ligne 3 : ce retrait ne tombe sous aucun bloc : alignez la ligne sur celles de son bloc
+ligne 3 : ce retrait ne tombe sous aucun bloc : alignez la ligne sur celles de son bloc
+

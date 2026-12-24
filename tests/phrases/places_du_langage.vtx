@@ -1,0 +1,11 @@
+// 0.944 : les déclarations du langage gardent leurs mots, dans la grammaire neuve aussi
+region journal @3[20000000..20100000]
+cube relief @2
+tableau releves[4] @2[500]
+constante N = 4
+type Compte = entier
+@journal[2] devient 7
+@relief[10] devient 5
+pour i dans 0..N : releves[i] devient i * i
+total: Compte est @journal[2] + @relief[10] + releves[3]
+afficher total

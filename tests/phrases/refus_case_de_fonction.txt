@@ -1,0 +1,3 @@
+ligne 2 : une fonction n'a ni cases ni longueur : « reste »
+ligne 2 : une fonction n'a ni cases ni longueur : « reste »
+

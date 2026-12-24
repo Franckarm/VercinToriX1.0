@@ -1,0 +1,4 @@
+fonction principal() {
+ soitt x = 3;
+ afficher(x);
+}

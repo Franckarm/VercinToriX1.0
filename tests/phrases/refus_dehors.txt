@@ -1,0 +1,3 @@
+ligne 3 : « score » est dit hors de cette fonction, qui ne le voit pas : donnez-le-lui, et qu'elle rende la nouvelle valeur
+ligne 3 : « score » est dit hors de cette fonction, qui ne le voit pas : donnez-le-lui, et qu'elle rende la nouvelle valeur
+

@@ -1,0 +1,2 @@
+fonctio f(x) { rend x }
+fonction principal() { afficher(f(3)) }

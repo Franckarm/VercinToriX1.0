@@ -1,0 +1,8 @@
+importer "melange.vtx";
+constante MAX = 3
+tableau cases[4] @ 3[5000]
+type Age = entier
+a: Age est 3
+afficher a
+x: flottant[] est [1.5, 2.5]
+afficher x

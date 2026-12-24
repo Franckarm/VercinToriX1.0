@@ -1,0 +1,2 @@
+fonction f(x) rend x + 1
+pour x dans f : afficher x

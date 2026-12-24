@@ -1,0 +1,5 @@
+score est 0
+fonction gagner(points) :
+    score devient score + points
+gagner(5)
+afficher score

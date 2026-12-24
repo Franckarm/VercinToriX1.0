@@ -1,0 +1,55 @@
+// Un petit combat, écrit d'un trait
+enumeration Arme :
+    epee
+    lance
+    arc
+
+structure Guerrier :
+    nom: texte
+    vie
+    arme: Arme
+
+fonction degats(a: Arme) rend a ?
+    epee    : 7
+    lance   : 5
+    arc     : 4
+    inconnu : 1
+
+fonction presenter(g) :
+    afficher g.nom, "a", g.vie, "points de vie et tient", g.arme
+
+fonction frapper(qui: Guerrier, cible: Guerrier) :
+    coup est degats(qui.arme) + hasard(3)
+    cible.vie devient max(cible.vie - coup, 0)
+    afficher f"  {qui.nom} frappe {cible.nom} : -{coup}"
+    si cible.vie == 0 :
+        afficher "  ", cible.nom, "tombe !"
+
+graine(7)
+camp est [
+    Guerrier { nom: "Lucterios", vie: 20, arme: Arme.epee }
+    Guerrier { nom: "Labienus", vie: 22, arme: Arme.lance }
+]
+pour g dans camp : presenter(g)
+
+tour est 1
+tant que camp[0].vie > 0 et camp[1].vie > 0 :
+    afficher "Tour", tour
+    frapper(camp[0], camp[1])
+    si camp[1].vie > 0
+        frapper(camp[1], camp[0])
+    tour devient tour + 1
+
+vainqueur est si camp[0].vie > 0 : camp[0], sinon : camp[1]
+afficher "Vainqueur :", vainqueur.nom
+
+// ce que l'on sait du butin
+butin est vrai d'après "le guetteur"
+si tour > 3 : butin est faux d'après "le marchand"
+butin ?
+    vrai     : afficher "on partage"
+    faux     : afficher "rien à partager"
+    inconnu  : afficher "on verra"
+    variable :
+        afficher "on envoie quelqu'un voir"
+        pourquoi butin

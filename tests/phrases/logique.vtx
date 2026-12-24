@@ -1,0 +1,5 @@
+porte est vrai
+porte ? { vrai : afficher "ouverte", faux : afficher "fermée", inconnu : afficher "?", variable : afficher "les deux" }
+porte devient faux
+afficher porte
+PORTE est faux ? { vrai : afficher "fermée", faux : afficher "non" }

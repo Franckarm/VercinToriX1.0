@@ -1,0 +1,16 @@
+5 4 3 2 1 
+0 5 10 
+10 5 0 
+1 2 3 4 
+xxx
+oo
+trois
+2
+salut
+fin
+salut
+Ton nom ? []
+entre
+pas six
+3
+3 4 5 

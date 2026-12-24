@@ -1,0 +1,3 @@
+ligne 3 : champ inconnu « nmo » dans la structure P
+ligne 3 : champ inconnu dans la structure : « nmo »
+nom

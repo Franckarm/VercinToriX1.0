@@ -1,0 +1,65 @@
+// exemples128/village.vtx dans la grammaire de vtx (0.944) : un village gaulois, sans écrire les types
+enumeration Metier { druide, forgeron, barde, guerrier }
+structure Habitant { nom, age, metier: Metier, force, amis }
+
+fonction naitre(nom, metier: Metier = Metier.guerrier, age = 20, force = 1.0) rend Habitant { nom, age, metier, force, amis: [] }
+
+// une seule fonction : des nombres, des flottants, des textes
+fonction plus_grand(a, b) rend si a > b : a, sinon : b
+
+// plusieurs résultats
+fonction extremes(t) :
+    petit est t[0]
+    grand est t[0]
+    pour x dans t :
+        si x < petit : petit devient x
+        si x > grand : grand devient x
+    rend (petit, grand)
+
+// un résultat, ou rien
+fonction trouver_nom(gens, nom): Habitant? :
+    pour h dans gens :
+        si h.nom est nom : rend h
+
+fonction potion(h: Habitant, gorgees = 1) :
+    effet est gorgees ?
+        0                                    : 1.0
+        1..=3 si h.metier est Metier.guerrier : 10.0
+        1..=3                                : 5.0
+        autre                                : 0.5
+    h.force devient h.force * effet
+
+gens est [
+    naitre("Vindos", Metier.druide, age: 70)
+    naitre("Gobannos", metier: Metier.forgeron, force: 3.5)
+    naitre("Epona", age: 25)
+    naitre("Bardos", Metier.barde, 31)
+]
+ajouter(gens[0].amis, "Epona")
+pour h dans gens : potion(h, si h.age > 60 : 0, sinon : 2)
+pour i, h dans gens : afficher f"{i + 1}. {h.nom:<9} {h.age:3} ans, {h.metier}, force {h.force:.1}"
+
+soit (jeune, vieux) = gens -> transformer(fonction(h) rend h.age) -> extremes
+soit (premier_nom, dernier_nom) = gens -> transformer(fonction(h) rend h.nom) -> extremes
+afficher jeune, vieux, premier_nom, dernier_nom
+afficher plus_grand(3, 7), plus_grand(2.5, 0.5), plus_grand("chêne", "gui")
+
+trier_par(gens, fonction(h) rend 0.0 - h.force)
+afficher gens[..2] -> transformer(fonction(h) rend h.nom) -> joindre(" et "), "sont les plus forts"
+absent est trouver_nom(gens, "César") sinon naitre("personne", force: 0.0)
+afficher absent.nom, (trouver_nom(gens, "Epona") sinon absent).force
+
+par_metier est dico()
+pour h dans gens : ranger(par_metier, texte(h.metier), h.nom)
+afficher trouver(par_metier, "barde"), trouver(par_metier, "potier") sinon "aucun potier"
+
+recherche: pour a dans gens par -1 :
+    pour b dans a.amis :
+        si b est "Epona" :
+            afficher f"{a.nom} est l'ami d'{b}"
+            arrêter recherche
+
+mot est "Alésia"
+envers est ""
+pour c dans mot par -1 : envers devient envers + car_texte(c)
+afficher envers, mot[..3], [0; 4], longueur(mot)

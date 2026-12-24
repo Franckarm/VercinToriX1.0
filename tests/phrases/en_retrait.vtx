@@ -1,0 +1,86 @@
+// 0.944 : les blocs en retrait : la ligne qui les ouvre finit par « : » (ou « ? ») ; « : » se passe même de soi
+enumeration Metier :
+    druide
+    forgeron
+structure Habitant :
+    nom: texte
+    metier: Metier
+    age
+fonction saluer(h) :
+    si h.age > 60 :
+        afficher "Respect,", h.nom
+    sinon si h.age > 18 :
+        afficher "Salut", h.nom
+    sinon :
+        afficher "Coucou", h.nom
+    pour i dans 0..2
+        ecrire "-"
+    afficher()
+gens est [
+    Habitant { nom: "Ana", metier: Metier.druide, age: 70 }
+    Habitant { nom: "Bel", metier: Metier.forgeron, age: 30 }
+]
+pour h dans gens :
+    saluer(h)
+    h.metier ?
+        druide   : afficher "potion"
+        forgeron :
+            afficher "marteau"
+            afficher "enclume"
+        inconnu : afficher "?"
+
+fonction carre(x)
+    rend x * x
+
+afficher carre(5)
+n est 3
+tant que n > 0
+    n devient n - 1
+    si n == 1 :
+        afficher "un"
+afficher "fin"
+si 3 > 2 :
+    si 2 > 1 :
+        afficher "a"
+    afficher "b"
+sinon :
+    afficher "c"
+pour i de 3 à 1
+    afficher i
+    si i == 2 : continuer
+    afficher "-"
+fonction portail(p): texte rend p ?
+    0     : "nord"
+    1     : "sud"
+    autre : "gué"
+portail(1) -> afficher
+portail(7) -> afficher
+
+// des réponses, un choix, une valeur : tout en retrait
+attaque est vrai d'après "nord"
+attaque est faux d'après "sud"
+attaque ?
+    vrai     : afficher "aux remparts"
+    faux     : afficher "on dort"
+    inconnu  : afficher "un éclaireur"
+    variable :
+        afficher "le conseil"
+        pourquoi attaque
+supposons c parmi [3, 8, 5] :
+    si c % 2 == 0 : ecarter
+    noter c
+retenir r alors :
+    afficher "le meilleur", c, r
+sinon :
+    afficher "aucun"
+prix est si n > 5 :
+    "cher"
+sinon :
+    "donné"
+afficher prix
+si n == 0 { afficher "des accolades" } sinon { afficher "?" }
+si n == 0 {
+    pour x dans [1, 2] :
+        si x > 1 :
+            afficher "mêlées au retrait", x
+}

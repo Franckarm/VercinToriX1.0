@@ -1,0 +1,2 @@
+fonctio f(x) { rend x }
+afficher f(3)

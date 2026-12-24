@@ -1,0 +1,18 @@
+importer "melange.vtx" comme B1;
+constante MAX = 3
+b1.signe(3.0) -> afficher
+B1.Signe(0.0 - 3.0) -> afficher
+n est 0
+tantque n < Max : n devient n + 1
+afficher n
+essayer {
+    si n > 2 : echouer("trop")
+} sinon (e) {
+    afficher "erreur :", e
+}
+supposons k parmi [3, 8, 5] {
+    si k > 6 : ecarter
+    noter k
+} retenir bon
+afficher k, bon
+bon ? { vrai : afficher "choisi", autre : afficher "rien" }

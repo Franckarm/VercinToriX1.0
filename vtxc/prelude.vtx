@@ -489,6 +489,11 @@ fonction confirmer(f) {
     retour f;
 }
 
+// 0.944 : « E ? { vrai : … faux : … inconnu : … variable : … } » porte sur un logique (un nombre y est refusé)
+fonction __demande(l: logique): logique {
+    retour l;
+}
+
 // 0.859t : la voie B (echouer, essayer … sinon) : @3[16777209] le message de l'erreur qui remonte (0 : pas d'erreur),
 // @3[16777208] sa trace (les fonctions qu'elle a traversées, une par ligne). Les textes viennent du programme (un texte
 // écrit dans le prélude serait rangé dans chaque programme) ; le prélude n'a pas les opérations des textes.
@@ -4839,6 +4844,11 @@ fonction systeme() {
 }
 fonction connecter(adresse: texte) {
     retour __service(42, adresse);
+}
+// 0.944 : la question posée, la réponse lue : nom est demander("Ton nom ? ")
+fonction demander(question: texte): texte {
+    __ecrire_t(question);
+    retour lire_ligne();
 }
 // une ligne lue d'un canal (un fichier ou une liaison), sans sa fin ; le texte vide à la fin
 fonction lire_ligne_de(canal): texte {

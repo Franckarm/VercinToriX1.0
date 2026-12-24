@@ -1,0 +1,2 @@
+afficher "a"
+fonction principal() { afficher "b" }

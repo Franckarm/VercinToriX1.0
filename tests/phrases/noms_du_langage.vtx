@@ -1,0 +1,15 @@
+// des noms du programme qui sont aussi ceux de fonctions du langage : ici, c'est le programme qui parle
+distance est 3
+tantque distance < 6 {
+    distance devient distance + 1
+}
+afficher distance
+reste est [4, 5]
+afficher reste[0], longueur(reste)
+fonction lier(a, b) {
+    ajouter(a, b)
+    rend 0
+}
+fonction dire(x) rend afficher(x)
+lier(reste, 6)
+dire(longueur(reste))

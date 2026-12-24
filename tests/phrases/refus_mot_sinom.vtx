@@ -1,0 +1,2 @@
+x est 3
+si x est 3 { afficher "a" } sinom { afficher "b" }

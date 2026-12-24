@@ -1,0 +1,27 @@
+Respect, Ana
+--
+potion
+Salut Bel
+--
+marteau
+enclume
+25
+un
+fin
+a
+b
+3
+-
+2
+1
+-
+sud
+gué
+le conseil
+attaque est variable
+    nord, ligne 60 : vrai
+    sud, ligne 61 : faux
+le meilleur 5 vrai
+donné
+des accolades
+mêlées au retrait 2

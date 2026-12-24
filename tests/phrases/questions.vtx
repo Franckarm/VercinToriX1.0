@@ -1,0 +1,24 @@
+enumeration Outil { marteau, scie, lime }
+structure Artisan {
+    nom: texte
+    outil: Outil
+    age
+}
+fonction majeur(a) rend a >= 18
+fonction usage(o: Outil): texte {
+    rend o ? {
+        marteau : "frapper"
+        scie : "couper"
+        lime : "polir"
+        inconnu : "rien"
+    }
+}
+a est Artisan { nom: "Gobannos", outil: Outil.scie, age: 30 }
+a.outil -> usage -> afficher
+a.age devient 12
+majeur(a.age) ? { vrai : afficher "majeur", faux : afficher "mineur" }
+dit est a.age > 10 ? { vrai : "grand", faux : "petit" }
+afficher dit
+mot est si dit est "grand" : 1, sinon : 2
+afficher mot
+si dit n'est pas "petit" et mot est 1 : afficher("oui")

@@ -1,0 +1,42 @@
+// exemples128/valeurs.vtx dans la grammaire de vtx (0.944) : les fonctions passées en valeur
+structure Outil :
+    nom: texte
+    faire
+
+fonction carre(x) rend x * x
+fonction double(x) rend x + x
+fonction plus(a, b) rend a + b
+fonction fois(a, b) rend a * b
+
+fonction pour_chacun(t, f) :
+    r est []
+    pour v dans t : ajouter(r, f(v))
+    rend r
+
+// plier : ramener un tableau à une valeur, de gauche à droite
+fonction plier(t, f, depart) :
+    acc est depart
+    pour v dans t : acc devient f(acc, v)
+    rend acc
+
+fonction selon_le_signe(n) :
+    si n .< 0 : rend double
+    rend carre
+
+fonction montrer(t) :
+    pour v dans t : ecrire v, ""
+    afficher()
+
+t est [1, 2, 3, 4, 5]
+t -> pour_chacun(carre) -> montrer
+t -> pour_chacun(double) -> montrer
+afficher "somme :", t -> plier(plus, 0), "; produit :", t -> plier(fois, 1)
+f est selon_le_signe(0 - 3)
+afficher "le choix pour -3 :", f(10)
+o est Outil { nom: "carré", faire: carre }
+agir est o.faire
+afficher o.nom, "de 7 :", agir(7)
+o.faire devient double
+o.nom devient "double"
+agir devient o.faire
+afficher o.nom, "de 7 :", agir(7)

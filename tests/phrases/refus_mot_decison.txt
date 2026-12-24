@@ -1,0 +1,3 @@
+ligne 2 : variable « decison » inconnue
+ligne 2 : variable inconnue : « decison »
+decision

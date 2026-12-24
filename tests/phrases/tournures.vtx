@@ -1,0 +1,40 @@
+// 0.944 : les tournures du français courant
+pour i de 5 à 1 : ecrire i, ""
+afficher()
+pour i de 0 à 10 par 5 : ecrire i, ""
+afficher()
+pour i de 10 à 0 par 5 : ecrire i, ""
+afficher()
+n est 3
+pour i de 1 à n + 1 : ecrire i, ""
+afficher()
+répéter n fois
+    ecrire "x"
+afficher()
+répéter 2 fois : répéter 2 fois : ecrire "o"
+afficher()
+si n est 3 alors afficher "trois" sinon afficher "autre"
+m est si n > 5 alors 1 sinon 2
+afficher m
+fonction salut {
+    afficher "salut"
+}
+salut
+afficher "fin"
+salut
+nom est demander("Ton nom ? ")
+afficher "[" + nom + "]"
+x est 5
+si x > 3 et x < 10 alors
+    afficher "entre"
+sinon
+    afficher "dehors"
+si x == 6 alors {
+    afficher "six"
+} sinon {
+    afficher "pas six"
+}
+Tant Que x > 3 : x devient x - 1
+afficher x
+Pour K de x à x + 2 : ecrire K, ""
+afficher

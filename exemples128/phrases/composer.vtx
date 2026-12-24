@@ -1,0 +1,29 @@
+// exemples128/composer.vtx dans la grammaire de vtx (0.944) : des fonctions qui font des fonctions
+structure Bouton :
+    titre: texte
+    geste: fonction(flottant): texte
+
+fonction moitie(x: flottant): flottant rend x / 2.0
+fonction carre(x: flottant): flottant rend x * x
+fonction compter(x: flottant): texte rend "j'ai compté " + x
+
+// deux fonctions en font une
+fonction puis(f: fonction(flottant): flottant, g: fonction(flottant): flottant): fonction(flottant): flottant :
+    rend fonction(x: flottant): flottant rend x -> f -> g
+
+fonction repeter(n, geste) :
+    pour i dans 0..n : geste(i)
+
+m est moitie
+afficher m(5), m(7.0) + 1.0
+
+p est puis(moitie, carre)
+q est puis(carre, moitie)
+afficher p(6), q(6)
+
+b est Bouton { titre: "Compter", geste: compter }
+afficher b.geste(3), b
+
+vus est []
+repeter(5, fonction(i) { ajouter(vus, i * i) })
+afficher vus

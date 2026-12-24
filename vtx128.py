@@ -252,6 +252,7 @@ JETON = re.compile(
     |(?P<wlg>(?:0x[0-9A-Fa-f_]+|\d[\d_]*)LL)(?![0-9A-Za-z_])
     |(?P<lng>(?:0x[0-9A-Fa-f_]+|\d[\d_]*)L)(?![0-9A-Za-z_])|(?P<hex>0x[0-9A-Fa-f_]+)
     |(?P<flt>\d[\d_]*\.\d[\d_]*(?:[eE][-+]?\d+)?|\d[\d_]*[eE][-+]?\d+)|(?P<dec>\d[\d_]*)
+    |(?P<apres>[dD]['’][aA][pP][rR][èeÈEéÉêÊ][sS])(?!\w)|(?P<npas>[nN]['’][eE][sS][tT][ \t]+[pP][aA][sS])(?!\w)
     |(?P<car>'(?:\\u\{[0-9A-Fa-f]*\}|\\.|[^'\\\n])')|(?P<str>"(?:\\.|[^"\\])*")
     |(?P<id>[^\W\d]\w*)
     |(?P<op><<q|>>q|<<=|>>=|\.\.=|\+=|-=|\*=|/=|%=|&=|\|=|\^=|->|<<|>>|<=|>=|==|!=|&&|\|\||\.>>|\.<=|\.>=|\.<|\.>|\./|\.%|\.\.|[-+*/%&|^~<>=@\[\](){};,.!:?×÷°·])""",
@@ -333,8 +334,10 @@ def lexer(src, compat=None, prelude=False):
     jetons.append(("eof", None, ligne))
     jetons.bruts.append("")
     if not prelude and src is not PRELUDE:
+        jetons = retraits(jetons)
         jetons = modules(jetons)
         jetons = fonctions_adn(jetons)
+        jetons = phrases(jetons)
         jetons = ecriture(jetons)
         jetons = regions(jetons)
         jetons = portees(jetons)
@@ -394,7 +397,7 @@ def texte_forme(t, jetons, ligne, compat, f64):
             mettre(("id", "completer_gauche" if zero else "aligner_gauche" if cote == "<" else "centrer" if cote == "^" else "aligner_droite"),
                    ("op", "("))
         mettre(("id", "texte" if apres is None else "decimales"), ("op", "("))
-        jetons_de(dedans, jetons, ligne, compat, f64)
+        jetons_de(dedans, jetons, ligne, compat, f64, False)
         mettre(*([("op", ","), ("num", int(apres))] if apres is not None else []), ("op", ")"))
         if large:
             mettre(("op", ","), ("num", int(large)), *([("op", ","), ("num", 48)] if zero else []), ("op", ")"))
@@ -402,14 +405,16 @@ def texte_forme(t, jetons, ligne, compat, f64):
     mettre(("op", ")"))
 
 
-def jetons_de(src, jetons, ligne, compat, f64):
+def jetons_de(src, jetons, ligne, compat, f64, colonnes=True):
     """les jetons d'un texte, à la suite ; rend la ligne où il finit"""
-    pos = 0
+    pos, rang = 0, 0
     while pos < len(src):
         if len(jetons.bruts) < len(jetons):
             jetons.bruts.append(texte)
         m = JETON.match(src, pos)
         if not m:
+            if src[pos] == '"' or src.startswith('f"', pos):
+                raise VtxError(f"ligne {ligne} : un texte s'ouvre ici et ne se ferme pas (« \" » manquant)")
             raise VtxError(f"ligne {ligne} : caractère inattendu {src[pos]!r}")
         genre, texte = m.lastgroup, m.group()
         pos = m.end()
@@ -427,11 +432,18 @@ def jetons_de(src, jetons, ligne, compat, f64):
                 ligne += m.group() == "\n"
                 prof += {"/*": 1, "*/": -1}.get(m.group(), 0)
             continue
+        if ligne != rang and colonnes:
+            rang = ligne
+            marge = src[src.rfind("\n", 0, m.start()) + 1:m.start()].replace("\ufeff", "").replace("\r", "")
+            if not marge.strip(" \t"):
+                jetons.debuts[len(jetons)] = len(marge.expandtabs(4)) + 1
         if genre == "fstr":
             texte_forme(texte[2:-1], jetons, ligne, compat, f64)
             ligne += texte.count("\n")
             continue
-        if genre == "id":
+        if genre in ("apres", "npas"):
+            jetons.append(("id", "d'après" if genre == "apres" else "n'est pas", ligne))       # 0.944
+        elif genre == "id":
             if texte in ALIAS:
                 k2, v2 = ALIAS[texte]
                 jetons.append((k2, v2, ligne))
@@ -498,6 +510,1572 @@ def jetons_de(src, jetons, ligne, compat, f64):
 
 AFFECTE = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "&=": "&", "|=": "|", "^=": "^", "<<=": "<<", ">>=": ">>"}
 FERME = {"(": ")", "[": "]", "{": "}"}
+
+
+# ---- 0.944 : la grammaire de vtx (docs/vtx-langage.md, section 35)
+SANS_ACCENT = {a: b for bloc, b in (("àáâãäå", "a"), ("ç", "c"), ("èéêë", "e"), ("ìíîï", "i"), ("ñ", "n"), ("òóôõö", "o"), ("ùúûü", "u"),
+                                    ("ýÿ", "y")) for a in bloc}
+# les mots qui ne sont des mots du langage qu'à leur place
+MOTS_DE_PLACE = ("structure enumeration reaction tableau type supposons parmi retenir alors noter ecarter exige garantit exemple comme par en "
+                 "segments bandes autre essayer echouer refuser region cumulant taranis_dire taranis_sans_prisme est devient rend pourquoi touche rien lecture memoire monde relatif entier_relatif cube dunon tracer taranis importer vrai faux inconnu variable nul "
+                 "afficher ecrire").split()
+TYPES_DE_PLACE = "relatif entier_relatif dico dico_nombres".split()
+CHAMPS_DU_POINT = "r v b etat reflet lumiere transparence profondeur rugosite".split()
+# ceux qui rendent 1 ou 0 : une question sur eux a deux réponses
+QUESTIONS = ("contient existe commence_par finit_par contient_texte est_vide egal_sans_casse texte_egal est_espace est_majuscule est_minuscule "
+             "est_alphanumerique est_ponctuation est_hexadecimal est_ascii est_controle est_lettre est_chiffre est_pair est_impair "
+             "est_puissance_de_deux est_fini est_trie presque_egal lire_bit pile_ou_face hasard_chance").split()
+COMPARE = ("==", "!=", "<", "<=", ">", ">=", ".<", ".<=", ".>", ".>=", "&&", "||")
+STRUCTURE = ("fonction reaction structure enumeration constante soit pour dans tantque si sinon selon retour tableau type supposons parmi retenir est "
+             "devient rend exemple").split()
+MOTS_DE_PLACE_SEULS = MOTS_DE_PLACE[:MOTS_DE_PLACE.index("afficher")]
+OUVRE_LIGNE = ("(", "[", "@", "!", "~", "}", ")", "]")
+APRES_ATTEND = ("est", "devient", "d'après", "n'est pas")
+
+
+def plier(m, accents=False):
+    """le mot sans ses majuscules (et sans ses accents)"""
+    m = "".join(chr(ord(c) + 32) if "A" <= c <= "Z" or "À" <= c <= "Þ" and c != "×" else c for c in m)
+    return "".join(SANS_ACCENT.get(c, c) for c in m) if accents else m
+
+
+class Mot:
+    """un jeton que l'on peut changer sur place"""
+    __slots__ = ("k", "v", "l", "brut")
+
+    def __init__(self, k, v, l, brut=None):
+        self.k, self.v, self.l, self.brut = k, v, l, str(v) if brut is None else brut
+
+
+def langue():
+    """les mots du langage : (tous, les fonctions)"""
+    global LANGUE
+    if LANGUE is None:
+        fs = {x for x in re.findall(r"^fonction (\w+)\(", PRELUDE, re.M) if x[0] != "_"} | {x for x in INTEGRES if x[0] != "_" and ":" not in x} \
+            | set(OPS_LOGIQUES) | {"afficher", "ecrire", "logique", "comme_logique"}
+        LANGUE = (sorted(fs | set(MOTS_CLES) | set(ALIAS) | set(TYPES) | set(MOTS_DE_PLACE) | {"CPU", "GPU", "PARTAGE", "DISQUE", "nul"}), fs)
+    return LANGUE
+
+
+LANGUE = None
+
+
+def phrases(jetons):
+    """0.944 : dire (« x est E d'après S »), changer (« x devient E »), transformer (« E -> f -> g »), demander (« E ? { … } ») ; la fin
+    de la ligne finit la phrase ; un mot se reconnaît sans ses majuscules ni ses accents. Une réécriture des jetons, avant celle de
+    la 0.943 ; un programme d'avant n'y passe pas (les deux compilateurs font la même)."""
+    t = [Mot(k, v, l, b) for (k, v, l), b in zip(jetons, jetons.bruts)]
+    p = Phrases(t + [Mot("eof", None, t[-1].l) for _ in range(4)])       # (une marge : on regarde jusqu'à quatre jetons plus loin)
+    change = p.casse()
+    if not p.utile():
+        if not change:
+            return jetons
+        r = p.t[:-4]
+    else:
+        r = p.tout()
+    n = Jetons()
+    n.extend((x.k, x.v, x.l) for x in r)
+    n.bruts = [x.brut for x in r]
+    return n
+
+
+class Phrases:
+    def __init__(self, t):
+        self.t, self.r = t, []
+        self.noms = []            # les variables visibles : [nom, ligne]
+        self.n = 0
+        self.fonctions = set()    # celles du programme
+        self.deux = set()         # celles qui répondent par oui ou par non (tous leurs « retour » comparent)
+        self.faits, self.foyers = {}, {}     # les faits de la fonction : nom -> l'accolade de son bloc ; accolade -> [noms]
+        self.types = {plier(t[i + 1].v) for i in range(len(t) - 4)
+                      if self.idt(i, "structure", "enumeration", "type") and self.idt(i + 1)}      # ceux du programme
+        self.champs_ecrits, self.champs_plies, self.les_siennes = set(), {}, set()
+        self.tous = set()         # les noms qu'il déclare hors de ses fonctions
+        self.omis = []            # les « ; » que l'on n'a pas mis (la valeur d'un bloc)
+
+    # ---- lire
+    def op(self, i, *v):
+        return self.t[i].k == "op" and self.t[i].v in v
+
+    def kw(self, i, *v):
+        return self.t[i].k == "kw" and self.t[i].v in v
+
+    def idt(self, i, *v):
+        return self.t[i].k == "id" and (not v or self.t[i].v in v)
+
+    def eof(self, i):
+        return self.t[i].k == "eof"
+
+    def erreur(self, i, m):
+        raise VtxError(f"ligne {self.t[i].l} : {m}")
+
+    def groupe(self, i):
+        d, p = i, 0
+        while True:
+            if self.op(i, "(", "[", "{"):
+                p += 1
+            elif self.op(i, ")", "]", "}"):
+                p -= 1
+                if p == 0:
+                    return i
+            elif self.eof(i):
+                self.erreur(d, f"« {FERME[self.t[d].v]} » manquant")
+            i += 1
+
+    def neuve(self, i):
+        """t[i] commence-t-il une ligne ?"""
+        return i > 0 and self.t[i].l != self.t[i - 1].l
+
+    def finit(self, i):
+        """une phrase peut-elle finir sur t[i] ?"""
+        x = self.t[i]
+        if x.k == "op":
+            return x.v in (")", "]", "}", "?")
+        if x.k == "kw":
+            return x.v in ("retour", "arrêter", "continuer", "annuler", "valider")
+        return not (x.k == "id" and x.v in APRES_ATTEND)
+
+    def commence(self, i):
+        """au début d'une ligne : une phrase neuve (et non la suite de celle d'avant) ?"""
+        x = self.t[i]
+        if x.k == "op":
+            return x.v in OUVRE_LIGNE
+        if x.k == "kw":
+            return x.v not in ("sinon", "dans")
+        return not (x.k == "id" and x.v in ("d'après", "n'est pas"))
+
+    def coupe(self, i, j=0):
+        """la phrase finit-elle entre t[i - 1] et t[i] ? (j : son début)"""
+        return i > j and self.neuve(i) and self.finit(i - 1) and self.commence(i)
+
+    def valeur_avant(self, i):
+        x = self.t[i]
+        return x.k == "op" and x.v in (")", "]") or self.une_valeur(i) and not (x.k == "id" and x.v in APRES_ATTEND)
+
+    def une_valeur(self, i):
+        """un nom, un nombre, un texte"""
+        return self.t[i].k not in ("op", "kw", "eof")
+
+    def est_ici(self, i):
+        """« est » entre deux valeurs"""
+        return self.idt(i, "est") and i > 0 and (self.valeur_avant(i - 1) or self.idt(i - 1) and i > 1 and self.op(i - 2, "{", "}", ";")) and not self.idt(i - 1, "tableau", "structure", "comme", "enumeration", "type", "retenir", "supposons",
+                                                                                                       "pourquoi") \
+            and not self.op(i + 1, ")", "]", ",", ".", "=", ":")
+
+    def type_dit(self, i):
+        """« x : T est E » commence-t-il en i ? la place de « est », ou 0"""
+        if not (self.idt(i) and self.op(i + 1, ":")):
+            return 0
+        i += 2
+        if not (self.idt(i) and (plier(self.t[i].v) in self.types or plier(self.t[i].v) in TYPES or plier(self.t[i].v) in TYPES_DE_PLACE)):
+            return 0
+        while self.idt(i) and not self.idt(i, "est") or self.op(i, "[", "]"):
+            i += 1
+        return i if self.est_ici(i) else 0
+
+    def debut(self, i):
+        """une phrase peut-elle commencer en i ? (« x: T est E » n'en commence pas une en T)"""
+        return i == 0 or self.op(i - 1, "{", "}", ";") or self.neuve(i) or self.op(i - 1, ":") and not (i > 1 and self.type_dit(i - 2))
+
+    # ---- les mots, sans leurs majuscules ni leurs accents
+    def declares(self, a, b, d):
+        """les noms que t[a:b] déclare (à leur place : après fonction, soit, pour… ; un paramètre, un champ, « x est »)"""
+        t = self.t
+        i, reaction = a, a
+
+        def liste(i, seuls=True):
+            """les noms d'une liste entre crochets : après « ( », « { », une virgule ou un début de ligne"""
+            f = self.groupe(i)
+            j = i + 1
+            while j < f:
+                if self.idt(j) and (self.op(j - 1, "(", "{", ",") or self.neuve(j)):
+                    d.add(t[j].v)
+                    if self.op(j + 1, ":") and self.idt(j + 2) and self.op(j + 3, ",", "}") and not seuls:
+                        d.add(t[j + 2].v)
+                j = self.groupe(j) + 1 if self.op(j, "(", "[", "{") else j + 1
+
+        while i < b:
+            if self.kw(i, "fonction", "constante", "soit", "pour") or self.idt(i, "structure", "enumeration", "reaction", "tableau", "type", "supposons",
+                                                                              "retenir", "comme", "__module", "cube"):
+                j = i + 1
+                if self.idt(j) and not self.est_ici(j):
+                    d.add(t[j].v)
+                    if self.kw(i, "pour") and self.op(j + 1, ",") and self.idt(j + 2):
+                        d.add(t[j + 2].v)
+                    j += 1
+                if self.kw(i, "fonction") and j == i + 1 and self.op(j, "(") and self.corps_sans_nom(i) is None:
+                    pass                          # « fonction(entier): entier », un type
+                elif self.op(j, "(") and (self.kw(i, "fonction", "soit") or self.idt(i, "reaction")):
+                    liste(j)
+                    if self.idt(i, "reaction"):
+                        reaction = b
+                elif self.op(j, "{") and self.kw(i, "soit"):
+                    liste(j, False)
+            elif (self.idt(i, "vrai") or self.kw(i, "sinon")) and self.op(i + 1, "(") and self.idt(i + 2) and self.op(i + 3, ")"):
+                d.add(t[i + 2].v)
+            elif self.op(i, "->"):
+                j = i + 1
+                while self.idt(j) and not self.op(j + 1, "(") and (i < reaction or not self.connu_plie(t[j].v)):
+                    d.add(t[j].v)
+                    if not self.op(j + 1, ","):
+                        break
+                    j += 2
+            elif self.idt(i) and self.idt(i + 1, "est") and self.debut(i) and self.est_ici(i + 1):
+                if t[i].v not in d and not any(plier(y) == plier(t[i].v) for y in d):
+                    d.add(t[i].v)
+            elif self.idt(i) and self.op(i + 1, ":") and (self.kw(i + 2, "pour", "tantque") or self.neuve(i) and self.type_dit(i)):
+                d.add(t[i].v)
+            i += 1
+
+    def connu_plie(self, v):
+        return plier(v, True) in self.fonctions_pliees
+
+    def regions(self):
+        """les fonctions et les réactions : [(début, fin)…] ; None si les crochets du programme ne vont pas ensemble"""
+        pile, r, i = [], [], 0
+        while not self.eof(i):
+            if self.op(i, "(", "[", "{"):
+                pile.append(FERME[self.t[i].v])
+            elif self.op(i, ")", "]", "}") and (not pile or pile.pop() != self.t[i].v):
+                return None
+            i += 1
+        if pile:
+            return None
+        i = 0
+        while not self.eof(i):
+            if self.en_tete(i):
+                j = self.groupe(i + 2) + 1
+                while not self.op(j, "{", ";") and not self.idt(j, "rend") and not self.eof(j):
+                    j = self.groupe(j) + 1 if self.op(j, "(", "[") else j + 1
+                f = self.groupe(j) + 1 if self.op(j, "{") else self.fin_de(j) if self.idt(j, "rend") else j
+                r.append((i, f))
+                i = f
+            else:
+                i = self.groupe(i) + 1 if self.op(i, "(", "[", "{") else i + 1
+        return r
+
+    def casse(self):
+        """un mot que le programme ne déclare pas (dans cette fonction, ni hors de toute fonction) et que le langage ne connaît pas
+        s'écrit comme le seul qui n'en diffère que par ses majuscules, sinon par ses accents ; rend vrai si un mot a changé"""
+        mots, fs = langue()
+        connus, change = set(mots), self.mots_de_structure()
+        for tour in range(3):
+            t, encore = self.t, False
+            self.fonctions_pliees = {plier(x, True) for x in fs} | {plier(t[i + 1].v, True) for i in range(len(t) - 4) if self.kw(i, "fonction")
+                                                                   and self.idt(i + 1)}
+            regions = self.regions()
+            if regions is None:
+                return change
+            self.siennes = {plier(t[a + 1].v) for a, _ in regions}
+            self.lire_champs()
+            self.les_siennes = {t[a + 1].v for a, _ in regions}          # les fonctions du programme
+            tous, i = set(), 0
+            for a, b in regions:
+                self.declares(i, a, tous)
+                if plier(t[a + 1].v, True) == "principal":
+                    t[a + 1].v = "principal"
+                tous.add(t[a + 1].v)
+                i = b
+            self.declares(i, len(t) - 4, tous)
+            self.tous = tous
+            i = 0
+            for a, b in regions + [(len(t) - 4, len(t) - 4)]:
+                encore = self.relire(i, a, tous, set(), mots, connus) or encore
+                d = set()
+                self.declares(a, b, d)
+                encore = self.relire(a, b, tous, d, mots, connus) or encore
+                i = b
+            if not encore:
+                break
+            change = True
+            self.t = [x for x in t if x.k != "rien"]
+        return change
+
+    def lire_champs(self):
+        """les champs des structures, les valeurs des énumérations : le mot sans ses majuscules -> son nom (None : plusieurs)"""
+        self.champs_ecrits, self.champs_plies = set(), {}
+        for i in range(len(self.t) - 4):
+            if self.idt(i, "structure", "enumeration") and self.idt(i + 1) and self.op(i + 2, "{"):
+                j, f = i + 3, self.groupe(i + 2)
+                while j < f:
+                    if self.idt(j) and (self.op(j - 1, "{", ",", ";") or self.neuve(j)):
+                        v, p = self.t[j].v, plier(self.t[j].v)
+                        self.champs_ecrits.add(v)
+                        self.champs_plies[p] = v if self.champs_plies.get(p, v) == v else None
+                    j = self.groupe(j) + 1 if self.op(j, "(", "[", "{") else j + 1
+
+    def mots_de_structure(self):
+        """d'abord les mots qui font le plan du programme (Fonction, Soit, Est…) : sans eux, on ne sait pas où commence une fonction"""
+        d, change = set(), False
+        if self.regions() is None:
+            return False
+        self.fonctions_pliees = set()
+        self.declares(0, len(self.t) - 4, d)
+        for i, x in enumerate(self.t):
+            if x.k != "id" or x.v in d or x.v in MOTS_DE_PLACE or i > 0 and self.op(i - 1, "."):
+                continue
+            for accents in (False, True):
+                p = plier(x.v, accents)
+                m = next((y for y in STRUCTURE if plier(y, accents) == p), None)
+                if m is not None:
+                    x.k, x.v = "kw" if m in MOTS_CLES else "id", m
+                    change = True
+                    break
+        return change
+
+    def relire(self, a, b, tous, siens, mots, connus):
+        """les mots de t[a:b] : tous, les noms du programme ; siens, ceux de cette fonction"""
+        lus, change, pile = {}, False, []
+        for i in range(a, b):
+            x = self.t[i]
+            if self.op(i, "(", "[", "{"):
+                pile.append(x.v)
+            elif self.op(i, ")", "]", "}") and pile:
+                pile.pop()
+            if x.k == "id" and x.v not in self.champs_ecrits and self.champs_plies.get(plier(x.v)) \
+                    and (i > 0 and self.op(i - 1, ".") or pile[-1:] == ["{"] and self.op(i + 1, ":") and self.op(i - 1, "{", ",")):
+                x.v, change = self.champs_plies[plier(x.v)], True          # Village { Nom: "Alésia" }, v.Nom : un champ
+                continue
+            if x.k == "id" and x.v in connus and x.v not in siens and x.v not in tous and not (i > 0 and self.op(i - 1, ".")):
+                # un mot du langage, mais le programme a le sien, à une majuscule près : le sien
+                p = plier(x.v)
+                m = sorted(y for y in siens if y != x.v and plier(y) == p) or p in self.siennes and sorted(
+                    y for y in tous if y in self.les_siennes and plier(y) == p)
+                if m:
+                    x.v, change = m[0], True
+                    continue
+            if x.k != "id" or x.v in siens or x.v in tous or x.v in connus or x.v[0] == "_" \
+                    or x.v in self.champs_ecrits and not any(plier(y) == plier(x.v) for y in siens):
+                continue
+            if self.op(i + 1, ".") and self.idt(i + 2):
+                # B1.f, b1.f : le module, sans ses majuscules
+                m = sorted({y[:y.index("__")] for y in tous if "__" in y[1:] and y[0] != "_" and plier(y[:y.index("__")]) == plier(x.v)})
+                if len(m) == 1:
+                    x.v = m[0] + "__" + self.t[i + 2].v
+                    self.t[i + 1].k = self.t[i + 2].k = "rien"
+                    change = True
+                    if x.v in tous:
+                        continue
+            cle = x.v, i > 0 and self.op(i - 1, ".")
+            if cle not in lus:
+                lus[cle] = self.lu(x, i, tous | siens, mots)
+            neuf = lus[cle]
+            if neuf is not None:
+                change = True
+                x.k, x.v = ALIAS[neuf] if neuf in ALIAS else ("kw" if neuf in MOTS_CLES else "id", neuf)
+        return change
+
+    def lu(self, x, i, d, mots):
+        for accents in (False, True):
+            if accents and len(x.v) < 3:
+                break
+            p = plier(x.v, accents)
+            champ = [self.champs_plies[p]] if not accents and self.champs_plies.get(p) else []
+            for source in (sorted(d), champ, CHAMPS_DU_POINT if i > 0 and self.op(i - 1, ".") else mots):
+                c = [y for y in source if y != x.v and plier(y, accents) == p]
+                if source is mots and len(c) > 1:
+                    c = c[:1]                     # arreter et arrêter : le même mot
+                if len(c) > 1:
+                    self.erreur(i, f"« {x.brut} » : « {c[0]} » ou « {c[1]} » ?")
+                if c:
+                    return c[0]
+        return None
+
+    # ---- y a-t-il quelque chose à réécrire ?
+    def noter_fonctions(self):
+        for i in range(len(self.t) - 4):
+            if (self.kw(i, "fonction") or self.idt(i, "reaction")) and self.idt(i + 1):
+                self.fonctions.add(self.t[i + 1].v)
+
+    def utile(self):
+        """un mot ou un signe des phrases, une instruction sans « ; », une phrase hors de toute fonction (large : une fausse alerte ne
+        coûte que du temps)"""
+        t, pile, i, structs = self.t, [], 0, set()
+        self.noter_fonctions()
+        for i in range(len(t) - 4):
+            if self.idt(i, "structure") and self.idt(i + 1):
+                structs.add(t[i + 1].v)
+        i, corps, decl = 0, False, False         # decl : dans une constante, un tableau, un type, avant son « ; »
+        while not self.eof(i):
+            x = t[i]
+            if not pile and self.idt(i, "reaction") and self.idt(i + 1) and self.op(i + 2, "("):
+                while not self.op(i, "{") and not self.eof(i):
+                    i += 1
+                if self.eof(i):
+                    return False
+                i = self.groupe(i) + 1
+                continue
+            if not pile and self.debut_haut(i) == 0:
+                return True
+            corps = corps or not pile and self.kw(i, "fonction")
+            avant = decl
+            if x.k == "op":
+                if x.v == "?" and self.op(i + 1, "{") and pile or x.v == "->" and pile:
+                    return True
+                if x.v in FERME:
+                    # (une structure écrite, des données, une énumération : pas un bloc)
+                    pile.append("P" if x.v == "{" and (not pile and not corps or i > 0 and (self.idt(i - 1) and t[i - 1].v in structs or self.kw(i - 1, "selon")))
+                                else x.v)
+                    corps = corps and x.v != "{"
+                elif x.v in (")", "]", "}"):
+                    if x.v == "}" and pile and pile[-1] == "{" and not self.op(i - 1, ";", "{", "}"):
+                        return True
+                    if not pile:
+                        return False
+                    pile.pop()
+                elif x.v == ":" and pile and pile[-1] == "{" and (self.kw(i - 1, "sinon") or self.idt(i - 1, "autre") and not self.kw(i - 2, "soit")):
+                    return True
+            elif x.k == "id":
+                if x.v in ("d'après", "n'est pas"):
+                    return True
+                if self.est_ici(i) or x.v == "devient" and i > 0 and self.valeur_avant(i - 1) and not self.op(i + 1, "="):
+                    return True
+                if (self.rend_ici(i) or x.v == "pourquoi" and self.idt(i + 1)) and i > 0 \
+                        and (self.op(i - 1, "{", "}", ";", ":", ")") or self.neuve(i) or self.idt(i - 1)):
+                    return True
+            if pile[-1:] == ["{"] and x.k == "id" and self.une_valeur(i + 1) and not self.neuve(i + 1) and x.v not in MOTS_DE_PLACE \
+                    and (self.op(i - 1, "{", "}", ";") or self.neuve(i)):
+                return True                       # deux mots de suite au début d'une phrase
+            decl = decl and not self.op(i, ";") or not pile and (self.kw(i, "constante") or self.idt(i, "tableau", "type", "region", "cube") and self.idt(i + 1))
+            if (pile or avant) and self.coupe(i) and not self.op(i, ")", "]", "}") and not (self.op(i - 1, "}") and pile[-1:] == ["{"]):
+                return True
+            i += 1
+        return False
+
+    def rend_ici(self, i):
+        """« rend E » (et non un nom du programme)"""
+        return self.idt(i, "rend") and not self.op(i + 1, "=", ".") and "rend" not in self.fonctions and "rend" not in self.tous
+
+    def debut_haut(self, i):
+        """hors de toute fonction, t[i] commence : une déclaration (1), rien de connu (2), une phrase (0)"""
+        x = self.t[i]
+        if x.k == "kw":
+            if x.v in ("fonction", "constante", "donnees"):
+                return 1
+            return 0 if x.v in ("soit", "si", "pour", "tantque", "selon", "hypothèse") else 2
+        if self.une_valeur(i) and x.k != "id" or self.op(i, "(", "[", "@"):
+            return 0 if i == 0 or self.neuve(i) or self.op(i - 1, ";", "}") else 2
+        if x.k != "id" or not (i == 0 or self.neuve(i) or self.op(i - 1, ";", "}")):
+            return 2
+        if self.est_ici(i + 1) or self.idt(i + 1, "devient") or self.op(i + 1, ":") and self.kw(i + 2, "pour", "tantque"):
+            return 0
+        if self.t[i + 1].k == "op" and self.t[i + 1].v not in ("(", ":", ";", ")", "]", "}", "{", "@") and x.v not in MOTS_DE_PLACE:
+            return 0
+        if x.v in ("pourquoi", "supposons") and self.idt(i + 1) or x.v == "essayer" and self.op(i + 1, "{") or self.type_dit(i):
+            return 0
+        if self.op(i + 1, "(") and x.v not in ("exemple", "reaction") or self.op(i + 1, "{") and x.v not in langue()[0]:
+            return 0
+        if self.une_valeur(i + 1) and not self.neuve(i + 1) and x.v not in MOTS_DE_PLACE_SEULS and (x.v not in langue()[0] or x.v in langue()[1]) \
+                and not self.op(i + 2, ";"):
+            return 0                              # afficher "a", ou un mot que personne ne connaît (fonctio f() { … })
+        if (self.neuve(i + 1) or self.eof(i + 1)) and x.v not in MOTS_DE_PLACE_SEULS:
+            return 0                              # un mot seul sur sa ligne
+        return 2
+
+    # ---- écrire
+    def mettre(self, texte, l):
+        for m in texte.split():
+            if m in MOTS_CLES:
+                self.r.append(Mot("kw", m, l))
+            elif m.isdigit():
+                self.r.append(Mot("num", int(m), l))
+            else:
+                self.r.append(Mot("id" if m[0].isalpha() or m[0] == "_" else "op", m, l))
+
+    def texte(self, v, l):
+        self.r.append(Mot("str", v, l, '"' + v + '"'))
+
+    def copier(self, a, b):
+        self.r += self.t[a:b]
+
+    def nom(self, lettre):
+        self.n += 1
+        return f"__{lettre}p{self.n}"
+
+    # ---- les variables visibles
+    def voir(self, nom, l):
+        self.noms.append((nom, l))
+
+    def ligne_de(self, nom):
+        for n, l in reversed(self.noms):
+            if n == nom:
+                return l
+        return None
+
+    # ---- la fin d'une phrase
+    def corps_sans_nom(self, i):
+        """la place du corps (« { » ou « rend ») de la fonction sans nom qui commence en i ; None si c'est un type"""
+        j = self.groupe(i + 1) + 1
+        if self.op(j, ":"):
+            j += 1
+            while self.t[j].k in ("id", "num") and not self.idt(j, "rend") or self.kw(j, "fonction") or self.op(j, "[", "(", "?", "/", "*", "·", ":", "-", ">"):
+                j = self.groupe(j) + 1 if self.op(j, "[", "(") else j + 1
+        elif self.idt(j, "touche"):
+            j += 2
+        return j if self.op(j, "{") or self.idt(j, "rend") else None
+
+    def apres(self, i, b):
+        """la place qui suit ce qui commence en i, dans une valeur : un groupe, une fonction sans nom, un « si », un jeton"""
+        if self.op(i, "(", "[", "{"):
+            return self.groupe(i) + 1
+        if self.kw(i, "fonction") and self.op(i + 1, "("):
+            c = self.corps_sans_nom(i)
+            if c is None:
+                return self.groupe(i + 1) + 1
+            return self.groupe(c) + 1 if self.op(c, "{") else b if b is not None else c + 1
+        if self.kw(i, "si", "selon"):
+            return self.saute(i, False, True)
+        return i + 1
+
+    def chercher(self, a, b, op=(), mots=()):
+        """la première place, hors des crochets, d'un de ces signes ou de ces mots ; b sinon"""
+        while a < b:
+            if op and self.op(a, *op) or mots and self.idt(a, *mots):
+                return a
+            a = self.apres(a, b)
+        return b
+
+    def fin_de(self, i, court=False):
+        """la place qui suit la phrase simple qui commence en i : son « ; », la ligne d'après, ou le crochet qui ferme (après « : », une
+        virgule et le « sinon » d'un « si » aussi)"""
+        d = i
+        while not self.eof(i):
+            if self.op(i, ";", ")", "]", "}") or self.coupe(i, d):
+                return i
+            if court and (self.op(i, ",") and self.etiquette_apres(i) or self.kw(i, "sinon") and (self.op(i + 1, ":", "{") or self.kw(i + 1, "si"))):
+                return i
+            i = self.apres(i, None)
+        return i
+
+    def etiquette_apres(self, i):
+        """après cette virgule : « sinon », ou la réponse suivante (« faux : », « 3 : », « autre { »)"""
+        i += 1
+        if self.kw(i, "sinon"):
+            return True
+        d = i
+        while (i == d or not self.neuve(i)) and (self.t[i].k in ("id", "num", "str") or self.op(i, "..", "..=", ".", "|", "-", "(")):
+            i = self.groupe(i) + 1 if self.op(i, "(") else i + 1
+        return i > d and (self.op(i, ":") or self.op(i, "{") and (self.t[i - 1].k in ("num", "str") or self.idt(i - 1, "autre", *LOGIQUES)
+                                                                 or self.op(i - 1, ")")))
+
+    def jusqu_corps(self, i, quoi="« : » ou « { »"):
+        """d'une condition à son corps : « { » ou « : »"""
+        d = i
+        while not self.op(i, "{", ":"):
+            if self.eof(i) or self.op(i, ";", ")", "]", "}"):
+                self.erreur(d, f"{quoi} attendu")
+            i = self.apres(i, None)
+        return i
+
+    def saute_corps(self, i, valeur=False):
+        if self.op(i, "{"):
+            return self.groupe(i) + 1
+        if not self.op(i, ":"):
+            self.erreur(i, "« : » ou « { » attendu")
+        i = self.saute(i + 1, True, valeur)
+        return i + 1 if self.op(i, ",") else i
+
+    def fin_etiquettes(self, i):
+        """la place du corps de la branche qui commence en i"""
+        if self.op(i, "{"):
+            i = self.groupe(i) + 1
+            while self.op(i, ",") and self.op(i + 1, "{"):
+                i = self.groupe(i + 1) + 1
+        while not self.op(i, "{", ":", ";", ")", "]", "}") and not self.kw(i, "si") and not self.eof(i):
+            i = self.apres(i, None)
+        return self.jusqu_corps(i + 1 if self.kw(i, "si") else i)       # (1..3 si x > 2 : …)
+
+    def saute(self, i, court=False, valeur=False):
+        """la place qui suit la phrase (simple ou composée) qui commence en i ; valeur : son « ; » n'est pas à elle"""
+        if self.idt(i) and self.op(i + 1, ":") and self.kw(i + 2, "pour", "tantque"):
+            i += 2
+        if self.kw(i, "si"):
+            i = self.saute_corps(self.jusqu_corps(i + 1), valeur)
+            if self.kw(i, "sinon"):
+                return self.saute(i + 1, court, valeur) if self.kw(i + 1, "si") else self.saute_corps(i + 1, valeur)
+            return i
+        if self.kw(i, "tantque", "pour"):
+            return self.saute_corps(self.jusqu_corps(i + 1))
+        if self.kw(i, "selon"):
+            i = self.groupe(i + 1) + 1 if self.op(i + 1, "{") else self.jusqu_corps(i + 1)
+            return self.saute_corps(i)
+        if self.kw(i, "hypothèse") and self.op(i + 1, "{") or self.idt(i, "essayer") and self.op(i + 1, "{"):
+            i = self.groupe(i + 1) + 1
+            if self.kw(i, "sinon"):
+                i = self.saute_corps(self.groupe(i + 1) + 1 if self.op(i + 1, "(") else i + 1)
+            return i
+        if self.idt(i, "supposons") and self.idt(i + 1) and self.idt(i + 2, "parmi"):
+            i = self.saute_corps(self.jusqu_corps(i + 3))
+            retenu = self.idt(i, "retenir")
+            i += 2 * retenu
+            if self.idt(i, "alors") and self.op(i + 1, "{", ":"):
+                i = self.saute_corps(i + 1)
+                if self.kw(i, "sinon"):
+                    i = self.saute_corps(i + 1)
+            elif retenu and self.op(i, ";"):
+                i += 1
+            return i
+        if self.op(i, "{"):
+            return self.groupe(i) + 1
+        i = self.fin_de(i, court)
+        return i + 1 if self.op(i, ";") and not valeur else i
+
+    # ---- le programme
+    def au_programme(self, i):
+        """t[i] vient-il du programme (et non d'un fichier importé) ?"""
+        return not lieu_mot(self.t[i].l) >> 16
+
+    def fin_fonction(self, i):
+        """après la fonction (ou la réaction) qui commence en i"""
+        i = self.groupe(i + 2) + 1
+        while not self.op(i, "{") and not self.idt(i, "rend"):
+            if self.eof(i) or self.op(i, ";", "}"):
+                self.erreur(i, "« : » ou « { » attendu")
+            i = self.groupe(i) + 1 if self.op(i, "(", "[") else i + 1
+        if self.op(i, "{"):
+            return self.groupe(i) + 1
+        i = self.fin_de(i + 1)
+        return i + 1 if self.op(i, ";") else i
+
+    def en_tete(self, i):
+        return (self.kw(i, "fonction") or self.idt(i, "reaction")) and self.idt(i + 1) and self.op(i + 2, "(")
+
+    def phrases_de_haut(self):
+        """les phrases hors de toute fonction font « principal », dans leur ordre ; celles d'un fichier importé sont laissées, comme son
+        principal"""
+        t, r, haut, i = self.t, [], [], 0
+        a_lui = any(self.en_tete(i) and t[i + 1].v == "principal" and self.au_programme(i) for i in range(len(t) - 4))
+        while not self.eof(i):
+            if self.en_tete(i):
+                f = self.fin_fonction(i)
+            elif self.debut_haut(i) == 0:
+                if a_lui and self.au_programme(i) and self.idt(i) and self.une_valeur(i + 1) and not self.connu(i):
+                    self.mot_perdu(i, self.fin_de(i))
+                if a_lui and self.au_programme(i):
+                    self.erreur(i, "cette phrase est hors de toute fonction, et le programme a son « principal » : mettez-la dedans")
+                f = self.saute(i)
+                if self.au_programme(i):
+                    haut += t[i:f]
+                    if not self.op(f - 1, ";", "}"):
+                        haut.append(Mot("op", ";", t[f - 1].l, "+"))
+                i = f
+                continue
+            else:
+                f = self.groupe(i) + 1 if self.op(i, "{", "(", "[") else i + 1
+            r += t[i:f]
+            i = f
+        if haut:
+            self.r = r
+            self.mettre("fonction principal ( ) {", haut[0].l)
+            r = self.r + haut + [Mot("op", "}", haut[-1].l)]
+            self.r = []
+            self.t = r + t[i:]
+
+    def oui_non(self):
+        """les fonctions du programme qui répondent par oui ou par non"""
+        for _ in range(2):
+            for i in range(len(self.t) - 4):
+                if not (self.kw(i, "fonction") and self.en_tete(i)):
+                    continue
+                f, j, n, tous = self.fin_fonction(i), self.groupe(i + 2) + 1, 0, True
+                while j < f and tous:
+                    if self.kw(j, "fonction") and self.op(j + 1, "("):
+                        j = self.apres(j, f)
+                        continue
+                    if self.kw(j, "retour") or self.rend_ici(j):
+                        n += 1
+                        tous = self.deux_reponses(j + 1, self.fin_de(j + 1))
+                    j += 1
+                if n and tous:
+                    self.deux.add(self.t[i + 1].v)
+
+    def deux_reponses(self, a, b):
+        """cette valeur se répond-elle par vrai ou faux ? (une comparaison, « non », un mot qui rend 1 ou 0)"""
+        if a >= b:
+            return False
+        if self.op(a, "!") or self.chercher(a, b, COMPARE, ("n'est pas",)) < b:
+            return True
+        i = self.chercher(a + 1, b, (), ("est",))
+        if i < b and self.est_ici(i):
+            return True
+        if self.op(a, "(") and self.groupe(a) == b - 1:
+            return self.deux_reponses(a + 1, b - 1)
+        i = a
+        while self.chercher(i, b, ("->",)) < b:
+            i = self.chercher(i, b, ("->",)) + 1
+        if self.idt(i) and (i > a and i + 1 == b or self.op(i + 1, "(") and self.groupe(i + 1) == b - 1):
+            v = self.t[i].v
+            return v in self.deux or v in QUESTIONS and v not in self.fonctions
+        return False
+
+    def equilibre(self):
+        """les crochets vont-ils ensemble ? sinon, dire lequel manque ou est de trop"""
+        pile, i = [], 0
+        while not self.eof(i):
+            if self.op(i, "(", "[", "{"):
+                pile.append(i)
+            elif self.op(i, ")", "]", "}"):
+                if not pile:
+                    self.erreur(i, f"« {self.t[i].v} » en trop")
+                d = pile.pop()
+                if FERME[self.t[d].v] != self.t[i].v:
+                    self.erreur(d, f"« {FERME[self.t[d].v]} » manquant")
+            i += 1
+        if pile:
+            self.erreur(pile[-1], f"« {FERME[self.t[pile[-1]].v]} » manquant")
+
+    def tout(self):
+        self.equilibre()
+        self.phrases_de_haut()
+        self.oui_non()
+        i = 0
+        while not self.eof(i):
+            if self.kw(i, "fonction") and self.en_tete(i):
+                self.noms = []
+                i = self.fonction(i)
+            elif self.en_tete(i):
+                f = self.fin_fonction(i)
+                self.copier(i, f)
+                i = f
+            elif self.idt(i, "structure", "enumeration") and self.idt(i + 1) and self.op(i + 2, "{"):
+                i = self.champs(i)
+            elif self.idt(i, "exemple") and not self.op(i + 1, "(", "=", "."):
+                self.noms = []
+                f = self.fin_de(i + 1)
+                self.copier(i, i + 1)
+                self.expr(i + 1, f)
+                i = f
+            elif self.kw(i, "constante") or self.idt(i, "tableau", "type", "region", "cube") and self.idt(i + 1):
+                f = self.fin_de(i)
+                self.copier(i, f)
+                i = self.fin(f, False)
+            else:
+                f = self.groupe(i) + 1 if self.op(i, "{", "(", "[") else i + 1
+                self.copier(i, f)
+                i = f
+        self.r.append(self.t[i])
+        return [x for x in self.r if x.k != "rien"]
+
+    def champs(self, i):
+        """structure P { … } : un champ par ligne, sans virgule si l'on veut"""
+        f = self.groupe(i + 2)
+        self.copier(i, i + 3)
+        j = i + 3
+        while j < f:
+            if self.idt(j) and self.neuve(j) and not self.op(j - 1, "{", ",", ";", ":"):
+                self.mettre(",", self.t[j - 1].l)
+            g = self.groupe(j) + 1 if self.op(j, "(", "[", "{") else j + 1
+            self.copier(j, g)
+            j = g
+        self.copier(f, f + 1)
+        return f + 1
+
+    def fonction(self, i):
+        """fonction f(…) { … }, ou « fonction f(x) rend x * 2 »"""
+        f, g = self.fin_fonction(i), self.groupe(i + 2)
+        n = len(self.noms)
+        for j in range(i + 3, g):
+            if self.idt(j) and self.op(j - 1, "(", ",") and self.groupe_de(i + 2, j):
+                self.voir(self.t[j].v, 0)
+        j = g + 1
+        while not self.op(j, "{") and not self.idt(j, "rend"):
+            j = self.groupe(j) + 1 if self.op(j, "(", "[") else j + 1
+        self.copier(i, j)
+        if self.idt(j, "rend"):
+            self.mettre("{ retour", self.t[j].l)
+            f = self.fin_de(j + 1)
+            self.valeur(j + 1, f)
+            self.mettre("; }", self.t[f - 1].l)
+            f = f + 1 if self.op(f, ";") else f
+        else:
+            garde = self.faits, self.foyers
+            if n == 0:
+                self.lire_faits(j, f)
+            self.bloc(j, False)
+            self.faits, self.foyers = garde
+        del self.noms[n:]
+        return f
+
+    def groupe_de(self, d, j):
+        """t[j] est-il juste dans le crochet ouvert en d ?"""
+        i = d + 1
+        while i < j:
+            i = self.groupe(i) + 1 if self.op(i, "(", "[", "{") else i + 1
+        return i == j
+
+    def lire_faits(self, a, b):
+        """les noms qui reçoivent des témoignages (« x est E d'après S »), et le plus petit bloc qui contient tout ce qu'on en dit"""
+        self.faits, self.foyers = {}, {}
+        for i in range(a, b):
+            if self.idt(i) and self.idt(i + 1, "est") and self.est_ici(i + 1) and (self.debut(i) or self.op(i - 1, ",")):
+                f = self.fin_de(i, self.op(i - 1, ":"))
+                if self.chercher(i + 2, f, (), ("d'après",)) < f:
+                    self.faits.setdefault(self.t[i].v, None)
+        if not self.faits:
+            return
+        pile, vus = [], {}
+        for i in range(a, b):
+            if self.op(i, "{"):
+                pile.append(i)
+            elif self.op(i, "}"):
+                pile.pop()
+            elif self.idt(i) and self.t[i].v in self.faits and not self.op(i - 1, "."):
+                if self.kw(i - 1, "soit"):
+                    self.erreur(i, f"« {self.t[i].v} » reçoit des témoignages : « {self.t[i].v} est … d'après … » suffit, sans « soit »")
+                v = vus.get(self.t[i].v)
+                if v is None:
+                    vus[self.t[i].v] = list(pile)
+                else:
+                    k = 0
+                    while k < len(v) and k < len(pile) and v[k] == pile[k]:
+                        k += 1
+                    del v[k:]
+        for nom in self.faits:
+            c = vus[nom][-1] if self.ligne_de(nom) is None else a
+            self.faits[nom] = c
+            self.foyers.setdefault(c, []).append(nom)
+
+    # ---- les phrases : chacune rend la place qui suit la sienne
+    def fin(self, f, valeur, court=False):
+        """la fin d'une phrase simple : son « ; », mis s'il manque (sauf après la valeur d'un bloc)"""
+        if self.op(f, ";") and not (valeur and court):
+            self.copier(f, f + 1)
+            return f + 1
+        x = Mot("op", ";", self.t[f - 1].l)
+        if valeur and (self.op(f, "}") or court):
+            x.k = "rien"
+            self.omis.append(x)
+        self.r.append(x)
+        return f
+
+    def bloc(self, i, valeur):
+        self.copier(i, i + 1)
+        n = len(self.noms)
+        for nom in self.foyers.get(i, ()):
+            l = self.t[i].l
+            if self.ligne_de(nom) is None:
+                self.mettre(f"soit {nom} : logique = inconnu ;", l)
+                self.voir(nom, l)
+            self.mettre(f"soit {nom}·dits : texte [ ] = [ ] ;", l)
+        d, i = i, i + 1
+        while not self.op(i, "}"):
+            if self.eof(i):
+                self.erreur(d, "« } » manquant")
+            if self.op(i, ")", "]"):
+                self.erreur(i, f"« {self.t[i].v} » en trop")
+            k = len(self.omis)
+            i = self.phrase(i, valeur)
+            if not self.op(i, "}"):
+                for x in self.omis[k:]:
+                    x.k = "op"
+                del self.omis[k:]
+        self.copier(i, i + 1)
+        del self.noms[n:]
+        return i + 1
+
+    def corps(self, i, valeur):
+        """« { … } », ou « : » et une seule phrase"""
+        if self.op(i, "{"):
+            return self.bloc(i, valeur)
+        if not self.op(i, ":"):
+            self.erreur(i, "« : » ou « { » attendu")
+        n = len(self.noms)
+        self.mettre("{", self.t[i].l)
+        if self.op(i + 1, "}", ",") or self.eof(i + 1):
+            self.erreur(i, "une phrase est attendue après « : »")
+        i = self.phrase(i + 1, valeur, True)
+        self.mettre("}", self.t[i - 1].l)
+        del self.noms[n:]
+        return i + 1 if self.op(i, ",") else i
+
+    def condition(self, i):
+        """d'ici au corps ; rend la place du corps"""
+        b = self.jusqu_corps(i, "« : » ou « { »")
+        self.expr(i, b)
+        return b
+
+    def si(self, i, valeur):
+        self.copier(i, i + 1)
+        i = self.corps(self.condition(i + 1), valeur)
+        if self.kw(i, "sinon"):
+            self.copier(i, i + 1)
+            return self.si(i + 1, valeur) if self.kw(i + 1, "si") else self.corps(i + 1, valeur)
+        return i
+
+    def branches(self, i, valeur):
+        """les branches d'un « selon » ; t[i] est « { »"""
+        if not self.op(i, "{"):
+            self.erreur(i, "« : » ou « { » attendu")
+        self.copier(i, i + 1)
+        i += 1
+        while not self.op(i, "}"):
+            if self.eof(i):
+                self.erreur(i, "« } » manquant")
+            c, n = self.fin_etiquettes(i), len(self.noms)
+            q = i
+            while q < c and not self.kw(q, "si"):
+                q += 1
+            self.copier(i, q)
+            if q < c:
+                self.copier(q, q + 1)
+                self.expr(q + 1, c)
+            if self.idt(i, "vrai") and self.op(i + 1, "(") and self.idt(i + 2):
+                self.voir(self.t[i + 2].v, self.t[i + 2].l)
+            i = self.corps(c, valeur)
+            del self.noms[n:]
+        self.copier(i, i + 1)
+        return i + 1
+
+    def selon(self, i, valeur):
+        self.copier(i, i + 1)
+        if self.op(i + 1, "{"):
+            g = self.groupe(i + 1) + 1
+            self.copier(i + 1, g)
+            return self.branches(g, valeur)
+        return self.branches(self.condition(i + 1), valeur)
+
+    def question(self, a, q, valeur):
+        """« E ? { vrai : … faux : … inconnu : … variable : … } » ; t[q] est « ? »"""
+        t, l = self.t, self.t[a].l
+        i, brs, dits, autre = q + 2, [], {}, False
+        simple, liee, ouverte = True, False, None
+        while not self.op(i, "}"):
+            if self.eof(i):
+                self.erreur(q + 1, "« } » manquant")
+            c = self.fin_etiquettes(i)
+            brs.append((i, c))
+            if self.idt(i, "autre") and c == i + 1:
+                autre = True
+            elif self.idt(i, "vrai") and self.op(i + 1, "("):
+                liee = True
+                dits["vrai"] = len(brs) - 1
+            else:
+                for j in range(i, c):
+                    if self.kw(j, "si"):
+                        simple = False
+                        break
+                    if self.idt(j) and t[j].v in LOGIQUES and simple:
+                        dits.setdefault(t[j].v, len(brs) - 1)
+                    elif not self.op(j, ","):
+                        simple = False
+                    if t[j].k in ("num", "str") or self.op(j, "(", "{"):
+                        ouverte = j
+                    if self.idt(j) and not self.op(j - 1, ".") and t[j].v != "_" and not self.connu(j):
+                        self.erreur(j, f"« {t[j].v} » : ce mot n'est ni du langage, ni du programme")
+            i = self.saute_corps(c)
+            if self.op(i, ";"):
+                i += 1
+        if not brs:
+            self.erreur(q, "une question a ses réponses en retrait dessous, ou entre « { » et « } »")
+        if a == q:
+            self.erreur(q, "une question porte sur une valeur, écrite avant « ? »")
+        if simple and self.deux_reponses(a, q):
+            trop = [x for x in ("inconnu", "variable") if x in dits]
+            if trop:
+                self.erreur(brs[dits[trop[0]]][0], f"cette question se répond par vrai ou faux : pas de « {trop[0]} »")
+            manque = [x for x in ("vrai", "faux") if x not in dits]
+            if manque and not autre:
+                self.erreur(q, f"la question ne dit rien de : {', '.join(manque)}")
+            k = next((k for k, (d, _c) in enumerate(brs) if self.idt(d, "autre")), None)
+            self.mettre("si", l)
+            self.expr(a, q)
+            self.corps(brs[dits.get("vrai", k)][1], valeur)
+            self.mettre("sinon", l)
+            self.corps(brs[dits.get("faux", k)][1], valeur)
+            return i + 1
+        self.mettre("selon", l)
+        if simple or liee:
+            manque = [x for x in ("vrai", "faux", "inconnu", "variable") if x not in dits]
+            if manque and not autre:
+                self.erreur(q, f"la question ne dit rien de : {', '.join(manque)}")
+            if liee:
+                self.expr(a, q)
+            else:
+                self.mettre("__demande (", l)
+                self.expr(a, q)
+                self.mettre(")", l)
+        else:
+            if ouverte is not None and not autre:
+                self.erreur(q, "la question ne dit rien des autres valeurs : ajoutez « autre : … »")
+            if self.op(a, "{") and self.groupe(a) == q - 1:
+                self.copier(a, q)
+            else:
+                self.expr(a, q)
+        return self.branches(q + 1, valeur)
+
+    def dire(self, i, f):
+        """« x est E », « x est E d'après S »"""
+        nom, l = self.t[i].v, self.t[i].l
+        s = self.chercher(i + 2, f, (), ("d'après",))
+        if s == i + 2:
+            self.erreur(i, f"« {nom} est … » : une valeur est attendue")
+        if nom in self.faits:
+            v, ou = self.nom("t"), f"ligne {lieu_mot(l) & 0xFFFF} : "
+            self.mettre(f"soit {v} : logique =", l)
+            if self.deux_reponses(i + 2, s):
+                self.mettre("logique (", l)
+                self.expr(i + 2, s)
+                self.mettre(")", l)
+            else:
+                self.expr(i + 2, s)
+            self.mettre(f"; {nom} = fusion ( {nom} , {v} ) ; ajouter ( {nom}·dits ,", l)
+            if s < f:
+                if s + 1 == f:
+                    self.erreur(s, "« d'après » : le témoin est attendu (un texte, un nom)")
+                self.mettre("texte (", l)
+                self.expr(s + 1, f)
+                self.mettre(") +", l)
+                ou = ", " + ou
+            self.texte(ou, l)
+            self.mettre(f"+ texte ( {v} ) )", l)
+            return self.fin(f, False)
+        deja = self.ligne_de(nom)
+        if deja is not None:
+            self.erreur(i, f"« {nom} » est déjà dit{f' (ligne {lieu_mot(deja) & 0xFFFF})' if deja else ''} ; pour le changer : « {nom} devient … »")
+        for autre, la in self.noms:
+            if plier(autre) == plier(nom):
+                self.erreur(i, f"« {nom} » et « {autre} »{f' (ligne {lieu_mot(la) & 0xFFFF})' if la else ''} sont le même mot, à une majuscule près")
+        self.mettre("soit", l)
+        self.copier(i, i + 1)
+        self.mettre(": logique =" if f == i + 3 and self.idt(i + 2) and self.t[i + 2].v in LOGIQUES else "=", l)
+        self.valeur(i + 2, f)
+        self.voir(nom, l)
+        return self.fin(f, False)
+
+    def pourquoi(self, i, f):
+        nom, l = self.t[i + 1].v, self.t[i].l
+        if nom not in self.faits:
+            self.erreur(i, f"« {nom} » n'a pas de témoin (« {nom} est … d'après … ») ; « vtx pourquoi » remonte n'importe quelle valeur")
+        d = self.nom("d")
+        self.mettre("afficher (", l)
+        self.texte(f"{nom} est", l)
+        self.mettre(f", {nom} ) ; pour {d} dans {nom}·dits {{ afficher (", l)
+        self.texte("   ", l)
+        self.mettre(f", {d} ) ; }} si longueur ( {nom}·dits ) == 0 {{ afficher (", l)
+        self.texte("    aucun témoin", l)
+        self.mettre(") ; }", l)
+        return f + 1 if self.op(f, ";") else f
+
+    def connu(self, i):
+        """ce nom est-il du langage, ou du programme (vu ailleurs) ?"""
+        v = self.t[i].v
+        return v in langue()[0] or v in self.tous or v in self.fonctions or self.ligne_de(v) is not None or v in self.champs_ecrits \
+            or plier(v) in self.types
+
+    def mot_perdu(self, i, f):
+        """« tantqe x < 3 { », « x devien 4 », « afichr nom » : un mot que personne ne connaît, au début d'une phrase"""
+        if not self.idt(i) or i + 1 >= f or self.neuve(i + 1) or self.t[i].v in MOTS_DE_PLACE:
+            return
+        k = i
+        if self.une_valeur(i + 1):
+            if self.idt(i + 1) and (self.ligne_de(self.t[i].v) is not None or i + 2 < f and self.une_valeur(i + 2) and not self.neuve(i + 2)):
+                k = i + 1
+        elif self.op(i + 1, "("):
+            g = self.groupe(i + 1) + 1
+            if not (g < f and self.op(g, "{") and not self.neuve(g)):
+                return
+        elif not self.op(i + 1, "{") or self.connu(i):
+            return
+        if self.connu(k):
+            self.erreur(i + 1, f"après « {self.t[i].v} » : une phrase attend « est », « devient », une flèche ou un signe")
+        self.erreur(k, f"« {self.t[k].v} » : ce mot n'est ni du langage, ni du programme")
+
+    def phrase(self, i, valeur, court=False):
+        t, l = self.t, self.t[i].l
+        if self.idt(i) and self.op(i + 1, ":") and self.kw(i + 2, "pour", "tantque"):
+            self.copier(i, i + 2)
+            i += 2
+        if self.kw(i, "si"):
+            return self.si(i, valeur)
+        if self.kw(i, "tantque"):
+            self.copier(i, i + 1)
+            return self.corps(self.condition(i + 1), False)
+        if self.kw(i, "pour"):
+            d, n = i + 1, len(self.noms)
+            while not self.kw(d, "dans"):
+                if self.eof(d) or self.op(d, "{", "}", ";"):
+                    self.erreur(i, "pour x dans … { … }")
+                if self.idt(d) and self.idt(d - 1):
+                    self.erreur(d, f"« {t[d].v} » : « dans » est attendu ici")
+                if self.idt(d) and (d == i + 1 or self.op(d - 1, ",")):
+                    self.voir(t[d].v, t[d].l)
+                d += 1
+            self.copier(i, d + 1)
+            i = self.corps(self.condition(d + 1), False)
+            del self.noms[n:]
+            return i
+        if self.kw(i, "selon"):
+            return self.selon(i, valeur)
+        if self.kw(i, "hypothèse") and self.op(i + 1, "{") or self.idt(i, "essayer") and self.op(i + 1, "{"):
+            self.copier(i, i + 1)
+            i = self.bloc(i + 1, False)
+            if self.kw(i, "sinon"):
+                j = self.groupe(i + 1) + 1 if self.op(i + 1, "(") else i + 1
+                self.copier(i, j)
+                n = len(self.noms)
+                if j > i + 1:
+                    self.voir(t[i + 2].v, l)
+                i = self.corps(j, False)
+                del self.noms[n:]
+            return i
+        if self.idt(i, "supposons") and self.idt(i + 1) and self.idt(i + 2, "parmi"):
+            self.copier(i, i + 3)
+            self.voir(t[i + 1].v, l)
+            i = self.corps(self.condition(i + 3), False)
+            retenu = self.idt(i, "retenir") and self.idt(i + 1)
+            if retenu:
+                self.copier(i, i + 2)
+                self.voir(t[i + 1].v, l)
+                i += 2
+            if self.idt(i, "alors") and self.op(i + 1, "{", ":"):
+                self.copier(i, i + 1)
+                i = self.corps(i + 1, False)
+                if self.kw(i, "sinon"):
+                    self.copier(i, i + 1)
+                    i = self.corps(i + 1, False)
+            elif retenu:
+                i = self.fin(i, False)
+            return i
+        if self.kw(i, "fonction") and self.en_tete(i):
+            self.voir(t[i + 1].v, l)
+            return self.fonction(i)
+        if self.op(i, "{"):
+            return self.bloc(i, valeur)
+        if self.op(i, ";"):
+            self.copier(i, i + 1)
+            return i + 1
+        f = self.fin_de(i, court)
+        if f == i:
+            self.erreur(i, "une phrase est attendue")
+        if self.idt(i, "pourquoi") and self.idt(i + 1) and f == i + 2:
+            return self.pourquoi(i, f)
+        if self.kw(i, "retour") or self.rend_ici(i) and self.ligne_de("rend") is None:
+            self.r.append(Mot("kw", "retour", l))
+            if f > i + 1:
+                self.valeur(i + 1, f)
+            return self.fin(f, valeur and self.kw(i, "retour"), court)
+        if self.idt(i) and i + 1 < f and self.est_ici(i + 1):
+            q = self.chercher(i + 2, f, ("?",))
+            if q == f or not self.op(q + 1, "{") or self.ligne_de(t[i].v) is None:
+                return self.dire(i, f)
+        e = self.type_dit(i)
+        if e:
+            if self.ligne_de(t[i].v) is not None:
+                self.erreur(i, f"« {t[i].v} » est déjà dit ; pour le changer : « {t[i].v} devient … »")
+            self.mettre("soit", l)
+            self.copier(i, e)
+            self.mettre("=", l)
+            self.valeur(e + 1, f)
+            self.voir(t[i].v, l)
+            return self.fin(f, False)
+        if self.idt(i, "tableau") and self.idt(i + 1):
+            self.voir(t[i + 1].v, l)
+            self.expr(i, f)
+            return self.fin(f, False)
+        # x devient E ; soit x = E ; x = E ; x += E
+        p = self.chercher(i, f, ("=",) + tuple(AFFECTE), ("devient",))
+        if p < f and p > i:
+            if self.kw(i, "soit", "constante"):
+                self.copier(i, p + 1)
+                self.valeur(p + 1, f)
+                if self.idt(i + 1) and not self.op(i + 2, "{"):
+                    self.voir(t[i + 1].v, l)
+                else:
+                    for j in range(i + 2, p - 1):
+                        if self.idt(j) and self.op(j + 1, ",", ")", "}"):
+                            self.voir(t[j].v, l)
+                return self.fin(f, valeur, court)
+            self.mot_perdu(i, p)
+            dev = self.idt(p, "devient")
+            if p + 1 == f:
+                self.erreur(p, f"une valeur est attendue après « {t[p].v} »")
+            if dev and p == i + 1 and self.idt(i) and self.ligne_de(t[i].v) is None:
+                if t[i].v in self.tous and t[i].v not in self.fonctions:
+                    self.erreur(i, f"« {t[i].v} » est dit hors de cette fonction, qui ne le voit pas : donnez-le-lui, et qu'elle rende la nouvelle valeur")
+                self.erreur(i, f"« {t[i].v} » n'est pas encore dit : « {t[i].v} est … »")
+            self.expr(i, p)
+            if dev:
+                self.mettre("=", t[p].l)
+            else:
+                self.copier(p, p + 1)
+            self.valeur(p + 1, f)
+            if p == i + 1 and self.idt(i) and t[i].v in self.faits:
+                nom = t[i].v
+                self.mettre(f"; {nom}·dits = [", l)
+                self.texte(f"ligne {lieu_mot(l) & 0xFFFF} : ", l)
+                self.mettre(f"+ texte ( {nom} ) ]", l)
+            return self.fin(f, valeur, court)
+        q = self.chercher(i, f, ("?",))
+        if q < f and self.op(q + 1, "{"):
+            g = self.question(i, q, valeur)
+            if g != f:
+                self.erreur(g, "une phrase se finit avec sa ligne (ou « ; »)")
+            return g + 1 if self.op(g, ";") else g
+        if self.idt(i) and i + 1 < f and self.une_valeur(i + 1) and not self.neuve(i + 1) and t[i].v not in MOTS_DE_PLACE_SEULS \
+                and self.ligne_de(t[i].v) is None and (t[i].v in self.fonctions or t[i].v in langue()[1]):
+            # afficher "bonjour", nom
+            self.copier(i, i + 1)
+            self.mettre("(", l)
+            self.places(i + 1, f)
+            self.mettre(")", t[f - 1].l)
+            return self.fin(f, False)
+        if self.chercher(i, f, ("->",)) < f:
+            self.fleches(i, f, True)
+            return self.fin(f, valeur, court)
+        if f == i + 1 and self.idt(i) and not valeur and not (self.op(f, ";") and t[f].brut != "+") and t[i].v not in MOTS_DE_PLACE_SEULS and self.ligne_de(t[i].v) is None:
+            # salut : l'ordre seul, sans rien lui donner
+            if t[i].v not in self.fonctions and t[i].v not in langue()[1]:
+                self.erreur(i, f"« {t[i].v} » : seul sur sa ligne, ce mot ne fait rien")
+            self.copier(i, f)
+            self.mettre("( )", l)
+            return self.fin(f, False)
+        self.mot_perdu(i, f)
+        self.expr(i, f)
+        return self.fin(f, valeur, court)
+
+    # ---- les valeurs
+    def valeur(self, a, b):
+        """ce que l'on range ou que l'on rend : une question aussi"""
+        q = self.chercher(a, b, ("?",))
+        if a == b:
+            self.erreur(a, "une valeur est attendue")
+        if q < b and self.op(q + 1, "{"):
+            k = len(self.omis)
+            g = self.question(a, q, True)
+            del self.omis[k:]
+            if g != b:
+                self.erreur(g, "une question entre parenthèses, si sa réponse sert à un calcul")
+            return
+        self.expr(a, b)
+
+    def une_place(self, d, a):
+        """une valeur, avec son nom ou non (« nom : valeur »)"""
+        if self.idt(d) and self.op(d + 1, ":") and d + 2 < a:
+            self.copier(d, d + 2)
+            d += 2
+        self.valeur(d, a)
+
+    def places(self, a, b):
+        """des valeurs séparées par des virgules (ou « ; »), ou une par ligne"""
+        d = a
+        while a <= b:
+            if a == b or self.op(a, ",", ";"):
+                if d < a:
+                    self.une_place(d, a)
+                if a < b:
+                    self.copier(a, a + 1)
+                d = a = a + 1
+            elif self.coupe(a, d):
+                # une valeur par ligne, sans virgule si l'on veut
+                self.une_place(d, a)
+                self.mettre(",", self.t[a - 1].l)
+                d = a
+                a = self.apres(a, b)
+            else:
+                a = self.apres(a, b)
+
+    def fleches(self, a, b, phrase=False):
+        """« E -> f -> g(2) » : g(f(E), 2) ; en fin de phrase, « -> x » : soit x = …"""
+        l, garde = self.t[a].l, self.r
+        p = self.chercher(a, b, ("->",))
+        if p == a:
+            self.erreur(a, "une valeur est attendue avant « -> »")
+        self.r = []
+        if phrase:
+            self.places(a, p)
+        else:
+            self.expr(a, p)
+        compare = self.chercher(a, p, COMPARE) < p
+        while True:
+            v, i, self.r = self.r, p + 1, []
+            if compare:
+                self.erreur(p, "« -> » prend tout ce qui est à sa gauche : mettez la comparaison entre parenthèses")
+            p = self.chercher(i, b, ("->",))
+            if not self.idt(i) or i >= p:
+                self.erreur(min(i, b - 1), "après « -> » : une fonction, ou le nom d'une variable neuve")
+            j = i + 1
+            while self.op(j, ".") and self.idt(j + 1):
+                j += 2
+            nom = self.t[i].v
+            if phrase and p == b and j == b and j == i + 1 and nom not in self.fonctions and (nom not in langue()[1] or self.ligne_de(nom) is not None) \
+                    and self.ligne_de(nom) != 0:
+                deja = self.ligne_de(nom)
+                if deja is not None:
+                    self.erreur(i, f"« {nom} » est déjà dit (ligne {lieu_mot(deja) & 0xFFFF}) ; pour le changer : « {nom} devient … »")
+                if sum(x.k == "id" and x.v == nom for x in self.t) < 2:
+                    self.erreur(i, f"« {nom} » n'est ni une fonction, ni un nom relu plus loin")
+                self.r = garde
+                self.mettre(f"soit {nom} =", l)
+                self.r += v
+                self.voir(nom, l)
+                return
+            self.copier(i, j)
+            self.mettre("(", self.t[i].l)
+            self.r += v
+            if self.op(j, "("):
+                g = self.groupe(j)
+                if g > j + 1:
+                    self.mettre(",", self.t[j].l)
+                    self.places(j + 1, g)
+                j = g + 1
+            self.mettre(")", self.t[i].l)
+            if j < p:
+                if not self.t[j].k == "op" and not self.kw(j, "sinon") and not self.idt(j, "est", "n'est pas") or self.op(j, "("):
+                    self.erreur(j, f"après « {nom} » : une flèche, un calcul, ou la fin de la phrase")
+                self.suite(j, p)
+                compare = self.chercher(j, p, COMPARE) < p
+            if p == b:
+                self.r = garde + self.r
+                return
+
+    def expr(self, a, b):
+        """t[a:b], une valeur : ses flèches, ses « est », ses blocs"""
+        if self.chercher(a, b, ("->",)) < b:
+            self.fleches(a, b)
+        else:
+            self.suite(a, b)
+
+    def suite(self, a, b):
+        t = self.t
+        d = a
+        while a < b:
+            if self.kw(a, "fonction") and self.op(a + 1, "("):
+                c = self.corps_sans_nom(a)
+                if c is None:
+                    g = self.groupe(a + 1) + 1
+                    self.copier(a, g)
+                    a = g
+                    continue
+                self.copier(a, c)
+                n = len(self.noms)
+                for j in range(a + 2, c):
+                    if self.idt(j) and self.op(j - 1, "(", ",") and self.groupe_de(a + 1, j):
+                        self.voir(t[j].v, 0)
+                if self.op(c, "{"):
+                    a = self.bloc(c, False)
+                else:
+                    self.mettre("{ retour", t[c].l)
+                    self.valeur(c + 1, b)
+                    self.mettre("; }", t[b - 1].l)
+                    a = b
+                del self.noms[n:]
+            elif self.kw(a, "si", "selon") or self.op(a, "{") and a == d:
+                k = len(self.omis)
+                a = self.si(a, True) if self.kw(a, "si") else self.selon(a, True) if self.kw(a, "selon") else self.bloc(a, True)
+                del self.omis[k:]
+            elif self.op(a, "(", "[", "{"):
+                g = self.groupe(a)
+                self.copier(a, a + 1)
+                self.places(a + 1, g)
+                self.copier(g, g + 1)
+                a = g + 1
+            elif self.idt(a, "est") and a > d and self.est_ici(a):
+                self.mettre("==", t[a].l)
+                a += 1
+            elif self.idt(a, "n'est pas"):
+                self.mettre("!=", t[a].l)
+                a += 1
+            else:
+                self.copier(a, a + 1)
+                a += 1
+
+
+# ---- 0.944 : les tournures du français courant, et les blocs en retrait : la toute première relecture
+MOTS_RETRAIT = {m: i + 1 for i, m in enumerate("si sinon pour tantque repeter supposons retenir fonction structure enumeration essayer selon alors "
+                                               "reaction tant que de a fois est devient rend retour".split())}
+R_SI, R_SINON, R_POUR, R_TANTQUE, R_REPETER, R_SUPPOSONS, R_RETENIR, R_FONCTION, R_STRUCTURE, R_ENUM, R_ESSAYER, R_SELON, R_ALORS, R_REACTION, \
+    R_TANT, R_QUE, R_DE, R_A, R_FOIS, R_EST, R_DEVIENT, R_REND, R_RETOUR = range(1, 24)
+
+
+def retraits(jetons):
+    """0.944 : « pour i de 1 à 5 », « répéter 3 fois », « tant que », « si … alors », « fonction salut { » ; une ligne qui finit par « : » (ou
+    « ? » ; ou « si … », « pour … », « fonction … » suivis de lignes en retrait) ouvre un bloc : toutes les lignes en retrait. Remis dans la
+    forme du langage (« { … } ») avant tout le reste ; un programme d'avant n'y change pas (les deux compilateurs font la même)."""
+    p = Retraits([Mot(k, v, l, b) for (k, v, l), b in zip(jetons, jetons.bruts)], jetons.debuts)
+    p.tournures()
+    p.blocs()
+    if not p.change:
+        return jetons
+    n = Jetons()
+    n.extend((x.k, x.v, x.l) for x in p.t[:-4])
+    n.bruts = [x.brut for x in p.t[:-4]]
+    return n
+
+
+class Retraits:
+    op, kw, idt, eof, erreur = Phrases.op, Phrases.kw, Phrases.idt, Phrases.eof, Phrases.erreur
+    finit, commence, valeur_avant, une_valeur = Phrases.finit, Phrases.commence, Phrases.valeur_avant, Phrases.une_valeur
+
+    def __init__(self, t, debuts):
+        self.poser(t, [debuts.get(i, 0) for i in range(len(t))])
+        self.change = False
+
+    def poser(self, t, c):
+        """c : la colonne du premier mot de chaque ligne (de 1 en 1 ; 0 : pas le premier) ; m : les mots qui comptent ici"""
+        marge = 4 if len(t) < 5 or t[-2].k != "eof" else 0
+        self.t = t + [Mot("eof", None, t[-1].l) for _ in range(marge)]       # (une marge : on regarde plus loin)
+        self.c = c + [0] * marge
+        self.m = [MOTS_RETRAIT.get(plier(x.v, True), 0) if x.k in ("id", "kw") else 0 for x in self.t]
+
+    def suit(self, i):
+        """une valeur commence-t-elle en i ?"""
+        return self.une_valeur(i) or self.op(i, "(", "-", "@")
+
+    def nombre(self, i):
+        return self.t[i].k not in ("str", "eof") and self.t[i].brut[:1] in tuple("0123456789")
+
+    def debute(self, i):
+        return i == 0 or self.op(i - 1, "{", "}", ";", ":") or self.c[i] > 0 and self.finit(i - 1)
+
+    def cherche(self, i, m, affecte=False):
+        """le mot m (ou le signe « = »), hors de tout crochet, avant la fin de la phrase, « : », « { » ou « alors » ; 0 : il n'y est pas"""
+        d, p = i, 0
+        while not self.eof(i):
+            if p == 0 and (self.op(i, "=") if affecte else self.m[i] == m and (m != R_A or self.valeur_avant(i - 1) and self.suit(i + 1))):
+                return i
+            if p == 0 and (self.op(i, "{", ":", ";", ")", "]", "}") or self.m[i] == R_ALORS
+                           or i > d and self.c[i] > 0 and self.finit(i - 1) and self.commence(i)):
+                return 0
+            p += self.op(i, "(", "[", "{") - self.op(i, ")", "]", "}")
+            i += 1
+        return 0
+
+    def tournures(self):
+        t, m, fait, libre = self.t, self.m, {}, 0          # libre : on sort d'une réaction (elle garde ses mots)
+        for i in range(len(t) - 4):
+            x = m[i]
+            if not x and not self.op(i, "=") or i < libre:
+                continue
+            if x == R_REACTION and self.idt(i + 1) and self.op(i + 2, "("):
+                j = i
+                while not self.op(j, "{") and not self.eof(j):
+                    j += 1
+                p = 0
+                while not self.eof(j):
+                    p += self.op(j, "(", "[", "{") - self.op(j, ")", "]", "}")
+                    if p == 0:
+                        break
+                    j += 1
+                libre = j
+            elif x == R_FONCTION and self.idt(i + 1) and self.c[i + 1] == 0 and self.debute(i) and (
+                    self.op(i + 2, "{", ":") or self.idt(i + 2) and plier(t[i + 2].v) == "rend" or self.c[i + 2] > 0):
+                fait[i + 1] = [t[i + 1], ("op", "("), ("op", ")")]
+            elif x == R_TANT and m[i + 1] == R_QUE and self.c[i + 1] == 0 and self.debute(i):
+                fait[i], fait[i + 1] = [("kw", "tantque")], []
+                self.condition(i + 2, fait)
+            elif x == R_POUR and self.idt(i + 1) and m[i + 2] == R_DE and self.suit(i + 3):
+                j = self.cherche(i + 3, R_A)
+                if not j:
+                    self.erreur(i, "« pour i de A à B » : il manque « à » et sa valeur")
+                fait[i + 2], fait[j] = [("kw", "dans")], [("op", "..=")]
+                if j == i + 4 and t[i + 3].k == "num" and t[j + 1].k == "num" and t[i + 3].v > t[j + 1].v and not self.op(j + 2, "+", "-", "*", "/", "%"):
+                    # de 10 à 0 : à rebours
+                    fait[i + 3], fait[j + 1] = [t[j + 1]], [t[i + 3]]
+                    if self.idt(j + 2, "par"):
+                        fait[j + 2] = [t[j + 2]] + ([] if self.op(j + 3, "-") else [("op", "-")])
+                    else:
+                        fait[j + 1] += [("id", "par"), ("op", "-"), ("num", 1)]
+            elif x == R_REPETER and self.debute(i) and self.suit(i + 1) and not self.op(i + 1, "("):
+                j = self.cherche(i + 1, R_FOIS)
+                if j and (self.op(j + 1, ":", "{") or self.c[j + 1] > 0 or self.eof(j + 1)):
+                    fait[i] = [("kw", "pour"), ("id", "_"), ("kw", "dans"), ("num", 0), ("op", ".."), ("op", "(")]
+                    fait[j] = [("op", ")")]
+            elif x == R_SI or x == R_TANTQUE:
+                self.condition(i + 1, fait)
+            elif (x == R_EST or x == R_DEVIENT or not x) and self.nombre(i + 1) and self.op(i + 2, ",") and self.nombre(i + 3) \
+                    and i > 0 and self.valeur_avant(i - 1) and (self.c[i + 4] > 0 or self.eof(i + 4) or self.op(i + 4, ";")):
+                self.erreur(i, "un nombre s'écrit avec un point : 19.90, pas 19,90")
+        if fait:
+            r, c = [], []
+            for i, x in enumerate(t):
+                for q, y in enumerate(fait.get(i, [x])):
+                    r.append(y if isinstance(y, Mot) else Mot(y[0], y[1], x.l))
+                    c.append(self.c[i] if q == 0 else 0)
+            self.poser(r, c)
+            self.change = True
+
+    def condition(self, i, fait):
+        """pas de « = » ; « … alors phrase » : « … : phrase », et le « sinon » qui suit"""
+        t, m = self.t, self.m
+        j = self.cherche(i, 0, True)
+        if j:
+            self.erreur(j, "« = » range une valeur ; pour comparer : « x est 5 », ou « x == 5 »")
+        j = self.cherche(i, R_ALORS)
+        if j:
+            fait[j] = [] if self.op(j + 1, "{") else [("op", ":")]
+            s = j + 1
+            while not self.eof(s) and m[s] != R_SINON and not self.c[s] > 0:
+                s += 1
+            if m[s] == R_SINON and self.c[j + 1] == 0 and self.c[s + 1] == 0 and m[s + 1] != R_SI and not self.op(s + 1, ":", "{", "("):
+                fait[s] = [t[s], ("op", ":")]
+
+    def blocs(self):
+        t, m, c, r = self.t, self.m, self.c, []
+        # ce qui est ouvert : [« ( », « [ », « { », « ? » (les réponses d'une question) ou « R » (un bloc en retrait), l'état de la ligne qui l'ouvre,
+        # la colonne de ses lignes, ses lignes sont-elles des réponses ?]
+        pile = []
+        # la phrase : sa colonne, son premier mot, un mot qui ouvre un bloc y est, elle a déjà eu sa suite sur la ligne, c'est une déclaration
+        col, tete, ouvre, finie, entete = 0, 0, False, False, False
+        i = neuf = 0                                       # neuf : le premier mot d'un bloc
+        while True:
+            x = t[i]
+            if self.eof(i) or c[i] > 0 and (not pile or pile[-1][0] not in "([") and (
+                    i == neuf or self.op(i - 1, "{", ";") or self.op(i - 1, ",") and pile and (pile[-1][0] in "?{" or pile[-1][3])
+                    or self.finit(i - 1) and (self.commence(i) or m[i] == R_SINON)):
+                while pile and pile[-1][0] == "R" and (self.eof(i) or c[i] <= pile[-1][1][0]):
+                    r.append(Mot("op", "}", r[-1].l))
+                    pile.pop()
+                if self.eof(i):
+                    break
+                if pile and pile[-1][0] == "R" and c[i] < pile[-1][2]:
+                    self.erreur(i, "ce retrait ne tombe sous aucun bloc : alignez la ligne sur celles de son bloc")
+                if finie and c[i] > col:
+                    self.erreur(i, "en retrait sous une phrase déjà finie : pour un bloc, « : » finit la ligne, et toute la suite est en retrait")
+                col, tete, ouvre, finie, entete = c[i], m[i], False, False, False
+            if self.op(i, "(", "[", "{"):
+                pile.append(["(" if x.v == "{" and m[i - 1] == R_SELON else "?" if x.v == "{" and (self.op(i - 1, "?") or tete == R_SELON) else x.v, (col, tete, ouvre, finie, entete), 0, False])
+                tete, ouvre, finie, entete = 0, False, False, False
+                r.append(x)
+                i += 1
+                continue
+            if self.op(i, ")", "]", "}"):
+                while pile and pile[-1][0] == "R":
+                    r.append(Mot("op", "}", r[-1].l))
+                    pile.pop()
+                if pile:
+                    genre, (col, tete, ouvre, finie, entete), _, _ = pile.pop()
+                    if x.v == "}" and genre != "(":
+                        tete = 0
+            ouvre = ouvre or 0 < m[i] <= R_SELON
+            entete = (entete or m[i] in (R_FONCTION, R_STRUCTURE, R_ENUM)) and m[i] not in (R_REND, R_RETOUR)
+            y = i + 1
+            fin = c[y] > 0 or self.eof(y)
+            plus = c[y] > col and not self.op(y, "{")
+            bloc = question = False
+            if (not pile or pile[-1][0] not in "([") and i < len(t) - 4:
+                if self.op(i, ":") and (ouvre or fin and c[y] > col or pile and (pile[-1][0] == "?" or pile[-1][3])):
+                    if fin and c[y] <= col:
+                        self.erreur(i, "après « : », la suite est sur la même ligne, ou en retrait sur les lignes d'après")
+                    bloc, question = fin, tete == R_SELON
+                    finie = finie or not fin and not entete
+                elif not fin or not plus:
+                    pass
+                elif self.op(i, "?"):
+                    bloc = question = not entete and self.commence(y)
+                elif m[i] == R_ALORS or m[i] == R_SINON and (c[i] > 0 or self.op(i - 1, "}")):
+                    bloc = True
+                elif 0 < tete <= R_SELON and not finie and self.finit(i) and self.commence(y) \
+                        and not (self.idt(y) and plier(t[y].v, True) in ("exige", "garantit", "touche", "vit", "dure", "en", "par", "parmi")):
+                    bloc, question = True, tete == R_SELON
+            if not (bloc and self.op(i, ":")):
+                r.append(x)
+            if bloc:
+                r.append(Mot("op", "{", x.l))
+                pile.append(["R", (col, tete, ouvre, finie, entete), c[y], question])
+                tete, ouvre, finie, entete = 0, False, False, False
+                self.change, neuf = True, y
+            i += 1
+        self.t = r + t[i:i + 5]
 
 
 def ecriture(jetons):
@@ -2031,6 +3609,7 @@ class Jetons(list):
     def __init__(self):
         super().__init__()
         self.bruts = []
+        self.debuts = {}       # 0.944 : la place d'un jeton qui commence sa ligne -> sa colonne (de 1 en 1)
 
 
 # priorité (du plus faible au plus fort) : comme en Rust, le bit à bit lie plus fort que les comparaisons
@@ -8009,8 +9588,8 @@ class Generateur:
     # ---------------------------------------------------------------- conditions
     def refuser_logique(self, e):
         if self.typ(e) == "q":
-            raise VtxError(f"ligne {ligne_de(e)} : un logique a quatre valeurs et ne sert pas de condition : utilisez "
-                           f"« selon », ou comparez (x == vrai)")
+            raise VtxError(f"ligne {ligne_de(e)} : un logique a quatre valeurs et ne sert pas de condition : "
+                           f"« si x est vrai … », ou « x ? {{ … }} »")
 
     def expr_bool(self, e):
         """Valeur de vérité dans R1 (non nulle = vrai) : un flottant est vrai s'il est un nombre non nul (zéro, inconnu
@@ -9421,9 +11000,35 @@ def resoudre_valeurs(fs):
             return n
         return tuple(refaire(x, loc) for x in n)
 
+    # 0.944 : ce qui passait sans rien dire : la case d'une fonction (« reste[0] », quand la variable s'appelle « rete »), et la
+    # valeur d'une fonction qui ne rend rien
+    def rend(n):
+        if isinstance(n, tuple) and n:
+            return n[0] == "retour" and len(n) > 1 and n[1] is not None or any(rend(x) for x in n[1:])
+        return isinstance(n, list) and any(rend(x) for x in n)
+    muettes = {f.nom for f in fs if not f.nom.startswith("__") and f.rtype == "e" and (f.libre is None or f.libre[1]) and not rend(f.corps)}
+
+    def verifier(n, loc, libre):
+        if isinstance(n, list):
+            for x in n:
+                verifier(x, loc, False)
+        elif isinstance(n, tuple) and n and not isinstance(n, EnumNombre):
+            t = n[2] if n[0] == "soit" and isinstance(n[1], str) and n[1].startswith("__it") else None      # pour x dans f
+            if n[0] == "appel" and len(n) >= 4:
+                t = n[2][1] if n[1] in ("__borne", "__borne_b") else n[2][0] if n[1] == "longueur" and n[2] else None
+            if isinstance(t, tuple) and t[0] == "var" and t[1] not in loc and t[1] in noms:
+                raise VtxError(f"ligne {t[2]} : une fonction n'a ni cases ni longueur : « {t[1]} »")
+            if n[0] == "appel" and len(n) >= 4:
+                if n[1] in muettes and n[1] not in loc and not libre:
+                    raise VtxError(f"ligne {n[3]} : une valeur est attendue ici, et cette fonction ne rend rien : « {n[1]} »")
+            for x in n[1:]:
+                verifier(x, loc, n[0] in ("expr", "retour"))
+
     refs = set()
     for f in fs:
         loc = locales(f)
+        if getattr(f, "origine", "") != "prélude":
+            verifier(f.corps, loc, False)
         vals = valeurs(f)
         f.corps = refaire(f.corps, loc)
         acc = set()
@@ -13282,7 +14887,7 @@ ERREURS = [
     ("mauvais nombre d'arguments", "fonction f(a) { retour a; } fonction principal() { f(1, 2); }"),
     ("principal absente", "fonction f() { retour 1; }"),
     ("variable déjà déclarée", "fonction principal() { soit a = 1; soit a = 2; }"),
-    ("syntaxe : point-virgule manquant", "fonction principal() { soit a = 1 }"),
+    ("syntaxe : deux phrases collées", "fonction principal() { soit a = 1 soit b = 2; }"),
     ("nombre trop grand", "fonction principal() { sortie(18446744073709551616); }"),
     ("constante non constante", "constante A = 1 + x; fonction principal() { }"),
     ("étage invalide", "fonction principal() { @5[0] = 1; }"),

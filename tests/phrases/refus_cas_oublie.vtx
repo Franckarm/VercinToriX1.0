@@ -1,0 +1,6 @@
+a est vrai
+a ? {
+ vrai : afficher "oui"
+ faux : afficher "non"
+ inconnu : afficher "?"
+}
