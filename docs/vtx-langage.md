@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.946)
+# Vercintorix (vtx) : référence du langage (version 0.947)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -47,7 +47,8 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 | Couleur | `#3A7F1C` | un point de matière : la couleur, la matière par défaut (état vrai, transparence à 1) |
 | Point de matière | `#FF000000_80000000_00000000_80000FC0` | les 128 bits tels quels |
 | ADN | `adn"GATTACA"` | entier : A = 0, C = 1, G = 2, T = U = 3, la première lettre au poids fort (jusqu'à 64 lettres) |
-| Flottant | `1.5`, `2e3`, `2.5e-3000` | flottant quaternaire de 128 bits (`flottant_petuar`), lu exactement |
+| Flottant | `1.5`, `2e3`, `2.5e-3000` | la largeur de sa place (section 37) ; seul : quaternaire de 128 bits (`flottant_petuar`), lu exactement |
+| Flottant de 128 bits | `1.5Q` | `flottant_petuar`, dit exprès |
 | Flottant de 64 bits | `1.5D` | `flottant_64` (quaternaire) |
 | Flottant de 32 bits | `1.5S` | `flottant_32` (quaternaire) |
 | Caractère, texte | `'é'`, `"Bonjour"` | son numéro Unicode ; un texte |
@@ -71,7 +72,8 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 **Quel nombre à virgule ?** `flottant` garde 33 chiffres, et le calcul est fait pas à pas : c'est le plus lent. `flottant_64` (`1.5D`) en garde
 15, assez pour un jeu, une image ou un son ; depuis la 0.946 son chemin rapide (le processeur fait l'opération, vtx remet le résultat sur la
 grille en base 4) sert à tous les programmes, avec ou sans `dunon;`. Mandelbrot, 400 × 400 : 0,64 s en `flottant`, 0,19 s en
-`flottant_64` (0,49 s à la 0.945), les mêmes bits. Un tableau `flottant_64[]` n'existe pas encore.
+`flottant_64` (0,49 s à la 0.945), les mêmes bits. Depuis la 0.947, les tableaux aussi ont leur largeur : `flottant_64[]`, `flottant_32[]`
+(section 37).
 
 **`entier_64`** (ou `long`) : sur Lugus (0.859n), un vrai entier de 64 bits, rangé sans signe et coupé à 64 bits à
 chaque calcul, comme `entier_32` l'est à 32 (section 14). Avec `dunon;`, c'est l'entier.
@@ -2210,3 +2212,44 @@ s'appeler `est`.
 | l'égalité et la copie d'une structure, de deux tableaux, les opérateurs, un uplet dans un tableau | `derive`, `impl Add` | les mêmes, simplement | après l'optimisation |
 | ensembles, files, JSON, entiers de 8 et 16 bits, avertissements | | | après l'optimisation |
 | des fils et des canaux | `spawn`, `channel` | les réactions : ce qui n'est pas lié se fait ensemble | à mesurer |
+
+## 37. La largeur d'un nombre à virgule (0.947)
+
+Un tableau de flottants a la largeur que l'on écrit : `flottant[]` (128 bits), `flottant_64[]`, `flottant_32[]` ; de même `flottant_64[][]`,
+un champ, un paramètre, un résultat, `dico[flottant_64]`. Avec `dunon;`, `flottant[]` et `flottant_64[]` sont le même tableau.
+
+```
+soit t: flottant_64[] = [1.5, 2.5, 0.1];
+ajouter(t, 0.3);  t[0] += 1;                 // le nombre écrit prend la largeur du tableau
+afficher(somme(t), t[2] * 2.0);              // en flottant_64
+```
+
+**Un nombre écrit sans lettre n'a pas de largeur à lui : il prend celle de sa place.** Avant, `soit y: flottant_64 = 1.5;` était refusé, et
+`y * 0.5` passait en 128 bits, donc lentement.
+
+| On écrit | 0.5 vaut |
+|---|---|
+| `soit y: flottant_64 = 0.5;` `p.x = 0.5;` `f(0.5)` `t[i] = 0.5` | la largeur de `y`, du champ, du paramètre, du tableau |
+| `x * 0.5`, `max(x, 0.5)`, `si x < 0.5` | la largeur de `x` |
+| `soit s = 0.0;` puis `s = s + x;` | la largeur de ce que la fonction met dans `s` |
+| `soit t = [0.0; n];` puis `t[i] = x;` | la largeur de ce que la fonction range dans `t` |
+| rien autour ne la dit | 128 bits, comme avant |
+| `0.5D`, `0.5S`, `0.5Q` | 64, 32, 128 bits, toujours |
+
+- **Un flottant plus large ne se coupe pas sans qu'on l'écrive** : `t[1] = sinus(2.5)` dans un `flottant_64[]` est refusé, et le message
+  donne la conversion : `flottant_64(…)`. Un entier, lui, devient un flottant.
+- **Un tableau à une place fixe** a aussi sa largeur : `tableau v[1000] de flottant_64 @2[0];` (ou `flottant`, `flottant_32`). Il ne peut pas
+  être `cumulant` : l'ordre des additions change le résultat, et vtx ne le cache pas.
+- **`abs(x) < 0.1`, `abs(x) / 2.0`, `max(abs(x), y)`** vont avec des flottants (avant, refusés : `abs` passait pour un entier relatif).
+- **Une fonction qui en contient une sans nom n'a qu'une version** : appelée avec un `texte[]` puis un `entier[]`, elle est refusée.
+
+**Ce qui se trompait sans le dire, et ne le fait plus.** Dans `principal`, `tableau t[3];` est posé hors du tas (0.913) : ses cases y
+perdaient leur type (un flottant montré comme un grand entier, un texte comme une adresse), et un indice trop grand lisait à côté. Les
+cases gardent leur type, l'indice est vérifié, et seul un tableau de nombres se pose. Un tableau neuf qui se remplit de lui-même
+(`t[1] = t[0] * t[0]`) restait un tableau d'entiers : ce qui se calcule de lui n'en dit plus rien, les autres valeurs décident.
+
+**En code machine.** Le tas (seize millions de mots) est d'un seul tenant, à une place connue : `t[i]` se lit et s'écrit sur place, vérifié,
+sans appel et sans chercher sa page. Une case ou un champ `flottant_64` entre dans un calcul comme une variable. Un tableau posé, ou à une
+place fixe des étages 1 et 2, est serré (8 octets pour un `flottant_64`, 4 pour un `flottant_32`), même si le programme écrit des textes.
+
+Test : `tests/ecriture` (`flottants_*`, `biblio_f64`, `biblio_f32`, `poses`, `neufs_eux_memes`, `absolu`, `boucles_flottantes`, `refus_*`).

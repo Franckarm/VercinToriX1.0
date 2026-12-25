@@ -188,6 +188,14 @@ fonction __borne(i, h, ligne) {
     }
     retour i;
 }
+// 0.947 : le même, pour un tableau posé dans la mémoire du programme : sa longueur est écrite
+fonction __borne_n(i, n, ligne) {
+    si i >= n {
+        __service(32, i);
+        __service(33, n * 16777216 + ligne);
+    }
+    retour i;
+}
 fonction __verifier(h) {
     si h == 0 {
         __service(10, 0);
@@ -6850,6 +6858,85 @@ fonction __trier_par_f(t, __fv) {
         tantque j > 0 && comme_flottant(__fv(t[j - 1])) > kx { t[j] = t[j - 1]; j = j - 1; }
         t[j] = x;
     }
+}
+// ---- 0.947 : les mêmes, pour les cases d'un flottant_32[] (32 bits) ; celles d'un flottant_64[] prennent les versions _f
+fonction __ecrire_tab_s(c, t, p) {
+    si (t >> 62) != 3 { __pas_tableau(c, t); retour; }
+    pour i dans 0..longueur(t) {
+        __tab_debut(c, i);
+        si p > 1 { __ecrire_tab_s(c, t[i], p - 1); } sinon { ecrire_flottant_32(c, comme_flottant_32(t[i]), (0 - 1)); }
+    }
+    __tab_fin(c, longueur(t));
+}
+fonction __afficher_tab_s(t, p) { __ecrire_tab_s(1, t, p); ecrire_car(1, 10); }
+fonction __texte_tab_s(t, p): texte {
+    soit r = __verifier(nouveau(__place_tab(t, p, 45)));
+    __ecrire_tab_s(r, t, p);
+    retour __texte_fin(r);
+}
+fonction __somme_s(t): flottant_32 {
+    soit p = t & 16777215;
+    soit d = @3[p + 2];
+    soit s = 0.0S;
+    pour k dans 0..@3[p] {
+        s = s + comme_flottant_32(@3[d + k]);
+    }
+    retour s;
+}
+fonction __cle_s(b) {
+    si (b >> 30) == 1 {
+        retour 2147483647 - b;
+    }
+    retour b;
+}
+fonction __trier_s(t) {
+    soit p = t & 16777215;
+    soit d = @3[p + 2];
+    soit n = @3[p];
+    soit ecart = n / 2;
+    tantque ecart > 0 {
+        pour i dans ecart..n {
+            soit x = @3[d + i];
+            soit j = i;
+            tantque j >= ecart && __cle_s(@3[d + j - ecart]) > __cle_s(x) {
+                @3[d + j] = @3[d + j - ecart];
+                j = j - ecart;
+            }
+            @3[d + j] = x;
+        }
+        ecart = ecart / 2;
+    }
+}
+fonction __maximum_s(t): flottant_32 { si longueur(t) == 0 { retour comme_flottant_32(0); } soit m = comme_flottant_32(t[0]); pour x dans t { si comme_flottant_32(x) > m { m = comme_flottant_32(x); } } retour m; }
+fonction __minimum_s(t): flottant_32 { si longueur(t) == 0 { retour comme_flottant_32(0); } soit m = comme_flottant_32(t[0]); pour x dans t { si comme_flottant_32(x) < m { m = comme_flottant_32(x); } } retour m; }
+fonction __produit_s(t): flottant_32 { soit p = 1.0S; pour x dans t { p = p * comme_flottant_32(x); } retour p; }
+fonction __moyenne_s(t): flottant_32 { si longueur(t) == 0 { retour comme_flottant_32(0); } retour __somme_s(t) / flottant_32(longueur(t)); }
+fonction __mediane_s(t): flottant_32 {
+    soit n = longueur(t);
+    si n == 0 { retour comme_flottant_32(0); }
+    soit c = copie(t);
+    __trier_s(c);
+    si n % 2 == 1 { retour comme_flottant_32(c[n / 2]); }
+    retour (comme_flottant_32(c[n / 2 - 1]) + comme_flottant_32(c[n / 2])) / 2.0S;
+}
+fonction __cumul_s(t) { soit r = tableau(0); soit s = 0.0S; pour x dans t { s = s + comme_flottant_32(x); ajouter(r, bits(s)); } retour r; }
+fonction __differences_s(t) { soit r = tableau(0); pour i dans 1..longueur(t) { soit s = comme_flottant_32(t[i]) - comme_flottant_32(t[i - 1]); ajouter(r, bits(s)); } retour r; }
+fonction __trier_decroissant_s(t) { __trier_s(t); inverser(t); }
+fonction __est_trie_s(t) { pour i dans 1..longueur(t) { si comme_flottant_32(t[i]) < comme_flottant_32(t[i - 1]) { retour 0; } } retour 1; }
+fonction __trier_par_s(t, __fv) {
+    pour i dans 1..longueur(t) {
+        soit x = t[i];
+        soit kx = comme_flottant_32(__fv(x));
+        soit j = i;
+        tantque j > 0 && comme_flottant_32(__fv(t[j - 1])) > kx { t[j] = t[j - 1]; j = j - 1; }
+        t[j] = x;
+    }
+}
+fonction __texte_dico_s(d, nb): texte {
+    soit k = cles(d);
+    soit r = car_texte('{');
+    pour i, v dans valeurs(d) { r = __dico_suite(r, k[i], nb, texte(comme_flottant_32(v))); }
+    retour __texte_plus(r, car_texte('}'));
 }
 fonction __maximum_x(t): flottant_petuar { si longueur(t) == 0 { retour comme_flottant_petuar(0); } soit m = comme_flottant_petuar(t[0]); pour x dans t { si comme_flottant_petuar(x) > m { m = comme_flottant_petuar(x); } } retour m; }
 fonction __minimum_x(t): flottant_petuar { si longueur(t) == 0 { retour comme_flottant_petuar(0); } soit m = comme_flottant_petuar(t[0]); pour x dans t { si comme_flottant_petuar(x) < m { m = comme_flottant_petuar(x); } } retour m; }

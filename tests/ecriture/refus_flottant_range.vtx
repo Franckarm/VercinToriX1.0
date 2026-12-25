@@ -1,0 +1,5 @@
+tableau v[9] de flottant_32 @2[0];
+fonction principal() {
+    soit x = 2.5D;
+    v[1] = x;
+}

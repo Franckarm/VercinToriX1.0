@@ -52,7 +52,7 @@ if shutil.which("as") and shutil.which("objcopy"):
     ass = os.path.join(T, "as_vtx")
     c, s = jouer(vtx, "forger", p, "-o", ass)
     dire(c == 0, "l'assembleur de vtx, forgé par vtx", s)
-    for f in ("qflot", "enligne", "fichiers"):
+    for f in ("qflot", "enligne", "fichiers", "tas"):
         g, o, b = (os.path.join(T, f + x) for x in (".o", ".gnu", ".vtxb"))
         src = os.path.join(racine, "forge", "x64", f + ".s")
         subprocess.check_call(["as", "-o", g, src])

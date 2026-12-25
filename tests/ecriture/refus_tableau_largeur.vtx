@@ -1,0 +1,5 @@
+fonction f(t: flottant_64[]) { afficher(t); }
+fonction principal() {
+    soit t: flottant[] = [1.5, 2.5];
+    f(t);
+}

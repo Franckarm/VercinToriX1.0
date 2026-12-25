@@ -1,0 +1,2 @@
+ligne 3 : « t » attend un flottant_64[], pas un texte[]
+ligne 3 : « t » attend un flottant_64[], pas un texte[]

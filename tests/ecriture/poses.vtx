@@ -1,0 +1,11 @@
+fonction principal() {
+    tableau t[3]; t[0] = 1.5D; t[1] = 2; afficher(t[0] * 0.1D, t[2]);
+    tableau w[2]; w[0] = "abc"; afficher(w[0]);
+    tableau l[2]; l[1] = vrai; afficher(l[1]);
+    tableau k[100]; pour i dans 0..100 { k[i] = i * i; } soit s = 0; pour i dans 0..100 { s = s + k[i]; } afficher(s);
+    tableau x[5]; pour i dans 1..5 { x[i] = x[i - 1] + 0.1; } afficher(x[4]);
+    soit n = 4;
+    tableau u[70]; u[0] = 1.5S; pour i dans 1..70 { u[i] = u[i - 1] * 1.0 + 0.25; } afficher(u[n], u[69]);
+    tableau g[64]; g[0] = [1, 2]; g[1] = g[0]; afficher(g[1], longueur(g[0]));
+    tableau e[80]; e[n] = 7; e[n + 1] = e[n] * 2; afficher(e[5], e[6]);
+}

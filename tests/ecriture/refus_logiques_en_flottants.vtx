@@ -1,0 +1,5 @@
+fonction moyenne_64(t: flottant_64[]): flottant_64 { retour somme(t) / flottant_64(longueur(t)); }
+fonction principal() {
+    afficher(moyenne_64([1.5, 2]));
+    afficher(moyenne_64([vrai, faux]));
+}

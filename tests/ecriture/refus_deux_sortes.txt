@@ -1,0 +1,2 @@
+ligne 4 : « dit » reçoit tantôt un texte[], tantôt un entier[] (son paramètre « t ») : elle contient une fonction sans nom, et n'a qu'une version : écrivez-en une par type
+ligne 4 : « dit » reçoit tantôt un texte[], tantôt un entier[] (son paramètre « t ») : elle contient une fonction sans nom, et n'a qu'une version : écrivez-en une par type

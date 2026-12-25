@@ -1,0 +1,2 @@
+ligne 3 : flottant_petuar[] : pas avec « dunon; » (un mot y compte 64 bits : flottant[])
+ligne 3 : flottant_petuar[] : pas avec « dunon; » (un mot y compte 64 bits : flottant[])

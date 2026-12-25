@@ -480,8 +480,8 @@ fonction instruction(a: Ax, ligne: texte) {
         }
     }
     ouvrir_morceau(a);
-    si m == "rep" || m == "lock" {
-        si m == "rep" { o1(a, 0xF3); } sinon { o1(a, 0xF0); }
+    si m == "rep" || m == "repe" || m == "lock" {
+        si m != "lock" { o1(a, 0xF3); } sinon { o1(a, 0xF0); }
         m = premier_mot(reste);
         reste = apres_mot(reste);
     }
@@ -807,6 +807,12 @@ fonction coder_instruction(a: Ax, m: texte, na, x: Op, y: Op, z: Op, t) {
         o1(a, 0x80 + (15 - y.n) * 8 + 1);
         o1(a, 0xBB);
         o1(a, 0xC0 + (x.n & 7) * 8 + (z.n & 7));
+        retour 0;
+    }
+    si m == "ret" && x.g == 2 {
+        o1(a, 0xC2);                      // 0.947 : ret N : N octets retirés de la pile au retour
+        o1(a, x.disp & 255);
+        o1(a, (x.disp >> 8) & 255);
         retour 0;
     }
     a_erreur(a, "instruction inconnue « " + m + " »");
@@ -1165,6 +1171,7 @@ fonction a_simples(d) {
     ranger(d, "stosb", (1 << 24) + 0xAA);
     ranger(d, "stosd", (1 << 24) + 0xAB);
     ranger(d, "stosq", (2 << 24) + 0x48AB);
+    ranger(d, "scasq", (2 << 24) + 0x48AF);
     ranger(d, "lodsb", (1 << 24) + 0xAC);
     ranger(d, "nop", (1 << 24) + 0x90);
 }

@@ -1,0 +1,2 @@
+ligne 3 : un tableau de flottants ne peut pas être cumulé (l'ordre des additions compte)
+ligne 3 : un tableau de flottants ne peut pas être cumulé (l'ordre des additions compte)

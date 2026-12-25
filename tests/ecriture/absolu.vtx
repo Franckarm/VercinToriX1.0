@@ -1,0 +1,14 @@
+fonction ecart_de(a, b) { retour abs(a - b) / 2.0; }
+fonction principal() {
+    soit t: flottant_64[] = [1.5, -2.5, 4.0];
+    pour i dans 0..3 {
+        si abs(t[i]) > 2.0 { afficher(i, abs(t[i]) / 2.0, max(abs(t[i]), 3.0)); }
+    }
+    soit r: relatif = -5;
+    si r < 3 && abs(r) > 4 { afficher("relatif", abs(r) / 2, r / 2, max(r, -7)); }
+    soit x = -7.5S;
+    soit d = abs(x) * 2.0;
+    si d >= 15.0 { afficher(d, d / 3.0, ecart_de(3.0, 8.0)); }
+    soit n = 4;
+    afficher(abs(x) / n, abs(x) > n);
+}

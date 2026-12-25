@@ -1,0 +1,5 @@
+fonction dit(t) { pour_chacun(t, fonction(x) { afficher(x); }); }
+fonction principal() {
+    dit(["a", "b"]);
+    dit([1, 2]);
+}

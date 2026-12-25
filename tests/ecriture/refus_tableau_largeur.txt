@@ -1,0 +1,2 @@
+ligne 4 : l'argument 1 de f attend un flottant_64[], pas un flottant[]
+ligne 4 : l'argument 1 de f attend un flottant_64[], pas un flottant[]

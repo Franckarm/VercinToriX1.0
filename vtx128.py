@@ -504,7 +504,7 @@ def jetons_de(src, jetons, ligne, compat, f64, colonnes=True):
                 raise VtxError(f"ligne {ligne} : nombre trop grand pour 32 bits")
             jetons.append(("num32", v, ligne))
         elif genre == "pqf":
-            jetons.append(("pqf", bits_petuar_decimal(texte[:-1].replace("_", ""), ligne), ligne))
+            jetons.append(("pqfq", bits_petuar_decimal(texte[:-1].replace("_", ""), ligne), ligne))
         elif genre == "cube4" and not compat:
             jetons.append(("pnt", int(texte[1:].replace("_", ""), 16), ligne))     # un point de matière, tel quel
         elif genre == "cube" and len(texte) == 7 and not compat:
@@ -3704,6 +3704,7 @@ NOM_LOGIQUE = {v: k for k, v in LOGIQUES.items()}
 OPS_LOGIQUES = {"et4": 2, "ou4": 2, "non4": 1, "anti": 1, "fusion": 2, "consensus": 2}
 BITS_V, BITS_F = 0xAAAAAAAAAAAAAAAA, 0x5555555555555555
 RANGES = ("quits", "logique")      # tableaux rangés 32 par mot
+CASES_FLOTTANTES = {"flottant": None, "flottant_64": "f", "flottant_32": "s"}       # 0.947 : tableau v[n] de flottant_64 @2[0];
 QPM, QSH = 64, 6                   # quits par mot (le mot de Lugus entier : 128 bits), et son logarithme
 VECTORISER = True                  # réécrire les boucles élément par élément en boucles de 32 éléments d'un coup
 SIGNE = 1 << (MASK.bit_length() - 1)
@@ -4566,12 +4567,14 @@ class Molecule:
                     v_ = lambda n: ("var", n, l)  # noqa: E731
                     # le genre du tableau neuf : écrit sur sa liaison (-> t: flottant[]), sinon des entiers
                     ctor = "tableau_flottants" if getattr(a, "types_declares", {}).get(s_) == "F" else "tableau"
+                    td = getattr(a, "types_declares", {}).get(s_)      # 0.947 : -> t: flottant_64[]
+                    td = td if est_anid(td) and td[2:] in FLOTTANTS else None
                     if red is None and b_ is not None:
                         # pour chaque i dans a..b : un tableau de b - a cases
                         sa, sn = f"{s_}__a", f"{s_}__n"
                         st.extend([("soit", sa, a_, l, None), ("soit", sn, ("nombre", 0), l, None),
                                    ("si", ("bin", ">", b_, v_(sa)), [("affecter", sn, ("bin", "-", b_, v_(sa)), l)], None, l),
-                                   ("soit", s_, ("appel", ctor, [v_(sn)], l), l, None),
+                                   ("soit", s_, ("appel", ctor, [v_(sn)], l), l, td),
                                    ("pour", var, v_(sa), b_,
                                     [("ecrire", 3, Analyseur.element(v_(s_), ("bin", "-", v_(var), v_(sa)))[2], corps_, l)], l, 1)])
                     else:
@@ -4581,7 +4584,7 @@ class Molecule:
                             # pour chaque x dans t : une case par case de t
                             corps_boucle = [lire_x, ("ecrire", 3, Analyseur.element(v_(s_), v_(kk))[2], corps_, l)]
                             debut = [("soit", tt, a_, l, None),
-                                     ("soit", s_, ("appel", ctor, [("appel", "longueur", [v_(tt)], l)], l), l, None)]
+                                     ("soit", s_, ("appel", ctor, [("appel", "longueur", [v_(tt)], l)], l), l, td)]
                         else:
                             # somme (min, max) pour chaque x dans t : une liaison
                             init = {"somme": 0, "min": MASK, "max": 0}[red]
@@ -4938,7 +4941,7 @@ class Analyseur:
         self.consts_ecrites = set()                                    # les constantes du programme (pas celles du langage)
         self.type_enum, self.type_tabe = None, 0
         self.lignes_champs = {}           # 0.936 : (structure, champ) -> sa ligne (un champ relatif ambigu est dit)
-        self.tab_auto, self.tab_auto_base = [], 0     # 0.913 (vtxc128), 0.934 ici : les tableaux de principal posés d'office
+        self.tab_auto = set()                         # 0.913, 0.947 : les « tableau t[N]; » de principal (poser_tableaux)
         self.ctx, self.nhyp = [], 0
         self.exemples = []                # (expression, ligne, texte) : rejoués à chaque compilation
         # 0.859t : la voie B (echouer, essayer … sinon) : active si le programme les nomme ; f_nom : la fonction écrite
@@ -5830,6 +5833,15 @@ class Analyseur:
             self.suivant()
             self.attendre("]")
             return self.suite_tab("F")
+        if v in ("flottant_64", "flottant_32", "flottant_petuar", "flottant_128") and self.est_op("["):
+            # 0.947 : flottant_64[], flottant_32[] : un tableau de flottants de cette largeur (« A:f », « A:s ») ; celui du
+            # flottant ordinaire s'écrit aussi flottant_petuar[] (flottant_64[] avec « dunon; »)
+            k = TYPES[v]
+            if k == "x" and flt() != "x":
+                raise VtxError(f"ligne {l} : {v}[] : pas avec « dunon; » (un mot y compte 64 bits : flottant[])")
+            self.suivant()
+            self.attendre("]")
+            return self.suite_tab(tab_flottant(k))
         if v == "logique" and self.est_op("["):
             # logique[] : un tableau dynamique de logiques (chaque case : le code 0 inconnu, 1 faux, 2 vrai, 3 variable)
             self.suivant()
@@ -6060,15 +6072,7 @@ class Analyseur:
             self.types_pour = {}
             touche = self.promesse_touche(l)
             self.f_nom, self.vars_essai = nom, set()
-            # 0.913 (vtxc128 ; ici depuis la 0.934) : dans principal (lancée une fois), un « tableau t[N]; » de premier
-            # niveau dont le nom ne sert qu'à ses cases est posé d'office dans la mémoire du programme (étage 1, 2^44)
-            tableaux_avant = dict(self.tableaux)
-            auto = nom == "principal" and not self.en_prelude
-            self.tab_auto = self.tableaux_poses() if auto else []
             corps = self.bloc()
-            if auto:
-                self.tableaux = tableaux_avant      # ils ne valent que dans principal
-            self.tab_auto = []
             self.f_nom = None
             if self.f_etat:
                 corps = [("ecrire", 3, ("nombre", ETAT_RESULTAT), ("nombre", 0), l)] + corps
@@ -6668,8 +6672,8 @@ class Analyseur:
             x = v[3] if v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0) else v
             if v[0] == "etiq":
                 return "A:t"
-            if x[0] in ("fnombre", "xnombre"):
-                return "F"
+            if x[0] in ("fnombre", "xnombre", "snombre"):
+                return tab_flottant(largeur_commune(vals))      # 0.947 : [1.5D, 2] : flottant_64[]
             if v[0] in ("blit", "qnombre"):
                 return "L"
             if v[0] == "construire":
@@ -6783,55 +6787,17 @@ class Analyseur:
         k2, v2, l2 = self.regard()
         if k2 == "id" and v2 == "de":
             self.suivant()
-            if self.regard()[0] == "id" and self.regard()[1] in RANGES:
-                struct = self.suivant()[1]       # 16 quits ou 16 logiques par mot
+            if self.regard()[0] == "id" and self.regard()[1] in RANGES + tuple(CASES_FLOTTANTES):
+                struct = self.suivant()[1]       # 16 quits ou 16 logiques par mot ; 0.947 : des flottants, un par mot
             else:
                 struct = self.identifiant()
-            if struct not in self.structs and struct not in RANGES:
+            if struct not in self.structs and struct not in RANGES and struct not in CASES_FLOTTANTES:
                 raise VtxError(f"ligne {l2} : structure « {struct} » inconnue")
         m = self.acces()
         if not isinstance(m[1], int):
             raise VtxError(f"ligne {l} : étage constant attendu pour un tableau")
         self.fin()
         self.tableaux[nom] = (m[1], self.ce(m[2], l), taille, struct)
-
-    def tableaux_poses(self):
-        """0.913 (comme tableaux_poses de vtxc128) : les tableaux de principal à poser d'office : « tableau NOM [ » au
-        premier niveau de son corps, et NOM ensuite toujours suivi de « [ » ; rien n'est consommé."""
-        t, j = self.t, self.i
-        r = []
-        if t[j][:2] != ("op", "{"):
-            return r
-        cand, prof, k = [], 0, j
-        while k < len(t):
-            if t[k][:2] == ("op", "{"):
-                prof += 1
-            elif t[k][:2] == ("op", "}"):
-                prof -= 1
-                if prof == 0:
-                    break
-            elif (prof == 1 and t[k][:2] == ("id", "tableau") and k + 2 < len(t) and t[k + 1][0] == "id"
-                  and t[k + 2][:2] == ("op", "[")):
-                cand.append(t[k + 1][1])
-            k += 1
-        for nom in cand:
-            ok, decl, p2, k2 = True, 0, 0, j
-            while k2 < len(t) and ok:
-                if t[k2][:2] == ("op", "{"):
-                    p2 += 1
-                elif t[k2][:2] == ("op", "}"):
-                    p2 -= 1
-                    if p2 == 0:
-                        break
-                elif t[k2][0] == "id" and t[k2][1] == nom:
-                    if k2 + 1 >= len(t) or t[k2 + 1][:2] != ("op", "["):
-                        ok = False
-                elif t[k2][:2] == ("id", "tableau") and k2 + 1 < len(t) and t[k2 + 1][1] == nom:
-                    decl += 1
-                k2 += 1
-            if ok and decl == 1:
-                r.append(nom)
-        return r
 
     def bloc(self):
         self.attendre("{")
@@ -7138,7 +7104,7 @@ class Analyseur:
                     self.ctx.append(("boucle",))
                     corps = self.bloc()
                     self.ctx.pop()
-                    if annot not in (None, "t", "f", "x"):
+                    if annot not in (None, "t", "f", "x", "s"):
                         raise VtxError(f"ligne {l} : la variable d'une boucle « pour … dans » est un entier, un flottant ou un texte")
                     el = self.element(("var", tt, l), ("var", kk, l))
                     if annot == "f" and (ENTIER_LARGE or COMPAT_64):
@@ -7146,6 +7112,8 @@ class Analyseur:
                         el = ("appel", "comme_flottant", [el], l)
                     elif annot == "x":
                         el = ("appel", "comme_flottant_petuar", [el], l)
+                    elif annot == "s":
+                        el = ("appel", "comme_flottant_32", [el], l)
                     x = ("soit", nom, el, l, annot, "chaque")
                     return [("soit", tt, a, l, None),
                             ("pour", kk, ("nombre", 0), ("appel", "longueur", [("var", tt, l)], l),
@@ -7190,6 +7158,8 @@ class Analyseur:
                         et, base, taille, struct = self.tableaux[v4]
                         if struct in RANGES:
                             raise VtxError(f"ligne {l4} : un tableau de quits ou de logiques ne peut pas être cumulé")
+                        if struct in CASES_FLOTTANTES:
+                            raise VtxError(f"ligne {l4} : un tableau de flottants ne peut pas être cumulé (l'ordre des additions compte)")
                         n_mots = self.mots_tableau(taille, struct)
                         cumul.append((v4, (et, base, base + n_mots), et, base, n_mots))
                         if not self.est_op(","):
@@ -7287,13 +7257,8 @@ class Analyseur:
             n = self.expr()
             self.attendre("]")
             self.fin()
-            if nom in self.tab_auto and n[0] == "nombre" and 0 < n[1] <= 16777216:
-                # 0.913 (vtxc128) : posé d'office, à l'étage 1, bien au-dessus de ce qu'un programme pose
-                if self.tab_auto_base == 0:
-                    self.tab_auto_base = 17592186044416
-                self.tableaux[nom] = (1, self.tab_auto_base, n[1], None)
-                self.tab_auto_base += ((n[1] + 65535) // 65536) * 65536
-                return []
+            if self.f_nom == "principal" and not self.en_prelude:
+                self.tab_auto.add(nom)
             return ("soit", nom, ("appel", "tableau", [n], l), l, None)
         if k == "op" and v == "@":
             m = self.acces()
@@ -7310,6 +7275,8 @@ class Analyseur:
             self.attendre("=")
             e = self.expr()
             self.fin()
+            if self.tableaux[v][3] in CASES_FLOTTANTES:
+                e = ("appel", "__en_bits:" + (CASES_FLOTTANTES[self.tableaux[v][3]] or flt()), [e], l)       # (typer_textes)
             return ("ecrire", et, adr, e, l, zone)
         if k == "id" and self.regard(1)[:2] == ("op", "="):
             self.suivant()
@@ -7538,7 +7505,7 @@ class Analyseur:
     def mots_tableau(self, taille, struct):
         if struct in RANGES:
             return (taille + QPM - 1) // QPM
-        return taille * (len(self.structs[struct]) if struct else 1)
+        return taille * (len(self.structs[struct]) if struct and struct not in CASES_FLOTTANTES else 1)
 
     def case_rangee(self, nom, l):
         """Case d'un tableau de quits ou de logiques (32 par mot) : rend (étage, adresse du mot, décalage, zone, indice)."""
@@ -7833,7 +7800,7 @@ class Analyseur:
         self.attendre("]")
         if idx[0] == "nombre" and idx[1] >= taille:
             raise VtxError(f"ligne {l} : indice {idx[1]} hors du tableau {nom} (taille {taille})")
-        if struct is None:
+        if struct is None or struct in CASES_FLOTTANTES:
             return et, (idx if base == 0 else ("bin", "+", ("nombre", base), idx)), zone
         self.attendre(".")
         k, champ, l2 = self.suivant()
@@ -8017,6 +7984,9 @@ class Analyseur:
         if k == "pqf":
             self.suivant()
             return ("xnombre", v)
+        if k == "pqfq":                           # 0.947 : 1.5Q : sa largeur est écrite, il ne la change pas (nombre_libre)
+            self.suivant()
+            return ("xnombre", v, "Q")
         if k == "pnt":
             self.suivant()
             return ("pnombre", v)
@@ -8041,7 +8011,12 @@ class Analyseur:
                 return self.lire_rangee(v, l)
             if v in self.tableaux and self.est_op("["):
                 et, adr, zone = self.case_tableau(v, l)
-                return ("lire", et, adr, zone)
+                e = ("lire", et, adr, zone)
+                if self.tableaux[v][3] in CASES_FLOTTANTES:
+                    # 0.947 : tableau v[1000] de flottant_64 @2[0];
+                    k = CASES_FLOTTANTES[self.tableaux[v][3]] or flt()
+                    e = ("appel", "comme_flottant" if k == flt() else "comme_flottant_64" if k == "f" else "comme_flottant_32", [e], l)
+                return e
             if v in self.structs and self.est_op("{"):
                 # construction : Nom { champ: valeur, … } ; les champs non nommés valent 0 (nul)
                 self.suivant()
@@ -8129,14 +8104,14 @@ INTEGRES = {"flottant_petuar": 1, "flottant_128": 1, "flottant_petuar_signe": 1,
             "gemv": 5, "qegal": 2, "nb_bits": 1, "__large": 1, "mul_haut": 2, "mul_haut_signe": 2,
             "brin": 1, "marquer_adn": 2, "marquer_arn": 2, "liberer_brin": 2,
             "flottant": 1, "flottant_64": 1, "flottant_32": 1, "flottant_signe": 1, "entier": 1, "entier_32": 1, "entier_64": 1,
-            "arrondi": 1, "racine": 1, "comme_flottant": 1, "comme_flottant_32": 1, "bits": 1,
+            "arrondi": 1, "racine": 1, "comme_flottant": 1, "comme_flottant_32": 1, "comme_flottant_64": 1, "bits": 1,
             "vers_ieee64": 1, "de_ieee64": 1,
             "point": 3, "point32": 3, "matiere": 8, "comme_point": 1, "melanger": 3, "antipoint": 1,
             **{n: 2 for n in CODONS_AVEC}}
 RETOURS = {"flottant_petuar": "x", "flottant_128": "x", "flottant_petuar_signe": "x", "comme_flottant_petuar": "x", "vers_ieee128": "w", "de_ieee128": "x",
            "entier_128": "w", "entier_petuar": "w", "entier_128_signe": "w", "entier_petuar_signe": "w",
            "entier_128_de": "w", "entier_petuar_de": "w",
-           "flottant": "f", "flottant_64": "f", "flottant_signe": "f", "comme_flottant": "f", "de_ieee64": "f",
+           "flottant": "f", "flottant_64": "f", "flottant_signe": "f", "comme_flottant": "f", "comme_flottant_64": "f", "de_ieee64": "f",
            "flottant_32": "s", "comme_flottant_32": "s", "entier_32": "i", "entier_64": "e",
            "point": "p", "point32": "p", "matiere": "p", "comme_point": "p", "melanger": "p", "antipoint": "p",
            **{n: "p" for n in CODONS_AVEC}}
@@ -11111,7 +11086,7 @@ def ce_qui_se_montre(a):
     """0.940 : ce qu'il faut pour montrer une structure : ses champs et leurs types écrits, avant qu'ils ne deviennent des entiers"""
     return {"structs": a.structs, "types": {st: dict(cs) for st, cs in a.types_champs.items()}, "textes": a.textes, "enums": a.enums,
             "tabe_champs": a.tabe_champs, "enum_champs": getattr(a, "enum_champs", {}), "enum_fret": getattr(a, "enum_fret", {}),
-            "champs_libres": set(getattr(a, "champs_libres", ()))}
+            "champs_libres": set(getattr(a, "champs_libres", ())), "poses": getattr(a, "tab_auto", set())}
 
 
 def fonction_montre(nom, d, a_montrer):
@@ -11173,6 +11148,8 @@ def fonction_montre(nom, d, a_montrer):
             elif t in ("F", "L"):
                 # (vers_lugus ne passe pas sur elles : le flottant de Lugus a 128 bits, celui de « dunon; » 64)
                 m = appel("__texte_tab_" + ("q" if t == "L" else "x" if ENTIER_LARGE and not COMPAT_64 else "f"), v, nb(n))
+            elif n > 1 and t in ("f", "s"):
+                m = appel("__texte_tab_" + t, v, nb(n - 1))        # 0.947 : flottant_64[], flottant_32[]
             elif t == "Z" or d["tabe_champs"].get((st, c)):
                 m = appel("__texte_tab_e", v, nb(d["tabe_champs"].get((st, c)) or n))
             elif est_sig(t):
@@ -11544,18 +11521,24 @@ DERNIERE_PARTITION = {"accords": [], "notes": {}}
 # fabriquent des textes écrivent dans le tas, et ne sont pas jouées ensemble par erreur.
 
 # Lugus : dans le programme (pas dans le prélude, écrit pour le flottant de 64 bits), le flottant par défaut a 128 bits
+MOTS_D = ("somme", "trier", "maximum", "minimum", "produit", "cumul", "differences", "moyenne", "mediane", "trier_decroissant", "est_trie",
+          "trier_par", "texte_dico", "ecrire_tab", "afficher_tab", "texte_tab")
 RENOMS_128 = {"flottant": "flottant_petuar", "comme_flottant": "comme_flottant_petuar", "flottant_signe": "flottant_petuar_signe",
               "pi": "pi_128", "__somme_f": "__somme_x", "__trier_f": "__trier_x", "ecrire_flottant": "ecrire_flottant_petuar",
               **{f"__{n}_f": f"__{n}_x" for n in ("maximum", "minimum", "produit", "cumul", "differences", "moyenne", "mediane",
                                                   "trier_decroissant", "est_trie", "trier_par")},
-              "__texte_dico_f": "__texte_dico_x", "__ecrire_tab_f": "__ecrire_tab_x", "__afficher_tab_f": "__afficher_tab_x", "__texte_tab_f": "__texte_tab_x"}
+              "__texte_dico_f": "__texte_dico_x", "__ecrire_tab_f": "__ecrire_tab_x", "__afficher_tab_f": "__afficher_tab_x", "__texte_tab_f": "__texte_tab_x",
+              # 0.947 : _d : les cases ont 64 bits pour de bon (flottant_64[] ; celles d'un flottant[] en ont 128)
+              "comme_flottant_64": "comme_flottant", **{f"__{n}_d": f"__{n}_f" for n in MOTS_D}}
 MATHS_128 = {"sinus", "cosinus", "tangente", "exponentielle", "exp2", "logarithme", "puissance", "arctangente",
              "arctangente2", "arcsinus", "arccosinus", "plancher", "plafond"}
 
 
 def vers_lugus(fs):
     """Les appels du programme qui nomment le flottant de 64 bits du SPU-64 (flottant(), comme_flottant(), pi()…)
-    nomment celui de 128 bits ; une fonction du programme qui porte l'un de ces noms garde le sien."""
+    nomment celui de 128 bits ; une fonction du programme qui porte l'un de ces noms garde le sien. Avec « dunon; », seule la lecture
+    d'un flottant_64[] change de nom (0.947)."""
+    renoms = RENOMS_128 if ENTIER_LARGE else {"comme_flottant_64": "comme_flottant"}
     siens = {f.nom for f in fs if getattr(f, "origine", "") != "prélude"}
 
     def rw(x):
@@ -11566,8 +11549,8 @@ def vers_lugus(fs):
         if isinstance(x, EnumNombre):
             return x
         x = tuple(rw(y) if isinstance(y, (list, tuple)) else y for y in x)
-        if x[0] == "appel" and isinstance(x[1], str) and x[1] in RENOMS_128 and x[1] not in siens:
-            return ("appel", RENOMS_128[x[1]]) + x[2:]
+        if x[0] == "appel" and isinstance(x[1], str) and x[1] in renoms and x[1] not in siens:
+            return ("appel", renoms[x[1]]) + x[2:]
         return x
     for f in fs:
         if getattr(f, "origine", "") != "prélude":
@@ -11731,6 +11714,53 @@ def nombres_surs(f, liste, env):
     return sur
 
 
+def poses_a_risque(f, liste, rangees, noms, poignee_de, nombre_de):
+    """0.947 : les « tableau t[N]; » de principal qui ne se posent pas : le ramasse-miettes ne voit que le tas ; si une valeur rangée peut
+    être un texte, un tableau, une structure (ce n'est pas un nombre à coup sûr, ni ce que range un autre de ces tableaux), ils y restent"""
+    defs = {}
+    for st in liste:
+        defs.setdefault(st[1], []).append(st[2] if len(st) < 6 else None)
+
+    def affs(x):
+        if isinstance(x, list):
+            for y in x:
+                affs(y)
+        elif isinstance(x, tuple) and x:
+            if x[0] == "affecter":
+                defs.setdefault(x[1], []).append(x[2])
+            elif x[0] in ("pour", "segments"):
+                defs.setdefault(x[1], [])
+            for y in x[1:]:
+                if isinstance(y, (list, tuple)):
+                    affs(y)
+    affs(f.corps)
+    ent, bons = set(defs) - set(f.params), set(noms)
+
+    def num(e):
+        if not isinstance(e, tuple) or not e:
+            return False
+        if e[0] in ("nombre", "non_log", "blit", "qnombre") or e[0] == "bin" and e[1] != "+" or e[0] == "appel" and e[1] in ("longueur", "position", "nombre", "hasard"):
+            return True
+        if e[0] == "bin":
+            return num(e[2]) and num(e[3])
+        if e[0] == "var":
+            return e[1] in ent or nombre_de(e) in LETTRES_NOMBRES
+        p = poignee_de(e)
+        return p is not None and p[0] == "var" and p[1] in bons or e[0] == "lire" and len(e) > 3 or nombre_de(e) in LETTRES_NOMBRES
+    change = True
+    while change:
+        change = False
+        for v in sorted(ent):
+            if not all(num(x) for x in defs[v]):
+                ent.discard(v)
+                change = True
+        for t, v, _l in rangees:
+            if t in bons and not num(v):
+                bons.discard(t)
+                change = True
+    return set(noms) - bons
+
+
 def sans_version(n):
     """le nom écrit d'une fonction (f__v2 : une version de f)"""
     return re.sub(r"__v\d+$", "", n)
@@ -11828,6 +11858,8 @@ def nombre_pour_texte(f, liste, env, ptexte, pentier, est_texte, rangees, mal_ra
 
 
 REL_SIGNE = {"<": ".<", "<=": ".<=", ">": ".>", ">=": ".>=", "/": "./", "%": ".%", ">>": ".>>"}
+SIGNE_REL = {v: k for k, v in REL_SIGNE.items()}
+SIGNES_MOTS = {"__min_relatif": "min", "__max_relatif": "max"}
 REL_CALCUL = {"+", "-", "*", "/", "%", "./", ".%", ">>", ".>>", "<<"}
 
 
@@ -11930,6 +11962,16 @@ def sig_sans_relatif(t):
     ps, r = sig_parts(t)
     n = lambda x: sig_sans_relatif(x) if est_sig(x) else "e" if x in ("z", "Z") or fin_z(x) else x
     return faire_sig([n(x) for x in ps], n(r), sig_promesse(t))
+
+
+class Signe(str):
+    """0.947 : un opérateur que typer_relatifs a signé (« .< » pour « < »), et quel côté l'a demandé. « abs(x) » passe pour un relatif ;
+    si x se révèle un flottant, typer_textes (a_sa_largeur) rend l'opérateur : abs(x) < 0.1, abs(x) / 2.0"""
+
+    def __new__(cls, op, a, b):
+        s = str.__new__(cls, op)
+        s.a, s.b = a, b
+        return s
 
 
 def typer_relatifs(fs, types_champs, lignes_champs):
@@ -12112,7 +12154,7 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             return x
         y = tuple(signer(z, env, tenv, cpt) if isinstance(z, (tuple, list)) else z for z in x)
         if y[0] == "bin" and y[1] in REL_SIGNE and (est_relatif(y[2], env, tenv) or est_relatif(y[3], env, tenv)):
-            y = ("bin", REL_SIGNE[y[1]]) + y[2:]
+            y = ("bin", Signe(REL_SIGNE[y[1]], est_relatif(y[2], env, tenv), est_relatif(y[3], env, tenv))) + y[2:]
         if (y[0] == "appel" and y[1] in ("min", "max") and len(y[2]) >= 2 and y[1] in du_prelude
                 and (est_relatif(y[2][0], env, tenv) or est_relatif(y[2][1], env, tenv))):
             y = ("appel", "__min_relatif" if y[1] == "min" else "__max_relatif") + y[2:]
@@ -12192,6 +12234,18 @@ PAS_UN_NOMBRE = {"copier", "copier_arn", "copier_arn_tableau", "tableau", "dico"
 # ceux qui comptent ou comparent les cases : leur version pour les flottants, pour les textes ; les autres refusent des textes
 BIBLIO_F = ("somme", "trier", "maximum", "minimum", "produit", "cumul", "differences", "moyenne", "mediane", "trier_decroissant",
             "est_trie")
+# 0.947 : ceux qui cherchent ou rangent une valeur : elle prend la largeur des cases
+BIBLIO_VALEUR = ("ajouter", "inserer", "indice", "contient", "combien", "chercher_dernier", "remplir")
+FLOTTANTS_LARGES = ("x", "f", "s")            # du plus large au plus étroit
+# 0.947 : les mots qui lisent des vecteurs, des matrices, des matériaux : des flottant[] (vtxc128 a le même texte)
+VECTEURS = ("vecteur_somme vecteur_difference vecteur_echelle produit_scalaire produit_vectoriel norme_carree norme normaliser distance "
+            "vecteur_interpoler reflechir projeter angle_entre tourner_vecteur quaternion_axe_angle quaternion_produit quaternion_conjugue "
+            "quaternion_normer quaternion_tourner quaternion_interpoler matrice_produit matrice_point matrice_transposee matrice_rotation "
+            "gravite_arbre gravite_forces gravite gravite_directe gravite_centre gravite_pas gravite_arbre_cote gravite_cote gravite_pas_cote "
+            "gravite_centre_cote materiau_valeur materiau_changer materiau_ior materiau_transmission materiau_sous_surface "
+            "materiau_anisotropie materiau_occlusion materiau_vernis materiau_emission emission_materiau lumiere_pbr normale_face arete_vive "
+            "deplacer_point echelle_point tourner_point ").split()
+FINS_FLOTTANTES = ("F", "f", "s")
 BIBLIO_T = ("trier", "indice", "contient", "maximum", "minimum", "trier_decroissant", "est_trie", "sans_doublons", "dedoublonner",
             "combien", "recherche_dichotomique", "chercher_dernier")
 BIBLIO_PAS_T = {"somme": " (joindre les met bout à bout)", "produit": "", "cumul": "", "differences": "", "moyenne": "", "mediane": ""}
@@ -12253,7 +12307,7 @@ def typer_textes(fs, types_champs, montre=None):
     ptabref = {f.nom: [t[2:] if est_tabref(t) else None for t in f.ptypes] for f in fs if any(map(est_tabref, f.ptypes))}
 
     # 0.938 : les tableaux de tableaux et texte[] : le type de chaque variable, de chaque résultat, de chaque champ
-    FLT = "x" if ENTIER_LARGE and not COMPAT_64 else "f"
+    FLT = flt()
     numv = {}                                 # 0.943 : les variables qui tiennent un flottant, un logique, un entier_128… (sa lettre)
     tabn = {}
     rtab = {f.nom: f.rtype for f in fs if est_tab(f.rtype)}
@@ -12263,6 +12317,7 @@ def typer_textes(fs, types_champs, montre=None):
     faits, courante = {}, ["e", {}]           # courante : le résultat et les variables de la fonction en cours
 
     par_nom = {f.nom: f for f in fs}
+    siens_ = {f.nom for f in fs if getattr(f, "origine", "") != "prélude"}
     versions = {}                             # 0.943 : les versions d'une fonction, par ce qu'elle reçoit (deviner)
     rempli_de_nombres = set()                 # 0.943 : les variables qui naissent [1, 2…] (mal_place)
     fonv = {}                                 # 0.943 : les variables qui tiennent une fonction du programme, et laquelle
@@ -12350,6 +12405,156 @@ def typer_textes(fs, types_champs, montre=None):
             return t if est_dico(t) else None
         return None
 
+    def cases_flottantes(h):
+        """0.947 : la lettre des cases du tableau h, si ce sont des flottants ; None sinon"""
+        return FLT if tableau_flottant(h) else case_flottante(anid(h))
+
+    def ranger_flottant(k, v, l=0):
+        """0.947 : v, rangé dans un tableau de flottants de lettre k ; un flottant plus large ne s'y coupe pas sans qu'on l'écrive"""
+        v = adapter(k, v)
+        n = nombre_de(v)
+        if n in FLOTTANTS and FLOTTANTS_LARGES.index(n) < FLOTTANTS_LARGES.index(k):
+            raise VtxError(f"ligne {ligne_de(v) or l} : " + pas_convertie(n, k))
+        return en_bits_de(k, v)
+
+    def lire_flottant(k, x, l):
+        """0.947 : le mot x, lu comme un flottant de lettre k"""
+        return ("appel", "comme_flottant" if k == FLT else "comme_flottant_64" if k == "f" else "comme_flottant_32", [x], l)
+
+    def biblio_f(mot, k):
+        """0.947 : la version d'un mot de la bibliothèque pour des cases de lettre k (_f devient _x sur Lugus ; _d y garde 64 bits)"""
+        return f"__{mot}_" + ("f" if k == FLT else "d" if k == "f" else "s")
+
+    def adapter(k, v):
+        """0.947 : un nombre écrit sans lettre prend la largeur de sa place (k : la lettre du flottant attendu)"""
+        return serrer(k, v) if k in ("f", "s") and k != FLT and isinstance(v, tuple) and v and nombre_libre(v) else v
+
+    def largeur_bin(a, b):
+        """0.947 : x * 0.5 : 0.5 prend la largeur de x ; None : rien à changer"""
+        la, lb = nombre_libre(a), nombre_libre(b)
+        if la == lb:
+            return None
+        k = nombre_de(b if la else a)
+        if k is None and (b if la else a)[0] != "nombre":
+            doute_[0] = True                  # x peut encore se révéler un flottant_64 : le type de x * 0.5 attend
+        return k if k in ("f", "s") and k != FLT else None
+
+    doute_, permis_, saute_, tard_, essai_ = [False], [False], [False], [False], [False]
+    souples = set()                           # 0.947 : les variables qui naissent d'un nombre écrit sans lettre (0.0, [0.0; n])
+
+    def tableau_ecrit(x):
+        """[a, b], [a; n] : le [a, b] ; None : autre chose"""
+        while x[0] == "appel" and x[1] == "__etendre" and x[1] in du_prelude:
+            x = x[2][0]
+        return x if x[0] == "appel" and x[1] == "__remplir" and x[1] in du_prelude else None
+
+    def ecrit_libre(x):
+        """un tableau écrit de nombres sans lettre : [0.0; n], [1.5, 2]"""
+        e, vu = tableau_ecrit(x), False
+        while e is not None and e[0] == "appel" and e[1] == "__remplir":
+            if nombre_libre(e[2][2]):
+                vu = True
+            elif e[2][2][0] != "nombre":
+                return False
+            e = e[2][0]
+        return vu
+
+    def largeur_souple(nom, vs, simple):
+        """soit s = 0.0; s = s + x; : s prend la largeur de ce que la fonction y met (s * 2.0 n'en dit rien) ; None : on ne sait pas encore"""
+        ks, permis, tout = set(), permis_[0], True
+        permis_[0] = False
+        for v in vs:
+            if nombre_libre(v) or v[0] == "nombre":
+                continue
+            k = net(nombre_de, v)
+            if k not in FLOTTANTS:
+                (numv if simple else tabn)[nom], essai_[0] = "s" if simple else "A:s", True
+                k = net(nombre_de, v)
+                del (numv if simple else tabn)[nom]
+                essai_[0] = False
+                if k == "s":
+                    continue
+            ks.add(k)
+            tout = tout and k in FLOTTANTS
+        permis_[0] = permis
+        if tout or permis:
+            return next((k for k in FLOTTANTS_LARGES if k in ks), FLT)
+        saute_[0] = True
+        return None
+
+    def net(calcul, *a):
+        """0.947 : un type trouvé alors qu'un nombre écrit ne sait pas encore quelle largeur prendre n'est pas retenu : on y revient
+        quand les autres sont connus (permis_)"""
+        doute_[0] = False
+        t = calcul(*a)
+        if doute_[0] and not permis_[0]:
+            saute_[0] = True
+            return None
+        return t
+
+    def type_net(h, env):
+        permis_[0] = tard_[0]
+        t = net(type_de, h, env)
+        permis_[0] = False
+        return t
+
+    def largeur_mot(x, ts=None):
+        """0.947 : borne(x, 0.0, 1.0), max(x, 0.0), puissance(x, 2.0) : les nombres écrits prennent la largeur des autres (ts : le type
+        de chaque argument)"""
+        libres = [nombre_libre(a) for a in x[2]]
+        if not any(libres) or all(libres):
+            return None
+        ts = ts or [None if l_ else nombre_de(a) for a, l_ in zip(x[2], libres)]
+        ks = {t for t, l_ in zip(ts, libres) if not l_}
+        k = next((k for k in FLOTTANTS_LARGES if k in ks), None)
+        return k if k not in (None, FLT) and (x[1] in SURCHARGES or x[1] in SIGNES_MOTS or x[1] in MATHS_128 and x[1] not in siens_
+                                                                  or x[1] in du_prelude and f"__{x[1]}_{k}" in du_prelude) else None
+
+    def flottant_signe(op, a, b):
+        """un opérateur signé par typer_relatifs, entre un a et un b (leurs types), est-il celui de flottants ?"""
+        fa, fb = a in FLOTTANTS, b in FLOTTANTS
+        return (fa or fb) and (fa or not op.a) and (fb or not op.b)
+
+    def rendre_signe(x):
+        """0.947 : abs(x) < 0.1, abs(x) / 2.0, max(abs(x), y) : x est un flottant : l'opérateur redevient le sien"""
+        if x[0] == "bin" and isinstance(x[1], Signe) and flottant_signe(x[1], nombre_de(x[2]), nombre_de(x[3])):
+            return ("bin", SIGNE_REL[x[1]]) + x[2:]
+        if x[0] == "appel" and x[1] in SIGNES_MOTS and all(a[0] == "nombre" or nombre_de(a) in FLOTTANTS for a in x[2]) \
+                and any(a[0] != "nombre" for a in x[2]):
+            return ("appel", SIGNES_MOTS[x[1]]) + x[2:]
+        return x
+
+    def a_sa_largeur(x):
+        """0.947 : les nombres écrits sans lettre, là où x attend un flottant d'une autre largeur que l'ordinaire"""
+        x = rendre_signe(x)
+        g = x[0]
+        if g == "bin" and (x[1] in ARITH or x[1] in COMPARAISONS):
+            k = largeur_bin(x[2], x[3])
+            return x[:2] + (adapter(k, x[2]), adapter(k, x[3])) + x[4:] if k else x
+        if g == "soit" and len(x) > 4:
+            return x[:2] + (adapter(x[4] or (numv.get(x[1]) if x[1] in souples else None), x[2]),) + x[3:]
+        if g == "affecter":
+            return x[:2] + (adapter(numv.get(x[1]), x[2]),) + x[3:]
+        if g == "retour" and x[1] is not None:
+            return x[:1] + (adapter(courante[0], x[1]),) + x[2:]
+        if g == "construire":
+            ts = montre["types"].get(x[1], {})
+            return x[:2] + ([(ch, adapter(ts.get(ch), v)) for ch, v in x[2]],) + x[3:]
+        if g == "ecrire_champ":
+            return x[:3] + (adapter(type_champ(x)[0], x[3]),) + x[4:]
+        if g == "appelv" and sig_cible(cible_de(x)) is not None:
+            ps = sig_parts(sig_cible(cible_de(x)))[0]
+            return x[:2] + ([adapter(t, a) for t, a in zip(ps, x[2])],) + x[3:] if len(ps) == len(x[2]) else x
+        if g == "appel" and isinstance(x[1], str) and x[2]:
+            if x[1].startswith("__en_bits:"):
+                return x[:2] + ([adapter(x[1][-1], x[2][0])],) + x[3:]
+            if x[1] in par_nom and x[1] not in du_prelude:
+                ps = par_nom[x[1]].ptypes
+                return x[:2] + ([adapter(t, a) for t, a in zip(ps, x[2])],) + x[3:] if len(ps) == len(x[2]) else x
+            k = largeur_mot(x)
+            return x[:2] + ([adapter(k, a) for a in x[2]],) + x[3:] if k else x
+        return x
+
     def anid(h):
         # le type d'une expression, trouvé par une place « A:X », un champ ou une case de tableau de tableaux
         h = vue(h)
@@ -12362,6 +12567,9 @@ def typer_textes(fs, types_champs, montre=None):
         if h[0] == "appel" and isinstance(h[1], str):
             if est_anid(rtab.get(h[1])):
                 return rtab[h[1]]
+            k = literal_flottant(h)
+            if k not in (None, FLT):
+                return "A:" + k                   # 0.947 : [1.5D, 2] : flottant_64[]
             e, vus = h, set()
             while e[0] == "appel" and e[1] == "__remplir" and "__remplir" in du_prelude:
                 v = e[2][2]
@@ -12371,6 +12579,9 @@ def typer_textes(fs, types_champs, montre=None):
                 vus.add(t)
                 e = e[2][0]
             vus.discard(None)                 # 0.943 : [r, textes] : deux tableaux différents : on ne dit rien
+            if len(vus) > 1 and all(fin_plate(t) in FINS_FLOTTANTES for t in vus):
+                # 0.947 : [[1.5D], [2.5]] : la plus grande largeur
+                return "A:" + min(vus, key=lambda t: FLOTTANTS_LARGES.index(FLT if fin_plate(t) == "F" else fin_plate(t)))
             return "A:" + vus.pop() if len(vus) == 1 and vus != {"e"} else None
         if h[0] in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
             t = type_champ(h)[0]
@@ -12399,13 +12610,16 @@ def typer_textes(fs, types_champs, montre=None):
         # l'expression x là où l'on attend un tableau de type t : un tableau écrit est rangé selon ce type
         if not est_tab(t) or not isinstance(x, tuple) or not x or x[0] != "appel":
             return x
-        if x[1] == "tableau" and len(x[2]) == 1 and t == "F" and "tableau" in du_prelude:
-            return ("appel", "__tableau_z", [x[2][0], en_bits(("nombre", 0))], x[3])
+        k = case_flottante(t)
+        if x[1] == "__etendre" and x[1] in du_prelude and fin_plate(t) in FINS_FLOTTANTES:
+            return x[:2] + ([attendu(t, x[2][0])] + x[2][1:],) + x[3:]       # 0.947 : [0.0; n]
+        if x[1] == "tableau" and len(x[2]) == 1 and k and "tableau" in du_prelude:
+            return ("appel", "__tableau_z", [x[2][0], en_bits_de(k, ("nombre", 0))], x[3])
         if x[1] != "__remplir" or "__remplir" not in du_prelude or id(x) in faits:
             return x
         v = x[2][2]
-        if t == "F":
-            v = en_bits(v)
+        if k:
+            v = ranger_flottant(k, v, x[3])
         elif t == "L":
             v = en_code(v)
         elif est_tabref(t):
@@ -12418,8 +12632,21 @@ def typer_textes(fs, types_champs, montre=None):
 
     def meme_tab(t, x, l, quoi):
         # une place d'un type de tableau de tableaux ne reçoit pas un tableau d'un autre type
+        if fin_plate(t) in FINS_FLOTTANTES and tableau_ecrit(x) is not None:
+            # 0.947 : un tableau écrit prend la largeur attendue (flottant_64[] = [1.5, 2]) : ses cases d'abord
+            x = tableau_ecrit(x)
+            d = type_tab(x)
+            if d and (fin_plate(d) in ("L", "t") or est_tabref(fin_plate(d))):
+                raise VtxError(f"ligne {l} : {quoi} attend un {dire_type(t)}, pas un {dire_type(d)}")
+            while x[0] == "appel" and x[1] == "__remplir":
+                if est_anid(t) and est_tab(t[2:]):
+                    meme_tab(t[2:], x[2][2], l, quoi)
+                elif type_tab(x[2][2]) or tableau_entiers(x[2][2]):
+                    raise VtxError(f"ligne {l} : {quoi} attend un {dire_type(t)} : ses cases ne sont pas des tableaux")
+                x = x[2][0]
+            return
         d = type_tab(x)
-        if d and d != t and (est_anid(t) or est_anid(d)):
+        if d and d != t and (est_anid(t) or est_anid(d)):          # (0.947 : flottant[] et flottant_64[] sont deux types)
             raise VtxError(f"ligne {l} : {quoi} attend un {dire_type(t)}, pas un {dire_type(d)}")
         n = 0 if d or t == "A:Z" or fin_z(t) else tableau_entiers(x)
         if n and not (x[0] == "appel" and (x[1] == "tableau" or x[1] == "__remplir" and t[-1] in "FL")) and not neuf(x):
@@ -12435,8 +12662,12 @@ def typer_textes(fs, types_champs, montre=None):
         if g == "soit" and len(x) > 4 and est_tab(x[4]):
             meme_tab(x[4], x[2], x[3], f"« {x[1]} »")
             return x[:2] + (attendu(x[4], x[2]),) + x[3:]
-        if g == "soit" and (len(x) < 5 or not x[4]) and x[1] in tabflot and x[2][0] == "appel" and x[2][1] == "tableau" and len(x[2][2]) == 1:
-            return x[:2] + (attendu("F", x[2]),) + x[3:]       # 0.943 : un tableau neuf de flottants : des 0.0
+        if g == "soit" and (len(x) < 5 or not x[4]) and x[2][0] == "appel" and x[2][1] == "tableau" and len(x[2][2]) == 1:
+            k = FLT if x[1] in tabflot else case_flottante(tabn.get(x[1]))
+            if k:
+                return x[:2] + (attendu(tab_flottant(k), x[2]),) + x[3:]       # 0.943 : un tableau neuf de flottants : des 0.0
+        if g == "soit" and (len(x) < 5 or not x[4]) and x[1] in souples and x[1] in tabn:
+            return x[:2] + (attendu(tabn[x[1]], x[2]),) + x[3:]                 # 0.947 : [0.0; n], à la largeur de ce qu'on y range
         if g == "affecter":
             t = type_tab(("var", x[1]))
             if t:
@@ -12446,6 +12677,9 @@ def typer_textes(fs, types_champs, montre=None):
             return x[:1] + (attendu(rtype, x[1]),) + x[2:]
         if g == "construire":
             ts = montre["types"].get(x[1], {})
+            for ch, v in x[2]:
+                if est_tab(ts.get(ch)) and fin_plate(ts[ch]) in FINS_FLOTTANTES and tableau_ecrit(v) is not None:
+                    meme_tab(ts[ch], v, x[4], f"le champ « {ch} »")
             return x[:2] + ([(ch, attendu(ts.get(ch), v)) for ch, v in x[2]],) + x[3:]
         if g == "ecrire_champ" and est_tab(type_champ(x)[0]):
             t = type_champ(x)[0]
@@ -12470,6 +12704,23 @@ def typer_textes(fs, types_champs, montre=None):
                     if est_tab(t):
                         meme_tab(t, a, x[3], f"l'argument {i + 1} de {x[1]}")
                 return x[:2] + ([attendu(t, a) for t, a in zip(ptab[x[1]], x[2])],) + x[3:]
+            if x[1] in VECTEURS and x[1] in du_prelude:
+                # 0.947 : produit_scalaire([1, 2, 3], v) : ces mots lisent des flottants ordinaires (avant, un entier[] y valait « inconnu »)
+                args = list(x[2])
+                for i, a in enumerate(args):
+                    if type_tab(a) and not est_anid(type_tab(a)) or case_flottante(type_tab(a)) or tableau_entiers(a) == 1:
+                        meme_tab("F", a, x[3], f"l'argument {i + 1} de {x[1]}")
+                        args[i] = attendu("F", a)
+                return x[:2] + (args,) + x[3:]
+            if x[1] in ("concatener", "prolonger", "entrelacer", "zipper") and x[1] in du_prelude and len(x[2]) == 2:
+                # 0.947 : prolonger(t, [1, 2]) : le second range ce que range le premier (avant, ses nombres se lisaient de travers)
+                t = type_tab(x[2][0])
+                if case_flottante(t):
+                    meme_tab(t, x[2][1], x[3], f"l'argument 2 de {x[1]}")
+                    return x[:2] + ([x[2][0], attendu(t, x[2][1])],) + x[3:]
+                if case_flottante(type_tab(x[2][1])) and tableau_entiers(x[2][0]) and not neuf(x[2][0]) and x[2][0][1] != "tableau":
+                    raise VtxError(f"ligne {x[3]} : l'argument 1 de {x[1]} est un entier[], l'autre un {dire_type(type_tab(x[2][1]))} : "
+                                   f"ils rangent la même chose")
             if x[1] in ("ajouter", "inserer") and x[1] in du_prelude and len(x[2]) >= 2:
                 t = anid(x[2][0])
                 if est_anid(t) and est_tab(t[2:]):
@@ -12592,12 +12843,16 @@ def typer_textes(fs, types_champs, montre=None):
         return x
 
     def literal_flottant(e):
-        # [a, b, c] avec au moins un flottant écrit en chiffres : un tableau de flottants
+        """[a, b, c] avec au moins un flottant : un tableau de flottants ; 0.947 : la lettre de ses cases : la plus grande largeur dite
+        (un nombre écrit sans lettre prend celle des autres) ; None : autre chose"""
+        ks = set()
         while isinstance(e, tuple) and e and e[0] == "appel" and e[1] == "__remplir" and "__remplir" in du_prelude:
-            if flottant_ecrit(e[2][2]) or nombre_de(e[2][2]) in FLOTTANTS:
-                return True                    # 0.943 : aussi un flottant calculé ([x, 2 * x])
+            v = e[2][2]
+            k = "libre" if nombre_libre(v) else nombre_de(v)      # 0.943 : aussi un flottant calculé ([x, 2 * x])
+            if k == "libre" or k in FLOTTANTS:
+                ks.add(k)
             e = e[2][0]
-        return False
+        return next((k for k in FLOTTANTS_LARGES if k in ks), FLT if ks else None)
 
     def tableau_flottant(h):
         h = vue(h)
@@ -12608,7 +12863,7 @@ def typer_textes(fs, types_champs, montre=None):
         if h[0] == "var":
             return h[1] in tabflot
         if h[0] == "appel":
-            return h[1] in rtabflot or literal_flottant(h)
+            return h[1] in rtabflot or literal_flottant(h) == FLT
         return rendu(h) == "F"
 
     def tableau_entiers(h):
@@ -12656,7 +12911,7 @@ def typer_textes(fs, types_champs, montre=None):
                 return "t", p - 1
             if est_tabref(t):
                 return "ts", t[2:], p
-            return {"F": ("f", p), "L": ("q", p), "e": ("e", p), "Z": ("e", p)}.get(t)
+            return {"F": ("f", p), "L": ("q", p), "e": ("e", p), "Z": ("e", p), "f": ("d", p - 1), "s": ("s", p - 1)}.get(t)
         if tableau_flottant(h):
             return "f", 1
         if tableau_de_textes(h):
@@ -12676,7 +12931,7 @@ def typer_textes(fs, types_champs, montre=None):
         d = dico_de(h)
         if d is None or "__texte_dico_e" not in du_prelude:
             return None
-        t = {"?": "e", "t": "t", "x": "x", "f": "f", "q": "q"}.get(d[2:], "e" if d[2:] == "e" else "n")
+        t = {"?": "e", "t": "t", "x": "x", "f": "f" if FLT == "f" else "d", "s": "s", "q": "q"}.get(d[2:], "e" if d[2:] == "e" else "n")
         e = ("appel", "__texte_dico_" + t, [h, ("nombre", int(d[0] == "N"))], l)
         return e if quoi == "texte" else ("appel", f"__{quoi}_colle", [e], l)
 
@@ -12798,40 +13053,65 @@ def typer_textes(fs, types_champs, montre=None):
             return numv.get(h[1])
         if g == "bin":
             if h[1] in ARITH:
+                if nombre_libre(h[2]) != nombre_libre(h[3]):
+                    return largeur_bin(h[2], h[3]) or FLT
                 a, b = nombre_de(h[2]), nombre_de(h[3])
+                if essai_[0] and (a is None and h[2][0] != "nombre" or b is None and h[3][0] != "nombre"):
+                    doute_[0] = True              # (largeur_souple : l'autre peut être plus large)
                 for t in ("x", "f", "s", "w"):
                     if t in (a, b):
                         return t
                 return "i" if a == b == "i" else None      # (un entier_32 avec un entier : un entier)
+            if isinstance(h[1], Signe) and h[1] in ("./", ".%"):
+                a, b = nombre_de(h[2]), nombre_de(h[3])
+                if not flottant_signe(h[1], a, b):
+                    return None
+                la, lb = nombre_libre(h[2]), nombre_libre(h[3])
+                if la != lb:
+                    k = b if la else a
+                    if k is None and h[3 if la else 2][0] != "nombre":
+                        doute_[0] = True
+                    return k if k in FLOTTANTS else FLT
+                return next(k for k in FLOTTANTS_LARGES if k in (a, b))
             return None
         if g == "non":
             return nombre_de(h[1])
         t = None
         if g == "appel" and isinstance(h[1], str):
             n = h[1]
-            if n in par_nom:
+            if (n in SURCHARGES and n not in siens_ or n in SIGNES_MOTS) and h[2]:
+                # 0.947 : abs, min, max d'un flottant : le plus large
+                ts = [nombre_de(a) for a in h[2]]
+                ks = {largeur_mot(h, ts)} - {None} or set(ts)
+                t = next((k for k in FLOTTANTS_LARGES if k in ks), None)
+            elif n in par_nom:
                 t = par_nom[n].rtype
                 if n in du_prelude:
-                    a = next((x for x in map(nombre_de, h[2]) if x in GEN_ORDRE), None)
+                    ts = [nombre_de(a) for a in h[2]]
+                    a = largeur_mot(h, ts) or next((x for x in ts if x in GEN_ORDRE), None)
                     if a is not None and f"__{n}_{a}" in par_nom:
                         t = par_nom[f"__{n}_{a}"].rtype
                     elif t == "f":
                         t = FLT
+                        if any(x is None and a_[0] != "nombre" for x, a_ in zip(ts, h[2])):
+                            doute_[0] = True      # sinus(x) : la largeur de x
             elif n in ("racine", "bits") and len(h[2]) == 1:
                 t = nombre_de(h[2][0])
+                if t is None and n == "racine" and h[2][0][0] != "nombre":
+                    doute_[0] = True
                 t = ("w" if t == "x" else None) if n == "bits" else t if t in ("x", "s") else "f"
             elif n in ("logique", "comme_logique") or n in OPS_LOGIQUES and any(a[0] == "blit" or nombre_de(a) == "q" for a in h[2]):
                 t = "q"
             elif n in RETOURS:
                 t = RETOURS[n]
-                if t == "f" and n in RENOMS_128:
+                if t == "f" and n in RENOMS_128 and n != "comme_flottant_64":
                     t = FLT
         elif g in ("champ_ref", "champ") and len(h) >= 3 and isinstance(h[2], str):
             t = type_champ(h)[0]
         elif g == "appelv":
             t = rendu(h)
         elif poignee(h) is not None:
-            t = FLT if tableau_flottant(poignee(h)) else "q" if tableau_logique(poignee(h)) else None
+            t = cases_flottantes(poignee(h)) or ("q" if tableau_logique(poignee(h)) else None)
         return t if t in LETTRES_NOMBRES else None
 
     def type_de(h, env):
@@ -12854,9 +13134,58 @@ def typer_textes(fs, types_champs, montre=None):
             t = commun(pleins, env)
             return t if t is not None and (est_tab(t) or t[:2] == "e[") else None
         ts = {type_de(v, env) for v in vs}
+        ks = {type_de(v, env) for v in vs if not nombre_libre(v) and v[0] != "nombre"}
+        if ts & set(FLOTTANTS) and ks <= set(FLOTTANTS):
+            # 0.947 : des flottants (et des entiers écrits, des nombres sans lettre) : la plus grande largeur dite
+            return next((k for k in FLOTTANTS_LARGES if k in ks), FLT)
         if len(ts) == 2 and None in ts and est_ref(next(iter(ts - {None}))):
             ts = {type_de(v, env) for v in vs if v != ("nombre", 0)}
         return next(iter(ts)) if len(ts) == 1 else None
+
+    def commun_neuf(nom, vs, env):
+        """0.947 : ce que range un tableau neuf (ou un dictionnaire) : une valeur qui se calcule de lui (t[1] = t[0] * 2.0 ; u[1] = u[0]) n'en
+        dit rien : on suppose ce que disent les autres, et on la relit. (Avant, il restait un tableau d'entiers, sans un mot.) Une fois
+        tout le reste connu, un nombre entier rangé avec des flottants en devient un, comme dans [1.5, n]"""
+        t = commun(vs, env)
+        d = doute_[0]
+        if t is not None and not d:
+            return t
+        connus, inconnus = [], []
+        for v in vs:
+            doute_[0] = False
+            (inconnus if type_de(v, env) is None and v[0] != "nombre" or doute_[0] else connus).append(v)
+        doute_[0] = False
+        b = commun(connus, env) if connus and inconnus else None
+        if b is None or b[:1] == "e" or doute_[0]:
+            doute_[0] = d
+            return t
+        flo = b in FLOTTANTS
+        table, valeur = (dicos, dicos[nom][:2] + ("s" if flo else b)) if nom in dicos else (tabref, b[2:]) if est_ref(b) \
+            else (tabn, "A:" + ("s" if flo else b))
+        if b == "q" and nom not in dicos:
+            tablog.add(nom)
+        else:
+            garde, table[nom] = table.get(nom), valeur
+        us = []
+        for v in inconnus:
+            doute_[0] = False
+            us.append((type_de(v, env), doute_[0]))
+        if b == "q" and nom not in dicos:
+            tablog.discard(nom)
+        elif garde is None:
+            del table[nom]
+        else:
+            table[nom] = garde
+        doute_[0] = any(x for _u, x in us)
+        if not flo:
+            return b if all(u == b for u, _x in us) else None
+        if any(u not in FLOTTANTS for u, _x in us) and not permis_[0]:
+            saute_[0] = True
+            return None
+        if any(u is not None and u not in FLOTTANTS and u not in LETTRES_NOMBRES for u, _x in us):
+            return None
+        ks = {u for u, x in us if u in FLOTTANTS and u != "s"} | {type_de(v, env) for v in connus if not nombre_libre(v) and v[0] != "nombre"}
+        return next((k for k in FLOTTANTS_LARGES if k in ks), FLT)
 
     def sous_type(t):
         """le type d'une case d'un tableau de type t"""
@@ -12875,6 +13204,9 @@ def typer_textes(fs, types_champs, montre=None):
 
     def pas_ca(t, v, env, sur):
         """v n'est pas ce que l'on attend (un type t) : ce qu'il est ; None : c'est cela, ou on ne sait pas"""
+        if fin_plate(t) in FINS_FLOTTANTES and est_tab(t) and v is not None and tableau_ecrit(v) is not None \
+                and (type_tab(v) is None or fin_plate(type_tab(v)) in FINS_FLOTTANTES):
+            return None                               # 0.947 : [1.5, 2] : à la largeur attendue (meme_tab regarde ses cases)
         k = sorte(v, env, sur)
         if k is None or est_ref(k) or est_ref(t):
             return None
@@ -13071,7 +13403,7 @@ def typer_textes(fs, types_champs, montre=None):
     def en_mot(t, v, l):
         """0.943 : une valeur de type t, là où la bibliothèque range un mot (un dictionnaire, le départ de plier)"""
         if t in FLOTTANTS:
-            return en_bits(v)
+            return ranger_flottant(t, v, l)
         if t == "q":
             return en_code(v)
         return en_ref(t[2:], v, l) if est_ref(t) else attendu(t, v)
@@ -13079,7 +13411,7 @@ def typer_textes(fs, types_champs, montre=None):
     def en_valeur(t, x):
         """0.943 : ce mot, lu comme une valeur de type t"""
         if t in FLOTTANTS:
-            return ("appel", "comme_flottant", [x], x[3])
+            return lire_flottant(t, x, x[3])
         if t == "q":
             return ("appel", "comme_logique", [x], x[3])
         return ("appel", "__lire_ref:" + t[2:], [x], x[3]) if est_ref(t) else x
@@ -13088,10 +13420,12 @@ def typer_textes(fs, types_champs, montre=None):
         if versions:
             x = version_de(x)
         if isinstance(x, tuple) and x and isinstance(x[0], str):
-            x = attentes(x, courante[0])
+            x = attentes(a_sa_largeur(x), courante[0])
             if x[0] == "appel" and x[1] == "__remplir" and id(x) not in faits and est_anid(anid(x)) and anid(x) != "A:t":
+                if fin_plate(anid(x)) in FINS_FLOTTANTES:
+                    meme_tab(anid(x), x, x[3], "cette case")
                 x = attendu(anid(x), x)
-        if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir" and literal_flottant(x):
+        if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir" and literal_flottant(x) == FLT:
             # un littéral de flottants : chaque valeur rangée par ses bits (les entiers écrits deviennent des flottants)
             x = en_bits_litteral(x)
         if isinstance(x, tuple) and x and x[0] == "appel" and x[1] == "__remplir" and literal_logique(x):
@@ -13137,6 +13471,9 @@ def typer_textes(fs, types_champs, montre=None):
         a0 = x[2][0] if x[0] == "appel" and isinstance(x[1], str) and x[1] in du_prelude and x[2] else None
         b0 = x[2][1] if x[0] == "appel" and x[1] == "__ou_sinon" else None
         h = poignee(x)
+        kh = cases_flottantes(h) if h is not None else None
+        if x[0] == "appel" and isinstance(x[1], str) and x[1].startswith("__en_bits:"):
+            return ranger_flottant(x[1][-1], rw(x[2][0], env), x[3])
         x = tuple(rw(y, env) if isinstance(y, (list, tuple)) else y for y in x)
         g = x[0]
         # 0.943 : s[i], une lettre d'un texte (son code, comme car) ; s[a..b], un morceau du texte
@@ -13163,17 +13500,22 @@ def typer_textes(fs, types_champs, montre=None):
                     k = ("appel", "__texte_tas", [k], x[3])
                 return x[:2] + ([x[2][0], k, en_mot(t, x[2][2], x[3])],) + x[3:]
         # les tableaux de flottants : lus comme flottants, écrits par leurs bits
-        if h is not None and tableau_flottant(h):
-            return ("appel", "comme_flottant", [x], ligne_de(x))
-        if g == "ecrire" and x[1] == 3 and tableau_flottant(adresse_poignee(x[2])):
-            return x[:3] + (en_bits(x[3]),) + x[4:]
-        if a0 is not None and tableau_flottant(a0):
-            if x[1] in ("ajouter", "inserer", "indice", "contient") and len(x[2]) >= 2:
-                return ("appel", x[1], x[2][:-1] + [en_bits(x[2][-1])], x[3])
+        if kh:
+            return lire_flottant(kh, x, ligne_de(x))
+        ke = cases_flottantes(adresse_poignee(x[2])) if g == "ecrire" and x[1] == 3 and adresse_poignee(x[2]) is not None else None
+        if ke:
+            return x[:3] + (ranger_flottant(ke, x[3], x[4]),) + x[4:]
+        ka = cases_flottantes(a0) if a0 is not None else None
+        if ka:
+            if x[1] in BIBLIO_VALEUR and len(x[2]) >= 2:
+                return ("appel", x[1], x[2][:-1] + [ranger_flottant(ka, x[2][-1], x[3])], x[3])
             if x[1] in BIBLIO_F and len(x[2]) == 1:
-                return ("appel", "__" + x[1] + "_f", x[2], x[3])
+                return ("appel", biblio_f(x[1], ka), x[2], x[3])
             if BIBLIO.get(x[1]) == "case" and x[1] != "aplatir":
-                return ("appel", "comme_flottant", [x], x[3])
+                return lire_flottant(ka, x, x[3])
+        if g == "soit" and len(x) > 5 and x[4] in FLOTTANTS and x[2][0] == "appel" and x[2][1] in ("comme_flottant", "comme_flottant_petuar", "comme_flottant_32") \
+                and x[2][2][0][0] == "appel" and x[2][2][0][1] in ("comme_flottant", "comme_flottant_64", "comme_flottant_32"):
+            return x[:2] + (x[2][2][0],) + x[3:]       # 0.947 : pour x: flottant_64 dans t : la case se lit déjà comme un flottant
         # 0.940 : une fonction sans nom qui prend par valeur une structure (la variable d'une boucle)
         if g == "appel" and x[1] == "__fermer_v_e" and type_ref(x[2][2]) is not None:
             return x[:2] + (x[2][:2] + [en_ref(type_ref(x[2][2]), x[2][2])],) + x[3:]
@@ -13222,8 +13564,8 @@ def typer_textes(fs, types_champs, montre=None):
         # 0.943 : trier par une clé : un flottant, un texte
         if g == "appel" and x[1] == "trier_par" and x[1] in du_prelude and len(x[2]) == 2:
             t = rendu(("appelv", x[2][1], [], x[3]))
-            if t in ("t", FLT):
-                return ("appel", "__trier_par_t" if t == "t" else "__trier_par_f", x[2], x[3])
+            if t == "t" or t in FLOTTANTS:
+                return ("appel", "__trier_par_t" if t == "t" else biblio_f("trier_par", t), x[2], x[3])
         # 0.943 : plier : ce qui est plié est ce que rend la fonction
         if g == "appel" and x[1] == "plier" and x[1] in du_prelude and len(x[2]) == 3:
             t = rendu(("appelv", x[2][1], [], x[3]))
@@ -13320,9 +13662,17 @@ def typer_textes(fs, types_champs, montre=None):
                     sigv[st[1]] = st[4]
                 elif isinstance(st[2], tuple) and st[2][0] == "appel" and est_sig(rsig.get(st[2][1])):
                     sigv[st[1]] = rsig[st[2][1]]
-            encore = True
+            # 0.947 : soit s = 0.0; soit t = [0.0; n]; : leur largeur est celle de ce que la fonction y met
+            souples.clear()
+            souples.update(st[1] for st in liste if len(st) < 6 and (len(st) < 5 or not st[4]) and st[2] is not None and (
+                nombre_libre(st[2]) or ecrit_libre(st[2]) and all(w != st[1] for w, _v in affectes)))
+            souples.difference_update([st[1] for st in liste if not (len(st) < 6 and (len(st) < 5 or not st[4]) and st[2] is not None and (
+                nombre_libre(st[2]) or ecrit_libre(st[2])))])
+            if any(nombre_libre(st[2]) != nombre_libre(sv[2]) for st in liste if st[1] in souples for sv in liste if sv[1] == st[1]):
+                souples.clear()
+            encore, permis_[0] = True, False
             while encore:                         # (0.943 : l'un peut apprendre à l'autre)
-                encore = False
+                encore = saute_[0] = False
                 change = True
                 while change:
                     change = False
@@ -13334,14 +13684,29 @@ def typer_textes(fs, types_champs, montre=None):
                         if t and not env.get(st[1]):
                             env[st[1]] = True
                             change = True
-                        ta = st[4] if len(st) > 4 and est_anid(st[4]) else anid(st[2])
+                        # (0.947 : flottant_64[] = [1.5, 2] : le type écrit, pas celui que le tableau aurait seul)
+                        dit = st[4] if len(st) > 4 and st[4] else None
+                        if st[1] in souples:
+                            if st[1] not in numv and st[1] not in tabflot and st[1] not in tabn:
+                                simple = nombre_libre(st[2])
+                                k = largeur_souple(st[1], [v for w, v in affectes if w == st[1]] if simple else [v for t_, v, _l in rangees if t_ == st[1]], simple)
+                                if k is not None:
+                                    change = True
+                                    if simple:
+                                        numv[st[1]] = k
+                                    elif k == FLT:
+                                        tabflot.add(st[1])
+                                    else:
+                                        tabn[st[1]] = "A:" + k
+                            continue
+                        ta = dit if est_anid(dit) else net(anid, st[2]) if dit is None else None
                         if est_anid(ta) and st[1] not in tabn:
                             tabn[st[1]] = ta
                             change = True
                         if st[1] not in tabtextes and tableau_de_textes(st[2]):
                             tabtextes.add(st[1])
                             change = True
-                        if st[1] not in tabflot and ((len(st) > 4 and st[4] == "F") or tableau_flottant(st[2])):
+                        if st[1] not in tabflot and (dit == "F" or dit is None and net(tableau_flottant, st[2])):
                             tabflot.add(st[1])
                             change = True
                         if st[1] not in tablog and ((len(st) > 4 and st[4] == "L") or tableau_logique(st[2])):
@@ -13358,7 +13723,7 @@ def typer_textes(fs, types_champs, montre=None):
                                 refs[st[1]] = nr
                                 change = True
                         if st[1] not in numv:
-                            t = st[4] if len(st) > 4 and st[4] else nombre_de(st[2])
+                            t = st[4] if len(st) > 4 and st[4] else net(nombre_de, st[2])
                             if t in LETTRES_NOMBRES:
                                 numv[st[1]] = t
                                 change = True
@@ -13369,21 +13734,23 @@ def typer_textes(fs, types_champs, montre=None):
                                 dicos[st[1]] = d
                                 change = True
                         if d is not None and d.endswith(":?"):
-                            t = commun([v for t_, v, _l in rangees if t_ == st[1]], env)
+                            t = net(commun_neuf, st[1], [v for t_, v, _l in rangees if t_ == st[1]], env)
                             if t is not None:
                                 dicos[st[1]] = d[:2] + t
                                 change = True
                         # 0.943 : un tableau neuf (« [] », tableau(n)) est ce que la fonction y range
                         if (len(st) < 5 or not st[4]) and st[2][0] == "appel" and st[2][1] == "tableau" and "tableau" in du_prelude \
                                 and st[1] not in tabn and st[1] not in tabflot and st[1] not in tablog and st[1] not in tabref:
-                            t = commun([v for t_, v, _l in rangees if t_ == st[1]], env)
+                            t = net(commun_neuf, st[1], [v for t_, v, _l in rangees if t_ == st[1]], env)
                             if t is None:
                                 # soit w = []; w = ["a"]; : ou ce que la fonction y met d'un coup
                                 ts = {type_de(v, env) for w, v in affectes if w == st[1]}
                                 ts = {t for t in ts if t is not None and est_tab(t)}
                                 t = sous_type(ts.pop()) if len(ts) == 1 else None
-                            if t in FLOTTANTS:
+                            if t == FLT:
                                 tabflot.add(st[1])
+                            elif t in FLOTTANTS:
+                                tabn[st[1]] = "A:" + t            # 0.947
                             elif t == "q":
                                 tablog.add(st[1])
                             elif est_ref(t):
@@ -13410,12 +13777,21 @@ def typer_textes(fs, types_champs, montre=None):
                                 and tableau_entiers(a[1]) + 1 > tabent[a[0][1]] and tabent[a[0][1]] < 8:
                             tabent[a[0][1]] = tableau_entiers(a[1]) + 1
                             change = encore = True
+                    # 0.947 : t[0] = [1, 2]; : de même
+                    for t_, v, _l in rangees:
+                        if t_ in tabent and tab_montre(v) and tab_montre(v)[0] == "e" and tableau_entiers(v) + 1 > tabent[t_] and tabent[t_] < 8:
+                            tabent[t_] = tableau_entiers(v) + 1
+                            change = encore = True
+                if saute_[0] and tard_[0] and not encore and not permis_[0]:
+                    permis_[0] = encore = True    # 0.947 : tout le reste est connu : 0.5 garde la largeur ordinaire
+            permis_[0] = False
             boites[f.prof] = [set(x) for x in ensembles], [dict(x) for x in tables]
         return liste, env
 
-    deviner(fs, du_prelude, entrer, versions, type_de, une_case, fonction_de_valeur, cible_de, vue, type_ref, poignee_de,
+    deviner(fs, du_prelude, entrer, versions, type_net, une_case, fonction_de_valeur, cible_de, vue, type_ref, poignee_de,
             (adresse_poignee, tableau_entiers, dico_de), (types_champs, montre), (rtexte, rtab, rtabref, rtabflot, rtablog,
-                                                                                              rref, rtabe, rdico, refaire_types))
+                                                                                              rref, rtabe, rdico, refaire_types), tard_)
+    tard_[0] = True
     ptexte.update((f.nom, [(p, t == "t") for p, t in zip(f.params, f.ptypes)]) for f in fs
                   if getattr(f, "origine", "") != "prélude" and "t" in f.ptypes)
     ptab.update((f.nom, list(f.ptypes)) for f in fs if getattr(f, "origine", "") != "prélude" and any(map(est_tab, f.ptypes)))
@@ -13433,7 +13809,12 @@ def typer_textes(fs, types_champs, montre=None):
             rempli_de_nombres.update(st[1] for st in liste if st[2] is not None and st[2][0] == "appel" and st[2][1] == "__remplir" and sur_(st[2][2][2]))
             nombre_pour_texte(f, liste, env, ptexte, pentier, est_texte,
                               [q for q in rangees if q[0] not in tabn and q[0] not in tabflot and q[0] not in tablog and q[0] not in tabref], mal_range, sorte, mal_place, version_de)
+            poses = f.nom == "principal" and montre.get("poses")
+            risque = poses_a_risque(f, liste, rangees, poses, poignee, nombre_de) if poses else set()
             f.corps = rw(f.corps, env)
+            if poses:
+                f.corps = poser_tableaux(f.corps, poses, risque | tabtextes | set(tabref) | {v for v, t in tabn.items() if case_flottante(t) is None}
+                                         | {v for v, n in tabent.items() if n > 1})
             if f.boites:
                 f.corps = rentrer_dans_les_boites(f.corps, f.prof, refs, sigv)
     for f in fs:
@@ -13461,6 +13842,87 @@ def typer_textes(fs, types_champs, montre=None):
             fs.append(fonction_montre(nom, montre, a_montrer))
 
 
+def poser_tableaux(corps, noms, adresses):
+    """0.913, refait à la 0.947 : dans principal (lancée une fois), un « tableau t[N]; » de premier niveau dont le nom ne sert qu'à ses
+    cases est posé dans la mémoire du programme (l'étage 1, bien au-dessus de ce qu'un programme pose) au lieu du tas. Il l'est
+    maintenant après le typage (avant, ses cases perdaient leur type : un flottant s'y relisait comme un entier), et l'indice est vérifié
+    comme sur le tas. Un tableau de textes, de structures, de tableaux (« adresses ») reste sur le tas : le ramasse-miettes le voit."""
+    poses, base = {}, 17592186044416
+    ici = [st for st in corps if isinstance(st, tuple) and st[0] == "soit" and st[1] in noms and st[1] not in adresses and len(st) < 6
+           and st[2][0] == "appel" and st[2][1] in ("tableau", "__tableau_z") and st[2][2][0][0] == "nombre" and 0 < st[2][2][0][1] <= 16777216]
+    if not ici:
+        return corps
+
+    def case(a):
+        """l'adresse de t[i] : (t, i, le lieu, la ligne) ; None : autre chose"""
+        if a[0] == "bin" and a[1] == "+" and a[2][0] == "lire" and a[2][1] == 3 and a[2][2][0] == "bin" and a[2][2][2][0] == "var" \
+                and a[2][2][3] == ("nombre", 2) and a[3][0] == "appel" and a[3][1] == "__borne" and a[3][2][1][:2] == a[2][2][2][:2]:
+            return a[2][2][2][1], a[3][2][0], a[3][2][2], a[3][3]
+        return None
+
+    def compter(x, n):
+        if isinstance(x, EnumNombre):
+            return
+        if isinstance(x, tuple) and x and x[0] in ("lire", "ecrire") and x[1] == 3 and case(x[2]):
+            compter(case(x[2])[1], n)
+            compter(x[3:], n)
+            return
+        if isinstance(x, tuple) and x and x[0] in ("var", "affecter", "soit", "pour", "segments"):
+            n[x[1]] = n.get(x[1], 0) + 1
+        if isinstance(x, (list, tuple)):
+            for y in x:
+                if isinstance(y, (list, tuple)):
+                    compter(y, n)
+    n = {}
+    compter(corps, n)
+    for st in ici:
+        if n[st[1]] == 1:
+            t = st[2][2][0][1]
+            poses[st[1]] = (base, t)
+            base += ((t + 65535) // 65536) * 65536
+
+    bornes = {}                               # « pour i dans 0..N » : i est sous N (si rien d'autre ne le change)
+
+    def change(x, v):
+        return isinstance(x, (list, tuple)) and not isinstance(x, EnumNombre) and (
+            isinstance(x, tuple) and x and x[0] in ("affecter", "soit", "pour", "segments") and x[1] == v or any(change(y, v) for y in x))
+
+    def refaire(x):
+        if isinstance(x, tuple) and x and x[0] == "pour" and x[3][0] == "nombre" and not change(x[4], x[1]):
+            avant = bornes.get(x[1])
+            a = refaire(x[2])
+            bornes[x[1]] = x[3][1]
+            c = refaire(x[4])
+            bornes[x[1]] = avant
+            return x[:2] + (a, x[3], c) + x[5:]
+        if isinstance(x, list):
+            r = []
+            for y in x:
+                if isinstance(y, tuple) and y and y[0] == "soit" and y[1] in poses:
+                    if y[2][1] == "__tableau_z":
+                        # des 0.0 : un mot nul est « inconnu » en quaternaire
+                        b, t = poses[y[1]]
+                        k = f"__zp{y[1]}"
+                        r.append(("pour", k, ("nombre", 0), ("nombre", t),
+                                  [("ecrire", 1, ("bin", "+", ("nombre", b), ("var", k, y[3])), y[2][2][1], y[3], (1, b, b + t))], y[3], 1))
+                    continue
+                r.append(refaire(y))
+            return r
+        if not isinstance(x, tuple) or not x or isinstance(x, EnumNombre):
+            return x
+        if x[0] in ("lire", "ecrire") and x[1] == 3 and case(x[2]) and case(x[2])[0] in poses:
+            nom, i, l, ici_ = case(x[2])
+            b, t = poses[nom]
+            if i[0] == "nombre" and i[1] >= t:
+                raise VtxError(f"ligne {ici_} : indice {i[1]} hors du tableau {nom} (taille {t})")
+            sur = i[0] == "nombre" or i[0] == "var" and bornes.get(i[1]) is not None and bornes[i[1]] <= t
+            i = i if sur else ("appel", "__borne_n", [refaire(i), ("nombre", t), l], ici_)
+            a = ("bin", "+", ("nombre", b), i)
+            return ("lire", 1, a, (1, b, b + t)) if x[0] == "lire" else ("ecrire", 1, a, refaire(x[3]), x[4], (1, b, b + t))
+        return tuple(refaire(y) if isinstance(y, (list, tuple)) else y for y in x)
+    return refaire(corps) if poses else corps
+
+
 NOMS_PRELUDE = None                           # 0.940 : les noms des fonctions du prélude (est_une_fonction)
 MONTRE_PROFONDEUR = 4                         # 0.940 : combien de structures se montrent les unes dans les autres
 
@@ -13486,8 +13948,55 @@ def est_tab(t):
     return t in ("F", "L") or est_tabref(t) or est_anid(t)
 
 
+# ---- 0.947 : la largeur d'un flottant. Un flottant[] (« F ») range le flottant ordinaire (flt()) ; flottant_64[] et flottant_32[]
+# (« A:f », « A:s ») la leur. Un nombre écrit sans lettre (1.5) n'a pas de largeur à lui : il prend celle de sa place.
+def flt():
+    """la lettre du flottant ordinaire : 128 bits ; 64 avec « dunon; »"""
+    return "x" if ENTIER_LARGE and not COMPAT_64 else "f"
+
+
+def tab_flottant(k):
+    return "F" if k == flt() else "A:" + k
+
+
+def case_flottante(t):
+    """la lettre des cases d'un tableau de type t, si ce sont des flottants ; None sinon"""
+    return flt() if t == "F" else t[2:] if est_anid(t) and t[2:] in FLOTTANTS else None
+
+
+def largeur_commune(vs):
+    """la largeur d'un tableau écrit [a, b…] de nombres écrits : la plus grande de celles qui sont dites (1.5D, 1.5S, 1.5Q) ; aucune :
+    celle du flottant ordinaire"""
+    ks = set()
+    for v in vs:
+        v = v[3] if v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0) else v
+        if v[0] in ("fnombre", "snombre", "xnombre") and not nombre_libre(v):
+            ks.add(NOMBRES_ECRITS[v[0]])
+    return next((k for k in ("x", "f", "s") if k in ks), flt())
+
+
+def nombre_libre(v):
+    """un nombre à virgule écrit sans lettre, ou un calcul de tels nombres (1.5, -0.5, 1.0 / 3) : il prend la largeur de sa place"""
+    g = v[0]
+    if g == "xnombre":
+        return len(v) < 3
+    if g == "bin" and v[1] in ("+", "-", "*", "/"):
+        a, b = nombre_libre(v[2]), nombre_libre(v[3])
+        return a and (b or v[3][0] == "nombre") or b and v[2][0] == "nombre"
+    return False
+
+
+def serrer(k, v):
+    """ce nombre libre, écrit à la largeur k (« f », « s »)"""
+    if v[0] == "xnombre":
+        return ("fnombre", Q128.vers(Q64, v[1])) if k == "f" else ("snombre", Q128.vers(Q32, v[1]))
+    if v[0] == "bin":
+        return v[:2] + (serrer(k, v[2]), serrer(k, v[3])) + v[4:]
+    return v
+
+
 def deviner(fs, du_prelude, entrer, versions, type_de, une_case, fonction_de_valeur, cible_de, vue, type_ref, poignee_de, outils,
-            structs, tables):
+            structs, tables, tard):
     """0.943 : les types que le programme n'écrit pas : le résultat d'une fonction (tous ses « retour » rendent la même chose), un
     paramètre (tous les appels lui donnent la même chose), le paramètre d'une fonction sans nom donnée à un mot de la bibliothèque
     (une case du tableau). « f.libre » dit ce qui n'est pas écrit ; une fonction qui calcule l'adresse de ce qu'elle reçoit garde un
@@ -13608,7 +14117,7 @@ def deviner(fs, du_prelude, entrer, versions, type_de, une_case, fonction_de_val
     def tableau_de_cela(v, env, sur):
         """le type d'un tableau qui range v"""
         t = type_de(v, env) or ("e" if sur(v) else None)
-        return None if t is None else "F" if t in FLOTTANTS else "L" if t == "q" else "R:" + t[2:] if est_ref(t) else "A:" + t \
+        return None if t is None else tab_flottant(t) if t in FLOTTANTS else "L" if t == "q" else "R:" + t[2:] if est_ref(t) else "A:" + t \
             if t == "t" or est_tab(t) else t + "[]" if t[:1] == "e" else None
 
     def case_de_champ(h, v, k, env, sur):
@@ -13863,7 +14372,7 @@ def deviner(fs, du_prelude, entrer, versions, type_de, une_case, fonction_de_val
                 sales.update(appelants.get(n, set()) | {k for k, g in enumerate(groupes) if par_nom[n] in g})
         return change
 
-    tard = [False]                            # les tableaux d'entiers en dernier : « [] » en est un tant qu'on ne sait pas ce qu'on y range
+    # tard : les tableaux d'entiers en dernier : « [] » en est un tant qu'on ne sait pas ce qu'on y range
     pas_encore = lambda t: t is not None and t[:2] == "e[" and not tard[0]
 
     depuis = set()                            # les groupes revus depuis que « tard » a été vrai
@@ -13986,6 +14495,20 @@ def deviner(fs, du_prelude, entrer, versions, type_de, une_case, fonction_de_val
             par_fonction.setdefault(n, []).extend(v)
         bon = nombres_partout(par_fonction)
         for f in miennes:
+            if f.libre and not f.prof and f.a_fermetures and f.nom in par_fonction:
+                # 0.947 : une fonction qui en contient une sans nom n'a qu'une version : deux types y donnaient des adresses, sans rien dire
+                for i, p in enumerate(f.params):
+                    vus = {}
+                    for l, sg in sorted(par_fonction[f.nom], key=lambda x: x[0]):
+                        t = "n" if isinstance(sg[i], tuple) and bon(sg[i]) or sg[i] in LETTRES_NOMBRES else sg[i]
+                        if t == "n" or isinstance(t, str) and (t == "t" or tableau(t) or est_dico(t) and not t.endswith(":?")):
+                            vus.setdefault(t, l)
+                    if len(vus) > 1:
+                        (a, _l), (b, l) = list(vus.items())[:2]
+                        un = lambda t: "un nombre" if t == "n" else "un " + dire_rendu(t)
+                        raise VtxError(f"ligne {l} : « {f.nom} » reçoit tantôt {un(a)}, tantôt {un(b)} (son paramètre « {p} ») : elle contient une "
+                                       f"fonction sans nom, et n'a qu'une version : écrivez-en une par type")
+        for f in miennes:
             if not f.libre or f.prof or getattr(f, "reference", False) or getattr(f, "surcharge", False) or f.nom == "principal" \
                     or getattr(f, "origine", "") == "surcharge" or f.a_fermetures:
                 continue
@@ -14010,6 +14533,10 @@ def deviner(fs, du_prelude, entrer, versions, type_de, une_case, fonction_de_val
                 for i, t in bons(f, [(i, t) for i, t in enumerate(autres[0]) if t not in ("", "n", "v")]):
                     poser_type(f, i, t)
                     change = True
+                if change and f.libre[1] and (f.rtype in FLOTTANTS or fin_plate(f.rtype) in FINS_FLOTTANTES):
+                    f.rtype = "e"                 # 0.947 : ce qu'elle rend dépend de ce qu'elle reçoit (x * 0.5)
+                    rtabflot.discard(f.nom)
+                    rtab.pop(f.nom, None)
                 autres = [] if change else autres[1:]
             for sg in autres:
                 v = [(i, t) for i, t in enumerate(sg) if t not in ("", "n", "v")]
@@ -14071,7 +14598,7 @@ def dire_type(t):
         return dire_type(t[2:]) + "[]"
     if est_tabref(t):
         return t[2:] + "[]"
-    return {"F": "flottant[]", "L": "logique[]", "t": "texte"}.get(t, "entier")
+    return {"F": "flottant[]", "L": "logique[]", "t": "texte", "f": "flottant_64", "s": "flottant_32"}.get(t, "entier")
 
 
 def est_tabref(t):
@@ -14082,6 +14609,19 @@ def est_tabref(t):
 def bits_flottant(n):
     """Les bits du flottant (quaternaire, 64 bits) le plus proche de l'entier n (exact pour |n| < 2^51)."""
     return Q64.de_entier(n)
+
+
+def en_bits_de(k, v):
+    """0.947 : une valeur rangée dans un tableau de flottants de lettre k : ses bits, à cette largeur"""
+    if k == flt():
+        return en_bits(v)
+    neg = v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0)
+    x, l = v[3] if neg else v, ligne_de(v)
+    q, g, mot = (Q64, "fnombre", "flottant_64") if k == "f" else (Q32, "snombre", "flottant_32")
+    b = x[1] if x[0] == g else q.de_entier(x[1]) if x[0] == "nombre" and x[1] < 1 << 20 else None
+    if b is None:
+        return ("appel", "bits", [("appel", mot, [v], l)], l)
+    return ("nombre", q.neg(b) if neg else b)
 
 
 def en_bits(v):
@@ -14260,7 +14800,7 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
     trampoline = resoudre_valeurs(fs)          # 0.940 : d'abord : le type d'une fonction en valeur peut être relatif
     typer_relatifs(fs, a.types_champs, a.lignes_champs)
     typer_textes(fs, a.types_champs, montre)
-    if not COMPAT_64 and ENTIER_LARGE:         # 0.939 : « dunon; » : flottant(), pi()… restent ceux de 64 bits
+    if not COMPAT_64:                          # 0.939 : « dunon; » : flottant(), pi()… restent ceux de 64 bits
         vers_lugus(fs)
     # 0.62 : une fonction du programme qui porte le nom d'une fonction intégrée est refusée avant l'élagage, comme
     # vtxc le fait (même si elle n'est jamais appelée)
@@ -14332,7 +14872,7 @@ class Effets:
     """Lectures et écritures (zones) de chaque fonction, appels compris (point fixe)."""
 
     INTEGRES_EFFETS = {"__rompre": ({ES, TOUT}, {ES, TOUT}), "sortie": ({ES}, {ES}), "entrée": ({ES}, {ES}), "bruit": ({ES}, {ES}), "pile": ({ES}, {ES}), "__service": ({ES, TOUT}, {ES, TOUT}),
-                       "__borne": ({(3, 0, 1 << 24)}, set()), "gemv": ({(2, 0, 1 << 24)}, {(2, 0, 1 << 24)}),
+                       "__borne": ({(3, 0, 1 << 24)}, set()), "__borne_n": (set(), set()), "gemv": ({(2, 0, 1 << 24)}, {(2, 0, 1 << 24)}),
                        **{n: ({ES, TOUT}, {ES}) for n in ("lire_car", "ecrire_car", "ouvrir_lecture", "ouvrir_ecriture",
                                                           "fermer", "fin_de")}}
 
@@ -14903,7 +15443,7 @@ ERREURS_128 = [
     ("Lugus : un point ne s'additionne pas", "fonction principal() { soit p = #FF8000 + #000001; }"),
     ("Lugus : champ inconnu d'un point", "fonction principal() { soit p = #FF8000; sortie(p.a); }"),
     ("Lugus : poids de melanger écrit", "fonction principal() { soit k = 3; soit p = melanger(#FF8000, #000000, k); }"),
-    ("Lugus : un flottant de 128 bits ne se range pas en 64 sans le dire", "fonction principal() { soit d: flottant_64 = 1.5; }"),
+    ("Lugus : un flottant de 128 bits ne se range pas en 64 sans le dire", "fonction principal() { soit x = 1.5; soit d: flottant_64 = x; }"),
     ("Lugus : arrêter ne sort pas d'un essayer (0.859t)",
      "fonction principal() { pour i dans 0..3 { essayer { si i == 1 { arrêter; } } sinon (e) { sortie(1); } } }"),
     ("Lugus : une fonction sans nom ne change pas la variable de boucle (0.859u)",

@@ -1,0 +1,2 @@
+ligne 4 : l'argument 1 de moyenne_64 attend un flottant_64[], pas un logique[]
+ligne 4 : l'argument 1 de moyenne_64 attend un flottant_64[], pas un logique[]

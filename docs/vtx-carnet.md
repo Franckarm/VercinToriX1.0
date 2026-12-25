@@ -1583,7 +1583,9 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    *0.946 (25 décembre) : la vitesse, et rien d'autre. Le créateur, à 4 h 31 : « si le nocode ne ralentira aucun programme, on peut continuer ;
    sinon on arrête ». Mesuré : 96 programmes sur 96 donnent le même code machine, écrits à l'ancienne ou en phrases ; une tournure était
    vraiment plus lente, `pour i de 1 à N` (23 %) : la borne était recalculée à chaque tour. Corrigé dans les deux compilateurs (`de 1 à 5`
-   devient `1..6` quand la borne est écrite). L'écriture simple reste donc. La compilation, elle, garde son quart de temps en plus.
+   devient `1..6` quand la borne est écrite). L'écriture simple reste donc. La compilation, elle, a reculé, et plus que le « quart de
+   temps » annoncé à la 0.944 (mesuré de la 0.943 à la 0.944) : depuis la 0.942, Gobatix se compile en 4,2 s au lieu de 2,9, et vtx lui-même
+   en 25 s au lieu de 12 (sous Wine).
    Le code machine : les entiers de 128 bits calculent dans les registres (`v = v op E`), un petit nombre écrit ne passe plus par la
    mémoire, la boucle `pour` avance et compare directement : boucles d'entiers, 0,763 s puis 0,404 s, et 1,384 puis 0,970 ; bancs : adn −14 %,
    crible −11 %, tri −6 %. Le quaternaire de 64 bits : son chemin rapide (le processeur fait l'opération, vtx remet le résultat sur la grille
@@ -1600,6 +1602,28 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    `flottant_64[]`. Ce qui était promis à la 0.945 (l'affinité, les formes, les ensembles, le JSON) passe après l'optimisation. Mises de côté
    pour Ogmios, à la demande du créateur (4 h 44) : les cases de la paillasse à élément chimique, chacune une condition, un témoin ou une règle que
    le compilateur vérifie.*
+   *0.947 (25 décembre) : les tableaux de nombres à virgule ont leur largeur. (1) `flottant_64[]`, `flottant_32[]` dans les deux compilateurs,
+   avec tous les mots de la bibliothèque, les dictionnaires, les champs, les tableaux à place fixe. La règle : un nombre écrit sans lettre
+   n'a pas de largeur à lui, il prend celle de sa place (docs/vtx-langage.md, section 37) ; un nombre plus large ne se coupe pas sans qu'on
+   l'écrive. (2) En chemin, des erreurs qui passaient sans rien dire, toutes d'avant : `tableau t[3];` dans principal perdait le type de ses
+   cases et n'était pas vérifié (un indice trop grand écrivait à côté), et y ranger un texte le cachait au ramasse-miettes ; un tableau
+   neuf qui se remplit de lui-même (`t[1] = t[0] * t[0]`) restait un tableau d'entiers ; `w[0] = [1, 2]` montrait une adresse ;
+   `plier` en flottant_64, `prolonger(t, [1, 2])` et `produit_scalaire([1, 2, 3], …)` rendaient « inconnu ». `abs(x) < 0.1` et `abs(x) / 2.0`,
+   refusés jusque-là en code machine, passent. (3) Le code machine : le tas est d'un seul tenant, à une place connue dans l'exécutable (272 Mo
+   réservés, que le système ne donne qu'à mesure) : une case se lit sur place, vérifiée. Cent millions de cases lues : 0,68 s puis 0,17 ; lues et
+   écrites : 1,26 puis 0,36. Un produit de matrices en `flottant` : 0,35 puis 0,21 ; en `flottant_64[]` : 0,16. Les petits objets
+   (binary-trees) : 0,41 puis 0,22 ; nbody : 0,89 puis 0,67. Un bloc neuf se met à zéro d'un coup, plus mot à mot. Une case ou un champ
+   entre dans un calcul de `flottant_64` comme une variable. Les tableaux serrés servent aussi aux programmes qui écrivent des textes.
+   fannkuch perd 4 % : ses tableaux sont maintenant vérifiés. La compilation n'a pas bougé (Gobatix : 2,02 s puis 2,05) : c'est l'étape
+   d'après. Trouvé en contrôlant et laissé à la 0.948, pour ne pas cumuler (la 0.946 l'avait déjà) : un `relatif` négatif perd son signe en
+   devenant flottant, sans rien dire (`soit a: relatif = -3; soit x: flottant = a;` donne 3,4e38 ; de même dans un calcul, un argument, un
+   champ, une case ; `flottant_signe(a)` est juste).
+   Contrôlé : la vérification complète, deux fois. La première a trouvé un refus perdu (`flottant[][]` acceptait un tableau de textes) et la
+   forge Python cassée : corrigés, tout refait. La seconde : 101 étapes conformes, dont une rejouée seule (un fichier d'essai de l'autre voie,
+   vu en passant). Vingt et un témoins refaits : l'empreinte de programmes tirés au hasard et compilés sans rien retirer du prélude, qui a
+   grandi ; aucune sortie n'a changé. Les deux compilateurs donnent les mêmes mots sur tout le dépôt ; plusieurs centaines de programmes de
+   tableaux, 600 d'entiers et 620 à virgule, tirés au hasard : aucun écart. Point fixe, graine identique ; l'essai Windows entier sous Wine
+   depuis la 0.946.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -1,0 +1,30 @@
+// La largeur d'un nombre à virgule (0.947) : une seule fonction, écrite sans type ni largeur, et trois barres de métal qui refroidissent : en
+// flottant (33 chiffres), en flottant_64 (15 chiffres), en flottant_32 (6 chiffres). vtx en fait trois versions, chacune à sa largeur.
+//     vtx exemples128/largeur.vtx        (avec le temps de chacune : vtx mesures/largeur.vtx)
+
+// une barre chaude au milieu ; à chaque tour, chaque point prend un peu de ses voisins
+fonction refroidir(barre, tours) {
+    soit n = longueur(barre);
+    soit neuve = copie(barre);
+    pour k dans 0..tours {
+        pour i dans 1..n - 1 {
+            neuve[i] = barre[i] + (barre[i - 1] - barre[i] * 2.0 + barre[i + 1]) * 0.25;
+        }
+        pour i dans 1..n - 1 { barre[i] = neuve[i]; }
+    }
+    retour barre[n / 2];
+}
+
+fonction essai(nom: texte, barre, tours) {
+    barre[longueur(barre) / 2] = 1000.0;
+    afficher(nom, refroidir(barre, tours));
+}
+
+fonction principal() {
+    soit large: flottant[] = [0.0; 1001];
+    soit moyenne_: flottant_64[] = [0.0; 1001];
+    soit fine: flottant_32[] = [0.0; 1001];
+    essai("flottant    :", large, 200);
+    essai("flottant_64 :", moyenne_, 200);
+    essai("flottant_32 :", fine, 200);
+}

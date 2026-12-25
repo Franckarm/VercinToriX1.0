@@ -1,0 +1,2 @@
+ligne 4 : une valeur de type flottant ne va pas là où l'on attend un flottant_64 : flottant_64(…) la convertit
+ligne 4 : une valeur de type flottant ne va pas là où l'on attend un flottant_64 : flottant_64(…) la convertit

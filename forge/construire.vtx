@@ -155,6 +155,74 @@ fonction rangs(t) {
     retour r;
 }
 
+// 0.947 : le tas d'un seul tenant (forge/x64/tas.s) : une fonction x_tas_NOM par étiquette, comme recopier.py : les adresses 0x7A5… à 0x7AB…
+// rendues à x_abs, les sauts vers les étiquettes de la fin rendus aux routines de vtxc128
+fonction mot_32(img, k) {
+    retour img[k] | (img[k + 1] << 8) | (img[k + 2] << 16) | (img[k + 3] << 24);
+}
+// le rang du mot de k octets après lui, si le saut qui finit en k va à une de ces places ; -1 : non
+fonction saut_loin(img, k, places) {
+    retour indice(places, (k + 4 + mot_32(img, k)) & 4294967295);
+}
+fonction plus_tas(s: Suite, g: Ax) {
+    soit noms = decouper("lire ecrire page brins adn marquer marquer_un brin brin_un zero case case_mot case_haut case_adresse direct poser case_longue rangee jeter fin", " ");
+    soit loin = decouper("froid froid2 c_radn c_rbrins c_rlire c_rpage c_rborne c_rjete", " ");
+    soit fixes = ["6, ", "6, X_TAS_OCTETS + ", "6, X_TAS_VUES + ", "6, X_TAS_RANGEE + ", "1, XB_BORNE + ", "5, XB_FILS + ", "6, 1048576 + "];
+    soit places = tableau(0);
+    pour i dans 0..longueur(loin) {
+        soit li: texte = loin[i];
+        ajouter(places, adresse_de(g, li));
+    }
+    soit img = g.image;
+    pour i2 dans 0..longueur(noms) - 1 {
+        soit nom: texte = noms[i2];
+        soit apres: texte = noms[i2 + 1];
+        plus(s, "fonction x_tas_" + nom + "(c: Ctx, froid, froid2) {\n");
+        soit de = adresse_de(g, nom);
+        soit a = adresse_de(g, apres);
+        soit q = de;
+        tantque q < a {
+            soit n = 0;
+            soit ligne = "";
+            soit o = img[q];
+            soit k = 0 - 1;
+            si o == 232 || o == 233 {
+                k = saut_loin(img, q + 1, places);
+                n = 5;
+                ligne = "x_call(c, ";
+                si o == 233 { ligne = "x_jmp(c, "; }
+            } sinon si o == 15 && (img[q + 1] >> 4) == 8 {
+                k = saut_loin(img, q + 2, places);
+                n = 6;
+                ligne = "x_jcc(c, " + texte(img[q + 1] & 15) + ", ";
+            }
+            si k != 0 - 1 {
+                soit but: texte = loin[k];
+                si commence_par(but, "c_") { but = "c.x_" + sous_texte(but, 2, longueur(but)); }
+                ligne = ligne + but;
+            } sinon {
+                n = 0;
+                soit v = mot_32(img, q);
+                si (v >> 20) >= 1957 && (v >> 20) <= 1963 {
+                    soit fixe: texte = fixes[(v >> 20) - 1957];
+                    n = 4;
+                    ligne = "x_abs(c, " + fixe + texte(v & 1048575);
+                }
+            }
+            si n > 0 {
+                plus_hexa(s, img, de, q, "    ");
+                plus(s, "    " + ligne + ");\n");
+                q = q + n;
+                de = q;
+            } sinon {
+                q = q + 1;
+            }
+        }
+        plus_hexa(s, img, de, a, "    ");
+        plus(s, "}\n");
+    }
+}
+
 // ce que portent les .s, en vtx : les routines
 fonction plus_routines(s: Suite, q: Ax, l: Ax, f: Ax) {
     soit noms = tableau(0);
@@ -344,8 +412,9 @@ fonction refaire_compilateur(d: texte, verifier) {
     soit q = assembler_s(d + "forge/x64/qflot.s");
     soit l = assembler_s(d + "forge/x64/enligne.s");
     soit f = assembler_s(d + "forge/x64/fichiers.s");
-    si q.erreurs + l.erreurs + f.erreurs > 0 { quitter(1); }
-    afficher("l'assembleur : " + texte(longueur(q.image) + longueur(l.image) + longueur(f.image)) + " octets de code machine");
+    soit g = assembler_s(d + "forge/x64/tas.s");
+    si q.erreurs + l.erreurs + f.erreurs + g.erreurs > 0 { quitter(1); }
+    afficher("l'assembleur : " + texte(longueur(q.image) + longueur(l.image) + longueur(f.image) + longueur(g.image)) + " octets de code machine");
     soit nom = d + "vtxc/vtxc128.vtx";
     soit n = charger(nom, SRC);
     si n == 0 - 1 { manque(nom); }
@@ -356,10 +425,15 @@ fonction refaire_compilateur(d: texte, verifier) {
     plus_zone(s, SRC, a);
     plus_entrees(s);
     soit b = borne_de(n, a, "// ---- fin des entrées\n");
-    soit a2 = borne_de(n, b, m1) + longueur(m1);
-    plus_zone(s, SRC + b, a2 - b);
+    soit t1 = "// ---- 0.947 : le tas d'un seul tenant (forge/x64/recopier.py écrit ce qui suit, depuis tas.s)\n";
+    soit a1 = borne_de(n, b, t1) + longueur(t1);
+    plus_zone(s, SRC + b, a1 - b);
+    plus_tas(s, g);
+    soit b1 = borne_de(n, a1, "// ---- fin du tas\n");
+    soit a2 = borne_de(n, b1, m1) + longueur(m1);
+    plus_zone(s, SRC + b1, a2 - b1);
     plus_routines(s, q, l, f);
-    si q.erreurs + l.erreurs + f.erreurs > 0 { quitter(1); }
+    si q.erreurs + l.erreurs + f.erreurs + g.erreurs > 0 { quitter(1); }
     soit p = borne_de(n, a2, "// ---- fin des routines du flottant\n");
     // les deux textes, dans l'ordre où ils se trouvent
     soit noms = decouper("texte_runtime_x64 texte_prelude", " ");

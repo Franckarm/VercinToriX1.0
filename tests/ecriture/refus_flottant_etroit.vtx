@@ -1,0 +1,5 @@
+fonction principal() {
+    soit x = sinus(2.5);
+    soit t: flottant_64[] = [1.5, 2.5];
+    t[1] = x;
+}

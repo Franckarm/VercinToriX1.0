@@ -1,0 +1,5 @@
+fonction principal() {
+    // chaque case est regardée : la deuxième est un tableau de textes
+    soit t: flottant_64[][] = [[1.5, 2.5], ["a"]];
+    afficher(t[1][0]);
+}

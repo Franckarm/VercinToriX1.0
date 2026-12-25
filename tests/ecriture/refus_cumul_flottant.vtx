@@ -1,0 +1,4 @@
+tableau v[9] de flottant @2[0];
+fonction principal() {
+    pour i dans 0..9 en segments cumulant v { v[i] = 1.5; }
+}

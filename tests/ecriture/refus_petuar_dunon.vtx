@@ -1,0 +1,4 @@
+dunon;
+fonction principal() {
+    soit t: flottant_petuar[] = [1.5];
+}

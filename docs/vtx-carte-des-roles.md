@@ -57,7 +57,7 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
 - couche : processeur
 - rôle : exécute un programme vtx sur le processeur, sans Lugus ni Rust, avec les mêmes résultats.
 - possède : ses blocs à lui (la sortie XB_OUT, le texte XB_TXT, la table des pages XB_TAB, les fichiers XB_IO) ; ses
-  routines (qflot.s, enligne.s, fichiers.s).
+  routines (qflot.s, enligne.s, fichiers.s, tas.s).
 - reçoit : l'arbre et les mots du programme, de vtxc128.
 - transmet : un exécutable (ELF ou PE) ; les relevés du déballage (PROG.deballe) et de la mesure (PROG.poids) au Druide.
 

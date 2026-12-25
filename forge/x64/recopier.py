@@ -122,12 +122,54 @@ for w, suf in [(0, "l"), (1, "w")]:
 lignes.append("}")
 consts += ["constante XIO_%s = %d;" % (n.upper(), k) for k, n in enumerate(IO)]
 consts.append("constante XIO_N = %d;" % len(IO))
+# 0.947 : le tas d'un seul tenant (tas.s) : une fonction x_tas_NOM par étiquette ; les adresses 0x7A5… à 0x7AB… rendues à x_abs, les sauts vers
+# les étiquettes de la fin rendus aux routines de vtxc128 (forge/construire.vtx fait le même travail, en vtx)
+TAS = "lire ecrire page brins adn marquer marquer_un brin brin_un zero case case_mot case_haut case_adresse direct poser case_longue rangee jeter fin".split()
+TAS_LOIN = "froid froid2 c_radn c_rbrins c_rlire c_rpage c_rborne c_rjete".split()
+TAS_FIXES = ["6, ", "6, X_TAS_OCTETS + ", "6, X_TAS_VUES + ", "6, X_TAS_RANGEE + ", "1, XB_BORNE + ", "5, XB_FILS + ", "6, 1048576 + "]
+with tempfile.TemporaryDirectory() as d:
+    o = os.path.join(d, "t.o")
+    b = os.path.join(d, "t.bin")
+    subprocess.check_call(["as", "-o", o, os.path.join(ici, "tas.s")])
+    subprocess.check_call(["objcopy", "-O", "binary", "-j", ".text", o, b])
+    to = open(b, "rb").read()
+    tsyms = {l.split()[2]: int(l.split()[0], 16) for l in subprocess.check_output(["nm", o], text=True).splitlines()}
+loin = {tsyms[n]: n if n.startswith("froid") else "c.x_" + n[2:] for n in TAS_LOIN}
+tas = []
+for nom, apres in zip(TAS, TAS[1:]):
+    tas.append("fonction x_tas_%s(c: Ctx, froid, froid2) {" % nom)
+    de, a = tsyms[nom], tsyms[apres]
+
+    def octets_t(jusque):
+        for i in range(de, jusque, 32):
+            tas.append('    x_hex(c, "' + " ".join("%02X" % x for x in to[i:min(jusque, i + 32)]) + '");')
+    q = de
+    while q < a:
+        u = lambda k: int.from_bytes(to[k:k + 4], "little")                  # noqa: E731
+        ligne = None
+        if to[q] in (0xE8, 0xE9) and (q + 5 + u(q + 1)) & 0xFFFFFFFF in loin:
+            ligne, n = "    %s(c, %s);" % ("x_call" if to[q] == 0xE8 else "x_jmp", loin[(q + 5 + u(q + 1)) & 0xFFFFFFFF]), 5
+        elif to[q] == 0x0F and to[q + 1] >> 4 == 8 and (q + 6 + u(q + 2)) & 0xFFFFFFFF in loin:
+            ligne, n = "    x_jcc(c, %d, %s);" % (to[q + 1] & 15, loin[(q + 6 + u(q + 2)) & 0xFFFFFFFF]), 6
+        elif 0x7A5 <= u(q) >> 20 <= 0x7AB:
+            ligne, n = "    x_abs(c, %s%d);" % (TAS_FIXES[(u(q) >> 20) - 0x7A5], u(q) & 0xFFFFF), 4
+        if ligne:
+            octets_t(q)
+            tas.append(ligne)
+            de = q = q + n
+        else:
+            q += 1
+    octets_t(a)
+    tas.append("}")
 p = os.path.join(racine, "vtxc", "vtxc128.vtx")
 s = open(p, encoding="utf-8").read()
 m1 = "// ---- 0.859g : les routines du flottant (forge/x64/recopier.py écrit ce qui suit, depuis qflot.s)\n"
 m2 = "// ---- fin des routines du flottant\n"
 i, j = s.index(m1) + len(m1), s.index(m2)
 s = s[:i] + "\n".join(lignes) + "\n" + s[j:]
+t1, t2 = "// ---- 0.947 : le tas d'un seul tenant (forge/x64/recopier.py écrit ce qui suit, depuis tas.s)\n", "// ---- fin du tas\n"
+i, j = s.index(t1) + len(t1), s.index(t2)
+s = s[:i] + "\n".join(tas) + "\n" + s[j:]
 c1 = "// ---- 0.859g : les entrées des routines du flottant (recopier.py)\n"
 c2 = "// ---- fin des entrées\n"
 if c1 not in s:

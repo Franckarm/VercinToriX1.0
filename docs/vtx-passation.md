@@ -2602,3 +2602,19 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Tests : `test_epreuves`, `test_patrouille_x64`, `test_portee`, `test_recursion`, `test_montrer`, `test_sans_nom`,
   `test_fonctions_valeurs`.
 - Version 940.
+
+## 0.947 : la largeur des tableaux de flottants, le tas d'un seul tenant
+- `vtx128.py`, `typer_textes` (les mêmes noms dans `vtxc128.vtx`) : un `flottant[]` est « F », un `flottant_64[]` « A:f », un `flottant_32[]` « A:s »
+  (`tab_flottant`, `case_flottante`). `nombre_libre` : un nombre écrit sans lettre ; `a_sa_largeur` : il prend la largeur de sa place ;
+  `largeur_souple` : `soit s = 0.0;`, `[0.0; n]` ; `ranger_flottant` refuse de couper. Le doute (`doute_`, `permis_`, `saute_`) : un type trouvé
+  alors qu'un autre n'est pas encore connu n'est pas retenu ; on y revient quand tout le reste est su.
+- `commun_neuf` : ce que range un tableau neuf, sans ce qui se calcule de lui. `poser_tableaux`, `poses_a_risque` : les « tableau t[N]; » de
+  principal posés après le typage, à l'étage 1 (2^44 et au-dessus), seulement des nombres ; `__borne_n(i, N, lieu)` les vérifie.
+- `Signe`, `rendre_signe` : `typer_relatifs` signe « abs(x) < y » ; si x est un flottant, `typer_textes` rend l'opérateur.
+- Le code machine : `forge/x64/tas.s` (recopié par `recopier.py`, ou par `forge/construire.vtx` sans Python). `X_TAS_…` : le cube 0 de l'étage 3 à
+  une place fixe, 16 octets par mot, ses brins derrière ; les pages déjà trouvées des autres cubes de cet étage (`VUES`). `R_PAGE` rend une
+  page du tas sans la table ; ses brins ne sont pas derrière elle (`R_BRINS`). `x_case` reconnaît `t[i]`, `x_case_code` l'écrit sur place.
+- `x_deballable` : une case, un champ, dans un calcul de flottants. `x_adresses_longues` : les tableaux serrés restent permis tant que le
+  programme n'écrit pas lui-même une adresse longue de l'étage 1 ou 2.
+- Les erreurs sans adresse de retour n'ont pas de ligne : un chemin froid finit par un appel (`x_call`), pas par un saut.
+- Version 947.

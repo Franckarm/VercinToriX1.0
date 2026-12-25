@@ -1,0 +1,27 @@
+// 0.947 : les cases et les champs lus dans un calcul de flottants (le code machine les déballe) ; hors du domaine sûr, le même résultat
+structure Corps { x: flottant_64, v: flottant_64, m: flottant_32 }
+fonction energie(c: Corps[], n) {
+    soit e = 0.0;
+    pour i dans 0..n { e = e + c[i].v * c[i].v * 0.5 + c[i].x * 0.25; }
+    retour e;
+}
+fonction principal() {
+    soit c = [Corps { x: 1.0, v: 2.0, m: 0.5 }, Corps { x: -3.5, v: 0.1, m: 0.25 }, Corps { x: 1e300, v: 1e-300, m: 1.0 }];
+    pour i dans 0..2 { c[i].x += c[i].v * 0.1; c[i].m = c[i].m * c[i].m; }
+    afficher(energie(c, 2), energie(c, 3), c[0].m, c[1].m);
+    soit a: flottant_64[] = [1e200, -1e200, 0.0, 1.0, 1e-320, 0.1];
+    soit s = 0.0D;
+    pour i dans 0..6 { pour j dans 0..6 { s = a[i] * a[j]; ecrire(s, ""); } afficher(); }
+    afficher(a[0] / a[2], a[2] / a[2], a[4] * a[5], a[3] - a[5], a[0] * a[0] < a[3], a[2] / a[2] < a[3]);
+    soit m: flottant_64[][] = [[1.0, 2.0], [3.0, 4.0]];
+    soit d = 0.0;
+    pour i dans 0..2 { pour j dans 0..2 { d = d + m[i][j] * m[j][i]; } }
+    afficher(d);
+    tableau p[100];
+    pour i dans 0..100 { p[i] = flottant_64(i) * 0.5; }
+    soit q = 0.0D;
+    pour i dans 1..100 { q = q + p[i] * p[i - 1] - p[99 - i]; }
+    afficher(q);
+    soit g: flottant_32[] = [1e38, 1e38, -1e38, 0.1];
+    afficher(g[0] * g[1], g[0] * g[2], g[3] * g[3], g[0] + g[2]);
+}

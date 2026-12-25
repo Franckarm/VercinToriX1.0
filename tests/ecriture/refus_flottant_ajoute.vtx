@@ -1,0 +1,4 @@
+fonction principal() {
+    soit t = [1.5S];
+    ajouter(t, 0.1D);
+}

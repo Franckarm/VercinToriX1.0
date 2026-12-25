@@ -1,0 +1,77 @@
+// 0.947 : un tableau neuf qui se remplit de lui-même : t[1] = t[0] * 2.0 n'en dit rien ; le reste, si
+structure P { x, y }
+fonction ae() {
+  soit n = 3;
+  tableau t[n];
+  t[0] = 1.5;
+  t[1] = t[0] * t[0];
+  t[2] = t[1];
+  afficher(t[1], t[2]);
+}
+fonction af() {
+  soit n = 3;
+  tableau t[n];
+  t[0] = "un";
+  t[1] = t[0];
+  afficher(t[1]);
+  tableau u[n];
+  u[0] = "un";
+  u[1] = u[0] + "deux";
+  afficher(u[1]);
+}
+fonction ag() {
+  tableau t[3];
+  t[0] = P { x: 1, y: 2 };
+  t[1] = t[0];
+  afficher(t[1].x);
+  soit u = [];
+  ajouter(u, 1.5);
+  ajouter(u, u[0] * 2.0);
+  ajouter(u, u[1] + u[0]);
+  afficher(u);
+}
+fonction ah() {
+  soit n = 3;
+  tableau t[n];
+  t[0] = 1.5D;
+  t[1] = t[0] * 2.0;
+  t[2] = n;
+  afficher(t[1], t[2], t);
+  soit d = dico();
+  ranger(d, "a", 1.5S);
+  ranger(d, "b", trouver(d, "a") * 2.0);
+  afficher(d);
+  soit x = 2.0D;
+  tableau v[n];
+  v[0] = 0.0;
+  pour i dans 1..n { v[i] = v[i - 1] + x; }
+  afficher(v);
+  tableau w[4];
+  w[0] = [1, 2];
+  w[1] = w[0];
+  afficher(w[1]);
+  tableau q[n];
+  q[0] = vrai;
+  q[1] = q[0];
+  afficher(q[1]);
+}
+fonction ai() {
+  tableau w[4];
+  w[0] = [1, 2];
+  afficher(w[0]);
+  soit m = [];
+  ajouter(m, [1, 2]);
+  ajouter(m, m[0]);
+  afficher(m[1], m);
+  tableau z[4];
+  z[0] = [1, 2];
+  z[1] = z[0];
+  afficher(z[0]);
+}
+fonction principal() {
+    ae();
+    af();
+    ag();
+    ah();
+    ai();
+}
