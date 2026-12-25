@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """reste (0.61b) : le reste exact de deux flottants quaternaires (le fmod de C, le % de Rust sur les flottants), du signe
-du dividende, sur Lugus et sur Dunon, aux trois largeurs. Le résultat est toujours exact (il tient dans le format) : il
+du dividende, sur Lugus et sur Dunon, aux deux largeurs. Le résultat est toujours exact (il tient dans le format) : il
 est comparé à une référence en fractions exactes, au bit près. Les cas de Belnap : un inconnu donne inconnu, un variable
 variable ; reste(∞, b) et reste(a, 0) donnent variable ; reste(a, ∞) rend a. Les deux compilateurs de chaque machine
 donnent les mêmes mots. Les entiers : le reste signé (celui de Rust), x par zéro rend x."""
@@ -22,7 +22,7 @@ d = tempfile.mkdtemp()
 echecs = 0
 
 # taille, bits de mantisse, exposant maximal (l'infini), biais
-FORMATS = {128: (128, 112, 16383, 8247), 64: (64, 52, 1023, 537), 32: (32, 22, 255, 138)}
+FORMATS = {128: (128, 112, 16383, 8247), 64: (64, 52, 1023, 537)}
 
 
 def verifier(nom, ok, detail=""):
@@ -150,63 +150,55 @@ def cube(t):
     return int(t.replace("#", "").replace("_", ""), 16)
 
 
-# ---------------------------------------------------------------------------------------------- Lugus, les trois largeurs
+# ---------------------------------------------------------------------------------------------- Lugus, les deux largeurs
 pq = paires(128, 700, 7)
 lignes = []
 for i, (a, b) in enumerate(pq):
     lignes.append(f"    a = comme_flottant_petuar({texte128(a)}); b = comme_flottant_petuar({texte128(b)});\n"
                   f"    afficher(texte_cube(bits(reste(a, b))));\n"
                   f"    soit a{i}: flottant_64 = flottant_64(a); soit b{i}: flottant_64 = flottant_64(b);\n"
-                  f"    afficher(bits(a{i}), bits(b{i}), bits(reste(a{i}, b{i})));\n"
-                  f"    soit c{i}: flottant_32 = flottant_32(a); soit e{i}: flottant_32 = flottant_32(b);\n"
-                  f"    afficher(bits(c{i}), bits(e{i}), bits(reste(c{i}, e{i})));\n")
+                  f"    afficher(bits(a{i}), bits(b{i}), bits(reste(a{i}, b{i})));\n")
 src = ("fonction principal() {\n    soit a: flottant_petuar = 0.0Q;\n    soit b: flottant_petuar = 0.0Q;\n"
        + "".join(lignes) + "}\n")
 sortie, chemin = lancer("lugus", src)
 ls = sortie.split("\n")
-ecarts = {128: 0, 64: 0, 32: 0}
+ecarts = {128: 0, 64: 0}
 premier = ""
 try:
     for i, (a, b) in enumerate(pq):
-        r = cube(ls[3 * i])
+        r = cube(ls[2 * i])
         if r != reference(a, b, 128):
             ecarts[128] += 1
             premier = premier or f"Q128 {a:032x} % {b:032x} : {r:032x} au lieu de {reference(a, b, 128):032x}"
-        for f, k in ((64, 1), (32, 2)):
-            x, y, z = (int(v) % (1 << 64) for v in ls[3 * i + k].split())
+        for f, k in ((64, 1),):
+            x, y, z = (int(v) % (1 << 64) for v in ls[2 * i + k].split())
             if z != reference(x, y, f):
                 ecarts[f] += 1
                 premier = premier or f"Q{f} {x:x} % {y:x} : {z:x} au lieu de {reference(x, y, f):x}"
-    verifier(f"Lugus : {len(pq)} restes de 128 bits, et autant de 64 et de 32 bits, au bit près de la référence exacte",
+    verifier(f"Lugus : {len(pq)} restes de 128 bits, et autant de 64 bits, au bit près de la référence exacte",
              not any(ecarts.values()), f"{ecarts} ; {premier}")
 except (ValueError, IndexError) as e:
     verifier("Lugus : les restes", False, f"{e} ; {sortie[:400]}")
 verifier("Lugus : les deux compilateurs, les mêmes mots", memes_mots("lugus", chemin))
 
-# ---------------------------------------------------------------------------------------------- Dunon, 64 et 32 bits
+# ---------------------------------------------------------------------------------------------- Dunon, 64 bits
 pd = paires(64, 700, 11)
 lignes = []
 for i, (a, b) in enumerate(pd):
     lignes.append(f"    a = comme_flottant({a}); b = comme_flottant({b});\n"
-                  f"    afficher(bits(reste(a, b)));\n"
-                  f"    soit c{i}: flottant_32 = flottant_32(a); soit e{i}: flottant_32 = flottant_32(b);\n"
-                  f"    afficher(bits(c{i}), bits(e{i}), bits(reste(c{i}, e{i})));\n")
+                  f"    afficher(bits(reste(a, b)));\n")
 src = "fonction principal() {\n    soit a = 0.0;\n    soit b = 0.0;\n" + "".join(lignes) + "}\n"
 sortie, chemin = lancer("vtx64", src)
 ls = sortie.split("\n")
-ecarts = {64: 0, 32: 0}
+ecarts = {64: 0}
 premier = ""
 try:
     for i, (a, b) in enumerate(pd):
-        r = int(ls[2 * i]) % (1 << 64)
+        r = int(ls[i]) % (1 << 64)
         if r != reference(a, b, 64):
             ecarts[64] += 1
             premier = premier or f"Q64 {a:x} % {b:x} : {r:x} au lieu de {reference(a, b, 64):x}"
-        x, y, z = (int(v) % (1 << 64) for v in ls[2 * i + 1].split())
-        if z != reference(x, y, 32):
-            ecarts[32] += 1
-            premier = premier or f"Q32 {x:x} % {y:x} : {z:x} au lieu de {reference(x, y, 32):x}"
-    verifier(f"Dunon : {len(pd)} restes de 64 bits et autant de 32 bits, au bit près de la référence exacte",
+    verifier(f"Dunon : {len(pd)} restes de 64 bits, au bit près de la référence exacte",
              not any(ecarts.values()), f"{ecarts} ; {premier}")
 except (ValueError, IndexError) as e:
     verifier("Dunon : les restes", False, f"{e} ; {sortie[:400]}")
@@ -216,7 +208,7 @@ verifier("Dunon : les deux compilateurs, les mêmes mots", memes_mots("vtx64", c
 LISIBLE = """fonction principal() {
     afficher(reste(7.5, 2.0), reste(0.0 - 7.5, 2.0), reste(7.5, 0.0 - 2.0), reste(6.0, 2.0), reste(0.0 - 6.0, 2.0));
     afficher(reste(7.5, 0.0), reste(1.0 / 0.0, 2.0), reste(7.5, 1.0 / 0.0), reste(0.0 / 0.0, 2.0));
-    afficher(reste(17, 5), reste(0 - 17, 5), reste(17, 0), reste(17S, 5S), reste(17LL, 0LL - 5LL));
+    afficher(reste(17, 5), reste(0 - 17, 5), reste(17, 0), reste(17LL, 5LL), reste(17LL, 0LL - 5LL));
 }
 """
 ATTENDU = ["1.5 -1.5 1.5 0.0 -0.0", "variable variable 7.5 variable", "2 -2 17 2 2"]

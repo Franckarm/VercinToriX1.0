@@ -2618,3 +2618,20 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   programme n'écrit pas lui-même une adresse longue de l'étage 1 ou 2.
 - Les erreurs sans adresse de retour n'ont pas de ligne : un chemin froid finit par un appel (`x_call`), pas par un saut.
 - Version 947.
+
+## 0.948 : le signe d'un entier qui devient flottant ; plus de nombres de 32 bits
+- Un entier devient flottant par `ITOFS` partout (avant : `ITOF`, sans signe) : `conv`, `expr_x`, les conversions de `vtx128.py`, les mêmes
+  endroits de `vtxc128.vtx`, `forge/forge128.py`. Seul `entier_64` (la lettre `l`) garde `ITOF`, sauf avec `dunon;`.
+- `flottant_signe` : un relatif à côté d'un flottant ; l'opérateur redevient celui du flottant. `maths_d_un_entier` : `racine(9)` devient
+  `racine(flottant(9))`.
+- Retirés : les types `i` et `s`, les nœuds `inombre` et `snombre` (`N_INOMBRE`, `N_SNOMBRE`), leurs suffixes (`5S`, `1.5S` : refusés par le
+  lexeur, `plus_de_32`), 168 fonctions du prélude (`__…_i`, `__…_s`), les routines Q32 (`forge/x64/qflot.s`, 37 entrées), la largeur
+  w = 2 et VFADD, VFSUB, VFMUL, VFDIV (85 à 88) de Lugus : `spu128.py`, `spu128.rs`, `natif128.rs`, `qflot128.rs`, `lugus/lugus.vtx`,
+  `gobannos/flottants.vtx`. Le corpus de Lugus est refait (`spu128/test_lugus.py --corpus`).
+- `A_NAITRE` (« ° » ; `T_ANAITRE`) : la lettre d'un flottant dont la largeur n'est pas encore connue (avant, `largeur_souple` empruntait
+  `s`). Pas « ? » : c'est déjà « on ne sait pas » pour ce que range un dictionnaire.
+- Gardés, parce que ce ne sont pas des nombres de 32 bits du langage : `binaire32`, `quaternaire32` (32 logiques dans un mot), `point32`, les
+  quatre voies d'un point, et ce que les autres écrivent en 32 bits (fichiers, x86, SPIR-V, la moitié basse d'une boucle sur la carte).
+- Restent au dépôt, jamais livrés : Senos (SPU-32, `vtxc/vtxc.vtx`, le Rust de `main.rs`) et l'ancien compilateur de Dunon
+  (`vtxc64.vtx`, qui connaît encore `entier_32`). Des essais de la machine Rust s'en servent. À retirer avec le grand ménage de la 1.0.
+- Version 948.

@@ -6,7 +6,7 @@
 
 // @MODULES@
 
-use qflot128::{Q128, Q32, Q64};
+use qflot128::{Q128, Q64};
 use spu128::Spu128;
 
 const M64: u128 = 0xFFFF_FFFF_FFFF_FFFF;

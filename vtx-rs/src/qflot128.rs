@@ -1,5 +1,5 @@
 // Les flottants quaternaires de Lugus (le SPU-128) : 32, 64 et 128 bits, en entiers. Mêmes résultats que la référence
-// exacte en fractions (spu64/qflot.py, formats Q32, Q64, Q128). Le format de 128 bits est celui du flottant_petuar :
+// exacte en fractions (spu64/qflot.py, formats Q64, Q128). Le format de 128 bits est celui du flottant_petuar :
 // quit d'état (Belnap : 0 inconnu, 1 négatif, 2 positif, 3 variable), exposant de 14 bits (16383 : l'infini), mantisse de
 // 112 bits ; valeur : mantisse × 4^(max(E, 1) − 8247). Arrondi au plus proche, pair au milieu. Les calculs intermédiaires
 // se font sur 256 bits (U256) : un produit de deux mantisses de 112 bits en a 224.
@@ -153,7 +153,6 @@ pub struct Fmt {
     pub taille: u32,
 }
 
-pub const Q32: Fmt = Fmt { p: 22, ebits: 8, biais: 138, taille: 32 };
 pub const Q64: Fmt = Fmt { p: 52, ebits: 10, biais: 537, taille: 64 };
 pub const Q128: Fmt = Fmt { p: 112, ebits: 14, biais: 8247, taille: 128 };
 
@@ -394,7 +393,6 @@ impl Fmt {
 pub fn format(w: u32) -> Fmt {
     match w {
         1 => Q64,
-        2 => Q32,
         _ => Q128,
     }
 }
@@ -895,7 +893,6 @@ impl Fmt {
     pub fn vers_ieee(&self, a: u128) -> u128 {
         let k = self.taille;
         let (pp, b, emax): (i64, i64, u128) = match k {
-            32 => (24, 127, 255),
             64 => (53, 1023, 2047),
             _ => (113, 16383, 32767),
         };
@@ -945,7 +942,6 @@ impl Fmt {
     pub fn de_ieee(&self, d: u128) -> u128 {
         let k = self.taille;
         let (pp, b, emax): (i64, i64, u128) = match k {
-            32 => (24, 127, 255),
             64 => (53, 1023, 2047),
             _ => (113, 16383, 32767),
         };

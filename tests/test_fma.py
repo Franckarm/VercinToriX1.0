@@ -2,8 +2,8 @@
 """multiplier_ajouter exact, en un seul arrondi (0.65, docs/vtx-reactions.md section 71).
 
 a · b + c calculé sans arrondi (les mantisses en grands entiers), puis arrondi une seule fois au plus proche, pair au
-milieu, comme la machine. Vérifié, au bit près d'une référence en fractions exactes (spu64/qflot.py) : Lugus (128, 64 et
-32 bits) et Dunon (64 et 32 bits), tirés au hasard avec les bords (sous-normaux, exposants extrêmes, annulations, milieux
+milieu, comme la machine. Vérifié, au bit près d'une référence en fractions exactes (spu64/qflot.py) : Lugus (128 et
+64 bits) et Dunon (64 bits), tirés au hasard avec les bords (sous-normaux, exposants extrêmes, annulations, milieux
 d'arrondi, débordements) ; compilé (Lugus : vtxc128 seul, 0.851) de chaque machine ; les états de Belnap et les
 infinis comme a · b + c ; sur les entiers, a · b + c.
 
@@ -24,7 +24,7 @@ ici = os.path.dirname(os.path.abspath(__file__))
 racine = os.path.dirname(ici)
 sys.path.insert(0, racine)
 sys.path.insert(0, os.path.join(racine, "spu64"))
-from qflot import Q32, Q64, Q128  # noqa: E402
+from qflot import Q64, Q128  # noqa: E402
 
 X = ".exe" if os.name == "nt" else ""
 BIN = os.path.join(racine, "vtx-rs", "target", "release")
@@ -99,7 +99,7 @@ def programme(machine, largeur, cas):
                 "t[2 * i + 1]))); }\nfonction principal() {\n    soit t = [" + lignes + "];\n"
                 "    pour i dans 0..longueur(t) / 6 {\n        soit r = bits(multiplier_ajouter(prendre(t, 3 * i), "
                 "prendre(t, 3 * i + 1), prendre(t, 3 * i + 2)));\n        afficher(r);\n    }\n}\n")
-    ty, cf = ("flottant_32", "comme_flottant_32") if largeur == 32 else ("flottant", "comme_flottant")
+    ty, cf = "flottant", "comme_flottant"
     lignes = ", ".join(str(v) for t in cas for v in t)
     return (f"fonction prendre(t, i): {ty} {{ retour {cf}(t[i]); }}\nfonction principal() {{\n    soit t = [" + lignes
             + "];\n    pour i dans 0..longueur(t) / 3 {\n        soit r = bits(multiplier_ajouter(prendre(t, 3 * i), "
@@ -119,8 +119,7 @@ def lire(sortie, largeur):
     return r
 
 
-for machine, largeur, F, graine in (("lugus", 128, Q128, 1), ("lugus", 64, Q64, 2), ("lugus", 32, Q32, 3),
-                                    ("dunon", 64, Q64, 4), ("dunon", 32, Q32, 5)):
+for machine, largeur, F, graine in (("lugus", 128, Q128, 1), ("lugus", 64, Q64, 2), ("dunon", 64, Q64, 4)):
     cas = cas_de(F, graine)
     chemin = os.path.join(d, f"fma_{machine}_{largeur}.vtx")
     src = programme(machine, largeur, cas)

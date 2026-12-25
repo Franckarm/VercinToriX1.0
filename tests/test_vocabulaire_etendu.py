@@ -125,9 +125,9 @@ verifier("les flottants comme math de Python (racine cubique, hypoténuse, logar
 for f, machine in (("variantes", "lugus"), ("valeurs", "lugus"), ("dunon", "vtx64")):
     att = open(os.path.join(VOC, f + ".attendu"), encoding="utf-8").read()
     s = jouer(machine, os.path.join(VOC, f + ".vtx"))
-    quoi = {"variantes": "les variantes : 64 et 32 bits, entiers de 32 et de 128 bits",
+    quoi = {"variantes": "les variantes : 64 bits, entiers de 128 bits",
             "valeurs": "les mots qui prennent une fonction (transformer, filtrer, plier, trier_par…)",
-            "dunon": "Dunon : le vocabulaire des nombres de 0.6za et les variantes de 32 bits"}[f]
+            "dunon": "Dunon : le vocabulaire des nombres de 0.6za et les variantes"}[f]
     verifier(quoi, s == att, repr(s[:300]))
 
 # une fonction du programme qui porte le nom d'un mot garde la main, sur les deux machines

@@ -1,0 +1,2 @@
+ligne 1 : « flottant_32 » : vtx compte en 128 bits, ou en 64 ; les nombres de 32 bits n'existent plus ; écrivez flottant, ou flottant_64
+ligne 1 : « flottant_32 » : vtx compte en 128 bits, ou en 64 ; les nombres de 32 bits n'existent plus ; écrivez flottant, ou flottant_64

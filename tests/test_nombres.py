@@ -46,7 +46,7 @@ def memes_mots(chemin):
 
 
 
-ATTENDU = "prix arrondi au centime : 12.46 ; à la dizaine : 10.0\npartie entière et décimale : 12.0 0.4566999999999999999999999999999996\n  température -3.5 : positive ? faux gel ? vrai sue ? vrai dans [-1, 3] ? faux\n  température 0.0 : positive ? faux gel ? faux sue ? vrai dans [-1, 3] ? vrai\n  température 2.25 : positive ? vrai gel ? faux sue ? vrai dans [-1, 3] ? vrai\n  température variable : positive ? variable gel ? variable sue ? faux dans [-1, 3] ? variable\nune case jamais écrite : inconnu positive ? inconnu sue ? faux\nentiers : -1 vrai 7 10 vrai\nentier de 128 bits : -1 vrai 1\n64 et 32 bits : -7.0 -0.25 -7.3 1.0 faux\nl'infini : vrai faux 0.0\nun tiers : 1.0 vrai faux 0.0 0.3333333333333333333333333333333333\n"
+ATTENDU = "prix arrondi au centime : 12.46 ; à la dizaine : 10.0\npartie entière et décimale : 12.0 0.4566999999999999999999999999999996\n  température -3.5 : positive ? faux gel ? vrai sue ? vrai dans [-1, 3] ? faux\n  température 0.0 : positive ? faux gel ? faux sue ? vrai dans [-1, 3] ? vrai\n  température 2.25 : positive ? vrai gel ? faux sue ? vrai dans [-1, 3] ? vrai\n  température variable : positive ? variable gel ? variable sue ? faux dans [-1, 3] ? variable\nune case jamais écrite : inconnu positive ? inconnu sue ? faux\nentiers : -1 vrai 7 10 vrai\nentier de 128 bits : -1 vrai 1\n64 bits : -7.0 -0.25 -7.3 -1.0 faux\nl'infini : vrai faux 0.0\nun tiers : 1.0 vrai faux 0.0 0.3333333333333333333333333333333333\n"
 
 EX = os.path.join(racine, "exemples128", "nombres.vtx")
 ok, det = memes_mots(EX)

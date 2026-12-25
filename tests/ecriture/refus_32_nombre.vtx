@@ -1,0 +1,4 @@
+fonction principal() {
+    soit t = [1.0, 2.5S];
+    afficher(t);
+}

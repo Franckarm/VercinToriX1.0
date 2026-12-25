@@ -100,7 +100,7 @@ STRUCTURES = """importer "forme.vtx" comme fo;
 enumeration Outil { crayon, gomme, pinceau = 10 }
 structure Centre { x: flottant, y: flottant }
 structure Cercle { centre: Centre, rayon: flottant, plein: logique, outil: Outil, nom: texte, tags: texte[], notes: entier[][],
-                   autres: Centre[], mesures: flottant[], etats: logique[], ecart: relatif, petit: entier_32, court: flottant_32,
+                   autres: Centre[], mesures: flottant[], etats: logique[], ecart: relatif, petit: entier_64, court: flottant_64,
                    f: fonction(entier): entier, r2: relatif[], n; nm: texte[][] }
 structure Noeud { v, suivant: Noeud }
 structure Vide { }
@@ -110,7 +110,7 @@ fonction double(x) { retour 2 * x; }
 fonction faire(x: flottant): Cercle {
     retour Cercle { centre: Centre { x: x, y: 2.0 }, rayon: 3.5, plein: vrai, outil: Outil.gomme, nom: "un \\"beau\\" cercle",
                     tags: ["a", "b"], notes: [[1, 2], [3]], mesures: [0.5, 1.5], etats: [vrai, inconnu], ecart: 0 - 7, petit: 12,
-                    court: flottant_32(1.5), f: double, r2: [0 - 1, 2], n: 5, nm: [["x"], ["y", "z"]] };
+                    court: flottant_64(1.5), f: double, r2: [0 - 1, 2], n: 5, nm: [["x"], ["y", "z"]] };
 }
 fonction liste_de(n): Noeud {
     soit t: Noeud = nul;

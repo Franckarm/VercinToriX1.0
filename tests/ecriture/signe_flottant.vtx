@@ -1,0 +1,24 @@
+// 0.948 : un entier devient flottant tel qu'il s'affiche, avec son signe ; racine(2) et sinus(2) ont tous les chiffres du flottant
+structure P { x: flottant; n: relatif; }
+fonction moitie(v) { retour v / 2.0; }
+fonction rendu(a: relatif): flottant { retour a; }
+fonction recu(v: flottant) { afficher(v); }
+fonction principal() {
+    soit a: relatif = -3;
+    soit n = -3;
+    soit x: flottant = a;
+    afficher(x, flottant(a), flottant(n), flottant_64(a), a * 1.5, n + 0.5);
+    recu(a); recu(n); afficher(rendu(a), moitie(a), moitie(n));
+    soit p = P { x: a, n: -8 };
+    afficher(p.x, p.n / 2, p.n / 2.0); p.x = n; afficher(p.x);
+    soit t: flottant[] = [a, n, 2]; t[2] = a; ajouter(t, n); afficher(t);
+    soit d: flottant_64[] = [a, 1.5]; d[1] = n; afficher(d);
+    soit r: relatif[] = [-1, 4]; soit z: flottant[] = [r[0]]; pour v dans r { ajouter(z, v); } afficher(z);
+    afficher(x * -3, x + (2 - 5), 1.5 * (2 - 5), abs(a) * 1.0, abs(x) < 4.0);
+    pour i dans 3..7 { ecrire(flottant(i - 5) * 0.5, " "); }
+    afficher("");
+    afficher(a < 1.0, a < -3.5, 0.5 > a, n < 1.0, a / 2.0, 3.0 / a, a == -3.0);
+    soit k: relatif = 7 - 9; soit total = 0.0; total += k; total -= n; afficher(total);
+    afficher(racine(9), racine(2), sinus(2), puissance(2, -1), plancher(-7), exponentielle(1));
+    afficher(si a < 0 { 1.5 } sinon { a }, max(x, -1.0));
+}

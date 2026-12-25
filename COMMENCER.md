@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.947)
+# Commencer avec Vercintorix (0.948)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -173,7 +173,7 @@ fonction principal() {
 ## 5. L'essentiel du langage en quelques lignes
 
 - Une instruction finit par `;` ; un bloc est entre `{ }` ; un commentaire commence par `//`.
-- `soit x = 5;` crée une variable ; `x = x + 1;` la change. Types : entier (128 bits, par défaut), `flottant` (`1.5`, quaternaire de 128 bits), `entier_32` (`5S`), `flottant_64` (`1.5D`), `logique`, `texte` (`"abc"`), `point` (`#FF6020`), ou une structure.
+- `soit x = 5;` crée une variable ; `x = x + 1;` la change. Types : entier (128 bits, par défaut), `flottant` (`1.5`, quaternaire de 128 bits), `flottant_64` (`1.5D`), `logique`, `texte` (`"abc"`), `point` (`#FF6020`), ou une structure.
 - `si … { } sinon { }`, `tantque … { }`, `pour i dans a..b { }` (b exclu), `arrêter;`, `continuer;`.
 - `fonction nom(a, b: flottant): flottant { retour …; }`.
 - La mémoire : quatre étages, chacun fait de cubes (les fréquences) ; `@2[100]` lit ou écrit la place 100 de l'étage 2 ; un cube se nomme : `cube relief @2;` puis `@relief[i]`.

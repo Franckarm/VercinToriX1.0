@@ -381,10 +381,8 @@ fonction __fermer_n(code, vit, dure, boite, places, efface, n) {
     retour c;
 }
 fonction __fermer_v_e(c, k, v) { @[c + k] = v; retour c; }
-fonction __fermer_v_i(c, k, v: entier_32) { @[c + k] = v; retour c; }
 fonction __fermer_v_l(c, k, v: entier_64) { @[c + k] = v; retour c; }
 fonction __fermer_v_f(c, k, v: flottant_64) { @[c + k] = bits(v); retour c; }
-fonction __fermer_v_s(c, k, v: flottant_32) { @[c + k] = bits(v); retour c; }
 fonction __fermer_v_x(c, k, v: flottant_petuar) { @[c + k] = bits(v); retour c; }
 fonction __fermer_v_w(c, k, v: entier_128) { @[c + k] = v; retour c; }
 fonction __fermer_v_p(c, k, v: point) { @[c + k] = bits(v); retour c; }
@@ -573,14 +571,10 @@ fonction trace_erreur(): texte {
 }
 fonction __boite_lire_e(a) { retour @[a]; }
 fonction __boite_ecrire_e(a, v) { @[a] = v; }
-fonction __boite_lire_i(a): entier_32 { retour entier_32(@[a]); }
-fonction __boite_ecrire_i(a, v: entier_32) { @[a] = v; }
 fonction __boite_lire_l(a): entier_64 { retour entier_64(@[a]); }
 fonction __boite_ecrire_l(a, v: entier_64) { @[a] = v; }
 fonction __boite_lire_f(a): flottant_64 { retour comme_flottant(@[a]); }
 fonction __boite_ecrire_f(a, v: flottant_64) { @[a] = bits(v); }
-fonction __boite_lire_s(a): flottant_32 { retour comme_flottant_32(@[a]); }
-fonction __boite_ecrire_s(a, v: flottant_32) { @[a] = bits(v); }
 fonction __boite_lire_x(a): flottant_petuar { retour comme_flottant_petuar(@[a]); }
 fonction __boite_ecrire_x(a, v: flottant_petuar) { @[a] = bits(v); }
 fonction __boite_lire_w(a): entier_128 { retour entier_128(@[a]); }
@@ -1220,10 +1214,6 @@ fonction ecrire_flottant(c, x: flottant, d) {
     soit b = bits(x);
     __ecrire_quat(c, b >> 62, (b >> 52) & 1023, b & 4503599627370495, 52, 537, 1023, d);
 }
-fonction ecrire_flottant_32(c, x: flottant_32, d) {
-    soit b = bits(x);
-    __ecrire_quat(c, (b >> 30) & 3, (b >> 22) & 255, b & 4194303, 22, 138, 255, d);
-}
 fonction ecrire_logique(c, l: logique) {
     selon l {
         vrai { __mettre_mot(c, 118, 114, 97, 105); }
@@ -1259,21 +1249,8 @@ fonction afficher(x) {
     ecrire_entier(1, x);
     ecrire_car(1, 10);
 }
-fonction __signe32(x: entier_32) {
-    soit v = entier(x);
-    si v >= 2147483648 { retour v - 4294967296; }
-    retour v;
-}
-fonction __afficher_i(x: entier_32) {
-    ecrire_entier(1, __signe32(x));
-    ecrire_car(1, 10);
-}
 fonction __afficher_f(x: flottant) {
     ecrire_flottant(1, x, (0 - 1));
-    ecrire_car(1, 10);
-}
-fonction __afficher_s(x: flottant_32) {
-    ecrire_flottant_32(1, x, (0 - 1));
     ecrire_car(1, 10);
 }
 fonction __afficher_q(x: logique) {
@@ -1287,14 +1264,8 @@ fonction __afficher_t(t) {
 fonction ecrire(x) {
     ecrire_entier(1, x);
 }
-fonction __ecrire_i(x: entier_32) {
-    ecrire_entier(1, __signe32(x));
-}
 fonction __ecrire_f(x: flottant) {
     ecrire_flottant(1, x, (0 - 1));
-}
-fonction __ecrire_s(x: flottant_32) {
-    ecrire_flottant_32(1, x, (0 - 1));
 }
 fonction __ecrire_q(x: logique) {
     ecrire_logique(1, x);
@@ -1320,19 +1291,9 @@ fonction texte(n): texte {
     ecrire_entier(t, n);
     retour __texte_fin(t);
 }
-fonction __texte_i(x: entier_32): texte {
-    soit t = __verifier(nouveau(16));
-    ecrire_entier(t, __signe32(x));
-    retour __texte_fin(t);
-}
 fonction __texte_f(x: flottant): texte {
     soit t = __verifier(nouveau(40));
     ecrire_flottant(t, x, (0 - 1));
-    retour __texte_fin(t);
-}
-fonction __texte_s(x: flottant_32): texte {
-    soit t = __verifier(nouveau(32));
-    ecrire_flottant_32(t, x, (0 - 1));
     retour __texte_fin(t);
 }
 fonction __texte_q(x: logique): texte {
@@ -2283,7 +2244,7 @@ fonction __xarrondi(m: entier_128, ex, collant, p, b, emax): entier_128 {
 }
 // arrondi quaternaire de m × 2^ex (ex signé) à p bits de mantisse (p/2 quits, le premier non nul), de biais bi et
 // d'exposant infini emax : rend exposant << p, plus la mantisse (sans l'état) ; collant : des bits non nuls sous m.
-// Le même pour les trois flottants de Vercintorix : 32 (22 bits, biais 138), 64 (52, 537), petuar (112, 8247).
+// Le même pour les deux flottants de Vercintorix : 64 (52 bits, biais 537), petuar (112, 8247).
 fonction __qa(m: entier_128, ex, collant, p, bi, emax): entier_128 {
     si m == 0LL { retour 0LL; }
     soit n = __xbits(m);
@@ -2567,7 +2528,6 @@ fonction __pq_de_f(dx: flottant): entier_128 {
     si e == 0 { e = 1; }
     retour __pq_signe(s) | __pq_arrondi(entier_128_de(0, m), 2 * (e - 537), 0);
 }
-fonction __pq_de_s(x: flottant_32): entier_128 { retour __pq_de_f(flottant(x)); }
 // vers le flottant de 64 bits, en un seul arrondi (quaternaire, 26 quits)
 fonction __pq_vers_f(a: entier_128): flottant {
     soit st = __pq_etat(a);
@@ -2576,15 +2536,6 @@ fonction __pq_vers_f(a: entier_128): flottant {
     si __pq_ef(a) == 16383 { retour __f_inf(st & 1); }
     soit r = __qa(__pq_mant(a), __pq_ex2(a), 0, 52, 537, 1023);
     retour comme_flottant((st << 62) | bas(r));
-}
-// vers le flottant de 32 bits, en un seul arrondi (11 quits)
-fonction __pq_vers_s(a: entier_128): flottant_32 {
-    soit st = __pq_etat(a);
-    si st == 0 { retour comme_flottant_32(0); }
-    si st == 3 { retour comme_flottant_32(3221225472); }
-    si __pq_ef(a) == 16383 { retour comme_flottant_32((st << 30) | 1069547520); }
-    soit r = __qa(__pq_mant(a), __pq_ex2(a), 0, 22, 138, 255);
-    retour comme_flottant_32((st << 30) | bas(r));
 }
 // vers entier_petuar en tronquant vers zéro, saturé aux bornes ; inconnu et variable donnent 0
 fonction __pq_vers_w(a: entier_128): entier_128 {
@@ -5237,7 +5188,7 @@ fonction instructions() {
     retour __service(25, 0);
 }
 // ---- le vocabulaire des nombres (0.6z) : un mot pour tous les types. Sans suffixe : l'entier (lu signé) ; le
-// compilateur choisit __mot_x, _f, _s (les flottants de 128, 64 et 32 bits), _w, _i (les entiers de 128 et 32 bits)
+// compilateur choisit __mot_x, _f (les flottants de 128 et 64 bits), _w (l'entier de 128 bits)
 // d'après le type des arguments. Une question rend un logique : un flottant inconnu ou variable le reste (le doute ne
 // se comble pas) ; un entier, lui, est toujours su.
 fonction est_positif(x): logique { retour logique(x .> 0); }
@@ -5325,19 +5276,6 @@ fonction __entre_f(v: flottant, a: flottant, b: flottant): logique { retour __en
 fonction __ecart_f(a: flottant, b: flottant): flottant { retour flottant_64(__ecart_x(flottant_petuar(a), flottant_petuar(b))); }
 fonction __borne_f(v: flottant, a: flottant, b: flottant): flottant { retour flottant_64(__borne_x(flottant_petuar(v), flottant_petuar(a), flottant_petuar(b))); }
 fonction __arrondi2_f(v: flottant, n): flottant { retour flottant_64(__arrondi2_x(flottant_petuar(v), n)); }
-fonction __signe_s(v: flottant_32): flottant_32 { retour flottant_32(__signe_x(flottant_petuar(v))); }
-fonction __est_positif_s(v: flottant_32): logique { retour __est_positif_x(flottant_petuar(v)); }
-fonction __est_negatif_s(v: flottant_32): logique { retour __est_negatif_x(flottant_petuar(v)); }
-fonction __est_nul_s(v: flottant_32): logique { retour __est_nul_x(flottant_petuar(v)); }
-fonction __est_infini_s(v: flottant_32): logique { retour __est_infini_x(flottant_petuar(v)); }
-fonction __est_entier_s(v: flottant_32): logique { retour __est_entier_x(flottant_petuar(v)); }
-fonction __est_su_s(v: flottant_32): logique { retour __est_su_x(flottant_petuar(v)); }
-fonction __partie_entiere_s(v: flottant_32): flottant_32 { retour flottant_32(__partie_entiere_x(flottant_petuar(v))); }
-fonction __partie_decimale_s(v: flottant_32): flottant_32 { retour flottant_32(__partie_decimale_x(flottant_petuar(v))); }
-fonction __entre_s(v: flottant_32, a: flottant_32, b: flottant_32): logique { retour __entre_x(flottant_petuar(v), flottant_petuar(a), flottant_petuar(b)); }
-fonction __ecart_s(a: flottant_32, b: flottant_32): flottant_32 { retour flottant_32(__ecart_x(flottant_petuar(a), flottant_petuar(b))); }
-fonction __borne_s(v: flottant_32, a: flottant_32, b: flottant_32): flottant_32 { retour flottant_32(__borne_x(flottant_petuar(v), flottant_petuar(a), flottant_petuar(b))); }
-fonction __arrondi2_s(v: flottant_32, n): flottant_32 { retour flottant_32(__arrondi2_x(flottant_petuar(v), n)); }
 fonction __signe_w(x: entier_128): entier_128 { si x < 0LL { retour 0LL - 1LL; } si x > 0LL { retour 1LL; } retour 0LL; }
 fonction __est_positif_w(x: entier_128): logique { retour logique(x > 0LL); }
 fonction __est_negatif_w(x: entier_128): logique { retour logique(x < 0LL); }
@@ -5351,19 +5289,6 @@ fonction __entre_w(x: entier_128, a: entier_128, b: entier_128): logique { retou
 fonction __ecart_w(a: entier_128, b: entier_128): entier_128 { si a > b { retour a - b; } retour b - a; }
 fonction __borne_w(x: entier_128, a: entier_128, b: entier_128): entier_128 { si x < a { retour a; } si x > b { retour b; } retour x; }
 fonction __arrondi2_w(x: entier_128, n): entier_128 { retour x; }
-fonction __signe_i(x: entier_32): entier_32 { si x .< 0S { retour 0S - 1S; } si x .> 0S { retour 1S; } retour 0S; }
-fonction __est_positif_i(x: entier_32): logique { retour logique(x .> 0S); }
-fonction __est_negatif_i(x: entier_32): logique { retour logique(x .< 0S); }
-fonction __est_nul_i(x: entier_32): logique { retour logique(x == 0S); }
-fonction __est_infini_i(x: entier_32): logique { retour faux; }
-fonction __est_entier_i(x: entier_32): logique { retour vrai; }
-fonction __est_su_i(x: entier_32): logique { retour vrai; }
-fonction __partie_entiere_i(x: entier_32): entier_32 { retour x; }
-fonction __partie_decimale_i(x: entier_32): entier_32 { retour 0S; }
-fonction __entre_i(x: entier_32, a: entier_32, b: entier_32): logique { retour logique(x .>= a && x .<= b); }
-fonction __ecart_i(a: entier_32, b: entier_32): entier_32 { si a .> b { retour a - b; } retour b - a; }
-fonction __borne_i(x: entier_32, a: entier_32, b: entier_32): entier_32 { si x .< a { retour a; } si x .> b { retour b; } retour x; }
-fonction __arrondi2_i(x: entier_32, n): entier_32 { retour x; }
 // ---- 0.61 : le vocabulaire étendu (écrit par vtxc/vocabulaire.py : ne pas retoucher à la main)
 
 fonction __vn_etat(v: flottant_petuar) { retour __pq_etat(bits(v)); }
@@ -5466,7 +5391,6 @@ fonction __multiplier_ajouter_x(a: flottant_petuar, b: flottant_petuar, c: flott
 fonction carre(x) { retour x * x; }
 fonction __carre_x(v: flottant_petuar): flottant_petuar { retour v * v; }
 fonction __carre_w(x: entier_128): entier_128 { retour x * x; }
-fonction __carre_i(x: entier_32): entier_32 { retour x * x; }
 // remapper : Arduino map, UE FMath::GetMappedRangeValueUnclamped, Blender « Map Range »
 fonction remapper(x, a1, b1, a2, b2) {
     si b1 == a1 { retour a2; }
@@ -5483,13 +5407,11 @@ fonction __est_fini_x(v: flottant_petuar): logique {
     retour logique(!__vn_infini(v));
 }
 fonction __est_fini_w(x: entier_128): logique { retour vrai; }
-fonction __est_fini_i(x: entier_32): logique { retour vrai; }
 // reste : Rust % sur les flottants et les entiers signés, C fmod, UE FMath::Fmod ; exact, du signe du dividende ;
 // reste(x, 0.0) : variable (un entier par zéro rend x, comme la machine)
 fonction reste(a, b) { retour a .% b; }
 fonction __reste_x(a: flottant_petuar, b: flottant_petuar): flottant_petuar { retour __vn_reste(a, b); }
 fonction __reste_w(a: entier_128, b: entier_128): entier_128 { si b == 0LL { retour a; } retour a % b; }
-fonction __reste_i(a: entier_32, b: entier_32): entier_32 { retour a .% b; }
 
 // -- famille « flottants » (Rust f64, UE FMath, Blender) : le flottant principal, et ses variantes
 // racine_cubique : Rust cbrt
@@ -5530,7 +5452,6 @@ fonction copier_signe(x: flottant_petuar, s: flottant_petuar): flottant_petuar {
 // milieu, comme la machine), sur chaque flottant ; sur les entiers, a · b + c
 fonction multiplier_ajouter(a, b, c) { retour a * b + c; }
 fonction __multiplier_ajouter_w(a: entier_128, b: entier_128, c: entier_128): entier_128 { retour a * b + c; }
-fonction __multiplier_ajouter_i(a: entier_32, b: entier_32, c: entier_32): entier_32 { retour a * b + c; }
 // le produit exact de deux grands entiers (limbes de 16 bits, le plus bas d'abord)
 fonction __bn_produit(a, b) {
     soit r = __bn_neuf(0);
@@ -5667,28 +5588,6 @@ fonction __multiplier_ajouter_f(a: flottant, b: flottant, c: flottant): flottant
     si ec == 0 { ec = 1; }
     soit r = __vn_fma_coeur(sa, __bn_neuf(x & q), ea, sb, __bn_neuf(y & q), eb, sc, __bn_neuf(z & q), ec, 52, 537, 1023);
     retour comme_flottant((r[0] << 62) | (r[1] << 52) | __bn_valeur(r[2]));
-}
-fonction __multiplier_ajouter_s(a: flottant_32, b: flottant_32, c: flottant_32): flottant_32 {
-    // 0.65 : le flottant de 32 bits, exact puis arrondi une seule fois
-    soit x = bits(a);
-    soit y = bits(b);
-    soit z = bits(c);
-    soit q = 4194303;
-    soit ea = (x >> 22) & 255;
-    soit eb = (y >> 22) & 255;
-    soit ec = (z >> 22) & 255;
-    soit sa = (x >> 30) & 3;
-    soit sb = (y >> 30) & 3;
-    soit sc = (z >> 30) & 3;
-    si sa == 0 || sa == 3 || sb == 0 || sb == 3 || sc == 0 || sc == 3 || ea == 255 || eb == 255 || ec == 255
-            || (x & q) == 0 || (y & q) == 0 || (z & q) == 0 {
-        retour a * b + c;
-    }
-    si ea == 0 { ea = 1; }
-    si eb == 0 { eb = 1; }
-    si ec == 0 { ec = 1; }
-    soit r = __vn_fma_coeur(sa, __bn_neuf(x & q), ea, sb, __bn_neuf(y & q), eb, sc, __bn_neuf(z & q), ec, 22, 138, 255);
-    retour comme_flottant_32((r[0] << 30) | (r[1] << 22) | __bn_valeur(r[2]));
 }
 fonction __vn_puissance_exacte(b: flottant_petuar, k): flottant_petuar {
     // b^k par carrés successifs (k signé) : exact tant que le résultat tient dans la mantisse
@@ -6859,85 +6758,6 @@ fonction __trier_par_f(t, __fv) {
         t[j] = x;
     }
 }
-// ---- 0.947 : les mêmes, pour les cases d'un flottant_32[] (32 bits) ; celles d'un flottant_64[] prennent les versions _f
-fonction __ecrire_tab_s(c, t, p) {
-    si (t >> 62) != 3 { __pas_tableau(c, t); retour; }
-    pour i dans 0..longueur(t) {
-        __tab_debut(c, i);
-        si p > 1 { __ecrire_tab_s(c, t[i], p - 1); } sinon { ecrire_flottant_32(c, comme_flottant_32(t[i]), (0 - 1)); }
-    }
-    __tab_fin(c, longueur(t));
-}
-fonction __afficher_tab_s(t, p) { __ecrire_tab_s(1, t, p); ecrire_car(1, 10); }
-fonction __texte_tab_s(t, p): texte {
-    soit r = __verifier(nouveau(__place_tab(t, p, 45)));
-    __ecrire_tab_s(r, t, p);
-    retour __texte_fin(r);
-}
-fonction __somme_s(t): flottant_32 {
-    soit p = t & 16777215;
-    soit d = @3[p + 2];
-    soit s = 0.0S;
-    pour k dans 0..@3[p] {
-        s = s + comme_flottant_32(@3[d + k]);
-    }
-    retour s;
-}
-fonction __cle_s(b) {
-    si (b >> 30) == 1 {
-        retour 2147483647 - b;
-    }
-    retour b;
-}
-fonction __trier_s(t) {
-    soit p = t & 16777215;
-    soit d = @3[p + 2];
-    soit n = @3[p];
-    soit ecart = n / 2;
-    tantque ecart > 0 {
-        pour i dans ecart..n {
-            soit x = @3[d + i];
-            soit j = i;
-            tantque j >= ecart && __cle_s(@3[d + j - ecart]) > __cle_s(x) {
-                @3[d + j] = @3[d + j - ecart];
-                j = j - ecart;
-            }
-            @3[d + j] = x;
-        }
-        ecart = ecart / 2;
-    }
-}
-fonction __maximum_s(t): flottant_32 { si longueur(t) == 0 { retour comme_flottant_32(0); } soit m = comme_flottant_32(t[0]); pour x dans t { si comme_flottant_32(x) > m { m = comme_flottant_32(x); } } retour m; }
-fonction __minimum_s(t): flottant_32 { si longueur(t) == 0 { retour comme_flottant_32(0); } soit m = comme_flottant_32(t[0]); pour x dans t { si comme_flottant_32(x) < m { m = comme_flottant_32(x); } } retour m; }
-fonction __produit_s(t): flottant_32 { soit p = 1.0S; pour x dans t { p = p * comme_flottant_32(x); } retour p; }
-fonction __moyenne_s(t): flottant_32 { si longueur(t) == 0 { retour comme_flottant_32(0); } retour __somme_s(t) / flottant_32(longueur(t)); }
-fonction __mediane_s(t): flottant_32 {
-    soit n = longueur(t);
-    si n == 0 { retour comme_flottant_32(0); }
-    soit c = copie(t);
-    __trier_s(c);
-    si n % 2 == 1 { retour comme_flottant_32(c[n / 2]); }
-    retour (comme_flottant_32(c[n / 2 - 1]) + comme_flottant_32(c[n / 2])) / 2.0S;
-}
-fonction __cumul_s(t) { soit r = tableau(0); soit s = 0.0S; pour x dans t { s = s + comme_flottant_32(x); ajouter(r, bits(s)); } retour r; }
-fonction __differences_s(t) { soit r = tableau(0); pour i dans 1..longueur(t) { soit s = comme_flottant_32(t[i]) - comme_flottant_32(t[i - 1]); ajouter(r, bits(s)); } retour r; }
-fonction __trier_decroissant_s(t) { __trier_s(t); inverser(t); }
-fonction __est_trie_s(t) { pour i dans 1..longueur(t) { si comme_flottant_32(t[i]) < comme_flottant_32(t[i - 1]) { retour 0; } } retour 1; }
-fonction __trier_par_s(t, __fv) {
-    pour i dans 1..longueur(t) {
-        soit x = t[i];
-        soit kx = comme_flottant_32(__fv(x));
-        soit j = i;
-        tantque j > 0 && comme_flottant_32(__fv(t[j - 1])) > kx { t[j] = t[j - 1]; j = j - 1; }
-        t[j] = x;
-    }
-}
-fonction __texte_dico_s(d, nb): texte {
-    soit k = cles(d);
-    soit r = car_texte('{');
-    pour i, v dans valeurs(d) { r = __dico_suite(r, k[i], nb, texte(comme_flottant_32(v))); }
-    retour __texte_plus(r, car_texte('}'));
-}
 fonction __maximum_x(t): flottant_petuar { si longueur(t) == 0 { retour comme_flottant_petuar(0); } soit m = comme_flottant_petuar(t[0]); pour x dans t { si comme_flottant_petuar(x) > m { m = comme_flottant_petuar(x); } } retour m; }
 fonction __minimum_x(t): flottant_petuar { si longueur(t) == 0 { retour comme_flottant_petuar(0); } soit m = comme_flottant_petuar(t[0]); pour x dans t { si comme_flottant_petuar(x) < m { m = comme_flottant_petuar(x); } } retour m; }
 fonction __produit_x(t): flottant_petuar { soit p = 1.0Q; pour x dans t { p = p * comme_flottant_petuar(x); } retour p; }
@@ -7066,7 +6886,6 @@ fonction __decimales_f(x: flottant, n): texte {
     ecrire_flottant(r, x, n);
     retour __texte_fin(r);
 }
-fonction __decimales_s(x: flottant_32, n): texte { retour __decimales_f(flottant_64(x), n); }
 fonction __decimales_x(x: flottant_petuar, n): texte {
     soit r = __verifier(nouveau(80 + n));
     ecrire_flottant_petuar(r, x, n);
@@ -7098,109 +6917,58 @@ fonction __etendre(t, n) {
     retour t;
 }
 fonction __rang(a, b, k) { si b .<= a { retour 0; } retour (b - a + k - 1) / k; }
-// les variantes pour le flottant de 64 et de 32 bits
+// les variantes pour le flottant de 64 bits
 fonction __carre_f(v: flottant): flottant { retour flottant_64(__carre_x(flottant_petuar(v))); }
-fonction __carre_s(v: flottant_32): flottant_32 { retour flottant_32(__carre_x(flottant_petuar(v))); }
 fonction __remapper_f(v: flottant, a1: flottant, b1: flottant, a2: flottant, b2: flottant): flottant { retour flottant_64(__remapper_x(flottant_petuar(v), flottant_petuar(a1), flottant_petuar(b1), flottant_petuar(a2), flottant_petuar(b2))); }
-fonction __remapper_s(v: flottant_32, a1: flottant_32, b1: flottant_32, a2: flottant_32, b2: flottant_32): flottant_32 { retour flottant_32(__remapper_x(flottant_petuar(v), flottant_petuar(a1), flottant_petuar(b1), flottant_petuar(a2), flottant_petuar(b2))); }
 fonction __est_fini_f(v: flottant): logique { retour __est_fini_x(flottant_petuar(v)); }
-fonction __est_fini_s(v: flottant_32): logique { retour __est_fini_x(flottant_petuar(v)); }
 fonction __reste_f(a: flottant, b: flottant): flottant { retour flottant_64(__reste_x(flottant_petuar(a), flottant_petuar(b))); }
-fonction __reste_s(a: flottant_32, b: flottant_32): flottant_32 { retour flottant_32(__reste_x(flottant_petuar(a), flottant_petuar(b))); }
 fonction __racine_cubique_f(x: flottant): flottant { retour flottant_64(racine_cubique(flottant_petuar(x))); }
-fonction __racine_cubique_s(x: flottant_32): flottant_32 { retour flottant_32(racine_cubique(flottant_petuar(x))); }
 fonction __hypotenuse_f(a: flottant, b: flottant): flottant { retour flottant_64(hypotenuse(flottant_petuar(a), flottant_petuar(b))); }
-fonction __hypotenuse_s(a: flottant_32, b: flottant_32): flottant_32 { retour flottant_32(hypotenuse(flottant_petuar(a), flottant_petuar(b))); }
 fonction __inverse_f(x: flottant): flottant { retour flottant_64(inverse(flottant_petuar(x))); }
-fonction __inverse_s(x: flottant_32): flottant_32 { retour flottant_32(inverse(flottant_petuar(x))); }
 fonction __vers_degres_f(x: flottant): flottant { retour flottant_64(vers_degres(flottant_petuar(x))); }
-fonction __vers_degres_s(x: flottant_32): flottant_32 { retour flottant_32(vers_degres(flottant_petuar(x))); }
 fonction __vers_radians_f(x: flottant): flottant { retour flottant_64(vers_radians(flottant_petuar(x))); }
-fonction __vers_radians_s(x: flottant_32): flottant_32 { retour flottant_32(vers_radians(flottant_petuar(x))); }
 fonction __copier_signe_f(x: flottant, s: flottant): flottant { retour flottant_64(copier_signe(flottant_petuar(x), flottant_petuar(s))); }
-fonction __copier_signe_s(x: flottant_32, s: flottant_32): flottant_32 { retour flottant_32(copier_signe(flottant_petuar(x), flottant_petuar(s))); }
 fonction __logarithme2_f(x: flottant): flottant { retour flottant_64(logarithme2(flottant_petuar(x))); }
-fonction __logarithme2_s(x: flottant_32): flottant_32 { retour flottant_32(logarithme2(flottant_petuar(x))); }
 fonction __logarithme10_f(x: flottant): flottant { retour flottant_64(logarithme10(flottant_petuar(x))); }
-fonction __logarithme10_s(x: flottant_32): flottant_32 { retour flottant_32(logarithme10(flottant_petuar(x))); }
 fonction __logarithme_base_f(x: flottant, b: flottant): flottant { retour flottant_64(logarithme_base(flottant_petuar(x), flottant_petuar(b))); }
-fonction __logarithme_base_s(x: flottant_32, b: flottant_32): flottant_32 { retour flottant_32(logarithme_base(flottant_petuar(x), flottant_petuar(b))); }
 fonction __sinus_hyp_f(x: flottant): flottant { retour flottant_64(sinus_hyp(flottant_petuar(x))); }
-fonction __sinus_hyp_s(x: flottant_32): flottant_32 { retour flottant_32(sinus_hyp(flottant_petuar(x))); }
 fonction __cosinus_hyp_f(x: flottant): flottant { retour flottant_64(cosinus_hyp(flottant_petuar(x))); }
-fonction __cosinus_hyp_s(x: flottant_32): flottant_32 { retour flottant_32(cosinus_hyp(flottant_petuar(x))); }
 fonction __tangente_hyp_f(x: flottant): flottant { retour flottant_64(tangente_hyp(flottant_petuar(x))); }
-fonction __tangente_hyp_s(x: flottant_32): flottant_32 { retour flottant_32(tangente_hyp(flottant_petuar(x))); }
 fonction __argsinus_hyp_f(x: flottant): flottant { retour flottant_64(argsinus_hyp(flottant_petuar(x))); }
-fonction __argsinus_hyp_s(x: flottant_32): flottant_32 { retour flottant_32(argsinus_hyp(flottant_petuar(x))); }
 fonction __argcosinus_hyp_f(x: flottant): flottant { retour flottant_64(argcosinus_hyp(flottant_petuar(x))); }
-fonction __argcosinus_hyp_s(x: flottant_32): flottant_32 { retour flottant_32(argcosinus_hyp(flottant_petuar(x))); }
 fonction __argtangente_hyp_f(x: flottant): flottant { retour flottant_64(argtangente_hyp(flottant_petuar(x))); }
-fonction __argtangente_hyp_s(x: flottant_32): flottant_32 { retour flottant_32(argtangente_hyp(flottant_petuar(x))); }
 fonction __interpoler_f(a: flottant, b: flottant, t: flottant): flottant { retour flottant_64(interpoler(flottant_petuar(a), flottant_petuar(b), flottant_petuar(t))); }
-fonction __interpoler_s(a: flottant_32, b: flottant_32, t: flottant_32): flottant_32 { retour flottant_32(interpoler(flottant_petuar(a), flottant_petuar(b), flottant_petuar(t))); }
 fonction __interpolation_inverse_f(a: flottant, b: flottant, v: flottant): flottant { retour flottant_64(interpolation_inverse(flottant_petuar(a), flottant_petuar(b), flottant_petuar(v))); }
-fonction __interpolation_inverse_s(a: flottant_32, b: flottant_32, v: flottant_32): flottant_32 { retour flottant_32(interpolation_inverse(flottant_petuar(a), flottant_petuar(b), flottant_petuar(v))); }
 fonction __remapper_borne_f(v: flottant, a1: flottant, b1: flottant, a2: flottant, b2: flottant): flottant { retour flottant_64(remapper_borne(flottant_petuar(v), flottant_petuar(a1), flottant_petuar(b1), flottant_petuar(a2), flottant_petuar(b2))); }
-fonction __remapper_borne_s(v: flottant_32, a1: flottant_32, b1: flottant_32, a2: flottant_32, b2: flottant_32): flottant_32 { retour flottant_32(remapper_borne(flottant_petuar(v), flottant_petuar(a1), flottant_petuar(b1), flottant_petuar(a2), flottant_petuar(b2))); }
 fonction __pas_lisse_f(e0: flottant, e1: flottant, x: flottant): flottant { retour flottant_64(pas_lisse(flottant_petuar(e0), flottant_petuar(e1), flottant_petuar(x))); }
-fonction __pas_lisse_s(e0: flottant_32, e1: flottant_32, x: flottant_32): flottant_32 { retour flottant_32(pas_lisse(flottant_petuar(e0), flottant_petuar(e1), flottant_petuar(x))); }
 fonction __pas_plus_lisse_f(e0: flottant, e1: flottant, x: flottant): flottant { retour flottant_64(pas_plus_lisse(flottant_petuar(e0), flottant_petuar(e1), flottant_petuar(x))); }
-fonction __pas_plus_lisse_s(e0: flottant_32, e1: flottant_32, x: flottant_32): flottant_32 { retour flottant_32(pas_plus_lisse(flottant_petuar(e0), flottant_petuar(e1), flottant_petuar(x))); }
 fonction __rapprocher_f(c: flottant, cible: flottant, pas: flottant): flottant { retour flottant_64(rapprocher(flottant_petuar(c), flottant_petuar(cible), flottant_petuar(pas))); }
-fonction __rapprocher_s(c: flottant_32, cible: flottant_32, pas: flottant_32): flottant_32 { retour flottant_32(rapprocher(flottant_petuar(c), flottant_petuar(cible), flottant_petuar(pas))); }
 fonction __amortir_f(c: flottant, cible: flottant, dt: flottant, vitesse: flottant): flottant { retour flottant_64(amortir(flottant_petuar(c), flottant_petuar(cible), flottant_petuar(dt), flottant_petuar(vitesse))); }
-fonction __amortir_s(c: flottant_32, cible: flottant_32, dt: flottant_32, vitesse: flottant_32): flottant_32 { retour flottant_32(amortir(flottant_petuar(c), flottant_petuar(cible), flottant_petuar(dt), flottant_petuar(vitesse))); }
 fonction __presque_egal_f(a: flottant, b: flottant, tol: flottant): logique { retour presque_egal(flottant_petuar(a), flottant_petuar(b), flottant_petuar(tol)); }
-fonction __presque_egal_s(a: flottant_32, b: flottant_32, tol: flottant_32): logique { retour presque_egal(flottant_petuar(a), flottant_petuar(b), flottant_petuar(tol)); }
 fonction __enrouler_f(x: flottant, a: flottant, b: flottant): flottant { retour flottant_64(enrouler(flottant_petuar(x), flottant_petuar(a), flottant_petuar(b))); }
-fonction __enrouler_s(x: flottant_32, a: flottant_32, b: flottant_32): flottant_32 { retour flottant_32(enrouler(flottant_petuar(x), flottant_petuar(a), flottant_petuar(b))); }
 fonction __aller_retour_f(x: flottant, l: flottant): flottant { retour flottant_64(aller_retour(flottant_petuar(x), flottant_petuar(l))); }
-fonction __aller_retour_s(x: flottant_32, l: flottant_32): flottant_32 { retour flottant_32(aller_retour(flottant_petuar(x), flottant_petuar(l))); }
 fonction __aimanter_f(x: flottant, pas: flottant): flottant { retour flottant_64(aimanter(flottant_petuar(x), flottant_petuar(pas))); }
-fonction __aimanter_s(x: flottant_32, pas: flottant_32): flottant_32 { retour flottant_32(aimanter(flottant_petuar(x), flottant_petuar(pas))); }
 fonction __entree_douce_f(t: flottant): flottant { retour flottant_64(entree_douce(flottant_petuar(t))); }
-fonction __entree_douce_s(t: flottant_32): flottant_32 { retour flottant_32(entree_douce(flottant_petuar(t))); }
 fonction __sortie_douce_f(t: flottant): flottant { retour flottant_64(sortie_douce(flottant_petuar(t))); }
-fonction __sortie_douce_s(t: flottant_32): flottant_32 { retour flottant_32(sortie_douce(flottant_petuar(t))); }
 fonction __entree_sortie_douce_f(t: flottant): flottant { retour flottant_64(entree_sortie_douce(flottant_petuar(t))); }
-fonction __entree_sortie_douce_s(t: flottant_32): flottant_32 { retour flottant_32(entree_sortie_douce(flottant_petuar(t))); }
 fonction __hasard_chance_f(p: flottant) { retour hasard_chance(flottant_petuar(p)); }
-fonction __hasard_chance_s(p: flottant_32) { retour hasard_chance(flottant_petuar(p)); }
 fonction __hasard_entre_flottant_f(a: flottant, b: flottant): flottant { retour flottant_64(hasard_entre_flottant(flottant_petuar(a), flottant_petuar(b))); }
-fonction __hasard_entre_flottant_s(a: flottant_32, b: flottant_32): flottant_32 { retour flottant_32(hasard_entre_flottant(flottant_petuar(a), flottant_petuar(b))); }
 fonction __hasard_normal_f(m: flottant, e: flottant): flottant { retour flottant_64(hasard_normal(flottant_petuar(m), flottant_petuar(e))); }
-fonction __hasard_normal_s(m: flottant_32, e: flottant_32): flottant_32 { retour flottant_32(hasard_normal(flottant_petuar(m), flottant_petuar(e))); }
 fonction __vecteur_f(x: flottant, y: flottant, z: flottant): flottant[] { retour vecteur(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
-fonction __vecteur_s(x: flottant_32, y: flottant_32, z: flottant_32): flottant[] { retour vecteur(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
 fonction __vecteur_echelle_f(a, k: flottant): flottant[] { retour vecteur_echelle(a, flottant_petuar(k)); }
-fonction __vecteur_echelle_s(a, k: flottant_32): flottant[] { retour vecteur_echelle(a, flottant_petuar(k)); }
 fonction __vecteur_interpoler_f(a, b, t: flottant): flottant[] { retour vecteur_interpoler(a, b, flottant_petuar(t)); }
-fonction __vecteur_interpoler_s(a, b, t: flottant_32): flottant[] { retour vecteur_interpoler(a, b, flottant_petuar(t)); }
 fonction __tourner_vecteur_f(v, axe, angle: flottant): flottant[] { retour tourner_vecteur(v, axe, flottant_petuar(angle)); }
-fonction __tourner_vecteur_s(v, axe, angle: flottant_32): flottant[] { retour tourner_vecteur(v, axe, flottant_petuar(angle)); }
 fonction __quaternion_f(w: flottant, x: flottant, y: flottant, z: flottant): flottant[] { retour quaternion(flottant_petuar(w), flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
-fonction __quaternion_s(w: flottant_32, x: flottant_32, y: flottant_32, z: flottant_32): flottant[] { retour quaternion(flottant_petuar(w), flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
 fonction __quaternion_axe_angle_f(axe, angle: flottant): flottant[] { retour quaternion_axe_angle(axe, flottant_petuar(angle)); }
-fonction __quaternion_axe_angle_s(axe, angle: flottant_32): flottant[] { retour quaternion_axe_angle(axe, flottant_petuar(angle)); }
 fonction __quaternion_interpoler_f(a, b, t: flottant): flottant[] { retour quaternion_interpoler(a, b, flottant_petuar(t)); }
-fonction __quaternion_interpoler_s(a, b, t: flottant_32): flottant[] { retour quaternion_interpoler(a, b, flottant_petuar(t)); }
 fonction __matrice_translation_f(x: flottant, y: flottant, z: flottant): flottant[] { retour matrice_translation(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
-fonction __matrice_translation_s(x: flottant_32, y: flottant_32, z: flottant_32): flottant[] { retour matrice_translation(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
 fonction __matrice_echelle_f(x: flottant, y: flottant, z: flottant): flottant[] { retour matrice_echelle(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
-fonction __matrice_echelle_s(x: flottant_32, y: flottant_32, z: flottant_32): flottant[] { retour matrice_echelle(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
 fonction __matrice_rotation_f(axe, angle: flottant): flottant[] { retour matrice_rotation(axe, flottant_petuar(angle)); }
-fonction __matrice_rotation_s(axe, angle: flottant_32): flottant[] { retour matrice_rotation(axe, flottant_petuar(angle)); }
 fonction __couleur_tsv_f(h: flottant, s: flottant, v: flottant): flottant[] { retour couleur_tsv(flottant_petuar(h), flottant_petuar(s), flottant_petuar(v)); }
-fonction __couleur_tsv_s(h: flottant_32, s: flottant_32, v: flottant_32): flottant[] { retour couleur_tsv(flottant_petuar(h), flottant_petuar(s), flottant_petuar(v)); }
 fonction __tsv_vers_rgb_f(h: flottant, s: flottant, v: flottant) { retour tsv_vers_rgb(flottant_petuar(h), flottant_petuar(s), flottant_petuar(v)); }
-fonction __tsv_vers_rgb_s(h: flottant_32, s: flottant_32, v: flottant_32) { retour tsv_vers_rgb(flottant_petuar(h), flottant_petuar(s), flottant_petuar(v)); }
 fonction __srgb_vers_lineaire_f(c: flottant): flottant { retour flottant_64(srgb_vers_lineaire(flottant_petuar(c))); }
-fonction __srgb_vers_lineaire_s(c: flottant_32): flottant_32 { retour flottant_32(srgb_vers_lineaire(flottant_petuar(c))); }
 fonction __lineaire_vers_srgb_f(c: flottant): flottant { retour flottant_64(lineaire_vers_srgb(flottant_petuar(c))); }
-fonction __lineaire_vers_srgb_s(c: flottant_32): flottant_32 { retour flottant_32(lineaire_vers_srgb(flottant_petuar(c))); }
 fonction __luminance_f(r: flottant, g: flottant, b: flottant): flottant { retour flottant_64(luminance(flottant_petuar(r), flottant_petuar(g), flottant_petuar(b))); }
-fonction __luminance_s(r: flottant_32, g: flottant_32, b: flottant_32): flottant_32 { retour flottant_32(luminance(flottant_petuar(r), flottant_petuar(g), flottant_petuar(b))); }
 // ---- fin du vocabulaire étendu
 
 // ---- 0.922 : la gravité, un mot de la langue (demande du créateur, 19 et 20 décembre). Écrite comme le vocabulaire
@@ -7744,33 +7512,20 @@ fonction gravite_centre_cote(x, y, z, n, ax, ay, az, masse: flottant_petuar, cot
     }
 }
 
-// les variantes de la gravité pour le flottant de 64 et de 32 bits
+// les variantes de la gravité pour le flottant de 64 bits
 fonction __cle_case_f(x: flottant, y: flottant, z: flottant, k) { retour cle_case(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k); }
-fonction __cle_case_s(x: flottant_32, y: flottant_32, z: flottant_32, k) { retour cle_case(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k); }
 fonction __texte_point_f(x: flottant, y: flottant, z: flottant): texte { retour texte_point(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
-fonction __texte_point_s(x: flottant_32, y: flottant_32, z: flottant_32): texte { retour texte_point(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z)); }
 fonction __depuis_centre_f(v: flottant): flottant { retour flottant_64(depuis_centre(flottant_petuar(v))); }
-fonction __depuis_centre_s(v: flottant_32): flottant_32 { retour flottant_32(depuis_centre(flottant_petuar(v))); }
 fonction __gravite_forces_f(a, x, y, z, m, n, theta: flottant, ax, ay, az) { retour gravite_forces(a, x, y, z, m, n, flottant_petuar(theta), ax, ay, az); }
-fonction __gravite_forces_s(a, x, y, z, m, n, theta: flottant_32, ax, ay, az) { retour gravite_forces(a, x, y, z, m, n, flottant_petuar(theta), ax, ay, az); }
 fonction __gravite_f(x, y, z, m, n, ax, ay, az, theta: flottant) { retour gravite(x, y, z, m, n, ax, ay, az, flottant_petuar(theta)); }
-fonction __gravite_s(x, y, z, m, n, ax, ay, az, theta: flottant_32) { retour gravite(x, y, z, m, n, ax, ay, az, flottant_petuar(theta)); }
 fonction __gravite_centre_f(x, y, z, n, ax, ay, az, masse: flottant) { retour gravite_centre(x, y, z, n, ax, ay, az, flottant_petuar(masse)); }
-fonction __gravite_centre_s(x, y, z, n, ax, ay, az, masse: flottant_32) { retour gravite_centre(x, y, z, n, ax, ay, az, flottant_petuar(masse)); }
 fonction __gravite_pas_f(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant, dt: flottant) { retour gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt)); }
-fonction __gravite_pas_s(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_32, dt: flottant_32) { retour gravite_pas(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt)); }
 fonction __gravite_cote_f(x, y, z, m, n, ax, ay, az, theta: flottant, cote) { retour gravite_cote(x, y, z, m, n, ax, ay, az, flottant_petuar(theta), cote); }
-fonction __gravite_cote_s(x, y, z, m, n, ax, ay, az, theta: flottant_32, cote) { retour gravite_cote(x, y, z, m, n, ax, ay, az, flottant_petuar(theta), cote); }
 fonction __gravite_pas_cote_f(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant, dt: flottant, cote) { retour gravite_pas_cote(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt), cote); }
-fonction __gravite_pas_cote_s(x, y, z, vx, vy, vz, m, n, ax, ay, az, theta: flottant_32, dt: flottant_32, cote) { retour gravite_pas_cote(x, y, z, vx, vy, vz, m, n, ax, ay, az, flottant_petuar(theta), flottant_petuar(dt), cote); }
 fonction __cle_case_cote_f(x: flottant, y: flottant, z: flottant, k, cote) { retour cle_case_cote(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k, cote); }
-fonction __cle_case_cote_s(x: flottant_32, y: flottant_32, z: flottant_32, k, cote) { retour cle_case_cote(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), k, cote); }
 fonction __texte_point_cote_f(x: flottant, y: flottant, z: flottant, cote): texte { retour texte_point_cote(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), cote); }
-fonction __texte_point_cote_s(x: flottant_32, y: flottant_32, z: flottant_32, cote): texte { retour texte_point_cote(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), cote); }
 fonction __depuis_centre_cote_f(v: flottant, cote): flottant { retour flottant_64(depuis_centre_cote(flottant_petuar(v), cote)); }
-fonction __depuis_centre_cote_s(v: flottant_32, cote): flottant_32 { retour flottant_32(depuis_centre_cote(flottant_petuar(v), cote)); }
 fonction __gravite_centre_cote_f(x, y, z, n, ax, ay, az, masse: flottant, cote) { retour gravite_centre_cote(x, y, z, n, ax, ay, az, flottant_petuar(masse), cote); }
-fonction __gravite_centre_cote_s(x, y, z, n, ax, ay, az, masse: flottant_32, cote) { retour gravite_centre_cote(x, y, z, n, ax, ay, az, flottant_petuar(masse), cote); }
 // ---- fin de la gravité
 
 // ---- 0.923 : le vocabulaire du rendu et de la chimie (écrit par outils/rendu_chimie.py)
@@ -8812,85 +8567,46 @@ fonction __ch_pauling() {
     ajouter(t, 0); ajouter(t, 0); ajouter(t, 0); ajouter(t, 0); ajouter(t, 0); ajouter(t, 0); ajouter(t, 0); ajouter(t, 0);
     retour t;
 }
-// les variantes pour le flottant de 64 et de 32 bits
+// les variantes pour le flottant de 64 bits
 fonction __materiau_f(r: flottant, v: flottant, b: flottant, metal: flottant, rugosite: flottant): flottant[] { retour materiau(flottant_petuar(r), flottant_petuar(v), flottant_petuar(b), flottant_petuar(metal), flottant_petuar(rugosite)); }
-fonction __materiau_s(r: flottant_32, v: flottant_32, b: flottant_32, metal: flottant_32, rugosite: flottant_32): flottant[] { retour materiau(flottant_petuar(r), flottant_petuar(v), flottant_petuar(b), flottant_petuar(metal), flottant_petuar(rugosite)); }
 fonction __materiau_changer_f(m, k, v: flottant) { retour materiau_changer(m, k, flottant_petuar(v)); }
-fonction __materiau_changer_s(m, k, v: flottant_32) { retour materiau_changer(m, k, flottant_petuar(v)); }
 fonction __materiau_ior_f(m, n: flottant) { retour materiau_ior(m, flottant_petuar(n)); }
-fonction __materiau_ior_s(m, n: flottant_32) { retour materiau_ior(m, flottant_petuar(n)); }
 fonction __materiau_transmission_f(m, t: flottant) { retour materiau_transmission(m, flottant_petuar(t)); }
-fonction __materiau_transmission_s(m, t: flottant_32) { retour materiau_transmission(m, flottant_petuar(t)); }
 fonction __materiau_sous_surface_f(m, s: flottant) { retour materiau_sous_surface(m, flottant_petuar(s)); }
-fonction __materiau_sous_surface_s(m, s: flottant_32) { retour materiau_sous_surface(m, flottant_petuar(s)); }
 fonction __materiau_anisotropie_f(m, a: flottant) { retour materiau_anisotropie(m, flottant_petuar(a)); }
-fonction __materiau_anisotropie_s(m, a: flottant_32) { retour materiau_anisotropie(m, flottant_petuar(a)); }
 fonction __materiau_occlusion_f(m, o: flottant) { retour materiau_occlusion(m, flottant_petuar(o)); }
-fonction __materiau_occlusion_s(m, o: flottant_32) { retour materiau_occlusion(m, flottant_petuar(o)); }
 fonction __materiau_vernis_f(m, k: flottant, rugosite: flottant) { retour materiau_vernis(m, flottant_petuar(k), flottant_petuar(rugosite)); }
-fonction __materiau_vernis_s(m, k: flottant_32, rugosite: flottant_32) { retour materiau_vernis(m, flottant_petuar(k), flottant_petuar(rugosite)); }
 fonction __materiau_emission_f(m, r: flottant, v: flottant, b: flottant, force: flottant) { retour materiau_emission(m, flottant_petuar(r), flottant_petuar(v), flottant_petuar(b), flottant_petuar(force)); }
-fonction __materiau_emission_s(m, r: flottant_32, v: flottant_32, b: flottant_32, force: flottant_32) { retour materiau_emission(m, flottant_petuar(r), flottant_petuar(v), flottant_petuar(b), flottant_petuar(force)); }
 fonction __f0_depuis_ior_f(n: flottant): flottant { retour flottant_64(f0_depuis_ior(flottant_petuar(n))); }
-fonction __f0_depuis_ior_s(n: flottant_32): flottant_32 { retour flottant_32(f0_depuis_ior(flottant_petuar(n))); }
 fonction __fresnel_schlick_f(cos_t: flottant, f0: flottant): flottant { retour flottant_64(fresnel_schlick(flottant_petuar(cos_t), flottant_petuar(f0))); }
-fonction __fresnel_schlick_s(cos_t: flottant_32, f0: flottant_32): flottant_32 { retour flottant_32(fresnel_schlick(flottant_petuar(cos_t), flottant_petuar(f0))); }
 fonction __ggx_f(n_h: flottant, rugosite: flottant): flottant { retour flottant_64(ggx(flottant_petuar(n_h), flottant_petuar(rugosite))); }
-fonction __ggx_s(n_h: flottant_32, rugosite: flottant_32): flottant_32 { retour flottant_32(ggx(flottant_petuar(n_h), flottant_petuar(rugosite))); }
 fonction __smith_ggx_f(n_v: flottant, n_l: flottant, rugosite: flottant): flottant { retour flottant_64(smith_ggx(flottant_petuar(n_v), flottant_petuar(n_l), flottant_petuar(rugosite))); }
-fonction __smith_ggx_s(n_v: flottant_32, n_l: flottant_32, rugosite: flottant_32): flottant_32 { retour flottant_32(smith_ggx(flottant_petuar(n_v), flottant_petuar(n_l), flottant_petuar(rugosite))); }
 fonction __exposition_f(x: flottant, ev: flottant): flottant { retour flottant_64(exposition(flottant_petuar(x), flottant_petuar(ev))); }
-fonction __exposition_s(x: flottant_32, ev: flottant_32): flottant_32 { retour flottant_32(exposition(flottant_petuar(x), flottant_petuar(ev))); }
 fonction __tonemap_aces_f(x: flottant): flottant { retour flottant_64(tonemap_aces(flottant_petuar(x))); }
-fonction __tonemap_aces_s(x: flottant_32): flottant_32 { retour flottant_32(tonemap_aces(flottant_petuar(x))); }
 fonction __tonemap_reinhard_f(x: flottant): flottant { retour flottant_64(tonemap_reinhard(flottant_petuar(x))); }
-fonction __tonemap_reinhard_s(x: flottant_32): flottant_32 { retour flottant_32(tonemap_reinhard(flottant_petuar(x))); }
 fonction __bruit_perlin_f(x: flottant, y: flottant, z: flottant): flottant { retour flottant_64(bruit_perlin(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z))); }
-fonction __bruit_perlin_s(x: flottant_32, y: flottant_32, z: flottant_32): flottant_32 { retour flottant_32(bruit_perlin(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z))); }
 fonction __bruit_fbm_f(x: flottant, y: flottant, z: flottant, octaves, persistance: flottant): flottant { retour flottant_64(bruit_fbm(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), octaves, flottant_petuar(persistance))); }
-fonction __bruit_fbm_s(x: flottant_32, y: flottant_32, z: flottant_32, octaves, persistance: flottant_32): flottant_32 { retour flottant_32(bruit_fbm(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), octaves, flottant_petuar(persistance))); }
 fonction __bruit_turbulence_f(x: flottant, y: flottant, z: flottant, octaves, persistance: flottant): flottant { retour flottant_64(bruit_turbulence(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), octaves, flottant_petuar(persistance))); }
-fonction __bruit_turbulence_s(x: flottant_32, y: flottant_32, z: flottant_32, octaves, persistance: flottant_32): flottant_32 { retour flottant_32(bruit_turbulence(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z), octaves, flottant_petuar(persistance))); }
 fonction __bruit_voronoi_f(x: flottant, y: flottant, z: flottant): flottant { retour flottant_64(bruit_voronoi(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z))); }
-fonction __bruit_voronoi_s(x: flottant_32, y: flottant_32, z: flottant_32): flottant_32 { retour flottant_32(bruit_voronoi(flottant_petuar(x), flottant_petuar(y), flottant_petuar(z))); }
 fonction __arete_vive_f(n1, n2, seuil: flottant): logique { retour arete_vive(n1, n2, flottant_petuar(seuil)); }
-fonction __arete_vive_s(n1, n2, seuil: flottant_32): logique { retour arete_vive(n1, n2, flottant_petuar(seuil)); }
 fonction __normale_voxel_f(xm: flottant, xp: flottant, ym: flottant, yp: flottant, zm: flottant, zp: flottant): flottant[] { retour normale_voxel(flottant_petuar(xm), flottant_petuar(xp), flottant_petuar(ym), flottant_petuar(yp), flottant_petuar(zm), flottant_petuar(zp)); }
-fonction __normale_voxel_s(xm: flottant_32, xp: flottant_32, ym: flottant_32, yp: flottant_32, zm: flottant_32, zp: flottant_32): flottant[] { retour normale_voxel(flottant_petuar(xm), flottant_petuar(xp), flottant_petuar(ym), flottant_petuar(yp), flottant_petuar(zm), flottant_petuar(zp)); }
 fonction __attenuation_f(d: flottant, rayon: flottant, forme): flottant { retour flottant_64(attenuation(flottant_petuar(d), flottant_petuar(rayon), forme)); }
-fonction __attenuation_s(d: flottant_32, rayon: flottant_32, forme): flottant_32 { retour flottant_32(attenuation(flottant_petuar(d), flottant_petuar(rayon), forme)); }
 fonction __deplacer_point_f(p, dir, force: flottant, centre, rayon: flottant, forme): flottant[] { retour deplacer_point(p, dir, flottant_petuar(force), centre, flottant_petuar(rayon), forme); }
-fonction __deplacer_point_s(p, dir, force: flottant_32, centre, rayon: flottant_32, forme): flottant[] { retour deplacer_point(p, dir, flottant_petuar(force), centre, flottant_petuar(rayon), forme); }
 fonction __echelle_point_f(p, centre, k: flottant): flottant[] { retour echelle_point(p, centre, flottant_petuar(k)); }
-fonction __echelle_point_s(p, centre, k: flottant_32): flottant[] { retour echelle_point(p, centre, flottant_petuar(k)); }
 fonction __tourner_point_f(p, centre, axe, angle: flottant): flottant[] { retour tourner_point(p, centre, axe, flottant_petuar(angle)); }
-fonction __tourner_point_s(p, centre, axe, angle: flottant_32): flottant[] { retour tourner_point(p, centre, axe, flottant_petuar(angle)); }
 fonction __symetrie_centre_f(v: flottant): flottant { retour flottant_64(symetrie_centre(flottant_petuar(v))); }
-fonction __symetrie_centre_s(v: flottant_32): flottant_32 { retour flottant_32(symetrie_centre(flottant_petuar(v))); }
 fonction __bezier2_f(a: flottant, b: flottant, c: flottant, t: flottant): flottant { retour flottant_64(bezier2(flottant_petuar(a), flottant_petuar(b), flottant_petuar(c), flottant_petuar(t))); }
-fonction __bezier2_s(a: flottant_32, b: flottant_32, c: flottant_32, t: flottant_32): flottant_32 { retour flottant_32(bezier2(flottant_petuar(a), flottant_petuar(b), flottant_petuar(c), flottant_petuar(t))); }
 fonction __bezier3_f(a: flottant, b: flottant, c: flottant, d: flottant, t: flottant): flottant { retour flottant_64(bezier3(flottant_petuar(a), flottant_petuar(b), flottant_petuar(c), flottant_petuar(d), flottant_petuar(t))); }
-fonction __bezier3_s(a: flottant_32, b: flottant_32, c: flottant_32, d: flottant_32, t: flottant_32): flottant_32 { retour flottant_32(bezier3(flottant_petuar(a), flottant_petuar(b), flottant_petuar(c), flottant_petuar(d), flottant_petuar(t))); }
 fonction __fusion_calques_f(a: flottant, b: flottant, mode): flottant { retour flottant_64(fusion_calques(flottant_petuar(a), flottant_petuar(b), mode)); }
-fonction __fusion_calques_s(a: flottant_32, b: flottant_32, mode): flottant_32 { retour flottant_32(fusion_calques(flottant_petuar(a), flottant_petuar(b), mode)); }
 fonction __alpha_sur_f(a: flottant, aa: flottant, b: flottant, ab: flottant): flottant { retour flottant_64(alpha_sur(flottant_petuar(a), flottant_petuar(aa), flottant_petuar(b), flottant_petuar(ab))); }
-fonction __alpha_sur_s(a: flottant_32, aa: flottant_32, b: flottant_32, ab: flottant_32): flottant_32 { retour flottant_32(alpha_sur(flottant_petuar(a), flottant_petuar(aa), flottant_petuar(b), flottant_petuar(ab))); }
 fonction __alpha_sur_alpha_f(aa: flottant, ab: flottant): flottant { retour flottant_64(alpha_sur_alpha(flottant_petuar(aa), flottant_petuar(ab))); }
-fonction __alpha_sur_alpha_s(aa: flottant_32, ab: flottant_32): flottant_32 { retour flottant_32(alpha_sur_alpha(flottant_petuar(aa), flottant_petuar(ab))); }
 fonction __gaz_parfait_pression_f(n: flottant, t: flottant, v: flottant): flottant { retour flottant_64(gaz_parfait_pression(flottant_petuar(n), flottant_petuar(t), flottant_petuar(v))); }
-fonction __gaz_parfait_pression_s(n: flottant_32, t: flottant_32, v: flottant_32): flottant_32 { retour flottant_32(gaz_parfait_pression(flottant_petuar(n), flottant_petuar(t), flottant_petuar(v))); }
 fonction __arrhenius_f(a: flottant, ea: flottant, t: flottant): flottant { retour flottant_64(arrhenius(flottant_petuar(a), flottant_petuar(ea), flottant_petuar(t))); }
-fonction __arrhenius_s(a: flottant_32, ea: flottant_32, t: flottant_32): flottant_32 { retour flottant_32(arrhenius(flottant_petuar(a), flottant_petuar(ea), flottant_petuar(t))); }
 fonction __ph_depuis_f(c: flottant): flottant { retour flottant_64(ph_depuis(flottant_petuar(c))); }
-fonction __ph_depuis_s(c: flottant_32): flottant_32 { retour flottant_32(ph_depuis(flottant_petuar(c))); }
 fonction __beer_lambert_f(epsilon: flottant, l: flottant, c: flottant): flottant { retour flottant_64(beer_lambert(flottant_petuar(epsilon), flottant_petuar(l), flottant_petuar(c))); }
-fonction __beer_lambert_s(epsilon: flottant_32, l: flottant_32, c: flottant_32): flottant_32 { retour flottant_32(beer_lambert(flottant_petuar(epsilon), flottant_petuar(l), flottant_petuar(c))); }
 fonction __planck_f(lambda_nm: flottant, t: flottant): flottant { retour flottant_64(planck(flottant_petuar(lambda_nm), flottant_petuar(t))); }
-fonction __planck_s(lambda_nm: flottant_32, t: flottant_32): flottant_32 { retour flottant_32(planck(flottant_petuar(lambda_nm), flottant_petuar(t))); }
 fonction __corps_noir_f(t: flottant): flottant[] { retour corps_noir(flottant_petuar(t)); }
-fonction __corps_noir_s(t: flottant_32): flottant[] { retour corps_noir(flottant_petuar(t)); }
 fonction __materiau_metal_f(z, rugosite: flottant): flottant[] { retour materiau_metal(z, flottant_petuar(rugosite)); }
-fonction __materiau_metal_s(z, rugosite: flottant_32): flottant[] { retour materiau_metal(z, flottant_petuar(rugosite)); }
 // ---- fin du vocabulaire du rendu et de la chimie
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""vtx64 : le compilateur du SPU-64 (entier et flottant de 64 bits par défaut, entier_32 et flottant_32 au choix,
+"""vtx64 : le compilateur du SPU-64 (entier et flottant de 64 bits par défaut,
 entier_petuar et flottant_petuar sur deux mots). Chaque résultat est comparé à une référence exacte en Python (fractions,
 entiers de Python, spu64/qflot.py) ; les programmes tournent sur la machine Rust (vtx64), et la machine de référence en
 Python doit donner exactement les mêmes lignes.
@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(racine, "spu128"))
 import vtx128 as V  # noqa: E402
 V.COMPAT_64 = True      # cette suite est celle de vtx64 : le langage du SPU-64 (flottant de 64 bits, couleurs du 64)
 import spu128 as S  # noqa: E402
-from qflot import Q32, Q64, Q128  # noqa: E402
+from qflot import Q64, Q128  # noqa: E402
 import ref_petuar as R  # noqa: E402
 import ref_ieee128 as I  # noqa: E402
 
@@ -81,15 +81,10 @@ with contextlib.redirect_stdout(tampon):
 fin = tampon.getvalue().strip().split("\n")[-1]
 verifier(f"suite de vtx128 ({fin})", tout, "\n".join(l for l in tampon.getvalue().split("\n") if l.startswith("ÉCHEC")))
 
-# ------------------------------------------------------------------ 2. entiers de 64 bits et entier_32, contre Python
+# ------------------------------------------------------------------ 2. entiers de 64 bits, contre Python
 def s64(x):
     x &= M64
     return x - (1 << 64) if x >> 63 else x
-
-
-def s32(x):
-    x &= 0xFFFFFFFF
-    return x - (1 << 32) if x >> 31 else x
 
 
 def tronc(a, b):
@@ -105,10 +100,7 @@ fonction principal() {
         sortie(a + b); sortie(a - b); sortie(a * b); sortie(a / b); sortie(a % b); sortie(a ./ b); sortie(a .% b);
         sortie(a << k); sortie(a >> k); sortie(a .>> k); sortie(a & b); sortie(a | b); sortie(a ^ b); sortie(~a);
         sortie(a < b); sortie(a <= b); sortie(a .< b); sortie(a .>= b); sortie(a == b);
-        soit x: entier_32 = entier_32(a); soit y: entier_32 = entier_32(b); soit j = k & 31;
-        sortie(x + y); sortie(x - y); sortie(x * y); sortie(x / y); sortie(x % y); sortie(x ./ y); sortie(x .% y);
-        sortie(x << j); sortie(x >> j); sortie(x .>> j); sortie(~x); sortie(x .< y); sortie(x .> y); sortie(x < y);
-        sortie(abs(x)); sortie(min(x, y)); sortie(max(x, y)); sortie(x + a);
+        sortie(abs(a)); sortie(min(a, b)); sortie(max(a, b));
     }
 }
 """
@@ -121,13 +113,7 @@ def attendu2(a, b, k):
     o += [(tronc(sa, sb) & M64) if b else M64, ((sa - tronc(sa, sb) * sb) & M64) if b else a]
     o += [(a << k) & M64, a >> k, (sa >> k) & M64, a & b, a | b, a ^ b, ~a & M64]
     o += [int(a < b), int(a <= b), int(sa < sb), int(sa >= sb), int(a == b)]
-    x, y, j = a & 0xFFFFFFFF, b & 0xFFFFFFFF, k & 31
-    sx, sy = s32(x), s32(y)
-    M = 0xFFFFFFFF
-    o += [(x + y) & M, (x - y) & M, (x * y) & M, x // y if y else M, x % y if y else x]
-    o += [(tronc(sx, sy) & M) if y else M, ((sx - tronc(sx, sy) * sy) & M) if y else x]
-    o += [(x << j) & M, x >> j, (sx >> j) & M, ~x & M, int(sx < sy), int(sx > sy), int(x < y)]
-    o += [abs(sx) & M, (sx if sx <= sy else sy) & M, (sx if sx >= sy else sy) & M, (x + a) & M64]
+    o += [abs(sa) & M64, min(a, b), max(a, b)]          # min et max se rangent comme a < b : sans signe
     return o
 
 
@@ -153,12 +139,12 @@ for a, b, k in cas2:
 sor2, _, m2 = lancer(SRC2, ent2)
 ec = [i for i, (u, v) in enumerate(zip(sor2, att2)) if u != v]
 par = len(att2) // len(cas2)
-verifier(f"entier (64 bits) et entier_32 : opérations, signées comprises ({len(cas2)} cas)",
+verifier(f"entier (64 bits) : opérations, signées comprises ({len(cas2)} cas)",
          not ec and len(sor2) == len(att2),
          f"{len(ec)} écart(s) ; premier : cas {ec[0] // par if ec else '-'}, place {ec[0] % par if ec else '-'}, "
          f"{sor2[ec[0]] if ec else ''} au lieu de {att2[ec[0]] if ec else ''} ; longueurs {len(sor2)}/{len(att2)}")
 
-# ------------------------------------------------------------------ 3. flottants quaternaires de 64 et 32 bits
+# ------------------------------------------------------------------ 3. flottants quaternaires de 64 bits
 SRC3 = """
 fonction principal() {
     soit n = entrée();
@@ -168,9 +154,6 @@ fonction principal() {
         sortie(bits(-a)); sortie(a == b); sortie(a != b); sortie(a < b); sortie(a <= b); sortie(a > b); sortie(a >= b);
         sortie(bits(abs(a))); sortie(bits(min(a, b))); sortie(bits(max(a, b)));
         sortie(entier(a)); sortie(arrondi(a)); sortie(bits(flottant(e))); sortie(bits(flottant_signe(e))); sortie(bits(a + e));
-        soit x: flottant_32 = flottant_32(a); soit y: flottant_32 = flottant_32(b);
-        sortie(bits(x)); sortie(bits(x + y)); sortie(bits(x * y)); sortie(bits(x / y)); sortie(bits(racine(x)));
-        sortie(x < y); sortie(bits(flottant(x))); sortie(bits(x + a)); sortie(bits(flottant_32(e)));
         sortie(vers_ieee64(a)); sortie(bits(de_ieee64(e)));
     }
 }
@@ -198,11 +181,6 @@ def f_hasard(F):
     return F.signe(s) | (e << F.P) | (m & F.mant)
 
 
-def sq(F, a):
-    """Q64 -> Q32 (un seul arrondi)."""
-    return Q64.vers(Q32, a)
-
-
 def attendu3(a, b, e):
     F = Q64
     c = F.cmp(a, b)
@@ -213,10 +191,7 @@ def attendu3(a, b, e):
     mn = b if F.cmp(b, a) == 1 else a          # min : b si b < a (FLT), sinon a
     mx = b if F.cmp(a, b) == 1 else a
     o += [mn, mx]
-    o += [F.vers_entier(a, False), F.vers_entier(a, True), F.de_entier(e), F.de_entier(s64(e)), F.add(a, F.de_entier(e))]
-    x, y = Q64.vers(Q32, a), Q64.vers(Q32, b)
-    o += [x, Q32.add(x, y), Q32.mul(x, y), Q32.div(x, y), Q32.racine(x), int(Q32.cmp(x, y) == 1), Q32.vers(Q64, x),
-          Q64.add(Q32.vers(Q64, x), a), Q64.vers(Q32, Q64.de_entier(e))]
+    o += [F.vers_entier(a, False), F.vers_entier(a, True), F.de_entier(s64(e)), F.de_entier(s64(e)), F.add(a, F.de_entier(s64(e)))]   # 0.948 : avec son signe
     from qflot import vers_ieee64, de_ieee64
     o += [vers_ieee64(a), de_ieee64(e)]
     return o
@@ -231,12 +206,12 @@ for a, b, e in cas3:
 sor3, _, m3 = lancer(SRC3, ent3)
 ec = [i for i, (u, v) in enumerate(zip(sor3, att3)) if u != v]
 par = len(att3) // len(cas3)
-verifier(f"flottant (quaternaire, 64 bits) et flottant_32 : opérations, conversions, IEEE ({len(cas3)} cas)",
+verifier(f"flottant (quaternaire, 64 bits) : opérations, conversions, IEEE ({len(cas3)} cas)",
          not ec and len(sor3) == len(att3),
          f"{len(ec)} écart(s) ; premier : cas {ec[0] // par if ec else '-'}, place {ec[0] % par if ec else '-'}, "
          f"{hex(sor3[ec[0]]) if ec else ''} au lieu de {hex(att3[ec[0]]) if ec else ''} ; longueurs {len(sor3)}/{len(att3)}")
 
-# ------------------------------------------------------------------ 4. écriture décimale la plus courte (64 et 32 bits)
+# ------------------------------------------------------------------ 4. écriture décimale la plus courte (64 bits)
 def relire(F, t):
     neg = t.startswith("-")
     u = t[1:] if neg else t
@@ -275,24 +250,18 @@ def juste(F, v, t):
 
 vals64 = [f_hasard(Q64) for _ in range(150)] + [Q64.depuis(Fraction(1, 10)), Q64.depuis(Fraction(1)), Q64.depuis(Fraction(1, 3)),
                                                Q64.depuis(Fraction(2) ** 60), Q64.signe(0) | 1, Q64.inf(1)]
-vals32 = [f_hasard(Q32) for _ in range(150)] + [Q32.depuis(Fraction(1, 10)), Q32.depuis(Fraction(7, 3)), Q32.signe(0) | 1]
 SRC4 = """
 fonction principal() {
     soit n = entrée();
     pour i dans 0..n { afficher(comme_flottant(entrée())); }
-    soit m = entrée();
-    pour i dans 0..m { afficher(comme_flottant_32(entrée())); }
 }
 """
-_, txt4, _ = lancer(SRC4, [len(vals64)] + vals64 + [len(vals32)] + vals32)
+_, txt4, _ = lancer(SRC4, [len(vals64)] + vals64)
 l4 = txt4.split("\n")
 b64 = [juste(Q64, v, t) for v, t in zip(vals64, l4)]
-b32 = [juste(Q32, v, t) for v, t in zip(vals32, l4[len(vals64):])]
 det = [f"{v:016x} -> {t}" for v, t, b in zip(vals64, l4, b64) if not b][:3]
 verifier(f"afficher(flottant) : les chiffres les plus courts qui redonnent exactement le nombre ({len(vals64)} valeurs)",
          all(b64) and len(b64) == len(vals64), f"{sum(b64)}/{len(vals64)} {det}")
-verifier(f"afficher(flottant_32) : idem ({len(vals32)} valeurs)", all(b32) and len(b32) == len(vals32),
-         f"{sum(b32)}/{len(vals32)}")
 
 # ------------------------------------------------------------------ 5. flottant_petuar sur deux mots, contre la référence
 SRC5 = """
@@ -319,7 +288,6 @@ fonction principal() {
         sx(flottant_petuar(w));
         sx(a + e);
         sx(a * 2.5);
-        sortie(bits(flottant_32(a)));
         sx(a + 1.0);
     }
 }
@@ -353,11 +321,10 @@ def attendu5(a, b, w, d, e):
     p(R.vers_ieee(a))
     p(R.de_ieee(w))
     p(Q64.vers(Q128, d))
-    p(R.de_w(e))
+    p(R.de_w(s64(e) & ((1 << 128) - 1)))
     p(R.de_w(w))
-    p(R.add(a, R.de_w(e)))
+    p(R.add(a, R.de_w(s64(e) & ((1 << 128) - 1))))
     p(R.mul(a, R.depuis(Fraction(5, 2))))
-    out.append(Q128.vers(Q32, a))
     p(R.add(a, R.depuis(Fraction(1))))
     return out
 

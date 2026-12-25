@@ -5,7 +5,7 @@
 // proche (pair au milieu), par le même arrondi.
 //
 // Les formats (la largeur de l'instruction) : 0 Q128 (mantisse de 112 bits, exposant de 14, biais 8247), 1 Q64 (52,
-// 10, 537), 2 Q32 (22, 8, 138). Un mot : le quit d'état en haut (0 inconnu, 1 négatif, 2 positif, 3 variable), puis
+// 10, 537). Un mot : le quit d'état en haut (0 inconnu, 1 négatif, 2 positif, 3 variable), puis
 // l'exposant E, puis la mantisse ; la valeur : mantisse × 4^(max(E, 1) − biais) ; E au plus haut : l'infini.
 //
 // Les règles d'écriture (ce que Gobannos traduit, et l'entier_128 de Lugus) : les valeurs gardées sous 2^127 (les
@@ -16,31 +16,26 @@ dunon;
 
 fonction f_p(w) {
     si w == 1 { retour 52; }
-    si w == 2 { retour 22; }
     retour 112;
 }
 
 fonction f_taille(w) {
     si w == 1 { retour 64; }
-    si w == 2 { retour 32; }
     retour 128;
 }
 
 fonction f_biais(w): entier_128 {
     si w == 1 { retour 537LL; }
-    si w == 2 { retour 138LL; }
     retour 8247LL;
 }
 
 fonction f_emax(w): entier_128 {
     si w == 1 { retour 1023LL; }
-    si w == 2 { retour 255LL; }
     retour 16383LL;
 }
 
 fonction masque(w): entier_128 {
     si w == 1 { retour (1LL << 64) - 1LL; }
-    si w == 2 { retour (1LL << 32) - 1LL; }
     retour 0LL - 1LL;
 }
 
@@ -126,10 +121,6 @@ fonction arrondir(w, m: entier_128, ex: entier_128, collant): entier_128 {
         p = 52;
         biais = 537LL;
         emax = 1023LL;
-    } sinon si w == 2 {
-        p = 22;
-        biais = 138LL;
-        emax = 255LL;
     }
     soit k: entier_128 = entier_128(nbits(m)) - entier_128(p);
     si ((ex + k) & 1LL) != 0LL {
@@ -201,11 +192,6 @@ fonction ajouter_q(w, a: entier_128, b: entier_128): entier_128 {
         t2 = 62;
         emax = 1023LL;
         biais = 537LL;
-    } sinon si w == 2 {
-        p = 22;
-        t2 = 30;
-        emax = 255LL;
-        biais = 138LL;
     }
     soit mm: entier_128 = (1LL << p) - 1LL;
     soit ea: entier_128 = (a >> t2) & 3LL;
@@ -310,11 +296,6 @@ fonction produit_q(w, a: entier_128, b: entier_128): entier_128 {
         t2 = 62;
         emax = 1023LL;
         biais = 537LL;
-    } sinon si w == 2 {
-        p = 22;
-        t2 = 30;
-        emax = 255LL;
-        biais = 138LL;
     }
     soit mm: entier_128 = (1LL << p) - 1LL;
     soit ea: entier_128 = (a >> t2) & 3LL;
@@ -344,7 +325,7 @@ fonction produit_q(w, a: entier_128, b: entier_128): entier_128 {
     si fa < 1LL { fa = 1LL; }
     si fb < 1LL { fb = 1LL; }
     soit ex: entier_128 = 2LL * (fa - biais) + 2LL * (fb - biais);
-    si w == 1 || w == 2 {
+    si w == 1 {
         // deux mantisses de 52 bits au plus : le produit tient
         retour signe_de(w, s) | arrondir(w, ma * mb, ex, 0);
     }
@@ -519,11 +500,6 @@ fonction comparer_q(w, a: entier_128, b: entier_128) {
         t2 = 62;
         emax = 1023LL;
         biais = 537LL;
-    } sinon si w == 2 {
-        p = 22;
-        t2 = 30;
-        emax = 255LL;
-        biais = 138LL;
     }
     soit mm: entier_128 = (1LL << p) - 1LL;
     soit ea: entier_128 = (a >> t2) & 3LL;
@@ -716,10 +692,6 @@ fonction vers_ieee_q(w, a: entier_128): entier_128 {
         pp = 53;
         b = 1023LL;
         emx = 2047LL;
-    } sinon si w == 2 {
-        pp = 24;
-        b = 127LL;
-        emx = 255LL;
     }
     si !est_nombre(w, a) {
         retour (emx << (pp - 1)) | (1LL << (pp - 2));
@@ -781,10 +753,6 @@ fonction de_ieee_q(w, d: entier_128): entier_128 {
         pp = 53;
         b = 1023LL;
         emx = 2047LL;
-    } sinon si w == 2 {
-        pp = 24;
-        b = 127LL;
-        emx = 255LL;
     }
     soit s = ((d >> (k - 1)) & 1LL) == 1LL;
     soit e: entier_128 = (d >> (pp - 1)) & emx;
@@ -811,7 +779,7 @@ fonction de_ieee_q(w, d: entier_128): entier_128 {
 // Une instruction flottante de Lugus : son code, sa largeur (w : le format), x (imm & 3 : la largeur d'un entier converti,
 // ou le format de départ d'une conversion), les valeurs des registres S et T. Le résultat va dans D.
 fonction __qf(op, w, x, sv: entier_128, tv: entier_128): entier_128 touche rien {
-    si w != 1 && w != 2 {
+    si w != 1 {
         w = 0;
     }
     soit a: entier_128 = sv & masque(w);
@@ -819,8 +787,6 @@ fonction __qf(op, w, x, sv: entier_128, tv: entier_128): entier_128 touche rien 
     soit li = 128;
     si x == 1 {
         li = 64;
-    } sinon si x == 2 {
-        li = 32;
     }
     si op == 0x40 { retour ajouter_q(w, a, b); }
     si op == 0x41 { retour ajouter_q(w, a, neg(w, b)); }
@@ -845,7 +811,7 @@ fonction __qf(op, w, x, sv: entier_128, tv: entier_128): entier_128 touche rien 
     si op == 0x6D { retour de_ieee_q(w, a); }
     // 0x6E : du format x vers le format w
     soit g = x;
-    si g != 1 && g != 2 {
+    si g != 1 {
         g = 0;
     }
     retour vers_q(g, w, sv & masque(g));

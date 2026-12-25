@@ -4,7 +4,7 @@
  1. Le flottant de 128 bits de la machine (format Q128 de qflot) donne exactement les résultats du flottant_petuar,
     tel que le prélude des SPU-32 et SPU-64 le calcule (référence : tests/ref_petuar.py) : + − × ÷, racine, comparaison,
     échange avec le binary128 de l'IEEE.
- 2. Les instructions, programme par programme : la largeur (128, 64, 32 bits), les deux instructions par mot, LDI et
+ 2. Les instructions, programme par programme : la largeur (128, 64 bits), les deux instructions par mot, LDI et
     LDIH, les sauts et les appels en demi-mots, le quaternaire sur 64 quits (64 bases d'ADN d'un coup), les voies, la
     matière (codons, mélange, anti-point), les flottants aux trois largeurs et leurs conversions.
  3. Le brin (un mot ADN refuse d'être réécrit), les cubes sur disque avec leur anti-cube et leur ombre (une avarie est
@@ -21,7 +21,7 @@ racine = os.path.dirname(ici)
 sys.path.insert(0, ici)
 sys.path.insert(0, os.path.join(racine, "tests"))
 import spu128 as S  # noqa: E402
-from qflot import Q32, Q64, Q128, vers_ieee, de_ieee  # noqa: E402
+from qflot import Q64, Q128, vers_ieee, de_ieee  # noqa: E402
 import ref_petuar as P  # noqa: E402
 
 echecs = []
@@ -66,9 +66,7 @@ c = lancer("""
     OUT R3
     JC a
     OUT R0
-a:  ADD.32 R4, R1, R1
-    OUT R4
-    LDIS R5, 5
+a:  LDIS R5, 5
     SUB.64 R6, R0, R5       ; -5 sur 64 bits
     OUT R6
     SEXT.64 R7, R6          ; -5 sur 128 bits
@@ -79,8 +77,8 @@ a:  ADD.32 R4, R1, R1
     OUT R9
     HALT
 """)
-att = [M128 - 1, M64 - 1, M32 - 1, (1 << 64) - 5, M128 - 4, M64, M64]
-verifier("2a. largeurs 128, 64, 32 (retenue, signes, extension)", c.sortie == att, (c.sortie, att))
+att = [M128 - 1, M64 - 1, (1 << 64) - 5, M128 - 4, M64, M64]
+verifier("2a. largeurs 128, 64 (retenue, signes, extension)", c.sortie == att, (c.sortie, att))
 
 c = lancer("""
     LDI R1, 0xFEDCBA9876543210
@@ -151,14 +149,12 @@ att = [2, 40, 63, melange, anti, 0x80000000]
 verifier("2e. la matière : codons, mélange (l'état par la fusion de Belnap : vrai et faux donnent variable), anti-point",
          c.sortie == att, [hex(x) for x in c.sortie])
 
-un = Q32.depuis(1)
-deux = Q32.depuis(2)
 c = lancer(f"""
-    LDIU R1, {un}
-    VBCAST R2, R1           ; 1 dans les quatre voies
-    LDIU R3, {deux}
+    LDIU R1, 1000
+    VBCAST R2, R1           ; 1000 dans les quatre voies
+    LDIU R3, 7
     VBCAST R4, R3
-    VFADD R5, R2, R4        ; 3 dans les quatre voies
+    VMUL R5, R2, R4         ; 7000 dans les quatre voies
     OUT R5
     LDIU R6, 7
     VBCAST R7, R6
@@ -166,9 +162,8 @@ c = lancer(f"""
     OUT R8
     HALT
 """)
-trois = Q32.depuis(3)
-verifier("2f. les voies : quatre flottants de 32 bits calculés ensemble, GDOT sur quatre voies",
-         c.sortie == [sum(trois << (32 * k) for k in range(4)), 196], c.sortie)
+verifier("2f. les voies : quatre produits calculés ensemble, GDOT sur quatre voies",
+         c.sortie == [sum(7000 << (32 * k) for k in range(4)), 196], c.sortie)
 
 x15 = Q128.depuis(__import__("fractions").Fraction(3, 2))
 c = lancer(f"""
@@ -176,12 +171,12 @@ c = lancer(f"""
     FMUL R2, R1, R1          ; 2,25 en 128 bits
     OUT R2
     LDIU R3, 10
-    ITOF.64 R4, R3, 2        ; 10 (entier de 32 bits) vers flottant_64
+    ITOF.64 R4, R3, 1        ; 10 (entier de 64 bits) vers flottant_64
     OUT R4
     FCONV R5, R4, 1          ; flottant_64 vers flottant de 128 bits
     OUT R5
     FSQRT R6, R5             ; racine de 10
-    FCONV.32 R7, R6, 0       ; vers flottant_32 (arrondi)
+    FCONV.64 R7, R6, 0       ; vers flottant_64 (arrondi)
     OUT R7
     FTOI R8, R2, 1           ; 2,25 tronqué : 2 (64 bits)
     OUT R8
@@ -190,9 +185,9 @@ c = lancer(f"""
     HALT
 """)
 from fractions import Fraction  # noqa: E402
-att = [Q128.depuis(Fraction(9, 4)), Q64.depuis(10), Q128.depuis(10), Q128.vers(Q32, Q128.racine(Q128.depuis(10))), 2,
+att = [Q128.depuis(Fraction(9, 4)), Q64.depuis(10), Q128.depuis(10), Q128.vers(Q64, Q128.racine(Q128.depuis(10))), 2,
        struct.unpack("<Q", struct.pack("<d", 10.0))[0]]
-verifier("2g. flottants aux trois largeurs, conversions, échange IEEE", c.sortie == att, c.sortie)
+verifier("2g. flottants aux deux largeurs, conversions, échange IEEE", c.sortie == att, c.sortie)
 
 c = lancer("""
     LDI R1, 0x8000000500000064        ; adresse courte : étage 2, fréquence 5, case 100

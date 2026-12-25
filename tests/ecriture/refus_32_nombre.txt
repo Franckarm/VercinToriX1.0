@@ -1,0 +1,2 @@
+ligne 2 : « 2.5S » : vtx compte en 128 bits, ou en 64 ; les nombres de 32 bits n'existent plus ; écrivez 2.5, ou 2.5D
+ligne 2 : « 2.5S » : vtx compte en 128 bits, ou en 64 ; les nombres de 32 bits n'existent plus ; écrivez 2.5, ou 2.5D

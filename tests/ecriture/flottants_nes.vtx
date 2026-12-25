@@ -3,7 +3,7 @@ fonction lisse(t: flottant_64[]) { soit r = [0.0; longueur(t)]; pour i dans 1..l
 fonction principal() {
     soit n = 5; soit t = [0.0; n]; t[1] = 2.5D; soit u = [0.0; 4]; afficher(t, u);
     afficher(moy([0.1D, 0.2]), moy([0.1, 0.2]), lisse([1, 2, 0.1]));
-    soit w: flottant_32[] = [0.1; 3]; afficher(w);
+    soit w: flottant_64[] = [0.1; 3]; afficher(w);
     soit s = 0.0; s = s + 0.1D; s = s * 2.0; afficher(s);
     soit q = 1.0; q = q + 1; afficher(q / 3.0); afficher(iir(0.1D), iir(0.1), euler());
 }

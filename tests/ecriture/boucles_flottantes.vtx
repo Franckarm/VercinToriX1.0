@@ -1,5 +1,5 @@
 // 0.947 : les cases et les champs lus dans un calcul de flottants (le code machine les déballe) ; hors du domaine sûr, le même résultat
-structure Corps { x: flottant_64, v: flottant_64, m: flottant_32 }
+structure Corps { x: flottant_64, v: flottant_64, m: flottant_64 }
 fonction energie(c: Corps[], n) {
     soit e = 0.0;
     pour i dans 0..n { e = e + c[i].v * c[i].v * 0.5 + c[i].x * 0.25; }
@@ -22,6 +22,6 @@ fonction principal() {
     soit q = 0.0D;
     pour i dans 1..100 { q = q + p[i] * p[i - 1] - p[99 - i]; }
     afficher(q);
-    soit g: flottant_32[] = [1e38, 1e38, -1e38, 0.1];
+    soit g: flottant_64[] = [1e300, 1e300, -1e300, 0.1];
     afficher(g[0] * g[1], g[0] * g[2], g[3] * g[3], g[0] + g[2]);
 }

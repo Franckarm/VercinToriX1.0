@@ -1,8 +1,8 @@
-# 0.859g/h : les flottants quaternaires de Lugus en code machine : Q32 (flottant_32), Q64 (flottant avec dunon),
+# 0.859g/h : les flottants quaternaires de Lugus en code machine : Q64 (flottant avec dunon, flottant_64),
 # Q128 (flottant sans dunon, flottant_petuar). Le calcul logiciel de qflot128.rs (add_logiciel, mul_logiciel,
 # div_logiciel, racine, cmp_logiciel, de_entier, vers_entier, vers), en entiers seulement, au bit près. Les octets sont
 # recopiés dans vtxc128.vtx (x_flot_routines) par forge/x64/recopier.py ; vtxc128 les écrit lui-même dans l'exécutable.
-# Q32 et Q64 : a dans rax, b dans rcx, le résultat dans rax ; un entier de 128 bits dans rdx:rax (itof, stof,
+# Q64 : a dans rax, b dans rcx, le résultat dans rax ; un entier de 128 bits dans rdx:rax (itof, stof,
 # ftoi128) ; rcx et rdx changés, les autres registres gardés.
 # Q128 : a dans rdx:rax, b dans rsi:rcx, le résultat dans rdx:rax ; rcx et rsi changés, les autres gardés.
         .intel_syntax noprefix
@@ -19,7 +19,7 @@
         .endm
 
 # =====================================================================================================================
-# Q32 et Q64 : un format d'un mot de 64 bits au plus : nom, p (bits de mantisse), ebits, biais, t (taille)
+# Q64 : un format d'un mot de 64 bits (0.948 : plus de 32 bits) : nom, p (bits de mantisse), ebits, biais, t (taille)
         .macro PETIT n, P, EB, B, T
         .globl \n\()_add, \n\()_sub, \n\()_mul, \n\()_div, \n\()_cmp, \n\()_neg, \n\()_itof, \n\()_stof64
         .globl \n\()_stof128, \n\()_ftoi64, \n\()_round64, \n\()_ftoi128, \n\()_round128, \n\()_racine, \n\()_depuis
@@ -161,10 +161,6 @@
         jmp \n\()_sortie
 
         .macro ETATS_\n
-        .if \T == 32
-        mov eax, eax
-        mov ecx, ecx
-        .endif
         mov r8, rax
         mov r9, rcx
         mov rdx, rax
@@ -417,10 +413,6 @@
 
 \n\()_cmp:
         GARDER
-        .if \T == 32
-        mov eax, eax
-        mov ecx, ecx
-        .endif
         mov r8, rax
         mov r9, rcx
         mov rdx, rax
@@ -524,9 +516,7 @@
         GARDER
         mov esi, 1
         mov edi, 128
-1:      .if \T == 32
-        mov eax, eax
-        .endif
+1:
         mov rbx, rax
         shr rbx, \T - 2
         lea rdx, [rbx - 1]
@@ -625,9 +615,6 @@
 
 \n\()_racine:
         GARDER
-        .if \T == 32
-        mov eax, eax
-        .endif
         mov rbx, rax
         shr rbx, \T - 2
         lea rdx, [rbx - 1]
@@ -684,7 +671,6 @@
         jmp \n\()_arr_c
         .endm
 
-        PETIT q32, 22, 8, 138, 32
         PETIT f, 52, 10, 537, 64
 
 # =====================================================================================================================
@@ -1804,9 +1790,6 @@ x_racine:
         .globl \src\()_vers_\dst
 \src\()_vers_\dst:
         GARDER
-        .if \T == 32
-        mov eax, eax
-        .endif
         mov rbx, rax
         shr rbx, \T - 2
         and ebx, 3
@@ -1859,15 +1842,11 @@ x_vers_\dst:
         jmp \dst\()_inf
         .endm
 
-        CONV_P q32, 22, 8, 138, 32, f
-        CONV_P q32, 22, 8, 138, 32, x
-        CONV_P f, 52, 10, 537, 64, q32
         CONV_P f, 52, 10, 537, 64, x
-        CONV_X q32
         CONV_X f
 
 # =====================================================================================================================
-# 0.859i : les flottants déballés (Q32, Q64) : comme Fmt.d, grille, pack, add_d, sub_d, mul_d, div_d de qflot128.rs.
+# 0.859i : les flottants déballés (Q64) : comme Fmt.d, grille, pack, add_d, sub_d, mul_d, div_d de qflot128.rs.
 # Une valeur d'une expression reste un double (exactement sa valeur quaternaire) d'une opération à l'autre, arrondie
 # sur la grille à chaque fois ; NaN hors de la zone sûre (le code refait alors l'expression par le calcul ordinaire).
 # d : les bits dans rax, le double dans xmm0 ; pack : xmm0, les bits dans rax ; les opérations : xmm0, xmm1 -> xmm0.
@@ -1876,9 +1855,6 @@ x_vers_\dst:
         .globl \n\()_d, \n\()_pack, \n\()_add_d, \n\()_sub_d, \n\()_mul_d, \n\()_div_d
 
 \n\()_d:
-        .if \T == 32
-        mov eax, eax
-        .endif
         mov rdx, rax
         shr rdx, \T - 2
         lea rcx, [rdx - 1]
@@ -2122,7 +2098,6 @@ x_vers_\dst:
         ret
         .endm
 
-        DEBALLE q32, 22, 8, 138, 32
         DEBALLE f, 52, 10, 537, 64
 
 # =====================================================================================================================

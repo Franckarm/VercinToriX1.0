@@ -6,10 +6,10 @@ Comme la forge du SPU-32 (forge/forge.py), elle part de l'arbre du programme tel
 chaque fonction vtx devient une fonction Rust, chaque variable une variable Rust. Autour du programme, la machine
 elle-même : spu128.rs de vtx-rs (la mémoire de Lugus, ses pages, le brin, les cubes sur disque, les canaux et les
 services), recopié tel quel. Chaque opération garde le sens qu'elle a sur Lugus : un mot a 128 bits ; une opération
-entière se fait à la largeur 64 (l'entier par défaut) ou 32 (entier_32) comme l'instruction de Lugus à la largeur
-w = 1 ou 2, et les mots lus en mémoire gardent leurs 128 bits tant qu'aucune opération ne les ramène à 64.
+entière se fait à 128 bits, ou à 64 avec « dunon; », comme l'instruction de Lugus à la largeur
+w = 0 ou 1, et les mots lus en mémoire gardent leurs 128 bits tant qu'aucune opération ne les ramène à 64.
 
-Les flottants quaternaires (de 32, 64 et 128 bits) n'existent pas dans le processeur hôte : ils sont calculés par
+Les flottants quaternaires (de 64 et 128 bits) n'existent pas dans le processeur hôte : ils sont calculés par
 qflot128.rs, la même arithmétique exacte que la machine Rust de Lugus (arrondi au plus proche, quatre états).
 
 Le ramasse-miettes du prélude cherche les références vivantes dans la pile de Lugus : une fonction forgée qui peut,
@@ -40,7 +40,7 @@ SIMPLE = re.compile(r"^(v_\w+|t\d+|\d+u128)$")
 M64 = (1 << 64) - 1
 M32 = (1 << 32) - 1
 # les formats des flottants (qflot128.rs) et leur masque
-FMT = {"f": "Q64", "s": "Q32", "x": "Q128"}
+FMT = {"f": "Q64", "x": "Q128"}
 OP_RS = {"==": "==", "!=": "!=", "<": "<", "<=": "<=", ">": ">", ">=": ">="}
 
 
@@ -1773,9 +1773,7 @@ class Forge(V.Generateur):
         v = self.val(e)
         if t == "f":
             return f"(({v} as u64) & 0x3FFF_FFFF_FFFF_FFFF != 0)"
-        if t == "s":
-            return f"(({v} as u64) & 0x3FFF_FFFF != 0)"
-        if t == "w" or (L() and t != "i"):
+        if t == "w" or L():
             return f"({v} != 0)"
         return f"(({v} as u64) != 0)"
 
@@ -1802,8 +1800,6 @@ class Forge(V.Generateur):
             if o in ("==", "!="):
                 return self.b([pa, pb], "{0} " + OP_RS[o] + " {1}")
             return self.b([pa, pb], "({0} as i128) " + OP_RS[o] + " ({1} as i128)")
-        if signe and t == "i":
-            return self.b([pa, pb], "({0} as u32 as i32) " + OP_RS[o] + " ({1} as u32 as i32)")
         if L():
             if signe:
                 return self.b([pa, pb], "({0} as i128) " + OP_RS[o] + " ({1} as i128)")
@@ -1814,20 +1810,12 @@ class Forge(V.Generateur):
 
     # ------------------------------------------------------------ expressions
     def conv_rs(self, code, t, voulu, ligne):
-        if t == voulu or (voulu == "e" and t == "i") or (voulu == "w" and t in V.ENTIERS):
+        if t == voulu or (voulu == "w" and t in V.ENTIERS):
             return code
         if voulu == "f" and t in V.ENTIERS:
-            if L() and t != "i":
-                return f"Q64.de_entier({code}, 128, false)"
-            return f"Q64.de_entier(({code}) & M64, 64, false)"
-        if voulu == "f" and t == "s":
-            return f"Q32.vers(&Q64, ({code}) & M32)"
-        if voulu == "s" and t in V.ENTIERS:
-            if L() and t != "i":
-                return f"Q64.vers(&Q32, Q64.de_entier({code}, 128, false))"
-            return f"Q64.vers(&Q32, Q64.de_entier(({code}) & M64, 64, false))"
-        if voulu == "i" and t == "e":
-            return code
+            if L():
+                return f"Q64.de_entier({code}, 128, true)"         # 0.948 : avec son signe
+            return f"Q64.de_entier(({code}) & M64, 64, true)"
         raise VtxError(f"ligne {ligne} : conversion implicite impossible de {NOM_TYPE[t]} vers {NOM_TYPE[voulu]}")
 
     def val(self, e, voulu=None):
@@ -1856,9 +1844,9 @@ class Forge(V.Generateur):
             if voulu is not None and voulu != t:
                 return self.conv_rs(code, t, voulu, ligne_de(e))
             return code
-        if voulu == "x" and t in ("e", "i", "f", "s"):
+        if voulu == "x" and t in ("e", "f"):
             return self.conversion("flottant_petuar", [e], ligne_de(e))
-        if t in ("e", "i", "q"):
+        if t in ("e", "q"):
             code = lit(e[1]) if e[0] == "qnombre" else self.val_e(e)
         elif t in FMT:
             code = self.val_fl(e, t)
@@ -1892,20 +1880,19 @@ class Forge(V.Generateur):
         return f"v_{ident(e[1])}"
 
     def val_e(self, e):
-        """Entier (64 bits), entier_32, logique : le sens des instructions de Lugus à la largeur 64."""
+        """Entier, logique : le sens des instructions de Lugus à la largeur 64."""
         g = e[0]
-        if g in ("nombre", "inombre"):
+        if g == "nombre":
             return lit(e[1])
         if g == "var":
             return self.var_rs(e)
         if g == "etiq":
             return lit(self.etiq[e[1].upper()])
         if g == "non":
-            t = self.typ(e[1])
             v = self.val(e[1])
-            if L() and t != "i":
+            if L():
                 return f"(!{v})"
-            return f"((!({v} as u64) & {'0xFFFF_FFFF' if t == 'i' else 'u64::MAX'}) as u128)"
+            return f"(!({v} as u64) as u128)"
         if g == "non_log":
             return f"({self.cond(e[1])} as u128 ^ 1)"
         if g == "bin":
@@ -1921,14 +1908,9 @@ class Forge(V.Generateur):
             if op in ("<<q", ">>q"):
                 sh = "<<" if op == "<<q" else ">>"
                 forme = "((({0} as u64) " + sh + " ((({1} as u64).wrapping_add({1} as u64)) & 63)) as u128)"
-                if L() and t != "i":
+                if L():
                     forme = "({0} " + sh + " ({1}.wrapping_add({1}) & 127))"
-                if t == "i" and op == "<<q":
-                    forme = "(" + forme + " & M32)"
                 return self.b([a, b], forme)
-            if t == "i" and op in ("./", ".%", ".>>"):
-                f_ = {"./": "divs32({0}, {1})", ".%": "mods32({0}, {1})", ".>>": "sar32({0}, {1})"}[op]
-                return self.b([a, b], f_)
             forme = {"+": "(({0} as u64).wrapping_add({1} as u64) as u128)",
                      "-": "(({0} as u64).wrapping_sub({1} as u64) as u128)",
                      "*": "(({0} as u64).wrapping_mul({1} as u64) as u128)",
@@ -1938,7 +1920,7 @@ class Forge(V.Generateur):
                      "<<": "((({0} as u64) << (({1} as u64) & 63)) as u128)",
                      ">>": "((({0} as u64) >> (({1} as u64) & 63)) as u128)",
                      "./": "divs64({0}, {1})", ".%": "mods64({0}, {1})", ".>>": "sar64({0}, {1})"}[op]
-            if L() and t != "i":
+            if L():
                 forme = {"+": "{0}.wrapping_add({1})", "-": "{0}.wrapping_sub({1})", "*": "{0}.wrapping_mul({1})",
                          "/": "divu128({0}, {1})", "%": "modu128({0}, {1})",
                          "&": "({0} & {1})", "|": "({0} | {1})", "^": "({0} ^ {1})",
@@ -1965,8 +1947,6 @@ class Forge(V.Generateur):
                         return self.b([a, b], "(((({0} as u64) as i64)." + g64 + "(({1} as u64) as i64)) as i128 as u128)")
                 if op in ("/", "%") and e[3][0] == "nombre" and 0 < e[3][1] < 1 << 128 and esus_actif():
                     return self.b([a], esus_diviser(op, e[3][1]))   # 0.835 : Ésus
-            if t == "i" and op in ("+", "-", "*", "<<", "/"):
-                forme = "(" + forme + " & M32)"
             return self.b([a, b], forme)
         if g in ("champ", "champ_ref") and isinstance(e[2], str) and self.typ(e[1]) == "p":
             genre, k = V.CHAMPS_POINT[e[2]]
@@ -2096,7 +2076,7 @@ class Forge(V.Generateur):
             return self.appel(("appel", "__q" + nom, args, ligne))
         if nom in SURCHARGES and self.typ(e) == "x":
             return self.appel(("appel", "__pq_" + nom, [self.bits_x(a) for a in args], ligne))
-        if nom in SURCHARGES and self.typ(e) in ("f", "s", "i"):
+        if nom in SURCHARGES and self.typ(e) == "f":
             return self.surcharge_rs(nom, args, self.typ(e), ligne)
         if nom == "racine_entiere" and len(args) == 1 and esus_actif() and os.environ.get("VTX_RACINE_NATIVE") != "0":
             pf = self.fonctions.get(nom) or self.reserve.get(nom)
@@ -2109,7 +2089,7 @@ class Forge(V.Generateur):
             if pf is not None and getattr(pf, "origine", "") == "prélude":
                 a0 = args[0]
                 ta = "q" if a0[0] == "blit" else self.typ(a0)
-                if ta in ("i", "f", "s", "q", "w", "x", "p"):
+                if ta in ("f", "q", "w", "x", "p"):
                     nom = "__" + nom + "_" + ta
         f = self.signature(nom, ligne)
         if len(args) != len(f.params):
@@ -2221,11 +2201,11 @@ class Forge(V.Generateur):
         if nom in ("flottant_petuar", "flottant_128"):
             if t not in V.X_DEPUIS:
                 interdit()
-            return {"x": v(), "e": f"Q128.de_entier({v()}, {128 if L() else 64}, false)", "i": f"Q128.de_entier({v()}, 32, false)",
-                    "f": f"Q64.vers(&Q128, {v()} & M64)", "s": f"Q32.vers(&Q128, {v()} & M32)",
+            return {"x": v(), "e": f"Q128.de_entier({v()}, {128 if L() else 64}, true)",
+                    "f": f"Q64.vers(&Q128, {v()} & M64)",
                     "w": f"Q128.de_entier({v()}, 128, true)"}[t]
         if nom == "comme_flottant_petuar":
-            if t not in ("w", "e", "i", "x"):
+            if t not in ("w", "e", "x"):
                 interdit()
             return v()
         if nom == "__mot128":
@@ -2233,7 +2213,7 @@ class Forge(V.Generateur):
         if nom == "flottant_petuar_signe":
             if t not in V.ENTIERS:
                 interdit()
-            return f"Q128.de_entier({v()}, {(128 if L() else 64) if t == 'e' else 32}, true)"
+            return f"Q128.de_entier({v()}, {128 if L() else 64}, true)"
         if nom == "vers_ieee128":
             if t != "x":
                 interdit()
@@ -2247,60 +2227,42 @@ class Forge(V.Generateur):
             if nom == "bits":
                 return c
             return {"racine": f"Q128.racine({c})", "flottant": f"Q128.vers(&Q64, {c})",
-                    "flottant_64": f"Q128.vers(&Q64, {c})", "flottant_32": f"Q128.vers(&Q32, {c})",
+                    "flottant_64": f"Q128.vers(&Q64, {c})",
                     "entier_128": f"Q128.vers_entier({c}, false, 128)", "entier_petuar": f"Q128.vers_entier({c}, false, 128)",
                     "entier": f"Q128.vers_entier({c}, false, {128 if L() else 64})",
-                    "arrondi": f"Q128.vers_entier({c}, true, {128 if L() else 64})",
-                    "entier_32": f"(Q128.vers_entier({c}, false, 128) & M32)"}.get(nom) or interdit()
+                    "arrondi": f"Q128.vers_entier({c}, true, {128 if L() else 64})"}.get(nom) or interdit()
         if nom in ("flottant", "flottant_64"):
             if t == "w":
                 return f"Q128.vers(&Q64, Q128.de_entier({v()}, 128, true))"
-            if t not in ("e", "i", "f", "s"):
+            if t not in ("e", "f"):
                 interdit()
             if L() and t == "e":
-                return f"Q64.de_entier({v()}, 128, false)"
-            return {"e": f"Q64.de_entier({v()} & M64, 64, false)", "i": f"Q64.de_entier({v()} & M64, 64, false)",
-                    "s": f"Q32.vers(&Q64, {v()} & M32)", "f": v()}[t]
-        if nom == "flottant_32":
-            if t not in ("e", "i", "f", "s"):
-                interdit()
-            if L() and t == "e":
-                return f"Q64.vers(&Q32, Q64.de_entier({v()}, 128, false))"
-            return {"e": f"Q64.vers(&Q32, Q64.de_entier({v()} & M64, 64, false))",
-                    "i": f"Q64.vers(&Q32, Q64.de_entier({v()} & M64, 64, false))",
-                    "f": f"Q64.vers(&Q32, {v()} & M64)", "s": v()}[t]
+                return f"Q64.de_entier({v()}, 128, true)"
+            return {"e": f"Q64.de_entier({v()} & M64, 64, true)", "f": v()}[t]
         if nom == "flottant_signe":
             if t not in V.ENTIERS:
                 interdit()
-            if t == "i":
-                return f"Q64.de_entier(sext32({v()}), 64, true)"
             if L():
                 return f"Q64.de_entier({v()}, 128, true)"
             return f"Q64.de_entier({v()} & M64, 64, true)"
-        if nom in ("entier", "entier_32"):
+        if nom == "entier":
             c = v()
             n = 128 if L() else 64
             if t == "w":
                 c = c if L() else f"({c} & M64)"
-            elif t == "s":
-                c = f"Q64.vers_entier(Q32.vers(&Q64, {c} & M32), false, {n})"
             elif t == "f":
                 c = f"Q64.vers_entier({c} & M64, false, {n})"
-            return f"({c} & M32)" if nom == "entier_32" else c
+            return c
         if nom == "arrondi":
-            if t == "s":
-                return f"Q64.vers_entier(Q32.vers(&Q64, {v()} & M32), true, {128 if L() else 64})"
             if t == "f":
                 return f"Q64.vers_entier({v()} & M64, true, {128 if L() else 64})"
             interdit()
         if nom == "racine":
-            if t == "s":
-                return f"Q32.racine({v()} & M32)"
             return f"Q64.racine({v('f')} & M64)"
-        if nom in ("comme_flottant", "comme_flottant_32", "bits"):
+        if nom in ("comme_flottant", "bits"):
             if t in ("w", "q") or (nom != "bits" and t not in V.ENTIERS):
                 interdit()
-            return f"({v()} & M32)" if nom == "comme_flottant_32" else v()
+            return v()
         if nom == "vers_ieee64":
             if t != "f":
                 interdit()
@@ -2312,15 +2274,13 @@ class Forge(V.Generateur):
         if nom in ("entier_128", "entier_petuar"):
             if t == "f":
                 return f"Q64.vers_entier({v()} & M64, false, 128)"
-            if t == "s":
-                return f"Q32.vers_entier({v()} & M32, false, 128)"
-            if t not in ("e", "i", "w", "p"):
+            if t not in ("e", "w", "p"):
                 interdit()
             return v()
         if nom in ("entier_128_signe", "entier_petuar_signe"):
             if t not in V.ENTIERS:
                 interdit()
-            return f"({v()} as u32 as i32 as i128 as u128)" if t == "i" else f"({v()} as u64 as i64 as i128 as u128)"
+            return f"({v()} as u64 as i64 as i128 as u128)"
         if nom in ("entier_128_de", "entier_petuar_de"):
             return self.b([self.val(args[0], "e"), self.val(args[1], "e")], "(({0} << 64) | {1})")
         if nom in ("bas", "haut"):
@@ -2332,16 +2292,11 @@ class Forge(V.Generateur):
     def surcharge_rs(self, nom, args, t, ligne):
         if nom == "abs":
             c = self.val(args[0], t)
-            if t == "i":
-                return self.b([c], "(if ({0} & 0x8000_0000) != 0 {{ ((0u64.wrapping_sub({0} as u64)) as u128) & M32 }} else {{ {0} }})")
             F = FMT[t]
             return self.b([c], "(if " + F + ".etat({0} & " + F + ".masque()) == 1 {{ " + F + ".neg({0} & " + F + ".masque()) }} else {{ {0} }})")
         parts = [self.val(args[0], t), self.val(args[1], t)]
-        if t == "i":
-            moins = "(({a} as u32 as i32) < ({b} as u32 as i32))"
-        else:
-            F = FMT[t]
-            moins = F + ".cmp({a} & " + F + ".masque(), {b} & " + F + ".masque()) == 1"
+        F = FMT[t]
+        moins = F + ".cmp({a} & " + F + ".masque(), {b} & " + F + ".masque()) == 1"
         if nom == "min":
             return self.bloc(parts, lambda m: f"if {moins.format(a=m[1], b=m[0])} {{ {m[1]} }} else {{ {m[0]} }}")
         return self.bloc(parts, lambda m: f"if {moins.format(a=m[0], b=m[1])} {{ {m[1]} }} else {{ {m[0]} }}")
@@ -2376,7 +2331,7 @@ class Forge(V.Generateur):
 # qu'on y écrit : des nombres écrits jusqu'à 255 dans des octets, des entiers de 64 bits dans des u64, le reste en u128.
 # À la fin (ou à une erreur), son contenu est recopié dans le cube : la mémoire finale est celle de la machine.
 SERVICES_MEMOIRE = {6, 7, 11, 12, 13, 22, 34}  # 35, 36 (gene, noter_gene) : ni l'un ni l'autre          # ils lisent ou écrivent la mémoire du programme
-TYPES_64 = {"e", "i", "s", "q"}
+TYPES_64 = {"e", "q"}
 
 
 def gabarit(t):

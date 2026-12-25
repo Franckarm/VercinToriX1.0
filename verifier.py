@@ -72,7 +72,7 @@ if shutil.which("cargo"):
     etapes.append(("vtx refaire (un ADN refait depuis son texte), l'heure locale, un zéro puis un texte",
                    [sys.executable, os.path.join("tests", "test_refaire_heure.py")]))
     etapes.append(("les tableaux d'une énumération : Outil[]", [sys.executable, os.path.join("tests", "test_tableaux_enumerations.py")]))
-    etapes.append(("écrire comme en Rust, et les types que l'on n'écrit pas : 56 programmes, 29 refus",
+    etapes.append(("écrire comme en Rust, et les types que l'on n'écrit pas : 66 programmes, 43 refus",
                    [sys.executable, os.path.join("tests", "test_ecriture.py")]))
     etapes.append(("chaque valeur à sa place : 110 valeurs, les mêmes refus dans les deux compilateurs",
                    [sys.executable, os.path.join("tests", "test_places.py")]))

@@ -1,0 +1,2 @@
+tableau v[10] de flottant_32 @2[0];
+fonction principal() { afficher(1); }

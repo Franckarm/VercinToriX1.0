@@ -191,8 +191,8 @@ fonction poser_mots() {
     mot(24, "variable"); mot(25, "importer"); mot(26, "structure"); mot(27, "nouveau"); mot(28, "apres"); mot(29, "somme");
     mot(30, "chaque"); mot(31, "pont"); mot(32, "vers"); mot(33, "donnees"); mot(34, "rendez"); mot(35, "vous");
     mot(38, "adn"); mot(36, "min"); mot(37, "max");
-    mot(40, "entier"); mot(41, "flottant"); mot(42, "logique"); mot(43, "texte"); mot(44, "point"); mot(45, "entier_32");
-    mot(46, "flottant_32"); mot(47, "entier_64"); mot(48, "flottant_64"); mot(49, "entier_128"); mot(50, "flottant_128");
+    mot(40, "entier"); mot(41, "flottant"); mot(42, "logique"); mot(43, "texte"); mot(44, "point"); mot(45, "relatif");
+    mot(46, "dico"); mot(47, "entier_64"); mot(48, "flottant_64"); mot(49, "entier_128"); mot(50, "flottant_128");
     mot(51, "petuar"); mot(52, "entier_petuar"); mot(53, "flottant_petuar"); mot(54, "long"); mot(55, "point_de_matiere");
     // 0.944 : les mots des phrases
     mot(60, "est"); mot(61, "devient"); mot(62, "rend"); mot(63, "pourquoi"); mot(64, "autre"); mot(65, "supposons");

@@ -19,8 +19,7 @@ fonction principal() {
     soit grand: entier_128 = 0LL - 170141183460469231731687303715884105727LL;
     afficher("entier de 128 bits :", signe(grand), est_negatif(grand), ecart(grand, 0LL) > 0LL);
     soit d: flottant_64 = 0.0D - 7.25D;
-    soit s: flottant_32 = 1.5S;
-    afficher("64 et 32 bits :", partie_entiere(d), partie_decimale(d), arrondi(d, 1), signe(s), est_entier(s));
+    afficher("64 bits :", partie_entiere(d), partie_decimale(d), arrondi(d, 1), signe(d), est_entier(d));
     afficher("l'infini :", est_infini(1.0 / 0.0), est_entier(1.0 / 0.0), partie_decimale(1.0 / 0.0));
     decrire("un tiers", 1.0 / 3.0);
 }

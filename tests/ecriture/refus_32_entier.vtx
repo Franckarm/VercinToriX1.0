@@ -1,0 +1,5 @@
+fonction principal() {
+    soit n = 5;
+    soit b: entier_32 = n;
+    afficher(b);
+}

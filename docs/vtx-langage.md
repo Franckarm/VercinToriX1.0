@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.947)
+# Vercintorix (vtx) : référence du langage (version 0.948)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -42,7 +42,6 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 | Décimal | `1_000` | entier (128 bits) |
 | Hexadécimal | `0xFF` | entier |
 | Base 4 | `0q0123` | entier (un chiffre par quit) |
-| 32 bits | `5S`, `0xFFS` | `entier_32` |
 | 128 bits écrit | `5LL` | `entier_128` (alias `petuar`) |
 | Couleur | `#3A7F1C` | un point de matière : la couleur, la matière par défaut (état vrai, transparence à 1) |
 | Point de matière | `#FF000000_80000000_00000000_80000FC0` | les 128 bits tels quels |
@@ -50,7 +49,6 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 | Flottant | `1.5`, `2e3`, `2.5e-3000` | la largeur de sa place (section 37) ; seul : quaternaire de 128 bits (`flottant_petuar`), lu exactement |
 | Flottant de 128 bits | `1.5Q` | `flottant_petuar`, dit exprès |
 | Flottant de 64 bits | `1.5D` | `flottant_64` (quaternaire) |
-| Flottant de 32 bits | `1.5S` | `flottant_32` (quaternaire) |
 | Caractère, texte | `'é'`, `"Bonjour"` | son numéro Unicode ; un texte |
 
 ## 3. Types et conversions
@@ -58,12 +56,10 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 | Type | Taille | Arithmétique | Remarque |
 |---|---|---|---|
 | `entier` | 128 bits | modulo 2^128 ; `/ % < >` sans signe, `./ .% .< .> .>>` signés | le défaut ; `x / 0` = −1, `x % 0` = x |
-| `entier_32` | 32 bits | modulo 2^32 | suffixe `S` |
 | `entier_128`, `petuar` | 128 bits | comme `entier` | écrit `5LL` |
 | `relatif` (`entier_relatif`) | comme `entier` | signé : `< <= > >= / % >>` comptent le signe | 0.874 |
 | `flottant` (`flottant_petuar`) | 128 bits | quaternaire : état de Belnap, exposant en base 4, 56 quits de mantisse (111 à 112 bits) | le défaut |
 | `flottant_64` | 64 bits | quaternaire, 26 quits (51 à 52 bits) | suffixe `D` |
-| `flottant_32` | 32 bits | quaternaire, 11 quits | suffixe `S` |
 | `logique` | un quit | Belnap | section 6 bis |
 | `texte` | une adresse | | section 6 ter |
 | `point` (`point_de_matiere`) | 128 bits | `p.r`, `p.v`, `p.b` (32 bits), `p.etat`, `p.reflet`, `p.lumiere`… | le mot du cube |
@@ -72,11 +68,15 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 **Quel nombre à virgule ?** `flottant` garde 33 chiffres, et le calcul est fait pas à pas : c'est le plus lent. `flottant_64` (`1.5D`) en garde
 15, assez pour un jeu, une image ou un son ; depuis la 0.946 son chemin rapide (le processeur fait l'opération, vtx remet le résultat sur la
 grille en base 4) sert à tous les programmes, avec ou sans `dunon;`. Mandelbrot, 400 × 400 : 0,64 s en `flottant`, 0,19 s en
-`flottant_64` (0,49 s à la 0.945), les mêmes bits. Depuis la 0.947, les tableaux aussi ont leur largeur : `flottant_64[]`, `flottant_32[]`
+`flottant_64` (0,49 s à la 0.945), les mêmes bits. Depuis la 0.947, les tableaux aussi ont leur largeur : `flottant_64[]`
 (section 37).
 
+**Plus de nombres de 32 bits (0.948).** vtx compte en 128 bits, ou en 64. `entier_32`, `flottant_32`, `5S` et `1.5S` sont refusés, et le message
+dit quoi écrire. Ils ne servaient plus : dans un tableau, un `flottant_32` allait à la même vitesse qu'un `flottant_64`, avec 6 chiffres au lieu
+de 15. Ce que les autres demandent en 32 bits (une couleur d'image, un fichier `.glb` ou `.stl`, la carte graphique) se traduit à la sortie.
+
 **`entier_64`** (ou `long`) : sur Lugus (0.859n), un vrai entier de 64 bits, rangé sans signe et coupé à 64 bits à
-chaque calcul, comme `entier_32` l'est à 32 (section 14). Avec `dunon;`, c'est l'entier.
+chaque calcul (section 14). Avec `dunon;`, c'est l'entier.
 
 **`relatif`** (0.874) : l'entier signé naturel. Les mêmes bits que l'entier, mais ses comparaisons, sa division, son
 reste et son décalage à droite comptent le signe, sans les opérateurs pointés (`.< ./ .% .>>`) :
@@ -97,7 +97,8 @@ relative. `min` et `max` d'un relatif sont signés, `abs` l'était déjà ; `aff
 pour tout entier). Le moins seul ne rend pas relatif : `soit n = -1;` reste un entier sans signe (`n < 5` est faux),
 pour ne rien changer aux programmes d'avant. Le relatif est un nom posé sur l'entier : une passe du compilateur
 (`typer_relatifs`) change les opérateurs avant la génération, et Lugus, la forge et le code machine donnent les mêmes
-sorties. Depuis la 0.936 : un champ de structure `relatif` et les tableaux de relatifs (`relatif[]`), section 17 ; et
+sorties. Depuis la 0.948, un relatif garde son signe en devenant flottant, et se mêle aux flottants : `r < 1.0`, `r / 2.0`. Depuis
+la 0.936 : un champ de structure `relatif` et les tableaux de relatifs (`relatif[]`), section 17 ; et
 vtx128.py connaît le relatif (les mêmes mots que vtxc128).
 
 **Les flottants quaternaires.** *Inconnu* : le nombre n'a pas été calculé (une mémoire jamais écrite est inconnue).
@@ -111,9 +112,14 @@ s'affiche « 0.1 », le décimal le plus court qui redonne la même valeur). L'I
 
 **Conversions.** Aucune n'est implicite entre types différents, sauf un entier mêlé à un flottant (il devient flottant)
 et un type étroit qui s'élargit ; chaque mélange refusé nomme la fonction à utiliser : `entier(x)` (tronqué vers zéro,
-saturé), `arrondi(x)`, `flottant(x)`, `flottant_64(x)`, `flottant_32(x)`, `entier_32(x)`, `entier_petuar(x)`,
+saturé), `arrondi(x)`, `flottant(x)`, `flottant_64(x)`, `entier_64(x)`, `entier_petuar(x)`,
 `flottant_petuar(x)`, `logique(x)` (0 donne faux, le reste vrai), `comme_logique(x)` (le code 0 à 3), `bits(x)` (les bits
 d'un flottant, comme entier), `comme_flottant(x)`.
+
+**Un entier devient flottant tel qu'il s'affiche, avec son signe (0.948).** `soit n = 2 - 5;` s'affiche -3, et `n * 0.5` vaut -1.5 (avant :
+un nombre immense, sans un mot) ; de même `flottant(n)`, un entier donné à un paramètre `flottant`, rangé dans un `flottant[]`. Seul
+`entier_64`, sur Lugus, reste sans signe, comme il s'affiche. `racine(9)`, `sinus(2)`, `puissance(2, -1)` : un entier donné à la bibliothèque
+mathématique y entre comme un `flottant`, avec tous ses chiffres (avant : 15 seulement, et `racine(9)` était refusé en code machine).
 
 **Trois lectures d'une valeur** : `texte_cube(w)` (`#…`), `texte_adn(w)` (64 bases, le quit 63 d'abord), `texte_arn(w)`
 (la même avec U) ; `ecrire_hexa` écrit 16 chiffres si le nombre tient en 64 bits, 32 sinon.
@@ -526,9 +532,9 @@ Rappel : `7 / 2` entre entiers vaut 3 (division entière) ; `7.0 / 2` vaut 3.5 (
 
 ### Le vocabulaire des nombres (0.6za, Lugus ; 0.61, Dunon aussi)
 
-Un seul mot pour les cinq types de nombres (`entier`, `entier_32`, `entier_128`, `flottant_64`, `flottant_32` et le
+Un seul mot pour tous les types de nombres (`entier`, `entier_128`, `flottant_64` et le
 flottant de 128 bits) : le compilateur choisit la variante par le type des arguments (le plus large : flottant de 128
-bits, puis 64, puis 32, puis `entier_128`, puis entier). Les questions rendent un `logique` ; sur un flottant
+bits, puis 64, puis `entier_128`, puis entier). Les questions rendent un `logique` ; sur un flottant
 **inconnu** (une case jamais écrite) ou **variable** (une contradiction, comme 0/0), elles rendent cet état : le doute
 ne se comble pas.
 
@@ -550,7 +556,7 @@ prélude. Les nombres décimaux ne s'écrivent pas tous exactement en base 4 : `
 0.45669999…, comme le ferait le binaire. `reste(a, b)` (0.61b) : le reste exact, du signe du dividende (le `%` de Rust
 sur les flottants, `fmod` en C) ; `reste(x, 0.0)` et `reste(∞, b)` : variable ; `reste(a, ∞)` : a ; sur les entiers, le
 reste signé (par zéro : x). Sur Dunon (0.61) : les mêmes mots,
-pour ses flottants de 64 et 32 bits et ses entiers de 128, 64 et 32 bits (le flottant de 128 bits de Dunon passe par
+pour ses flottants de 64 bits et ses entiers de 128 et 64 bits (le flottant de 128 bits de Dunon passe par
 `flottant(x)`).
 
 ### Le vocabulaire étendu (0.61, Lugus et Dunon)
@@ -945,8 +951,8 @@ fonction principal() {
 
 **Une fonction pour plusieurs types de nombres.** Plusieurs fonctions du programme peuvent porter le même nom, avec le
 même nombre de paramètres, chacune pour un type de nombre. L'appel choisit celle qui convient aux arguments, comme pour
-les mots du prélude : le flottant le plus large parmi eux (flottant, flottant_64, flottant_32), sinon l'entier le plus
-large (entier_128, puis entier_32 si tous le sont) ; sinon, ou si cette version n'existe pas, la version de base (celle
+les mots du prélude : le flottant le plus large parmi eux (flottant, flottant_64), sinon l'entier le plus
+large (entier_128) ; sinon, ou si cette version n'existe pas, la version de base (celle
 dont les paramètres n'ont pas de type de nombre, ou la première écrite). Deux versions pour les mêmes types : refusé.
 
 ```
@@ -964,8 +970,7 @@ rangé dans un entier_64 est coupé. `entier_64(x)` convertit (un flottant : tro
 `entier(x)` rend les 64 bits tels quels ; `entier_128_signe(x)`, `flottant_signe(x)` les lisent signés ; `abs`, `min`,
 `max` le comptent signé. Avec `dunon;`, `entier_64` est l'entier (64 bits). Depuis la 0.859s, le code machine x86-64
 (`lugus forger --x64-…`, et `vtx forger`) et la forge de vtxc128 (le Rust) le traduisent aussi, avec les mêmes
-résultats que Lugus (exemples/essai8/long64.vtx) ; l'entier_32 aussi depuis la 0.859v (exemples/essai8/court32.vtx),
-sauf dans le code machine avec `dunon;` (refusé en le disant).
+résultats que Lugus (exemples/essai8/long64.vtx).
 
 ```
 soit a: entier_64 = 18446744073709551615;
@@ -2215,7 +2220,7 @@ s'appeler `est`.
 
 ## 37. La largeur d'un nombre à virgule (0.947)
 
-Un tableau de flottants a la largeur que l'on écrit : `flottant[]` (128 bits), `flottant_64[]`, `flottant_32[]` ; de même `flottant_64[][]`,
+Un tableau de flottants a la largeur que l'on écrit : `flottant[]` (128 bits), `flottant_64[]` ; de même `flottant_64[][]`,
 un champ, un paramètre, un résultat, `dico[flottant_64]`. Avec `dunon;`, `flottant[]` et `flottant_64[]` sont le même tableau.
 
 ```
@@ -2234,11 +2239,11 @@ afficher(somme(t), t[2] * 2.0);              // en flottant_64
 | `soit s = 0.0;` puis `s = s + x;` | la largeur de ce que la fonction met dans `s` |
 | `soit t = [0.0; n];` puis `t[i] = x;` | la largeur de ce que la fonction range dans `t` |
 | rien autour ne la dit | 128 bits, comme avant |
-| `0.5D`, `0.5S`, `0.5Q` | 64, 32, 128 bits, toujours |
+| `0.5D`, `0.5Q` | 64, 128 bits, toujours |
 
 - **Un flottant plus large ne se coupe pas sans qu'on l'écrive** : `t[1] = sinus(2.5)` dans un `flottant_64[]` est refusé, et le message
   donne la conversion : `flottant_64(…)`. Un entier, lui, devient un flottant.
-- **Un tableau à une place fixe** a aussi sa largeur : `tableau v[1000] de flottant_64 @2[0];` (ou `flottant`, `flottant_32`). Il ne peut pas
+- **Un tableau à une place fixe** a aussi sa largeur : `tableau v[1000] de flottant_64 @2[0];` (ou `flottant`). Il ne peut pas
   être `cumulant` : l'ordre des additions change le résultat, et vtx ne le cache pas.
 - **`abs(x) < 0.1`, `abs(x) / 2.0`, `max(abs(x), y)`** vont avec des flottants (avant, refusés : `abs` passait pour un entier relatif).
 - **Une fonction qui en contient une sans nom n'a qu'une version** : appelée avec un `texte[]` puis un `entier[]`, elle est refusée.
@@ -2250,6 +2255,6 @@ cases gardent leur type, l'indice est vérifié, et seul un tableau de nombres s
 
 **En code machine.** Le tas (seize millions de mots) est d'un seul tenant, à une place connue : `t[i]` se lit et s'écrit sur place, vérifié,
 sans appel et sans chercher sa page. Une case ou un champ `flottant_64` entre dans un calcul comme une variable. Un tableau posé, ou à une
-place fixe des étages 1 et 2, est serré (8 octets pour un `flottant_64`, 4 pour un `flottant_32`), même si le programme écrit des textes.
+place fixe des étages 1 et 2, est serré (8 octets pour un `flottant_64`), même si le programme écrit des textes.
 
-Test : `tests/ecriture` (`flottants_*`, `biblio_f64`, `biblio_f32`, `poses`, `neufs_eux_memes`, `absolu`, `boucles_flottantes`, `refus_*`).
+Test : `tests/ecriture` (`flottants_*`, `biblio_f64`, `poses`, `neufs_eux_memes`, `absolu`, `boucles_flottantes`, `refus_*`).

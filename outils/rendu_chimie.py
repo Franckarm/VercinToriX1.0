@@ -89,8 +89,8 @@ def bloc():
     voc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(voc)
     corps = RENDU_CHIMIE + "\n" + TABLES + "\n"
-    var = voc.variantes(corps, (("f", "flottant", "flottant_64"), ("s", "flottant_32", "flottant_32")))
-    return DEBUT + corps + "// les variantes pour le flottant de 64 et de 32 bits\n" + var + FIN
+    var = voc.variantes(corps, (("f", "flottant", "flottant_64"),))
+    return DEBUT + corps + "// les variantes pour le flottant de 64 bits\n" + var + FIN
 
 
 if __name__ == "__main__":

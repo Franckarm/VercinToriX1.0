@@ -32,8 +32,6 @@ EXE = forge_vtx.LUGUS
 TMP = tempfile.mkdtemp(prefix="forge-vtx-test-")
 
 PROPRES = [
-    ("entier_32 (0.877)", 'fonction f(x: entier_32): entier_32 { retour x * 3S; } fonction principal() {     soit a = 4000000000S;     soit b: entier_32 = a + a;     sortie(b);     sortie(f(b));     sortie(entier(b ./ 7S));     soit c: entier_32 = 0S - 5S;     sortie(c .< 0S);     afficher(c); } ', []),
-    ("entier_32, dunon (0.877)", "dunon; " + 'fonction f(x: entier_32): entier_32 { retour x * 3S; } fonction principal() {     soit a = 4000000000S;     soit b: entier_32 = a + a;     sortie(b);     sortie(f(b));     sortie(entier(b ./ 7S));     soit c: entier_32 = 0S - 5S;     sortie(c .< 0S);     afficher(c); } ', []),
     ("carrés", "fonction carre(x) { retour x * x; } fonction principal() { soit s = 0; pour i dans 0..10 "
      "{ s = s + carre(i); } si s > 100 { sortie(s); } sinon { sortie(0); } }", []),
     ("fibonacci récursif", "fonction fib(n) { si n < 2 { retour n; } retour fib(n - 1) + fib(n - 2); } "
@@ -304,7 +302,6 @@ FL = [("mandel", "soit total = 0;\n    pour py dans 0..30 {\n        soit ci = f
        "            total = total + k;\n        }\n    }\n    sortie(total);"),
       ("64 bits", "soit a: flottant = flottant(7) / flottant(3);\n    soit b: flottant = a * a - flottant(5);\n"
        "    sortie(entier(b * flottant(1000)));\n    sortie(arrondi(a * flottant(100)));\n    sortie(entier(racine(flottant(1000000))));"),
-      ("32 bits", "soit a: flottant_32 = flottant_32(10) / flottant_32(4);\n    sortie(entier(a * flottant_32(100)));"),
       ("comparer", "soit n = 0;\n    pour i dans 0..50 { si flottant(i) * 0.5 >= 12.25 { n = n + 1; } }\n    sortie(n);"),
       ("négatif", "soit x = 0.0 - 2.5;\n    soit y = 0.0 - x * 3.0;\n    sortie(entier(y * 10.0));\n    sortie(entier(flottant(4) - 1.5));")]
 for nom, corps in FL:

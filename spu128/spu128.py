@@ -15,7 +15,7 @@ from collections import deque
 
 ici = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(ici), "spu64"))
-from qflot import Q32, Q64, Q128, vers_ieee, de_ieee  # noqa: E402
+from qflot import Q64, Q128, vers_ieee, de_ieee  # noqa: E402
 from spu64 import ecrire_double, lire_double, noter_etat  # noqa: E402  (le miroir inversé et l'ombre)
 from spu64 import nom_de_mere_valide, fnv64_texte, nom_de_cube, mere_mettre_a_jour, lettre_etage  # noqa: E402  (0.63, 0.64)
 
@@ -25,8 +25,8 @@ M64 = (1 << 64) - 1
 M48 = (1 << 48) - 1
 M32 = (1 << 32) - 1
 PILE = 0x7FFFFFFF
-LARGEUR = {0: 128, 1: 64, 2: 32}
-FORMAT = {0: Q128, 1: Q64, 2: Q32}
+LARGEUR = {0: 128, 1: 64}                  # 0.948 : plus de largeur 32
+FORMAT = {0: Q128, 1: Q64}
 ENTETE = b"VTXCU128"
 # la voie de matière : (décalage, nombre de bits) de chaque codon ; 0 l'état, 1 à 5 les propriétés
 CODONS = {0: (30, 2), 1: (24, 6), 2: (18, 6), 3: (12, 6), 4: (6, 6), 5: (0, 6)}
@@ -57,7 +57,6 @@ OPS = {
     "FNEG": (0x5B, "rr"), "FETAT": (0x5C, "rr"), "FCMP": (0x5D, "rrr"), "MARQUE": (0x5E, "marque"), "BRIN": (0x5F, "rr"),
     "FVIEEE": (0x6C, "rr"), "FDIEEE": (0x6D, "rr"), "FCONV": (0x6E, "rri"),
     "VADD": (0x80, "rrr"), "VSUB": (0x81, "rrr"), "VMUL": (0x82, "rrr"), "VMIN": (0x83, "rrr"), "VMAX": (0x84, "rrr"),
-    "VFADD": (0x85, "rrr"), "VFSUB": (0x86, "rrr"), "VFMUL": (0x87, "rrr"), "VFDIV": (0x88, "rrr"),
     "VBCAST": (0x89, "rr"), "VEXT": (0x8A, "rrr"), "VINS": (0x8B, "rri"),
     "MATL": (0x90, "rrr"), "MATE": (0x91, "rrri"), "MELANGE": (0x92, "rrri"), "ANTIPOINT": (0x93, "rr"),
 }
@@ -172,7 +171,7 @@ def assembler(texte, avec_etiquettes=False):
                 demis += [v >> 64, v & M64]
             continue
         nom, _, suffixe = mn.partition(".")
-        w = {"": 0, "128": 0, "64": 1, "32": 2}.get(suffixe)
+        w = {"": 0, "128": 0, "64": 1}.get(suffixe)
         if w is None:
             raise Erreur(f"largeur inconnue : {mn}")
         if nom == "LDI128":
@@ -239,7 +238,7 @@ V128, F128 = int("AA" * 16, 16), int("55" * 16, 16)
 
 
 def voies(x, L=128):
-    """Les quatre voies d'un mot : de 32 bits à la largeur 128 (R, V, B, M), de L / 4 bits sinon."""
+    """Les quatre voies d'un mot : de 32 bits à la largeur 128 (R, V, B, M), de 16 bits à la largeur 64."""
     b = L // 4
     return [(x >> (b * k)) & ((1 << b) - 1) for k in range(4)]
 
@@ -798,7 +797,7 @@ class CPU:
         elif op == 0x5A:
             self.poser(d, (Sm >> ((T & (nq - 1)) * 2)) & 3)
         elif op == 0x54:
-            # un mot porte L / 2 quits (64 à la largeur 128, 32 à la largeur 64, 16 à la largeur 32)
+            # un mot porte L / 2 quits (64 à la largeur 128, 32 à la largeur 64)
             self.poser(d, (self.lire(S + T // nq) >> ((T % nq) * 2)) & 3)
         elif op == 0x55:
             a, k = (S + T // nq) & M128, (T % nq) * 2
@@ -885,7 +884,7 @@ class CPU:
         elif 0x40 <= op <= 0x4B or op in (0x5B, 0x5C, 0x5D, 0x6C, 0x6D, 0x6E):
             self.flottant(op, d, S, T, wl, imm)
         # --- les voies
-        elif 0x80 <= op <= 0x8B:
+        elif 0x80 <= op <= 0x84 or 0x89 <= op <= 0x8B:
             a, b = voies(S), voies(T)
             if op == 0x80:
                 v = de_voies([x + y for x, y in zip(a, b)])
@@ -897,9 +896,6 @@ class CPU:
                 v = de_voies([min(x, y) for x, y in zip(a, b)])
             elif op == 0x84:
                 v = de_voies([max(x, y) for x, y in zip(a, b)])
-            elif 0x85 <= op <= 0x88:
-                f = {0x85: Q32.add, 0x86: Q32.sub, 0x87: Q32.mul, 0x88: Q32.div}[op]
-                v = de_voies([f(x, y) for x, y in zip(a, b)])
             elif op == 0x89:
                 v = de_voies([S & M32] * 4)
             elif op == 0x8A:

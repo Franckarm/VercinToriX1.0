@@ -12,19 +12,18 @@ racine = os.path.dirname(os.path.dirname(ici))
 OPS = ["add", "sub", "mul", "div", "cmp", "neg", "racine", "itof", "stof64", "stof128", "ftoi64", "round64", "ftoi128",
        "round128"]
 ENTREES = []          # (le nom de la constante dans vtxc128, le symbole de qflot.s)
-for f in ["q32", "f", "x"]:
+for f in ["f", "x"]:
     for o in OPS:
         sym = f + "_" + o
         if f == "x" and o in ("ftoi64", "round64"):
             sym = "x_" + o.replace("64", "128")      # le 128 bits n'a que des entiers de 128 bits
         ENTREES.append(("XF_%s_%s" % (f.upper(), o.upper()), sym))
-for a, b in [("q32", "f"), ("q32", "x"), ("f", "q32"), ("f", "x"), ("x", "q32"), ("x", "f")]:
+for a, b in [("f", "x"), ("x", "f")]:
     ENTREES.append(("XF_%s_VERS_%s" % (a.upper(), b.upper()), a + "_vers_" + b))
 ENTREES.append(("XF_UTF8", "f_utf8"))
 DEB = ["d", "pack", "add_d", "sub_d", "mul_d", "div_d"]
-for f in ["q32", "f"]:
-    for o in DEB:
-        ENTREES.append(("XF_%s_%s" % (f.upper(), o.upper()), f + "_" + o))
+for o in DEB:
+    ENTREES.append(("XF_F_%s" % o.upper(), "f_" + o))
 with tempfile.TemporaryDirectory() as d:
     o = os.path.join(d, "q.o")
     b = os.path.join(d, "q.bin")

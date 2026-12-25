@@ -1624,6 +1624,23 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    grandi ; aucune sortie n'a changé. Les deux compilateurs donnent les mêmes mots sur tout le dépôt ; plusieurs centaines de programmes de
    tableaux, 600 d'entiers et 620 à virgule, tirés au hasard : aucun écart. Point fixe, graine identique ; l'essai Windows entier sous Wine
    depuis la 0.946.*
+   *0.948 (25 décembre, soir) : le signe, et plus de nombres de 32 bits. (1) Un entier devient flottant tel qu'il s'affiche, avec son signe.
+   Trouvé d'abord sur le `relatif`, le défaut était plus large : `soit n = 2 - 5;` s'affichait -3, mais `n * 0.5` donnait 1,7e38, sans un mot.
+   Juste maintenant partout : un calcul, un argument, un champ, une case, `flottant(n)`. Un relatif se mêle aux flottants (`r < 1.0`,
+   `r / 2.0`). `racine(9)`, `sinus(2)` : un entier y entre avec tous les chiffres du flottant (15 seulement avant ; et `racine(9)` était refusé en
+   code machine). (2) À la demande du créateur (« c'est du 128 ou 64, lugus ou dunon. Jamais 32 ») : `entier_32`, `flottant_32`, `5S`,
+   `1.5S` n'existent plus ; le message dit quoi écrire. Sont partis avec eux 168 fonctions de la bibliothèque, un jeu de routines en
+   assembleur, la largeur 32 de Lugus et ses quatre instructions à voies flottantes, dans la machine de référence, la machine Rust, Lugus en
+   vtx et Gobannos. L'outil passe de 10,35 à 10,02 Mo. Le 32 bits ne gagnait rien : sur le PC du créateur, le même calcul prenait 53 ms en
+   `flottant_32` et 54 en `flottant_64`. Reste ce que les autres écrivent en 32 bits (couleurs, `.glb`, `.stl`, la carte), à la sortie seulement.
+   Contrôlé : la vérification complète a trouvé deux choses que mes essais n'avaient pas vues. Ogmios s'arrêtait à l'ouverture (deux trous dans
+   sa table de mots, laissés par `entier_32` et `flottant_32` : leur place est à `relatif` et `dico`) ; Lugus en vtx, qui a besoin d'une
+   conversion sans signe, rendait trois lignes fausses sur 600. Un essai réécrit en a montré une troisième : la lettre provisoire d'une largeur
+   se confondait avec « on ne sait pas » dans un dictionnaire (vtx128.py). Corrigé, rejoué. Les deux compilateurs donnent les mêmes mots sur tout le dépôt ; le témoin est refait (32 entrées : des
+   programmes au hasard, qui ne tirent plus de 32 bits, et deux essais réécrits).
+   Vu en passant, pour la suite : `soit n = -1; si n < 5` est faux. L'entier s'affiche avec son signe, mais se compare sans lui ; c'est voulu depuis
+   la 0.874 (« pour ne rien changer aux programmes d'avant »), et c'est encore une réponse fausse qui ne dit rien.
+   Décision du créateur (18 h 49) : la 0.949 sera celle des erreurs en quatre valeurs, avant la vitesse de compilation.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

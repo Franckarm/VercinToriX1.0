@@ -1,4 +1,4 @@
-// 0.6z : les mots du vocabulaire des nombres, vérifiés par leurs propriétés sur des valeurs des cinq types
+// 0.6z : les mots du vocabulaire des nombres, vérifiés par leurs propriétés sur des valeurs de chaque type
 fonction principal() {
     soit fautes = 0;
     soit vus = 0;
@@ -14,11 +14,10 @@ fonction principal() {
         si abs(arrondi(v, 0) - v) > 0.5 || partie_decimale(arrondi(v, 0)) != 0.0 { fautes = fautes + 1; }
         si (entre(v, 0.0 - 2.0, 3.0) == vrai) != (v >= 0.0 - 2.0 && v <= 3.0) { fautes = fautes + 1; }
         si ecart(v, 1.0) != abs(v - 1.0) || borne(v, 0.0 - 1.0, 1.0) != max(0.0 - 1.0, min(v, 1.0)) { fautes = fautes + 1; }
-        // les mêmes en 64 et 32 bits, et en entiers
+        // les mêmes en 64 bits, et en entiers
         soit d: flottant_64 = flottant_64(v);
         si flottant_petuar(partie_entiere(d)) != partie_entiere(v) || flottant_petuar(partie_decimale(d)) != partie_decimale(v) { fautes = fautes + 1; }
-        soit s: flottant_32 = flottant_32(v);
-        si flottant_petuar(signe(s)) != signe(v) || (est_entier(s) == vrai) != (est_entier(v) == vrai) { fautes = fautes + 1; }
+        si flottant_petuar(signe(d)) != signe(v) || (est_entier(d) == vrai) != (est_entier(v) == vrai) { fautes = fautes + 1; }
         soit n = k;
         si (est_negatif(n) == vrai) != (k .< 0) || ecart(n, 0) != abs(k) || (entre(n, 0 - 5, 5) == vrai) != (k .>= 0 - 5 && k .<= 5) { fautes = fautes + 1; }
         soit w: entier_128 = entier_128_signe(k);

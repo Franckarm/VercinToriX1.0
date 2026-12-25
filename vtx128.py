@@ -4,9 +4,9 @@ largeur dans chaque instruction). Spécification : docs/specification-spu128.md 
 
 Premier temps (celui-ci) : le langage du SPU-64, tel quel, sur Lugus. L'entier a 64 bits, chaque opération entière est
 jouée à la largeur 64 (w = 1) ; l'adresse courte de Lugus (64 bits hauts nuls) est celle du SPU-64, si bien que le tas,
-les textes, le ramasse-miettes et le brin gardent leurs adresses ; le flottant de 64 bits et celui de 32 bits sont ceux
-de Lugus aux largeurs 64 et 32. Le générateur écrit l'assembleur du SPU-64, que `lugus_asm` traduit instruction par
-instruction (ADD -> ADD.64, SADD -> FADD.32, STOF -> FCONV.64 …). Deuxième temps : les types natifs de 128 bits (le
+les textes, le ramasse-miettes et le brin gardent leurs adresses ; le flottant de 64 bits est celui de Lugus à cette
+largeur. Le générateur écrit l'assembleur du SPU-64, que `lugus_asm` traduit instruction par instruction (ADD -> ADD.64,
+FADD -> FADD.64 …). 0.948 : 128 bits ou 64, jamais 32. Deuxième temps : les types natifs de 128 bits (le
 flottant de 128 bits par défaut, l'entier_128 en un mot, le point de matière).
 
 Utilisation :
@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "spu
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "spu128"))
 import spu64 as _spu64  # noqa: E402
 import spu128 as _spu128  # noqa: E402
-from qflot import Q32, Q64, Q128  # noqa: E402
+from qflot import Q64, Q128  # noqa: E402
 from fractions import Fraction  # noqa: E402
 
 # 0.833 : l'entier par défaut a 128 bits (ENTIER_LARGE, plus bas : lugus_asm) ; MASK est le masque de l'entier
@@ -61,16 +61,13 @@ def entier(s):
 
 
 # ---- de l'assembleur du SPU-64 à celui de Lugus : les opérations entières à la largeur 64, les flottants du SPU-64 à
-# leur largeur (64, et 32 pour la famille S), les conversions par FCONV.
+# leur largeur, les conversions à la largeur de l'entier (0.948 : plus rien à 32 bits).
 A_LA_LARGEUR_64 = {"ADD", "SUB", "MUL", "SHL4", "SHR4", "ADDI", "SUBI", "SHL", "SHR", "DIV", "MOD", "CMP", "CMPI", "MIN",
                    "MAX", "CMP3", "ADDM4", "AND", "OR", "XOR", "SAR", "LDIS", "LDIU", "DIVS", "MODS", "MULHS", "ETG",
                    "ETGX", "ADC", "SBC", "MULHU", "QEGAL", "COMPTE", "ENTC", "SYS", "LDQ", "STQ", "ET4", "OU4", "NON4",
                    "ANTI", "EXQ", "GDOT", "GEMV", "FADD", "FSUB", "FMUL", "FDIV", "FEQ", "FLT", "FLE", "FSQRT", "FNEG",
                    "FETAT", "FCMP", "FVIEEE", "FDIEEE"}
-FAMILLE_S = {"SADD": "FADD", "SSUB": "FSUB", "SMUL": "FMUL", "SDIV": "FDIV", "SEQ": "FEQ", "SLT": "FLT", "SLE": "FLE",
-             "SSQRT": "FSQRT", "SNEG": "FNEG"}
-CONVERSIONS = {"ITOF": "ITOF.64 {},#1", "ITOFS": "ITOFS.64 {},#1", "FTOI": "FTOI.64 {},#1", "FROUND": "FROUND.64 {},#1",
-               "STOF": "FCONV.64 {},#2", "FTOS": "FCONV.32 {},#1", "ZEXT32": "ZEXT.32 {}"}
+CONVERSIONS = {"ITOF": "ITOF.64 {},#1", "ITOFS": "ITOFS.64 {},#1", "FTOI": "FTOI.64 {},#1", "FROUND": "FROUND.64 {},#1"}
 
 
 # 0.833 : l'entier par défaut de Lugus a 128 bits (la décision du créateur, 24 novembre) : ses opérations se font à
@@ -103,7 +100,7 @@ def lugus_asm(texte):
             continue
         mn, args = parts[0].upper(), (parts[1].strip() if len(parts) > 1 else "")
         if "." in mn and not mn.startswith("."):
-            # écrite par le générateur pour Lugus : .L toute la largeur (128 bits), .64 et .32 telles quelles
+            # écrite par le générateur pour Lugus : .L toute la largeur (128 bits), .64 telle quelle
             sortie.append(f"{tete}    {mn[:-2] if mn.endswith('.L') else mn} {args}")
         elif large and mn in ENTIERS_LARGES:
             sortie.append(f"{tete}    {mn} {args}")
@@ -111,16 +108,8 @@ def lugus_asm(texte):
             sortie.append(f"{tete}    " + CONVERSIONS_LARGES[mn].format(args))
         elif mn in A_LA_LARGEUR_64:
             sortie.append(f"{tete}    {mn}.64 {args}")
-        elif mn in FAMILLE_S:
-            sortie.append(f"{tete}    {FAMILLE_S[mn]}.32 {args}")
         elif mn in CONVERSIONS:
             sortie.append(f"{tete}    " + CONVERSIONS[mn].format(args))
-        elif mn == "SEXT32":
-            # étendu par le signe de 32 bits ; 0.833 : à toute la largeur (avant : à 64, les 64 bits hauts nuls)
-            d = args.split(",")[0].strip()
-            sortie.append(f"{tete}    SEXT.32 {args}")
-            if not large:
-                sortie.append(f"    ZEXT.64 {d},{d}")
         else:
             sortie.append(f"{tete}    {mn} {args}")
     return "\n".join(sortie) + "\n"
@@ -495,14 +484,8 @@ def jetons_de(src, jetons, ligne, compat, f64, colonnes=True):
             jetons.append(("pqf", bits_petuar_decimal(texte.replace("_", ""), ligne), ligne))
         elif genre in ("flt", "dbl"):
             jetons.append(("flt", bits_quaternaire(Q64, texte.rstrip("D").replace("_", ""), ligne), ligne))
-        elif genre == "sflt":
-            jetons.append(("sflt", bits_quaternaire(Q32, texte[:-1].replace("_", ""), ligne), ligne))     # 1.5S
-        elif genre == "num32":
-            t = texte[:-1].replace("_", "")
-            v = int(t[2:], 16) if t.startswith("0x") else int(t[2:], 4) if t.startswith("0q") else int(t)
-            if v > MASK32:
-                raise VtxError(f"ligne {ligne} : nombre trop grand pour 32 bits")
-            jetons.append(("num32", v, ligne))
+        elif genre in ("sflt", "num32"):
+            raise VtxError(f"ligne {ligne} : " + plus_de_32(texte))                                       # 1.5S, 5S
         elif genre == "pqf":
             jetons.append(("pqfq", bits_petuar_decimal(texte[:-1].replace("_", ""), ligne), ligne))
         elif genre == "cube4" and not compat:
@@ -3654,11 +3637,11 @@ NIVEAUX = [["||"], ["&&"], ["==", "!=", "<", "<=", ">", ">=", ".<", ".<=", ".>",
            ["<<", ">>", "<<q", ">>q", ".>>"], ["+", "-"], ["*", "/", "%", "./", ".%"]]
 
 
-# SPU-64 : l'entier et le flottant ont 64 bits (un mot, un point profond) ; entier_32 et flottant_32 se choisissent à la
-# main (suffixe S), entier_petuar et flottant_petuar (128 bits) occupent deux mots. Tout est quaternaire : le flottant est
+# SPU-64 : l'entier et le flottant ont 64 bits (un mot, un point profond) ; entier_petuar et flottant_petuar (128 bits)
+# occupent deux mots. 0.948 : 128 bits ou 64, jamais 32 (la décision du créateur). Tout est quaternaire : le flottant est
 # un flottant quaternaire (état Belnap, exposant en base 4, mantisse en quits).
-TYPES = {"entier": "e", "entier_64": "e", "long": "e", "entier_32": "i", "flottant": "f", "flottant_64": "f",
-         "flottant_32": "s", "logique": "q", "texte": "t",
+TYPES = {"entier": "e", "entier_64": "e", "long": "e", "flottant": "f", "flottant_64": "f",
+         "logique": "q", "texte": "t",
          "entier_128": "w", "petuar": "w", "entier_petuar": "w", "flottant_petuar": "x", "flottant_128": "x",
          "point": "p", "point_de_matiere": "p"}
 # types de deux mots (paire R1:R4, deuxième opérande R2:R5, le mot bas d'abord)
@@ -3666,8 +3649,16 @@ LARGES2 = ()          # Lugus : l'entier_128 et le flottant_petuar tiennent en u
 QUATRE = ()
 REGS_T = {"w": ("R1", "R4"), "x": ("R1", "R4")}
 REGS_B = {"w": ("R2", "R5"), "x": ("R2", "R5")}
-FLOTTANTS = ("f", "s", "x")
-ENTIERS = ("e", "i", "l")   # 0.859n : l, l'entier_64 de Lugus (rangé sans signe dans 64 bits, comme i dans 32)
+A_NAITRE = "°"              # 0.947 : un flottant dont la largeur n'est pas encore connue (largeur_souple, le temps d'un essai)
+FLOTTANTS = ("f", A_NAITRE, "x")
+ENTIERS = ("e", "l")        # 0.859n : l, l'entier_64 de Lugus (rangé sans signe dans 64 bits)
+PLUS_DE_32 = {"entier_32": "entier, ou entier_64", "flottant_32": "flottant, ou flottant_64", "comme_flottant_32": "comme_flottant"}
+
+
+def plus_de_32(mot):
+    """0.948 : entier_32, flottant_32, 5S, 1.5S : ce qu'il faut écrire à la place"""
+    m = PLUS_DE_32.get(mot) or mot[:-1] + (f", ou {mot[:-1]}D" if "." in mot or "e" in mot and mot[:2] != "0x" else "")
+    return f"« {mot} » : vtx compte en 128 bits, ou en 64 ; les nombres de 32 bits n'existent plus ; écrivez {m}"
 
 
 class _NomsTypes(dict):
@@ -3675,7 +3666,7 @@ class _NomsTypes(dict):
         return f"référence à {t[2:]}" if isinstance(t, str) and t.startswith("r:") else str(t)
 
 
-NOM_TYPE = _NomsTypes({"e": "entier", "i": "entier_32", "l": "entier_64", "f": "flottant", "s": "flottant_32", "q": "logique",
+NOM_TYPE = _NomsTypes({"e": "entier", "l": "entier_64", "f": "flottant", "q": "logique",
                        "w": "entier_petuar", "x": "flottant_petuar", "p": "point"})
 TAS_DEBUT, TAS_FIN, TAS_POINTEUR = 0x800000, 0xDFFFF0, 0xDFFFF8   # étage 3 : le tas (nouveau, nouveau_de)
 
@@ -3688,7 +3679,7 @@ def type_dit(t):
     """0.940 : un type comme on l'écrit dans le programme"""
     if est_ref(t):
         return t[2:]
-    return {"e": "entier", "i": "entier_32", "l": "entier_64", "s": "flottant_32", "q": "logique", "w": "entier_128", "x": "flottant",
+    return {"e": "entier", "l": "entier_64", "q": "logique", "w": "entier_128", "x": "flottant",
             "p": "point", "f": "flottant_64" if ENTIER_LARGE and not COMPAT_64 else "flottant"}.get(t, "?")
 
 
@@ -3704,7 +3695,7 @@ NOM_LOGIQUE = {v: k for k, v in LOGIQUES.items()}
 OPS_LOGIQUES = {"et4": 2, "ou4": 2, "non4": 1, "anti": 1, "fusion": 2, "consensus": 2}
 BITS_V, BITS_F = 0xAAAAAAAAAAAAAAAA, 0x5555555555555555
 RANGES = ("quits", "logique")      # tableaux rangés 32 par mot
-CASES_FLOTTANTES = {"flottant": None, "flottant_64": "f", "flottant_32": "s"}       # 0.947 : tableau v[n] de flottant_64 @2[0];
+CASES_FLOTTANTES = {"flottant": None, "flottant_64": "f"}       # 0.947 : tableau v[n] de flottant_64 @2[0];
 QPM, QSH = 64, 6                   # quits par mot (le mot de Lugus entier : 128 bits), et son logarithme
 VECTORISER = True                  # réécrire les boucles élément par élément en boucles de 32 éléments d'un coup
 SIGNE = 1 << (MASK.bit_length() - 1)
@@ -3856,15 +3847,15 @@ def symbole_unite(k, v):
 SOUVENIRS = os.environ.get("VTX_SOUVENIRS", "1") != "0"     # VTX_SOUVENIRS=0 : sans (pour mesurer)
 SOUVENIRS_DEBUT, SOUVENIRS_FIN = 0x1100000, 0x2000000
 ENV_COURANT = 16777211       # 0.859n : @3[…] : la fermeture appelée (lue à l'entrée de sa fonction)
-TYPES_BOITE = ("e", "i", "l", "f", "s", "x", "w", "p", "q", "t")   # 0.859n : __boite_lire_T, __boite_ecrire_T du prélude
-TYPE_LITTERAL = {"fnombre": "f", "snombre": "s", "inombre": "i", "wnombre": "w", "xnombre": "x", "qnombre": "q",
+TYPES_BOITE = ("e", "l", "f", "x", "w", "p", "q", "t")   # 0.859n : __boite_lire_T, __boite_ecrire_T du prélude
+TYPE_LITTERAL = {"fnombre": "f", "wnombre": "w", "xnombre": "x", "qnombre": "q",
                  "pnombre": "p", "etiq": "t"}   # 0.859n : le type d'une variable capturée déclarée sans type, d'après sa valeur écrite
 ETAT_RESULTAT = 16777210     # 0.859n : @3[…] : l'état du dernier résultat d'une fonction à état (« : entier? »)
 ERREUR_MESSAGE = 16777209    # 0.859t : @3[…] : la voie B : le message de l'erreur qui remonte (0 : pas d'erreur)
 RESULTATS_DEBUT = 0x3000000  # @3[…] : les résultats d'une réaction après le premier (-> q, r), lus par l'atome qui l'appelle
 SOUVENIR_BITS = 4
 SOUVENIR_PLACES = 1 << SOUVENIR_BITS     # la colonne des souvenirs d'un atome : seize places
-TYPES_SOUVENIR = {"e", "i", "l", "f", "s", "x", "w", "p"}
+TYPES_SOUVENIR = {"e", "l", "f", "x", "w", "p"}
 EFFETS_PURS = {"__rompre", "sortie", "afficher", "entrée", "lire_car", "ecrire_car", "__service", "ouvrir_lecture",
                "ouvrir_ecriture", "fermer", "fin_de", "bruit", "pile", "marquer_adn", "marquer_arn", "liberer_brin", "brin",
                "gemv", "tableau", "nouveau", "nouveau_de", "ecrire", "texte", "presenter", "presenter_cube", "ecran", "pixel"}
@@ -3968,7 +3959,7 @@ def valeur_affichee(v, t):
         return ["inconnu", "faux", "vrai", "variable"][v & 3]
     if t == "p":
         return f"#{v:032X}"
-    v64 = v & ((1 << 64) - 1) if t in ("e", "i", "l", None) else v
+    v64 = v & ((1 << 64) - 1) if t in ("e", "l", None) else v
     if t in ("e", None) and v64 >> 63:
         return f"{v64} ({v64 - (1 << 64)})"
     return str(v64)
@@ -4177,8 +4168,8 @@ class Molecule:
                 lecteurs[e] = lecteurs.get(e, 0) + 1
         self.copies = {e: n for e, n in lecteurs.items() if n > 1}
 
-    CONVERSIONS = {"flottant", "flottant_64", "flottant_32", "flottant_petuar", "flottant_128", "entier", "entier_32",
-                   "entier_128", "entier_petuar", "arrondi", "plancher", "plafond", "abs", "valeur_absolue"}
+    CONVERSIONS = {"flottant", "flottant_64", "flottant_petuar", "flottant_128", "entier", "entier_128",
+                   "entier_petuar", "arrondi", "plancher", "plafond", "abs", "valeur_absolue"}
 
     def verifier_unites(self, molecules, en_cours=None):
         """Suit les unités le long des liaisons, vague après vague ; refuse ce qui ne s'accorde pas ; puis efface les
@@ -4385,8 +4376,7 @@ class Molecule:
         # (un effet, un pont) ou le résultat entier d'une réaction l'arrête, avec son message
         def non_nul(d):
             # une valeur écrite non nulle (le zéro d'un flottant a son état : 1 << 63 pour le flottant de 64 bits)
-            return (d[0] in ("nombre", "inombre") and d[1] != 0 or d[0] == "snombre" and d[1] not in (0, 1 << 31)
-                    or d[0] == "fnombre" and d[1] not in (0, 1 << 63) or d[0] == "xnombre" and d[1] not in (0, 1 << 127))
+            return (d[0] == "nombre" and d[1] != 0 or d[0] == "fnombre" and d[1] not in (0, 1 << 63) or d[0] == "xnombre" and d[1] not in (0, 1 << 127))
 
         def diviseurs(e, acc):
             if isinstance(e, tuple) and e and isinstance(e[0], str):
@@ -4689,7 +4679,7 @@ class Molecule:
                             lu = ("appel", "comme_flottant" if t_ == "f" else "comme_flottant_petuar", [lu], l)
                         elif t_ == "q":
                             lu = ("appel", "comme_logique", [lu], l)
-                        elif t_ not in ("e", "i", "l"):
+                        elif t_ not in ("e", "l"):
                             raise VtxError(f"ligne {l} : un résultat de genre {NOM_TYPE[t_]} après le premier : pas encore")
                         st.append(("soit", s_, lu, l, None))
                     if garde is not None:
@@ -4747,15 +4737,14 @@ class Molecule:
             case = ("nombre", RESULTATS_DEBUT + i - 1)
             st.append(("ecrire", 3, case, ("var", r_, l), l))
             if r_ in ok:
-                absent = {"q": ("qnombre", 1), "f": ("fnombre", 0), "s": ("snombre", 0), "x": ("xnombre", 0)}.get(t_)
+                absent = {"q": ("qnombre", 1), "f": ("fnombre", 0), "x": ("xnombre", 0)}.get(t_)
                 if absent is None:
                     raise VtxError(f"ligne {l} : la réaction rend « {r_} », qui peut porter faux (sa branche peut ne pas réagir) ; "
                                    f"un {NOM_TYPE[t_]} ne sait pas le dire : écrivez un sinon, ou rendez une logique (faux) ou un "
                                    f"flottant (inconnu)")
                 st.append(("si", ("bin", "==", ("var", ok[r_], l), ("nombre", 0)), [("ecrire", 3, case, absent, l)], None, l))
             if r_ in err:
-                variable = {"q": ("qnombre", 3), "f": ("fnombre", 3 << 62), "s": ("snombre", 3 << 30),
-                            "x": ("xnombre", 3 << 126)}.get(t_)
+                variable = {"q": ("qnombre", 3), "f": ("fnombre", 3 << 62), "x": ("xnombre", 3 << 126)}.get(t_)
                 if variable is None:
                     st.append(rompre_si(err[r_], l))
                 else:
@@ -4767,8 +4756,7 @@ class Molecule:
             if resultat in err:
                 # le résultat porte une erreur : un flottant ou une logique rendent variable ; un entier ne sait pas le dire,
                 # la machine s'arrête avec le message
-                variable = {"q": ("qnombre", 3), "f": ("fnombre", 3 << 62), "s": ("snombre", 3 << 30),
-                            "x": ("xnombre", 3 << 126)}.get(rtype)
+                variable = {"q": ("qnombre", 3), "f": ("fnombre", 3 << 62), "x": ("xnombre", 3 << 126)}.get(rtype)
                 if variable is None:
                     st.append(rompre_si(err[resultat], l))
                 else:
@@ -4776,7 +4764,7 @@ class Molecule:
             if resultat in ok:
                 # le résultat peut porter faux (sa branche n'a pas réagi) : la réaction le dit avec son type, une logique
                 # rend faux, un flottant rend inconnu (la valeur n'est jamais arrivée, 2.8) ; un entier ne sait pas le dire
-                absent = {"q": ("qnombre", 1), "f": ("fnombre", 0), "s": ("snombre", 0), "x": ("xnombre", 0)}.get(rtype)
+                absent = {"q": ("qnombre", 1), "f": ("fnombre", 0), "x": ("xnombre", 0)}.get(rtype)
                 if absent is None:
                     raise VtxError(f"ligne {l} : la réaction rend « {resultat} », qui peut porter faux (sa branche peut ne "
                                    f"pas réagir) ; un {NOM_TYPE[rtype]} ne sait pas le dire : écrivez un sinon, ou rendez "
@@ -4823,20 +4811,17 @@ class Molecule:
             return ("lire", 3, ("bin", "+", ("var", place, l), ("nombre", k)))
 
         def relu(t, place, k):
-            lecture = {"i": "entier_32", "l": "entier_64", "f": "comme_flottant", "s": "comme_flottant_32", "x": "comme_flottant_petuar",
-                       "p": "comme_point"}
+            lecture = {"l": "entier_64", "f": "comme_flottant", "x": "comme_flottant_petuar", "p": "comme_point"}
             return ("appel", lecture[t], [case(place, k)], l) if t in lecture else case(place, k)
 
         def egal(t, x, y):
-            if t in ("f", "s", "x", "p"):      # les bits : -0 n'est pas +0, et NaN redonne son souvenir
+            if t in ("f", "x", "p"):      # les bits : -0 n'est pas +0, et NaN redonne son souvenir
                 return ("bin", "==", ("appel", "bits", [x], l), ("appel", "bits", [y], l))
             return ("bin", "==", x, y)
 
         def empreinte(t, x):
             """64 bits de l'entrée, pour l'empreinte"""
-            if t == "i":
-                return ("appel", "entier", [x], l)
-            if t in ("f", "s"):
+            if t == "f":
                 return ("appel", "bits", [x], l)
             if t in ("x", "p"):
                 b = ("appel", "bits", [x], l)
@@ -5825,17 +5810,18 @@ class Analyseur:
                 return TYPES["entier"]
             self.type_enum = v                 # 0.937 : le type est vérifié (enum_recoit) ; dans les mots, un entier
             return TYPES["entier"]             # 0.935 : une énumération est un entier
+        if k == "id" and v in PLUS_DE_32:
+            raise VtxError(f"ligne {l} : " + plus_de_32(v))
         if k != "id" or v not in TYPES:
-            raise VtxError(f"ligne {l} : type attendu (entier, flottant, entier_32, flottant_32, entier_petuar, "
+            raise VtxError(f"ligne {l} : type attendu (entier, flottant, entier_64, flottant_64, entier_petuar, "
                            f"flottant_petuar, logique, texte ou nom de structure)")
         if v == "flottant" and self.est_op("["):
             # flottant[] : un tableau dynamique de flottants
             self.suivant()
             self.attendre("]")
             return self.suite_tab("F")
-        if v in ("flottant_64", "flottant_32", "flottant_petuar", "flottant_128") and self.est_op("["):
-            # 0.947 : flottant_64[], flottant_32[] : un tableau de flottants de cette largeur (« A:f », « A:s ») ; celui du
-            # flottant ordinaire s'écrit aussi flottant_petuar[] (flottant_64[] avec « dunon; »)
+        if v in ("flottant_64", "flottant_petuar", "flottant_128") and self.est_op("["):
+            # 0.947 : flottant_64[] : un tableau de flottants de cette largeur (« A:f ») ; celui du flottant ordinaire s'écrit aussi flottant_petuar[] (flottant_64[] avec « dunon; »)
             k = TYPES[v]
             if k == "x" and flt() != "x":
                 raise VtxError(f"ligne {l} : {v}[] : pas avec « dunon; » (un mot y compte 64 bits : flottant[])")
@@ -5862,15 +5848,11 @@ class Analyseur:
         return TYPES[v]
 
     def cval(self, e, l):
-        """Valeur d'une constante : entier, ou (type, bits) pour un flottant, un entier_32 ou un 128 bits."""
+        """Valeur d'une constante : entier, ou (type, bits) pour un flottant ou un 128 bits."""
         neg = e[0] == "bin" and e[1] == "-" and e[2] == ("nombre", 0)
         x = e[3] if neg else e
         if x[0] == "fnombre":
             return ("f", x[1] ^ (3 << 62) if neg else x[1])
-        if x[0] == "snombre":
-            return ("s", x[1] ^ (3 << 30) if neg else x[1])
-        if x[0] == "inombre":
-            return ("i", ((-x[1]) if neg else x[1]) % 2 ** 32)
         if x[0] == "wnombre":
             return ("w", ((-x[1]) if neg else x[1]) % 2 ** 128)
         if x[0] == "xnombre":
@@ -5886,7 +5868,7 @@ class Analyseur:
             return e[1]
         if g == "blit":
             return e[2]
-        if g in ("fnombre", "snombre", "inombre"):
+        if g == "fnombre":
             return e[1]
         if g == "bin" and e[1] == "-" and e[2] == ("nombre", 0) and e[3][0] == "fnombre":
             return e[3][1] ^ (3 << 62)
@@ -6646,7 +6628,7 @@ class Analyseur:
     def tab_fixe(self, e):
         """0.938 : une valeur écrite (nombre, texte, logique, calcul de constantes, structure, tableau, autre constante)"""
         g = e[0]
-        if g in ("nombre", "fnombre", "snombre", "inombre", "wnombre", "xnombre", "pnombre", "etiq", "blit", "qnombre"):
+        if g in ("nombre", "fnombre", "wnombre", "xnombre", "pnombre", "etiq", "blit", "qnombre"):
             return True
         if g == "bin":
             return self.tab_fixe(e[2]) and self.tab_fixe(e[3])
@@ -6672,7 +6654,7 @@ class Analyseur:
             x = v[3] if v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0) else v
             if v[0] == "etiq":
                 return "A:t"
-            if x[0] in ("fnombre", "xnombre", "snombre"):
+            if x[0] in ("fnombre", "xnombre"):
                 return tab_flottant(largeur_commune(vals))      # 0.947 : [1.5D, 2] : flottant_64[]
             if v[0] in ("blit", "qnombre"):
                 return "L"
@@ -6792,7 +6774,7 @@ class Analyseur:
             else:
                 struct = self.identifiant()
             if struct not in self.structs and struct not in RANGES and struct not in CASES_FLOTTANTES:
-                raise VtxError(f"ligne {l2} : structure « {struct} » inconnue")
+                raise VtxError(f"ligne {l2} : " + (plus_de_32(struct) if struct in PLUS_DE_32 else f"structure « {struct} » inconnue"))
         m = self.acces()
         if not isinstance(m[1], int):
             raise VtxError(f"ligne {l} : étage constant attendu pour un tableau")
@@ -7104,7 +7086,7 @@ class Analyseur:
                     self.ctx.append(("boucle",))
                     corps = self.bloc()
                     self.ctx.pop()
-                    if annot not in (None, "t", "f", "x", "s"):
+                    if annot not in (None, "t", "f", "x"):
                         raise VtxError(f"ligne {l} : la variable d'une boucle « pour … dans » est un entier, un flottant ou un texte")
                     el = self.element(("var", tt, l), ("var", kk, l))
                     if annot == "f" and (ENTIER_LARGE or COMPAT_64):
@@ -7112,8 +7094,6 @@ class Analyseur:
                         el = ("appel", "comme_flottant", [el], l)
                     elif annot == "x":
                         el = ("appel", "comme_flottant_petuar", [el], l)
-                    elif annot == "s":
-                        el = ("appel", "comme_flottant_32", [el], l)
                     x = ("soit", nom, el, l, annot, "chaque")
                     return [("soit", tt, a, l, None),
                             ("pour", kk, ("nombre", 0), ("appel", "longueur", [("var", tt, l)], l),
@@ -7972,12 +7952,6 @@ class Analyseur:
         if k == "flt":
             self.suivant()
             return ("fnombre", v)
-        if k == "sflt":
-            self.suivant()
-            return ("snombre", v)
-        if k == "num32":
-            self.suivant()
-            return ("inombre", v)
         if k == "wlg":
             self.suivant()
             return ("wnombre", v)
@@ -8015,7 +7989,7 @@ class Analyseur:
                 if self.tableaux[v][3] in CASES_FLOTTANTES:
                     # 0.947 : tableau v[1000] de flottant_64 @2[0];
                     k = CASES_FLOTTANTES[self.tableaux[v][3]] or flt()
-                    e = ("appel", "comme_flottant" if k == flt() else "comme_flottant_64" if k == "f" else "comme_flottant_32", [e], l)
+                    e = ("appel", "comme_flottant" if k == flt() else "comme_flottant_64", [e], l)
                 return e
             if v in self.structs and self.est_op("{"):
                 # construction : Nom { champ: valeur, … } ; les champs non nommés valent 0 (nul)
@@ -8060,8 +8034,7 @@ class Analyseur:
                     self.tabemploi.add(v)
                     return ("appel", "__tc_" + v, [], l)
                 if isinstance(c, tuple):
-                    return {"f": "fnombre", "s": "snombre", "i": "inombre", "w": "wnombre", "x": "xnombre",
-                            "p": "pnombre"}[c[0]], c[1]
+                    return {"f": "fnombre", "w": "wnombre", "x": "xnombre", "p": "pnombre"}[c[0]], c[1]
                 if v in self.consts_enum:
                     return enum_nombre(c, self.consts_enum[v])
                 return ("nombre", c)
@@ -8103,8 +8076,8 @@ INTEGRES = {"flottant_petuar": 1, "flottant_128": 1, "flottant_petuar_signe": 1,
             "pile": 0, "__service": 2, "__rompre": 0, "sortie": 1, "entrée": 0, "min4": 2, "max4": 2, "addm4": 2, "cmp3": 1, "gdot": 2,
             "gemv": 5, "qegal": 2, "nb_bits": 1, "__large": 1, "mul_haut": 2, "mul_haut_signe": 2,
             "brin": 1, "marquer_adn": 2, "marquer_arn": 2, "liberer_brin": 2,
-            "flottant": 1, "flottant_64": 1, "flottant_32": 1, "flottant_signe": 1, "entier": 1, "entier_32": 1, "entier_64": 1,
-            "arrondi": 1, "racine": 1, "comme_flottant": 1, "comme_flottant_32": 1, "comme_flottant_64": 1, "bits": 1,
+            "flottant": 1, "flottant_64": 1, "flottant_signe": 1, "entier": 1, "entier_64": 1,
+            "arrondi": 1, "racine": 1, "comme_flottant": 1, "comme_flottant_64": 1, "bits": 1,
             "vers_ieee64": 1, "de_ieee64": 1,
             "point": 3, "point32": 3, "matiere": 8, "comme_point": 1, "melanger": 3, "antipoint": 1,
             **{n: 2 for n in CODONS_AVEC}}
@@ -8112,7 +8085,7 @@ RETOURS = {"flottant_petuar": "x", "flottant_128": "x", "flottant_petuar_signe":
            "entier_128": "w", "entier_petuar": "w", "entier_128_signe": "w", "entier_petuar_signe": "w",
            "entier_128_de": "w", "entier_petuar_de": "w",
            "flottant": "f", "flottant_64": "f", "flottant_signe": "f", "comme_flottant": "f", "comme_flottant_64": "f", "de_ieee64": "f",
-           "flottant_32": "s", "comme_flottant_32": "s", "entier_32": "i", "entier_64": "e",
+           "entier_64": "e",
            "point": "p", "point32": "p", "matiere": "p", "comme_point": "p", "melanger": "p", "antipoint": "p",
            **{n: "p" for n in CODONS_AVEC}}
 SURCHARGES = ("abs", "min", "max")
@@ -8127,16 +8100,15 @@ def declarer_tableau_de(nom):
 # 0.6z : le vocabulaire des nombres (le nom, le nombre d'arguments, le nom de base de ses variantes)
 # 0.61 : un mot du prélude qui a des variantes __mot_x… en est un (vtxc/vocabulaire.py) ; ceux-ci ont leur propre règle
 NON_GENERIQUES = {"afficher", "ecrire", "somme", "texte", "trier"}
-GEN_ORDRE = ("x", "f", "s", "w", "l", "i")
+GEN_ORDRE = ("x", "f", "w", "l")
 SORTIE_DEUX_MOTS = False   # vrai pour comparer au SPU-64 : sortie(entier_128) en deux mots, le bas d'abord
 # l'entier_128 à toute la largeur ; « / », « % » et « >> » sont signés, comme au SPU-64 (__qdiv, __qsar)
 W_OPS = {"+": "ADD", "-": "SUB", "*": "MUL", "/": "DIVS", "%": "MODS", "./": "DIVS", ".%": "MODS", "<<": "SHL", ">>": "SAR",
          ".>>": "SAR", "&": "AND", "|": "OR", "^": "XOR"}
-# vers le flottant de 128 bits : depuis l'entier (sans signe), l'entier_32, le flottant de 64 et de 32 bits, l'entier_128
-# (signé, comme au SPU-64)
-X_DEPUIS = {"x": None, "e": "ITOF.L R1,R1,#1", "l": "ITOF.L R1,R1,#1", "i": "ITOF.L R1,R1,#2", "f": "FCONV.L R1,R1,#1", "s": "FCONV.L R1,R1,#2",
-            "w": "ITOFS.L R1,R1,#0"}
-PQ_DEPUIS = {"e": "__pq_de_e", "i": "__pq_de_e", "l": "__pq_de_e", "f": "__pq_de_f", "s": "__pq_de_s", "w": "__pq_de_w"}
+# vers le flottant de 128 bits : depuis l'entier (0.948 : avec son signe, comme il s'affiche), l'entier_64 (sans signe), le
+# flottant de 64 bits, l'entier_128 (signé, comme au SPU-64)
+X_DEPUIS = {"x": None, "e": "ITOFS.L R1,R1,#1", "l": "ITOF.L R1,R1,#1", "f": "FCONV.L R1,R1,#1", "w": "ITOFS.L R1,R1,#0"}
+PQ_DEPUIS = {"e": "__pq_de_e", "l": "__pq_de_e", "f": "__pq_de_f", "w": "__pq_de_w"}
 BINAIRES = {"+": "ADD", "-": "SUB", "*": "MUL", "/": "DIV", "%": "MOD", "&": "AND", "|": "OR", "^": "XOR",
             "<<": "SHL", ">>": "SHR"}
 SIGNEES = {"./": "DIVS", ".%": "MODS", ".>>": "SAR"}
@@ -8551,12 +8523,12 @@ EPISSAGE = True
 GARDE = True
 CONST128 = True
 RI_RRR = {"ADD", "SUB", "MUL", "SHL", "SHR", "SAR", "DIV", "MOD", "DIVS", "MODS", "MIN", "MAX", "ADDM4", "AND", "OR", "XOR",
-          "GDOT", "FADD", "FSUB", "FMUL", "FDIV", "FEQ", "FLT", "FLE", "FCMP", "SADD", "SSUB", "SMUL", "SDIV", "SEQ", "SLT",
-          "SLE", "MULHU", "MULHS", "QEGAL", "LDX", "LDQ", "ET4", "OU4", "EXQ", "ETGX"}
+          "GDOT", "FADD", "FSUB", "FMUL", "FDIV", "FEQ", "FLT", "FLE", "FCMP", "MULHU",
+           "MULHS", "QEGAL", "LDX", "LDQ", "ET4", "OU4", "EXQ", "ETGX"}
 RI_RR = {"SHL4", "SHR4", "MOV", "CMP3", "FSQRT", "ITOF", "ITOFS", "FTOI", "FROUND", "FNEG", "FETAT", "FVIEEE", "FDIEEE",
-         "SSQRT", "SNEG", "STOF", "FTOS", "ZEXT32", "SEXT32", "COMPTE", "ADDI", "SUBI", "ETG", "LD", "NON4", "ANTI", "BRIN"}
-# Lugus : une opération écrite à sa largeur par le générateur (.L toute la largeur, .64, .32) se lit comme l'opération
-# de base (ADD.L comme ADD, ZEXT.64 comme ZEXT32 : même code d'opération) ; les règles qui nomment une opération
+         "COMPTE", "ADDI", "SUBI", "ETG", "LD", "NON4", "ANTI", "BRIN"}
+# Lugus : une opération écrite à sa largeur par le générateur (.L toute la largeur, .64) se lit comme l'opération
+# de base (ADD.L comme ADD : même code d'opération) ; les règles qui nomment une opération
 # (constante : LDIS puis ADD ou SUB ; copie : MOV) ne visent que la forme sans largeur. VEXT, MATL, MATE, MELANGE,
 # ANTIPOINT et VINS restent des barrières ; LDIH n'en est plus une (il lit et écrit son registre), sauf pour échange.
 RI_RR |= {"ZEXT", "SEXT", "FCONV"}
@@ -9107,33 +9079,28 @@ class Generateur:
             self.fonctions[nom] = f
             self.a_generer.append(f)
             return f
-        raise VtxError(f"ligne {ligne} : fonction « {nom} » inconnue")
+        raise VtxError(f"ligne {ligne} : " + (plus_de_32(nom) if nom in PLUS_DE_32 else f"fonction « {nom} » inconnue"))
 
     # ---------------------------------------------------------------- types
     def joindre(self, a, b, ligne, op):
-        """Le type commun de deux opérandes : l'entier_32 s'élargit en entier, un entier en flottant, le flottant_32
-        en flottant ; les types de 128 bits accueillent ceux qui tiennent en eux sans perte."""
+        """Le type commun de deux opérandes : un entier s'élargit en flottant ; les types de 128 bits accueillent ceux qui tiennent en eux sans perte."""
         if a == b:
             return a
         s = {a, b}
         if "x" in s:
-            if s <= {"x", "e", "i", "l", "f", "s"}:
+            if s <= {"x", "e", "l", "f"}:
                 return "x"
             raise VtxError(f"ligne {ligne} : « {op} » mélange un {NOM_TYPE[a]} et un {NOM_TYPE[b]} : convertissez avec "
                            f"flottant_petuar()")
         if "w" in s:
-            if s <= {"w", "e", "i", "l"}:
+            if s <= {"w", "e", "l"}:
                 return "w"
             raise VtxError(f"ligne {ligne} : « {op} » mélange un {NOM_TYPE[a]} et un {NOM_TYPE[b]} : convertissez avec "
                            f"entier_petuar()")
-        if s <= {"e", "i"}:
-            return "e"
-        if "l" in s and s <= {"e", "i", "l"}:
+        if s == {"e", "l"}:
             return "l"                       # 0.859n : avec un entier_64, le calcul coupe à 64 bits
-        if "f" in s and s <= {"f", "e", "i", "l", "s"}:
+        if "f" in s and s <= {"f", "e", "l"}:
             return "f"
-        if "s" in s and s <= {"s", "e", "i", "l"}:
-            return "s"
         raise VtxError(f"ligne {ligne} : « {op} » mélange un {NOM_TYPE[a]} et un {NOM_TYPE[b]}")
 
     def typ(self, e):
@@ -9147,10 +9114,6 @@ class Generateur:
             return "e"
         if g == "fnombre":
             return "f"
-        if g == "snombre":
-            return "s"
-        if g == "inombre":
-            return "i"
         if g == "wnombre":
             return "w"
         if g == "xnombre":
@@ -9252,9 +9215,7 @@ class Generateur:
                     return "x" if nom == "racine" else "w"      # bits(x) : les deux mots, comme un entier_petuar
                 if t0 == "p" and nom == "bits":
                     return "w"
-                if nom == "racine":
-                    return "s" if t0 == "s" else "f"
-                return "e"
+                return "f" if nom == "racine" else "e"
             ng = self.generique(e)
             if ng is not None:
                 f0 = self.fonctions.get(ng) or self.reserve.get(ng)
@@ -9271,7 +9232,7 @@ class Generateur:
                 return "e"
             if nom in SURCHARGES:
                 ts = [self.typ(a) for a in e[2]]
-                if any(t in ("f", "s", "i", "l", "w", "x") for t in ts):
+                if any(t in ("f", "l", "w", "x") for t in ts):
                     t = ts[0]
                     for x in ts[1:]:
                         t = self.joindre(t, x, e[3], nom)
@@ -9280,7 +9241,7 @@ class Generateur:
                 return self.fonctions[nom].rtype
             if nom in self.reserve:
                 return self.reserve[nom].rtype
-            raise VtxError(f"ligne {e[3]} : fonction « {nom} » inconnue")
+            raise VtxError(f"ligne {e[3]} : " + (plus_de_32(nom) if nom in PLUS_DE_32 else f"fonction « {nom} » inconnue"))
         raise VtxError(f"expression inconnue : {g}")
 
     def champ_de(self, e):
@@ -9314,26 +9275,15 @@ class Generateur:
         if est_sig(voulu) or est_sig(t):
             raise VtxError(f"ligne {ligne} : une valeur de type {nom_sig(t) if est_sig(t) else NOM_TYPE[t]} ne va pas "
                            f"là où l'on attend {nom_sig(voulu) if est_sig(voulu) else NOM_TYPE[voulu]}")
-        if voulu == "e" and t in ("i", "l"):
-            return                                   # l'entier_32 (l'entier_64) est déjà rangé sans signe
-        if voulu == "l" and t == "i":
-            return
+        if voulu == "e" and t == "l":
+            return                                   # l'entier_64 est déjà rangé sans signe
         if voulu == "l" and t == "e":
             self.emettre("ZEXT.64 R1,R1")            # 0.859n : un entier rangé dans un entier_64 : coupé à 64 bits
             return
         if voulu == "f" and t in ENTIERS:
-            self.emettre("ITOF R1,R1")
-        elif voulu == "f" and t == "s":
-            self.emettre("STOF R1,R1")
-        elif voulu == "s" and t in ENTIERS:
-            self.emettre("ITOF R1,R1")
-            self.emettre("FTOS R1,R1")
-        elif voulu == "l" and t in ("f", "s"):
-            raise VtxError(f"ligne {ligne} : " + pas_convertie(t, voulu))
+            self.emettre("ITOFS R1,R1")              # 0.948 : un entier devient flottant tel qu'il s'affiche, avec son signe
         elif voulu == "w" and t in ENTIERS:
             return                                   # l'entier de 64 bits est déjà étendu par des zéros
-        elif voulu == "i" and t == "e" and e is not None and e[0] == "nombre" and e[1] <= MASK32:
-            return                                   # un nombre écrit qui tient dans 32 bits
         else:
             raise VtxError(f"ligne {ligne} : " + pas_convertie(t, voulu))
 
@@ -9616,9 +9566,6 @@ class Generateur:
         if t == "f":
             self.charger("R2", (1 << 62) - 1)
             self.emettre("AND R1,R1,R2")
-        elif t == "s":
-            self.charger("R2", (1 << 30) - 1)
-            self.emettre("AND R1,R1,R2")
         elif t == "w":
             # vrai s'il n'est pas nul : les 64 bits hauts repliés sur les bas (la condition se teste sur 64 bits)
             self.emettre("LDIS R2,#64")
@@ -9626,12 +9573,12 @@ class Generateur:
             self.emettre("OR R1,R1,R2")
 
     def comparer_entiers(self, op, a, b, faux, lab):
-        """Compare deux entiers (entier ou entier_32) et saute à lab si la comparaison est vraie (ou fausse, avec faux).
-        Les comparaisons signées (.< .<= .> .>=) basculent le bit de signe (63, ou 31 pour l'entier_32)."""
+        """Compare deux entiers et saute à lab si la comparaison est vraie (ou fausse, avec faux).
+        Les comparaisons signées (.< .<= .> .>=) basculent le bit de signe."""
         signe = op in SIGNEES_COMP
         o = op[1:] if signe else op
         t = self.joindre(self.typ(a), self.typ(b), ligne_de(a) or ligne_de(b), op)
-        if self.optim and not signe and o in ("==", "!=", "<", ">=") and b[0] in ("nombre", "inombre") and b[1] < 1 << 31:
+        if self.optim and not signe and o in ("==", "!=", "<", ">=") and b[0] == "nombre" and b[1] < 1 << 31:
             # comparaison à une petite constante : CMPI (a - constante), sans charger la constante
             ra = self.reg_var(a)
             if ra is None:
@@ -9642,7 +9589,7 @@ class Generateur:
             return
         ra, rb = self.deux_ops(a, b)
         if signe:
-            self.charger("R8", 1 << 31 if t == "i" else 1 << 63 if t == "l" else SIGNE)
+            self.charger("R8", 1 << 63 if t == "l" else SIGNE)
             self.emettre(f"XOR R6,{ra},R8")
             self.emettre(f"XOR R7,{rb},R8")
             ra, rb = "R6", "R7"
@@ -9854,7 +9801,7 @@ class Generateur:
         if ra:
             if self.optim and b[0] == "blit":
                 self.charger("R2", b[2])
-            elif self.optim and b[0] in ("nombre", "qnombre", "inombre"):
+            elif self.optim and b[0] in ("nombre", "qnombre"):
                 self.charger("R2", b[1])
             elif self.optim and b[0] == "var" and self.vtypes.get(b[1]) in ENTIERS:
                 self.emettre(f"LDF R2,#{self.variable(b[1], b[2])}")
@@ -9888,11 +9835,7 @@ class Generateur:
             self.charger("R2", b[2] if t == "e" else b[1])
         elif self.optim and b[0] in ("nombre", "qnombre") and t in ("e", "q"):
             self.charger("R2", b[1])
-        elif self.optim and b[0] == "inombre" and t in ENTIERS:
-            self.charger("R2", b[1])
         elif self.optim and b[0] == "fnombre" and t == "f":
-            self.charger("R2", b[1])
-        elif self.optim and b[0] == "snombre" and t == "s":
             self.charger("R2", b[1])
         elif self.optim and b[0] == "var" and self.vtypes.get(b[1]) == t:
             off = self.variable(b[1], b[2])
@@ -9970,13 +9913,13 @@ class Generateur:
             if voulu is not None and voulu != t:
                 self.conv(t, voulu, ligne_de(e), e)
             return t
-        if voulu == "x" and t in ("e", "i", "l", "f", "s"):
+        if voulu == "x" and t in ("e", "l", "f"):
             self.conversion("flottant_petuar", [e], ligne_de(e))      # élargi en flottant_petuar par le prélude
             return "x"
         if t in ENTIERS:
             self.expr_e(e)
-        elif t in ("f", "s"):
-            self.expr_f(e, t)
+        elif t == "f":
+            self.expr_f(e)
         elif t == "q":
             if e[0] == "qnombre":
                 self.charger("R1", e[1])
@@ -10003,10 +9946,9 @@ class Generateur:
         self.booleen(regs_saut)
 
     def expr_e(self, e):
-        """Entier (64 bits) ou entier_32 (64 bits dont les 32 hauts sont nuls : les opérations qui débordent sont
-        suivies de ZEXT32)."""
+        """Entier, ou entier_64 (les opérations qui débordent sont suivies de ZEXT.64)."""
         g = e[0]
-        if g in ("nombre", "inombre"):
+        if g == "nombre":
             self.charger("R1", e[1])
         elif g == "var":
             off = self.variable(e[1], e[2])
@@ -10020,9 +9962,7 @@ class Generateur:
         elif g == "non":
             t = self.expr(e[1])
             self.emettre("CMP3 R1,R1")
-            if t == "i":
-                self.emettre("ZEXT32 R1,R1")
-            elif t == "l":
+            if t == "l":
                 self.emettre("ZEXT.64 R1,R1")
         elif g == "non_log":
             vrai, fin = self.nouvelle("Lvrai"), self.nouvelle("Lfin")
@@ -10079,11 +10019,10 @@ class Generateur:
                         self.emettre("LDIS R2,#1")
                         self.emettre("XOR R1,R1,R2")
                     return
-                if t in ("f", "s"):
+                if t == "f":
                     self.paire(e[2], e[3], t)
-                    p = "F" if t == "f" else "S"
-                    instr = {"==": f"{p}EQ R1,R1,R2", "!=": f"{p}EQ R1,R1,R2", "<": f"{p}LT R1,R1,R2",
-                             "<=": f"{p}LE R1,R1,R2", ">": f"{p}LT R1,R2,R1", ">=": f"{p}LE R1,R2,R1"}[o]
+                    instr = {"==": "FEQ R1,R1,R2", "!=": "FEQ R1,R1,R2", "<": "FLT R1,R1,R2",
+                             "<=": "FLE R1,R1,R2", ">": "FLT R1,R2,R1", ">=": "FLE R1,R2,R1"}[o]
                     self.emettre(instr)
                     if o == "!=":
                         self.emettre("LDIS R2,#1")
@@ -10111,9 +10050,7 @@ class Generateur:
                 self.deux(e[2], e[3])
                 self.emettre("ADD R2,R2,R2")
                 self.emettre(f"{'SHL' if op == '<<q' else 'SHR'} R1,R1,R2")
-                if t == "i" and op == "<<q":
-                    self.emettre("ZEXT32 R1,R1")
-                elif t == "l" and op == "<<q":
+                if t == "l" and op == "<<q":
                     self.emettre("ZEXT.64 R1,R1")
                 return
             t = self.typ(e)
@@ -10126,20 +10063,9 @@ class Generateur:
                 self.emettre(f"{SIGNEES[op]} R1,R1,R2")
                 self.emettre("ZEXT.64 R1,R1")
                 return
-            if t == "i" and op in ("./", ".%", ".>>"):
-                # entier_32 signé : étendu par le signe, calculé sur 64 bits, ramené à 32
-                self.deux(e[2], e[3])
-                self.emettre("SEXT32 R1,R1")
-                if op != ".>>":
-                    self.emettre("SEXT32 R2,R2")
-                self.emettre(f"{SIGNEES[op]} R1,R1,R2")
-                self.emettre("ZEXT32 R1,R1")
-                return
             ra, rb = self.deux_ops(e[2], e[3])
             self.emettre(f"{BINAIRES[op] if op in BINAIRES else SIGNEES[op]} R1,{ra},{rb}")
-            if t == "i" and op in ("+", "-", "*", "<<", "/"):
-                self.emettre("ZEXT32 R1,R1")             # x / 0 vaut 2^32 - 1, comme les autres débordements
-            elif t == "l" and op in ("+", "-", "*", "<<", "/"):
+            if t == "l" and op in ("+", "-", "*", "<<", "/"):
                 self.emettre("ZEXT.64 R1,R1")            # 0.859n : l'entier_64 coupe à 64 bits
         elif g in ("champ", "champ_ref") and isinstance(e[2], str) and self.typ(e[1]) == "p":
             # une voie de couleur (32 bits) ou un codon de matière d'un point
@@ -10171,11 +10097,10 @@ class Generateur:
         elif g == "appel":
             self.appel(e)
 
-    def expr_f(self, e, t):
-        """Flottant quaternaire de 64 bits (t = "f", instructions F) ou de 32 bits (t = "s", instructions S)."""
+    def expr_f(self, e):
+        """Flottant quaternaire de 64 bits."""
         g = e[0]
-        p = "F" if t == "f" else "S"
-        if g in ("fnombre", "snombre"):
+        if g == "fnombre":
             self.charger("R1", e[1])
         elif g == "var":
             off = self.variable(e[1], e[2])
@@ -10183,11 +10108,11 @@ class Generateur:
         elif g == "bin":
             op = e[1]
             if op == "-" and e[2] in (("nombre", 0), ("fnombre", 0)):
-                self.expr(e[3], t)
-                self.emettre(f"{p}NEG R1,R1")
+                self.expr(e[3], "f")
+                self.emettre("FNEG R1,R1")
                 return
-            self.paire(e[2], e[3], t)
-            self.emettre(f"{p}{ {'+': 'ADD', '-': 'SUB', '*': 'MUL', '/': 'DIV'}[op] } R1,R1,R2")
+            self.paire(e[2], e[3], "f")
+            self.emettre(f"{ {'+': 'FADD', '-': 'FSUB', '*': 'FMUL', '/': 'FDIV'}[op] } R1,R1,R2")
         elif g == "appel":
             self.appel(e)
         elif g in ("champ_ref", "champ", "appelv"):    # champ flottant d'une structure ; l'appel d'une fonction en valeur (0.940)
@@ -10367,7 +10292,7 @@ class Generateur:
         if not any(du_prelude(n) for n in noms.values()):
             return None
         ts = ["q" if a[0] == "blit" else self.typ(a) for a in args]
-        suf = next((t for t in GEN_ORDRE if t in ts and (t != "i" or all(x == "i" for x in ts))), None)
+        suf = next((t for t in GEN_ORDRE if t in ts), None)
         if suf is None or not du_prelude(noms[suf]):
             return base
         return noms[suf]
@@ -10382,7 +10307,7 @@ class Generateur:
         if nom == "__boite_ecrire_e" and len(e) > 5:
             # 0.940 : le type d'une variable prise par une fonction sans nom se décide avant que le calcul qui la pose ne soit connu
             t = self.typ(args[1])
-            if t not in ("e", "i", "l") and not est_sig(t) and not est_ref(t):
+            if t not in ("e", "l") and not est_sig(t) and not est_ref(t):
                 x = e[4].split("·")[1]
                 raise VtxError(f"ligne {ligne} : une fonction sans nom prend « {x} » : écrivez son type (soit {x}: {type_dit(t)} = …)")
         if nom == "__code_logique":
@@ -10482,7 +10407,7 @@ class Generateur:
         if nom in SURCHARGES and self.typ(e) == "x":
             self.appel(("appel", "__pq_" + nom, [self.bits_x(a) for a in args], ligne))
             return
-        if nom in SURCHARGES and self.typ(e) in ("f", "s", "i", "l"):
+        if nom in SURCHARGES and self.typ(e) in ("f", "l"):
             self.surcharge(nom, args, self.typ(e), ligne)
             return
         if nom in ("afficher", "ecrire", "texte") and len(args) == 1:
@@ -10492,7 +10417,7 @@ class Generateur:
             if pf is not None and getattr(pf, "origine", "") == "prélude":
                 a0 = args[0]
                 ta = "q" if a0[0] == "blit" else self.typ(a0)
-                if ta in ("i", "f", "s", "q", "w", "x", "p"):
+                if ta in ("f", "q", "w", "x", "p"):
                     nom = "__" + nom + "_" + ta
         if self.recopier(("appel", nom, args, ligne), False):
             return
@@ -10582,7 +10507,7 @@ class Generateur:
                 self.emettre("POP R1")
                 self.emettre(f"MATE R1,R1,R2,#{k}")
         elif nom == "comme_point":
-            if self.typ(args[0]) not in ("w", "e", "i", "l", "p"):
+            if self.typ(args[0]) not in ("w", "e", "l", "p"):
                 raise VtxError(f"ligne {ligne} : comme_point() prend les bits d'un point (un entier_128)")
             self.expr(args[0])
         elif nom == "melanger":
@@ -10617,11 +10542,11 @@ class Generateur:
                 interdit()
             self.expr(x)
             if X_DEPUIS[t]:
-                # 0.833 : l'entier a 128 bits (#0) ; 64 avec « dunon; » (#1)
-                self.emettre("ITOF.L R1,R1,#0" if t == "e" and ENTIER_LARGE else X_DEPUIS[t])
+                # 0.833 : l'entier a 128 bits (#0) ; 64 avec « dunon; » (#1) ; 0.948 : signé, comme il s'affiche
+                self.emettre(f"ITOFS.L R1,R1,#{0 if ENTIER_LARGE else 1}" if t == "e" else X_DEPUIS[t])
             return
         if nom == "comme_flottant_petuar":
-            if t not in ("w", "e", "i", "l", "x"):
+            if t not in ("w", "e", "l", "x"):
                 interdit()
             self.expr(x)
             return
@@ -10651,7 +10576,7 @@ class Generateur:
             if t not in ENTIERS:
                 interdit()
             self.expr(x)
-            self.emettre(f"ITOFS.L R1,R1,#{(0 if ENTIER_LARGE else 1) if t == 'e' else 1 if t == 'l' else 2}")
+            self.emettre(f"ITOFS.L R1,R1,#{0 if ENTIER_LARGE and t == 'e' else 1}")
             return
         if nom == "vers_ieee128":
             if t != "x":
@@ -10674,8 +10599,6 @@ class Generateur:
                 self.emettre("FSQRT.L R1,R1")
             elif nom in ("flottant", "flottant_64"):
                 self.emettre("FCONV.64 R1,R1,#0")
-            elif nom == "flottant_32":
-                self.emettre("FCONV.32 R1,R1,#0")
             elif nom in ("entier_128", "entier_petuar"):
                 self.emettre("FTOI.L R1,R1,#0")      # tronqué, saturé aux entiers signés de 128 bits
             elif nom == "entier":
@@ -10683,9 +10606,6 @@ class Generateur:
                 self.emettre(f"FTOI.L R1,R1,#{0 if ENTIER_LARGE else 1}")
             elif nom == "arrondi":
                 self.emettre(f"FROUND.L R1,R1,#{0 if ENTIER_LARGE else 1}")    # au plus proche pair, saturé
-            elif nom == "entier_32":
-                self.emettre("FTOI.L R1,R1,#0")
-                self.emettre("ZEXT.32 R1,R1")
             elif nom == "entier_64":
                 self.emettre("FTOI.L R1,R1,#1")      # 0.859n : tronqué, saturé aux entiers signés de 64 bits
                 self.emettre("ZEXT.64 R1,R1")
@@ -10698,84 +10618,60 @@ class Generateur:
                 self.emettre("ITOFS.L R1,R1,#0")
                 self.emettre("FCONV.64 R1,R1,#0")
                 return
-            if t not in ("e", "i", "l", "f", "s"):
+            if t not in ("e", "l", "f"):
                 interdit()
             self.expr(x)
             if t in ENTIERS:
-                self.emettre("ITOF R1,R1")
-            elif t == "s":
-                self.emettre("STOF R1,R1")
-        elif nom == "flottant_32":
-            if t not in ("e", "i", "l", "f", "s"):
-                interdit()
-            self.expr(x)
-            if t in ENTIERS:
-                self.emettre("ITOF R1,R1")             # exact jusqu'à 2^52 : un seul arrondi ensuite
-            if t != "s":
-                self.emettre("FTOS R1,R1")
+                self.emettre("ITOFS R1,R1")
         elif nom == "flottant_signe":
             if t not in ENTIERS:
                 interdit()
             self.expr(x)
-            if t == "i":
-                self.emettre("SEXT32 R1,R1")
-            elif t == "l":
+            if t == "l":
                 self.emettre("SEXT.64 R1,R1")
             self.emettre("ITOFS R1,R1")
-        elif nom in ("entier", "entier_32", "entier_64"):
+        elif nom in ("entier", "entier_64"):
             if t == "w":
                 self.expr(x)
                 if not ENTIER_LARGE:
                     self.emettre("ZEXT.64 R1,R1")    # les 64 bits bas (0.833 : l'entier a 128 bits, rien à couper)
             else:
                 self.expr(x)
-                if t == "s":
-                    self.emettre("STOF R1,R1")
-                if t in ("f", "s"):
+                if t == "f":
                     self.emettre("FTOI R1,R1")
             # un logique donne son code : inconnu 0, faux 1, vrai 2, variable 3
-            if nom == "entier_32":
-                self.emettre("ZEXT32 R1,R1")
-            elif nom == "entier_64" and ENTIER_LARGE and not COMPAT_64:
+            if nom == "entier_64" and ENTIER_LARGE and not COMPAT_64:
                 self.emettre("ZEXT.64 R1,R1")            # 0.859n
         elif nom == "arrondi":
-            if t not in ("f", "s"):
+            if t != "f":
                 interdit()
             self.expr(x)
-            if t == "s":
-                self.emettre("STOF R1,R1")
             self.emettre("FROUND R1,R1")
         elif nom == "racine":
-            if t == "s":
-                self.expr(x)
-                self.emettre("SSQRT R1,R1")
-            else:
-                self.expr(x, "f")
-                self.emettre("FSQRT R1,R1")
-        elif nom in ("comme_flottant", "comme_flottant_32", "bits"):
+            self.expr(x, "f")
+            self.emettre("FSQRT R1,R1")
+        elif nom in ("comme_flottant", "bits"):
             if t in ("w", "q") or (nom != "bits" and t not in ENTIERS):
                 interdit()
             self.expr(x)             # les bits tels quels
-            if nom == "comme_flottant_32":
-                self.emettre("ZEXT32 R1,R1")
         elif nom in ("vers_ieee64", "de_ieee64"):
             if (nom == "vers_ieee64") != (t == "f") or (nom == "de_ieee64" and t not in ENTIERS):
                 interdit()
             self.expr(x)
             self.emettre("FVIEEE R1,R1" if nom == "vers_ieee64" else "FDIEEE R1,R1")
         elif nom in ("entier_128", "entier_petuar"):
-            if t in ("f", "s"):
+            if t == "f":
                 self.expr(x)
-                self.emettre(f"FTOI.{'64' if t == 'f' else '32'} R1,R1,#0")   # vers un entier signé de 128 bits
+                self.emettre("FTOI.64 R1,R1,#0")   # vers un entier signé de 128 bits
                 return
-            if t not in ("e", "i", "l", "w", "p"):
+            if t not in ("e", "l", "w", "p"):
                 interdit()
             self.expr(x)
         elif nom in ("entier_128_signe", "entier_petuar_signe"):
             if t not in ENTIERS:
                 interdit()
             self.expr(x)
-            self.emettre("SEXT.32 R1,R1" if t == "i" else "SEXT.64 R1,R1")
+            self.emettre("SEXT.64 R1,R1")
         elif nom in ("entier_128_de", "entier_petuar_de"):
             if t not in ENTIERS or self.typ(args[1]) not in ENTIERS:
                 raise VtxError(f"ligne {ligne} : {nom}(haut, bas) prend deux entiers")
@@ -10794,41 +10690,40 @@ class Generateur:
                 self.emettre("ZEXT.64 R1,R1")
 
     def surcharge(self, nom, args, t, ligne):
-        """abs, min et max des flottants (64 et 32 bits) et des entier_32, en ligne."""
+        """abs, min et max des flottants de 64 bits et des entier_64, en ligne."""
         if nom == "abs":
             if len(args) != 1:
                 raise VtxError(f"ligne {ligne} : « abs » attend 1 argument")
             self.expr(args[0], t)
             fin = self.nouvelle("Lfin")
-            if t in ("i", "l"):
-                self.charger("R2", 1 << 31 if t == "i" else 1 << 63)
+            if t == "l":
+                self.charger("R2", 1 << 63)
                 self.emettre("AND R3,R1,R2")
                 self.emettre("CMP R3,R0")
                 self.emettre(f"JZ {fin}")
                 self.emettre("SUB R1,R0,R1")
-                self.emettre("ZEXT32 R1,R1" if t == "i" else "ZEXT.64 R1,R1")
+                self.emettre("ZEXT.64 R1,R1")
             else:
                 # l'état d'un nombre négatif est 1 (Belnap : faux) ; inconnu et variable restent eux-mêmes
-                self.charger("R2", 62 if t == "f" else 30)
+                self.charger("R2", 62)
                 self.emettre("SHR R3,R1,R2")
                 self.emettre("LDIS R2,#3")
                 self.emettre("AND R3,R3,R2")
                 self.emettre("CMPI R3,#1")
                 self.emettre(f"JNZ {fin}")
-                self.emettre("FNEG R1,R1" if t == "f" else "SNEG R1,R1")
+                self.emettre("FNEG R1,R1")
             self.etiquette(fin)
             return
         if len(args) != 2:
             raise VtxError(f"ligne {ligne} : « {nom} » attend 2 arguments")
         self.paire(args[0], args[1], t)
         prendre, fin = self.nouvelle("Lprendre"), self.nouvelle("Lfin")
-        if t in ("f", "s"):
-            p = "F" if t == "f" else "S"
-            self.emettre(f"{p}LT R3,R2,R1" if nom == "min" else f"{p}LT R3,R1,R2")
+        if t == "f":
+            self.emettre("FLT R3,R2,R1" if nom == "min" else "FLT R3,R1,R2")
             self.emettre("CMP R3,R0")
             self.emettre(f"JNZ {prendre}")
         else:
-            self.charger("R8", 1 << 31 if t == "i" else 1 << 63)
+            self.charger("R8", 1 << 63)
             self.emettre("XOR R6,R1,R8")
             self.emettre("XOR R7,R2,R8")
             self.emettre("CMP R7,R6" if nom == "min" else "CMP R6,R7")
@@ -10850,7 +10745,7 @@ def appels(n, acc):
             appels(x, acc)
 
 
-NOMS_SIG = {"e": "entier", "i": "entier_32", "l": "entier_64", "f": "flottant_64", "s": "flottant_32", "q": "logique", "t": "texte",
+NOMS_SIG = {"e": "entier", "l": "entier_64", "f": "flottant_64", "q": "logique", "t": "texte",
             "w": "entier_128", "x": "flottant", "p": "point", "F": "flottant[]", "L": "logique[]"}
 
 
@@ -11064,9 +10959,8 @@ def resoudre_valeurs(fs):
 
 def suffixe_params(f):
     """0.859n : le suffixe des variantes (comme le prélude) que portent les types des paramètres : le flottant le plus
-    large, sinon l'entier le plus large (i : tous en entier_32) ; None : la version de base (l'entier, le texte…)"""
-    ts = f.ptypes
-    return next((t for t in GEN_ORDRE if t in ts and (t != "i" or all(x == "i" for x in ts))), None)
+    large, sinon l'entier le plus large ; None : la version de base (l'entier, le texte…)"""
+    return next((t for t in GEN_ORDRE if t in f.ptypes), None)
 
 
 def fonction_enum(mot, en, vals, textes):
@@ -11148,8 +11042,8 @@ def fonction_montre(nom, d, a_montrer):
             elif t in ("F", "L"):
                 # (vers_lugus ne passe pas sur elles : le flottant de Lugus a 128 bits, celui de « dunon; » 64)
                 m = appel("__texte_tab_" + ("q" if t == "L" else "x" if ENTIER_LARGE and not COMPAT_64 else "f"), v, nb(n))
-            elif n > 1 and t in ("f", "s"):
-                m = appel("__texte_tab_" + t, v, nb(n - 1))        # 0.947 : flottant_64[], flottant_32[]
+            elif n > 1 and t == "f":
+                m = appel("__texte_tab_f", v, nb(n - 1))           # 0.947 : flottant_64[]
             elif t == "Z" or d["tabe_champs"].get((st, c)):
                 m = appel("__texte_tab_e", v, nb(d["tabe_champs"].get((st, c)) or n))
             elif est_sig(t):
@@ -11165,7 +11059,7 @@ def fonction_montre(nom, d, a_montrer):
 
 def surcharger(fs):
     """0.859n : une fonction pour plusieurs types : le programme peut écrire plusieurs fonctions du même nom, chacune
-    pour un type de nombre (flottant, flottant_32, entier_128, entier_32…) et le même nombre de paramètres. Celle de
+    pour un type de nombre (flottant, flottant_64, entier_128…) et le même nombre de paramètres. Celle de
     base (sans type de nombre) garde le nom ; les autres deviennent ses variantes (__nom_x, __nom_f…), choisies à
     l'appel par les types des arguments, comme celles du prélude. Dans l'ordre du programme (comme vtxc128)."""
     base, noms = {}, {f.nom for f in fs}
@@ -11532,6 +11426,7 @@ RENOMS_128 = {"flottant": "flottant_petuar", "comme_flottant": "comme_flottant_p
               "comme_flottant_64": "comme_flottant", **{f"__{n}_d": f"__{n}_f" for n in MOTS_D}}
 MATHS_128 = {"sinus", "cosinus", "tangente", "exponentielle", "exp2", "logarithme", "puissance", "arctangente",
              "arctangente2", "arcsinus", "arccosinus", "plancher", "plafond"}
+MATHS_D_UN_ENTIER = MATHS_128 | {"racine"}
 
 
 def vers_lugus(fs):
@@ -11965,13 +11860,8 @@ def sig_sans_relatif(t):
 
 
 class Signe(str):
-    """0.947 : un opérateur que typer_relatifs a signé (« .< » pour « < »), et quel côté l'a demandé. « abs(x) » passe pour un relatif ;
-    si x se révèle un flottant, typer_textes (a_sa_largeur) rend l'opérateur : abs(x) < 0.1, abs(x) / 2.0"""
-
-    def __new__(cls, op, a, b):
-        s = str.__new__(cls, op)
-        s.a, s.b = a, b
-        return s
+    """0.947 : un opérateur que typer_relatifs a signé (« .< » pour « < »). Si l'un des deux côtés se révèle un flottant, typer_textes
+    (a_sa_largeur) rend l'opérateur : abs(x) < 0.1, r / 2.0"""
 
 
 def typer_relatifs(fs, types_champs, lignes_champs):
@@ -12154,7 +12044,7 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             return x
         y = tuple(signer(z, env, tenv, cpt) if isinstance(z, (tuple, list)) else z for z in x)
         if y[0] == "bin" and y[1] in REL_SIGNE and (est_relatif(y[2], env, tenv) or est_relatif(y[3], env, tenv)):
-            y = ("bin", Signe(REL_SIGNE[y[1]], est_relatif(y[2], env, tenv), est_relatif(y[3], env, tenv))) + y[2:]
+            y = ("bin", Signe(REL_SIGNE[y[1]])) + y[2:]
         if (y[0] == "appel" and y[1] in ("min", "max") and len(y[2]) >= 2 and y[1] in du_prelude
                 and (est_relatif(y[2][0], env, tenv) or est_relatif(y[2][1], env, tenv))):
             y = ("appel", "__min_relatif" if y[1] == "min" else "__max_relatif") + y[2:]
@@ -12236,7 +12126,7 @@ BIBLIO_F = ("somme", "trier", "maximum", "minimum", "produit", "cumul", "differe
             "est_trie")
 # 0.947 : ceux qui cherchent ou rangent une valeur : elle prend la largeur des cases
 BIBLIO_VALEUR = ("ajouter", "inserer", "indice", "contient", "combien", "chercher_dernier", "remplir")
-FLOTTANTS_LARGES = ("x", "f", "s")            # du plus large au plus étroit
+FLOTTANTS_LARGES = ("x", "f", A_NAITRE)      # du plus large au plus étroit
 # 0.947 : les mots qui lisent des vecteurs, des matrices, des matériaux : des flottant[] (vtxc128 a le même texte)
 VECTEURS = ("vecteur_somme vecteur_difference vecteur_echelle produit_scalaire produit_vectoriel norme_carree norme normaliser distance "
             "vecteur_interpoler reflechir projeter angle_entre tourner_vecteur quaternion_axe_angle quaternion_produit quaternion_conjugue "
@@ -12245,7 +12135,7 @@ VECTEURS = ("vecteur_somme vecteur_difference vecteur_echelle produit_scalaire p
             "gravite_centre_cote materiau_valeur materiau_changer materiau_ior materiau_transmission materiau_sous_surface "
             "materiau_anisotropie materiau_occlusion materiau_vernis materiau_emission emission_materiau lumiere_pbr normale_face arete_vive "
             "deplacer_point echelle_point tourner_point ").split()
-FINS_FLOTTANTES = ("F", "f", "s")
+FINS_FLOTTANTES = ("F", "f", A_NAITRE)
 BIBLIO_T = ("trier", "indice", "contient", "maximum", "minimum", "trier_decroissant", "est_trie", "sans_doublons", "dedoublonner",
             "combien", "recherche_dichotomique", "chercher_dernier")
 BIBLIO_PAS_T = {"somme": " (joindre les met bout à bout)", "produit": "", "cumul": "", "differences": "", "moyenne": "", "mediane": ""}
@@ -12419,15 +12309,15 @@ def typer_textes(fs, types_champs, montre=None):
 
     def lire_flottant(k, x, l):
         """0.947 : le mot x, lu comme un flottant de lettre k"""
-        return ("appel", "comme_flottant" if k == FLT else "comme_flottant_64" if k == "f" else "comme_flottant_32", [x], l)
+        return ("appel", "comme_flottant" if k == FLT else "comme_flottant_64", [x], l)
 
     def biblio_f(mot, k):
         """0.947 : la version d'un mot de la bibliothèque pour des cases de lettre k (_f devient _x sur Lugus ; _d y garde 64 bits)"""
-        return f"__{mot}_" + ("f" if k == FLT else "d" if k == "f" else "s")
+        return f"__{mot}_" + ("f" if k == FLT else "d")
 
     def adapter(k, v):
         """0.947 : un nombre écrit sans lettre prend la largeur de sa place (k : la lettre du flottant attendu)"""
-        return serrer(k, v) if k in ("f", "s") and k != FLT and isinstance(v, tuple) and v and nombre_libre(v) else v
+        return serrer(v) if k == "f" and k != FLT and isinstance(v, tuple) and v and nombre_libre(v) else v
 
     def largeur_bin(a, b):
         """0.947 : x * 0.5 : 0.5 prend la largeur de x ; None : rien à changer"""
@@ -12437,7 +12327,7 @@ def typer_textes(fs, types_champs, montre=None):
         k = nombre_de(b if la else a)
         if k is None and (b if la else a)[0] != "nombre":
             doute_[0] = True                  # x peut encore se révéler un flottant_64 : le type de x * 0.5 attend
-        return k if k in ("f", "s") and k != FLT else None
+        return k if k in ("f", A_NAITRE) and k != FLT else None
 
     doute_, permis_, saute_, tard_, essai_ = [False], [False], [False], [False], [False]
     souples = set()                           # 0.947 : les variables qui naissent d'un nombre écrit sans lettre (0.0, [0.0; n])
@@ -12468,11 +12358,11 @@ def typer_textes(fs, types_champs, montre=None):
                 continue
             k = net(nombre_de, v)
             if k not in FLOTTANTS:
-                (numv if simple else tabn)[nom], essai_[0] = "s" if simple else "A:s", True
+                (numv if simple else tabn)[nom], essai_[0] = A_NAITRE if simple else "A:" + A_NAITRE, True
                 k = net(nombre_de, v)
                 del (numv if simple else tabn)[nom]
                 essai_[0] = False
-                if k == "s":
+                if k == A_NAITRE:
                     continue
             ks.add(k)
             tout = tout and k in FLOTTANTS
@@ -12511,9 +12401,9 @@ def typer_textes(fs, types_champs, montre=None):
                                                                   or x[1] in du_prelude and f"__{x[1]}_{k}" in du_prelude) else None
 
     def flottant_signe(op, a, b):
-        """un opérateur signé par typer_relatifs, entre un a et un b (leurs types), est-il celui de flottants ?"""
-        fa, fb = a in FLOTTANTS, b in FLOTTANTS
-        return (fa or fb) and (fa or not op.a) and (fb or not op.b)
+        """un opérateur signé par typer_relatifs, entre un a et un b (leurs types), est-il celui de flottants ? (0.948 : un relatif à
+        côté d'un flottant en devient un, avec son signe)"""
+        return a in FLOTTANTS or b in FLOTTANTS
 
     def rendre_signe(x):
         """0.947 : abs(x) < 0.1, abs(x) / 2.0, max(abs(x), y) : x est un flottant : l'opérateur redevient le sien"""
@@ -12551,6 +12441,9 @@ def typer_textes(fs, types_champs, montre=None):
             if x[1] in par_nom and x[1] not in du_prelude:
                 ps = par_nom[x[1]].ptypes
                 return x[:2] + ([adapter(t, a) for t, a in zip(ps, x[2])],) + x[3:] if len(ps) == len(x[2]) else x
+            if x[1] in MATHS_D_UN_ENTIER and x[1] not in siens_ and not any(nombre_de(a) in FLOTTANTS or nombre_libre(a) for a in x[2]):
+                # 0.948 : racine(2), sinus(n) : le flottant du programme (sur Lugus, 33 chiffres ; avant, 15)
+                return x[:2] + ([("appel", "flottant", [a], x[3]) for a in x[2]],) + x[3:]
             k = largeur_mot(x)
             return x[:2] + ([adapter(k, a) for a in x[2]],) + x[3:] if k else x
         return x
@@ -12911,7 +12804,7 @@ def typer_textes(fs, types_champs, montre=None):
                 return "t", p - 1
             if est_tabref(t):
                 return "ts", t[2:], p
-            return {"F": ("f", p), "L": ("q", p), "e": ("e", p), "Z": ("e", p), "f": ("d", p - 1), "s": ("s", p - 1)}.get(t)
+            return {"F": ("f", p), "L": ("q", p), "e": ("e", p), "Z": ("e", p), "f": ("d", p - 1)}.get(t)
         if tableau_flottant(h):
             return "f", 1
         if tableau_de_textes(h):
@@ -12931,7 +12824,7 @@ def typer_textes(fs, types_champs, montre=None):
         d = dico_de(h)
         if d is None or "__texte_dico_e" not in du_prelude:
             return None
-        t = {"?": "e", "t": "t", "x": "x", "f": "f" if FLT == "f" else "d", "s": "s", "q": "q"}.get(d[2:], "e" if d[2:] == "e" else "n")
+        t = {"?": "e", "t": "t", "x": "x", "f": "f" if FLT == "f" else "d", "q": "q"}.get(d[2:], "e" if d[2:] == "e" else "n")
         e = ("appel", "__texte_dico_" + t, [h, ("nombre", int(d[0] == "N"))], l)
         return e if quoi == "texte" else ("appel", f"__{quoi}_colle", [e], l)
 
@@ -13039,7 +12932,7 @@ def typer_textes(fs, types_champs, montre=None):
                     ajouts(y, acc)
 
     def nombre_de(h):
-        """0.943 : la lettre du nombre que vaut cette expression (« x », « f », « s », « w », « i », « q ») ; None : un entier, un
+        """0.943 : la lettre du nombre que vaut cette expression (« x », « f », « w », « q ») ; None : un entier, un
         texte, un tableau, ou on ne sait pas. FLT : le flottant ordinaire"""
         h = vue(h)
         if not isinstance(h, tuple) or not h:
@@ -13058,10 +12951,7 @@ def typer_textes(fs, types_champs, montre=None):
                 a, b = nombre_de(h[2]), nombre_de(h[3])
                 if essai_[0] and (a is None and h[2][0] != "nombre" or b is None and h[3][0] != "nombre"):
                     doute_[0] = True              # (largeur_souple : l'autre peut être plus large)
-                for t in ("x", "f", "s", "w"):
-                    if t in (a, b):
-                        return t
-                return "i" if a == b == "i" else None      # (un entier_32 avec un entier : un entier)
+                return next((t for t in ("x", "f", A_NAITRE, "w") if t in (a, b)), None)
             if isinstance(h[1], Signe) and h[1] in ("./", ".%"):
                 a, b = nombre_de(h[2]), nombre_de(h[3])
                 if not flottant_signe(h[1], a, b):
@@ -13088,8 +12978,11 @@ def typer_textes(fs, types_champs, montre=None):
                 t = par_nom[n].rtype
                 if n in du_prelude:
                     ts = [nombre_de(a) for a in h[2]]
-                    a = largeur_mot(h, ts) or next((x for x in ts if x in GEN_ORDRE), None)
-                    if a is not None and f"__{n}_{a}" in par_nom:
+                    a = largeur_mot(h, ts) or next((x for x in ts if x in GEN_ORDRE or x == A_NAITRE), None)
+                    if a == A_NAITRE:             # (la version de 64 bits dit si elle rend un flottant)
+                        v = par_nom.get(f"__{n}_f")
+                        t = v.rtype if v is not None and v.rtype != "f" else A_NAITRE if v is not None or t == "f" else t
+                    elif a is not None and f"__{n}_{a}" in par_nom:
                         t = par_nom[f"__{n}_{a}"].rtype
                     elif t == "f":
                         t = FLT
@@ -13099,7 +12992,7 @@ def typer_textes(fs, types_champs, montre=None):
                 t = nombre_de(h[2][0])
                 if t is None and n == "racine" and h[2][0][0] != "nombre":
                     doute_[0] = True
-                t = ("w" if t == "x" else None) if n == "bits" else t if t in ("x", "s") else "f"
+                t = ("w" if t == "x" else None) if n == "bits" else t if t in FLOTTANTS else FLT
             elif n in ("logique", "comme_logique") or n in OPS_LOGIQUES and any(a[0] == "blit" or nombre_de(a) == "q" for a in h[2]):
                 t = "q"
             elif n in RETOURS:
@@ -13160,8 +13053,8 @@ def typer_textes(fs, types_champs, montre=None):
             doute_[0] = d
             return t
         flo = b in FLOTTANTS
-        table, valeur = (dicos, dicos[nom][:2] + ("s" if flo else b)) if nom in dicos else (tabref, b[2:]) if est_ref(b) \
-            else (tabn, "A:" + ("s" if flo else b))
+        table, valeur = (dicos, dicos[nom][:2] + (A_NAITRE if flo else b)) if nom in dicos else (tabref, b[2:]) if est_ref(b) \
+            else (tabn, "A:" + (A_NAITRE if flo else b))
         if b == "q" and nom not in dicos:
             tablog.add(nom)
         else:
@@ -13184,7 +13077,7 @@ def typer_textes(fs, types_champs, montre=None):
             return None
         if any(u is not None and u not in FLOTTANTS and u not in LETTRES_NOMBRES for u, _x in us):
             return None
-        ks = {u for u, x in us if u in FLOTTANTS and u != "s"} | {type_de(v, env) for v in connus if not nombre_libre(v) and v[0] != "nombre"}
+        ks = {u for u, x in us if u in FLOTTANTS and u != A_NAITRE} | {type_de(v, env) for v in connus if not nombre_libre(v) and v[0] != "nombre"}
         return next((k for k in FLOTTANTS_LARGES if k in ks), FLT)
 
     def sous_type(t):
@@ -13513,8 +13406,8 @@ def typer_textes(fs, types_champs, montre=None):
                 return ("appel", biblio_f(x[1], ka), x[2], x[3])
             if BIBLIO.get(x[1]) == "case" and x[1] != "aplatir":
                 return lire_flottant(ka, x, x[3])
-        if g == "soit" and len(x) > 5 and x[4] in FLOTTANTS and x[2][0] == "appel" and x[2][1] in ("comme_flottant", "comme_flottant_petuar", "comme_flottant_32") \
-                and x[2][2][0][0] == "appel" and x[2][2][0][1] in ("comme_flottant", "comme_flottant_64", "comme_flottant_32"):
+        if g == "soit" and len(x) > 5 and x[4] in FLOTTANTS and x[2][0] == "appel" and x[2][1] in ("comme_flottant", "comme_flottant_petuar") \
+                and x[2][2][0][0] == "appel" and x[2][2][0][1] in ("comme_flottant", "comme_flottant_64"):
             return x[:2] + (x[2][2][0],) + x[3:]       # 0.947 : pour x: flottant_64 dans t : la case se lit déjà comme un flottant
         # 0.940 : une fonction sans nom qui prend par valeur une structure (la variable d'une boucle)
         if g == "appel" and x[1] == "__fermer_v_e" and type_ref(x[2][2]) is not None:
@@ -13948,8 +13841,8 @@ def est_tab(t):
     return t in ("F", "L") or est_tabref(t) or est_anid(t)
 
 
-# ---- 0.947 : la largeur d'un flottant. Un flottant[] (« F ») range le flottant ordinaire (flt()) ; flottant_64[] et flottant_32[]
-# (« A:f », « A:s ») la leur. Un nombre écrit sans lettre (1.5) n'a pas de largeur à lui : il prend celle de sa place.
+# ---- 0.947 : la largeur d'un flottant. Un flottant[] (« F ») range le flottant ordinaire (flt()) ; flottant_64[]
+# (« A:f ») la sienne. Un nombre écrit sans lettre (1.5) n'a pas de largeur à lui : il prend celle de sa place.
 def flt():
     """la lettre du flottant ordinaire : 128 bits ; 64 avec « dunon; »"""
     return "x" if ENTIER_LARGE and not COMPAT_64 else "f"
@@ -13965,14 +13858,14 @@ def case_flottante(t):
 
 
 def largeur_commune(vs):
-    """la largeur d'un tableau écrit [a, b…] de nombres écrits : la plus grande de celles qui sont dites (1.5D, 1.5S, 1.5Q) ; aucune :
+    """la largeur d'un tableau écrit [a, b…] de nombres écrits : la plus grande de celles qui sont dites (1.5D, 1.5Q) ; aucune :
     celle du flottant ordinaire"""
     ks = set()
     for v in vs:
         v = v[3] if v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0) else v
-        if v[0] in ("fnombre", "snombre", "xnombre") and not nombre_libre(v):
+        if v[0] in ("fnombre", "xnombre") and not nombre_libre(v):
             ks.add(NOMBRES_ECRITS[v[0]])
-    return next((k for k in ("x", "f", "s") if k in ks), flt())
+    return next((k for k in ("x", "f") if k in ks), flt())
 
 
 def nombre_libre(v):
@@ -13986,12 +13879,12 @@ def nombre_libre(v):
     return False
 
 
-def serrer(k, v):
-    """ce nombre libre, écrit à la largeur k (« f », « s »)"""
+def serrer(v):
+    """ce nombre libre, écrit à 64 bits"""
     if v[0] == "xnombre":
-        return ("fnombre", Q128.vers(Q64, v[1])) if k == "f" else ("snombre", Q128.vers(Q32, v[1]))
+        return ("fnombre", Q128.vers(Q64, v[1]))
     if v[0] == "bin":
-        return v[:2] + (serrer(k, v[2]), serrer(k, v[3])) + v[4:]
+        return v[:2] + (serrer(v[2]), serrer(v[3])) + v[4:]
     return v
 
 
@@ -14589,8 +14482,8 @@ def est_dico(t):
     return isinstance(t, str) and t[:2] in ("D:", "N:")
 
 
-NOMBRES_ECRITS = {"fnombre": "f", "snombre": "s", "inombre": "i", "wnombre": "w", "xnombre": "x", "qnombre": "q"}
-LETTRES_NOMBRES = ("x", "f", "s", "w", "i", "q")
+NOMBRES_ECRITS = {"fnombre": "f", "wnombre": "w", "xnombre": "x", "qnombre": "q"}
+LETTRES_NOMBRES = ("x", "f", A_NAITRE, "w", "q")
 
 
 def dire_type(t):
@@ -14598,7 +14491,7 @@ def dire_type(t):
         return dire_type(t[2:]) + "[]"
     if est_tabref(t):
         return t[2:] + "[]"
-    return {"F": "flottant[]", "L": "logique[]", "t": "texte", "f": "flottant_64", "s": "flottant_32"}.get(t, "entier")
+    return {"F": "flottant[]", "L": "logique[]", "t": "texte", "f": "flottant_64"}.get(t, "entier")
 
 
 def est_tabref(t):
@@ -14617,11 +14510,10 @@ def en_bits_de(k, v):
         return en_bits(v)
     neg = v[0] == "bin" and v[1] == "-" and v[2] == ("nombre", 0)
     x, l = v[3] if neg else v, ligne_de(v)
-    q, g, mot = (Q64, "fnombre", "flottant_64") if k == "f" else (Q32, "snombre", "flottant_32")
-    b = x[1] if x[0] == g else q.de_entier(x[1]) if x[0] == "nombre" and x[1] < 1 << 20 else None
+    b = x[1] if x[0] == "fnombre" else Q64.de_entier(x[1]) if x[0] == "nombre" and x[1] < 1 << 20 else None
     if b is None:
-        return ("appel", "bits", [("appel", mot, [v], l)], l)
-    return ("nombre", q.neg(b) if neg else b)
+        return ("appel", "bits", [("appel", "flottant_64", [v], l)], l)
+    return ("nombre", Q64.neg(b) if neg else b)
 
 
 def en_bits(v):
@@ -15334,11 +15226,10 @@ TESTS = [
     ("division par zéro, moins unaire, priorité",
      "fonction principal() { sortie(5 / 0); sortie(5 % 0); sortie(-1); sortie(6 & 3 == 2); }",
      (), [2 ** 64 - 1, 5, 2 ** 64 - 1, 1]),
-    ("SPU-64 : suffixes S (32 bits), LL et Q (128 bits), point profond, deux points profonds",
-     "fonction principal() { soit a = 4000000000S; soit b: entier_32 = a + a; sortie(b); soit x = 1.5S; "
-     "sortie(bits(x)); sortie(bits(x + 1.0S)); sortie(#0123456789ABCDEF); sortie(bas(#0123456789ABCDEF_FEDCBA9876543210)); "
+    ("SPU-64 : suffixes LL et Q (128 bits), point profond, deux points profonds",
+     "fonction principal() { sortie(#0123456789ABCDEF); sortie(bas(#0123456789ABCDEF_FEDCBA9876543210)); "
      "sortie(haut(#0123456789ABCDEF_FEDCBA9876543210)); soit w = 5LL; sortie(w * w); sortie(bits(1.0)); }",
-     (), [2 * 4000000000 - 2 ** 32, Q32.depuis(Fraction(3, 2)), Q32.depuis(Fraction(5, 2)), 0x0123456789ABCDEF,
+     (), [0x0123456789ABCDEF,
           0xFEDCBA9876543210, 0x0123456789ABCDEF, 25, Q64.depuis(Fraction(1))]),   # Lugus : un entier_petuar, un mot
     ("SPU-64 : adresse longue @[a], cubes par fréquence, étage dynamique",
      "fonction principal() { soit a = cube_adresse(2, 5, 100); @[a] = 7; @[a + 1] = 8; sortie(@[a] + @[a + 1]); "
@@ -15433,8 +15324,8 @@ TESTS_128.append(
     ("Lugus : une fonction sans nom dans une fonction sans nom (la chaîne des boîtes), la variable de boucle prise par valeur (0.859u)",
      'fonction fabrique(depart) { soit total = depart; retour fonction(pas) { soit compte = 0; retour fonction() { compte = compte + 1; total = total + pas; retour total * 100 + compte; }; }; } fonction principal() { soit f = fabrique(10); soit a = f(1); soit b = f(5); sortie(a()); sortie(a()); sortie(b()); sortie(a()); soit base = 1000; soit g = fonction(x) { soit sa = x * 10; soit h = fonction(y) { soit sb = y + sa; soit k = fonction(z) { sa = sa + 1; retour z + sb + sa; }; retour k(1) + k(1) + base; }; retour h(5); }; sortie(g(2)); soit fs = [0]; retirer(fs); pour i dans 0..4 { ajouter(fs, fonction() { retour i * 10; }); } pour q dans fs { sortie(q()); } pour s: texte dans ["xy", "z"] { soit m = fonction(n) { retour longueur(s) + n; }; sortie(m(10)); } } ', (), [1101, 1202, 1701, 1803, 1095, 0, 10, 20, 30, 12, 11]))
 TESTS_128.append(
-    ("Lugus : la variable de boucle de deux niveaux au-dessus, le type d'une fonction sans nom, l'entier_32 (0.859v)",
-     'fonction principal() { soit fs = [0]; retirer(fs); pour i dans 0..3 { ajouter(fs, fonction() { retour fonction() { retour i * 7; }; }); } pour k dans fs { soit kk = k(); sortie(kk()); } soit v: flottant = 1.5; soit h = fonction(): flottant { retour v * v; }; sortie(entier(h() * 100.0)); soit a: entier_32 = entier_32(0 - 17); sortie(a ./ entier_32(5)); sortie(abs(a)); } ', (), [0, 7, 14, 225, 4294967293, 17]))
+    ("Lugus : la variable de boucle de deux niveaux au-dessus, le type d'une fonction sans nom, l'entier_64 signé (0.859v)",
+     'fonction principal() { soit fs = [0]; retirer(fs); pour i dans 0..3 { ajouter(fs, fonction() { retour fonction() { retour i * 7; }; }); } pour k dans fs { soit kk = k(); sortie(kk()); } soit v: flottant = 1.5; soit h = fonction(): flottant { retour v * v; }; sortie(entier(h() * 100.0)); soit a: entier_64 = entier_64(0 - 17); sortie(a ./ entier_64(5)); sortie(abs(a)); } ', (), [0, 7, 14, 225, 18446744073709551613, 17]))
 TESTS_128.append(
     ("Lugus : quitter(code) arrête le programme et rend son code (0.859w)",
      'fonction principal() { sortie(5); quitter(7); sortie(6); } ', (), [5]))
@@ -15453,12 +15344,10 @@ ERREURS_128 = [
 ERREURS = [
     ("SPU-64 : écrire dans le code (ADN) arrête la machine", "fonction principal() { @0[3] = 1; }"),
     ("SPU-64 : écrire dans un texte fixé", "fonction principal() { soit t = copier_arn(\"ab\"); fixer(t); changer_car(t, 0, 66); }"),
-    ("SPU-64 : entier rangé dans un entier_32 sans conversion", "fonction principal() { soit a = 5; soit b: entier_32 = a; }"),
-    ("SPU-64 : flottant rangé dans un flottant_32 sans conversion",
-     "fonction principal() { soit a = 1.5; soit b: flottant_32 = a; }"),
-    ("SPU-64 : nombre trop grand pour 32 bits", "fonction principal() { sortie(4294967296S); }"),
-    ("SPU-64 : un flottant écrit pour un flottant_32 porte le suffixe S (pas de double arrondi caché)",
-     "fonction principal() { soit b: flottant_32 = 0.1; }"),
+    ("plus de nombres de 32 bits (0.948) : entier_32", "fonction principal() { soit b: entier_32 = 5; }"),
+    ("plus de nombres de 32 bits (0.948) : flottant_32()", "fonction principal() { sortie(flottant_32(1)); }"),
+    ("plus de nombres de 32 bits (0.948) : 5S", "fonction principal() { sortie(5S); }"),
+    ("plus de nombres de 32 bits (0.948) : 1.5S", "fonction principal() { sortie(1.5S); }"),
     ("champ inconnu dans une construction", "structure P { v } fonction principal() { soit a = P { w: 1 }; }"),
     ("champ donné deux fois", "structure P { v } fonction principal() { soit a = P { v: 1, v: 2 }; }"),
     ("champ inconnu d'une référence", "structure P { v; } fonction principal() { soit a: P = nouveau_de(P); sortie(a.w); }"),
@@ -15597,7 +15486,7 @@ def main():
                         litteral = False
                         continue
                     n = _spu128.NOMS.get(h >> 48, "?")
-                    larg = {1: ".64", 2: ".32"}.get((h >> 32) & 15, "")
+                    larg = {1: ".64"}.get((h >> 32) & 15, "")
                     noms.append(n + larg)
                     litteral = n in ("LDI", "LDIH")
                 print(f"{i:06X}  #{w:032X}  {quits128(w)}  {' | '.join(noms)}")

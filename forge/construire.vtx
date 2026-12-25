@@ -108,19 +108,19 @@ fonction plus_hexa(s: Suite, img, de, a, marge: texte) {
 // ---- les entrées des routines (le nom de la constante dans vtxc128, l'étiquette dans qflot.s)
 fonction entrees(noms, syms) {
     soit ops = decouper("add sub mul div cmp neg racine itof stof64 stof128 ftoi64 round64 ftoi128 round128", " ");
-    soit fs = decouper("q32 f x", " ");
-    pour i dans 0..3 {
+    soit fs = decouper("f x", " ");
+    pour i dans 0..2 {
         soit f: texte = fs[i];
         pour j dans 0..longueur(ops) {
             soit o: texte = ops[j];
             soit sym = f + "_" + o;
-            si i == 2 && o == "ftoi64" { sym = "x_ftoi128"; }
-            si i == 2 && o == "round64" { sym = "x_round128"; }
+            si i == 1 && o == "ftoi64" { sym = "x_ftoi128"; }
+            si i == 1 && o == "round64" { sym = "x_round128"; }
             ajouter(noms, "XF_" + majuscules(f) + "_" + majuscules(o));
             ajouter(syms, sym);
         }
     }
-    soit paires = decouper("q32_vers_f q32_vers_x f_vers_q32 f_vers_x x_vers_q32 x_vers_f", " ");
+    soit paires = decouper("f_vers_x x_vers_f", " ");
     pour k dans 0..longueur(paires) {
         soit p: texte = paires[k];
         ajouter(noms, "XF_" + majuscules(p));
@@ -129,13 +129,10 @@ fonction entrees(noms, syms) {
     ajouter(noms, "XF_UTF8");
     ajouter(syms, "f_utf8");
     soit deb = decouper("d pack add_d sub_d mul_d div_d", " ");
-    pour i2 dans 0..2 {
-        soit f2: texte = fs[i2];
-        pour j2 dans 0..6 {
-            soit o2: texte = deb[j2];
-            ajouter(noms, "XF_" + majuscules(f2) + "_" + majuscules(o2));
-            ajouter(syms, f2 + "_" + o2);
-        }
+    pour j2 dans 0..6 {
+        soit o2: texte = deb[j2];
+        ajouter(noms, "XF_F_" + majuscules(o2));
+        ajouter(syms, "f_" + o2);
     }
 }
 

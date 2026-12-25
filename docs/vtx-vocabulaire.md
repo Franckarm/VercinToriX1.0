@@ -10,8 +10,8 @@ c'est le vocabulaire français qu'il faut pour y brancher ce qu'elles font. Les 
 borne, pgcd, majuscules, decouper, trier…) sont dans la référence du langage.
 
 **Un mot pour tous les types.** Un mot qui a des variantes les prend seul, d'après ses arguments : le flottant le
-plus large, sinon l'entier le plus large (Lugus : flottants de 128, 64, 32 bits, entiers de 128, 64, 32 bits ;
-Dunon : flottants de 64 et 32 bits, entiers de 128, 64, 32 bits). Une fonction du programme qui porte le même nom
+plus large, sinon l'entier le plus large (Lugus : flottants de 128 et 64 bits, entiers de 128 et 64 bits ;
+Dunon : flottants de 64 bits, entiers de 128 et 64 bits). Une fonction du programme qui porte le même nom
 garde la main. **Le doute ne se comble pas** : sur une valeur inconnue (jamais écrite) ou variable (contradictoire),
 une question rend cet état ; une moyenne de rien est inconnue ; un texte qui n'est pas un nombre est variable.
 **Les questions sur un texte ou un tableau** rendent 1 ou 0, comme `commence_par` ; « absent » s'écrit
@@ -225,7 +225,7 @@ arrondi à n décimales), qu'il n'avait pas.*
 
 *Écrit par `outils/rendu_chimie.py` (le texte : `outils/rendu_chimie.vtx`, les tables des éléments dans le programme)
 dans vtxc/prelude.vtx. Demande du créateur, 20 décembre : un langage précis pour Gobatix (PBR, matériaux, outils de
-déplacement, photoréalisme, angles durs et lissés) et la chimie. Machines : Lugus (et ses variantes de 64 et 32 bits).
+déplacement, photoréalisme, angles durs et lissés) et la chimie. Machines : Lugus (et ses variantes de 64 bits).
 Les couleurs du rendu sont linéaires. L'essai : exemples/rendu_chimie.vtx (chaque ligne avec sa valeur attendue).*
 
 | Famille | Mots |

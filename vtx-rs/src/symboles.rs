@@ -142,8 +142,8 @@ fn signe(v: u128) -> String {
 }
 
 fn flottant(bits: u128, taille: u32) -> String {
-    use super::qflot128::{Q128, Q32, Q64};
-    let q = match taille { 32 => Q32, 64 => Q64, _ => Q128 };
+    use super::qflot128::{Q128, Q64};
+    let q = match taille { 64 => Q64, _ => Q128 };
     let v = bits & q.masque();
     match q.etat(v) {
         0 => return "inconnu (flottant)".into(),
@@ -152,7 +152,6 @@ fn flottant(bits: u128, taille: u32) -> String {
     }
     let i = q.vers_ieee(v);
     let d = match taille {
-        32 => f32::from_bits(i as u32) as f64,
         64 => f64::from_bits(i as u64),
         _ => {
             // binary128 vers f64 : le signe, l'exposant de 15 bits, les 52 premiers bits de la mantisse
@@ -252,7 +251,6 @@ pub fn valeur(s: &Spu128, sorte: &str, v: u128) -> String {
             None => format!("{} (pas encore un tableau)", signe(v)),
         },
         "f" => flottant(v, 64),
-        "s" => flottant(v, 32),
         "x" => flottant(v, 128),
         "q" => belnap(v),
         "p" => format!("point #{:08X}_{:08X}_{:08X}_{:08X}", v >> 96, (v >> 64) & 0xFFFF_FFFF, (v >> 32) & 0xFFFF_FFFF, v & 0xFFFF_FFFF),

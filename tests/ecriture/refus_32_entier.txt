@@ -1,0 +1,2 @@
+ligne 3 : « entier_32 » : vtx compte en 128 bits, ou en 64 ; les nombres de 32 bits n'existent plus ; écrivez entier, ou entier_64
+ligne 3 : « entier_32 » : vtx compte en 128 bits, ou en 64 ; les nombres de 32 bits n'existent plus ; écrivez entier, ou entier_64

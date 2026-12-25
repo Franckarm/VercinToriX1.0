@@ -1,10 +1,10 @@
-// Flottants de 32 bits contre flottants de 64 bits : la même somme, deux précisions.
+// Le flottant (128 bits) contre le flottant_64 : la même somme, deux précisions.
 // flottant_64 s'écrit avec le suffixe D (2.5D, 1.0e-3D) ; un entier ou un flottant s'élargit tout seul.
 
-fonction harmonique_32(n): flottant {
+fonction harmonique_128(n): flottant {
     soit s: flottant = 0.0;
     pour k dans 1..n + 1 {
-        s = s + 1.0 / flottant_signe(k);
+        s = s + 1.0 / k;
     }
     retour s;
 }
@@ -19,11 +19,11 @@ fonction harmonique_64(n): flottant_64 {
 
 fonction principal() {
     // les appels en série : « afficher(): a, b; » vaut « afficher(a); afficher(b); »
-    afficher(): "0.1 + 0.2 en 32 bits : ", 0.1 + 0.2;
+    afficher(): "0.1 + 0.2 en 128 bits : ", 0.1 + 0.2;
     afficher(): "0.1 + 0.2 en 64 bits : ", 0.1D + 0.2D;
-    afficher(): "racine de 2 en 32 bits : ", racine(2.0);
+    afficher(): "racine de 2 en 128 bits : ", racine(2.0);
     afficher(): "racine de 2 en 64 bits : ", racine(2.0D);
-    afficher(): "somme harmonique de 10000 termes, 32 bits : ", harmonique_32(10000);
+    afficher(): "somme harmonique de 10000 termes, 128 bits : ", harmonique_128(10000);
     afficher(): "somme harmonique de 10000 termes, 64 bits : ", harmonique_64(10000);
     afficher(): "2^53 + 1 en 64 bits (perd le 1) : ", 9007199254740992.0D + 1.0D;
 }

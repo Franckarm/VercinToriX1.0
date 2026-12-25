@@ -403,7 +403,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                     | 0x17 | 0x18 | 0x19 | 0x0C | 0x0D))
                     || (wl2 == 0 && matches!(op2, 0x20 | 0x25 | 0x01 | 0x06 | 0x02 | 0x07 | 0x0E | 0x0F | 0x03 | 0x14 | 0x15
                         | 0x16 | 0x08 | 0x09 | 0x17 | 0x18 | 0x19))
-                    || (wl2 <= 2 && matches!(op2, 0x0A | 0x2B) && q + 2 <= n)
+                    || (wl2 <= 1 && matches!(op2, 0x0A | 0x2B) && q + 2 <= n)
             };
             let mut q = p + 1;
             let mut vus = 0;
@@ -418,7 +418,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                 }
                 if (wl2 == 0 && op2 == 0x0B) || (wl2 == 1 && op2 == 0x1F) {
                     q += 1;
-                } else if op2 == 0x30 && wl2 <= 2 && c2 < n {
+                } else if op2 == 0x30 && wl2 <= 1 && c2 < n {
                     q = c2;
                 } else {
                     break false;
@@ -482,7 +482,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                 if !suivante_pose && p + 1 < n {
                     let h2 = demi(mots, p + 1);
                     let (op2, wl2, cible2) = ((h2 >> 48) as u16, ((h2 >> 32) & 15) as u32, (h2 & 0xFFFF_FFFF) as usize);
-                    if wl2 <= 2 && matches!(op2, 0x31 | 0x32 | 0x35 | 0x36) && cible2 < n {
+                    if wl2 <= 1 && matches!(op2, 0x31 | 0x32 | 0x35 | 0x36) && cible2 < n {
                         a.compter(opas);
                         a.jcc_pc(match op2 { 0x31 => 0x84, 0x32 => 0x85, 0x35 => 0x82, _ => 0x83 }, cible2);
                         a.jmp_pc(p + 2);
@@ -580,7 +580,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                 if !suivante_pose && p + 1 < n {
                     let h2 = demi(mots, p + 1);
                     let (op2, wl2, cible2) = ((h2 >> 48) as u16, ((h2 >> 32) & 15) as u32, (h2 & 0xFFFF_FFFF) as usize);
-                    if wl2 <= 2 && matches!(op2, 0x31 | 0x32 | 0x35 | 0x36) && cible2 < n {
+                    if wl2 <= 1 && matches!(op2, 0x31 | 0x32 | 0x35 | 0x36) && cible2 < n {
                         a.compter(opas);
                         if retenue && matches!(op2, 0x35 | 0x36) {
                             a.b(&[0x40, 0xD0, 0xEF]); // shr dil, 1 : la retenue gardée revient dans celle du processeur
@@ -654,7 +654,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                 }
                 a.compter(opas);
             }
-            (0 | 1 | 2, 0x0A | 0x2B) if p + 2 <= n => {
+            (0 | 1, 0x0A | 0x2B) if p + 2 <= n => {
                 // LDI et LDIH : la constante est la demi-instruction suivante (64 bits), qu'on saute
                 let k = demi(mots, p + 1);
                 if op == 0x0A {
@@ -682,7 +682,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                 a.compter(opas);
                 a.jmp_pc(p + 2);
             }
-            (0 | 1 | 2, 0x40..=0x49 | 0x5B | 0x5C | 0x5D) if natif_flot_pour(op, wl).is_some() => {
+            (0 | 1, 0x40..=0x49 | 0x5B | 0x5C | 0x5D) if natif_flot_pour(op, wl).is_some() => {
                 // les flottants quaternaires : un appel direct à natif_flot (le format en constante)
                 a.b(&[0x48, 0x89, 0xDF]); // mov rdi, rbx
                 a.b(&[0xBE]); // mov esi, regs
@@ -699,7 +699,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                 }
                 a.compter(opas);
             }
-            (0 | 1 | 2, 0x30 | 0x31 | 0x32 | 0x35 | 0x36) if cible < n => {
+            (0 | 1, 0x30 | 0x31 | 0x32 | 0x35 | 0x36) if cible < n => {
                 a.compter(opas);
                 match op {
                     0x30 => a.jmp_pc(cible),
@@ -805,7 +805,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                 }
                 a.compter(opas);
             }
-            (0, 0x21 | 0x26 | 0x27) | (0 | 1 | 2, 0x33) if op != 0x33 || cible < n => {
+            (0, 0x21 | 0x26 | 0x27) | (0 | 1, 0x33) if op != 0x33 || cible < n => {
                 // la valeur en rcx:r8, l'adresse en rsi:rdx ; pour la pile, r14 - 1 calculé ici, posé après l'écriture
                 match op {
                     0x21 => {
@@ -847,7 +847,7 @@ pub fn traduire(mots: &[u128]) -> Option<Traduction> {
                     a.jmp_pc(cible);
                 }
             }
-            (0 | 1 | 2, 0x34) => {
+            (0 | 1, 0x34) => {
                 a.charger(RSI, reg(14));
                 a.charger(RDX, reg(14) + 8);
                 a.lire_rapide(ocache, lire, otampon);

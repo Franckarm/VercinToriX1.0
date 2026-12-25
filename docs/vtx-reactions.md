@@ -31,7 +31,7 @@ nom = ce_que_fait_l_atome                  -> liaison, liaison…
 | texte | `= "bonjour" -> t` | |
 | couleur, point de matière | `= #FF8000 -> c` | le point de Lugus |
 | flottant, entier long, logique | `= 1.5 -> x`, `= 3LL -> n`, `= vrai -> v` | les types de vtx |
-| type écrit (facultatif) | `= 0 -> a: entier_32` | sinon déduit |
+| type écrit (facultatif) | `= 0 -> a: entier_64` | sinon déduit |
 | unités (nouveau, section 4) | `= 9.81 m/s² -> g` | vérifiées par le compilateur |
 
 ### 2.2 Calculs
@@ -360,7 +360,7 @@ par son code chimique (signatures, isotopes, triangulation, miroir segmenté).
     - La fonction est **lourde** : elle fait une boucle, ou s'appelle elle-même. Une fonction sans boucle coûte moins que
       son souvenir.
     - L'atome est hors de `principal`, qui ne réagit qu'une fois.
-    - Ses entrées et son résultat sont rangés en un mot : entier, entier_32, entier_petuar, les flottants, le point.
+    - Ses entrées et son résultat sont rangés en un mot : entier, entier_petuar, les flottants, le point.
   - **Où** : dans le cube 1 de l'étage 3, `@3[#1000000..#1FFFFFF]` (le cube 0 garde le tas, les copies et le journal des
     hypothèses, qui commence à #F00000 : la première place choisie le heurtait, vu en portant les réactions dans vtxc128). Chaque souvenir prend sa validité, une case par entrée et une pour le
     résultat. Les flottants sont comparés bit à bit : -0 n'est pas +0.

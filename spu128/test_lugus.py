@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lugus (le SPU-128) : la machine Rust (lugus) doit donner exactement les mêmes lignes que la machine de référence en
 Python, sur des programmes aléatoires (entiers aux trois largeurs, quaternaire, mémoire et adresses, brin, flottants
-quaternaires de 32, 64 et 128 bits et leurs conversions, voies, matière, sauts, appels). Les flottants de la machine
+quaternaires de 64 et 128 bits et leurs conversions, voies, matière, sauts, appels). Les flottants de la machine
 Python sont calculés par fractions exactes : l'accord des deux machines vaut vérification de l'arithmétique de la
 machine Rust. Puis les cubes sur disque (écrits avec leur anti-cube et leur ombre, relus page par page).
 
@@ -16,7 +16,7 @@ import tempfile
 ici = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ici)
 import spu128 as S  # noqa: E402
-from qflot import Q32, Q64, Q128  # noqa: E402
+from qflot import Q64, Q128  # noqa: E402
 
 racine = os.path.dirname(ici)
 cible = os.environ.get("CARGO_TARGET_DIR") or os.path.join(racine, "vtx-rs", "target")
@@ -66,10 +66,8 @@ def valeur():
         return flottant(Q128)
     if c < 0.3:
         return flottant(Q64)
-    if c < 0.38:
-        return flottant(Q32)
     if c < 0.42:
-        return sum(flottant(Q32) << (32 * k) for k in range(4))       # quatre flottants dans les voies
+        return flottant(Q64)
     if c < 0.58:
         return g.getrandbits(128)
     if c < 0.68:
@@ -81,11 +79,11 @@ def valeur():
     return g.choice([0, 1, 1 << 127, (1 << 127) - 1, (1 << 128) - 1, 1 << 64, (1 << 64) - 1, 1 << 63, (1 << 32) - 1, 1 << 31])
 
 
-LARG = ["", "", ".64", ".64", ".32"]
+LARG = ["", "", ".64", ".64"]
 RRR_W = ["ADD", "SUB", "MUL", "MULHU", "MULHS", "DIV", "MOD", "DIVS", "MODS", "SHL", "SHR", "SAR", "AND", "OR", "XOR",
          "MIN", "MAX", "ADDM4", "QEGAL", "ET4", "OU4", "EXQ", "ADC", "SBC",
          "FADD", "FSUB", "FMUL", "FDIV", "FEQ", "FLT", "FLE", "FCMP", "GDOT", "ETGX"]
-RRR = ["VADD", "VSUB", "VMUL", "VMIN", "VMAX", "VFADD", "VFSUB", "VFMUL", "VFDIV", "VEXT", "MATL"]
+RRR = ["VADD", "VSUB", "VMUL", "VMIN", "VMAX", "VEXT", "MATL"]
 RR_W = ["SHL4", "SHR4", "CMP3", "ZEXT", "SEXT", "COMPTE", "NON4", "ANTI", "FSQRT", "FNEG", "FETAT", "FVIEEE", "FDIEEE"]
 RR = ["MOV", "VBCAST", "ANTIPOINT"]
 RRI_W = ["ITOF", "ITOFS", "FTOI", "FROUND", "FCONV"]
@@ -119,7 +117,7 @@ def programme():
         elif c < 0.57:
             L.append(f"{g.choice(RR)} R{x},R{y}")
         elif c < 0.62:
-            L.append(f"{g.choice(RRI_W)}{w} R{x},R{y},{g.randint(0, 2)}")
+            L.append(f"{g.choice(RRI_W)}{w} R{x},R{y},{g.randint(0, 1)}")
         elif c < 0.65:
             op = g.choice(["MATE", "MELANGE", "VINS"])
             if op == "VINS":

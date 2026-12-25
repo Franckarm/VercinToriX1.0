@@ -3,7 +3,7 @@
 // s'en sert pour le pas à pas. Elle redonne les 600 lignes du corpus de conformité de Lugus (spu128/corpus128.txt), en
 // code machine comme sur la machine Rust (tests/test_lugus_vtx.py).
 //
-// Ce qu'elle sait : tous les codes d'opération (les entiers de 128, 64 et 32 bits, le quaternaire, la mémoire, la pile,
+// Ce qu'elle sait : tous les codes d'opération (les entiers de 128 et 64 bits, le quaternaire, la mémoire, la pile,
 // les sauts et les appels, les tableaux vérifiés, les brins ADN et ARN, les flottants quaternaires des trois largeurs et
 // leurs conversions, l'échange IEEE, les voies, la matière, GDOT et GEMV), la console (canal 1), les entrées et les
 // sorties (canal 0), les services du tas, des bornes, du temps, du bruit, du système, jeter un cube. Le monde (0.939 : les
@@ -237,17 +237,15 @@ fonction lg_charger(mots, entrees) {
     }
 }
 
-// la largeur (le champ w) : 0 128 bits, 1 64, 2 32
+// la largeur (le champ w) : 0 128 bits, 1 64
 fonction lg_largeur(wl) {
     si wl == 0 { retour 128; }
-    si wl == 1 { retour 64; }
-    retour 32;
+    retour 64;
 }
 
-// la largeur d'une conversion (imm & 3) : 1 64 bits, 2 32 bits, sinon 128 (comme LARGEUR.get(…, 128))
+// la largeur d'une conversion (imm & 3) : 1 64 bits, sinon 128 (comme LARGEUR.get(…, 128))
 fonction lg_li(k) {
     si k == 1 { retour 64; }
-    si k == 2 { retour 32; }
     retour 128;
 }
 
@@ -465,12 +463,12 @@ fonction lg_service(code, arg) {
 }
 
 // les formats : quaternaires (nq quits de mantisse, l'exposant sur eb bits, son biais) et binaires de l'IEEE (p, b, emax)
-fonction lg_qnq(l) { si l == 128 { retour 56; } si l == 64 { retour 26; } retour 11; }
-fonction lg_qeb(l) { si l == 128 { retour 14; } si l == 64 { retour 10; } retour 8; }
-fonction lg_qbiais(l) { si l == 128 { retour 8247; } si l == 64 { retour 537; } retour 138; }
-fonction lg_ip(l) { si l == 128 { retour 113; } si l == 64 { retour 53; } retour 24; }
-fonction lg_ib(l) { si l == 128 { retour 16383; } si l == 64 { retour 1023; } retour 127; }
-fonction lg_iemax(l) { si l == 128 { retour 32767; } si l == 64 { retour 2047; } retour 255; }
+fonction lg_qnq(l) { si l == 128 { retour 56; } retour 26; }
+fonction lg_qeb(l) { si l == 128 { retour 14; } retour 10; }
+fonction lg_qbiais(l) { si l == 128 { retour 8247; } retour 537; }
+fonction lg_ip(l) { si l == 128 { retour 113; } retour 53; }
+fonction lg_ib(l) { si l == 128 { retour 16383; } retour 1023; }
+fonction lg_iemax(l) { si l == 128 { retour 32767; } retour 2047; }
 constante LG_O = 1048576;      // le décalage des exposants (ils restent positifs)
 
 fonction lg_bl(n) {
@@ -601,20 +599,15 @@ fonction lg_de_ieee(d, l) {
 }
 
 // les flottants : ceux de la machine qui joue (les mêmes formats quaternaires) ; chaque largeur passe par le flottant de
-// 128 bits (exact depuis 64 et 32), puis revient à la sienne (un seul arrondi)
+// 128 bits (exact depuis 64), puis revient à la sienne (un seul arrondi)
 fonction lg_etat(x, l) { retour (x >> (l - 2)) & 3; }
 
-// un flottant de 64 ou 32 bits -> les bits du même nombre en 128 bits (exact : la mantisse remontée, l'exposant rebaissé)
+// un flottant de 64 bits -> les bits du même nombre en 128 bits (exact : la mantisse remontée, l'exposant rebaissé)
 fonction lg_bits128(x, l) {
     si l == 128 { retour x; }
     soit p = 52;
     soit eb = 10;
     soit biais = 537;
-    si l == 32 {
-        p = 22;
-        eb = 8;
-        biais = 138;
-    }
     soit e = (x >> (l - 2)) & 3;
     si e == 0 || e == 3 { retour e << 126; }
     soit ef = (x >> p) & ((1 << eb) - 1);
@@ -635,8 +628,7 @@ fonction lg_vers128(x, l): flottant_petuar {
 
 fonction lg_de128(v: flottant_petuar, l) {
     si l == 128 { retour entier(bits(v)); }
-    si l == 64 { retour entier(bits(flottant_64(v))); }
-    retour entier(bits(flottant_32(v)));
+    retour entier(bits(flottant_64(v)));
 }
 
 // le flottant x (de l bits) -> l'entier (tronqué ou arrondi au plus proche pair), saturé aux entiers signés de li bits ;
@@ -702,6 +694,15 @@ fonction lg_cmp(x, y, l) {
     retour 3;
 }
 
+// 0.948 : un entier sans signe devenu flottant (« flottant_petuar(x) » garde maintenant le signe) : à 2^127 et au-delà, ses 126 bits hauts, le
+// reste noté dans le dernier (un seul arrondi, le même), puis fois 4
+fonction lg_sans_signe(x): flottant_petuar {
+    si (x >> 127) == 0 {
+        retour flottant_petuar(x);
+    }
+    retour flottant_petuar((x >> 2) | ((x & 3) != 0)) * 4.0Q;
+}
+
 fonction lg_flottant(op, d, brut, tb, wl, imm) {
     soit l = lg_largeur(wl);
     soit m = lg_masque(l);
@@ -747,9 +748,9 @@ fonction lg_flottant(op, d, brut, tb, wl, imm) {
         soit x = brut & lg_masque(li);
         si op == 73 && (x >> (li - 1)) == 1 {
             soit nx = ((x ^ lg_masque(li)) + 1) & lg_masque(li);
-            v = lg_de128(0.0Q - flottant_petuar(nx), l);
+            v = lg_de128(0.0Q - lg_sans_signe(nx), l);
         } sinon {
-            v = lg_de128(flottant_petuar(x), l);
+            v = lg_de128(lg_sans_signe(x), l);
         }
     } sinon si op == 74 || op == 75 {
         v = lg_vers_entier(s, l, op == 75, li);
@@ -810,7 +811,7 @@ fonction lg_pas() {
     si (imm >> 31) == 1 {
         si_ = imm | 340282366920938463463374607427473244160;
     }
-    si wl > 2 {
+    si wl > 1 {
         lg_erreur("largeur refusée à la demi-instruction " + texte(pc));
         retour 0;
     }
@@ -1049,7 +1050,7 @@ fonction lg_pas() {
             }
             lg_ecrire_mem(go + gi, ga & m);
         }
-    } sinon si op >= 128 && op <= 139 {
+    } sinon si (op >= 128 && op <= 132) || (op >= 137 && op <= 139) {
         soit rv = 0;
         si op == 137 {
             soit b0 = sv & 4294967295;
@@ -1068,15 +1069,7 @@ fonction lg_pas() {
                 sinon si op == 129 { xr = xa - xb; }
                 sinon si op == 130 { xr = xa * xb; }
                 sinon si op == 131 { xr = min(xa, xb); }
-                sinon si op == 132 { xr = max(xa, xb); }
-                sinon {
-                    soit fa: flottant_petuar = lg_vers128(xa, 32);
-                    soit fb: flottant_petuar = lg_vers128(xb, 32);
-                    si op == 133 { xr = lg_de128(fa + fb, 32); }
-                    sinon si op == 134 { xr = lg_de128(fa - fb, 32); }
-                    sinon si op == 135 { xr = lg_de128(fa * fb, 32); }
-                    sinon { xr = lg_de128(fa / fb, 32); }
-                }
+                sinon { xr = max(xa, xb); }
                 rv = rv | ((xr & 4294967295) << (32 * kv3));
             }
         }

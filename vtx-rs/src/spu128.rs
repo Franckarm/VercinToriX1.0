@@ -3,7 +3,7 @@
 // deux instructions de 64 bits (la première en haut) et PC compte les demi-mots ; chaque instruction a sa largeur w
 // (128, 64, 32 bits). Adresse : étage (bits 127-126), type, état, fréquence (119-24), #RRGGBB (23-0). Mémoire en pages
 // de 65 536 mots créées à la première écriture, chaque mot avec son quit de brin (libre, ADN, ARN).
-use crate::qflot128::{format, Q128, Q32};
+use crate::qflot128::{format, Q128};
 use std::collections::{HashMap, VecDeque};
 
 const M120: u128 = (1u128 << 120) - 1;
@@ -183,7 +183,7 @@ pub fn garde_plantage() {
 }
 
 /// Pour le code traduit : une opération sur les flottants quaternaires, faite d'ici sans passer par le décodage de
-/// Lugus. OP (le code) et W (la largeur : 0 Q128, 1 Q64, 2 Q32) sont des constantes : le format est connu, ses champs
+/// Lugus. OP (le code) et W (la largeur : 0 Q128, 1 Q64) sont des constantes : le format est connu, ses champs
 /// deviennent des constantes, comme dans Ogmios forgé. regs : d | s << 4 | t << 8 | (imm & 3) << 12. Les mêmes
 /// calculs que le bras des flottants de pas_general, et le même poser (z selon la valeur, c effacé).
 pub extern "sysv64" fn natif_flot<const OP: u16, const W: u32>(s: *mut Spu128, regs: u64) {
@@ -194,7 +194,6 @@ pub extern "sysv64" fn natif_flot<const OP: u16, const W: u32>(s: *mut Spu128, r
     let (a, b) = (sv & f.masque(), tv & f.masque());
     let li = match li {
         1 => 64,
-        2 => 32,
         _ => 128,
     };
     let v = match OP {
@@ -221,12 +220,11 @@ pub fn natif_flot_pour(op: u16, w: u32) -> Option<u64> {
         ($o:literal) => {
             match w {
                 0 => natif_flot::<$o, 0> as *const () as usize as u64,
-                1 => natif_flot::<$o, 1> as *const () as usize as u64,
-                _ => natif_flot::<$o, 2> as *const () as usize as u64,
+                _ => natif_flot::<$o, 1> as *const () as usize as u64,
             }
         };
     }
-    if w > 2 {
+    if w > 1 {
         return None;
     }
     Some(match op {
@@ -1545,7 +1543,6 @@ impl Spu128 {
         let l: u32 = match wl {
             0 => 128,
             1 => 64,
-            2 => 32,
             _ => return Err(format!("largeur {} refusée à la demi-instruction {}", wl, self.pc)),
         };
         let m = masque(l);
@@ -1814,7 +1811,6 @@ impl Spu128 {
                 let (a, b) = (sv & f.masque(), tv & f.masque());
                 let li = match imm & 3 {
                     1 => 64,
-                    2 => 32,
                     _ => 128,
                 };
                 let v = match op {
@@ -1843,7 +1839,7 @@ impl Spu128 {
                 self.poser(d, v, false, 128);
             }
             // --- les voies
-            0x80..=0x8B => {
+            0x80..=0x84 | 0x89..=0x8B => {
                 let (a, b) = (voies(sv), voies(tv));
                 let v = match op {
                     0x80 => de_voies([a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]]),
@@ -1851,10 +1847,6 @@ impl Spu128 {
                     0x82 => de_voies([0, 1, 2, 3].map(|k| a[k] * b[k])),
                     0x83 => de_voies([0, 1, 2, 3].map(|k| a[k].min(b[k]))),
                     0x84 => de_voies([0, 1, 2, 3].map(|k| a[k].max(b[k]))),
-                    0x85 => de_voies([0, 1, 2, 3].map(|k| Q32.add(a[k], b[k]))),
-                    0x86 => de_voies([0, 1, 2, 3].map(|k| Q32.sub(a[k], b[k]))),
-                    0x87 => de_voies([0, 1, 2, 3].map(|k| Q32.mul(a[k], b[k]))),
-                    0x88 => de_voies([0, 1, 2, 3].map(|k| Q32.div(a[k], b[k]))),
                     0x89 => de_voies([sv & M32; 4]),
                     0x8A => a[(tv & 3) as usize],
                     _ => {

@@ -1,6 +1,6 @@
-structure P { x: flottant_64, m: flottant_32[] }
+structure P { x: flottant_64, m: flottant_64[] }
 structure Q { poids; biais }
-fonction f(x: flottant_64, y: flottant_32): flottant_64 { retour x * 0.5 + y; }
+fonction f(x: flottant_64, y: flottant_64): flottant_64 { retour x * 0.5 + y; }
 fonction g(x) { x = x * 0.1; retour x; }
 fonction h(t: flottant_64[]): flottant_64[] { soit r = []; pour x dans t { ajouter(r, x * 2.0); } retour r; }
 fonction k(): flottant_64 { retour 2.5; }
@@ -12,23 +12,23 @@ fonction principal() {
     soit p = P { x: 1.5, m: [0.1, 2] };
     p.x = 0.1; p.x += 1; p.m[0] = 0.3; ajouter(p.m, 7);
     afficher(p, p.x * 2.0);
-    afficher(g(1.5D), g(1.5), g(1.5S));
+    afficher(g(1.5D), g(1.5), g(1.5D));
     afficher(h([1, 2.5]), carre([1.5D, 2]));
     afficher(max(y, 0.0), min(y, 0.5) * 2.0, borne(y, 0.5, 1.0), abs(y), puissance(y, 2.0), racine(y));
     si y < 0.1 { afficher("petit"); } sinon { afficher("grand"); }
     soit m: flottant_64[][] = [[1, 2], [0.5, 0.1]];
     m[0][1] = 0.25; ajouter(m, [3, 4]); ajouter(m[0], 9);
     afficher(m, m[1][1], longueur(m[0]));
-    soit q = Q { poids: [0.5S, 0.25], biais: 0.5S }; afficher(q, q.poids[1] * 2.0);
+    soit q = Q { poids: [0.5D, 0.25], biais: 0.5D }; afficher(q, q.poids[1] * 2.0);
     soit t = []; ajouter(t, 1); ajouter(t, 2.5D); ajouter(t, 0.1); afficher(t);
     soit u = tableau(3); u[1] = 0.5D; u[2] = 1.5; afficher(u);
     soit v = [0.0; 4]; v[0] = 0.1; afficher(v);
     soit z = [[1.5D], [0.1]]; afficher(z, z[1][0]);
-    pour e: flottant_32 dans [0.5S, 0.25S] { ecrire(e, ""); } afficher();
+    pour e: flottant_64 dans [0.5D, 0.25D] { ecrire(e, ""); } afficher();
     pour e: flottant_64 dans [0.5D, 0.1D] { ecrire(e, ""); } afficher();
     soit d: dico[flottant_64] = dico(); ranger(d, "a", 0.1); ranger(d, "b", 2); afficher(d, trouver(d, "a"), valeurs(d));
-    soit d2 = dico(); ranger(d2, "a", 0.1S); afficher(d2, trouver(d2, "a") * 2.0);
+    soit d2 = dico(); ranger(d2, "a", 0.1D); afficher(d2, trouver(d2, "a") * 2.0);
     afficher(contient(t, 0.1), indice(t, 2.5), combien(t, 1), somme(t), moyenne(t));
-    afficher(texte([1.5S, 0.1]) + " !", f"{t}");
-    prolonger(t, [1, 0.5]); afficher(t, concatener([1.5S], [2, 3]), produit_scalaire([1, 2, 3], [1.5, 1.5, 1.5]));
+    afficher(texte([1.5D, 0.1]) + " !", f"{t}");
+    prolonger(t, [1, 0.5]); afficher(t, concatener([1.5D], [2, 3]), produit_scalaire([1, 2, 3], [1.5, 1.5, 1.5]));
 }

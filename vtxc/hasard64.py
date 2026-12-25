@@ -5,18 +5,14 @@ LIT_E = ["0", "1", "7", "42", "255", "65535", "4294967295", "4294967296", "12345
          "0x2A", "0xFFFF_FFFF_FFFF", "0q0123", "0q3333_2222", "#FF8000", "#12345678", "#0123456789ABCDEF", "42L",
          "'a'", "adn\"ACGT\"", "adn\"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\"", "9223372036854775808", "2147483647",
          "2147483648", "N1", "N2"]
-LIT_I = ["0S", "5S", "4000000000S", "0x7FFFFFFFS", "4294967295S", "N3"]
 LIT_F = ["0.0", "1.5", "0.1", "2.5e10", "1e-5", "3.14159", "1e300", "7D", "123.456e-7", "2.0", "F1", "F2"]
-LIT_S = ["1.5S", "0.25S", "3e8S", "1e-3S", "F3"]
 LIT_W = ["5LL", "0xFFFFFFFFFFFFFFFFFFLL", "#0123456789ABCDEF_FEDCBA9876543210", "#01020304_05060708_090A0B0C_0D0E0F10",
          "adn\"ACGTACGTACGTACGTACGTACGTACGTACGTACGT\"", "W1"]
 LIT_X = ["1.5Q", "0.1Q", "2Q", "1e-30Q", "X1"]
 CONSTS = """constante N1 = 1234567;
 constante N2 = 0 - 77;
-constante N3 = 0 - 5S;
 constante F1 = 0 - 2.5;
 constante F2 = 1e10;
-constante F3 = 0 - 0.5S;
 constante W1 = 0 - 3LL;
 constante X1 = 0 - 0.75Q;
 constante K = 3 << 4 | 1;
@@ -33,7 +29,7 @@ class G:
         return self.n
 
     def lit(self, t):
-        return self.r.choice({"e": LIT_E, "i": LIT_I, "f": LIT_F, "s": LIT_S, "w": LIT_W, "x": LIT_X}[t])
+        return self.r.choice({"e": LIT_E, "f": LIT_F, "w": LIT_W, "x": LIT_X}[t])
 
     def var(self, t, env):
         vs = [v for v, tt in env if tt == t]
@@ -49,7 +45,7 @@ class G:
             if r.random() < 0.1:
                 return f"({self.e('e', env, d + 1)} {r.choice(['<', '==', '!=', '.<', '>=', '<=', '.>='])} {self.e('e', env, d + 1)})"
             if r.random() < 0.08:
-                return f"entier({self.e(r.choice('fs'), env, d + 1)})"
+                return f"entier({self.e('f', env, d + 1)})"
             if r.random() < 0.06:
                 return f"{self.e('e', env, d + 1)}.{r.choice('rvba')}"
             if r.random() < 0.06:
@@ -73,22 +69,17 @@ class G:
             if r.random() < 0.03:
                 return f"entier(g5({self.e('f', env, d + 1)}))"
             if r.random() < 0.03:
-                return f"entier(g8({self.e('i', env, d + 1)}))"
-            return f"({self.e('e', env, d + 1)} {op} {self.e(r.choice('ei'), env, d + 1)})"
-        if t == "i":
-            op = r.choice(["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "./", ".%", ".>>"])
-            if r.random() < 0.1:
-                return f"entier_32({self.e('e', env, d + 1)})"
-            return f"({self.e('i', env, d + 1)} {op} {self.e('i', env, d + 1)})"
-        if t in "fs":
+                return f"entier(g8({self.e('e', env, d + 1)}))"
+            return f"({self.e('e', env, d + 1)} {op} {self.e('e', env, d + 1)})"
+        if t == "f":
             op = r.choice(["+", "-", "*", "/"])
             if r.random() < 0.1:
                 return f"racine({self.e(t, env, d + 1)})"
             if r.random() < 0.1:
-                return f"{'flottant' if t == 'f' else 'flottant_32'}({self.e('e', env, d + 1)})"
+                return f"flottant({self.e('e', env, d + 1)})"
             if r.random() < 0.08:
                 return f"{r.choice(['abs', 'min', 'max'])}({self.e(t, env, d + 1)}{', ' + self.e(t, env, d + 1) if r.random() < 0.6 else ''})".replace("abs(", "abs(") if False else f"abs({self.e(t, env, d + 1)})"
-            if r.random() < 0.06 and t == "f":
+            if r.random() < 0.06:
                 return f"(0.0 - {self.e('f', env, d + 1)})"
             return f"({self.e(t, env, d + 1)} {op} {self.e(t, env, d + 1)})"
         if t == "w":
@@ -102,8 +93,8 @@ class G:
 
     def cond(self, env):
         r = self.r
-        t = r.choice("eeeifsw")
-        o = r.choice(["<", "<=", ">", ">=", "==", "!="] + ([".<", ".>="] if t in "ei" else []))
+        t = r.choice("eeefw")
+        o = r.choice(["<", "<=", ">", ">=", "==", "!="] + ([".<", ".>="] if t == "e" else []))
         c = f"{self.e(t, env, 2)} {o} {self.e(t, env, 2)}"
         if r.random() < 0.2:
             c = f"{c} && {self.e('e', env, 3)} != 0"
@@ -117,9 +108,9 @@ class G:
         for _ in range(n):
             k = r.random()
             if k < 0.25 or d > 2:
-                t = r.choice("eeeiifswx")
+                t = r.choice("eeeffwx")
                 v = f"v{self.nv()}"
-                annot = {"i": ": entier_32", "s": ": flottant_32", "w": ": entier_petuar", "x": ": flottant_petuar"}.get(t, "")
+                annot = {"w": ": entier_petuar", "x": ": flottant_petuar"}.get(t, "")
                 if t == "e" and r.random() < 0.3:
                     annot = ": entier"
                 out.append(f"soit {v}{annot} = {self.e(t, env)};")
@@ -146,7 +137,7 @@ class G:
                 out.append(f"sortie({v});")
             elif k < 0.80 and env:
                 v, t = r.choice(env)
-                if t in "eifswx":
+                if t in "efwx":
                     out.append(f"afficher({v});")
             elif k < 0.84:
                 u = self.nv()
@@ -180,7 +171,7 @@ class G:
                 "fonction g5(x: flottant): flottant { retour x * 2.0 + 1.0; }\n"
                 "fonction g6(a) { retour q[a % 64]; }\n"
                 "fonction g7(a) { retour g1(a, a + 1) & 255; }\n"
-                "fonction g8(a: entier_32): entier_32 { retour a + 1S; }\n"
+                "fonction g8(a: entier_64): entier_64 { retour a + 1; }\n"
                 "fonction g9(a) { retour @2[a % 30] + a; }\n"
                 "fonction g11(a) { retour g9(a) ^ g1(a, 2); }\n"
                 "fonction g12(a, b) { retour (a < b) && @2[b % 30] != 0; }\n"

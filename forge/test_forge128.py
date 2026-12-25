@@ -54,8 +54,8 @@ SERRES = [
      "{ @1[5000] = 7; pour i dans 0..100 { a[i] = i; b[i] = a[i] * 2; } sortie(a[99] + b[99] + @1[5000]); }"),
     ("serré : indice hors du tableau", "tableau a[100] @1[0]; fonction principal() { soit k = 150; "
      "pour i dans 0..100 { a[i] = i; } a[k] = 9; sortie(a[k] + a[99]); }"),
-    ("serré : entier_32 et logiques", "tableau a[100] @3[0]; tableau b[100] @2[0]; fonction principal() { "
-     "pour i dans 0..100 { a[i] = entier_32(i) * 7S; b[i] = entier(i % 3 == 0); } soit s = 0; "
+    ("serré : entiers et logiques", "tableau a[100] @3[0]; tableau b[100] @2[0]; fonction principal() { "
+     "pour i dans 0..100 { a[i] = i * 7; b[i] = entier(i % 3 == 0); } soit s = 0; "
      "pour i dans 0..100 { s = s + entier(a[i]) + b[i]; } sortie(s); }"),
     ("serré : points de matière", "tableau a[100] @1[0]; fonction principal() { pour i dans 0..100 "
      "{ a[i] = bits(avec_reflet(#FF8000, i % 64)); } sortie(a[50]); sortie(comme_point(a[63]).reflet); }"),

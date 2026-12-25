@@ -99,8 +99,7 @@ PROPRES += [
 ]
 # 0.877 : les derniers refus du code machine
 PROPRES += [
-    ("quits et point de matière en code machine (0.877)", 'fonction principal() {     soit a = 0q0123;     soit b = 0q2130;     afficher("min4 :", min4(a, b), " max4 :", max4(a, b), " addm4 :", addm4(a, b));     afficher("le quit 1 de a :", a.q(1), " a <<q 2 :", a <<q 2);     @2[0] = #01020304;     @2[1] = #01010101;     @2[10] = #01010101;     @2[11] = #02020202;     @2[12] = #00000001;     @2[13] = #00000001;     gemv(2, 2, 0, 10, 100);     afficher("gemv :", @2[100], @2[101]);     soit p = matiere(100, 200, 300, 10, 20, 30, 40, 50);     afficher("le point : r", p.r, " v", p.v, " b", p.b, " reflet", p.reflet, " rugosité", p.rugosite);     soit c: entier_32 = 4000000000S + 4000000000S;     afficher("entier_32 :", c, " (4000000000 + 4000000000, coupé à 32 bits)"); } '),
-    ("entier_32 (0.877)", "dunon; " + 'fonction f(x: entier_32): entier_32 { retour x * 3S; } fonction principal() {     soit a = 4000000000S;     soit b: entier_32 = a + a;     sortie(b);     sortie(f(b));     sortie(entier(b ./ 7S));     soit c: entier_32 = 0S - 5S;     sortie(c .< 0S);     afficher(c); } '),
+    ("quits et point de matière en code machine (0.877)", 'fonction principal() {     soit a = 0q0123;     soit b = 0q2130;     afficher("min4 :", min4(a, b), " max4 :", max4(a, b), " addm4 :", addm4(a, b));     afficher("le quit 1 de a :", a.q(1), " a <<q 2 :", a <<q 2);     @2[0] = #01020304;     @2[1] = #01010101;     @2[10] = #01010101;     @2[11] = #02020202;     @2[12] = #00000001;     @2[13] = #00000001;     gemv(2, 2, 0, 10, 100);     afficher("gemv :", @2[100], @2[101]);     soit p = matiere(100, 200, 300, 10, 20, 30, 40, 50);     afficher("le point : r", p.r, " v", p.v, " b", p.b, " reflet", p.reflet, " rugosité", p.rugosite); } '),
 ]
 # 0.879 : le réseau quaternaire du Druide (druide/reseau.vtx et son essai, mis bout à bout)
 PROPRES += [("le réseau quaternaire du Druide (0.879)",

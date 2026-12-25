@@ -38,7 +38,7 @@ fonction ah() {
   t[2] = n;
   afficher(t[1], t[2], t);
   soit d = dico();
-  ranger(d, "a", 1.5S);
+  ranger(d, "a", 1.5D);
   ranger(d, "b", trouver(d, "a") * 2.0);
   afficher(d);
   soit x = 2.0D;

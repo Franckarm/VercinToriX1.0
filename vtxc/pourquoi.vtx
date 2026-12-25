@@ -153,13 +153,10 @@ fonction entier_dit(v): texte {
 
 // une valeur de la trace, écrite selon son type (les types de vtxc128)
 fonction valeur_dite(v, t): texte {
-    si t == vtxc.T_X || t == vtxc.T_F || t == vtxc.T_S {
+    si t == vtxc.T_X || t == vtxc.T_F {
         soit l = 128;
         si t == vtxc.T_F {
             l = 64;
-        }
-        si t == vtxc.T_S {
-            l = 32;
         }
         soit e = lg_etat(v & lg_masque(l), l);
         si e == 0 && (v & lg_masque(l)) != 0 {
@@ -177,12 +174,6 @@ fonction valeur_dite(v, t): texte {
     }
     si t == vtxc.T_P {
         retour "#" + majuscules(en_hexa(v, 32));
-    }
-    si t == vtxc.T_I {
-        si (v & 4294967295) >= 2147483648 {
-            retour "-" + texte(4294967296 - (v & 4294967295));
-        }
-        retour texte(v & 4294967295);
     }
     retour entier_dit(v);
 }

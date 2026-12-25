@@ -7,13 +7,13 @@ fonction principal() {
     soit c: flottant_64 = 3.0D;
     soit d: flottant_64 = 7.0D;
     afficher(c / d, c * d, racine(d), c - d, c < d);
-    soit e: flottant_32 = 1.25S;
-    soit f: flottant_32 = 0.1S;
+    soit e: flottant_64 = 1.25D;
+    soit f: flottant_64 = 0.1D;
     afficher(e + f, e * f, e / f, racine(e));
     soit n = 17;
     soit g = flottant(n) / 3.0;
     afficher(g, entier(g), arrondi(g), entier(0.0 - 7.9), arrondi(2.5), arrondi(3.5));
-    afficher(flottant_64(g), flottant(c), flottant_32(a));
+    afficher(flottant_64(g), flottant(c), flottant_64(a));
     afficher(1.0 / 0.0, 0.0 / 0.0, racine(0.0 - 1.0));
     afficher(sinus(1.0), exponentielle(1.0), logarithme(10.0), pi());
     // la frontière avec le binaire de l'IEEE (0.6z) : aller et retour

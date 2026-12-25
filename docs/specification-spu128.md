@@ -82,8 +82,8 @@ Un **mot de code** (étage 0) porte deux instructions : la première dans les bi
 l'hex), la seconde dans les bits 63-0. **PC** compte les demi-mots : l'instruction n° p est dans le mot p / 2 de
 l'étage 0, la moitié haute si p est pair, la moitié basse s'il est impair. Les sauts, CALL et RET parlent en demi-mots.
 
-**La largeur** `w` (les bits 35-32, qui étaient réservés au SPU-64) : 0 = 128 bits, 1 = 64 bits, 2 = 32 bits (3 est
-refusé). Une opération entière à la largeur 64 ou 32 calcule sur les bits bas de ses opérandes, range son résultat
+**La largeur** `w` (les bits 35-32, qui étaient réservés au SPU-64) : 0 = 128 bits, 1 = 64 bits (2 et 3 sont
+refusés ; 2, les 32 bits, a été retiré à la 0.948). Une opération entière à la largeur 64 calcule sur les bits bas de ses opérandes, range son résultat
 étendu par des zéros, et pose Z, N et C à cette largeur. La règle vaut aussi pour LDIS et LDIU (`LDIS.64 R1, -1` donne
 2^64 − 1), COMPTE, ENTC et SYS (le résultat ramené à la largeur), ETG et ETGX (l'étage dans les deux bits du haut de la
 largeur : 63-62 à la largeur 64, l'adresse courte), LDQ et STQ (L / 2 quits par mot), GDOT et GEMV (voies de L / 4
@@ -100,7 +100,7 @@ deux demi-mots et compte pour un pas. Une constante de 128 bits s'écrit LDI pui
 ## 4. Instructions
 
 Notation : `d`, `s`, `t` les registres ; `D`, `S`, `T` leurs valeurs ; `M[a]` le mot à l'adresse a ; `M0[i]` le mot
-d'indice i de l'étage 0 ; `L` la largeur (128, 64 ou 32 bits), `mask` = 2^L − 1. Les codes sont ceux du SPU-64 pour les
+d'indice i de l'étage 0 ; `L` la largeur (128 ou 64 bits), `mask` = 2^L − 1. Les codes sont ceux du SPU-64 pour les
 opérations communes ; les familles nouvelles commencent à 80 (hex).
 
 ### 4.1 Entiers (à la largeur w)
@@ -159,11 +159,10 @@ PUSH, POP, CALL et RET adressent l'étage 0 par l'indice (modulo 2^120). Un mot 
 |---|---|---|---|---|
 | 0 | `flottant` | quit 63 l'état ; quits 62 à 56 l'exposant E (14 bits ; 16383 = infini) ; quits 55 à 0 la mantisse M (112 bits) | `M × 4^(max(E, 1) − 8247)` | 10^−4964 à 1,19 × 10^4931 ; 111 à 112 bits |
 | 1 | `flottant_64` | le flottant du SPU-64 : état, E sur 10 bits (1023 = infini), M sur 52 bits | `M × 4^(max(E, 1) − 537)` | 2 × 10^−323 à 4,5 × 10^307 ; 51 à 52 bits |
-| 2 | `flottant_32` | le flottant de 32 bits du SPU-64 : état, E sur 8 bits (255 = infini), M sur 22 bits | `M × 4^(max(E, 1) − 138)` | 3,3 × 10^−83 à 2,9 × 10^76 ; 21 à 22 bits |
 
 Le format de 128 bits est celui du `flottant_petuar` d'aujourd'hui : mêmes bits, mêmes résultats (référence exacte :
-`spu64/qflot.py`, format Q128, et `tests/ref_petuar.py`). Les formats de 64 et 32 bits sont rangés dans les bits bas,
-étendus par des zéros.
+`spu64/qflot.py`, format Q128, et `tests/ref_petuar.py`). Le format de 64 bits est rangé dans les bits bas,
+étendu par des zéros.
 
 | Code | Nom | Effet |
 |---|---|---|
@@ -172,10 +171,10 @@ Le format de 128 bits est celui du `flottant_petuar` d'aujourd'hui : mêmes bits
 | 44 / 45 / 46 | FEQ / FLT / FLE | 1 ou 0 ; faux si un état est inconnu ou variable ; −0 = +0 |
 | 5D | FCMP | 0 égaux, 1 S < T, 2 S > T, 3 sans ordre |
 | 5B / 5C | FNEG / FETAT | l'opposé / le quit d'état (0 à 3) |
-| 48 / 49 | ITOF / ITOFS | entier sans signe / signé (de la largeur `imm & 3` : 0 = 128, 1 = 64, 2 = 32) vers flottant, arrondi |
+| 48 / 49 | ITOF / ITOFS | entier sans signe / signé (de la largeur `imm & 3` : 0 = 128, 1 = 64) vers flottant, arrondi |
 | 4A / 4B | FTOI / FROUND | vers entier signé de la largeur `imm & 3`, tronqué / arrondi au plus proche pair ; saturé ; inconnu et variable donnent 0 |
 | 6E | FCONV | `d` = S converti du format `imm & 3` vers le format w (arrondi au plus proche) |
-| 6C / 6D | FVIEEE / FDIEEE | vers les bits du binary de l'IEEE de même taille (w = 0 : binary128 ; 1 : binary64 ; 2 : binary32) / depuis eux ; inconnu et variable donnent le NaN canonique ; un NaN donne variable |
+| 6C / 6D | FVIEEE / FDIEEE | vers les bits du binary de l'IEEE de même taille (w = 0 : binary128 ; 1 : binary64) / depuis eux ; inconnu et variable donnent le NaN canonique ; un NaN donne variable |
 
 Cas particuliers : ceux du SPU-64 et du `flottant_petuar` (variable l'emporte sur inconnu, inconnu sur un nombre ;
 ∞ − ∞, 0 × ∞, 0/0, ∞/∞ et la racine d'un négatif non nul donnent variable ; formes canoniques : inconnu = 0, variable =
@@ -187,7 +186,6 @@ le quit d'état à 3 et rien d'autre, zéro = l'état seul, infini = l'état et 
 |---|---|---|
 | 80 / 81 / 82 | VADD / VSUB / VMUL | par voie, modulo 2^32 (VMUL : les 32 bits bas du produit) |
 | 83 / 84 | VMIN / VMAX | par voie, sans signe |
-| 85 / 86 / 87 / 88 | VFADD / VFSUB / VFMUL / VFDIV | par voie, chaque voie lue comme un `flottant_32` quaternaire |
 | 38 | GDOT | somme des produits des quatre voies de S et T, ramenée à la largeur (voies de L / 4 bits : 32 à w = 0, 16 à w = 1 comme au SPU-64) |
 | 89 | VBCAST | les 32 bits bas de S recopiés dans les quatre voies |
 | 8A | VEXT | `d` = la voie `T & 3` de S (étendue par des zéros) |
@@ -218,10 +216,10 @@ LDIH comptent pour un).
 
 - Le mot, les registres et l'adresse passent à 128 bits ; la fréquence a 96 bits.
 - Deux instructions par mot de code ; PC en demi-mots.
-- La largeur w dans chaque instruction (128, 64, 32 bits) : ZEXT32 et SEXT32 deviennent ZEXT et SEXT à la largeur w.
+- La largeur w dans chaque instruction (128, 64 bits) : ZEXT32 et SEXT32 deviennent ZEXT et SEXT à la largeur w.
 - Les flottants par la largeur : le flottant de 128 bits (l'ancien `flottant_petuar`) devient une instruction ; la
   famille S (60 à 6A) disparaît, remplacée par w = 2 ; FCONV remplace STOF et FTOS.
-- Nouveau : LDIH, les voies (80 à 8B), la matière (90 à 93), GDOT sur quatre voies de 32 bits.
+- Nouveau : LDIH, les voies (80 à 84, 89 à 8B), la matière (90 à 93), GDOT sur quatre voies de 32 bits.
 - L'adresse courte (64 bits hauts nuls) est l'adresse du SPU-64 : le code du SPU-64, compilé avec w = 1, garde ses
   adresses, son tas et ses textes.
 

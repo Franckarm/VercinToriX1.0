@@ -1,10 +1,10 @@
-// 0.859h : les routines des flottants de forge/x64/qflot.s (Q32, Q64, Q128 et les conversions) comparées au calcul
+// 0.859h : les routines des flottants de forge/x64/qflot.s (Q64, Q128 et les conversions) comparées au calcul
 // de qflot128.rs, sur des millions de nombres tirés au hasard (états, infinis, sous-normaux, exposants extrêmes).
 // Linux seulement (l'appel de System V).    cd forge/x64/essai && cargo run --release -- 300000
 #[path = "../../../../vtx-rs/src/qflot128.rs"]
 #[allow(dead_code)]
 mod qflot128;
-use qflot128::{Fmt, Q128, Q32, Q64};
+use qflot128::{Fmt, Q128, Q64};
 use std::arch::global_asm;
 global_asm!(include_str!("../../qflot.s"), ".att_syntax");
 global_asm!(".intel_syntax noprefix",
@@ -22,13 +22,11 @@ extern "C" {
     fn tx(alo: u64, ahi: u64, blo: u64, bhi: u64, f: usize) -> u128;
 }
 macro_rules! ext { ($($n:ident),*) => { extern "C" { $(fn $n();)* } } }
-ext!(q32_add, q32_sub, q32_mul, q32_div, q32_cmp, q32_neg, q32_itof, q32_stof64, q32_stof128, q32_ftoi64, q32_round64,
-     q32_ftoi128, q32_round128, q32_racine,
-     f_add, f_sub, f_mul, f_div, f_cmp, f_neg, f_itof, f_stof64, f_stof128, f_ftoi64, f_round64, f_ftoi128, f_round128,
+ext!(f_add, f_sub, f_mul, f_div, f_cmp, f_neg, f_itof, f_stof64, f_stof128, f_ftoi64, f_round64, f_ftoi128, f_round128,
      f_racine,
      x_add, x_sub, x_mul, x_div, x_cmp, x_neg, x_itof, x_stof64, x_stof128, x_ftoi128, x_round128, x_racine,
-     q32_vers_f, q32_vers_x, f_vers_q32, f_vers_x, x_vers_q32, x_vers_f, f_utf8,
-     q32_d, q32_pack, q32_add_d, q32_sub_d, q32_mul_d, q32_div_d, f_d, f_pack, f_add_d, f_sub_d, f_mul_d, f_div_d);
+     f_vers_x, x_vers_f, f_utf8,
+     f_d, f_pack, f_add_d, f_sub_d, f_mul_d, f_div_d);
 struct R(u64);
 impl R { fn n(&mut self) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 } }
 fn r128(r: &mut R) -> u128 { ((r.n() as u128) << 64) | r.n() as u128 }
@@ -53,16 +51,11 @@ fn main() {
     let mut ecart = |nom: &str, a: u128, b: u128, g: u128, w: u128| {
         if g != w { err += 1; if err < 30 { println!("{nom} {a:#x} {b:#x} : asm {g:#x} rust {w:#x}"); } }
     };
-    for (fm, nom) in [(Q32, "q32"), (Q64, "q64")] {
-        let ops: [usize; 14] = if nom == "q32" {
-            [q32_add as usize, q32_sub as usize, q32_mul as usize, q32_div as usize, q32_cmp as usize, q32_neg as usize,
-             q32_racine as usize, q32_ftoi64 as usize, q32_round64 as usize, q32_ftoi128 as usize, q32_round128 as usize,
-             q32_itof as usize, q32_stof64 as usize, q32_stof128 as usize]
-        } else {
+    for (fm, nom) in [(Q64, "q64")] {
+        let ops: [usize; 14] =
             [f_add as usize, f_sub as usize, f_mul as usize, f_div as usize, f_cmp as usize, f_neg as usize,
              f_racine as usize, f_ftoi64 as usize, f_round64 as usize, f_ftoi128 as usize, f_round128 as usize,
-             f_itof as usize, f_stof64 as usize, f_stof128 as usize]
-        };
+             f_itof as usize, f_stof64 as usize, f_stof128 as usize];
         for _ in 0..n {
             let a = gen(&mut r, &fm);
             let b = if r.n() % 7 == 0 { a ^ (r.n() & 0xFF) as u128 } else { gen(&mut r, &fm) };
@@ -106,14 +99,9 @@ fn main() {
         ecart("x stof128", v, 0, unsafe { tx(v as u64, (v >> 64) as u64, 0, 0, x_stof128 as usize) }, Q128.de_entier(v, 128, true));
         ecart("x stof64", v, 0, unsafe { tx(v as u64, 0, 0, 0, x_stof64 as usize) }, Q128.de_entier(v as u64 as u128, 64, true));
         // les conversions
-        let a32 = gen(&mut r, &Q32);
         let a64 = gen(&mut r, &Q64);
         let c = |v: u128, f: usize| unsafe { tx(v as u64, (v >> 64) as u64, 0, 0, f) };
-        ecart("q32->q64", a32, 0, c(a32, q32_vers_f as usize) & Q64.masque(), Q32.vers(&Q64, a32));
-        ecart("q32->q128", a32, 0, c(a32, q32_vers_x as usize), Q32.vers(&Q128, a32));
-        ecart("q64->q32", a64, 0, c(a64, f_vers_q32 as usize) & Q32.masque(), Q64.vers(&Q32, a64));
         ecart("q64->q128", a64, 0, c(a64, f_vers_x as usize), Q64.vers(&Q128, a64));
-        ecart("q128->q32", a, 0, c(a, x_vers_q32 as usize) & Q32.masque(), Q128.vers(&Q32, a));
         ecart("q128->q64", a, 0, c(a, x_vers_f as usize) & Q64.masque(), Q128.vers(&Q64, a));
         let ch = (r.n() % 0x120000) as u32;
         let w: Vec<u8> = char::from_u32(ch).map(|c| c.to_string().into_bytes()).unwrap_or_default();
@@ -128,12 +116,9 @@ fn main() {
     println!("1/3 : {q:#x} (rust {:#x}) ; racine 2 : {rc:#x} (rust {:#x})", Q128.div(un, trois), Q128.racine(deux));
     // 0.859i : les déballés
     let memef = |a: f64, b: u64| -> bool { (a.is_nan() && f64::from_bits(b).is_nan()) || a.to_bits() == b };
-    for (fm, nom) in [(Q32, "q32"), (Q64, "q64")] {
-        let (fd, fp, fa, fs, fmu, fdv) = if nom == "q32" {
-            (q32_d as usize, q32_pack as usize, q32_add_d as usize, q32_sub_d as usize, q32_mul_d as usize, q32_div_d as usize)
-        } else {
-            (f_d as usize, f_pack as usize, f_add_d as usize, f_sub_d as usize, f_mul_d as usize, f_div_d as usize)
-        };
+    for (fm, nom) in [(Q64, "q64")] {
+        let (fd, fp, fa, fs, fmu, fdv) =
+            (f_d as usize, f_pack as usize, f_add_d as usize, f_sub_d as usize, f_mul_d as usize, f_div_d as usize);
         for _ in 0..n {
             let a = gen(&mut r, &fm);
             let b = if r.n() % 7 == 0 { a ^ (r.n() & 0xFF) as u128 } else { gen(&mut r, &fm) };
