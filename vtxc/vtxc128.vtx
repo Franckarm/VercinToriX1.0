@@ -7648,7 +7648,12 @@ fonction e_pour(e: Ecr, i, etiquette) {
             q = e_sauter_sans_nom(e, q);
         }
     }
-    si pts != 0 && e_op(e, pts, "..=") {
+    si pts != 0 && e_op(e, pts, "..=") && q == pts + 2 && e_j(e, pts + 1).genre == 3 && e_j(e, pts + 1).val < 1 << 62 {
+        // 0.946 : 1..=5 est 1..6 : la borne écrite n'est pas recalculée à chaque tour
+        soit mb = liste();
+        e_faits(mb, ".. #", l, e_j(e, pts + 1).val + 1, 0, 0);
+        e_mettre(e, pts, q, mb);
+    } sinon si pts != 0 && e_op(e, pts, "..=") {
         soit mf = liste();
         e_faits(mf, ") + 1", l, 0, 0, 0);
         e_mettre(e, q, q, mf);
@@ -28693,7 +28698,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 945;         // 0.939 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 946;         // 0.939 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -29311,7 +29316,7 @@ fonction x_epilogue(c: Ctx) {
     si c.x_iso != 0 {
         x_relire(c, c.x_iso, c.x_iso_lab);
     }
-    si c.x_ombres != nul && c.x_large == 0 {
+    si c.x_ombres != nul {
         pour ko dans 0..c.x_ombres.n {
             x_movsd_rbp(c, elem(c.x_oreg, ko), elem(c.x_odisp, ko), 0);
         }
@@ -30948,7 +30953,8 @@ fonction x_fonction(c: Ctx, f: Fonction) {
         nreg = 5;
     }
     // 0.859i : le déballage en ligne prend r10 et r11
-    c.x_reserve = c.x_large == 0 && x_cherche_d(c, f.corps);
+    // 0.946 : en 128 bits aussi (le chemin rapide du flottant_64 était fermé sans « dunon; ») : la paire r10:r11 lui est laissée
+    c.x_reserve = x_cherche_d(c, f.corps);
     si c.x_reserve {
         // 0.859i : le relevé pour le Druide ; son ARN peut déconnecter le déballage de cette molécule
         soit coupe = x_deballe_coupe(c, f.nom);
@@ -30959,6 +30965,9 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     }
     si c.x_reserve {
         nreg = 9;
+        si c.x_large == 1 {
+            nreg = 4;
+        }
     }
     pour ir dans 0..nreg {
         soit meilleur = 0 - 1;
@@ -30975,8 +30984,9 @@ fonction x_fonction(c: Ctx, f: Fonction) {
                 soit rb = 3;
                 soit rh = 7;
                 si ir > 0 {
-                    rb = 6 + 2 * ir;
-                    rh = 7 + 2 * ir;
+                    soit rang = ir + (c.x_reserve && ir >= 2);
+                    rb = 6 + 2 * rang;
+                    rh = 7 + 2 * rang;
                 }
                 poser(c.x_vreg, meilleur, rb);
                 poser(c.x_vreg2, meilleur, rh);
@@ -31024,7 +31034,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     c.x_oreg = liste();
     c.x_odisp = liste();
     c.x_sans_d = 0;
-    si c.x_large == 0 && x_deballe_coupe(c, f.nom) {
+    si x_deballe_coupe(c, f.nom) {
         c.x_sans_d = 1;
     }
     c.x_frais = nul;
@@ -31536,8 +31546,202 @@ fonction x2_bin(c: Ctx, e: Noeud) {
         }
         retour;
     }
+    si x2_court(c, e, o) {
+        retour;
+    }
     x2_operandes(c, e.a, e.b);
     x2_bin_ab(c, e, o);
+}
+
+// ---- 0.946 : l'autre opérande est un nombre ou une variable : deux instructions, sans passer par rsi:rcx
+// la seconde moitié d'une opération (la retenue pour + et -)
+fonction x2_code_haut(co) {
+    si co == 0x01 { retour 0x11; }
+    si co == 0x29 { retour 0x19; }
+    retour co;
+}
+
+// un nombre que l'instruction porte elle-même (31 bits)
+fonction x2_nombre_court(c: Ctx, e: Noeud) {
+    retour x2_simple(c, e) == 1 && x_val(e) < 2147483647;
+}
+
+// op la moitié haute de rdx:rax ou de la variable avec le haut d'un nombre court (zéro) : adc 0, sbb 0, and 0 ; rien pour | et ^
+fonction x2_haut_du_nombre(o) {
+    si egal(o, "+") { retour 2; }
+    si egal(o, "-") { retour 3; }
+    si egal(o, "&") { retour 4; }
+    retour 0;
+}
+
+fonction x2_court(c: Ctx, e: Noeud, o) {
+    soit co = x_code_op(o);
+    si co == 0 {
+        retour 0;
+    }
+    soit a = e.a;
+    soit b = e.b;
+    si x2_simple(c, b) == 0 && x2_simple(c, a) != 0 && !egal(o, "-") {
+        a = e.b;                                 // (comme x2_operandes : le côté calculé d'abord)
+        b = e.a;
+    }
+    soit sb = x2_simple(c, b);
+    si sb == 0 || (sb == 1 && !x2_nombre_court(c, b)) {
+        retour 0;
+    }
+    x2_expr(c, a);
+    si sb == 2 {
+        x2_vop(c, co + 2, 0, b.nom, 0);
+        x2_vop(c, x2_code_haut(co) + 2, 2, b.nom, 1);
+        retour 1;
+    }
+    soit v = x_val(b);
+    si v == 0 && !egal(o, "&") {
+        retour 1;
+    }
+    x_op_imm(c, x_chiffre_op(o), v);
+    soit h = x2_haut_du_nombre(o);
+    si h != 0 {
+        xo(c, 0x48);
+        xo(c, 0x83);
+        xo(c, 0xC2 | (h << 3));
+        xo(c, 0);
+    }
+    retour 1;
+}
+
+// le registre d'une moitié de la variable (0 : dans le cadre)
+fonction x2_reg_de(c: Ctx, nom, h) {
+    soit k = x_vidx(c, nom) - 1;
+    si h == 1 {
+        retour elem(c.x_vreg2, k);
+    }
+    retour elem(c.x_vreg, k);
+}
+
+// une moitié de la variable à zéro
+fonction x2_zero(c: Ctx, nom, h) {
+    soit r = x2_reg_de(c, nom, h);
+    si r != 0 {
+        x2_vop(c, 0x31, r, nom, h);
+    } sinon {
+        x2_vop(c, 0x83, 4, nom, h);
+        xo(c, 0);
+    }
+}
+
+// op la moitié basse de la variable, nombre court
+fonction x2_vop_imm(c: Ctx, chiffre, nom, v) {
+    si v < 128 {
+        x2_vop(c, 0x83, chiffre, nom, 0);
+        xo(c, v);
+    } sinon {
+        x2_vop(c, 0x81, chiffre, nom, 0);
+        xo32(c, v);
+    }
+}
+
+// v = v op E, v = w : sur place, dans les registres de v ; 0 : pas une de ces formes
+fonction x2_sur_place(c: Ctx, s: Noeud, v: Var) {
+    soit e = s.a;
+    si e == nul || v.type != 0 || typ(c, e) != 0 || (c.x_d64 == 1 && c.x_pleine == 0) {
+        retour 0;
+    }
+    si e.genre == N_VAR && x2_simple(c, e) == 2 {
+        si egal(e.nom, s.nom) {
+            retour 0;
+        }
+        pour h dans 0..2 {
+            soit re = x2_reg_de(c, e.nom, h);
+            soit rv = x2_reg_de(c, s.nom, h);
+            si re != 0 {
+                x2_vop(c, 0x89, re, s.nom, h);
+            } sinon si rv != 0 {
+                x2_vop(c, 0x8B, rv, e.nom, h);
+            } sinon {
+                x2_vop(c, 0x8B, 0, e.nom, h);
+                x2_vop(c, 0x89, 0, s.nom, h);
+            }
+        }
+        retour 1;
+    }
+    si e.genre != N_BIN || x_code_op(e.op) == 0 || e.a == nul || e.b == nul {
+        retour 0;
+    }
+    soit o = e.op;
+    soit co = x_code_op(o);
+    soit autre = e.b;
+    si !(e.a.genre == N_VAR && egal(e.a.nom, s.nom)) {
+        si egal(o, "-") || !(e.b.genre == N_VAR && egal(e.b.nom, s.nom)) {
+            retour 0;
+        }
+        autre = e.a;
+    }
+    si typ(c, autre) != 0 {
+        retour 0;
+    }
+    si x2_nombre_court(c, autre) {
+        soit n = x_val(autre);
+        si n == 0 && !egal(o, "&") {
+            retour 1;
+        }
+        x2_vop_imm(c, x_chiffre_op(o), s.nom, n);
+        soit h2 = x2_haut_du_nombre(o);
+        si h2 != 0 {
+            x2_vop(c, 0x83, h2, s.nom, 1);
+            xo(c, 0);
+        }
+        retour 1;
+    }
+    si x2_simple(c, autre) == 2 && x2_reg_de(c, autre.nom, 0) != 0 && x2_reg_de(c, autre.nom, 1) != 0 {
+        x2_vop(c, co, x2_reg_de(c, autre.nom, 0), s.nom, 0);
+        x2_vop(c, x2_code_haut(co), x2_reg_de(c, autre.nom, 1), s.nom, 1);
+        retour 1;
+    }
+    x2_expr(c, autre);
+    x2_vop(c, co, 0, s.nom, 0);
+    x2_vop(c, x2_code_haut(co), 2, s.nom, 1);
+    retour 1;
+}
+
+// a comparé à un nombre court ou à une variable ; rend le code de la condition vraie, 0 : pas une de ces formes
+fonction x2_cmp_court(c: Ctx, e: Noeud, o) {
+    soit sb = x2_simple(c, e.b);
+    si sb == 0 || (sb == 1 && !x2_nombre_court(c, e.b)) {
+        retour 0;
+    }
+    si egal(o, "==") || egal(o, "!=") {
+        x2_expr(c, e.a);
+        si sb == 2 {
+            x2_vop(c, 0x33, 0, e.b.nom, 0);
+            x2_vop(c, 0x33, 2, e.b.nom, 1);
+        } sinon si x_val(e.b) != 0 {
+            x_op_imm(c, 6, x_val(e.b));
+        }
+        x_hex(c, "48 09 D0");
+        retour x_cc(o);
+    }
+    soit signe = car(o, 0) == '.';
+    soit inverse = egal(o, ">") || egal(o, "<=") || egal(o, ".>") || egal(o, ".<=");
+    si inverse && sb == 2 {
+        retour 0;
+    }
+    x2_expr(c, e.a);
+    si sb == 2 {
+        x2_vop(c, 0x3B, 0, e.b.nom, 0);
+        x2_vop(c, 0x1B, 2, e.b.nom, 1);
+    } sinon {
+        // a > n est a >= n + 1 ; a <= n est a < n + 1
+        x_op_imm(c, 7, x_val(e.b) + inverse);
+        x_hex(c, "48 83 DA 00");
+    }
+    soit moins = egal(o, "<") || egal(o, "<=") || egal(o, ".<") || egal(o, ".<=");
+    si signe {
+        si moins { retour 12; }
+        retour 13;
+    }
+    si moins { retour 2; }
+    retour 3;
 }
 
 // a dans rdx:rax, b dans rsi:rcx : rdx:rax = a o b
@@ -31620,6 +31824,12 @@ fonction x2_cmp(c: Ctx, e: Noeud) {
     si (typ(c, e.a) == T_W || typ(c, e.b) == T_W) && x_op_signe(o) != 0 {
         // 0.859h : l'entier_petuar se compare en signé (sauf l'égalité)
         o = x_op_signe(o);
+    }
+    si typ(c, e.a) == 0 && typ(c, e.b) == 0 && (c.x_d64 == 0 || c.x_pleine == 1) {
+        soit court = x2_cmp_court(c, e, o);
+        si court != 0 {
+            retour court;
+        }
     }
     x2_operandes(c, e.a, e.b);
     soit deux32 = typ(c, e.a) == T_I && typ(c, e.b) == T_I;
@@ -31974,8 +32184,13 @@ fonction x2_instr(c: Ctx, s: Noeud) {
             x_pas_encore(c, "une variable qui n'est pas un entier", s.ligne);
             retour;
         }
+        si x2_sur_place(c, s, v) {
+            retour;
+        }
+        c.x_frais = nul;
         x_expr_v(c, s.a, v.type);
         x2_ranger(c, s.nom);
+        x_ombre_apres(c, s);
     } sinon si g == N_ECRIRE && s.a == nul && rs_zone_k(c, s) > 0 && x_entier(c, s.c) {
         soit zk = rs_zone_k(c, s) - 1;
         si x_zone_ok2(c, zk, s.ligne) == 0 {
@@ -32046,21 +32261,38 @@ fonction x2_instr(c: Ctx, s: Noeud) {
         x_ici(c, suite);
         // comme la forge : le pas en 64 bits (v = (v as u64 + pas) as u128 : le mot haut à zéro)
         soit pas_ = s.val & 18446744073709551615;
-        x_mov_ri(c, 0, pas_);
-        x2_vop(c, 0x01, 0, s.nom, 0);
-        x_hex(c, "31 C0");
-        x2_vop(c, 0x89, 0, s.nom, 1);
+        si pas_ < 2147483648 {
+            x2_vop_imm(c, 0, s.nom, pas_);       // 0.946 : add v, pas ; le haut à zéro
+            x2_zero(c, s.nom, 1);
+        } sinon {
+            x_mov_ri(c, 0, pas_);
+            x2_vop(c, 0x01, 0, s.nom, 0);
+            x_hex(c, "31 C0");
+            x2_vop(c, 0x89, 0, s.nom, 1);
+        }
         x_ici(c, test);
         // v < fin (la fin relue à chaque tour)
-        si x2_simple(c, s.b) != 0 {
-            x2_charger(c, s.b, 1, 6);
+        si x2_nombre_court(c, s.b) {
+            // 0.946 : mov rdx, haut ; cmp bas, nombre ; sbb rdx, 0
+            x2_vop(c, 0x8B, 2, s.nom, 1);
+            x2_vop_imm(c, 7, s.nom, x_val(s.b));
+            x_hex(c, "48 83 DA 00");
+        } sinon si x2_simple(c, s.b) == 2 {
+            x2_vop(c, 0x8B, 0, s.nom, 0);
+            x2_vop(c, 0x8B, 2, s.nom, 1);
+            x2_vop(c, 0x3B, 0, s.b.nom, 0);
+            x2_vop(c, 0x1B, 2, s.b.nom, 1);
         } sinon {
-            x2_expr(c, s.b);
-            x2_vers_b(c);
+            si x2_simple(c, s.b) != 0 {
+                x2_charger(c, s.b, 1, 6);
+            } sinon {
+                x2_expr(c, s.b);
+                x2_vers_b(c);
+            }
+            x2_vop(c, 0x8B, 0, s.nom, 0);
+            x2_vop(c, 0x8B, 2, s.nom, 1);
+            x_hex(c, "48 39 C8 48 19 F2");
         }
-        x2_vop(c, 0x8B, 0, s.nom, 0);
-        x2_vop(c, 0x8B, 2, s.nom, 1);
-        x_hex(c, "48 39 C8 48 19 F2");
         x_jcc(c, 2, corps);
         x_ici(c, fin_p);
     } sinon si g == N_RETOUR {
@@ -34546,7 +34778,7 @@ fonction x_dbase(t) {
 }
 
 fonction x_deb_ok(c: Ctx, t) {
-    retour c.x_large == 0 && c.x_sans_d == 0 && (t == T_F || t == T_S);
+    retour c.x_sans_d == 0 && (t == T_F || t == T_S);
 }
 
 // l'ombre (le registre xmm) d'une variable, 0 sinon
@@ -34795,6 +35027,7 @@ fonction x_deballe_bin(c: Ctx, e: Noeud) {
     x_rf(c, x_dbase(t) + XD_D);
     xo(c, 0x58);
     x_ici(c, fin_);
+    x_haut_nul(c, t);
     c.x_frais = e;
     retour 1;
 }

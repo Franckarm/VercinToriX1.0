@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.945)
+# Vercintorix (vtx) : référence du langage (version 0.946)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
@@ -67,6 +67,11 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 | `texte` | une adresse | | section 6 ter |
 | `point` (`point_de_matiere`) | 128 bits | `p.r`, `p.v`, `p.b` (32 bits), `p.etat`, `p.reflet`, `p.lumiere`… | le mot du cube |
 | structures, tableaux, dictionnaires | des adresses | | sections 6, 8 |
+
+**Quel nombre à virgule ?** `flottant` garde 33 chiffres, et le calcul est fait pas à pas : c'est le plus lent. `flottant_64` (`1.5D`) en garde
+15, assez pour un jeu, une image ou un son ; depuis la 0.946 son chemin rapide (le processeur fait l'opération, vtx remet le résultat sur la
+grille en base 4) sert à tous les programmes, avec ou sans `dunon;`. Mandelbrot, 400 × 400 : 0,64 s en `flottant`, 0,19 s en
+`flottant_64` (0,49 s à la 0.945), les mêmes bits. Un tableau `flottant_64[]` n'existe pas encore.
 
 **`entier_64`** (ou `long`) : sur Lugus (0.859n), un vrai entier de 64 bits, rangé sans signe et coupé à 64 bits à
 chaque calcul, comme `entier_32` l'est à 32 (section 14). Avec `dunon;`, c'est l'entier.
@@ -2198,10 +2203,10 @@ s'appeler `est`.
 
 | Besoin | Rust | vtx | Prévu |
 |---|---|---|---|
-| plusieurs types acceptés | `trait`, `impl` | l'affinité : `fonction tracer(x avec surface, nom)` prend tout ce qui a une surface et un nom | 0.946 |
-| une valeur de plusieurs formes | `enum` à données | `forme Figure { cercle(rayon) ; rectangle(l, h) }`, lue par `?` | 0.946 |
-| une erreur qui remonte | `?` | le doute traverse la flèche ; on le traite au bout | 0.946 |
+| plusieurs types acceptés | `trait`, `impl` | l'affinité : `fonction tracer(x avec surface, nom)` prend tout ce qui a une surface et un nom | après l'optimisation |
+| une valeur de plusieurs formes | `enum` à données | `forme Figure { cercle(rayon) ; rectangle(l, h) }`, lue par `?` | après l'optimisation |
+| une erreur qui remonte | `?` | le doute traverse la flèche ; on le traite au bout | après l'optimisation |
 | `p.norme()` | `impl` | `p -> norme` | **0.944** |
-| l'égalité et la copie d'une structure, de deux tableaux, les opérateurs, un uplet dans un tableau | `derive`, `impl Add` | les mêmes, simplement | 0.946 |
-| ensembles, files, JSON, entiers de 8 et 16 bits, avertissements | | | 0.947 |
+| l'égalité et la copie d'une structure, de deux tableaux, les opérateurs, un uplet dans un tableau | `derive`, `impl Add` | les mêmes, simplement | après l'optimisation |
+| ensembles, files, JSON, entiers de 8 et 16 bits, avertissements | | | après l'optimisation |
 | des fils et des canaux | `spawn`, `channel` | les réactions : ce qui n'est pas lié se fait ensemble | à mesurer |

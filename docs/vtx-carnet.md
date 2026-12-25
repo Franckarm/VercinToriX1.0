@@ -1579,7 +1579,27 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    appelle une fonction que rien n'appelle. (3) `« Bonjour »`, `“Bonjour”`, un `;` de trop. (4) Trouvé en chemin, dans le code machine : tout
    le texte attendait la fin du programme ; la question de `demander` paraissait après la réponse, et 16 Mo de texte arrêtaient tout. Il part
    maintenant à mesure. Chez lui reste à voir : le tube sous le vrai Windows (Wine 9 joue un tube l'un après l'autre : essayé sous Linux, et
-   à moitié dans l'essai). Viennent à la 0.946 ce qui était promis à la 0.945 ; à la 0.947 les ensembles, les files, le JSON.*
+   à moitié dans l'essai). La vérification complète : 101 étapes, toutes conformes.*
+   *0.946 (25 décembre) : la vitesse, et rien d'autre. Le créateur, à 4 h 31 : « si le nocode ne ralentira aucun programme, on peut continuer ;
+   sinon on arrête ». Mesuré : 96 programmes sur 96 donnent le même code machine, écrits à l'ancienne ou en phrases ; une tournure était
+   vraiment plus lente, `pour i de 1 à N` (23 %) : la borne était recalculée à chaque tour. Corrigé dans les deux compilateurs (`de 1 à 5`
+   devient `1..6` quand la borne est écrite). L'écriture simple reste donc. La compilation, elle, garde son quart de temps en plus.
+   Le code machine : les entiers de 128 bits calculent dans les registres (`v = v op E`), un petit nombre écrit ne passe plus par la
+   mémoire, la boucle `pour` avance et compare directement : boucles d'entiers, 0,763 s puis 0,404 s, et 1,384 puis 0,970 ; bancs : adn −14 %,
+   crible −11 %, tri −6 %. Le quaternaire de 64 bits : son chemin rapide (le processeur fait l'opération, vtx remet le résultat sur la grille
+   en base 4) restait fermé aux programmes en 128 bits, c'est-à-dire à tous ceux qui n'écrivent pas `dunon;`. Ouvert : Mandelbrot en `flottant_64`,
+   0,494 s puis 0,192 (même compte, 63528). Règle rappelée par le créateur à 4 h 49 : « le quaternaire est indispensable pour vtx », jamais
+   retiré, sauf pour une traduction de compatibilité.
+   Contrôlé : la vérification complète, 101 étapes conformes, aucun témoin refait ; les 186 programmes en code machine rendent ce que rend Lugus ;
+   1 650 programmes d'entiers et 782 programmes à virgule tirés au hasard donnent les mêmes bits avec l'ancien et le nouveau vtx ; point fixe,
+   graine identique.
+   Une erreur de jugement corrigée : `flottant` (128 bits) était dit « 50 à 165 fois plus lent que le C », mais contre le `double` de C, qui
+   a deux fois moins de chiffres. Contre `__float128`, de même précision (trois millions d'opérations) : addition 43 ms contre 54, produit 54
+   contre 62, division 136 contre 106. Le quaternaire n'est pas lent ; il calcule plus de chiffres. Un jeu se fait donc en `flottant_64` ou
+   `flottant_32`. Reste lent : les nombreux petits objets (binary-trees, sept fois). Manque vu : le tableau
+   `flottant_64[]`. Ce qui était promis à la 0.945 (l'affinité, les formes, les ensembles, le JSON) passe après l'optimisation. Mises de côté
+   pour Ogmios, à la demande du créateur (4 h 44) : les cases de la paillasse à élément chimique, chacune une condition, un témoin ou une règle que
+   le compilateur vérifie.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -2799,7 +2799,10 @@ class Ecriture:
             if self.op(q, "..", "..="):
                 pts = q
             q = self.groupe(q) + 1 if self.op(q, "(", "[") else self.sauter_sans_nom(q)
-        if pts is not None and self.op(pts, "..="):
+        if pts is not None and self.op(pts, "..=") and q == pts + 2 and self.t[pts + 1][0] == "num" and self.t[pts + 1][1] < 1 << 62:
+            # 0.946 : 1..=5 est 1..6 : la borne écrite n'est pas recalculée à chaque tour
+            self.mettre(pts, q, self.faits(f".. {self.t[pts + 1][1] + 1}", l))
+        elif pts is not None and self.op(pts, "..="):
             self.mettre(q, q, self.faits(") + 1", l))
             self.mettre(pts, pts + 1, self.faits(".. (", l))
             q += 4

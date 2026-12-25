@@ -84,11 +84,11 @@ ordre(vrai, faux) -> majuscules -> afficher
 
 | Besoin | Rust | vtx | Version |
 |---|---|---|---|
-| plusieurs types acceptés | `trait`, `impl` | **l'affinité**, comme la clé et la serrure d'une enzyme : `fonction tracer(x avec surface, nom)` prend tout ce qui a une surface et un nom, sans rien déclarer | 0.946 |
-| une valeur de plusieurs formes | `enum` à données | **la forme** : `forme Figure { cercle(rayon) ; rectangle(l, h) }`, lue par `?`, tous les cas exigés | 0.946 |
-| une erreur qui remonte | `?` | **le doute se propage seul** : une valeur inconnue traverse la flèche, on la traite au bout, par `sinon` ou par `?` | 0.946 |
-| égalité, copie, opérateurs | `derive`, `impl Add` | rien à inventer : on les fait, simplement | 0.946 |
-| ensembles, files, JSON, petits entiers, avertissements | | | 0.947 |
+| plusieurs types acceptés | `trait`, `impl` | **l'affinité**, comme la clé et la serrure d'une enzyme : `fonction tracer(x avec surface, nom)` prend tout ce qui a une surface et un nom, sans rien déclarer | après l'optimisation |
+| une valeur de plusieurs formes | `enum` à données | **la forme** : `forme Figure { cercle(rayon) ; rectangle(l, h) }`, lue par `?`, tous les cas exigés | après l'optimisation |
+| une erreur qui remonte | `?` | **le doute se propage seul** : une valeur inconnue traverse la flèche, on la traite au bout, par `sinon` ou par `?` | après l'optimisation |
+| égalité, copie, opérateurs | `derive`, `impl Add` | rien à inventer : on les fait, simplement | après l'optimisation |
+| ensembles, files, JSON, petits entiers, avertissements | | | après l'optimisation |
 | des fils et des canaux | `spawn`, `channel` | **les réactions** : ce qui n'est pas lié se fait ensemble | à mesurer |
 
 Puis l'optimisation avec le Druide, Sucellos et Ogmios. Ogmios s'écrira dans cette grammaire : ce sera sa vraie épreuve.
