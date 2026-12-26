@@ -4,6 +4,7 @@
 // le film s'écrit en GIF (VTX_IMAGES=DOSSIER : des PNG). À chaque image : son temps, la part des états de la lumière
 // (vrai : le soleil en plein ; variable : la pénombre de la clepsydre ; faux : l'ombre ; inconnu : le ciel) ; à la fin,
 // l'empreinte de la dernière. Le programme principal pose l'échelle (RN, RD) et importe ce fichier.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "cubes_scene.vtx";
 
 constante IMAGES = 48;

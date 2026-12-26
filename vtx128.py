@@ -309,7 +309,7 @@ def echappements(t, ligne):
     return "".join(out)
 
 
-DEBUT_DUNON = re.compile(r"\ufeff?(?:[ \t\r\n\ufeff]|//[^\n]*(?:\n|$))*dunon[ \t]*;")
+DEBUT_DUNON = re.compile(r"\ufeff?(?:[ \t\r\n\ufeff]|//[^\n]*(?:\n|$))*dunon[ \t]*(?:;|\r|\n|$|//)")
 
 
 def lexer(src, compat=None, prelude=False):
@@ -534,8 +534,9 @@ SANS_ACCENT = {a: b for bloc, b in (("àáâãäå", "a"), ("ç", "c"), ("èéê
                                     ("ýÿ", "y")) for a in bloc}
 # les mots qui ne sont des mots du langage qu'à leur place
 MOTS_DE_PLACE = ("structure enumeration reaction tableau type supposons parmi retenir alors noter ecarter exige garantit exemple comme par en "
-                 "segments bandes autre essayer echouer refuser region cumulant taranis_dire taranis_sans_prisme est devient rend pourquoi touche rien lecture memoire monde relatif entier_relatif cube dunon tracer taranis importer vrai faux inconnu variable nul "
+                 "segments bandes autre essayer echouer refuser region cumulant taranis_dire taranis_sans_prisme est devient rend pourquoi touche rien lecture memoire monde relatif entier_relatif cube dunon hex tracer taranis importer vrai faux inconnu variable nul "
                  "afficher ecrire").split()
+SEULS_SUR_LEUR_LIGNE = "dunon hex tracer taranis taranis_dire taranis_sans_prisme".split()     # 0.949 : seules sur leur ligne, sans « ; »
 TYPES_DE_PLACE = "relatif entier_relatif dico dico_nombres".split()
 CHAMPS_DU_POINT = "r v b etat reflet lumiere transparence profondeur rugosite".split()
 # ceux qui rendent 1 ou 0 : une question sur eux a deux réponses
@@ -922,7 +923,7 @@ class Phrases:
                     return False
                 i = self.groupe(i) + 1
                 continue
-            if not pile and self.debut_haut(i) == 0:
+            if not pile and (self.debut_haut(i) == 0 or self.directive(i)):
                 return True
             corps = corps or not pile and self.kw(i, "fonction")
             avant = decl
@@ -958,6 +959,10 @@ class Phrases:
                 return True
             i += 1
         return False
+
+    def directive(self, i):
+        """0.949 : « hex », « dunon »… seul sur sa ligne : la fin de la ligne finit la phrase"""
+        return self.idt(i, *SEULS_SUR_LEUR_LIGNE) and (i == 0 or self.neuve(i)) and not self.eof(i + 1) and self.neuve(i + 1)
 
     def rend_ici(self, i):
         """« rend E » (et non un nom du programme)"""
@@ -1266,6 +1271,10 @@ class Phrases:
                 f = self.fin_de(i)
                 self.copier(i, f)
                 i = self.fin(f, False)
+            elif self.directive(i):
+                self.copier(i, i + 1)
+                self.mettre(";", self.t[i].l)
+                i += 1
             else:
                 f = self.groupe(i) + 1 if self.op(i, "{", "(", "[") else i + 1
                 self.copier(i, f)
@@ -4577,7 +4586,7 @@ class Molecule:
                                      ("soit", s_, ("appel", ctor, [("appel", "longueur", [v_(tt)], l)], l), l, td)]
                         else:
                             # somme (min, max) pour chaque x dans t : une liaison
-                            init = {"somme": 0, "min": MASK, "max": 0}[red]
+                            init = depart_reduction(red, l)
                             if red == "somme":
                                 tour = [("affecter", s_, ("bin", "+", v_(s_), corps_), l)]
                             else:
@@ -4593,7 +4602,7 @@ class Molecule:
                 if a.genre == "chaque":
                     red, var, a_, b_, corps_ = a.quoi
                     s_ = a.sorties[0] if a.sorties else f"__chaque{l}"
-                    init = {"somme": 0, "min": MASK, "max": 0}[red]
+                    init = depart_reduction(red, l)
                     tmp = f"{s_}__x"
                     if red == "somme":
                         tour = [("affecter", s_, ("bin", "+", ("var", s_, l), corps_), l)]
@@ -5876,6 +5885,11 @@ class Analyseur:
             return (~self.ce(e[1], l)) & MASK
         if g == "bin":
             a, b, op = self.ce(e[2], l), self.ce(e[3], l), e[1]
+            if op in ("/", "%") and b and not self.en_prelude and not en_hexa(l):
+                # 0.949 : un entier compte son signe, dans une constante aussi : -7 / 2 vaut -3
+                sa, sb = a - 2 * (a & SIGNE), b - 2 * (b & SIGNE)
+                q = abs(sa) // abs(sb) * (-1 if (sa < 0) != (sb < 0) else 1)
+                return (q if op == "/" else sa - q * sb) & MASK
             f = {"+": lambda: (a + b) & MASK, "-": lambda: (a - b) & MASK, "*": lambda: (a * b) & MASK,
                  "/": lambda: a // b if b else MASK, "%": lambda: a % b if b else a,
                  "<<": lambda: (a << (b & (MASK.bit_length() - 1))) & MASK, ">>": lambda: a >> (b & (MASK.bit_length() - 1)),
@@ -5978,6 +5992,15 @@ class Analyseur:
                 # 0.939 : « taranis; » (0.882) ne parle qu'au code machine : les mots sont ceux du même programme sans elle
                 if fonctions:
                     raise VtxError(f"ligne {l} : « {v}; » se met au début du programme, avant les fonctions")
+                self.suivant()
+                self.fin()
+                continue
+            if k == "id" and v == "hex" and self.regard(1)[:2] == ("op", ";"):
+                # 0.949 : « hex; » : les entiers de ce fichier sont des mots du cube (couleurs, adresses, empreintes) : sans signe
+                ici = lieu_mot(l) >> 16
+                if any(lieu_mot(f.ligne) >> 16 == ici for f in fonctions if not self.en_prelude):
+                    raise VtxError(f"ligne {l} : « hex; » se met au début du fichier, avant ses fonctions")
+                HEXAS.add(ici)
                 self.suivant()
                 self.fin()
                 continue
@@ -9103,8 +9126,37 @@ class Generateur:
             return "f"
         raise VtxError(f"ligne {ligne} : « {op} » mélange un {NOM_TYPE[a]} et un {NOM_TYPE[b]}")
 
+    def sans_doux(self, e):
+        """0.949 : « n < 5 » compte le signe entre deux entiers ; avec un entier_64 (sans signe sur Lugus), un flottant, un entier_128,
+        l'opérateur est le sien"""
+        if e[0] == "bin":
+            return ("bin", str(e[1]) if self.typ(e[2]) == "e" and self.typ(e[3]) == "e" else SIGNE_REL[e[1]]) + e[2:]
+        return ("appel", str(e[1]) if all(self.typ(a) == "e" for a in e[2]) else SIGNES_MOTS[e[1]]) + e[2:]
+
+    def rendre_doux(self, x, vus=None):
+        """les types des variables sont connus : tout le corps ; un corps partagé (les segments d'une boucle, reconnus à leur
+        identité : locales) le reste, et ce qui ne change pas est rendu tel quel"""
+        vus = {} if vus is None else vus
+        if isinstance(x, list):
+            if id(x) not in vus:
+                r = [self.rendre_doux(y, vus) for y in x]
+                vus[id(x)] = (x, x if all(u is v for u, v in zip(r, x)) else r)
+            return vus[id(x)][1]
+        if not isinstance(x, tuple) or not x or isinstance(x, EnumNombre):
+            return x
+        r = tuple(self.rendre_doux(y, vus) if isinstance(y, (list, tuple)) else y for y in x)
+        x = x if all(u is v for u, v in zip(r, x)) else r
+        if x[0] in ("bin", "appel") and isinstance(x[1], SigneDoux):
+            try:
+                return self.sans_doux(x)
+            except VtxError:                     # dit à sa place, plus loin
+                return x[:1] + ({**SIGNE_REL, **SIGNES_MOTS}[x[1]],) + x[2:]
+        return x
+
     def typ(self, e):
         g = e[0]
+        if g in ("bin", "appel") and isinstance(e[1], SigneDoux):
+            e = self.sans_doux(e)
         if g == "non_log" and self.typ(e[1]) == "q":
             raise VtxError(f"ligne {ligne_de(e)} : « ! » ne s'applique pas à un logique : utilisez non4() ou anti()")
         if g == "appelv":
@@ -9409,6 +9461,8 @@ class Generateur:
             if t in LARGES2:
                 nl += 1
                 self.vhaut[nom] = -nl
+        if getattr(f, "origine", "") != "prélude":
+            f.corps = self.rendre_doux(f.corps)
         # les variables en registres (voir REGISTRES) : par usages pondérés, à égalité la plus haute dans le cadre
         self.regs = {}
         if REGISTRES and self.optim and not sans_registres(f.corps):
@@ -9732,7 +9786,7 @@ class Generateur:
             self.emettre(f"MOV R{reg},R1" if reg else f"STF R1,#{off}")
             self.etiquette(haut)
             self.marque(s)
-            self.saut_faux(("bin", "<", ("var", s[1], s[5]), s[3]), fin)
+            self.saut_faux(("bin", ".<" if len(s) > 6 and isinstance(s[6], PasSigne) else "<", ("var", s[1], s[5]), s[3]), fin)
             self.boucles.append((suite, fin))
             for x in s[4]:
                 self.instr(x)
@@ -11360,6 +11414,20 @@ def poser_lieux(carte, nom):
         LIEUX.append((min(rang[f], 255) << 16) | min(l, 65535))
 
 
+def en_hexa(l):
+    """0.949 : la ligne l est dans un fichier écrit avec « hex; » (ses entiers n'ont pas de signe)"""
+    return lieu_mot(l) >> 16 in HEXAS
+
+
+def depart_reduction(red, l):
+    """d'où part une réduction : 0 pour la somme ; le plus grand entier pour min, le plus petit pour max (0.949 : avec le signe)"""
+    if red == "somme":
+        return 0
+    if en_hexa(l):
+        return MASK if red == "min" else 0
+    return MASK >> 1 if red == "min" else SIGNE
+
+
 def lieu_mot(l):
     return LIEUX[l - 1] if 1 <= l <= len(LIEUX) else l
 
@@ -11752,6 +11820,7 @@ def nombre_pour_texte(f, liste, env, ptexte, pentier, est_texte, rangees, mal_ra
         raise VtxError(min(fautes, key=lambda x: x[0])[1])
 
 
+HEXAS = set()          # 0.949 : les fichiers (leur numéro, 0 : le programme) écrits avec « hex; »
 REL_SIGNE = {"<": ".<", "<=": ".<=", ">": ".>", ">=": ".>=", "/": "./", "%": ".%", ">>": ".>>"}
 SIGNE_REL = {v: k for k, v in REL_SIGNE.items()}
 SIGNES_MOTS = {"__min_relatif": "min", "__max_relatif": "max"}
@@ -11862,6 +11931,128 @@ def sig_sans_relatif(t):
 class Signe(str):
     """0.947 : un opérateur que typer_relatifs a signé (« .< » pour « < »). Si l'un des deux côtés se révèle un flottant, typer_textes
     (a_sa_largeur) rend l'opérateur : abs(x) < 0.1, r / 2.0"""
+
+
+class SigneDoux(Signe):
+    """0.949 : l'entier compte son signe : « n < 5 », « n / 2 », min(n, 0) sans qu'un relatif soit écrit. Tant que les types se cherchent
+    (typer_textes), l'opérateur reste comme il est écrit, avec cette marque : « x < y » peut encore être deux textes, deux flottants.
+    signer_doux le signe ensuite (« .< »), rendre_doux le rend à un entier_64 (sans signe sur Lugus) ; un message le dit comme écrit"""
+    def __format__(self, f):
+        return format(SIGNE_REL.get(str.__str__(self), SIGNES_MOTS.get(str.__str__(self), str.__str__(self))), f)
+
+
+class PasSigne(int):
+    """0.949 : le pas d'une boucle « pour » dont la borne peut être négative : elle se compare avec son signe (aucun tour)"""
+
+
+# 0.949 : ce qu'on sait d'un entier sans le calculer : combien de bits il peut avoir, s'il n'est jamais négatif ; None : on ne sait pas.
+# Deux entiers jamais négatifs se comparent et se divisent comme avant (les mêmes mots) ; les autres comptent leur signe
+BITS_DE = {"longueur": 32, "car": 21, "nombre_arguments": 16, "__borne": 32}
+COMPARE_1 = ("==", "!=", "<", "<=", ">", ">=", ".<", ".<=", ".>", ".>=", "&&", "||")
+
+
+def bits_surs(e, vs, siens, L):
+    """le nombre de bits de l'entier e, s'il n'est jamais négatif ; vs : ceux des variables ; L : la largeur de l'entier (128, ou 64)"""
+    if not isinstance(e, tuple) or not e:
+        return None
+    g, n = e[0], None
+    if g == "nombre":
+        n = e[1].bit_length() if isinstance(e[1], int) and e[1] >= 0 else None
+    elif g == "var":
+        n = vs.get(e[1]) if len(e) < 5 else None
+    elif g == "non_log":
+        n = 1
+    elif g == "quit":
+        n = 2
+    elif g == "appel" and e[1] in BITS_DE and e[1] not in siens:
+        n = BITS_DE[e[1]]
+    elif g == "bin":
+        op = str.__str__(e[1])
+        if op in COMPARE_1:
+            return 1
+        a, b = bits_surs(e[2], vs, siens, L), bits_surs(e[3], vs, siens, L)
+        if op == "&":
+            n = b if a is None else a if b is None else min(a, b)
+        elif op == ">>" and e[3][0] == "nombre":
+            n = max((L if a is None else a) - e[3][1], 0) if 0 < e[3][1] < L else a if e[3][1] == 0 else None
+        elif a is None or b is None:
+            return None
+        elif op == "+":
+            n = max(a, b) + 1
+        elif op == "*":
+            n = a + b
+        elif op in ("/", "./"):
+            n = a
+        elif op in ("%", ".%"):
+            n = min(a, b)
+        elif op in ("|", "^"):
+            n = max(a, b)
+        elif op == "<<" and e[3][0] == "nombre":
+            n = a + e[3][1]
+    return n if n is not None and n < L else None
+
+
+def variables_sures(f, siens, L):
+    """les variables de f qui ne sont jamais négatives, avec leurs bits. Une variable qui grandit d'un pas sûr (« k = k + 1 ») reste
+    sûre : il faudrait plus de 2^40 tours pour la faire déborder"""
+    defs, non = {}, set(f.params)
+
+    def voir(x):
+        if isinstance(x, list):
+            for y in x:
+                voir(y)
+            return
+        if not isinstance(x, tuple) or not x or isinstance(x, EnumNombre):
+            return
+        if x[0] == "soit" and isinstance(x[1], str):
+            if len(x) == 8 or len(x) > 4 and x[4] not in (None, "e"):
+                non.add(x[1])
+            defs.setdefault(x[1], []).append(x[2])
+        elif x[0] == "affecter" and isinstance(x[1], str):
+            if len(x) == 7:
+                non.add(x[1])
+            defs.setdefault(x[1], []).append(x[2])
+        elif x[0] == "pour" and isinstance(x[1], str):
+            defs.setdefault(x[1], []).append(("pour", x[2], x[3], x[6] if len(x) > 6 else 1))
+        elif x[0] in ("segments", "chaque") and isinstance(x[1], str):
+            non.add(x[1])
+        for y in x:
+            if isinstance(y, (list, tuple)):
+                voir(y)
+    voir(f.corps)
+    vs = {v: 0 for v in defs if v not in non}
+
+    def une(v, d):
+        if d[0] == "pour":
+            a, b = bits_surs(d[1], vs, siens, L), bits_surs(d[2], vs, siens, L)
+            return None if a is None or b is None and not (isinstance(d[3], int) and d[3] > 0) else max(a, L - 1 if b is None else b)
+        if d[0] == "bin" and d[1] == "+" and ("var", v) in (d[2][:2], d[3][:2]):
+            p = bits_surs(d[3] if d[2][:2] == ("var", v) else d[2], vs, siens, L)
+            return p + 40 if p is not None and p + 40 < L - 1 else None
+        return bits_surs(d, vs, siens, L)
+    tour = 0
+    while True:
+        tour, nouv = tour + 1, {}
+        for v in vs:
+            ns = [une(v, d) for d in defs[v]]
+            if None not in ns and (tour <= 8 or max(ns) == vs[v]):
+                nouv[v] = max(ns)
+        if nouv == vs:
+            return vs
+        vs = nouv
+
+
+def signer_doux(x):
+    """0.949 : les textes et les flottants ont trouvé leurs opérateurs (typer_textes) : ceux qui restent marqués comptent le signe"""
+    if isinstance(x, list):
+        return [signer_doux(y) for y in x]
+    if not isinstance(x, tuple) or not x or isinstance(x, EnumNombre):
+        return x
+    x = tuple(signer_doux(y) if isinstance(y, (list, tuple)) else y for y in x)
+    if len(x) > 2 and isinstance(x[1], SigneDoux):
+        o = str(x[1])
+        return x[:1] + (SigneDoux(REL_SIGNE[o] if x[0] == "bin" else f"__{o}_relatif"),) + x[2:]
+    return x
 
 
 def typer_relatifs(fs, types_champs, lignes_champs):
@@ -12021,20 +12212,24 @@ def typer_relatifs(fs, types_champs, lignes_champs):
         if isinstance(x, list):
             out = []
             for y in x:
-                if (isinstance(y, tuple) and y and y[0] == "pour"
-                        and (est_relatif(y[2], env, tenv) or est_relatif(y[3], env, tenv))):
-                    # une boucle entre deux bornes relatives : « soit début = a; pour k dans 0..max(b - début, 0) {
-                    # soit i = début + k; … } » (le compte sans signe d'un écart positif)
+                if isinstance(y, tuple) and y and y[0] == "pour" and est_sur(y[2]) and (
+                        doux[0] or not est_relatif(y[2], env, tenv) and not est_relatif(y[3], env, tenv)):
+                    # 0.949 : « pour i dans 0..n » : n peut être négatif (aucun tour) ; une borne sûre : comme avant
+                    pas = y[6] if len(y) > 6 else 1
+                    out.append(signer(y[:6] + (pas if est_sur(y[3]) else PasSigne(pas),), env, tenv, cpt))
+                    continue
+                if isinstance(y, tuple) and y and y[0] == "pour":
+                    # une boucle dont le début peut être négatif : « soit début = a; pour k dans 0..b - début { soit i = début + k; … } »
+                    # (la borne se compare avec son signe)
                     cpt[0] += 1
-                    var, a0, b, corps, l, pas = y[1], y[2], y[3], y[4], y[5], y[6]
+                    var, a0, b, corps, l, pas = y[1], y[2], y[3], y[4], y[5], y[6] if len(y) > 6 else 1
                     ha, hk = f"__rela{cpt[0]}", f"__relk{cpt[0]}"
                     a1 = signer(a0, env, tenv, cpt)
                     ecart = signer(("bin", "-", b, ("var", ha, l)), env, tenv, cpt)
-                    xs = signer([("soit", var, ("bin", "+", ("var", ha, l), ("var", hk, l)), l, None)] + list(corps),
+                    xs = signer([("soit", var, ("bin", "+", ("var", ha, l), ("var", hk, l)), l, None, "chaque")] + list(corps),
                                 env, tenv, cpt)
                     out.append(("soit", ha, a1, l, None))
-                    out.append(("pour", hk, ("nombre", 0), ("appel", "__max_relatif", [ecart, ("nombre", 0)], l), xs, l,
-                                pas))
+                    out.append(("pour", hk, ("nombre", 0), ecart, xs, l, PasSigne(pas)))
                     continue
                 out.append(signer(y, env, tenv, cpt))
             return out
@@ -12045,6 +12240,13 @@ def typer_relatifs(fs, types_champs, lignes_champs):
         y = tuple(signer(z, env, tenv, cpt) if isinstance(z, (tuple, list)) else z for z in x)
         if y[0] == "bin" and y[1] in REL_SIGNE and (est_relatif(y[2], env, tenv) or est_relatif(y[3], env, tenv)):
             y = ("bin", Signe(REL_SIGNE[y[1]])) + y[2:]
+        elif (y[0] == "bin" and y[1] in REL_SIGNE and y[1] != ">>" and not (est_sur(y[2]) and est_sur(y[3]))
+              and all(z[0] == "nombre" or z[0] not in NOMBRES_ECRITS for z in y[2:4])):
+            y = ("bin", SigneDoux(y[1])) + y[2:]              # 0.949
+        elif (y[0] == "appel" and y[1] in ("min", "max") and type(y[1]) is str and len(y[2]) == 2 and y[1] in du_prelude
+              and not est_relatif(y[2][0], env, tenv) and not est_relatif(y[2][1], env, tenv) and not (est_sur(y[2][0]) and est_sur(y[2][1]))
+              and all(z[0] == "nombre" or z[0] not in NOMBRES_ECRITS for z in y[2])):
+            y = ("appel", SigneDoux(y[1])) + y[2:]
         if (y[0] == "appel" and y[1] in ("min", "max") and len(y[2]) >= 2 and y[1] in du_prelude
                 and (est_relatif(y[2][0], env, tenv) or est_relatif(y[2][1], env, tenv))):
             y = ("appel", "__min_relatif" if y[1] == "min" else "__max_relatif") + y[2:]
@@ -12054,7 +12256,10 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             y = y[:4] + (sig_sans_relatif(y[4] or sig_de(y[2])),) + y[5:]
         return y
 
-    boites = {}
+    def est_sur(e):
+        return not doux[0] or bits_surs(e, sures[0], siens, large) is not None
+
+    boites, sures, doux, siens, large = {}, [{}], [True], {f.nom for f in fs} - du_prelude, 64 if COMPAT_64 or not ENTIER_LARGE else 128
     for f in fonctions_dans_l_ordre(fs):
         if getattr(f, "origine", "") == "prélude":
             continue
@@ -12070,6 +12275,8 @@ def typer_relatifs(fs, types_champs, lignes_champs):
         while soits(f.corps, env, tenv) > 0:
             pass
         boites[f.prof] = (set(env), set(tenv)), (dict(anid_v), dict(sigs))
+        doux[0] = lieu_mot(f.ligne) >> 16 not in HEXAS
+        sures[0] = variables_sures(f, siens, large) if doux[0] else {}
         f.corps = signer(f.corps, env, tenv, [0])
         if f.boites:
             f.corps = rentrer_dans_les_boites(f.corps, f.prof, {})
@@ -12408,7 +12615,9 @@ def typer_textes(fs, types_champs, montre=None):
     def rendre_signe(x):
         """0.947 : abs(x) < 0.1, abs(x) / 2.0, max(abs(x), y) : x est un flottant : l'opérateur redevient le sien"""
         if x[0] == "bin" and isinstance(x[1], Signe) and flottant_signe(x[1], nombre_de(x[2]), nombre_de(x[3])):
-            return ("bin", SIGNE_REL[x[1]]) + x[2:]
+            return ("bin", SIGNE_REL.get(x[1], str(x[1]))) + x[2:]
+        if x[0] == "appel" and isinstance(x[1], SigneDoux) and any(nombre_de(a) in FLOTTANTS for a in x[2]):
+            return ("appel", str(x[1])) + x[2:]
         if x[0] == "appel" and x[1] in SIGNES_MOTS and all(a[0] == "nombre" or nombre_de(a) in FLOTTANTS for a in x[2]) \
                 and any(a[0] != "nombre" for a in x[2]):
             return ("appel", SIGNES_MOTS[x[1]]) + x[2:]
@@ -14632,6 +14841,7 @@ def rien_a_lancer(fs):
 def _compiler(src, prelude=True, optim=True, partition=True, melange=None, remplacer=None):
     if remplacer is None:
         PROVENANCE_PLACE[0] = PROVENANCE_DEBUT
+    HEXAS.clear()
     regler_largeur(ENTIER_LARGE_DEFAUT and not COMPAT_64)   # le langage du SPU-64 sur Lugus : l'entier de Dunon
     a = Analyseur(lexer(src))
     a.compat = COMPAT_64
@@ -14692,6 +14902,9 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
     trampoline = resoudre_valeurs(fs)          # 0.940 : d'abord : le type d'une fonction en valeur peut être relatif
     typer_relatifs(fs, a.types_champs, a.lignes_champs)
     typer_textes(fs, a.types_champs, montre)
+    for f in fs:
+        if getattr(f, "origine", "") != "prélude":
+            f.corps = signer_doux(f.corps)
     if not COMPAT_64:                          # 0.939 : « dunon; » : flottant(), pi()… restent ceux de 64 bits
         vers_lugus(fs)
     # 0.62 : une fonction du programme qui porte le nom d'une fonction intégrée est refusée avant l'élagage, comme

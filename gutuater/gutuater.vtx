@@ -5,6 +5,7 @@
 //
 //     lugus gutuater/gutuater.vtx      (il lit une ligne : le nemeton du programme)
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "synapse.vtx";
 importer "carnet.vtx";
 

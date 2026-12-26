@@ -6,6 +6,7 @@
 // Le rayon avance voxel par voxel (parcours exact de Amanatides et Woo) et sait toujours par quelle face il est entré :
 // une normale qui ne fait pas face au rayon est remplacée par celle de cette face, pour ne jamais confondre les faces.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante W = 256;
 constante H = 256;
 constante IMAGE = 300000;          // @2[IMAGE + py·W + px]

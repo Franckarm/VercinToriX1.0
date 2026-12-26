@@ -8,6 +8,7 @@
 //     gobatix --potion RECETTE.potion SORTIE      sans fenêtre : SORTIE.gob, SORTIE.png, et le jugement du Druide (pour une IA)
 //   la souris : gauche sculpte, droite tourne, milieu déplace, molette approche.
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "coeur.vtx";
 
 fonction principal() {

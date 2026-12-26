@@ -1,0 +1,8 @@
+importer "couleur_hex.vtx" comme mots;
+fonction plus_grand(a, b) { retour a > b; }
+fonction combien(n) { soit k = 0; pour i dans 0..n { k += 1; si k == 5 { retour k; } } retour k; }
+fonction principal() {
+    afficher(mots.plus_clair(-1, 5), plus_grand(-1, 5));
+    afficher(mots.moitie_du_mot(-1) == (1 << 127) - 1, -1 / 2);
+    afficher(mots.combien(-1), combien(-1));
+}

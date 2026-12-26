@@ -10,6 +10,7 @@
 //          5 les images depuis le dernier changement, 6 les changements, 7 la cible (µs par image ; 0 : sans régulateur)
 // réglage belenos.cadence 0 0 2000 utilisateur | les images par seconde visées par le régulateur de l'image (0 : sans lui)
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante RG_FMAX = 4;
 
 fonction regler_debut(cadence) {

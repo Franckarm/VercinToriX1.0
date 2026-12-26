@@ -12,6 +12,7 @@
 // regard est écrit une fois pour le processeur et pour la carte (regarder_1 appelle regarder_0 : la carte n'a pas de
 // pile) ; le programme principal pose l'échelle (RN, RD) et importe ce fichier.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante W = 1280;
 constante H = 720;
 constante TUILES = 2 * RN / RD;    // TUILES × TUILES tuiles

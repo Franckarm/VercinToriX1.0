@@ -12,6 +12,7 @@
 //     à chaque image.
 // CB : par bloc, (indice de sa brique cuite << 8) | sa distance ; CC : les briques cuites, 512 mots chacune.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante CB = 209 << 24;
 constante CC = 210 << 24;
 constante CU = 211 << 24;            // 0 : briques cuites, 1 : côté (en blocs), 2 : les pas du rayon (0.916), 8 + i : le bloc de la brique i

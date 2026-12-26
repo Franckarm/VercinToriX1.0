@@ -20,6 +20,7 @@
 // Il lit les carnets de Gutuater et du Vergobret de chaque programme du nemeton et les range dans son cube ; il dit ce
 // qu'il sait de la machine. Lugus, ou le code machine (0.864).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "maponos.vtx";
 importer "rythme.vtx";
 importer "lecons.vtx";

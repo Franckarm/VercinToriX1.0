@@ -16,7 +16,7 @@ def convertir(src,casse=False,graine=0):
             out.append(l); continue
         c=code.rstrip()
         if nu.count(';')==1 and nu.rstrip().endswith(';') and nu.count('(')==nu.count(')') and nu.count('{')==nu.count('}') and nu.count('[')==nu.count(']') \
-                and not re.match(r'\s*(importer|dunon|taranis|tracer|donnees|cube|taranis\w*)\b',nu):
+                and not re.match(r'\s*(importer|donnees|cube)\b',nu):
             c=c[:-1]
             c=re.sub(r'^(\s*)soit (\w+) = (?!\s*$)',r'\1\2 est ',c)
             c=re.sub(r'^(\s*)soit (\w+)(: ?[\w\[\]]+) = (?!\s*$)',r'\1\2\3 est ',c)

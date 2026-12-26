@@ -32,6 +32,7 @@
 // le parent et la variante tour à tour, gardée si elle va plus vite (3 % par paire, les règles de Gutuater) ; son ARN
 // (PROG.arn : « deballer MOL 0 ») est lu par la forge. Le résultat ne change jamais : le déballage est exact.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "../bibliotheque/codon.vtx";
 
 constante F_POINTS = 4040;

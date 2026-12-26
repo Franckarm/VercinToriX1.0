@@ -3,6 +3,7 @@
 //     forgé : python forge/forge128.py belenos/cubes_gif.vtx -o cubes_gif.exe ; VTX_GIF=cubes_gif.gif cubes_gif.exe
 // 0.833 : le graphique compte en 64 bits (comme Taranis et les références) : Dunon
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante RN = 1;
 constante RD = 1;
 importer "cubes_film.vtx";

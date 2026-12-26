@@ -3,6 +3,7 @@
 // mots, puis chaque liaison est remontée d'atome en atome, jusqu'aux constantes et aux entrées. Les mêmes phrases que la machine
 // Rust (vtx-rs/src/provenance.rs). Inséré dans l'outil (vtx.vtx) : vtxc est le compilateur, lg_… la machine des mots.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 // une case de la trace, une fois le programme joué
 fonction trace(a) {
     retour lg_lire((3 << 62) | a);

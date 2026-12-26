@@ -1,3 +1,4 @@
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "rendu3.vtx";
 importer "donnees_monde.vtx";
 

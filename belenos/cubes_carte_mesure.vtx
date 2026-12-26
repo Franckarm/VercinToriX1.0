@@ -5,6 +5,7 @@
 //     VTX_CARTE=0 : jamais ; sinon le vergobret choisit en mesurant ; VTX_TARANIS=1 : ce que fait la carte
 // 0.833 : le graphique compte en 64 bits (comme Taranis et les références) : Dunon
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante RN = 1;
 constante RD = 1;
 importer "cubes_tapis.vtx";

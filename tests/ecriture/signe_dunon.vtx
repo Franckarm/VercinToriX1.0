@@ -1,0 +1,78 @@
+dunon;
+// 0.949 : un entier compte son signe, partout : <, <=, >, >=, /, %, min, max, les bornes des boucles, les constantes
+constante FROID = -7 / 2;
+constante RESTE = -7 % 3;
+structure Point { x, y }
+
+fonction moitie(a, b) { retour (a + b) / 2; }
+fonction compte(a, b) { soit k = 0; pour i dans a..b { k += 1; ecrire(i, " "); } retour k; }
+fonction rang(t, x) {
+    // la recherche par moitiés, qui descend jusqu'à -1
+    soit bas = 0; soit haut = longueur(t) - 1;
+    tantque bas <= haut {
+        soit m = (bas + haut) / 2;
+        si t[m] == x { retour m; }
+        si t[m] < x { bas = m + 1; } sinon { haut = m - 1; }
+    }
+    retour -1;
+}
+fonction inserer(t) {
+    // le tri par insertion, dont l'indice passe sous zéro
+    pour i dans 1..longueur(t) {
+        soit v = t[i]; soit j = i - 1;
+        tantque j >= 0 && t[j] > v { t[j + 1] = t[j]; j -= 1; }
+        t[j + 1] = v;
+    }
+}
+reaction bornes(t) -> s: texte {
+    = max pour chaque x dans t : x     -> haut
+    = min pour chaque x dans t : x     -> bas
+    = "de " + texte(bas) + " à " + texte(haut)  -> s
+}
+
+fonction principal() {
+    soit n = -1;
+    afficher(n < 5, n > 5, n <= -1, n >= 0, 5 > n, 0 <= n);
+    si n < 5 { afficher("oui"); } sinon { afficher("non"); }
+    afficher(n / 2, -7 / 2, -7 % 3, 7 / -2, 7 % -3, -8 / -2, moitie(-3, -5));
+    afficher(FROID, RESTE);
+    afficher(min(n, 3), max(n, 3), min(-4, n), max(-4, n), abs(n));
+    pour i dans 0..n { afficher("jamais"); }
+    pour i dans 0..=n { afficher("jamais"); }
+    afficher(compte(-2, 3), compte(3, -2), compte(0, -1), compte(-5, -3));
+    pour i dans n..2 { ecrire(i, " "); }
+    pour i dans n..=2 { ecrire(i, " "); }
+    pour i dans -3..4 par 2 { ecrire(i, " "); }
+    pour i dans -2..3 par -1 { ecrire(i, " "); }
+    afficher();
+    afficher(rang([-9, -4, 0, 3, 8], -9), rang([-9, -4, 0, 3, 8], 8), rang([-9, -4, 0, 3, 8], -10));
+    soit t = [3, -1, 4, -1, 5, -9, 2, 6];
+    inserer(t);
+    afficher(t, maximum(t), minimum(t), somme(t) / longueur(t));
+    trier(t); inverser(t);
+    afficher(t);
+    afficher(bornes(t), " ", bornes([-3, -8, -5]));
+    soit p = Point { x: -10, y: 4 };
+    afficher(p.x < p.y, p.x / 3, p.y % 3, p.x % 4);
+    p.x /= 3; p.y -= 9;
+    afficher(p.x, p.y, p.y < p.x);
+    soit f = fonction(a) { retour a < 0; };
+    afficher(f(-3), f(3), f(0));
+    // une descente : pas de tour de trop
+    soit k = 3; soit s = 0;
+    tantque k >= 0 { s += k; k -= 1; }
+    afficher(k, s);
+    // la moitié d'un écart, un pas du hasard : ce que l'on écrit sans y penser
+    soit x = 2; soit but = 12;
+    tantque x != but { soit d = (but - x) / 2; si d == 0 { d = si but < x { -1 } sinon { 1 }; } x += d; }
+    afficher(x);
+    soit e = selon n { -3..0 { "sous zéro" } 0..10 { "petit" } autre { "grand" } };
+    afficher(e);
+    // les autres nombres gardent leur sens
+    soit u: entier_64 = 18446744073709551615;
+    afficher(u > 5, u / 2, min(u, 3));
+    soit v = -2.5;
+    afficher(v < 0.0, v < n, n < v, max(v, n), min(v, 1.0));
+    // « >> » glisse les bits : le mot, pas le nombre
+    afficher((-16) .>> 2, -16 / 4);
+}

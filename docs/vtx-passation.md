@@ -2635,3 +2635,19 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Restent au dépôt, jamais livrés : Senos (SPU-32, `vtxc/vtxc.vtx`, le Rust de `main.rs`) et l'ancien compilateur de Dunon
   (`vtxc64.vtx`, qui connaît encore `entier_32`). Des essais de la machine Rust s'en servent. À retirer avec le grand ménage de la 1.0.
 - Version 948.
+
+## 0.949 : un entier compte son signe ; « hex; »
+- `SigneDoux` (vtx128.py), `expl == 2` (vtxc128.vtx) : la marque d'un `<`, `/`, `min`… qu'on n'a pas écrit signé. `typer_relatifs` la pose,
+  `typer_textes` la lit comme l'opérateur écrit (un texte, un flottant, un entier_64 gardent le leur), `signer_doux` la signe quand tous les
+  types sont trouvés, `rendre_doux` (le générateur, types des variables connus) la rend à qui n'a pas de signe.
+- `variables_sures`, `bits_surs` : une variable dont toutes les valeurs sont prouvées positives, et sur combien de bits ; l'opérateur sans
+  signe reste alors, au mot près.
+- `rendre_doux` garde l'identité des corps partagés (les segments d'une boucle : `locales` les reconnaît à leur `id`).
+- `hex;` : `HEXAS` (les numéros de fichier, `lieu_mot(l) >> 16`), `en_hexa(l)` ; en vtx `f.hexa`, calculé avant que le prélude soit lu.
+- La forge Python a son propre chemin (`compiler_arbre`) : toute passe ajoutée à `_compiler` doit y être ajoutée. Il y manquait
+  `typer_relatifs`, `signer_doux`, `poser_lieux`.
+- `SEULS_SUR_LEUR_LIGNE` : `dunon`, `hex`, `tracer`… se lisent aussi sans « ; », seuls sur leur ligne.
+- `vtxc/ogmios_embarque.py` recopie des modules dans un seul texte : leurs `hex;` s'en vont (un seul, en tête).
+- Tests : `tests/ecriture/signe*.vtx`, `refus_hex`, `tests/phrases/directive*.vtx`, « le signe des entiers » dans `forge/test_forge128.py`,
+  les 300 cas signés de `tests/test_vtx128.py`.
+- Version 949.

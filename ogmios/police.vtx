@@ -2,6 +2,7 @@
 // La police quaternaire d'Ogmios (0.863) : 8 × 16 points par caractère, un quit par point (0 le fond, 1 et 2 le bord
 // lissé, 3 l'encre). Pour chacun : son numéro Unicode, puis ses deux mots de 128 bits (les rangées 0 à 7, 8 à 15).
 // Tracée d'après DejaVu Sans Mono (Bitstream Vera, licence libre : https://dejavu-fonts.github.io/License.html).
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 donnees @2[4600000] = {
     33, 0x2800280028002800000000000000000, 0x2800280000002800280,
     34, 0x9700970097009700000000000000000, 0x0,

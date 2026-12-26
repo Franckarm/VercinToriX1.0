@@ -4,6 +4,7 @@
 //     importer "../sucellos/sucellos.vtx";
 //     su_ouvrir(1280, 800);          … dessiner …          su_montrer();
 //     un bouton : su_bouton(x, y, l, h, "Ouvrir", commande, actif) ; un clic : su_commande_en(x, y) rend la commande
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "lettres.vtx";
 
 constante SU_F = 240;                         // le cube de l'image

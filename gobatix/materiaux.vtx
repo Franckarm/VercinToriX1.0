@@ -1,6 +1,7 @@
 // Les matériaux de Gobatix (0.3). Un point de matière porte un numéro de matériau (bits 48 à 55) ; son dessin n'est pas rangé :
 // il se calcule là où on le regarde (le veinage du bois, les écailles, les briques…), aussi fin qu'on s'approche. Le même
 // dessin sert de relief : il penche la lumière (profondeur à l'œil), et le pinceau « Relief » le sculpte pour de bon.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante NMAT = 16;
 constante MT = 31800000;            // par matériau : 0 sa couleur, 1 la seconde, 2 brillance, 3 métal, 4 dessin, 5 relief
 constante MPV = 31810000;           // son aperçu, 44 x 44 points

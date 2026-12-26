@@ -1,6 +1,7 @@
 // Volume de démonstration N³ dans l'étage 1 (N est une constante du programme qui importe ce fichier) :
 // une montagne enneigée sur un sol de neige, et une sphère rouge qui flotte. Voxel (x, y, z) = @1[(z·N + y)·N + x].
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 fonction ecart(a, b) {
     si a > b {
         retour a - b;

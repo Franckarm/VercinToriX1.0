@@ -2,6 +2,7 @@
 // 0.905 : les réponses du Druide (ce que le parloir répondait seul) : le parloir (druide/parloir.vtx) et le Druide en
 // service (druide/service.vtx) répondent de la même façon. Les demandes et le codage : voir druide/parloir.vtx.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "charte.vtx";
 importer "debat.vtx";
 importer "reseau.vtx";

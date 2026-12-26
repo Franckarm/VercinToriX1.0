@@ -5,6 +5,7 @@
 // par Rust (section 3 de l'essai).
 //     vtx forger belenos/gergovie_machine.vtx --x64 --seul -o gergovie_machine ; gergovie_machine
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 taranis_dire;
 constante RN = 1;
 constante RD = 1;

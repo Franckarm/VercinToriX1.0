@@ -6,6 +6,7 @@
 // À chaque image, une requête qui évolue avec le temps est comparée aux six clés ; chaque souvenir pèse
 // 65536 / 2^(écart >> 11) (un softmax en base 2, comme Pégase) et les paramètres sont la moyenne pondérée, voie par voie.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante MEM = 460000;
 
 fonction souvenirs() {

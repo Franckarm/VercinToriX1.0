@@ -9,6 +9,7 @@
 //     vrai (2) : plein, d'une seule matière      variable (3) : le bord ; lui seul garde ses 512 points
 // Les points du bord sont rangés dans des cases (un cube plein ne coûte presque rien : on ne garde que sa peau).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante UN = 65536;
 constante E = 31200000;            // l'état (voir gobatix.vtx)
 constante E_NANN = 16;

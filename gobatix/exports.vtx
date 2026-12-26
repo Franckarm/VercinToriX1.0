@@ -10,6 +10,7 @@
 // écrit seulement les bits (f32_bits : une fraction d'entiers rangée au format de la norme IEEE 754), comme il écrit les
 // octets d'un PNG. Le FBX (un format fermé d'Autodesk) viendra après, vérifié dans Blender.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante E_JB = 340;               // le JPEG : les bits en attente, leur nombre
 constante E_JN = 341;
 constante E_JC = 342;               // le canal

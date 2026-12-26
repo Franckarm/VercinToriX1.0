@@ -28,6 +28,7 @@
 // moins aussi bien, il transmet « cout A B » à l'ARN du Vergobret de Taranis : le réflexe (__xk_vg_choix) garde au
 // processeur, dès son deuxième lancement, une boucle que la carte ne battrait pas, sans la mesure coûteuse.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "reseau.vtx";
 importer "charte.vtx";
 

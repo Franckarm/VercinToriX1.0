@@ -20,6 +20,7 @@
 // 0.810 : la lumière se range dans le cube, en deux calques par tuile (un octet par point de surface) : le ciel, une fois
 // pour toutes ; la clepsydre, refaite quand le soleil bouge. L'œil qui vole ne paie plus qu'un rayon par point.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante W = 1280;
 constante H = 720;
 constante TUILES = 2 * RN / RD;    // TUILES × TUILES tuiles

@@ -6,6 +6,7 @@
 // La lumière met une centaine de pas à traverser la coupe : on la voit couler, puis se poser.
 // 0.833 : le graphique compte en 64 bits (comme Taranis et les références) : Dunon
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "rouleau_scene.vtx";
 
 constante ZOOM = 3;

@@ -16,6 +16,7 @@
 // La mémoire de Lugus : des pages de 65 536 mots (et leurs brins), prises au système au premier besoin ; une table de
 // 65 536 pages par étage (les indices jusqu'à 2^32).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 // ------------------------------------------------------------------------------------------- les places
 constante G = 1000;            // @2 : l'état de Gobannos
 constante G_C = 0;             // les octets du code

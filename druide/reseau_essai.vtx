@@ -2,6 +2,7 @@
 // d'entre elles (e3, non e7, e20) ; e11 dit la réponse une fois sur deux et son contraire l'autre (une contradiction) ;
 // les autres de 0 à 63 sont du hasard ; les 64 du second mot ne sont jamais sues. Deux réseaux apprennent chacun sur
 // sa moitié des exemples, puis on les juge sur des exemples neufs, seuls, puis réunis (fusion, consensus).
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "reseau.vtx";
 
 fonction logique_au_hasard() {

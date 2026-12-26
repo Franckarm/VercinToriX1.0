@@ -92,7 +92,8 @@ def tronc(a, b):
     return -q if (a < 0) != (b < 0) else q
 
 
-SRC2 = """
+# 0.949 : « hex; » (les entiers sans signe) et sans lui (les entiers comptent leur signe) : les mêmes cas
+SRC2 = """hex;
 fonction principal() {
     soit n = entrée();
     pour i dans 0..n {
@@ -114,6 +115,16 @@ def attendu2(a, b, k):
     o += [(a << k) & M64, a >> k, (sa >> k) & M64, a & b, a | b, a ^ b, ~a & M64]
     o += [int(a < b), int(a <= b), int(sa < sb), int(sa >= sb), int(a == b)]
     o += [abs(sa) & M64, min(a, b), max(a, b)]          # min et max se rangent comme a < b : sans signe
+    return o
+
+
+def attendu2_signe(a, b, k):
+    """les entiers comptent leur signe : a / b comme a ./ b, a < b comme a .< b (et % <= min max)"""
+    o = attendu2(a, b, k)
+    sa, sb = s64(a), s64(b)
+    o[3], o[4] = o[5], o[6]
+    o[14], o[15] = int(sa < sb), int(sa <= sb)
+    o[20], o[21] = min(sa, sb) & M64, max(sa, sb) & M64
     return o
 
 
@@ -143,6 +154,14 @@ verifier(f"entier (64 bits) : opérations, signées comprises ({len(cas2)} cas)"
          not ec and len(sor2) == len(att2),
          f"{len(ec)} écart(s) ; premier : cas {ec[0] // par if ec else '-'}, place {ec[0] % par if ec else '-'}, "
          f"{sor2[ec[0]] if ec else ''} au lieu de {att2[ec[0]] if ec else ''} ; longueurs {len(sor2)}/{len(att2)}")
+SRC2S = SRC2.replace("hex;\n", "", 1)
+att2 = [v for a, b, k in cas2 for v in attendu2_signe(a, b, k)]
+sor2, _, _ = lancer(SRC2S, ent2)
+ec = [i for i, (u, v) in enumerate(zip(sor2, att2)) if u != v]
+verifier(f"entier (64 bits) : le signe compté sans rien écrire ({len(cas2)} cas)",
+         not ec and len(sor2) == len(att2),
+         f"{len(ec)} écart(s)" + (f" ; premier : cas {ec[0] // par}, place {ec[0] % par}, {sor2[ec[0]]} au lieu de {att2[ec[0]]}" if ec else "")
+         + f" ; longueurs {len(sor2)}/{len(att2)}")
 
 # ------------------------------------------------------------------ 3. flottants quaternaires de 64 bits
 SRC3 = """

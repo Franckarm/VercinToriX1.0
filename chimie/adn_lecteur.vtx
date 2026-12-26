@@ -16,6 +16,7 @@
 // texte avec ses modules (G_ASSEMBLE : son chemin, ou POSE : dans TEXTE).
 //
 // La mémoire (étage 2) : les mots (deux moitiés de 64 bits), les témoins, GF(256), les brouillons du décodage.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante RIEN = 0 - 1;          // un fichier qui ne s'ouvre pas, la fin d'une lecture
 constante REFUS = 0 - 2;         // un nom refusé (cube_mere), un dossier absent
 constante POSE = 1;              // (0.939) à la place d'un chemin : c'est déjà en mémoire

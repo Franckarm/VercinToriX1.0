@@ -18,6 +18,7 @@
 // La fusion, un jour : le livre de Maponos deviendra une région du cube du Druide, en lecture seule, que seuls Claude
 // et le créateur réécrivent ; le cahier y est déjà, à côté.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante F_LECONS = 4105;
 
 fonction lecon_nom_etat(e): texte {

@@ -6,6 +6,7 @@
 //      « régulier » : des faces égales, détendues puis reposées sur la peau.
 // « Creux sans polygones » : l'antimatière n'entre pas dans le maillage. La coque reste celle d'avant le creux ; à l'écran,
 // chaque point de la coque qui tombe dans l'antimatière est rendu au cube, dont le rayon continue jusqu'au fond du creux.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante PG_I = 103 << 24;         // par case : son sommet, plus un
 constante PG_S = 104 << 24;         // par sommet, 16 mots : 0 x y z (en 1/65536), 3 couleur, 4 à l'écran : x y (1/16), 6 la profondeur,
                                     //   7 la case, 8 sa pente (1024), 11 le sommet qui le remplace, 12 à 15 de l'ouvrage

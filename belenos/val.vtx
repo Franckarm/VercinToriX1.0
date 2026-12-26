@@ -7,6 +7,7 @@
 // et le même calcul en C dans val_ref.c (la même image au point près : on compare les temps à armes égales).
 // 0.833 : le graphique compte en 64 bits (comme Taranis et les références) : Dunon
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "val_scene.vtx";
 
 fonction principal() {

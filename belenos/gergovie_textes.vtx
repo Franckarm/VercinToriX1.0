@@ -4,6 +4,7 @@
 // prise pour la table des imports et les textes se perdaient). « taranis_dire; » : chaque boucle dite à la forge.
 // Le monde n'est pas fait (l'horloge n'est jamais nulle d'un bit à 7) : seuls les textes comptent.
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 taranis_dire;
 constante RN = 1;
 constante RD = 1;

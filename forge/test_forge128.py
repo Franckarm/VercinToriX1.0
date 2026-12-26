@@ -63,6 +63,16 @@ SERRES = [
      "@0[3] = 1; sortie(a[5]); }"),
 ]
 cas += [(nom, src, [], False) for nom, src in SERRES]
+# 0.949 : les entiers comptent leur signe, sans rien écrire (et pas dans un fichier écrit avec « hex; »)
+SIGNE = """fonction v(i) { si i == 0 { retour 1; } retour 0 - i; }
+fonction somme_de(a, b) { soit s = 0; pour i dans a..b { s += i; } retour s; }
+fonction principal() {
+    soit n = entrée();
+    afficher(v(n) < v(1), v(n) >= v(1), v(7) / v(n), v(7) % 3, min(v(n), v(1)), max(v(n), v(1)), n - 5 < n, -1 < n, somme_de(-4, 2));
+    soit t = [3, -9, 4]; soit m = 1000; pour x dans t { si x < m { m = x; } } afficher(m, m / 2, m >> 120);
+}"""
+cas += [("le signe des entiers (0.949)", SIGNE, [0], False), ("le signe des entiers, en 64 bits (0.949)", "dunon;\n" + SIGNE.replace("120", "60"), [0], False),
+        ("les entiers sans signe : « hex; » (0.949)", "hex;\n" + SIGNE.replace("somme_de(-4, 2)", "0"), [0], False)]
 for k in range(N):
     src = G(random.Random(GRAINE * 7919 + k)).programme()
     cas.append((f"hasard {k} [64]", src, [], True))

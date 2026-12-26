@@ -23,6 +23,7 @@
 // Il lit trois lignes : le nemeton, la boîte, les minutes d'accord (« --essai » à la place des minutes : répondre à ce
 // qui attend, une fois, sans attendre : pour l'essai).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "repondre.vtx";
 
 fonction principal() {

@@ -10,6 +10,7 @@
 // Une ligne par conseil : « conseil|ÉTAT|LIGNE|LE TEXTE|LA POTION » (la potion peut être vide) ; puis « savoir|… » pour
 // ce que les autres agents ont appris ; la dernière ligne : « fin|N » (le nombre de conseils).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 fonction lire_fichier(nom: texte): texte {
     soit canal = ouvrir_lecture(nom);
     si canal == (0 - 1) {

@@ -26,6 +26,7 @@
 //     lugus belenos/auvergne.vtx            -> belenos/auvergne.png (2048 × 1080, le 2K du cinéma)
 // 0.833 : le graphique compte en 64 bits (comme Taranis et les références) : Dunon
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 
 constante K = 1;                   // 1 : le 2K (2048 × 1080) ; 2 : le 4K du cinéma (4096 × 2160)
 constante W = 2048 * K;

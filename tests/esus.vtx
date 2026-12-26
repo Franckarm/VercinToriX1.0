@@ -1,3 +1,4 @@
+hex;                      // des mots de 128 bits, sans signe (0.949) : « / » et « % » divisent tout le mot, « ./ » et « .% » comptent le signe
 // 0.835 : Ésus : la division et le reste par une constante, sur 128 bits (tests/test_esus.py)
 // 0.835 : les accumulateurs : bornés (ou-exclusif, masque, reste) ou non (une somme, un produit, un décalage qui
 // grandissent au-delà de 64 bits) : une borne fausse couperait un nombre, la sortie le montrerait

@@ -7,6 +7,7 @@
 // 0.903 : aussi au-dessus de 4096 tours (jusqu'à 262144), avec VTX_BANC=oui : la règle du coût se tait, le Vergobret
 // mesure à toute taille ; le Druide en apprend ce que coûte la carte (sa partie fixe, son prix par tour).
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 taranis;
 
 constante M = 4294967295;

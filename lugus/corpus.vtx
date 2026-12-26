@@ -1,3 +1,4 @@
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "lugus.vtx";
 // le corpus de conformité de Lugus (spu128/corpus128.txt), joué par Lugus en vtx : une ligne comme CPU.ligne_corpus()
 fonction lg_ligne(): texte {

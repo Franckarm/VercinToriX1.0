@@ -11,6 +11,7 @@
 //     NOM.forges, une par signature).
 // Il écrit nemeton/druide.sante ; le parloir le sert (« sante »).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 fonction sante_champ(t: texte, champ: texte): texte {
     pour l dans decouper(t, "\n") {
         soit m = mots(l);

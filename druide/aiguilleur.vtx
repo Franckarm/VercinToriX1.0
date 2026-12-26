@@ -10,6 +10,7 @@
 // Le Druide en dit la liste à chaque lecture (« réveillés … ; endormis … ») ; l'état est gardé au nemeton
 // (druide.aiguilleur : « agent EMPREINTE SECONDE »).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 fonction aig_empreinte(t: texte) {
     soit h = 14695981039346656037;
     pour i dans 0..longueur(t) {

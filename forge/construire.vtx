@@ -7,6 +7,7 @@
 //      parent, octet pour octet : le point fixe. Le nouveau vtx : DOSSIER/vtx_neuf (vtx_neuf.exe).
 //
 //     construire DOSSIER VTX [--verifier]       (--verifier : dit ce qui changerait dans les deux, n'écrit rien)
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "assembleur.vtx";
 
 constante SRC = 33554432;        // étage 2 : vtxc128.vtx ou vtx.vtx, un caractère par mot
@@ -325,6 +326,21 @@ fonction manque(nom: texte) {
     afficher("construire : il manque " + nom);
     quitter(1);
 }
+// 0.949 : un module recopié (k caractères en z) perd sa ligne « hex; » : Ogmios a la sienne, en tête (vtxc/ogmios_embarque.py)
+fonction sans_hex(z, k) {
+    soit j = 0;
+    soit saute = 0;
+    pour i dans 0..k {
+        si i == 0 || @2[z + i - 1] == 10 {
+            saute = i + 4 <= k && @2[z + i] == 'h' && @2[z + i + 1] == 'e' && @2[z + i + 2] == 'x' && @2[z + i + 3] == ';';
+        }
+        si saute == 0 {
+            @2[z + j] = @2[z + i];
+            j = j + 1;
+        }
+    }
+    retour j;
+}
 // Ogmios d'un seul tenant : ses deux importer remplacés par leurs fichiers
 fonction plus_ogmios(s: Suite, d: texte) {
     soit n = charger(d + "ogmios/ogmios.vtx", AUX);
@@ -352,7 +368,7 @@ fonction plus_ogmios(s: Suite, d: texte) {
                 p = q + longueur(imp2);
             }
             si k == 0 - 1 { manque("lugus/lugus.vtx ou ogmios/police.vtx"); }
-            plus_cite(s, z, k);
+            plus_cite(s, z, sans_hex(z, k));
         }
     }
 }

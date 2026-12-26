@@ -11,6 +11,7 @@
 // S'il change d'avis trois fois en quatre secondes, il hésite (variable) : il garde la finesse six secondes, le temps
 // que la machine se calme. Ce qu'il ne peut pas régler, il le conseille.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante E_OUTF = 320;             // l'outil de la Forge, gardé pendant les autres salles (0 : aucun)
 constante E_DRI = 321;              // le Druide : la durée d'une image de la vue (us, moyenne glissante)
 constante E_DRN = 322;              //   les images mesurées depuis le dernier changement

@@ -1,5 +1,6 @@
 // Monde de 32 x 32 cases assemblé à partir de quatre morceaux de 16 x 16 retrouvés par leur signature de fréquence.
 // Commandes, collisions, clés, portes, sortie, trousses de soin et points de vie.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "ennemis32.vtx";
 
 constante COSB = 4096;
@@ -40,7 +41,7 @@ fonction trouver_morceau(sig, place) {
         soit s = signature[j];
         soit score = 4194304 + 2 * gdot(sig, s) - gdot(s, s);
         scores_m[j] = score;
-        si score > meilleur {
+        si score .> meilleur {
             meilleur = score;
             ib = j;
         }

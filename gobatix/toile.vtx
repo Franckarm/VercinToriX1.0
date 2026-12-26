@@ -10,6 +10,7 @@
 // 0.929 (le créateur : « une toile plus grande, du 2K, du 4K ») : le côté se choisit, 1024, 2048 (au départ) ou 4096
 // (512 pour l'essai) ; la vue s'approche et s'éloigne (la molette) et se déplace (le bouton du milieu ou de droite) ;
 // annuler garde des tuiles de 64 x 64, seulement celles que le geste touche.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante TO = 130 << 24;           // la toile : un point par mot (0xRRGGBB), jusqu'à 4096 x 4096
 constante TU = 131 << 24;           // les tuiles d'avant (annuler) : les cubes 131 et 132
 constante TR = 136 << 24;           // les tuiles défaites (refaire) : les cubes 136 et 137

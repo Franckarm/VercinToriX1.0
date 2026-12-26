@@ -9,6 +9,7 @@
 // lancement se fait sans accord ; une qui dure est un réglage de l'utilisateur, dans les options du programme.
 // Les modules trop grands pour ses yeux (plus de 200 000 caractères : le compilateur, le runtime) : inconnu, dit tel.
 // → nemeton/druide.lecture ; le parloir et le chat : « lecture », « lecture NOM ».
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "conseiller_yeux.vtx";
 importer "modules.vtx";
 

@@ -44,7 +44,7 @@ def refus(t):
     return t[i:].split("\n")[0].strip() if i >= 0 else t.strip()[:200]
 
 
-noms = sorted(f[:-4] for f in os.listdir(D) if f.endswith(".vtx") and f != "geo.vtx")
+noms = sorted(f[:-4] for f in os.listdir(D) if f.endswith(".vtx") and f not in ("geo.vtx", "couleur_hex.vtx"))
 for n in noms:
     p, attendu = os.path.join(E, n + ".vtx"), os.path.join(D, n + ".txt")
     src = open(p, encoding="utf-8").read()

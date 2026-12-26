@@ -2,6 +2,7 @@
 // 0.834 : la division et le modulo de 128 bits (signés ou non, par zéro, le plus petit par -1, un diviseur de plus de
 // 64 bits). Gobannos les traduit aussi (ses routines R_DIV128, R_DIVS128) : l'exécutable donne la même sortie.
 //     lugus exemples128/division128.vtx
+hex;                      // des mots de 128 bits, sans signe (0.949) : « / » et « % » divisent tout le mot, « ./ » et « .% » comptent le signe
 fonction principal() {
     soit a = (1 << 100) + 12345;
     afficher(a / 7, a % 7);

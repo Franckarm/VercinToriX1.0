@@ -3,6 +3,7 @@
 // leurs preuves (Belnap), la méthode, les pièges, les décisions du créateur, des désirs et des questions. Rien de
 // Maponos n'entre dans les savoirs du Druide : le Druide le lit, le cite, et le confronte à ce qu'il mesure lui-même.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 // les lignes de Maponos (sans les commentaires) dont le genre (savoir, methode, piege, decision, desir, question) ou le
 // domaine d'un savoir est « quoi » ; « » : toutes
 fonction maponos_lignes(chemin: texte, quoi: texte): texte {

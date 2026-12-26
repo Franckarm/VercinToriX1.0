@@ -1,6 +1,7 @@
 // 0.898 : forge/test_x64.py le lance en code machine Linux (sans carte) : le Vergobret de Taranis lit son ARN, choisit
 // la façon qui attend sa paire, note ses temps (vergobret.mesures) ; VTX_VERGOBRET : le dossier
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 taranis;
 
 fonction principal() {

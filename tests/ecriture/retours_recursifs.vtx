@@ -14,7 +14,7 @@ fonction perm(t) {
     }
     retour r;
 }
-fonction mots(t) { si t == "" { retour []; } soit k = position(t, " "); si k > 1000 { retour [t]; } soit r = [t[..k]]; pour m dans mots(t[k + 1..]) { ajouter(r, m); } retour r; }
+fonction mots(t) { si t == "" { retour []; } soit k = position(t, " "); si k < 0 { retour [t]; } soit r = [t[..k]]; pour m dans mots(t[k + 1..]) { ajouter(r, m); } retour r; }
 fonction principal() {
     afficher(a(3), c(3)); afficher(d(3));
     afficher(inverse([1, 2, 3]), inverse(["x", "y"]), inverse([0.5, 1.5]));

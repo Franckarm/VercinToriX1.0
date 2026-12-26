@@ -12,6 +12,7 @@
 // fusion, consensus, logique(), comme_logique(), selon), les quits (<<q, >>q, x.q(i), min4, max4, addm4, gdot, cmp3,
 // qegal, nb_bits) et les comparaisons signées (.< .<= .> .>=, ./ .% .>> par le prélude).
 // Comme vtx ne convertit jamais un entier en référence, toutes les listes sont chaînées et typées.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 
 constante LDT_STT = 1;   // 0.70 : la machine vérifie t[i] elle-même (LDT, STT)
 
@@ -242,7 +243,7 @@ structure Molecule { nom, params: Param, atomes: Atome, contrats: Contrat, resul
 structure Var { nom, off, type, genre, haut, reg, score, suivant: Var, vdeb, vfin }   // vdeb, vfin : sa période (les vibrations)
 structure Fonction { libre, libre_r, etat, rend_t, rend_f, rend_l: Liste, rend_ts: Liste, rend_inc, rend_nul, rend_nb, prob_r: Liste, prob_v: Liste, nbr, cand, gr: Groupe, appelants: Liste, siens: Liste, r_ecrit, tr_ecrit, tabe_ecrits: Liste, biblio, base: Fonction, versions: Liste, vsig: Liste,  // 0.943 : deviner
                      nom, params: Param, nb, rtype, corps: Noeud, etiq, ligne, garde, suivant: Fonction, suite: Fonction,
-                     er: Liste, ew: Liste, prelude, el, el_corps: Noeud, el_sans, el_pure, el_actif, mol: Molecule,
+                     er: Liste, ew: Liste, prelude, hexa, el, el_corps: Noeud, el_sans, el_pure, el_actif, mol: Molecule,
                      dbg_t: Liste, dbg_tt: Liste, dbg_tf: Liste, dbg_v: Var, promet, vref, muette, gen, rsr, surch, rec, tabe: Liste, tabe_r, prof, boites, en_n: Liste, en_e: Liste }   // rec (0.940) : 1 si elle peut se rappeler elle-même (recursives) ; rsr (0.852) : 1 si elle peut lancer le ramasse-miettes ; mol : la molécule d'une réaction ; dbg_ : code.sym ; promet : « touche … » (0.6r)
 structure Constante { nom, val, type, haut, suivant: Constante, ecrite, en }     // en : son énumération ; ecrite : par le programme (CPU, DISQUE… du langage se remplacent)
 // 0.935 : une énumération : son nom, ses valeurs dans l'ordre écrit (nom, val)
@@ -340,6 +341,9 @@ structure Ctx {
     vals_f: Liste,      // 0.940 : les variables de la fonction en cours qui tiennent une fonction
     tabe_vars: Liste,   // 0.940 : les variables de la fonction en cours écrites « entier[] » (nom, combien)
     rel_sigs: Liste,    // 0.940 : ses variables qui tiennent une fonction (nom, son type), dans typer_relatifs
+    hexas: Liste,       // 0.949 : les fichiers écrits avec « hex; » (leur numéro ; 0 : le programme)
+    rel_doux,           // 0.949 : la fonction en cours compte le signe de ses entiers (son fichier n'a pas « hex; »)
+    rel_sures: Liste,   // 0.949 : ses variables jamais négatives (nom, leurs bits plus un)
     montrees: Liste,    // 0.940 : les fonctions qui montrent les structures, à écrire (sorte, numéro ou énumération, nom)
     tabent: Liste,      // 0.940 : celles qui contiennent un tableau d'entiers (nom, combien les uns dans les autres), pour les montrer
     ajouts: Liste,      // 0.940 : les « ajouter(t, x) » de la fonction (t, x)
@@ -2078,7 +2082,9 @@ fonction debut_dunon(s: Liste) {
             tantque j < s.n && (elem(s, j) == ' ' || elem(s, j) == 9) {
                 j = j + 1;
             }
-            retour j < s.n && elem(s, j) == ';';
+            // (0.949 : seul sur sa ligne, sans « ; » : la grammaire par phrases)
+            retour j >= s.n || elem(s, j) == ';' || elem(s, j) == 10 || elem(s, j) == 13
+                || (elem(s, j) == '/' && j + 1 < s.n && elem(s, j + 1) == '/');
         }
     }
     retour 0;
@@ -3388,7 +3394,7 @@ fonction h_langue(p: Phr) {
     h_ranger_mots(p, "afficher ecrire logique comme_logique et4 ou4 non4 anti fusion consensus", 2);
     h_ranger_mots(p, "CPU GPU PARTAGE DISQUE nul fonction soit si sinon tantque retour constante pour dans donnees arrêter continuer hypothèse annuler valider selon et ou non entree données arreter hypothese", 1);
     h_ranger_mots(p, "entier entier_128 entier_64 entier_petuar flottant flottant_128 flottant_64 flottant_petuar logique long petuar point point_de_matiere texte", 1);
-    h_ranger_mots(p, "structure enumeration reaction tableau type supposons parmi retenir alors noter ecarter exige garantit exemple comme par en segments bandes autre essayer echouer refuser region cumulant taranis_dire taranis_sans_prisme est devient rend pourquoi touche rien lecture memoire monde relatif entier_relatif cube dunon tracer taranis importer vrai faux inconnu variable nul", 1);
+    h_ranger_mots(p, "structure enumeration reaction tableau type supposons parmi retenir alors noter ecarter exige garantit exemple comme par en segments bandes autre essayer echouer refuser region cumulant taranis_dire taranis_sans_prisme est devient rend pourquoi touche rien lecture memoire monde relatif entier_relatif cube dunon hex tracer taranis importer vrai faux inconnu variable nul", 1);
 }
 fonction mots_de_la_machine() {
     retour "addm4 antipoint arrondi avec_etat avec_lumiere avec_profondeur avec_reflet avec_rugosite avec_transparence bas bits brin bruit cmp3 comme_flottant comme_flottant_64 comme_flottant_petuar comme_point de_ieee128 de_ieee64 ecrire_car entier entier_128 entier_128_de entier_128_signe entier_64 entier_petuar entier_petuar_de entier_petuar_signe entrée fermer fin_de flottant flottant_128 flottant_64 flottant_petuar flottant_petuar_signe flottant_signe gdot gemv haut liberer_brin lire_car marquer_adn marquer_arn matiere max4 melanger min4 mul_haut mul_haut_signe nb_bits ouvrir_ecriture ouvrir_lecture pile point point32 qegal racine sortie vers_ieee128 vers_ieee64";
@@ -3944,7 +3950,7 @@ fonction h_utile(p: Phr) {
             i = h_groupe(p, i) + 1;
             continuer;
         }
-        si pile.n == 0 && h_debut_haut(p, i) == 0 {
+        si pile.n == 0 && (h_debut_haut(p, i) == 0 || h_directive(p, i)) {
             retour 1;
         }
         si pile.n == 0 && jeton_kw(x, "fonction") {
@@ -4070,7 +4076,7 @@ fonction h_debut_haut(p: Phr, i) {
     retour 2;
 }
 fonction h_de_place(t) {
-    retour h_dans(t, "structure enumeration reaction tableau type supposons parmi retenir alors noter ecarter exige garantit exemple comme par en segments bandes autre essayer echouer refuser region cumulant taranis_dire taranis_sans_prisme est devient rend pourquoi touche rien lecture memoire monde relatif entier_relatif cube dunon tracer taranis importer vrai faux inconnu variable nul");
+    retour h_dans(t, "structure enumeration reaction tableau type supposons parmi retenir alors noter ecarter exige garantit exemple comme par en segments bandes autre essayer echouer refuser region cumulant taranis_dire taranis_sans_prisme est devient rend pourquoi touche rien lecture memoire monde relatif entier_relatif cube dunon hex tracer taranis importer vrai faux inconnu variable nul");
 }
 
 // ---- écrire
@@ -4558,6 +4564,10 @@ fonction h_tout(p: Phr) {
             f = h_fin_de(p, i, 0);
             h_copier(p, i, f);
             i = h_fin(p, f, 0, 0);
+        } sinon si h_directive(p, i) {
+            h_copier(p, i, i + 1);
+            h_mettre(p, ";", h_j(p, i).ligne, 0, 0, 0);
+            i = i + 1;
         } sinon {
             si jeton_ouvre(h_j(p, i)) {
                 f = h_groupe(p, i) + 1;
@@ -4566,6 +4576,11 @@ fonction h_tout(p: Phr) {
             i = f;
         }
     }
+}
+// 0.949 : « hex », « dunon »… seul sur sa ligne : la fin de la ligne finit la phrase
+fonction h_directive(p: Phr, i) {
+    retour h_mot(p, i, "dunon hex tracer taranis taranis_dire taranis_sans_prisme") && (i == 0 || h_neuve(p, i))
+        && !h_eof(p, i + 1) && h_neuve(p, i + 1);
 }
 // structure P { … } : un champ par ligne, sans virgule si l'on veut
 fonction h_champs(p: Phr, i) {
@@ -15167,10 +15182,7 @@ fonction atome_corps(c: Ctx, m: Molecule, a: Atome) {
                 emettre_st(m, Noeud { genre: N_SOIT, nom: sm, a: appel1(ctor, appel1("longueur", var_n(mtt, l), l), l), ligne: l });
             } sinon {
                 // somme (min, max) pour chaque x dans t : une liaison
-                soit minit = 0;
-                si egal(a.red, "min") {
-                    minit = masque(c, 0 - 1);
-                }
+                soit minit = depart_reduction(c, a.red, l);
                 si egal(a.red, "somme") {
                     mlx.suivant = Noeud { genre: N_AFFECTER, nom: sm, a: bin("+", var_n(sm, l), a.quoi, l), ligne: l };
                 } sinon {
@@ -15198,10 +15210,7 @@ fonction atome_corps(c: Ctx, m: Molecule, a: Atome) {
         si sc == 0 {
             sc = nom_cache("__chaque", l);
         }
-        soit init = 0;
-        si egal(a.red, "min") {
-            init = masque(c, 0 - 1);
-        }
+        soit init = depart_reduction(c, a.red, l);
         soit tour: Noeud = nul;
         si egal(a.red, "somme") {
             tour = Noeud { genre: N_AFFECTER, nom: sc, a: bin("+", var_n(sc, l), a.quoi, l), ligne: l };
@@ -16825,6 +16834,43 @@ fonction corps_des_reactions(c: Ctx) {
 }
 
 // --------------------------------------------------------------------------------------------- déclarations
+// 0.949 : la ligne l est dans un fichier écrit avec « hex; » (ses entiers n'ont pas de signe)
+fonction en_hexa(c: Ctx, l) {
+    soit fic = lieu_mot(c, l) >> 16;
+    pour k dans 0..c.hexas.n {
+        si elem(c.hexas, k) == fic { retour 1; }
+    }
+    retour 0;
+}
+
+// d'où part une réduction : 0 pour la somme ; le plus grand entier pour min, le plus petit pour max (0.949 : avec le signe)
+fonction depart_reduction(c: Ctx, red, l) {
+    soit petit = 1 << 127;
+    si c.dunon == 1 { petit = 1 << 63; }
+    si egal(red, "min") {
+        si en_hexa(c, l) { retour masque(c, 0 - 1); }
+        retour petit - 1;
+    }
+    si egal(red, "max") && !en_hexa(c, l) { retour petit; }
+    retour 0;
+}
+
+// 0.949 : un entier compte son signe, dans une constante aussi : -7 / 2 vaut -3
+fonction division_constante(c: Ctx, o, x, y, l) {
+    si y == 0 || c.en_prelude || en_hexa(c, l) {
+        si egal(o, "%") { retour x % y; }
+        si y == 0 { retour masque(c, 0 - 1); }
+        retour x / y;
+    }
+    si c.dunon == 1 {
+        // le signe d'un mot de 64 bits, étendu
+        si (x >> 63) & 1 { x = x - (1 << 64); }
+        si (y >> 63) & 1 { y = y - (1 << 64); }
+    }
+    si egal(o, "%") { retour masque(c, x .% y); }
+    retour masque(c, x ./ y);
+}
+
 fonction valeur_constante(c: Ctx, e: Noeud) {
     si e.genre == N_NOMBRE || e.genre == N_FNOMBRE {
         retour e.val;
@@ -16849,8 +16895,7 @@ fonction valeur_constante(c: Ctx, e: Noeud) {
         si egal(o, "+") { retour masque(c, x + y); }
         si egal(o, "-") { retour masque(c, x - y); }
         si egal(o, "*") { retour masque(c, x * y); }
-        si egal(o, "/") { si y == 0 { retour masque(c, 0 - 1); } retour x / y; }
-        si egal(o, "%") { retour x % y; }
+        si egal(o, "/") || egal(o, "%") { retour division_constante(c, o, x, y, e.ligne); }
         si egal(o, "<<") { retour masque(c, x << (y & (2 * nq - 1))); }
         si egal(o, ">>") { retour x >> (y & (2 * nq - 1)); }
         si egal(o, "&") { retour x & y; }
@@ -18178,6 +18223,19 @@ fonction programme(c: Ctx) {
             }
             avancer(c);
             attendre(c, ";");
+        } sinon si est_id(c, "hex") && suivant_est_point_virgule(c) {
+            // 0.949 : « hex; » : les entiers de ce fichier sont des mots du cube (couleurs, adresses, empreintes) : sans signe
+            soit ici = lieu_mot(c, l) >> 16;
+            soit fh = c.fonctions;
+            tantque fh != nul {
+                si !fh.prelude && lieu_mot(c, fh.ligne) >> 16 == ici && c.erreur == 0 {
+                    erreur(c, l, "« hex; » se met au début du fichier, avant ses fonctions");
+                }
+                fh = fh.suivant;
+            }
+            ajouter(c.hexas, ici);
+            avancer(c);
+            attendre(c, ";");
         } sinon si est_id(c, "dunon") && suivant_est_point_virgule(c) {
             // 0.833 : tout le programme (prélude compris) compte en 64 bits, comme Taranis et le C++
             si lieu_mot(c, l) >= 65536 {
@@ -18714,10 +18772,38 @@ fonction est_bits_op(o) {
     retour egal(o, "&") || egal(o, "|") || egal(o, "^");
 }
 
+// 0.949 : l'opérateur sans signe (.< -> <, ./ -> /) ; 0 : il n'en a pas
+fonction op_sans_signe(o) {
+    si egal(o, "./") { retour "/"; }
+    si egal(o, ".%") { retour "%"; }
+    si est_comp_signee(o) { retour sans_point(o); }
+    retour o;
+}
+
+// 0.949 : les types des variables sont connus : « n < 5 » compte le signe entre deux entiers ; avec un entier_64 (sans signe sur
+// Lugus), un flottant, un entier_128, l'opérateur redevient le sien
+fonction rendre_doux(c: Ctx, s: Noeud) {
+    tantque s != nul {
+        rendre_doux(c, s.a);
+        rendre_doux(c, s.b);
+        rendre_doux(c, s.c);
+        rendre_doux(c, s.premier);
+        rendre_doux(c, s.deuxieme);
+        si s.expl == 2 && (s.genre == N_BIN || s.genre == N_APPEL) {
+            typ(c, s);
+        }
+        s = s.suivant;
+    }
+}
+
 fonction typ_bin(c: Ctx, e: Noeud) {
-    soit o = e.op;
     soit ta = typ(c, e.a);
     soit tb = typ(c, e.b);
+    si e.expl == 2 && (ta != 0 || tb != 0) {
+        e.op = nom_canon(op_sans_signe(e.op));
+        e.expl = 0;
+    }
+    soit o = e.op;
     soit l = e.ligne;
     si est_struct(ta) || est_struct(tb) {
         soit nul_a = e.a.genre == N_NOMBRE && e.a.val == 0;
@@ -19072,6 +19158,16 @@ fonction type_surcharge(c: Ctx, e: Noeud) {
 
 fonction typ(c: Ctx, e: Noeud) {
     soit g = e.genre;
+    si g == N_APPEL && e.expl == 2 && mot_signe(e.nom) != 0 {
+        soit ad = e.premier;
+        tantque ad != nul && e.expl == 2 {
+            si typ(c, ad) != 0 {
+                e.nom = nom_canon(mot_signe(e.nom));
+                e.expl = 0;
+            }
+            ad = ad.suivant;
+        }
+    }
     si g == N_NONLOG && typ(c, e.a) == T_LOG {
         erreur(c, e.ligne, "« ! » ne s'applique pas à un logique : utilisez non4() ou anti()");
     }
@@ -21651,7 +21747,11 @@ fonction instr(c: Ctx, s: Noeud) {
         si c.lignes_dbg == 1 {
             noter_ligne(c, s.ligne);
         }
-        saut_faux(c, bin("<", Noeud { genre: N_VAR, nom: s.nom, ligne: s.ligne }, s.b, s.ligne), fin3);
+        soit inf_ = "<";
+        si s.expl == 1 {
+            inf_ = ".<";                              // 0.949 : la borne peut être négative : aucun tour
+        }
+        saut_faux(c, bin(inf_, Noeud { genre: N_VAR, nom: s.nom, ligne: s.ligne }, s.b, s.ligne), fin3);
         garder_par(c);
         c.boucles = Boucle { haut: suite, fin: fin3, suivant: c.boucles };
         instrs(c, s.premier);
@@ -25041,10 +25141,16 @@ fonction rs_instr(c: Ctx, s: Noeud) {
         rs_t(c, ";\n'b");
         rs_n(c, k2);
         rs_t(c, ": loop {\nif !(");
-        rs_var(c, s.nom);
-        rs_t(c, " < ");
-        rs_expr(c, s.b);
-        rs_t(c, ") { break; }\n'c");
+        si s.expl == 1 {
+            // 0.949 : la borne peut être négative : aucun tour
+            rs_expr(c, bin(".<", var_n(s.nom, s.ligne), s.b, s.ligne));
+            rs_t(c, " != 0) { break; }\n'c");
+        } sinon {
+            rs_var(c, s.nom);
+            rs_t(c, " < ");
+            rs_expr(c, s.b);
+            rs_t(c, ") { break; }\n'c");
+        }
         rs_n(c, k2);
         rs_t(c, ": {\n");
         ajouter(c.rs_pile, k2);
@@ -25420,13 +25526,24 @@ fonction rs_chaque(c: Ctx, s: Noeud) {
     soit init = "0";
     soit op = "acc.wrapping_add(x)";
     soit pli = "a.wrapping_add(b)";
-    si egal(s.op, "min") {
-        init = "!0";
-        op = "acc.min(x)";
-        pli = "a.min(b)";
-    } sinon si egal(s.op, "max") {
-        op = "acc.max(x)";
-        pli = "a.max(b)";
+    soit iw = w;                                      // 0.949 : min et max comptent le signe (sauf avec « hex; »)
+    soit depart = s.premier.a;
+    si depart.val != 0 && depart.val != masque(c, 0 - 1) {
+        iw = "i128";
+        si c.dunon { iw = "i64"; }
+    }
+    si egal(s.op, "min") || egal(s.op, "max") {
+        // « (acc as i128).min(x as i128) as u128 »
+        soit bout = ").max(";
+        init = joindre_textes(iw, "::MIN as ");
+        si egal(s.op, "min") {
+            bout = ").min(";
+            init = joindre_textes(iw, "::MAX as ");
+        }
+        init = joindre_textes(init, w);
+        soit fin_ = joindre_textes(joindre_textes(joindre_textes(" as ", iw), ") as "), w);
+        op = joindre_textes(joindre_textes(joindre_textes("(acc as ", iw), bout), joindre_textes("x", fin_));
+        pli = joindre_textes(joindre_textes(joindre_textes("(a as ", iw), bout), joindre_textes("b", fin_));
     }
     rs_t(c, "{\n// ");
     rs_t(c, s.op);
@@ -25436,7 +25553,7 @@ fonction rs_chaque(c: Ctx, s: Noeud) {
     rs_expr(c, boucle.b);
     rs_t(c, ") as u64;\n");
     rs_t(c, "static COEURS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();\nlet coeurs = *COEURS.get_or_init(|| std::env::var(\"VTX_COEURS\").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)));\nlet nt = (coeurs as u64).min(64);\n");
-    rs_t(c, "if ch_b.saturating_sub(ch_a) < 2048 || nt <= 1 {\n");
+    rs_t(c, "if ch_b >> 63 != 0 || ch_b.saturating_sub(ch_a) < 2048 || nt <= 1 {\n");
     rs_instrs(c, s.premier);
     rs_t(c, "} else {\nlet morceau = (ch_b - ch_a + nt - 1) / nt;\nlet parts: Vec<");
     rs_t(c, w);
@@ -26532,6 +26649,9 @@ fonction tk_types_entrer(c: Ctx, f: Fonction): Var {
     table_jeter(K_VARS);
     placer(c, f.params, f.ligne);
     locales(c, f.corps, 0);
+    si !f.prelude {
+        rendre_doux(c, f.corps);
+    }
     retour avant;
 }
 
@@ -26838,7 +26958,11 @@ fonction tk_pour(c: Ctx, k: Taranis, s: Noeud, vf, vr, sr) {
     tk_verifier_type(c, k, s.b);
     soit xv = tk_charger(k, tk_cherche(c, k, s.nom));
     soit xb = tk_expr(c, k, s.b);
-    soit cnd = tk_comparer(k, "<", xv, xb);
+    soit inf_ = "<";
+    si s.expl == 1 {
+        inf_ = ".<";                                  // 0.949 : la borne peut être négative : aucun tour
+    }
+    soit cnd = tk_comparer(k, inf_, xv, xb);
     tk_i3(k.code, 250, cnd, dedans, fin);
     tk_etiquette(k, dedans);
     si sr {
@@ -28472,7 +28596,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 948;         // 0.939 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 949;         // 0.939 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -30132,7 +30256,7 @@ fonction x_instr(c: Ctx, s: Noeud) {
             x_vop(c, 0x8B, 0, s.nom);
             x_vop(c, 0x3B, 0, s.b.nom);
         }
-        x_jcc(c, 2, corps_p);
+        x_jcc(c, 2 + 10 * (s.expl == 1), corps_p);    // jb, ou jl (0.949 : la borne peut être négative)
         x_ici(c, fin_p);
     } sinon si g == N_RETOUR {
         soit ap: Noeud = nul;
@@ -32091,7 +32215,7 @@ fonction x2_instr(c: Ctx, s: Noeud) {
             x2_vop(c, 0x8B, 2, s.nom, 1);
             x_hex(c, "48 39 C8 48 19 F2");
         }
-        x_jcc(c, 2, corps);
+        x_jcc(c, 2 + 10 * (s.expl == 1), corps);      // jb, ou jl (0.949 : la borne peut être négative)
         x_ici(c, fin_p);
     } sinon si g == N_RETOUR {
         soit ap: Noeud = nul;
@@ -38359,6 +38483,9 @@ fonction fonction_code(c: Ctx, f: Fonction) {
     c.garde_cour = 0;
     soit o = placer(c, f.params, f.ligne);
     soit nl = locales(c, f.corps, 0);
+    si !f.prelude {
+        rendre_doux(c, f.corps);
+    }
     si c.lignes_dbg == 1 {
         f.dbg_v = c.vars;
     }
@@ -40484,11 +40611,23 @@ fonction mot_signe(nom) {
 }
 fonction rendre_signe(c: Ctx, x: Noeud) {
     si x.genre == N_BIN && x.expl != 0 {
-        si car(x.op, 0) == '.' && signe_de_flottants(x, nombre_de(c, x.a), nombre_de(c, x.b)) {
+        soit flt_ = signe_de_flottants(x, nombre_de(c, x.a), nombre_de(c, x.b));
+        si flt_ && car(x.op, 0) == '.' {
             x.op = nom_canon(sous_texte_de(x.op, 1, longueur(x.op) - 1));
         }
-        x.expl = 0;
+        si flt_ || x.expl == 1 {
+            x.expl = 0;                               // (0.949 : 2 : un entier ordinaire, à signer une fois les types trouvés)
+        }
         retour;
+    }
+    si x.genre == N_APPEL && x.expl == 2 {
+        soit ad = x.premier;
+        tantque ad != nul {
+            si est_flt(nombre_de(c, ad)) {
+                x.expl = 0;
+            }
+            ad = ad.suivant;
+        }
     }
     si x.genre == N_APPEL && x.nom != 0 && mot_signe(x.nom) != 0 {
         soit un = 0;
@@ -45498,6 +45637,11 @@ fonction prelude_utile(c: Ctx, t) {
             p = prendre(morceau_nomme(t, ms, "__min_relatif", 0, 13), p);
             p = prendre(morceau_nomme(t, ms, "__max_relatif", 0, 13), p);
         }
+        si j.genre == 1 && (egal(j.texte, "min") || egal(j.texte, "max")) {
+            // 0.949 : ceux d'un entier aussi : il compte son signe
+            p = prendre(morceau_nomme(t, ms, "__min_relatif", 0, 13), p);
+            p = prendre(morceau_nomme(t, ms, "__max_relatif", 0, 13), p);
+        }
         si j.genre == 1 && (egal(j.texte, "echouer") || egal(j.texte, "échouer") || egal(j.texte, "essayer") || egal(j.texte, "tracer")) {
             // 0.859t : la voie B amène ses fonctions (0.876 : et « tracer; », le contrôle des indices)
             soit gb2 = "__vb_echouer __vb_ligne __vb_lire __vb_prendre __vb_fin __borne_b __borne_bt";
@@ -46983,22 +47127,208 @@ fonction soits_relatifs(c: Ctx, s: Noeud, env: Liste) {
     retour n;
 }
 
+// ---- 0.949 : ce qu'on sait d'un entier sans le calculer : combien de bits il peut avoir, s'il n'est jamais négatif. Deux entiers
+// jamais négatifs se comparent et se divisent comme avant (les mêmes mots) ; les autres comptent leur signe (comme vtx128.py)
+fonction largeur_entier(c: Ctx) {
+    si c.dunon == 1 { retour 64; }
+    retour 128;
+}
+
+fonction est_nom_sur(nom) {
+    si egal(nom, "longueur") || egal(nom, "__borne") { retour 33; }
+    si egal(nom, "car") { retour 22; }
+    si egal(nom, "nombre_arguments") { retour 17; }
+    retour 0;
+}
+
+// les bits de l'entier e, plus un, s'il n'est jamais négatif ; 0 : on ne sait pas ; vs : les variables sûres (nom, bits plus un)
+fonction bits_surs(c: Ctx, e: Noeud, vs: Liste) {
+    si e == nul { retour 0; }
+    soit g = e.genre;
+    soit lg = largeur_entier(c);
+    soit n = 0;
+    si g == N_NOMBRE {
+        soit v = e.val;
+        n = 1;
+        tantque v != 0 { v = v >> 1; n = n + 1; }
+    } sinon si g == N_VAR {
+        si e.bx == 0 { n = type_note(vs, e.nom); }
+    } sinon si g == N_NONLOG {
+        n = 2;
+    } sinon si g == N_QUIT {
+        n = 3;
+    } sinon si g == N_APPEL && e.nom != 0 {
+        n = est_nom_sur(e.nom);
+        si n != 0 && du_programme(c, e.nom) { n = 0; }
+    } sinon si g == N_BIN && e.op != 0 {
+        soit o = e.op;
+        si est_comparaison(o) || est_comp_signee(o) || egal(o, "&&") || egal(o, "||") { retour 2; }
+        soit a = bits_surs(c, e.a, vs);
+        soit b = bits_surs(c, e.b, vs);
+        si egal(o, "&") {
+            si a == 0 { n = b; } sinon si b == 0 || a < b { n = a; } sinon { n = b; }
+        } sinon si egal(o, ">>") && e.b.genre == N_NOMBRE {
+            soit k = e.b.val;
+            si k == 0 {
+                n = a;
+            } sinon si k < lg {
+                si a == 0 { a = lg + 1; }
+                n = 1;
+                si a - 1 > k { n = a - k; }
+            }
+        } sinon si a == 0 || b == 0 {
+            retour 0;
+        } sinon si egal(o, "+") {
+            n = a + 1;
+            si b > a { n = b + 1; }
+        } sinon si egal(o, "*") {
+            n = a + b - 1;
+        } sinon si egal(o, "/") || egal(o, "./") {
+            n = a;
+        } sinon si egal(o, "%") || egal(o, ".%") {
+            n = a;
+            si b < a { n = b; }
+        } sinon si egal(o, "|") || egal(o, "^") {
+            n = a;
+            si b > a { n = b; }
+        } sinon si egal(o, "<<") && e.b.genre == N_NOMBRE && e.b.val < 256 {
+            n = a + e.b.val;
+        }
+    }
+    si n > lg { retour 0; }
+    retour n;
+}
+
+// ce que chaque variable reçoit (nom, 1 une valeur ou 2 une boucle, le nœud), et celles dont on ne sait rien
+fonction defs_sures(s: Noeud, defs: Liste, opaques: Liste) {
+    tantque s != nul {
+        si (s.genre == N_SOIT || s.genre == N_AFFECTER) && s.nom != 0 {
+            si s.bx != 0 || (s.genre == N_SOIT && s.val != 0) { ajouter(opaques, s.nom); }
+            ajouter(defs, s.nom);
+            ajouter(defs, 1);
+            ajouter(defs, bits(s.a));
+        } sinon si s.genre == N_POUR && s.nom != 0 {
+            si s.op != 0 {
+                ajouter(opaques, s.nom);
+            } sinon {
+                ajouter(defs, s.nom);
+                ajouter(defs, 2);
+                ajouter(defs, bits(s));
+            }
+        }
+        defs_sures(s.a, defs, opaques);
+        defs_sures(s.b, defs, opaques);
+        defs_sures(s.c, defs, opaques);
+        defs_sures(s.premier, defs, opaques);
+        defs_sures(s.deuxieme, defs, opaques);
+        s = s.suivant;
+    }
+}
+
+fonction est_la_variable(e: Noeud, nom) {
+    retour e != nul && e.genre == N_VAR && e.nom != 0 && egal(e.nom, nom);
+}
+
+fonction une_def_sure(c: Ctx, nom, sorte, d: Noeud, vs: Liste) {
+    soit lg = largeur_entier(c);
+    si sorte == 2 {
+        soit a = bits_surs(c, d.a, vs);
+        soit b = bits_surs(c, d.b, vs);
+        si a == 0 || (b == 0 && (d.val == 0 || d.val >> 127 != 0)) { retour 0; }
+        si b == 0 { b = lg; }
+        si a > b { retour a; }
+        retour b;
+    }
+    si d != nul && d.genre == N_BIN && d.op != 0 && egal(d.op, "+") && (est_la_variable(d.a, nom) || est_la_variable(d.b, nom)) {
+        // « k = k + 1 » : il faudrait plus de 2^40 tours pour la faire déborder
+        soit autre = d.a;
+        si est_la_variable(d.a, nom) { autre = d.b; }
+        soit p = bits_surs(c, autre, vs);
+        si p == 0 || p + 40 >= lg { retour 0; }
+        retour p + 40;
+    }
+    retour bits_surs(c, d, vs);
+}
+
+// les variables de f qui ne sont jamais négatives, avec leurs bits plus un
+fonction variables_sures(c: Ctx, f: Fonction): Liste {
+    soit defs = liste();
+    soit opaques = liste();
+    soit p = f.params;
+    tantque p != nul {
+        ajouter(opaques, p.nom);
+        p = p.suivant;
+    }
+    defs_sures(f.corps, defs, opaques);
+    soit vs = liste();
+    soit i = 0;
+    tantque i < defs.n {
+        si !dans_liste(opaques, elem(defs, i)) && type_note(vs, elem(defs, i)) == 0 {
+            ajouter(vs, elem(defs, i));
+            ajouter(vs, 1);
+        }
+        i = i + 3;
+    }
+    soit tour = 0;
+    tantque 1 {
+        tour = tour + 1;
+        soit nouv = liste();
+        soit pareil = 1;
+        soit k = 0;
+        tantque k < vs.n {
+            soit nom = elem(vs, k);
+            soit m = 1;
+            i = 0;
+            tantque i < defs.n && m != 0 {
+                si egal(elem(defs, i), nom) {
+                    soit d: Noeud = elem(defs, i + 2);
+                    soit u = une_def_sure(c, nom, elem(defs, i + 1), d, vs);
+                    si u == 0 { m = 0; } sinon si u > m { m = u; }
+                }
+                i = i + 3;
+            }
+            si m != elem(vs, k + 1) { pareil = 0; }
+            si m != 0 && (tour <= 8 || m == elem(vs, k + 1)) {
+                ajouter(nouv, nom);
+                ajouter(nouv, m);
+            }
+            k = k + 2;
+        }
+        si pareil { retour vs; }
+        vs = nouv;
+    }
+    retour vs;
+}
+
+fonction est_sur(c: Ctx, e: Noeud) {
+    retour !c.rel_doux || bits_surs(c, e, c.rel_sures) != 0;
+}
+
+// un nombre à virgule, un entier_128, un logique écrits : leur opérateur est le leur
+fonction nombre_autre(e: Noeud) {
+    retour e != nul && (e.genre == N_FNOMBRE || e.genre == N_XNOMBRE || e.genre == N_WNOMBRE || e.genre == N_QNOMBRE);
+}
+
 // les opérateurs changés, enfants d'abord ; min et max d'un relatif deviennent leurs versions signées
 fonction signer_relatifs(c: Ctx, s: Noeud, env: Liste, cpt: Liste) {
     tantque s != nul {
-        si s.genre == N_POUR && s.op == 0 && (est_relatif(c, s.a, env) || est_relatif(c, s.b, env)) {
-            // une boucle entre deux bornes relatives : « soit début = a; pour k dans 0..max(b - début, 0) { soit i =
-            // début + k; … } » (le compte sans signe d'un écart positif, quelle que soit la largeur de l'entier)
+        soit rel_ = s.genre == N_POUR && s.op == 0 && (est_relatif(c, s.a, env) || est_relatif(c, s.b, env));
+        si s.genre == N_POUR && s.op == 0 && est_sur(c, s.a) && (c.rel_doux || !rel_) {
+            // 0.949 : « pour i dans 0..n » : n peut être négatif (aucun tour) ; une borne sûre : comme avant
+            si !est_sur(c, s.b) {
+                s.expl = 1;
+            }
+        } sinon si s.genre == N_POUR && s.op == 0 {
+            // une boucle dont le début peut être négatif : « soit début = a; pour k dans 0..b - début { soit i = début + k; … } »
+            // (la borne se compare avec son signe)
             ajouter(cpt, 0);
             soit l = s.ligne;
             soit ha = nom_cache("__rela", cpt.n);
             soit hk = nom_cache("__relk", cpt.n);
-            soit x = Noeud { genre: N_SOIT, nom: s.nom, a: bin("+", var_n(ha, l), var_n(hk, l), l), ligne: l };
+            soit x = Noeud { genre: N_SOIT, nom: s.nom, op: "chaque", a: bin("+", var_n(ha, l), var_n(hk, l), l), ligne: l };
             x.suivant = s.premier;
             soit ecart = bin("-", s.b, var_n(ha, l), l);
-            ecart.suivant = nombre(0, l);
-            soit q = Noeud { genre: N_POUR, nom: hk, val: s.val, a: nombre(0, l), premier: x, suivant: s.suivant, ligne: l,
-                b: Noeud { genre: N_APPEL, nom: "__max_relatif", premier: ecart, ligne: l } };
+            soit q = Noeud { genre: N_POUR, nom: hk, val: s.val, a: nombre(0, l), premier: x, suivant: s.suivant, ligne: l, b: ecart, expl: 1 };
             soit a0 = s.a;
             s.genre = N_SOIT;
             s.nom = ha;
@@ -47023,6 +47353,16 @@ fonction signer_relatifs(c: Ctx, s: Noeud, env: Liste, cpt: Liste) {
             si o2 != 0 {
                 s.op = o2;
                 s.expl = 1;              // 0.947 : (rendre_signe)
+            }
+        } sinon si s.genre == N_BIN && s.op != 0 && !egal(s.op, ">>") && rel_signe(s.op) != 0 && !(est_sur(c, s.a) && est_sur(c, s.b))
+                && !nombre_autre(s.a) && !nombre_autre(s.b) {
+            s.expl = 2;                  // 0.949 : l'opérateur reste écrit tel quel tant que les types se cherchent (signer_doux)
+        } sinon si s.genre == N_APPEL && s.nom != 0 && (egal(s.nom, "min") || egal(s.nom, "max")) && nb_args(s.premier) == 2
+                && !est_relatif(c, s.premier, env) && !est_relatif(c, s.premier.suivant, env)
+                && !(est_sur(c, s.premier) && est_sur(c, s.premier.suivant)) && !nombre_autre(s.premier) && !nombre_autre(s.premier.suivant) {
+            soit fd = fonction_de(c, s.nom);
+            si fd != nul && fd.prelude {
+                s.expl = 2;
             }
         }
         si s.genre == N_APPEL && s.nom != 0 && (egal(s.nom, "min") || egal(s.nom, "max")) && s.premier != nul
@@ -47337,6 +47677,25 @@ fonction dire_rel(g) {
     retour "d'un autre type";
 }
 
+// 0.949 : les textes et les flottants ont trouvé leurs opérateurs (typer_textes) : ceux qui restent marqués comptent le signe
+fonction signer_doux(s: Noeud) {
+    tantque s != nul {
+        signer_doux(s.a);
+        signer_doux(s.b);
+        signer_doux(s.c);
+        signer_doux(s.premier);
+        signer_doux(s.deuxieme);
+        si s.expl == 2 && s.genre == N_BIN && s.op != 0 && rel_signe(s.op) != 0 {
+            s.op = rel_signe(s.op);
+        } sinon si s.expl == 2 && s.genre == N_APPEL && s.nom != 0 && egal(s.nom, "min") {
+            s.nom = "__min_relatif";
+        } sinon si s.expl == 2 && s.genre == N_APPEL && s.nom != 0 && egal(s.nom, "max") {
+            s.nom = "__max_relatif";
+        }
+        s = s.suivant;
+    }
+}
+
 fonction typer_relatifs(c: Ctx) {
     // 0.936 : un nom de champ relatif (ou tableau de relatifs) dans une structure et pas dans une autre est refusé (le
     // signe se perdrait sans le dire) : la première structure qui nomme le champ fixe son genre
@@ -47409,6 +47768,11 @@ fonction typer_relatifs(c: Ctx) {
                 laisser_autour(c, f.prof, 1, c.rel_tenv);
                 laisser_autour(c, f.prof, 2, c.rel_tn);
                 laisser_autour(c, f.prof, 3, c.rel_sigs);
+            }
+            c.rel_doux = !f.hexa;
+            c.rel_sures = liste();
+            si c.rel_doux {
+                c.rel_sures = variables_sures(c, f);
             }
             signer_relatifs(c, f.corps, env, liste());
             si f.boites != 0 {
@@ -48048,6 +48412,11 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
             tz = tz.suivant;
         }
     }
+    soit fh = c.fonctions;
+    tantque fh != nul {
+        fh.hexa = en_hexa(c, fh.ligne);                  // 0.949 : (le prélude qui suit oublie les fichiers)
+        fh = fh.suivant;
+    }
     injecter_donnees(c);
     injecter_constantes(c);
     si avec_prelude == 1 && c.erreur == 0 {
@@ -48088,6 +48457,13 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
         resoudre_valeurs(c);             // 0.940 : d'abord : le type d'une fonction en valeur peut être relatif
         typer_relatifs(c);
         typer_textes(c);
+        soit fd = c.fonctions;
+        tantque fd != nul {
+            si !fd.prelude {
+                signer_doux(fd.corps);
+            }
+            fd = fd.suivant;
+        }
         vers_lugus(c);
     }
     si c.erreur == 0 {
@@ -48131,7 +48507,7 @@ fonction est_le_compilateur(c: Ctx) {
 
 fonction ctx_neuf(): Ctx {
     retour Ctx { src: liste(), code: liste(), etiq: liste(), fix_pos: liste(), fix_etiq: liste(), fix_genre: liste(),
-                 vus: liste(), segs: liste(), pile: liste(), tab_w: liste(), exemples: liste() };
+                 vus: liste(), segs: liste(), pile: liste(), tab_w: liste(), exemples: liste(), hexas: liste() };
 }
 
 fonction principal() {

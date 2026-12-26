@@ -2,6 +2,7 @@
 // Entrées : mode (0 : scène seule ; 1 : image, analyse à la demande ; 2 : image après analyse de tout le volume ;
 // 3 : contrôle du parcours ; 4 : animation, l0 images, le feu réglé par la mémoire du cube),
 // puis la première et la dernière ligne de l'image à calculer, puis 1 pour sortir les pixels.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "scene.vtx";
 importer "rendu.vtx";
 importer "anime.vtx";

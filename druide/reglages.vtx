@@ -13,6 +13,7 @@
 //     une signature nouvelle (le programme reforgé) : le budget revient, la valeur gardée reste.
 // Muet (la charte non signée), il retire ses ordonnances. Il écrit nemeton/druide.reglages ; le parloir : « reglages ».
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "aiguilleur.vtx";
 
 fonction reg_champ(t: texte, champ: texte): texte {

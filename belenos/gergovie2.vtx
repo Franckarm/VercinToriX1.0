@@ -13,6 +13,7 @@
 // 0.916 : CADENCE, les images par seconde visées : le régulateur de l'image (belenos/regulateur.vtx) ; sans elle, chaque
 // point est lancé (les empreintes de la carte et du processeur restent les mêmes)
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 taranis_dire;
 importer "../gobatix/coeur.vtx";
 importer "cuisson.vtx";

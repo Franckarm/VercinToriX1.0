@@ -18,6 +18,7 @@
 // étage occupait déjà tous les cœurs. Ce qu'il apporte : le calque du soleil refait par cinquièmes (le soleil qui
 // bouge ne coûte plus un calque entier par image) ; trois jeux de calques tournent : un se construit pendant que les
 // deux autres servent (aucune image ne lit un calque en travaux : la promesse des bandes tient).
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "cubes_film.vtx";
 
 constante FTAP = 100;              // la place de l'image i sur le tapis : fréquence FTAP + (i mod 5), trois mots par point

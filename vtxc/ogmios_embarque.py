@@ -18,6 +18,9 @@ if imp in og:
 imp2 = 'importer "police.vtx";'
 if imp2 in og:
     og = og.replace(imp2, open(os.path.join(os.path.dirname(ici), "ogmios", "police.vtx"), encoding="utf-8").read())
+# 0.949 : un seul « hex; », celui d'Ogmios, en tête : ceux des modules recopiés s'en vont
+tete, reste_ = og.split("\nhex;", 1)
+og = tete + "\nhex;" + "\n".join(l for l in reste_.split("\n") if not l.startswith("hex;"))
 lit = og.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
 nouveau = 'fonction texte_ogmios() {\n    retour "' + lit + '";\n}\n'
 if "fonction texte_ogmios() {" in src:

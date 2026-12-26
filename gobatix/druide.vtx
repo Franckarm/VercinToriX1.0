@@ -16,6 +16,7 @@
 //   objet NOM x y z taille [tourne N]          (0.895) une autre recette du même dossier, posée en petit : un monde fait
 //                                                d'objets (gobatix/recettes/auvergne.potion)
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante DR = 31500000;            // 0 la matière en cours, 1 les erreurs, 2 les formes posées, 3 celles qui dépassent
 constante DR_VU = 100 << 24;        // les blocs déjà vus (le parcours)
 constante DR_FI = 101 << 24;        // la file

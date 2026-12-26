@@ -13,6 +13,7 @@
 //     celles qu'ils partagent).
 // Les mêmes nombres sur Lugus, dans la forge et en code machine : rien que des entiers.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante RESEAU_SEUIL = 10;           // assez de preuves (comme pour la carte graphique chez le Druide)
 constante RESEAU_DOMINE = 2;           // un côté l'emporte s'il a au moins deux fois l'autre
 

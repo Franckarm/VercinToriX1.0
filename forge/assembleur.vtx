@@ -7,6 +7,7 @@
 //     soit a = assembler_s("forge/x64/qflot.s");        a.erreurs, a.image (les octets)
 //     adresse_de(a, "f_add")                          la place d'une étiquette
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 structure Ax {
     oct,                     // les octets des morceaux, à la suite
     gen, deb, lon, cib, arg, // par morceau : 0 octets, 1 saut (cib, arg : la condition), 2 octets et un écart (arg : sa place), 3 alignement

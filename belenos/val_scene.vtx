@@ -13,6 +13,7 @@
 //                                           soleil ; i / k : le monter, le descendre ; Échap : finir)
 // Sans fenêtre (les essais) : --scenario rejoue des touches, et la scène s'arrête à Échap.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante W = 1280;                // l'image : 0.807, en 720p (480 × 270 jusqu'à la 0.806)
 constante H = 720;
 constante G = 512;                 // la grille du relief : G × G cases (elle se répète : on marche sans bord)

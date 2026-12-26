@@ -1,0 +1,5 @@
+// un module qui parle au cube : ses entiers sont des mots, sans signe
+hex;
+fonction plus_clair(a, b) { retour a > b; }
+fonction moitie_du_mot(a) { retour a / 2; }
+fonction combien(n) { soit k = 0; pour i dans 0..n { k += 1; si k == 5 { retour k; } } retour k; }

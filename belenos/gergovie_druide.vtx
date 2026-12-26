@@ -5,6 +5,7 @@
 // cellules faites dans la bibliothèque du dossier (cellules.bibliotheque) : gergovie.vtx et les autres mains de la
 // même scène les reprennent (la même empreinte).
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante RN = 1;
 constante RD = 1;
 constante BLOCS = 0;

@@ -104,7 +104,7 @@ PROPRES += [
 # 0.879 : le réseau quaternaire du Druide (druide/reseau.vtx et son essai, mis bout à bout)
 PROPRES += [("le réseau quaternaire du Druide (0.879)",
              open(os.path.join(racine, "druide", "reseau.vtx"), encoding="utf-8").read() + "\n"
-             + open(os.path.join(racine, "druide", "reseau_essai.vtx"), encoding="utf-8").read().replace('importer "reseau.vtx";', ""))]
+             + open(os.path.join(racine, "druide", "reseau_essai.vtx"), encoding="utf-8").read().replace('importer "reseau.vtx";', "").replace("\nhex;", "\n//"))]
 # 0.880 : dormir(ms) (le code machine dort sans prendre le processeur ; Lugus aussi)
 PROPRES += [("dormir (0.880)", 'fonction principal() { soit t0 = horloge(); dormir(30); soit d = horloge() - t0; sortie(d >= 25); sortie(d < 2000); }')]
 # 0.859c : les programmes propres aussi sans « dunon; » (les entiers de 128 bits)

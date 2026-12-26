@@ -11,6 +11,7 @@
 //   - un exécutable qui tourne avec une autre signature que sa fiche (variable : ce n'est pas celui qu'on croit).
 // Il écrit nemeton/druide.modules ; le parloir le lit (« modules », « module NOM »).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 fonction mod_champ(t: texte, champ: texte): texte {
     pour l dans decouper(t, "\n") {
         soit m = mots(l);

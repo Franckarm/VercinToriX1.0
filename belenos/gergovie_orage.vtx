@@ -4,6 +4,7 @@
 // 0.850b : Gergovie sur la carte (un noyau), avec l'orage : le soleil d'un jeu qui saute au hasard
 // 0.833 : le graphique compte en 64 bits (comme Taranis et le C++ de référence) : Dunon
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante RN = 1;
 constante RD = 1;
 constante BLOCS = 0;               // 0.827 : l'ordre des fils, ligne par ligne

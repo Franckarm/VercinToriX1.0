@@ -2,6 +2,7 @@
 // poser, les refus hors de l'ardoise, les noms pour Vulkan, le flottant de 32 bits en entiers ; appeler rend -1 (Linux :
 // pas de Vulkan). Sur Lugus et la forge, le pont n'existe pas : le programme le dit et s'arrête.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "vulkan.vtx";
 
 fonction principal() {

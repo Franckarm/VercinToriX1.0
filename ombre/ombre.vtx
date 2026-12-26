@@ -9,6 +9,7 @@
 // Entrées : mode (0, 1, 2 ; 3 = sans rendu ; + 16 pour sortir tous les pixels), puis n et n paires (adresse, mot)
 // de voxels ajoutés (0 pour la scène seule).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante N = 64;          // côté du volume (puissance de 2, de 32 à 256)
 constante LOGN = 6;
 constante NB = 8;          // N / 8 : blocs par côté

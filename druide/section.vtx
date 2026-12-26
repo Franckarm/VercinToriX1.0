@@ -14,6 +14,7 @@
 // Ce n'est pas un coffre : quelqu'un qui a tout le PC peut tout refaire. C'est un sceau : ni un programme, ni un
 // fichier posé par mégarde, ni le Druide lui-même ne la changent sans le créateur.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "charte.vtx";
 
 fonction section_cle(nemeton: texte) {

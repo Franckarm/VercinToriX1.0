@@ -10,6 +10,7 @@
 // ciel de partout en haut. Tout en entiers : les mêmes nombres partout.
 // Sans programme principal : rouleau.vtx la montre, rouleau_banc.vtx la mesure.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante NX = 256;                // la coupe : NX colonnes, NY rangées (la rangée 0 en haut)
 constante NY = 128;
 constante N = 32768;

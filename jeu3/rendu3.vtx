@@ -1,6 +1,7 @@
 // Rendu 256 x 128 sur la carte de 32 x 32 : lancer de rayons par grille, murs texturés (textures en ADN), sol et plafond
 // par tables, sprites 16 x 16 en ADN triés par distance, ennemis animés par le cube et interpolés entre deux tours.
 // Sprites : A, C, G sont trois couleurs, T (ou U) est le statut transparent. Positions en 1/256 de case.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "monde3.vtx";
 importer "../jeu2/animation.vtx";
 

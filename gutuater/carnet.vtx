@@ -6,6 +6,7 @@
 // programme. Les règles des preuves sont celles de synapse.vtx (à importer avant ce fichier). Les mesures lues sont
 // effacées : chacune ne compte qu'une fois ; l'ADN (le programme) ne change jamais.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 fonction lire_fichier(nom: texte): texte {
     soit canal = ouvrir_lecture(nom);
     si canal == (0 - 1) {

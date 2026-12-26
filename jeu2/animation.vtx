@@ -1,6 +1,7 @@
 // Animation par le cube. Les poses clés sont des mots à 4 voies (une voie par pose clé), l'interpolation d'une coordonnée
 // est un seul GDOT contre un mot de poids, et la mémoire associative (GDOT contre des clés) choisit le comportement.
 // Parties du corps écrites en ADN (A, C, G couleurs, T transparent), assemblées dans un sprite 16 x 16.
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "../bibliotheque/cube.vtx";
 
 constante NCOMP = 3;

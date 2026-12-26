@@ -13,6 +13,7 @@
 // (Gobannos ne les traduit pas), aucune mémoire hors de la pile (la bibliothèque vit à côté du programme).
 // 0.833 : ses règles (ni / ni % sur 128 bits) supposent l'entier de 64 bits : Dunon
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 
 fonction f_p(w) {
     si w == 1 { retour 52; }

@@ -3,6 +3,7 @@
 // celui de Belnap : inconnu (rien de su), vrai, faux, variable (les preuves se contredisent : cela dépend de la scène
 // ou de la machine). Une contradiction ne se moyenne pas : elle devient variable, et c'est une information.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante SUR = 3;              // 0.826 : le poids qu'il faut d'un côté pour croire (une preuve forte, ou trois petites)
 constante PLEIN = 24;           // l'usure : au-delà de 24 (en poids), les deux compteurs sont divisés par 2
 constante DOMINE = 3;           // un côté l'emporte s'il a au moins trois fois le poids de l'autre

@@ -1,5 +1,6 @@
 // 0.883 : forge/test_x64.py le lance en code machine Linux (sans carte : le miroir tient lieu de carte)
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 taranis;
 
 // l'essai de la résidence sans carte : une page de l'étage 2 montée dans un faux miroir, cachée ; puis lue par le

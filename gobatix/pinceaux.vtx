@@ -1,5 +1,6 @@
 // Les pinceaux de Gobatix (0.3, 0.4) qui travaillent la peau point par point : lisser, gonfler, aplatir, relief, tirer.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 // le point de mot w prend la valeur nv ; s'il était vide, il prend la matière mat
 fonction valoir(w, nv, mat) {
     soit v = vu(w);

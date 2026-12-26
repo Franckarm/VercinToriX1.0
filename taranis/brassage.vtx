@@ -3,6 +3,7 @@
 // 32 bits (les mêmes mots que le noyau de la carte et que brassage.c) ; la boucle est en segments (forgée : un cylindre
 // par cœur). Sortie : la somme des n mots. L'entrée : n (65 536 par défaut).
 //     lugus taranis/brassage.vtx 65536 ;  python forge/forge128.py taranis/brassage.vtx -o brassage ; brassage 16777216
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante T = 16777216;
 constante M = 4294967295;
 

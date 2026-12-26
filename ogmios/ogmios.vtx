@@ -11,6 +11,7 @@
 // Ogmios, le dieu gaulois de l'éloquence, tire les hommes par des chaînes d'or attachées à sa langue.
 // Rien de ce que lit la paillasse n'est recopié : un nom est sa place dans le texte (le tas ne grandit pas en tapant).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "../lugus/lugus.vtx";
 importer "police.vtx";
 

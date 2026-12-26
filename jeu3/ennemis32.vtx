@@ -2,6 +2,7 @@
 // (une diagonale seulement si les deux cases qui la bordent sont libres : on ne coupe pas les coins). Chaque ennemi est un mot #RRGGBBAA :
 // R = colonne, V = ligne, B = comportement validé, alpha = ADN.
 //   mem_adn : état validé (T = 1, passif)          mem_arn : hypothèse de travail (U = 0, active)
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "../bibliotheque/cube.vtx";
 importer "../bibliotheque/adn.vtx";
 

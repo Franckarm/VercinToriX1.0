@@ -16,6 +16,7 @@
 // cette machine (l'écart des précédentes). Il dit, en Belnap : vrai (dans son rythme), variable (un écart au-delà du
 // bruit : plus lent, ou plus rapide), inconnu (moins de trois lancements). Il ne change rien : il dit.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 // une durée lisible : en µs sous 10 ms, en ms au-delà
 fonction rythme_temps(us): texte {
     si us < 10000 {

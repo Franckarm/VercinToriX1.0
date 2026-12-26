@@ -19,6 +19,7 @@
 // l'utilisateur (druide/utilisateur.vtx) range ensuite dans son cube (la fréquence 4104).
 //     echo FICHIER | gergovie_apprenti        (forgé : lugus forger belenos/gergovie_apprenti.vtx)
 dunon;
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante RN = 1;
 constante RD = 1;
 constante BLOCS = 0;

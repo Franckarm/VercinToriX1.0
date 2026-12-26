@@ -707,8 +707,12 @@ def ident(nom):
 def compiler_arbre(src, dossier=None, partition=True):
     """La compilation de vtx128.py, pas à pas, pour garder l'arbre des fonctions (celui du Generateur)."""
     if "importer" in src:
-        lignes, _ = V.resoudre_carte(src, dossier, "programme")
+        lignes, carte = V.resoudre_carte(src, dossier, "programme")
+        V.poser_lieux(carte, "programme")      # 0.949 : le fichier de chaque ligne (« hex; » ne vaut que pour le sien)
         src = "\n".join(lignes)
+    else:
+        V.poser_lieux([], "programme")
+    V.HEXAS.clear()
     V.regler_largeur(V.ENTIER_LARGE_DEFAUT and not V.COMPAT_64)
     a = V.Analyseur(V.lexer(src))
     a.compat = V.COMPAT_64
@@ -722,7 +726,11 @@ def compiler_arbre(src, dossier=None, partition=True):
     for f in pre:
         f.origine = "prélude"
     fs = fs + pre
+    V.typer_relatifs(fs, a.types_champs, a.lignes_champs)
     V.typer_textes(fs, a.types_champs, V.ce_qui_se_montre(a))
+    for f in fs:                               # 0.949 : les entiers comptent leur signe (comme vtx128.compiler)
+        if getattr(f, "origine", "") != "prélude":
+            f.corps = V.signer_doux(f.corps)
     if not V.COMPAT_64:
         V.vers_lugus(fs)
     gardees = V.elaguer(fs)
@@ -857,6 +865,8 @@ class Forge(V.Generateur):
             self.vtypes[nom] = t
             self.vars[nom] = -1
             locales.append(nom)
+        if getattr(f, "origine", "") != "prélude":
+            f.corps = self.rendre_doux(f.corps)
         self.toutes = params + locales
         self.places = {v: k for k, v in enumerate(self.toutes)}
         n = len(self.toutes)
@@ -1053,7 +1063,7 @@ class Forge(V.Generateur):
             self.ligne(f"{v} = {self.val(s[2], 'e')};")
             self.ligne(f"{lb}: loop {{")
             self.niveau += 1
-            self.ligne(f"if !{self.cond(('bin', '<', ('var', s[1], s[5]), s[3]))} {{ break; }}")
+            self.ligne(f"if !{self.cond(('bin', '.<' if len(s) > 6 and isinstance(s[6], V.PasSigne) else '<', ('var', s[1], s[5]), s[3]))} {{ break; }}")
             if self.poids_ligne:
                 self.ligne(self.poids_ligne)
             self.ligne(f"{lc}: {{")
@@ -1717,14 +1727,18 @@ class Forge(V.Generateur):
 
     def chaque_parallele(self, s):
         _, red, var, a_, b_, corps_, s_ = s[2]
-        init = {"somme": "0u64", "min": "u64::MAX", "max": "0u64"}[red]
-        op = {"somme": "acc.wrapping_add(x)", "min": "acc.min(x)", "max": "acc.max(x)"}[red]
-        pli = {"somme": "parts.iter().fold(0u64, |a, &b| a.wrapping_add(b))", "min": "parts.iter().fold(u64::MAX, |a, &b| a.min(b))",
-               "max": "parts.iter().fold(0u64, |a, &b| a.max(b))"}[red]
+        # la largeur des nombres : 128 bits (Lugus), 64 (dunon;) ; min et max comptent le signe (0.949), sauf avec « hex; »
+        w = "u128" if L() else "u64"
+        i_ = w
+        if red != "somme" and not V.en_hexa(s[1][0][3]):
+            i_ = "i" + w[1:]
+        init = {"somme": "0", "min": f"{i_}::MAX as {w}", "max": f"{i_}::MIN as {w}"}[red]
+        op = "acc.wrapping_add(x)" if red == "somme" else f"(acc as {i_}).{red}(x as {i_}) as {w}"
+        pli = "a.wrapping_add(b)" if red == "somme" else f"(a as {i_}).{red}(b as {i_}) as {w}"
         va, vb = self.val(a_, "e"), self.val(b_, "e")
         self.ligne(f"let a0 = ({va}) as u64; let b0 = ({vb}) as u64;")
         self.ligne("let nt = std::thread::available_parallelism().map(|n| n.get() as u64).unwrap_or(1).min(64);")
-        self.ligne("if b0.saturating_sub(a0) < 2048 || nt <= 1 {")
+        self.ligne("if b0 >> 63 != 0 || b0.saturating_sub(a0) < 2048 || nt <= 1 {")
         self.niveau += 1
         for x in s[1]:
             self.instr(x)
@@ -1734,16 +1748,16 @@ class Forge(V.Generateur):
         self.ligne("let morceau = (b0 - a0 + nt - 1) / nt;")
         corps_rs = self.val(corps_, "e")
         vv = f"v_{ident(var)}"
-        self.ligne("let parts: Vec<u64> = std::thread::scope(|sc| {")
+        self.ligne(f"let parts: Vec<{w}> = std::thread::scope(|sc| {{")
         self.ligne("    let fils: Vec<_> = (0..nt).map(|k| sc.spawn(move || {")
         self.ligne("        let mut c_fils = ctx_fils(); let c = &mut c_fils;")
-        self.ligne(f"        let mut acc: u64 = {init}; let lo = a0.saturating_add(k * morceau); let hi = lo.saturating_add(morceau).min(b0);")
-        self.ligne(f"        let mut i = lo; while i < hi {{ let {vv}: u128 = i as u128; let x: u64 = ({corps_rs}) as u64; acc = {op}; i += 1; }}")
+        self.ligne(f"        let mut acc: {w} = {init}; let lo = a0.saturating_add(k * morceau); let hi = lo.saturating_add(morceau).min(b0);")
+        self.ligne(f"        let mut i = lo; while i < hi {{ let {vv}: u128 = i as u128; let x: {w} = ({corps_rs}) as {w}; acc = {op}; i += 1; }}")
         self.ligne("        acc")
         self.ligne("    })).collect();")
         self.ligne("    fils.into_iter().map(|h| h.join().unwrap()).collect()")
         self.ligne("});")
-        self.ligne(f"v_{ident(s_)} = ({pli}) as u128;")
+        self.ligne(f"v_{ident(s_)} = parts.into_iter().reduce(|a, b| {pli}).unwrap_or({init}) as u128;")
         self.niveau -= 1
         self.ligne("}")
 

@@ -1641,6 +1641,21 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    Vu en passant, pour la suite : `soit n = -1; si n < 5` est faux. L'entier s'affiche avec son signe, mais se compare sans lui ; c'est voulu depuis
    la 0.874 (« pour ne rien changer aux programmes d'avant »), et c'est encore une réponse fausse qui ne dit rien.
    Décision du créateur (18 h 49) : la 0.949 sera celle des erreurs en quatre valeurs, avant la vitesse de compilation.*
+   *0.949 (26 décembre) : un entier compte son signe partout. Décision du créateur (« je dirais oui, puisque la variable est présente dans
+   les entiers comme les flottants »). `soit n = -1; si n < 5` était faux ; `-7 / 2` donnait un nombre à trente-huit chiffres. Maintenant `<`,
+   `<=`, `>`, `>=`, `/`, `%`, `min`, `max`, les bornes d'un `pour` et le tri comptent le signe. `>>` glisse toujours les bits (`.>>` le nombre).
+   Quand les deux côtés sont prouvés positifs, le compilateur garde l'instruction d'avant : rien n'est plus lent pour eux. **`hex;`** en tête
+   d'un fichier : ses entiers sont des mots du cube, des couleurs, des bits, sans signe (comme avant) ; il ne vaut que pour ce fichier.
+   Quatre programmes du dépôt avaient tort sans le dire et sont corrigés ; les grands (Belenos, Gobatix, les jeux, Ogmios, la forge) portent
+   `hex;` en attendant leur nouvelle version. Prix mesuré : une division dont le signe n'est pas prouvé coûte de 0 à 17 % de plus.
+   Contrôlé : la vérification complète a trouvé la forge Python restée sans signe (elle a son propre chemin, et la carte graphique avec
+   elle), Ogmios refusé à l'installation (deux `hex;` dans un même texte), et une réparation de `vtx corriger` qui comptait sur -1 très grand.
+   Corrigés, rejoués ; la forge Python a maintenant son essai du signe. Les deux compilateurs donnent les mêmes mots sur tout le dépôt.
+   Témoin refait : 22 programmes tirés au hasard (leurs mots, pas leurs sorties). Vu là, et laissé à la 0.950 : quand un programme a deux
+   erreurs, vtx peut dire la seconde d'abord, là où le compilateur Python dit la première.
+   Son ordre pour la suite (5 h 25) : les erreurs en quatre valeurs ; la vitesse, avec les quatre valeurs, l'ARN et l'ADN, le U de
+   l'hypothèse, le hex et les petits objets ; le Druide branché ; le dessin de Sucellos ; Ogmios sur Sucellos, avec le chat du Druide ; le
+   nouveau Gobatix ; la 1.0, et un GitHub propre. Bardos, l'autre chat, après tout cela.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -3,6 +3,7 @@
 // Densité 0 : vide ; 1 à 127 : brume (flammes, fumée) ; 128 à 255 : plein (sol, pierres, bûches, braises, marmite).
 // Matières : 1 neige, 2 cendre, 3 pierre, 4 écorce, 5 bois carbonisé, 6 braise, 7 fonte (marmite), 8 flamme, 9 fumée.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante N = 128;
 tableau blocs[4096] @2[200000];      // bloc de 8³ : 1 s'il contient autre chose que du vide
 

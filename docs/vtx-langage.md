@@ -55,9 +55,9 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 
 | Type | Taille | Arithmétique | Remarque |
 |---|---|---|---|
-| `entier` | 128 bits | modulo 2^128 ; `/ % < >` sans signe, `./ .% .< .> .>>` signés | le défaut ; `x / 0` = −1, `x % 0` = x |
+| `entier` | 128 bits | modulo 2^128 ; compte son signe partout (0.949, section 38) ; `>>` glisse les bits, `.>>` le nombre | le défaut ; `x / 0` = −1, `x % 0` = x |
 | `entier_128`, `petuar` | 128 bits | comme `entier` | écrit `5LL` |
-| `relatif` (`entier_relatif`) | comme `entier` | signé : `< <= > >= / % >>` comptent le signe | 0.874 |
+| `relatif` (`entier_relatif`) | comme `entier` | le même, et `>>` compte aussi le signe ; il le garde dans un fichier écrit avec `hex;` | 0.874 |
 | `flottant` (`flottant_petuar`) | 128 bits | quaternaire : état de Belnap, exposant en base 4, 56 quits de mantisse (111 à 112 bits) | le défaut |
 | `flottant_64` | 64 bits | quaternaire, 26 quits (51 à 52 bits) | suffixe `D` |
 | `logique` | un quit | Belnap | section 6 bis |
@@ -78,8 +78,8 @@ de 15. Ce que les autres demandent en 32 bits (une couleur d'image, un fichier `
 **`entier_64`** (ou `long`) : sur Lugus (0.859n), un vrai entier de 64 bits, rangé sans signe et coupé à 64 bits à
 chaque calcul (section 14). Avec `dunon;`, c'est l'entier.
 
-**`relatif`** (0.874) : l'entier signé naturel. Les mêmes bits que l'entier, mais ses comparaisons, sa division, son
-reste et son décalage à droite comptent le signe, sans les opérateurs pointés (`.< ./ .% .>>`) :
+**`relatif`** (0.874) : l'entier signé, dit exprès. Depuis la 0.949 l'entier ordinaire compte lui aussi son signe (section 38) ; le
+relatif y ajoute le décalage (`>>`), et sert dans un fichier écrit avec `hex;`, où les autres entiers n'ont pas de signe :
 
 ```
 fonction ecart(a: relatif, b: relatif): relatif { retour a - b; }
@@ -94,8 +94,7 @@ fonction principal() {
 Est relatif : une variable, un paramètre ou une fonction écrits `relatif` ; un `soit` posé d'un calcul (`+ - * / % <<
 >>`) où entre un relatif, ou de l'appel d'une fonction relative ; la variable d'une boucle `pour` dont une borne est
 relative. `min` et `max` d'un relatif sont signés, `abs` l'était déjà ; `afficher` et `texte` écrivent le signe (comme
-pour tout entier). Le moins seul ne rend pas relatif : `soit n = -1;` reste un entier sans signe (`n < 5` est faux),
-pour ne rien changer aux programmes d'avant. Le relatif est un nom posé sur l'entier : une passe du compilateur
+pour tout entier). Le relatif est un nom posé sur l'entier : une passe du compilateur
 (`typer_relatifs`) change les opérateurs avant la génération, et Lugus, la forge et le code machine donnent les mêmes
 sorties. Depuis la 0.948, un relatif garde son signe en devenant flottant, et se mêle aux flottants : `r < 1.0`, `r / 2.0`. Depuis
 la 0.936 : un champ de structure `relatif` et les tableaux de relatifs (`relatif[]`), section 17 ; et
@@ -2258,3 +2257,47 @@ sans appel et sans chercher sa page. Une case ou un champ `flottant_64` entre da
 place fixe des étages 1 et 2, est serré (8 octets pour un `flottant_64`), même si le programme écrit des textes.
 
 Test : `tests/ecriture` (`flottants_*`, `biblio_f64`, `poses`, `neufs_eux_memes`, `absolu`, `boucles_flottantes`, `refus_*`).
+
+## 38. Un entier compte son signe (0.949)
+
+Avant la 0.949, un entier s'affichait avec son signe et se comparait sans lui : `soit n = -1; si n < 5` répondait « non », `-7 / 2` donnait un
+nombre immense, `tantque i >= 0` ne finissait jamais. Rien ne le disait. Un nombre qui s'affiche -1 est maintenant plus petit que 5 :
+
+```
+soit n = -1;
+afficher(n < 5, min(n, 3), -7 / 2, -7 % 3);      // 1 -1 -3 -1 : la division coupe vers zéro, le reste a le signe du premier
+pour i dans 0..n { … }                           // aucun tour (avant : 2^128)
+pour i dans -3..3 { … }                          // de -3 à 2
+constante FROID = -7 / 2;                        // -3 : les constantes aussi
+```
+
+Sont concernés `<`, `<=`, `>`, `>=`, `/`, `%`, `min`, `max`, les bornes d'un `pour`, et `min … pour chaque`, `max … pour chaque` dans une
+réaction. Ce qui ne change pas :
+
+- `>>` glisse les bits d'un entier, comme `<<` : pour diviser, `/ 2` ; pour glisser en gardant le signe, `.>>` ;
+- `entier_64` sur Lugus, `entier_128`, les flottants gardent leurs règles ; les opérateurs pointés (`.<`, `./`…) comptent toujours le signe ;
+- un indice négatif est hors du tableau, et le programme s'arrête en le disant.
+
+Quand le compilateur sait que les deux côtés ne sont jamais négatifs (`longueur(t)`, un compteur qui monte de zéro, `x & 255`), il écrit les
+mêmes mots qu'avant : compter le signe ne coûte alors rien.
+
+**`hex;`** au début d'un fichier, avant ses fonctions : les entiers de ce fichier sont des mots du cube (couleurs, adresses, empreintes), et un
+mot n'a pas de signe. `<`, `/`, `%` et les autres y prennent tout le mot, comme avant la 0.949 :
+
+```
+hex;
+fonction plus_clair(a, b) { retour a > b; }      // #FF000000… est plus grand que #00FF0000…
+```
+
+La directive ne vaut que pour son fichier : un programme peut compter avec le signe et importer un module écrit avec `hex;`. Les modules qui
+travaillent sur des mots (le compilateur, Lugus en vtx, Gobannos, le lecteur d'ADN, le Druide) la portent. Un `relatif` y garde son signe.
+
+**Un programme d'avant.** Deux habitudes changent de sens. Une réponse absente se cherchait parfois comme un nombre immense : `position(t, " ")`
+rend -1, à demander par `k < 0` (et non `k > 1000`). Une borne se vérifiait parfois d'un seul côté : `si x < largeur` écartait aussi les x
+négatifs ; il faut écrire `si x >= 0 && x < largeur`. Les grandes applications qui comptent ainsi (Ogmios, le Gobatix d'avant, Belenos, le jeu)
+portent `hex;` : rien n'y change jusqu'à leur refonte.
+
+**Une directive seule sur sa ligne** (`hex`, `dunon`, `tracer`, `taranis`) n'a pas besoin de `;` : la fin de la ligne finit la phrase
+(section 35).
+
+Tests : `tests/ecriture/signe.vtx`, `signe_dunon.vtx`, `signe_hex.vtx`.

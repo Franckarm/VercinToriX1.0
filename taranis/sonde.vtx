@@ -5,6 +5,7 @@
 // L'entrée : n (1 048 576 par défaut ; un multiple de 64). Le code machine sous Windows seulement : ailleurs, la sonde
 // dit qu'elle n'a pas de carte (le pont natif n'y est pas).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "vulkan.vtx";
 
 constante M = 4294967295;

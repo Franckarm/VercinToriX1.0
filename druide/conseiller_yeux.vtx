@@ -3,6 +3,7 @@
 // et ses sept regards : selon, constantes, adresses, régions, bases, comparaisons, code mort). Mis à part pour
 // que le Druide lise aussi le code de tous les modules (druide/lecteur.vtx, la marche 4) avec les mêmes yeux.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 fonction nettoyer_ligne(t: texte): texte {
     soit r = t;
     tantque longueur(r) > 0 && (car(r, longueur(r) - 1) == 13 || car(r, longueur(r) - 1) == 32) {

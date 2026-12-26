@@ -5,6 +5,7 @@
 // plus rien, et retire ce qu'il avait transmis), et le dit. Ce n'est pas un chiffre secret : c'est un sceau, contre un
 // changement fait par mégarde ou par le Druide lui-même (il n'a aucun code pour l'écrire).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante CHARTE_SOMME = 517490710310286826;
 
 fonction charte_somme(t: texte) {

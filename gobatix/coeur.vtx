@@ -1,6 +1,7 @@
 // machine : lugus
 // Gobatix : le cœur (tout sauf la fenêtre de principal) ; gobatix.vtx et l'épreuve de Gergovie 2 l'importent (0.895).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "../sucellos/sucellos.vtx";
 importer "matiere.vtx";
 importer "materiaux.vtx";

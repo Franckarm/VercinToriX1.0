@@ -12,6 +12,7 @@
 //
 // Il lit deux lignes : le nemeton, les secondes accordées.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 importer "repondre.vtx";
 importer "decider.vtx";
 

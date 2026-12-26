@@ -9,6 +9,7 @@
 // machine sans carte, et le programme le dit.
 //
 // Les places des fonctions (les mêmes que x_nom_vk de vtxc128 : leur ordre dans l'import)
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante VK_ALLOUER_COMMANDES = 0;          // vkAllocateCommandBuffers
 constante VK_ALLOUER_DESCRIPTEURS = 1;       // vkAllocateDescriptorSets
 constante VK_ALLOUER_MEMOIRE = 2;            // vkAllocateMemory

@@ -12,6 +12,7 @@
 // 0.918 : le format creux (vtxc/runtime_x64.vtx) : le Druide dit de chaque cube s'il est creux ou plein ; un cube plein
 // devient creux à sa prochaine lecture par son programme (le neuf relu juste, sinon le plein revient).
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante ES_PAGE = 1064964;          // une page rangée : 65 536 mots de 16 octets, puis 16 384 octets de brins
 
 // des octets dits en Ko sous le Mo, sinon en Mo au dixième

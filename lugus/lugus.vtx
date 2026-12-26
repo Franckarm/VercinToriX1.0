@@ -17,6 +17,7 @@
 //
 //     importer "lugus.vtx";  puis  lg_charger(mots, entrées) ; lg_pas() ; lg_jouer(n) ; lg_reg(k)
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante LG_F = 3000;                  // la table des mots : 2^24 cases (la clé, puis le mot), sur les cubes 3000 et 3001
 constante LG_CASES = 16777216;
 constante LG_PLEIN = 12582912;          // les trois quarts : au-delà, la machine s'arrête (« mémoire pleine »)

@@ -11,6 +11,7 @@
 //   le pointeur sur le modèle : un cercle couché sur la peau (dans son plan, à la taille vraie du pinceau) et la
 //     normale, au lieu d'un rond plat.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 constante SEL = 141 << 24;          // par bloc : le numéro de la sélection qui le tient
 constante SLL = 142 << 24;          // les blocs sélectionnés
 constante SBUF = 143 << 24;         // ce que la sélection emporte : 512 mots par bloc (cubes 143 à 147)

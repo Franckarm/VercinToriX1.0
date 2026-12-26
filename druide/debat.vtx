@@ -8,6 +8,7 @@
 // soutient ; sinon il garde les deux et le dit. Aucune voix ne gagne d'office. Les décisions du créateur ne se
 // débattent pas (des lois) ; ses enseignements sont gardés, cités, vérifiés quand ils peuvent l'être.
 
+hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
 fonction debat_etat(e: texte) {
     si e == "vrai" { retour 2; }
     si e == "faux" { retour 1; }
