@@ -232,6 +232,7 @@ fonction liberer(h) {
     si taille >= 2147483648 || brin(0xC000000000000000 + p) == 1 {
         retour;                    // déjà libre, ou fixé (ADN) : un bloc fixé ne se libère pas
     }
+    @3[14680149] = @3[14680149] + 1;       // 0.951 : les blocs rendus un à un : un tour de boucle qui en rend un ne redescend pas le haut du tas
     liberer_brin(0xC000000000000000 + p, taille);
     @3[p - 1] = taille | 2147483648;
     soit k = taille;
@@ -4017,10 +4018,84 @@ fonction __cle_x(b: entier_128): entier_128 {
     }
     retour b;
 }
+// 0.951 : le tri par casiers, à la façon de Fischer : la valeur dit elle-même sa place. Chaque passage lit deux ou trois chiffres
+// hexadécimaux (256 ou 4096 casiers), du plus faible au plus fort ; rien n'est comparé. s : 0 des entiers (leur signe compte) ; 126 ou 62 des flottants, la
+// place de leur premier quit (les négatifs, état 1, se rangent à l'envers sous les positifs, état 2 ; s'il y a un inconnu ou un variable :
+// 0). Rend 0 quand comparer coûte moins (peu de valeurs, ou de très longues), ou quand le tas est plein : rien n'a bougé
+fonction __cle_casier(v, s) {
+    si s == 0 { retour v ^ (1 << 127); }
+    si (v >> s) == 1 { retour (1 << (s + 1)) - 1 - v; }
+    retour v;
+}
+fonction __casiers(d, n, s) {
+    soit bas_ = __cle_casier(@3[d], s);
+    soit haut_ = bas_;
+    pour i dans 0..n {
+        si s != 0 && (@3[d + i] >> s) != 1 && (@3[d + i] >> s) != 2 { retour 0; }
+        soit cle = __cle_casier(@3[d + i], s);
+        si cle < bas_ { bas_ = cle; }
+        si cle > haut_ { haut_ = cle; }
+    }
+    soit e = haut_ - bas_;
+    soit k = 0;
+    soit large = 8;                              // deux chiffres à la fois ; trois quand il y a beaucoup de valeurs
+    si n > 40000 { large = 12; }
+    soit casiers = 1 << large;
+    soit masque = casiers - 1;
+    tantque e > 0 { e = e >> large; k = k + 1; }
+    soit l = 0;
+    tantque (n >> l) > 1 { l = l + 1; }
+    si k * (3 * n + 2 * casiers) > n * l * 5 { retour 0; }
+    soit hb = nouveau(n);
+    si hb == 0 { retour 0; }
+    soit hc = nouveau(casiers);
+    si hc == 0 { liberer(hb); retour 0; }
+    soit a = d;
+    soit b = hb & 16777215;
+    soit c = hc & 16777215;
+    pour i dans 0..n { @3[d + i] = __cle_casier(@3[d + i], s) - bas_; }
+    pour q dans 0..k {
+        soit dec = large * q;
+        pour i dans 0..casiers { @3[c + i] = 0; }
+        pour i dans 0..n {
+            soit o1 = c + ((@3[a + i] >> dec) & masque);
+            @3[o1] = @3[o1] + 1;
+        }
+        si @3[c + ((@3[a] >> dec) & masque)] != n {
+            soit pl = 0;
+            pour i dans 0..casiers {
+                soit m = @3[c + i];
+                @3[c + i] = pl;
+                pl = pl + m;
+            }
+            pour i dans 0..n {
+                soit v = @3[a + i];
+                soit o = c + ((v >> dec) & masque);
+                soit w = @3[o];
+                @3[o] = w + 1;
+                @3[b + w] = v;
+            }
+            soit x = a;
+            a = b;
+            b = x;
+        }
+    }
+    pour i dans 0..n {
+        soit r = @3[a + i] + bas_;
+        si s == 0 { r = r ^ (1 << 127); } sinon si (r >> s) == 0 { r = (1 << (s + 1)) - 1 - r; }
+        @3[d + i] = r;
+    }
+    liberer(hc);
+    liberer(hb);
+    retour 1;
+}
 fonction __trier_x(t) {
     soit p = t & 16777215;
     soit d = @3[p + 2];
     soit n = @3[p];
+    si n > 32 && __casiers(d, n, 126) != 0 {
+        retour;
+    }
     soit ecart = n / 2;
     tantque ecart > 0 {
         pour i dans ecart..n {
@@ -4046,6 +4121,9 @@ fonction __trier_f(t) {
     soit p = t & 16777215;
     soit d = @3[p + 2];
     soit n = @3[p];
+    si n > 32 && __casiers(d, n, 62) != 0 {
+        retour;
+    }
     soit ecart = n / 2;
     tantque ecart > 0 {
         pour i dans ecart..n {
@@ -4087,6 +4165,9 @@ fonction trier(t) {
     soit p = t & 16777215;
     soit d = @3[p + 2];
     soit n = @3[p];
+    si n > 32 && __casiers(d, n, 0) != 0 {
+        retour;
+    }
     soit ecart = n / 2;
     tantque ecart > 0 {
         pour i dans ecart..n {

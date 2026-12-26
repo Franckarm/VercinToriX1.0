@@ -2667,3 +2667,24 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - `mal_place` regarde les deux côtés de `sinon`.
 - Tests : `tests/test_manques.py`, `tests/ecriture/manques*.vtx`, `refus_sinon_*`, `tests/phrases/manques.vtx`.
 - Version 950.
+
+## 0.951 : la vitesse : l'ARN d'un moment, les petits objets, le tri par casiers, les divisions
+- **L'ARN d'un moment** (`x_moment`, `x_retient`, `x_nombre_certain`, `x_nom_avant`, `x_moment_debut`, `x_moment_tour`, vtxc128.vtx) : une boucle dont
+  aucun tour ne garde ce qu'il prend rend tout à la fin du tour (le haut du tas, @3[14680056], redescend ; les ramassages, @3[14680254], n'ont
+  pas bougé). La liste des mots du prélude permis est écrite (`x_mot_net`, `x_mot_alloue`, `x_mot_nombre`) : un mot neuf du prélude n'y est pas, donc
+  il l'interdit ; l'ajouter s'il ne garde rien. Un tour où un bloc est rendu un à un (`liberer`, compté en @3[14680149]) ne redescend pas le
+  haut du tas : ce bloc est dans la liste des blocs libres.
+- Corrigé (faux depuis la 0.859l, en code machine de 128 bits) : un tableau de quits ou de logiques de plus de 64 mots (4096 cases) devenait une zone de
+  huit bits par mot (`rs_zone_rangee` : le mot entier), et la recopie des arguments d'un compte (`x_elargir`) oubliait la zone. Les petites tables, zones
+  à leur tour, l'ont fait voir. `tests/test_rangees128.py` joue maintenant le code machine. `x_nom_avant` : un nom lu avant son `soit` dans le tour garde la valeur du tour d'avant.
+- **Les petits objets** : `x_place_du_tas` (le tas d'un seul tenant), champs lus et écrits sur place (froid, sortes 15 et 16), `x_neuf` / `x_neufs` (une
+  routine par taille), `x_nouveau`.
+- **Les divisions** : `x_inverse`, `x_diviseur_ecrit`, `x_diviser_par` (Granlund et Montgomery), froid sorte 14 ; R_DIVU / R_DIVS : une division
+  de 32 ou 64 bits quand elle suffit.
+- **Les petits tableaux posés** (moins de 64 mots) : des zones serrées, en code machine seulement (`rs_planifier_zones`).
+- **Le tri** : `__cle_casier`, `__casiers` (prelude.vtx).
+- **Les fils** : `x_fil_sur2` refuse le partage dès que le corps prend dans le tas (`nouveau`, `liberer`, un objet).
+- **Les fichiers** : `io_doubler` (forge/x64/fichiers.s) : le tampon d'écriture part de 4 Mo et double ; il s'arrêtait à 64 Mo en perdant la suite.
+- Essayé et retiré : une table des places des pages (au lieu du cache de 1 024 pages) : la compilation de Gobatix passait de 2,5 à 2,9 s.
+- Tests : `tests/test_petits_objets.py` (des objets au hasard contre la machine Rust, 86 848 divisions et 60 tris contre Python).
+- Version 951.

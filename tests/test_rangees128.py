@@ -2,7 +2,8 @@
 """Les tableaux de quits et de logiques de Lugus (0.5zz) : 64 éléments par mot (le mot de Lugus entier), les boucles
 réécrites un mot à la fois, et les boucles voisines fondues en une seule passe. Des programmes tirés au hasard (des
 tailles qui ne remplissent pas les mots, des bornes au milieu des mots, des boucles voisines de mêmes bornes ou non) :
-ce que Lugus écrit doit être ce que calcule Python, élément par élément ; vtxc128 seul les compile (0.851).
+ce que Lugus écrit doit être ce que calcule Python, élément par élément ; vtxc128 seul les compile (0.851). 0.951 : le code machine aussi
+(l'outil vtx), et des tables de plus de 64 mots : une grande table y gardait huit bits par mot.
 
     python3 tests/test_rangees128.py [nombre de programmes] [graine]"""
 import os
@@ -13,13 +14,15 @@ import tempfile
 
 ici = os.path.dirname(os.path.abspath(__file__))
 racine = os.path.dirname(ici)
-sys.path.insert(0, racine)
+sys.path[:0] = [racine, ici]
+from outil import outil  # noqa: E402
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 40
 GRAINE = int(sys.argv[2]) if len(sys.argv) > 2 else 2026
 X = ".exe" if os.name == "nt" else ""
 LUGUS = os.path.join(racine, "vtx-rs", "target", "release", "lugus" + X)
 d = tempfile.mkdtemp()
+V = outil()
 echecs = 0
 _journal = os.environ.get("VTXJOURNAL")
 
@@ -59,7 +62,7 @@ NOMS_L = ["inconnu", "faux", "vrai", "variable"]
 
 
 def programme(r):
-    n = r.randrange(1, 300)
+    n = r.randrange(1, 300) if r.random() < 0.7 else r.randrange(4000, 9000)
     sorte = r.choice(["quits", "logique"])
     noms = ["ta", "tb", "tc", "td"]
     src = ["// machine : lugus"]
@@ -135,7 +138,7 @@ def programme(r):
 
 
 r = random.Random(GRAINE)
-mots_ok = sorties_ok = 0
+mots_ok = sorties_ok = natifs_ok = 0
 for k in range(N):
     src, attendu = programme(r)
     fic = os.path.join(d, f"r{k}.vtx")
@@ -165,7 +168,18 @@ for k in range(N):
     else:
         verifier(f"programme {k} : ce que Lugus écrit", False, f"{o!r} attendu {attendu!r}")
         print(src)
+    x = os.path.join(d, "natif" + X)
+    if os.path.exists(x):
+        os.remove(x)
+    rr = subprocess.run([V, "forger", fic, "-o", x], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+                        env=dict(os.environ, VTX_DRUIDE="non"))
+    o = subprocess.run([x], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120).stdout.strip() if os.path.exists(x) else rr.stdout[-300:]
+    if o == attendu:
+        natifs_ok += 1
+    else:
+        verifier(f"programme {k} : ce qu'écrit le code machine", False, f"{o!r} attendu {attendu!r}")
 verifier(f"{N} programmes : compilés par vtxc128 (0.851 : un seul compilateur)", mots_ok == N, f"{mots_ok}/{N}")
 verifier(f"{N} programmes : Lugus écrit ce que calcule Python, élément par élément", sorties_ok == N, f"{sorties_ok}/{N}")
+verifier(f"{N} programmes : le code machine écrit ce que calcule Python (0.951)", natifs_ok == N, f"{natifs_ok}/{N}")
 print("tableaux rangés de Lugus : " + ("tout est conforme" if echecs == 0 else f"{echecs} échec(s)"))
 sys.exit(1 if echecs else 0)

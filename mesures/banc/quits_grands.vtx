@@ -1,0 +1,19 @@
+// 0.951 : les mêmes, en grand (plus de 64 mots par tableau) : la largeur du mot entier
+tableau a[9000] de quits @2[0];
+tableau b[9000] de quits @2[1000];
+tableau la[8300] de logique @2[2000];
+tableau lb[8300] de logique @2[3000];
+fonction principal() {
+    pour i dans 0..9000 { a[i] = (i * 5) % 4; b[i] = (i * 7) % 4; }
+    pour i dans 0..9000 { b[i] = a[i]; }
+    pour i dans 0..9000 { si i % 3 == 0 { b[i] = 3 - a[i]; } }
+    soit e = 0; soit d = 0; soit s = 0;
+    pour i dans 0..9000 { si a[i] == b[i] { e = e + 1; } }
+    pour i dans 0..9000 { si a[i] != b[i] { d = d + 1; } }
+    pour i dans 0..9000 { s = s + b[i]; }
+    pour i dans 0..8300 { la[i] = vrai; lb[i] = faux; }
+    pour i dans 0..8300 { si i % 2 == 0 { lb[i] = la[i]; } }
+    soit n = 0;
+    pour i dans 0..8300 { si la[i] == lb[i] { n = n + 1; } }
+    sortie(e); sortie(d); sortie(s); sortie(n);
+}

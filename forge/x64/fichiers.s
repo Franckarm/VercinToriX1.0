@@ -15,7 +15,7 @@
         .set TPATH, 1088
         .set WPATH, 5184
         .set CHEMINS, 13376
-        .set CAP, 64 * 1024 * 1024
+        .set CAP, 4 * 1024 * 1024       # 0.951 : le tampon d'un fichier écrit double quand il est plein (avant : 64 Mo, et la suite perdue)
         .set STDIN, 78912               # 0.859m : l'entrée (canal 1) : longueur, position, fin, puis 2048 octets à + 32
         .set W_HWND, 256                # 0.859x : l'état de la fenêtre (io_fenetre) ; 0 à 255 : ses fonctions
         .set W_L, 264
@@ -337,7 +337,10 @@ io_ouvrir_\s:
         mov rdx, [r13 + 8]
         add rdx, r14
         mov r8, rax
-        lea r9, [rsp + 72]
+        cmp r8, 0x40000000
+        jbe 5f
+        mov r8d, 0x40000000
+5:      lea r9, [rsp + 72]
         mov qword ptr [rsp + 72], 0
         mov qword ptr [rsp + 32], 0
         call [r15 + 8 * 5]
@@ -414,6 +417,7 @@ io_ouvrir_\s:
         jz 92f
         mov [r13 + 8], rax
         mov qword ptr [r13 + 16], 0
+        mov qword ptr [r13 + 24], 0
         mov rax, r14
         jmp 99f
 91:     .if \WIN
@@ -656,6 +660,40 @@ io_stdin_octet_\s:
 8:      mov rax, -1
         ret
 
+# 0.951 : le tampon d'écriture de r13, deux fois plus grand -> r8 : 1, ou 0 (plus de mémoire : fermer le dira) ; rax, rcx et rdx gardés
+io_doubler_\s:
+        push rax
+        push rcx
+        push rdx
+        mov rcx, [r13 + 32]
+        add rcx, rcx
+        push rcx
+        sub rsp, 8
+        call io_allouer_\s
+        add rsp, 8
+        pop rcx
+        test rax, rax
+        jz 8f
+        push rcx
+        push rax
+        mov rdi, rax
+        mov rsi, [r13 + 8]
+        mov rcx, [r13 + 16]
+        rep movsb
+        call io_liberer_\s
+        pop rax
+        pop rcx
+        mov [r13 + 8], rax
+        mov [r13 + 32], rcx
+        mov r8d, 1
+        jmp 9f
+8:      mov qword ptr [r13 + 24], 1
+        xor r8d, r8d
+9:      pop rdx
+        pop rcx
+        pop rax
+        ret
+
 # ecrire_car sur un canal de fichier : le caractère en UTF-8 (« ? » s'il n'en est pas un), ou l'octet
 io_ecrire_\s:
         GARDER_TOUT
@@ -673,8 +711,11 @@ io_ecrire_\s:
         jne 99f
         mov rcx, [r13 + 16]             # un octet
         cmp rcx, [r13 + 32]
-        jae 99f
-        mov rsi, [r13 + 8]
+        jb 4f
+        call io_doubler_\s
+        test r8d, r8d
+        jz 99f
+4:      mov rsi, [r13 + 8]
         mov [rsi + rcx], bl
         inc rcx
         mov [r13 + 16], rcx
@@ -688,8 +729,11 @@ io_ecrire_\s:
 3:      mov rcx, [r13 + 16]
         lea r8, [rcx + 4]
         cmp r8, [r13 + 32]
-        jae 99f
-        mov rsi, [r13 + 8]
+        jb 5f
+        call io_doubler_\s
+        test r8d, r8d
+        jz 99f
+5:      mov rsi, [r13 + 8]
         mov [rsi + rcx], eax
         add rcx, rdx
         mov [r13 + 16], rcx
@@ -733,6 +777,8 @@ io_fermer_\s:
         jb 50f                          # lu : rendu seulement
         cmp rax, 4
         je 50f                          # des octets lus : rendus seulement
+        cmp qword ptr [r13 + 24], 0     # 0.951 : la mémoire a manqué : rien n'est écrit (l'ancien fichier reste), et c'est dit
+        jne 40f
         mov rax, r14
         sub rax, 2
         shl rax, 12
@@ -761,6 +807,10 @@ io_fermer_\s:
 2:      mov r8, [r13 + 16]
         sub r8, rsi
         jle 3f
+        cmp r8, 0x40000000              # 0.951 : un milliard d'octets à la fois au plus
+        jbe 4f
+        mov r8d, 0x40000000
+4:
         mov rcx, r14
         mov rdx, [r13 + 8]
         add rdx, rsi

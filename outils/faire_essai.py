@@ -38,7 +38,7 @@ for n, l in enumerate(t.split("\n"), 1):
         continue
     if l.count("(") != l.count(")") and "for /f" not in l:
         erreurs.append(f"ligne {n} : parenthèses déséquilibrées")
-if "@" in t.replace("@echo off", "").replace("@(", ""):
+if re.search(r"@[A-Z_]+@", t):
     erreurs.append("un « @…@ » n'est pas remplacé")
 if erreurs:
     print("\n".join(erreurs))

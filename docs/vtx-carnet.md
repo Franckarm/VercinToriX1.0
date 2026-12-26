@@ -1666,6 +1666,17 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    depuis la 0.943) ; une case de `flottant_64[]` refusait tout `sinon` ; une fonction « : T? » ne demandait pas ses propres arguments.
    Contrôlé : 320 programmes de demandes tirés au hasard, contre un calcul refait en Python : aucun écart.
    Idée gardée pour la vitesse : `hypothèse { … } sinon { … }`, qui s'efface d'elle-même si une de ses opérations manque.*
+   *0.951 (26 décembre) : la vitesse. L'ARN d'un moment : ce qu'un tour de boucle prend dans la mémoire et ne garde pas est rendu d'un coup à la
+   fin du tour, sans ramasse-miettes (les arbres binaires du Benchmarks Game : 173 ms, puis 16 ; C : 35). Les petits objets : un champ se lit sur
+   place, un objet se prend en quelques instructions. Le Hex : `trier` range par casiers, deux chiffres hexadécimaux à la fois (un million
+   d'entiers : 560 ms, puis 150). Diviser par un nombre écrit : une multiplication. Les petits tableaux posés : au plus serré (fannkuch : 87 ms,
+   puis 30 ; C : 18).
+   Trouvé en contrôlant : une boucle « en bandes » dont le corps prend dans la mémoire donnait parfois un résultat faux (deux fils recevaient la
+   même place, depuis la 0.860) : elle se joue maintenant sur un seul fil. Une variable posée dans un « si » et relue au tour suivant garde sa
+   valeur (un tour qui la lit n'est pas de l'ARN). Un fichier écrit de plus de 64 Mo perdait sa fin sans un mot (depuis la 0.859) : il est
+   entier.
+   Essayé, retiré : une table des places des pages ; la compilation y perdait.
+   Vu pour la suite : le tas s'arrête à 5,7 millions de mots (91 Mo) ; un tableau de vingt millions de cases n'y tient pas.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

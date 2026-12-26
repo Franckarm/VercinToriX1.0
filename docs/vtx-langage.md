@@ -2368,3 +2368,52 @@ boucle revient au processeur, qui s'arrête et dit la ligne. Dans une réaction,
 d'abord s'il est nul : sans prix mesurable (trois millions de `pgcd(i, j)` : 201 ms avant, 202 après).
 
 Tests : `tests/test_manques.py`, `tests/ecriture/manques.vtx`, `tests/phrases/manques.vtx`.
+
+## 40. La vitesse : l'ARN d'un moment, les petits objets, le Hex pour trier (0.951)
+
+Rien à écrire de plus : ces quatre idées travaillent seules, dans le code machine (`vtx PROG.vtx`, `vtx forger`).
+
+**L'ARN d'un moment.** Dans une cellule, l'ADN (T) reste, l'ARN (U) sert puis se défait. Un programme fait pareil : dans un tour de boucle,
+beaucoup d'objets, de textes et de tableaux ne servent qu'à ce tour. vtx le voit en compilant : si rien de ce qu'un tour prend dans la
+mémoire n'est gardé plus loin, ce tour est de l'ARN, et tout est rendu d'un coup à la fin du tour, sans ramasse-miettes.
+
+```
+pour i dans 0..2000000 {
+    soit p: Point = Point { x: i, y: i * 2 };      // de l'ARN : il ne sert qu'à ce tour
+    total = total + distance(p);
+}
+pour i dans 0..1000 { ajouter(liste, Point { x: i, y: 0 }); }   // de l'ADN : la liste les garde, rien n'est rendu
+```
+
+Un tour garde quelque chose, et n'est donc pas de l'ARN, dès qu'il range une valeur qui n'est pas un nombre dans une variable du dehors, un
+champ, une case, un dictionnaire, ou qu'il lit une variable posée au tour d'avant. Dans le doute, rien n'est rendu : le ramasse-miettes s'en
+charge, comme avant.
+
+**Les petits objets.** Un champ se lit et s'écrit sur place (deux instructions au lieu d'un appel) ; un objet se prend en haut du tas en
+quelques instructions.
+
+**Le Hex pour trier.** `trier` range les nombres par casiers, chiffre hexadécimal après chiffre hexadécimal (deux à la fois : 256 casiers),
+au lieu de les comparer deux à deux. Le signe et les nombres à virgule compris ; en dessous de 126 cases (62 pour les nombres à virgule),
+l'ancien tri reste plus court. `trier_par` et `trier_avec` comparent toujours.
+
+**Diviser par un nombre écrit** (`n / 10`, `h % 1000003`) : une multiplication et un décalage, trouvés en compilant. Diviser par une variable :
+le processeur divise sur 32 ou 64 bits dès que les deux nombres y tiennent.
+
+| Programme | 0.950 | 0.951 | C (gcc -O2) |
+|---|---|---|---|
+| arbres binaires (Benchmarks Game, profondeur 14) | 173 ms | 20 ms | 35 ms |
+| fannkuch (n = 9) | 87 ms | 30 ms | 18 ms |
+| trier un million d'entiers | 560 ms | 150 ms | |
+| trier 300 000 nombres à virgule (128 bits) | 276 ms | 73 ms | |
+
+**Plusieurs fils et le tas.** Une boucle « en bandes » dont le corps prend dans la mémoire (un objet, un texte, un tableau) se joue
+maintenant sur un seul fil : le tas est commun, et deux fils pouvaient recevoir la même place (un résultat faux de temps en temps, depuis la
+0.860). Pour garder plusieurs fils, on prépare les tableaux avant la boucle et on n'y range que des nombres.
+
+**Un fichier écrit n'a plus de plafond.** Au-delà de 64 Mo, la suite se perdait sans un mot, et `fermer` disait que tout allait bien. Le tampon
+double maintenant quand il est plein ; si la mémoire manque, rien n'est écrit et `fermer` rend -1.
+
+**Un grand tableau de quits compte juste.** En code machine, un tableau de quits ou de logiques de plus de 4096 cases gardait huit bits par mot : les
+comptes et les copies étaient faux, sans un mot, depuis la 0.859. Chaque mot est maintenant entier.
+
+Tests : `tests/test_petits_objets.py`.

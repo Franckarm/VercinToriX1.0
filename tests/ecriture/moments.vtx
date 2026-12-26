@@ -1,0 +1,81 @@
+// 0.951 : l'ARN d'un moment : ce qu'un tour de boucle garde (près, loin, au tour suivant) ne se rend pas ; le reste se rend à la fin du tour
+structure P { x, y, s: P }
+structure B { t: texte, n: P }
+fonction neuf(i): P { retour P { x: i, y: i * 2, s: nul }; }
+fonction moitie(i): P? { si i % 2 == 0 { retour neuf(i); } sinon { retour variable; } }
+fonction essai(i) { si i % 5 == 3 { echouer("raté " + texte(i)); } retour i; }
+fonction lit(d, k): texte { retour trouver(d, k) sinon "rien"; }
+fonction principal() {
+    d_un_tour_a_l_autre();
+    // un tour qui rend lui-même des blocs (les grands nombres d'un flottant qui s'écrit)
+    pour i dans 0..8 { soit x = texte(1e199D / flottant_64(i + 1)); soit y = "[" + x + "]"; afficher(y); }
+    // un texte rendu par une branche
+    soit m = "";
+    pour i dans 0..12 { soit u = "a" + texte(i); si i == 7 { m = u; } }
+    afficher(m);
+    // l'erreur qui remonte garde son message
+    pour i dans 0..10 { essayer { soit v = essai(i); soit p = neuf(v); si p.x == 4 { afficher("quatre"); } } sinon (e) { afficher(e); } }
+    // un dictionnaire
+    soit d = dico();
+    pour i dans 0..30 { soit k = "cle" + texte(i % 7); ranger(d, k, i); }
+    pour i dans 0..8 { soit k = "cle" + texte(i); afficher(k, trouver(d, k) sinon -1); }
+    // un tableau d'objets, puis relu
+    soit l: P[] = [];
+    pour i dans 0..50 { ajouter(l, neuf(i)); }
+    pour i dans 0..50 { soit q = neuf(1000 + i); soit z = l[i]; z.y = q.x; }
+    soit t = 0; pour i dans 0..50 { t = t + l[i].x + l[i].y; } afficher(t);
+    // une hypothèse
+    soit c = neuf(5);
+    pour i dans 0..6 { hypothèse { soit w = neuf(i); c.x = c.x + w.y; si i % 2 == 0 { annuler; } } }
+    afficher(c.x);
+    // une chaîne qui s'allonge et se relit au tour suivant
+    soit tete: P = nul;
+    pour i dans 0..20 { soit n = neuf(i); si i % 3 == 0 { n.s = tete; tete = n; } }
+    tantque tete != nul { afficher(tete.x); tete = tete.s; }
+    // retour dans une boucle
+    afficher(cherche(40).x, cherche(3000) == nul);
+    // boucles emboîtées
+    soit tt = 0;
+    pour i dans 0..30 { soit a = neuf(i); pour j dans 0..30 { soit b = neuf(j); b.s = a; tt = tt + b.s.x * b.x; } }
+    afficher(tt);
+    pour i dans 0..30 { soit a = neuf(i); pour j dans 0..30 { soit b = neuf(j); a.s = b; } tt = tt + a.s.x; }
+    afficher(tt);
+    // un tour qui demande
+    pour i dans 0..6 { soit p = moitie(i); p ? { vrai(v) : afficher("vrai", v.x); autre : afficher("autre", i); } }
+    // un texte coupé, des mots gardés
+    soit g = [];
+    pour i dans 0..5 { soit s = "un;deux;trois " + texte(i); soit mm = decouper(s, ";"); ajouter(g, longueur(mm[2])); }
+    afficher(g);
+    // un objet qui tient un texte
+    soit bb = B { t: "zéro", n: nul };
+    pour i dans 0..9 { soit nn = "texte " + texte(i); si i == 6 { bb.t = nn; bb.n = neuf(i); } soit poub = neuf(9999); }
+    pour i dans 0..9 { soit nn = "autre " + texte(i); soit poub = neuf(8888); }
+    afficher(bb.t, bb.n.x);
+}
+fonction cherche(n): P { pour i dans 0..1000 { soit p = neuf(i); si p.x == n { retour p; } } retour nul; }
+fonction fabrique(i): P { retour P { x: i, y: i * 2, s: nul }; }
+fonction long(p: P) { soit n = 0; tantque p != nul { n = n + p.x; p = p.s; } retour n; }
+fonction d_un_tour_a_l_autre() {
+    soit t = 0;
+    pour i dans 0..10 {
+        si i > 0 { t = t + long(prec); }
+        soit prec: P = fabrique(i);
+        soit z: P = P { x: 100, y: 1, s: nul };
+        t = t + z.x;
+    }
+    afficher(t);
+    soit k = 0;
+    tantque k < 5 {
+        si k > 0 { afficher(m); }
+        soit m = "tour " + texte(k);
+        soit u = "autre " + texte(k * 7);
+        k = k + 1;
+    }
+    soit j = 0;
+    tantque j < 6 {
+        si j % 2 == 0 { soit gg: P = fabrique(j); }
+        soit bruit_: P = fabrique(1000);
+        si j % 2 == 1 { afficher(gg.x, bruit_.x); }
+        j = j + 1;
+    }
+}
