@@ -1,2 +1,2 @@
-ligne 2 : « sinon » suit l'appel d'une fonction à état (« : T? ») ou trouver(…) : « g » n'en est pas une
-ligne 2 : « sinon » suit l'appel d'une fonction à état (« : T? ») ou trouver(…) : « g » n'en est pas une
+ligne 2 : rien ne peut manquer ici : « sinon » (ou « vrai(v) ») suit une case, une division, nombre(…), trouver(…), un fichier, un flottant, une référence, ou une fonction « : T? »
+ligne 2 : rien ne peut manquer ici : « sinon » (ou « vrai(v) ») suit une case, une division, nombre(…), trouver(…), un fichier, un flottant, une référence, ou une fonction « : T? »

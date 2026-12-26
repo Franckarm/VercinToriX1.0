@@ -2870,7 +2870,7 @@ fn taranis_boucle_pages_(c: &mut Ctx, spv: &[u32], a: u128, b: u128, ext: &[u128
         }
         if bavard {
             eprintln!("taranis : la boucle revient au processeur ({})", if lue_et_ecrite { "une page lue et écrite" }
-                      else if params[0] == 2 { "deux tours ont écrit le même mot" } else { "une page manquait à la carte" });
+                      else if params[0] == 2 { "deux tours ont écrit le même mot" } else if params[0] == 3 { "un diviseur nul" } else { "une page manquait à la carte" });
         }
         return false;
     }

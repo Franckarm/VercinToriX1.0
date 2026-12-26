@@ -2651,3 +2651,19 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Tests : `tests/ecriture/signe*.vtx`, `refus_hex`, `tests/phrases/directive*.vtx`, « le signe des entiers » dans `forge/test_forge128.py`,
   les 300 cas signés de `tests/test_vtx128.py`.
 - Version 949.
+
+## 0.950 : les erreurs en quatre valeurs
+- `ETAT_SU` (@3[16777212]) : l'état du calcul demandé en cours ; `__su_debut` le met à vrai, `__su_dire(k)` retient le premier doute,
+  `__su_fin` le passe à `ETAT_RESULTAT` (@3[16777210]) et rend l'état d'autour : une demande dans une demande ne la gêne pas.
+- `Demande` (vtx128.py), `su`, `su_une`, `su_plein`, `su_garder` (vtxc128.vtx) réécrivent l'expression demandée : `t[i]` devient `__case_s`,
+  `a / b` : `a / __div_s(b)`, `nombre` : `__nombre_s`, `p.x` : `__ref_s(p).x` (nul : une zone de zéros), `f(x)` : `f·su(x)` si x peut manquer.
+  `__doute(v)` devient, le type trouvé, `__su_x`, `__su_f`, `__su_q`, `__su_r` ; `__doute_seul` : rien ne peut manquer (refusé).
+- `__ou_sinon(E, v)` : v ne se calcule que s'il coûte et s'il sert (`paresseux`), dans les mots, le code machine et les deux forges.
+- Sans question : `__diviseur(b, lieu)` (posé par `rendre_doux`), `__rempli`, `__nombre_a` ; services 54, 55, 56. Pas dans un fichier en `hex;`.
+  Sur la carte graphique : `tk_diviseur_nul` (vtxc128.vtx), `diviseur_nul` (taranis/noyau_vtx.py) lèvent le drapeau 3 ; la boucle est rejouée par le
+  processeur (promise : la machine s'arrête en le disant) ; à droite d'un `&&` ou d'un `||`, que la carte calcule toujours, `sous` dit si la
+  division compte. Pour l'ADN, ces services ne touchent rien (arrêter la machine n'est pas lire la mémoire).
+- `rendre_corps` (vtxc128.vtx) : la passe des signes ne dit pas d'erreur ; chacune se dit à sa place, dans l'ordre des lignes.
+- `mal_place` regarde les deux côtés de `sinon`.
+- Tests : `tests/test_manques.py`, `tests/ecriture/manques*.vtx`, `refus_sinon_*`, `tests/phrases/manques.vtx`.
+- Version 950.

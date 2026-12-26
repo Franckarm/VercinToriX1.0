@@ -11,7 +11,7 @@ fonction ack(m, n) {
 fonction principal() {
     soit z = 0;
     soit grand = 18446744073709551615;
-    afficher(7 / z, 7 % z, grand / 3, grand % 10);
+    afficher(7 / z sinon 0, 7 % z sinon 0, grand / 3, grand % 10);
     afficher(0 - 7 ./ 2, 0 - 7 .% 2, (0 - 9223372036854775807 - 1) ./ (0 - 1));
     afficher(1 << 63, (1 << 63) >> 62, (0 - 8) .>> 1, 5 ^ 3, 12 & 10, 12 | 3, ~0);
     soit a: entier_128 = 0LL;

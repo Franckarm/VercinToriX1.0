@@ -1032,6 +1032,8 @@ impl Spu128 {
                 Ok(0)
             }
             33 => Err(hors_du_tableau((arg & 0xFF_FFFF) as u64, self.borne_indice as u64 as i64 as i128, arg >> 24)),
+            // 0.950 : ce qui manque sans qu'on l'ait demandé
+            54..=56 => Err(manque(code, (arg & 0xFF_FFFF) as u64)),
             31 => {
                 // 0.64 : une face d'une molécule du programme (arg = k << 32 | sa place, k de 0 à 5), ou son centre (k = 6)
                 let k = (arg >> 32) as u64;
@@ -1953,6 +1955,17 @@ fn mulhs128(a: i128, b: i128) -> u128 {
 #[allow(dead_code)]
 pub fn q128() -> crate::qflot128::Fmt {
     Q128
+}
+
+/// 0.950 : ce qui manque sans qu'on l'ait demandé (les services 54, 55 et 56 : __diviseur, __rempli, __nombre_a)
+pub fn manque(code: u128, ligne: u64) -> String {
+    let module = if ligne >> 16 == 0 { String::new() } else { format!(" du module {}", ligne >> 16) };
+    let quoi = match code {
+        54 => "une division par zéro ; la machine s'arrête plutôt que de donner un nombre faux (« a / b sinon v » dit quoi prendre alors)",
+        55 => "rien à prendre dans un tableau vide ; la machine s'arrête (« premier(t) sinon v » dit quoi prendre alors)",
+        _ => "ce texte n'est pas un nombre ; la machine s'arrête (« nombre(t) sinon v » dit quoi prendre alors)",
+    };
+    format!("ligne {}{} : {}", ligne & 0xFFFF, module, quoi)
 }
 
 /// 0.70 : le message d'un t[i] hors de son tableau (LDT, STT, et le service 33 de __borne)

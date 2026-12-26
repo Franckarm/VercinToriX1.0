@@ -1410,6 +1410,14 @@ fonction traduire_un(p) {
         ranger(d, RAX, 255);
         soit fin5 = jmp8();
         ici8(pas25);
+        // 0.950 : les services 54, 55 et 56 : ce qui manque, et que rien ne demandait
+        op_ri(7, RAX, 54);
+        soit pas54 = jcc8(CC_B);
+        op_ri(7, RAX, 56);
+        soit pas56 = jcc8(CC_A);
+        piege("quelque chose manque (une division par zéro, un tableau vide, un texte qui n'est pas un nombre) : l'exécutable s'arrête", p);
+        ici8(pas54);
+        ici8(pas56);
         ici8(autre4);
         piege("ce service de la machine n'est pas encore traduit", p);
         ici8(fin5);

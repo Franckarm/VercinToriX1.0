@@ -1,9 +1,12 @@
-// Lire une ligne au clavier : lire_ligne() rend le texte tapé, nombre() le convertit.
+// Lire une ligne au clavier : lire_ligne() rend le texte tapé, nombre() le convertit (0.950 : il se demande : « abc » n'en est pas un).
 fonction principal() {
     ecrire("Ton nom ? ");
     soit n = lire_ligne();
     afficher("Salut", n + ",", "ton nom a", longueur(n), "lettres");
     ecrire("Un nombre ? ");
-    soit k = nombre(lire_ligne());
-    afficher(k, "au carré :", k * k);
+    selon nombre(lire_ligne()) {
+        vrai(k) { afficher(k, "au carré :", k * k); }
+        inconnu { afficher("Rien d'écrit."); }
+        autre { afficher("Ce n'est pas un nombre."); }
+    }
 }

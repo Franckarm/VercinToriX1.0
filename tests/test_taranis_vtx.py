@@ -29,7 +29,11 @@ CAS = [
     ("les entiers de 64 bits", "", "@2[(F << 24) + i] = i * 1000003 + (i << 40) - (i ^ 77);"),
     ("les décalages et le signe", "", "soit x = 0 - (i + 1); @2[(F << 24) + i] = (x .>> (i % 7)) + (i << (i % 63)) + (x >> 3);"),
     ("diviser par une constante", "", "soit x = i * 7919 + 13; @2[(F << 24) + i] = x / 7 + x % 10 + x / 1024 + x % 64 + (0 - x) ./ 3 + (0 - x) .% 5;"),
-    ("diviser par une variable", "", "soit d = i % 9; soit x = i * 100003; @2[(F << 24) + i] = x / d + x % (d + 3) + (0 - x) ./ (d + 1) + x .% (0 - d - 2);"),
+    ("diviser par une variable", "", "soit d = i % 9 + 1; soit x = i * 100003; @2[(F << 24) + i] = x / d + x % (d + 3) + (0 - x) ./ (d + 1) + x .% (0 - d - 2);"),
+    # 0.950 : un diviseur nul : le processeur s'arrête et dit la ligne ; la carte lève le drapeau 3 (la boucle revient au processeur)
+    ("un diviseur nul", "", "soit x = i * 100003; @2[(F << 24) + i] = x / (i - 7);"),
+    ("un diviseur gardé par && et ||", "", "soit d = i % 5; soit x = i * 100003; soit r = i; si d != 0 && x / d > 60000 { r = r + 1000; } "
+     "si d == 0 || x % d == 1 || (d > 1 && x / (d - 1) > 90000) { r = r + 7; } @2[(F << 24) + i] = r;"),
     ("diviser en 64 bits", "", "soit x = (i + 1) << 45; @2[(F << 24) + i] = x / (i + 3) + x % (i * 1000000007 + 1);"),
     ("comparaisons et conditions", "", "soit s = 0; si i < 10 || i > 40 { s = 1; } sinon si (0 - i) .< 0 && i != 20 { s = 2; } "
      "@2[(F << 24) + i] = s + (i >= 30) * 10 + (i == 7) * 100;"),
@@ -107,6 +111,8 @@ for cas in CAS:
         continue
     obtenu = [fenetre.get((F << 24) + j, 0) for j in range(N)]
     bon = attendu is not None and obtenu == attendu and params[0] == 0
+    if nom == "un diviseur nul":
+        bon = attendu is None and "division par zéro" in err and params[0] == 3
     ok &= bon
     print(("OK   " if bon else "ÉCHEC ") + f"{nom} : {len(mots)} mots de SPIR-V" + ("" if bon else
           f" ; Lugus {attendu[:6] if attendu else err[-200:]} ; la carte {obtenu[:6]} ; drapeau {params[0]}"))

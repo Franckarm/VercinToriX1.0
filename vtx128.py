@@ -3859,6 +3859,7 @@ ENV_COURANT = 16777211       # 0.859n : @3[…] : la fermeture appelée (lue à 
 TYPES_BOITE = ("e", "l", "f", "x", "w", "p", "q", "t")   # 0.859n : __boite_lire_T, __boite_ecrire_T du prélude
 TYPE_LITTERAL = {"fnombre": "f", "wnombre": "w", "xnombre": "x", "qnombre": "q",
                  "pnombre": "p", "etiq": "t"}   # 0.859n : le type d'une variable capturée déclarée sans type, d'après sa valeur écrite
+ETAT_SU = 16777212           # 0.950 : @3[…] : l'état de l'expression que l'on demande (E sinon v, selon E { vrai(v) … }, E ? { … })
 ETAT_RESULTAT = 16777210     # 0.859n : @3[…] : l'état du dernier résultat d'une fonction à état (« : entier? »)
 ERREUR_MESSAGE = 16777209    # 0.859t : @3[…] : la voie B : le message de l'erreur qui remonte (0 : pas d'erreur)
 RESULTATS_DEBUT = 0x3000000  # @3[…] : les résultats d'une réaction après le premier (-> q, r), lus par l'atome qui l'appelle
@@ -5175,7 +5176,7 @@ class Analyseur:
         if liens:
             # 0.859n : selon f(x) { vrai(v) { … } inconnu { … } } : la valeur, puis l'état rangé par la fonction à état
             tmpv = tmp + "_v"
-            avant = [("soit", tmpv, e, l, None)]
+            avant = [("soit", tmpv, self.demandee(e, l), l, None)]
             e = ("appel", "comme_logique", [("lire", 3, ("nombre", ETAT_RESULTAT))], l)
             for (nom_, ln), corps_b in liens:
                 if nom_ == "_":
@@ -5193,6 +5194,13 @@ class Analyseur:
                 cond = t if cond is None else ("bin", "||", cond, t)
             chaine = [("si", cond, corps, chaine, lb)]
         return avant + [("soit", tmp, e, l, "q")] + (chaine or [])
+
+    def demandee(self, e, l):
+        """0.950 : la valeur que l'on demande (E sinon v, selon E { vrai(v) … }, E ? { … }) ; Demande la réécrit, une fois tout lu"""
+        self.demandees = True
+        if self.enum_de(e) is not None:
+            e = ("appel", "__su_e", [e], l)
+        return ("appel", "__su", [e], l)
 
     def genre_selon(self, i):
         """0.936 : le genre d'un selon, lu sur toutes ses étiquettes (de i, juste après « { », à son « } ») : des cas
@@ -6115,9 +6123,8 @@ class Analyseur:
                 f.molecule.texte_de = lambda t: ("etiq", f"TEXTE{self.textes.setdefault(t, len(self.textes))}")
                 f.corps = self.abaisser(f.molecule.corps(f.resultat, f.rtype))
                 self.souvenir_place = f.molecule.souvenir_place
-        for nom, l in getattr(self, "ou_sinon", ()):
-            if nom not in getattr(self, "noms_etat", ()) and not (nom == "trouver" and all(f.nom != nom for f in fonctions)):
-                raise VtxError(f"ligne {l} : « sinon » suit l'appel d'une fonction à état (« : T? ») ou trouver(…) : « {nom} » n'en est pas une")
+        if not self.en_prelude:
+            Demande(fonctions, getattr(self, "noms_etat", set())).tout()
         if getattr(self, "cumul_utilise", False):
             for nom, (et, base, taille, struct) in self.tableaux.items():
                 n_mots = self.mots_tableau(taille, struct)
@@ -7847,15 +7854,12 @@ class Analyseur:
                 e = self.binaire(j[1], e, self.expr(1), j[2])
             if du_si:
                 return e
-            if self.regard()[:2] == ("kw", "sinon") and self.regard(1)[:2] not in (("op", "{"), ("kw", "si"), ("op", "(")) \
-                    or self.regard()[:2] == ("kw", "sinon") and self.regard(1)[:2] == ("op", "(") and e[0] == "appel":
-                # 0.943 : ce que rend une fonction à état (« : T? ») ou trouver, ou bien l'autre valeur si elle ne rend rien
+            if self.regard()[:2] == ("kw", "sinon") and self.regard(1)[:2] not in (("op", "{"), ("kw", "si")):
+                # 0.943 : ce que rend une fonction à état (« : T? ») ou trouver, ou bien l'autre valeur si elle ne rend rien ;
+                # 0.950 : toute expression dont une opération peut manquer
                 l = self.suivant()[2]
-                if e[0] != "appel":
-                    raise VtxError(f"ligne {l} : « sinon » suit l'appel d'une fonction à état (« : T? ») ou trouver(…)")
                 self.nappels += 1
-                e = ("appel", "__ou_sinon", [e, self.expr()], l)
-                self.ou_sinon = getattr(self, "ou_sinon", []) + [(e[2][0][1], l)]
+                e = ("appel", "__ou_sinon", [self.demandee(e, l), self.expr()], l)
             return e
         if niveau == len(NIVEAUX):
             return self.unaire()
@@ -7868,7 +7872,7 @@ class Analyseur:
     def binaire(self, op, a, b, l):
         """Opérateurs signés (complément à deux) : ./ .% .>> .< .<= .> .>= restent dans l'arbre ; le générateur les
         traduit selon le type (DIVS, MODS, SAR ; comparaisons par bascule du bit de signe)."""
-        return ("bin", op, a, b)
+        return ("bin", signe_a(Division, op, None, l) if op in EL_DIVISIONS else op, a, b)
 
     def unaire(self):
         l0 = self.regard()[2]
@@ -8953,6 +8957,7 @@ class Generateur:
     def __init__(self, fonctions, optim=True, blobs=None, reserve=None):
         self.structs, self.types_champs, self.textes = {}, {}, {}
         self.regs = {}
+        self.regarder_diviseurs = False
         self.optim = optim
         self.blobs = blobs or []
         self.fonctions = {}
@@ -9009,6 +9014,11 @@ class Generateur:
             if k == 0 or (k == 1 and not sans_appel):
                 return False
         c = el_remplacer(corps, dict(zip(f.params, args)))
+        if getattr(f, "origine", "") != "prélude":
+            # 0.950 : (ses types sont ceux de cet appel)
+            avant, self.regarder_diviseurs = self.regarder_diviseurs, self.regarde_diviseurs(f)
+            c = self.rendre_doux(c)
+            self.regarder_diviseurs = avant
         self.pile_enligne.append(nom)
         if genre == "retour":
             self.expr(c, f.rtype)
@@ -9133,6 +9143,10 @@ class Generateur:
             return ("bin", str(e[1]) if self.typ(e[2]) == "e" and self.typ(e[3]) == "e" else SIGNE_REL[e[1]]) + e[2:]
         return ("appel", str(e[1]) if all(self.typ(a) == "e" for a in e[2]) else SIGNES_MOTS[e[1]]) + e[2:]
 
+    def regarde_diviseurs(self, f):
+        """0.950 : les divisions de f s'arrêtent-elles sur un diviseur nul ? (pas avec « hex; », ni dans une réaction, qui a ses erreurs)"""
+        return not en_hexa(f.ligne) and getattr(f, "molecule", None) is None and ("__diviseur" in self.reserve or "__diviseur" in self.fonctions)
+
     def rendre_doux(self, x, vus=None):
         """les types des variables sont connus : tout le corps ; un corps partagé (les segments d'une boucle, reconnus à leur
         identité : locales) le reste, et ce qui ne change pas est rendu tel quel"""
@@ -9146,17 +9160,29 @@ class Generateur:
             return x
         r = tuple(self.rendre_doux(y, vus) if isinstance(y, (list, tuple)) else y for y in x)
         x = x if all(u is v for u, v in zip(r, x)) else r
+        l = getattr(x[1], "l", 0) if len(x) > 1 else 0
         if x[0] in ("bin", "appel") and isinstance(x[1], SigneDoux):
             try:
-                return self.sans_doux(x)
+                x = self.sans_doux(x)
             except VtxError:                     # dit à sa place, plus loin
                 return x[:1] + ({**SIGNE_REL, **SIGNES_MOTS}[x[1]],) + x[2:]
+        if x[0] == "bin" and x[1] in EL_DIVISIONS and self.regarder_diviseurs and not (x[3][0] == "nombre" and x[3][1]) \
+                and not (x[3][0] == "appel" and x[3][1] == "__div_s"):
+            # 0.950 : un diviseur nul arrête le programme et dit la ligne (avant : -1, ou le nombre lui-même, sans un mot)
+            try:
+                entiers = self.typ(x[2]) in ("e", "l") and self.typ(x[3]) in ("e", "l")
+            except VtxError:
+                return x
+            if entiers:
+                return x[:3] + (("appel", "__diviseur", [x[3], ("nombre", lieu_mot(l))], l),)
         return x
 
     def typ(self, e):
         g = e[0]
         if g in ("bin", "appel") and isinstance(e[1], SigneDoux):
             e = self.sans_doux(e)
+        if g == "appel" and e[1] == "__diviseur":
+            return self.typ(e[2][0])              # 0.950 : (un entier_64 le reste)
         if g == "non_log" and self.typ(e[1]) == "q":
             raise VtxError(f"ligne {ligne_de(e)} : « ! » ne s'applique pas à un logique : utilisez non4() ou anti()")
         if g == "appelv":
@@ -9462,6 +9488,7 @@ class Generateur:
                 nl += 1
                 self.vhaut[nom] = -nl
         if getattr(f, "origine", "") != "prélude":
+            self.regarder_diviseurs = self.regarde_diviseurs(f)
             f.corps = self.rendre_doux(f.corps)
         # les variables en registres (voir REGISTRES) : par usages pondérés, à égalité la plus haute dans le cadre
         self.regs = {}
@@ -10358,6 +10385,29 @@ class Generateur:
         elif ng is not None and e[1] == "arrondi":
             e = ("appel", ng) + e[2:]
         nom, args, ligne = e[1], e[2], e[3]
+        if nom == "__diviseur":
+            ok = self.nouvelle("Lok")
+            self.expr(args[0])
+            self.emettre("CMPI R1,#0")
+            self.emettre(f"JNZ {ok}")
+            self.expr(args[1])
+            self.emettre("LDIS R2,#54")
+            self.emettre("SYS R1,R2,R1")
+            self.etiquette(ok)
+            return
+        if nom == "__ou_sinon" and paresseux(args[1]):
+            # 0.950 : l'autre valeur ne se calcule que si la première manque
+            autre, fin = self.nouvelle("Lautre"), self.nouvelle("Lfin")
+            self.expr(args[0], "e")
+            self.emettre("PUSH R1")
+            self.saut_faux(ETAT_VRAI, autre)
+            self.emettre("POP R1")
+            self.emettre(f"JMP {fin}")
+            self.etiquette(autre)
+            self.emettre("ADDI R14,R14,#1")
+            self.expr(args[1], "e")
+            self.etiquette(fin)
+            return
         if nom == "__boite_ecrire_e" and len(e) > 5:
             # 0.940 : le type d'une variable prise par une fonction sans nom se décide avant que le calcul qui la pose ne soit connu
             t = self.typ(args[1])
@@ -11928,6 +11978,156 @@ def sig_sans_relatif(t):
     return faire_sig([n(x) for x in ps], n(r), sig_promesse(t))
 
 
+# ---- 0.950 : les erreurs en quatre valeurs. Chaque opération qui peut manquer, dans une expression que l'on demande, dit son état
+# (@3[ETAT_SU]) au lieu d'arrêter le programme ou de rendre une valeur neutre : faux, il n'y en a pas (hors du tableau, division par
+# zéro, « abc » n'est pas un nombre) ; inconnu, on ne sait pas (rien d'écrit, un fichier absent, nul) ; variable, une contradiction. Le
+# premier doute l'emporte, et ce qui en dépend ne se joue pas (Demande.garder). vtxc128 : demander
+SU_VIDES = ("premier", "dernier", "maximum", "minimum", "retirer", "piocher")          # rien à rendre d'un tableau vide
+SU_RANGS = ("position", "position_derniere", "indice", "chercher_dernier", "rang_si", "recherche_dichotomique")       # -1 : absent
+SU_MOTS = {"nombre": "__nombre_s", "trouver": "__trouver_s", "trouver_si": "__trouver_si_s", "car": "__car_s", "lire_ligne": "__lire_ligne_s"}
+SU_ARGUMENTS = {"lire_fichier": "__fichier_s", "argument": "__arg_s", **{n: "__vide_s" for n in SU_VIDES},
+                "entier": "__doute", "arrondi": "__doute"}
+
+
+SU_SIMPLES = ("nombre", "fnombre", "xnombre", "etiq", "var", "blit")       # ce qui s'évalue d'avance sans rien changer
+ETAT_VRAI = ("bin", "==", ("lire", 3, ("nombre", ETAT_RESULTAT)), ("nombre", 2))
+
+
+def paresseux(e):
+    """l'autre valeur d'un « sinon » coûte-t-elle, change-t-elle quelque chose ? (les bits d'un nombre écrit, d'une variable : non)"""
+    while e[0] == "appel" and e[1] in ("bits", "entier") and len(e[2]) == 1:
+        e = e[2][0]
+    return e[0] not in SU_SIMPLES
+
+
+class Demande:
+    """réécrit les expressions demandées : ("appel", "__su", [E], l)"""
+    def __init__(self, fonctions, etats):
+        self.fs, self.etats = fonctions, etats
+        self.siens = {f.nom: f for f in fonctions}
+        self.gardes = {}
+
+    def tout(self):
+        for f in self.fs:
+            self.regarde = not en_hexa(f.ligne)
+            f.corps = self.chercher(f.corps)
+        self.fs.extend(self.gardes.values())
+
+    def chercher(self, x):
+        if isinstance(x, list):
+            return [self.chercher(y) for y in x]
+        if not isinstance(x, tuple) or not x or isinstance(x, EnumNombre):
+            return x
+        if x[0] == "appel" and x[1] == "__su":
+            avant, self.regarde = self.regarde, False     # (ce qui manque là est demandé)
+            e = self.chercher(x[2][0])
+            self.regarde = avant
+            return self.une(e, x[3])
+        if x[0] == "appel" and x[1] == "__ou_sinon" and x[2][0][2][0][:2] == ("appel", "trouver") and "trouver" not in self.siens \
+                and x[2][1][0] in SU_SIMPLES:
+            return x[:2] + ([self.chercher(x[2][0][2][0]), x[2][1]],) + x[3:]     # (__trouver_ou, une seule recherche)
+        x = tuple(self.chercher(y) if isinstance(y, (list, tuple)) else y for y in x)
+        if x[0] == "appel" and self.regarde and len(x) > 3 and isinstance(x[1], str) and x[1] not in self.siens:
+            # ce qui manque sans qu'on l'ait demandé arrête le programme, et dit la ligne
+            if x[1] == "nombre" and len(x[2]) == 1:
+                return ("appel", "__nombre_a", [x[2][0], ("nombre", lieu_mot(x[3]))], x[3])
+            if x[1] in SU_VIDES and len(x[2]) == 1 and x[2][0][:2] != ("appel", "__vide_s"):
+                return x[:2] + ([("appel", "__rempli", [x[2][0], ("nombre", lieu_mot(x[3]))], x[3])],) + x[3:]
+        return x
+
+    def une(self, e, l):
+        self.n = 0
+        v = self.su(e)
+        if self.n == 1 and e[0] == "appel" and e[1] in self.etats:
+            return e                          # une fonction à état dit déjà le sien (et rien ne manque dans ses arguments)
+        return ("appel", "__su_fin", [("appel", "__su_debut", [], l), ("appel", "__doute" if self.n else "__doute_seul", [v], l)], l)
+
+    def garder(self, nom, l):
+        """nom(…) ne se joue pas si un de ses arguments manque : par une fonction de même forme, qui regarde l'état d'abord"""
+        g = nom + "·su"
+        if g not in self.siens and g not in self.gardes:
+            f = self.siens[nom]
+            w = Fonction(g, list(f.params), [("si", ("bin", "!=", ("lire", 3, ("nombre", ETAT_SU)), ("nombre", 2)),
+                                             [("retour", ("nombre", 0), l)], None, l),
+                                            ("retour", ("appel", nom, [("var", p, l) for p in f.params], l), l)], l, list(f.ptypes), f.rtype)
+            w.touche, w.libre = None, f.libre
+            w.tabe, w.tabe_r, w.enum_v = {}, f.tabe_r, dict(f.enum_v)
+            self.gardes[g] = w
+        return g
+
+    def plein(self, e):
+        """ce que reçoit une opération : un texte, un tableau, une référence nuls disent « inconnu », et un vide les remplace"""
+        v = self.su(e)
+        return v if e[0] in SU_SIMPLES and e[0] != "var" or isinstance(e, EnumNombre) or e[0] in ("fref", "qnombre", "pnombre", "wnombre") \
+            else ("appel", "__plein_s", [v], ligne_de(e))
+
+    def su(self, e):
+        if not isinstance(e, tuple) or not e or isinstance(e, EnumNombre):
+            return e
+        g = e[0]
+        if g == "bin" and e[1] == "+":
+            return (g, e[1], self.plein(e[2]), self.plein(e[3])) + e[4:]
+        if g == "lire":
+            d = e[2]
+            if e[1] == 3 and d[0] == "bin" and d[1] == "+" and d[2][0] == "lire" and d[2][1] == 3 and d[2][2][0] == "bin" \
+                    and d[2][2][1] == "+" and d[2][2][3] == ("nombre", 2):
+                i = d[3]
+                if i[0] == "appel" and i[1] in ("__borne", "__borne_b"):
+                    i = i[2][0]
+                self.n += 1
+                return ("appel", "__case_s", [self.su(d[2][2][2]), self.su(i)], ligne_de(e))
+            if len(e) > 3 and e[3]:
+                # un tableau posé (tableau t[8] @2[100];) : la place est regardée elle aussi
+                lo, hi = e[3][1:]
+                c = d[2][1] if d[0] == "bin" and d[1] == "+" and d[2][0] == "nombre" and lo <= d[2][1] < hi else None
+                if c is not None or lo == 0:
+                    self.n += 1
+                    i = ("appel", "__borne_s", [self.su(d if c is None else d[3]), ("nombre", hi - (c or 0))], ligne_de(e))
+                    return ("lire", e[1], i if c is None else ("bin", "+", d[2], i)) + e[3:]
+            return tuple(self.su(y) if isinstance(y, tuple) else y for y in e)
+        if g == "bin" and e[1] in ("/", "%", "./", ".%") and not (e[3][0] == "nombre" and e[3][1]):
+            self.n += 1
+            return ("bin", e[1], self.su(e[2]), ("appel", "__div_s", [self.su(e[3])], ligne_de(e)))
+        if g == "champ_ref":
+            self.n += 1
+            return (g, ("appel", "__ref_s", [self.su(e[1])], ligne_de(e))) + e[2:]
+        if g == "appel" and isinstance(e[1], str):
+            nom, l, n0 = e[1], e[3], self.n
+            args = [self.su(a) if nom in self.siens or nom in SU_MOTS or nom in SU_ARGUMENTS else self.plein(a) for a in e[2]]
+            if nom in self.siens:
+                if self.n > n0:
+                    nom = self.garder(nom, l)
+                e = ("appel", nom, args, l)
+                if e[1].split("·su")[0] in self.etats:
+                    self.n += 1
+                    return ("appel", "__etat_s", [e], l)
+                return e
+            if nom in SU_MOTS:
+                self.n += 1
+                return ("appel", SU_MOTS[nom], args, l)
+            if nom in SU_ARGUMENTS and args:
+                self.n += 1
+                return ("appel", nom, [("appel", SU_ARGUMENTS[nom], args[:1], l)] + args[1:], l)
+            if nom in SU_RANGS:
+                self.n += 1
+                return ("appel", "__rang_s", [("appel", nom, args, l)], l)
+            if nom == "__su_e":
+                self.n += 1
+            return ("appel", nom, args, l) + e[4:]
+        return tuple([self.su(z) for z in y] if isinstance(y, list) else self.su(y) if isinstance(y, tuple) else y for y in e)
+
+
+class Division(str):
+    """0.950 : un « / », un « % » et la ligne où il est écrit (.l) : un diviseur nul arrête le programme en la disant"""
+
+
+def signe_a(classe, o, de, l=0):
+    """l'opérateur o de cette classe, à la ligne de l'opérateur « de » (ou l)"""
+    r = classe(o)
+    r.l = getattr(de, "l", l)
+    return r
+
+
 class Signe(str):
     """0.947 : un opérateur que typer_relatifs a signé (« .< » pour « < »). Si l'un des deux côtés se révèle un flottant, typer_textes
     (a_sa_largeur) rend l'opérateur : abs(x) < 0.1, r / 2.0"""
@@ -12051,7 +12251,7 @@ def signer_doux(x):
     x = tuple(signer_doux(y) if isinstance(y, (list, tuple)) else y for y in x)
     if len(x) > 2 and isinstance(x[1], SigneDoux):
         o = str(x[1])
-        return x[:1] + (SigneDoux(REL_SIGNE[o] if x[0] == "bin" else f"__{o}_relatif"),) + x[2:]
+        return x[:1] + (signe_a(SigneDoux, REL_SIGNE[o] if x[0] == "bin" else f"__{o}_relatif", x[1]),) + x[2:]
     return x
 
 
@@ -12239,10 +12439,10 @@ def typer_relatifs(fs, types_champs, lignes_champs):
             return x
         y = tuple(signer(z, env, tenv, cpt) if isinstance(z, (tuple, list)) else z for z in x)
         if y[0] == "bin" and y[1] in REL_SIGNE and (est_relatif(y[2], env, tenv) or est_relatif(y[3], env, tenv)):
-            y = ("bin", Signe(REL_SIGNE[y[1]])) + y[2:]
+            y = ("bin", signe_a(Signe, REL_SIGNE[y[1]], y[1])) + y[2:]
         elif (y[0] == "bin" and y[1] in REL_SIGNE and y[1] != ">>" and not (est_sur(y[2]) and est_sur(y[3]))
               and all(z[0] == "nombre" or z[0] not in NOMBRES_ECRITS for z in y[2:4])):
-            y = ("bin", SigneDoux(y[1])) + y[2:]              # 0.949
+            y = ("bin", signe_a(SigneDoux, y[1], y[1])) + y[2:]              # 0.949
         elif (y[0] == "appel" and y[1] in ("min", "max") and type(y[1]) is str and len(y[2]) == 2 and y[1] in du_prelude
               and not est_relatif(y[2][0], env, tenv) and not est_relatif(y[2][1], env, tenv) and not (est_sur(y[2][0]) and est_sur(y[2][1]))
               and all(z[0] == "nombre" or z[0] not in NOMBRES_ECRITS for z in y[2])):
@@ -12296,14 +12496,16 @@ def typer_relatifs(fs, types_champs, lignes_champs):
 # argument ; « case » : une de ses cases ; « de » : un tableau de tableaux comme lui ; « aplati » : une case, qui est un tableau ;
 # « fonction » : un tableau de ce que rend la fonction donnée ; « pli » : ce qu'elle rend
 BIBLIO = {**{n: "meme" for n in ("copie", "tranche", "__tranche", "filtrer", "concatener", "sans_doublons", "__sans_doublons_t",
-                                 "__etendre", "entrelacer", "repeter_tableau", "cumul", "differences", "__ou_sinon")},
+                                 "__etendre", "entrelacer", "repeter_tableau", "cumul", "differences", "__ou_sinon",
+                                 "__vide_s", "__fichier_s", "__ref_s", "__etat_s", "__doute", "__doute_seul", "__su_r",
+                                 "__plein_s", "__plein_t", "__rempli")}, "__su_fin": "second",
           **{n: "case" for n in ("retirer", "enlever", "premier", "dernier", "piocher", "trouver_si", "maximum", "minimum",
-                                 "aplatir")}, "valeurs": "valeurs",
+                                 "aplatir", "__case_s", "__trouver_si_s")}, "valeurs": "valeurs",
           **{n: "de" for n in ("fenetres", "paquets", "separer", "zipper", "combinaisons", "permutations")},
           "transformer": "fonction", "plier": "pli"}
 # ceux qui prennent une fonction : elle reçoit une case (plier : ce qu'elle a déjà plié, puis une case ; trier_avec : deux cases)
 BIBLIO_FONCTION = {**{n: "c" for n in ("transformer", "filtrer", "tous", "au_moins_un", "aucun", "trouver_si", "rang_si", "compter_si",
-                                       "pour_chacun", "garder_si", "trier_par")}, "plier": "pc", "trier_avec": "cc"}
+                                       "pour_chacun", "garder_si", "trier_par", "__trouver_si_s")}, "plier": "pc", "trier_avec": "cc"}
 # 0.943 : ce qu'attendent les mots de la bibliothèque : t un texte, n un nombre, T un tableau, L un texte ou un tableau, D un dictionnaire,
 # c une clé de ce dictionnaire, x n'importe quoi (vtxc128 a le même texte)
 SIGNES = ("majuscules t;minuscules t;nettoyer t;commence_par t t;finit_par t t;repeter t n;decouper t t;remplacer t t t;position t t;nombre t;"
@@ -12462,8 +12664,8 @@ def typer_textes(fs, types_champs, montre=None):
             h = version_de(h)
         while isinstance(h, tuple) and h and h[0] == "appel" and h[1] in BIBLIO and h[1] in du_prelude and h[2]:
             q, a = BIBLIO[h[1]], h[2]
-            if q == "meme":
-                h = a[0]
+            if q == "meme" or q == "second":
+                h = a[q == "second"]          # (0.950 : __su_fin(ce qui était, la valeur demandée))
                 continue
             if q == "case":
                 return une_case(a[0])
@@ -12476,7 +12678,7 @@ def typer_textes(fs, types_champs, montre=None):
                 return h
             v = ("appelv", a[1], [], h[3])
             return liste_de(v, h[3]) if q == "fonction" else v
-        if isinstance(h, tuple) and h and h[0] == "appel" and h[1] in ("trouver", "__trouver_ou") and h[1] in du_prelude and h[2]:
+        if isinstance(h, tuple) and h and h[0] == "appel" and h[1] in ("trouver", "__trouver_ou", "__trouver_s") and h[1] in du_prelude and h[2]:
             t = dico_de(h[2][0])
             if t is not None and t[2:] not in ("?", "e"):
                 return ("type", t[2:])
@@ -13193,7 +13395,7 @@ def typer_textes(fs, types_champs, montre=None):
                         t = v.rtype if v is not None and v.rtype != "f" else A_NAITRE if v is not None or t == "f" else t
                     elif a is not None and f"__{n}_{a}" in par_nom:
                         t = par_nom[f"__{n}_{a}"].rtype
-                    elif t == "f":
+                    elif t == "f" and n != "__su_f":  # (0.950 : __su_f : le doute d'un flottant_64, qui le reste)
                         t = FLT
                         if any(x is None and a_[0] != "nombre" for x, a_ in zip(ts, h[2])):
                             doute_[0] = True      # sinus(x) : la largeur de x
@@ -13330,6 +13532,25 @@ def typer_textes(fs, types_champs, montre=None):
                                  and not (v[0] == "appel" and v[1] == "__remplir" and v[1] in du_prelude and sur(v[2][2])))
         return None if va else "un nombre" if k == "e" else "un " + dire_rendu(k)
 
+    def nombre_demande(x, env, sur):
+        """0.950 : ce qui se demande (x, à gauche de « sinon ») est un nombre à coup sûr"""
+        if x[0] == "appel" and x[1] == "__su_fin":
+            x = x[2][1][2][0]
+        elif x[0] == "appel" and x[1] in par_nom and x[1] not in du_prelude:
+            return par_nom[x[1]].rtype == "e" and x[1] not in rtabe           # (une fonction « : entier? »)
+
+        def nb(e):
+            if e[0] == "bin" and e[1] == "+":
+                return nb(e[2]) and nb(e[3])
+            if e[0] == "appel" and e[1] in du_prelude:
+                if e[1] == "__case_s" or e[1] in SU_VIDES:
+                    h = e[2][0][2][0] if e[1] != "__case_s" and e[2][0][:2] == ("appel", "__vide_s") else e[2][0]
+                    return certain(h, env, sur)
+                if e[1] in ("__nombre_s", "__car_s", "__rang_s"):
+                    return True
+            return sur(e)
+        return nb(x)
+
     def mal_place(f, x, env, sur):
         """0.943 : les valeurs qui ne sont pas à leur place : (la ligne, None si l'expression la dit ; ce qu'on en dit)"""
         r = []
@@ -13350,6 +13571,14 @@ def typer_textes(fs, types_champs, montre=None):
             k = pas_ca("e", x[2][0], env, sur)
             if k is not None:
                 r.append((x[3], f"une case se désigne par un nombre : pas par {k}"))
+        elif g == "appel" and x[1] == "__ou_sinon":
+            # 0.950 : les deux côtés de « sinon » sont de la même sorte
+            a, b = sorte(x[2][0], env, sur) or ("e" if nombre_demande(x[2][0], env, sur) else None), sorte(x[2][1], env, sur)
+            tableau = lambda u: est_tab(u) or u[:2] == "e["
+            if a is not None and b is not None and a != b and not est_ref(a) and not est_ref(b) and not (tableau(a) and tableau(b)):
+                dit = lambda k: "un nombre" if k == "e" else "un " + dire_rendu(k)
+                r.append((x[3], f"« sinon » donne {dit(b)} à la place d'{dit(a)} : une seule sorte de valeurs (« … ? {{ vrai(v) : … autre : … }} » "
+                                f"répond à chaque cas)"))
         elif g == "appel" and (x[1] in du_prelude or x[1] == "racine"):
             cs = SIGNE_DE.get(x[1])
             if cs is None and x[1] in par_nom:
@@ -13572,6 +13801,7 @@ def typer_textes(fs, types_champs, montre=None):
         # 0.943 : le tableau d'un mot de la bibliothèque, d'une case : regardé avant que ses cases écrites ne deviennent des bits
         a0 = x[2][0] if x[0] == "appel" and isinstance(x[1], str) and x[1] in du_prelude and x[2] else None
         b0 = x[2][1] if x[0] == "appel" and x[1] == "__ou_sinon" else None
+        a_su = x[2][-1] if a0 is not None else None
         h = poignee(x)
         kh = cases_flottantes(h) if h is not None else None
         if x[0] == "appel" and isinstance(x[1], str) and x[1].startswith("__en_bits:"):
@@ -13592,9 +13822,9 @@ def typer_textes(fs, types_champs, montre=None):
         if g == "appel" and x[1] == "__tranche" and est_texte(a0, env):
             return ("appel", "sous_texte", x[2], x[3])
         # 0.943 : les dictionnaires : une valeur y entre et en sort selon ce qu'il range
-        if g == "appel" and x[1] in ("ranger", "trouver") and x[1] in du_prelude and len(x[2]) == 3 - (x[1] == "trouver"):
+        if g == "appel" and x[1] in ("ranger", "trouver", "__trouver_s") and x[1] in du_prelude and len(x[2]) == 3 - (x[1] != "ranger"):
             t = (dico_de(a0) or "D:?")[2:]
-            if x[1] == "trouver":
+            if x[1] != "ranger":
                 return en_valeur(t, x)
             if t not in ("?", "t") and t[:1] != "e":
                 k = x[2][1]
@@ -13653,7 +13883,7 @@ def typer_textes(fs, types_champs, montre=None):
                 raise VtxError(f"ligne {x[3]} : « {x[1]} » donne {n_} valeur{'s' * (n_ > 1)} à sa fonction, qui en attend {len(f_.params)}"
                                + (" (trier_avec compare deux cases)" if x[1] == "trier_par" else ""))
         # 0.943 : f(x) sinon 7 (une fonction à état), trouver(d, c) sinon 7
-        if g == "appel" and x[1] == "__ou_sinon":
+        if g == "appel" and x[1] == "__ou_sinon" and a0 is not None:      # (a0 : le prélude est là)
             t = type_de(a0, env) or type_de(b0, env)
             v = en_mot(t, x[2][1], x[3]) if t is not None else x[2][1]
             if a0[0] == "appel" and a0[1] == "trouver" and "trouver" in du_prelude:
@@ -13663,6 +13893,38 @@ def typer_textes(fs, types_champs, montre=None):
             else:
                 r = ("appel", "__ou_sinon", [x[2][0] if t is None or t in ("t",) or est_tab(t) else en_mot(t, x[2][0], x[3]), v], x[3])
             return r if t is None or t == "t" or est_tab(t) else en_valeur(t, r)
+        # 0.950 : les erreurs en quatre valeurs (Demande) : le doute selon ce qu'est la valeur ; ce qui la laisse passer garde son type
+        if g == "appel" and x[1] in ("__doute", "__doute_seul") and x[1] in du_prelude:
+            t = type_de(a0, env)
+            if t in FLOTTANTS:
+                return ("appel", "__su_f" if t in ("f", A_NAITRE) and FLT != "x" or t == "f" else "__su_x", x[2], x[3])
+            if t == "q":
+                return ("appel", "__su_q", x[2], x[3])
+            if t is not None and t[:1] != "e" and t not in LETTRES_NOMBRES or t is not None and t[:2] == "e[":
+                return en_valeur(t, ("appel", "__su_r", [en_mot(t, x[2][0], x[3])], x[3]))
+            if x[1] == "__doute_seul":
+                raise VtxError(f"ligne {x[3]} : rien ne peut manquer ici : « sinon » (ou « vrai(v) ») suit une case, une division, "
+                               f"nombre(…), trouver(…), un fichier, un flottant, une référence, ou une fonction « : T? »")
+            return x[2][0]
+        if g == "appel" and x[1] == "__plein_s" and x[1] in du_prelude:
+            t = type_de(a0, env)
+            if t == "t":
+                return ("appel", "__plein_t", x[2], x[3])
+            if t is not None and est_ref(t):
+                x = ("appel", "__ref_s", x[2], x[3])
+            elif t is None or not est_tab(t) and t[:2] != "e[":
+                return x[2][0]
+        if g == "appel" and x[1] in ("__ref_s", "__etat_s", "__su_fin") and x[1] in du_prelude:
+            t = type_de(a_su, env)
+            if x[1] == "__ref_s" and not (t is not None and est_ref(t)):
+                return x[2][0]
+            if t is not None and t not in ("t", "e") and not est_tab(t) and t[:2] != "e[":
+                return en_valeur(t, ("appel", x[1], x[2][:-1] + [en_mot(t, x[2][-1], x[3])], x[3]))
+            return x
+        if g == "appel" and x[1] == "__div_s" and x[1] in du_prelude and nombre_de(a0) in FLOTTANTS:
+            return x[2][0]                        # (la division de deux flottants dit son doute elle-même)
+        if g == "appel" and x[1] == "__case_s" and x[1] in du_prelude and est_texte(a0, env):
+            return ("appel", "__car_s", x[2], x[3])
         # 0.943 : trier par une clé : un flottant, un texte
         if g == "appel" and x[1] == "trier_par" and x[1] in du_prelude and len(x[2]) == 2:
             t = rendu(("appelv", x[2][1], [], x[3]))
@@ -15437,8 +15699,8 @@ TESTS = [
      "soit c = i % 4; h[c] = h[c] + i; } pour j dans 0..4 { sortie(h[j]); } }",
      (), [40, 145, 50, 55]),
     ("division par zéro, moins unaire, priorité",
-     "fonction principal() { sortie(5 / 0); sortie(5 % 0); sortie(-1); sortie(6 & 3 == 2); }",
-     (), [2 ** 64 - 1, 5, 2 ** 64 - 1, 1]),
+     "fonction principal() { sortie(5 / 0 sinon 9); sortie(5 % 0 sinon 8); sortie(-1); sortie(6 & 3 == 2); }",
+     (), [9, 8, 2 ** 64 - 1, 1]),
     ("SPU-64 : suffixes LL et Q (128 bits), point profond, deux points profonds",
      "fonction principal() { sortie(#0123456789ABCDEF); sortie(bas(#0123456789ABCDEF_FEDCBA9876543210)); "
      "sortie(haut(#0123456789ABCDEF_FEDCBA9876543210)); soit w = 5LL; sortie(w * w); sortie(bits(1.0)); }",
@@ -15499,7 +15761,7 @@ TESTS_128 = [
 
 TESTS_128.append(
     ("Lugus : l'entier_64 coupe à 64 bits (calculs, signés, conversions, abs/min/max, paramètre, champ ; 0.859n)",
-     'structure S { n: entier_64, m } fonction triple(x: entier_64): entier_64 {     retour x * 3; } fonction principal() {     soit a: entier_64 = 18446744073709551615;     sortie(a + 1);     soit b: entier_64 = a * a;     sortie(b);     sortie(a .< 0);     sortie(a < 5);     soit c: entier_64 = 0 - 7;     sortie(c);     sortie(c ./ 2);     sortie(c .>> 1);     sortie(c .% 3);     sortie(~c);     soit e: entier = c;     sortie(e + 1);     sortie(entier_64(340282366920938463463374607431768211455));     sortie(entier_64(0.0 - 5.0));     sortie(entier_128_signe(c));     soit w: entier_128 = c;     sortie(entier(w));     sortie(abs(c));     sortie(min(c, 5));     sortie(max(c, 5));     sortie(triple(a));     soit d = c + 2;     sortie(d);     sortie(entier(flottant_signe(c)));     soit s = S { n: 0 - 1, m: 0 - 1 };     sortie(s.n);     s.n = s.n + 2;     sortie(s.n);     sortie(c << 60);     sortie(a / 0); } ',
+     'structure S { n: entier_64, m } fonction triple(x: entier_64): entier_64 {     retour x * 3; } fonction principal() {     soit a: entier_64 = 18446744073709551615;     sortie(a + 1);     soit b: entier_64 = a * a;     sortie(b);     sortie(a .< 0);     sortie(a < 5);     soit c: entier_64 = 0 - 7;     sortie(c);     sortie(c ./ 2);     sortie(c .>> 1);     sortie(c .% 3);     sortie(~c);     soit e: entier = c;     sortie(e + 1);     sortie(entier_64(340282366920938463463374607431768211455));     sortie(entier_64(0.0 - 5.0));     sortie(entier_128_signe(c));     soit w: entier_128 = c;     sortie(entier(w));     sortie(abs(c));     sortie(min(c, 5));     sortie(max(c, 5));     sortie(triple(a));     soit d = c + 2;     sortie(d);     sortie(entier(flottant_signe(c)));     soit s = S { n: 0 - 1, m: 0 - 1 };     sortie(s.n);     s.n = s.n + 2;     sortie(s.n);     sortie(c << 60);     sortie(a / 0 sinon a); } ',
      (), [0, 1, 1, 0, 18446744073709551609, 18446744073709551613, 18446744073709551612, 18446744073709551615, 6, 18446744073709551610, 18446744073709551615, 18446744073709551611, 340282366920938463463374607431768211449, 18446744073709551609, 7, 18446744073709551609, 5, 18446744073709551613, 18446744073709551611, 340282366920938463463374607431768211449, 18446744073709551615, 1, 10376293541461622784, 18446744073709551615]))
 
 TESTS_128.append(

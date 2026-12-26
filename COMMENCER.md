@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.949)
+# Commencer avec Vercintorix (0.950)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -100,6 +100,22 @@ Tout cela se fait sans Rust ni Python. La machine Rust (`vtx-rs`) ne sert plus q
 
 Une erreur donne la ligne et ce qui ne va pas (`erreur ligne 3 : symbole attendu : « ; »`) ; un « ; » oublié est
 signalé à la ligne suivante. Un « ; » de trop ne dit rien.
+
+**Ce qui peut manquer** (une case, un diviseur, un fichier, un nombre dans un texte) se demande (0.950). Sans rien demander, le programme
+s'arrête et dit la ligne ; avec `sinon`, on dit quoi prendre à la place ; avec `?`, on répond à chaque cas :
+
+```
+age est nombre(demander("Ton âge ? ")) sinon 0
+afficher noms[7] sinon "personne"
+total / combien ?
+    vrai(m)  : afficher "en moyenne", m
+    faux     : afficher "personne : pas de moyenne"
+    inconnu  : afficher "on ne sait pas"
+    variable : afficher "deux réponses contraires"
+```
+
+Faux : on sait qu'il n'y en a pas. Inconnu : personne n'a rien dit. Variable : deux réponses contraires. Tout est dans
+`docs/vtx-langage.md`, section 39.
 
 **`afficher` ou `sortie` ?** `afficher(x)` écrit en clair : un entier signé (`-2`), un flottant (`3.5`), un logique
 (`variable`), un texte. `sortie(x)` écrit le mot de la machine tel quel (sans signe : en 128 bits, −2 s'écrit

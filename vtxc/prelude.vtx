@@ -196,6 +196,27 @@ fonction __borne_n(i, n, ligne) {
     }
     retour i;
 }
+// 0.950 : ce qui manque sans qu'on l'ait demandé arrête la machine, qui dit la ligne, comme un indice hors du tableau : rien à prendre
+// dans un tableau vide (premier, dernier, retirer, piocher, maximum, minimum : le service 55), un texte qui n'est pas un nombre (56)
+fonction __rempli(t, lieu) {
+    si t != 0 && @3[t] == 0 {
+        __service(55, lieu);
+    }
+    retour t;
+}
+fonction __nombre_a(t, lieu) {
+    si __nombre_etat(t) != 2 {
+        __service(56, lieu);
+    }
+    retour nombre(t);
+}
+// 0.950 : le diviseur d'un « / » ou d'un « % » d'entiers : nul, la machine s'arrête et dit la ligne (le service 54), comme pour un indice
+fonction __diviseur(b, lieu) {
+    si b == 0 {
+        __service(54, lieu);
+    }
+    retour b;
+}
 fonction __verifier(h) {
     si h == 0 {
         __service(10, 0);
@@ -1490,14 +1511,19 @@ fonction position(t, motif) {
     retour (0 - 1);
 }
 fonction nombre(t) {
-    soit r = 0;
+    // les chiffres du début, avec leur signe ; 0.950 : les blancs d'avant et le « + » aussi (nombre_su les acceptait déjà)
+    soit n = longueur(t);
     soit i = 0;
-    soit neg = 0;
-    si longueur(t) > 0 && car(t, 0) == 45 {
-        neg = 1;
-        i = 1;
+    tantque i < n && car(t, i) <= 32 {
+        i = i + 1;
     }
-    tantque i < longueur(t) && car(t, i) >= 48 && car(t, i) <= 57 {
+    soit r = 0;
+    soit neg = 0;
+    si i < n && (car(t, i) == 45 || car(t, i) == 43) {
+        si car(t, i) == 45 { neg = 1; }
+        i = i + 1;
+    }
+    tantque i < n && car(t, i) >= 48 && car(t, i) <= 57 {
         r = r * 10 + car(t, i) - 48;
         i = i + 1;
     }
@@ -1505,6 +1531,33 @@ fonction nombre(t) {
         retour 0 - r;
     }
     retour r;
+}
+// 0.950 : 2 : t est un nombre entier (des blancs autour, un signe, des chiffres) ; 1 : il y a autre chose ; 0 : rien d'écrit
+fonction __nombre_etat(t) {
+    soit n = longueur(t);
+    tantque n > 0 && car(t, n - 1) <= 32 {
+        n = n - 1;
+    }
+    soit i = 0;
+    tantque i < n && car(t, i) <= 32 {
+        i = i + 1;
+    }
+    si i == n {
+        retour 0;
+    }
+    si car(t, i) == 45 || car(t, i) == 43 {
+        i = i + 1;
+    }
+    si i == n {
+        retour 1;
+    }
+    tantque i < n {
+        si car(t, i) < 48 || car(t, i) > 57 {
+            retour 1;
+        }
+        i = i + 1;
+    }
+    retour 2;
 }
 // ---- flottants quaternaires de 64 bits : état (2 bits), exposant (10 bits, biais 537, 1023 : l'infini), mantisse
 // (26 quits) ; valeur : mantisse × 4^(exposant − 537)
@@ -5101,25 +5154,7 @@ fonction lire_logique(): logique {
 }
 fonction nombre_su(t: texte): logique {
     // vrai : le texte est un nombre entier (un signe, des chiffres) ; faux : il y a autre chose ; inconnu : il est vide
-    soit m = nettoyer(t);
-    soit n = longueur(m);
-    si n == 0 {
-        retour inconnu;
-    }
-    soit i = 0;
-    si car(m, 0) == 45 || car(m, 0) == 43 {
-        i = 1;
-    }
-    si i == n {
-        retour faux;
-    }
-    tantque i < n {
-        si car(m, i) < 48 || car(m, i) > 57 {
-            retour faux;
-        }
-        i = i + 1;
-    }
-    retour vrai;
+    retour comme_logique(__nombre_etat(t));
 }
 fonction fichier_present(nom: texte): logique {
     // vrai : le fichier se lit ; faux : il ne se lit pas (absent, ou pas de dossier pour le chercher)
@@ -6875,6 +6910,64 @@ fonction __texte_dico_n(d, nb): texte {
 }
 // f(x) sinon v : ce que rend une fonction à état, ou v si elle ne rend rien (Rust unwrap_or) ; trouver(d, c) sinon v
 fonction __ou_sinon(r, v) { si @3[16777210] == 2 { retour r; } retour v; }
+// ---- 0.950 : les erreurs en quatre valeurs. « E sinon v », « selon E { vrai(v) … } », « E ? { … } » : chaque opération de E qui peut
+// manquer dit son état dans @3[16777212] au lieu d'arrêter le programme : 1 faux (il n'y en a pas : hors du tableau, division par zéro,
+// « abc » n'est pas un nombre), 0 inconnu (on ne sait pas : rien d'écrit, un fichier absent, nul), 3 variable (une contradiction). Le
+// premier doute l'emporte ; ce qui en vient vaut 0. À la fin l'état passe là où une fonction à état range le sien
+fonction __su_debut() { soit a = @3[16777212]; @3[16777212] = 2; retour a; }
+fonction __su_fin(a, v) { @3[16777210] = @3[16777212]; @3[16777212] = a; retour v; }
+fonction __su_dire(k) { si @3[16777212] == 2 { @3[16777212] = k; } retour 0; }
+fonction __su_r(v) { si v == 0 { __su_dire(0); } retour v; }
+fonction __su_e(v) { si v == 0 { __su_dire(0); } retour v; }
+fonction __su_x(v: flottant_petuar): flottant_petuar { __su_etat(entier(etat(v))); retour v; }
+fonction __su_f(v: flottant_64): flottant_64 { __su_etat(entier(etat(v))); retour v; }
+fonction __su_q(v: logique): logique { si entier(v) == 0 || entier(v) == 3 { __su_dire(entier(v)); } retour v; }
+fonction __su_etat(e) { si e != 2 { __su_dire(e); } }
+fonction __doute(v) { retour v; }
+fonction __doute_seul(v) { retour v; }
+fonction __etat_s(v) { __su_etat(@3[16777210]); retour v; }
+fonction __case_s(h, i) { si h == 0 { retour __su_dire(0); } si i >= @3[h] { retour __su_dire(1); } retour @3[@3[h + 2] + i]; }
+fonction __car_s(t, i) { si t == 0 { retour __su_dire(0); } si i >= longueur(t) { retour __su_dire(1); } retour car(t, i); }
+fonction __borne_s(i, n) { si i >= n { retour __su_dire(1); } retour i; }
+fonction __div_s(b) { si b == 0 { __su_dire(1); retour 1; } retour b; }
+fonction __ref_s(p) { si p == 0 { __su_dire(0); retour 0x800000145B000000; } retour p; }
+fonction __rang_s(v) { si v == 0 - 1 { retour __su_dire(1); } retour v; }
+fonction __plein_s(t) { si t == 0 { __su_dire(0); retour tableau(0); } retour t; }
+fonction __plein_t(t) { si t == 0 { __su_dire(0); retour texte_neuf(0); } retour t; }
+fonction __vide_s(t) {
+    si t == 0 { __su_dire(0); retour tableau(0); }
+    si @3[t] == 0 { __su_dire(1); }
+    retour t;
+}
+fonction __nombre_s(t) {
+    si t == 0 { retour __su_dire(0); }
+    soit e = __nombre_etat(t);
+    si e != 2 { retour __su_dire(e); }
+    retour nombre(t);
+}
+fonction __trouver_s(d, c) {
+    soit e = entier(savoir(d, c));
+    si e != 2 { __su_dire(e); }
+    si d == 0 { retour 0; }
+    retour trouver(d, c);
+}
+fonction __trouver_si_s(t, __fv) { pour x dans t { si __fv(x) != 0 { retour x; } } retour __su_dire(1); }
+fonction __fichier_s(nom: texte): texte {
+    soit c = ouvrir_lecture(nom);
+    si c == 0 - 1 { __su_dire(0); } sinon { fermer(c); }
+    retour nom;
+}
+fonction __arg_s(i) { si i >= nombre_arguments() { __su_dire(1); } retour i; }
+fonction __lire_ligne_s(): texte {
+    soit t = __verifier(nouveau(257));
+    soit c = lire_car(1);
+    si c == 0 - 1 { __su_dire(0); retour __texte_fin(t); }
+    tantque c != 10 && c != 0 - 1 {
+        si c != 13 && longueur(t) < 256 { __mettre(t, c); }
+        c = lire_car(1);
+    }
+    retour __texte_fin(t);
+}
 fonction __trouver_ou(d, cle, v) { si existe(d, cle) { retour trouver(d, cle); } retour v; }
 // decimales(x, n) : le nombre écrit avec n chiffres après la virgule (Rust format!("{:.2}", x)), arrondi au plus proche
 fonction decimales(x, n): texte {

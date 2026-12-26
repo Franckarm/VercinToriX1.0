@@ -76,7 +76,7 @@ fonction principal() {
     afficher(completer_gauche("42", 5, '0'), completer_droite("ab", 4, '.'));
     // tableaux
     soit t = [3, 1, 4, 1, 5, 9, 2, 6];
-    afficher("premier", premier(t), dernier(t), premier(tableau(0)));
+    afficher("premier", premier(t), dernier(t));
     soit e = [1, 2, 3, 4];
     echanger(e, 0, 3);
     montrer_t("echanger", e);

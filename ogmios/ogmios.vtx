@@ -4208,7 +4208,7 @@ fonction texte_phrase(k): texte {
     si k == 0 { retour "nom est |" + q + "Brennos" + q + "|"; }
     si k == 1 { retour "afficher |" + q + "Bonjour" + q + "|"; }
     si k == 2 { retour "reponse est demander(" + q + "|Ton nom ? |" + q + ")"; }
-    si k == 3 { retour "age est nombre(demander(" + q + "|Ton âge ? |" + q + "))"; }
+    si k == 3 { retour "age est nombre(demander(" + q + "|Ton âge ? |" + q + ")) sinon 0"; }
     si k == 4 { retour "|x| devient x + 1"; }
     si k == 5 { retour "si |x > 3| :" + nl + "    afficher " + q + "oui" + q + nl + "sinon :" + nl + "    afficher " + q + "non" + q; }
     si k == 6 { retour "pour i de 1 à |10| :" + nl + "    afficher i"; }

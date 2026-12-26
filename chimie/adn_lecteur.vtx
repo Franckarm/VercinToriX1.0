@@ -3249,6 +3249,10 @@ fonction niveau_service(code, su) {
     si code == 25 || code == 32 || code == 33 {
         retour 1;
     }
+    // 0.950 : 54 à 56, ce qui manque sans qu'on l'ait demandé : arrêter la machine ne touche rien
+    si code >= 54 && code <= 56 {
+        retour 0;
+    }
     retour 3;
 }
 

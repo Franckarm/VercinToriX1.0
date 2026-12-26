@@ -391,7 +391,7 @@ CUBE_SUPPOSE = [[]]   # les fréquences supposées vides au départ (le programm
 CUBE_FOND = [{}]      # 0.839 : étage -> ce qu'une écriture d'adresse non située (mais d'étage connu) peut y mettre, partout
 ZERO6 = (0, 0, G128, 0, 0, 0)
 # les services qui n'écrivent pas dans les étages 1 et 2 (26 efface le tas, à l'étage 3 ; 12 présente l'image)
-SERVICES_SURS = {3, 4, 5, 10, 12, 18, 22, 25, 26, 32, 33, 35, 36}
+SERVICES_SURS = {3, 4, 5, 10, 12, 18, 22, 25, 26, 32, 33, 35, 36, 54, 55, 56}
 INTEGRES_ECRIVENT = {"gemv", "melanger"}
 NOEUDS_OPAQUES = {"asm", "segments", "mem", "rangee_lire", "ecrire_champ"}
 # les mots du prélude qui n'écrivent que dans un texte (ses caractères, son bloc neuf du tas) : une écriture y est
@@ -866,6 +866,7 @@ class Forge(V.Generateur):
             self.vars[nom] = -1
             locales.append(nom)
         if getattr(f, "origine", "") != "prélude":
+            self.regarder_diviseurs = self.regarde_diviseurs(f)
             f.corps = self.rendre_doux(f.corps)
         self.toutes = params + locales
         self.places = {v: k for k, v in enumerate(self.toutes)}
@@ -1153,7 +1154,7 @@ class Forge(V.Generateur):
         if isinstance(n[0], str):
             if n[0] in self.INTERDITS:
                 return False
-            if n[0] == "appel" and len(n) > 2 and isinstance(n[1], str):
+            if n[0] == "appel" and len(n) > 2 and isinstance(n[1], str) and n[1] != "__diviseur":
                 nom = n[1]
                 if nom in self.EFFETS:
                     return False
@@ -1227,7 +1228,7 @@ class Forge(V.Generateur):
         if isinstance(n[0], str):
             if n[0] in self.SANS_CUBE:
                 return False
-            if n[0] == "appel" and len(n) > 2 and isinstance(n[1], str):
+            if n[0] == "appel" and len(n) > 2 and isinstance(n[1], str) and n[1] != "__diviseur":
                 nom = n[1]
                 if nom in self.EFFETS:
                     return False
@@ -2075,6 +2076,9 @@ class Forge(V.Generateur):
 
     def appel(self, e):
         nom, args, ligne = e[1], e[2], e[3]
+        if nom == "__ou_sinon" and V.paresseux(args[1]):
+            # 0.950 : l'autre valeur ne se calcule que si la première manque
+            return f"{{ let ou_v = {self.val(args[0], 'e')}; if {self.cond(V.ETAT_VRAI)} {{ ou_v }} else {{ {self.val(args[1], 'e')} }} }}"
         if nom == "__code_logique":
             return self.val(args[0], "q")
         if nom in OPS_LOGIQUES or nom in ("logique", "comme_logique"):

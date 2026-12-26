@@ -55,7 +55,7 @@ valider selon`, et à leur place `structure`, `tableau`, `de`, `par`, `importer`
 
 | Type | Taille | Arithmétique | Remarque |
 |---|---|---|---|
-| `entier` | 128 bits | modulo 2^128 ; compte son signe partout (0.949, section 38) ; `>>` glisse les bits, `.>>` le nombre | le défaut ; `x / 0` = −1, `x % 0` = x |
+| `entier` | 128 bits | modulo 2^128 ; compte son signe partout (0.949, section 38) ; `>>` glisse les bits, `.>>` le nombre | le défaut ; un diviseur nul arrête le programme (0.950, section 39) |
 | `entier_128`, `petuar` | 128 bits | comme `entier` | écrit `5LL` |
 | `relatif` (`entier_relatif`) | comme `entier` | le même, et `>>` compte aussi le signe ; il le garde dans un fichier écrit avec `hex;` | 0.874 |
 | `flottant` (`flottant_petuar`) | 128 bits | quaternaire : état de Belnap, exposant en base 4, 56 quits de mantisse (111 à 112 bits) | le défaut |
@@ -675,7 +675,7 @@ afficher(nommer(savoir(d, "cube"), recherche));
 
 ### Lire au clavier
 
-`lire_ligne()` attend une ligne tapée au clavier et la rend comme texte, sans le retour à la ligne ; `nombre(lire_ligne())` pour un entier. Ce qui a été écrit avant (la question) est affiché d'abord. Dans `ogmios.exe`, la ligne se tape dans la fenêtre d'exécution. À la fin de l'entrée (fichier ou flux fermé), `lire_ligne()` rend un texte vide.
+`lire_ligne()` attend une ligne tapée au clavier et la rend comme texte, sans le retour à la ligne ; `nombre(lire_ligne()) sinon 0` pour un entier. Ce qui a été écrit avant (la question) est affiché d'abord. Dans `ogmios.exe`, la ligne se tape dans la fenêtre d'exécution. À la fin de l'entrée (fichier ou flux fermé), `lire_ligne()` rend un texte vide.
 
 ### La mémoire qui se libère, la mémoire qui dure
 
@@ -1949,7 +1949,7 @@ pour o dans Outil { … }                         // chaque valeur d'une énumé
 fonction naitre(nom, age = 20, force = 1.0) { … }          // des valeurs par défaut
 naitre("Epona", force: 3.5)                                 // un argument par son nom
 fonction bornes(t): (entier, entier) { … retour (petit, grand); }
-trouver_nom(gens, "César") sinon personne                   // un résultat `T?` : la valeur, ou celle-ci
+trouver_nom(gens, "César") sinon personne                   // un résultat `T?` : la valeur, ou celle-ci (0.950 : toute valeur, section 39)
 ```
 
 **Les textes**
@@ -2124,7 +2124,7 @@ il repart de cette ligne-là.
 | `tant que x > 0 :` | `tantque` |
 | `si x > 3 alors afficher "a" sinon afficher "b"` | `si x > 3 : …, sinon : …` |
 | `fonction salut :`, puis `salut` | sans parenthèses quand il n'y a rien à donner |
-| `nom est demander("Ton nom ? ")` | la question posée, la réponse lue ; `nombre(demander(…))` pour un nombre |
+| `nom est demander("Ton nom ? ")` | la question posée, la réponse lue ; `nombre(demander(…)) sinon 0` pour un nombre |
 
 `si x = 5` et `19,90` sont refusés avec ce qu'il faut écrire (`x est 5`, `19.90`). Un mot seul qui n'est pas une fonction aussi. Une fonction
 qui voudrait changer un nom dit hors d'elle : la faute dit de le lui donner, et de rendre la nouvelle valeur.
@@ -2211,7 +2211,7 @@ s'appeler `est`.
 |---|---|---|---|
 | plusieurs types acceptés | `trait`, `impl` | l'affinité : `fonction tracer(x avec surface, nom)` prend tout ce qui a une surface et un nom | après l'optimisation |
 | une valeur de plusieurs formes | `enum` à données | `forme Figure { cercle(rayon) ; rectangle(l, h) }`, lue par `?` | après l'optimisation |
-| une erreur qui remonte | `?` | le doute traverse la flèche ; on le traite au bout | après l'optimisation |
+| une erreur qui remonte | `?` | le doute traverse la flèche ; on le traite au bout | **0.950** (section 39) |
 | `p.norme()` | `impl` | `p -> norme` | **0.944** |
 | l'égalité et la copie d'une structure, de deux tableaux, les opérateurs, un uplet dans un tableau | `derive`, `impl Add` | les mêmes, simplement | après l'optimisation |
 | ensembles, files, JSON, entiers de 8 et 16 bits, avertissements | | | après l'optimisation |
@@ -2301,3 +2301,70 @@ portent `hex;` : rien n'y change jusqu'à leur refonte.
 (section 35).
 
 Tests : `tests/ecriture/signe.vtx`, `signe_dunon.vtx`, `signe_hex.vtx`.
+
+## 39. Ce qui manque se demande : les erreurs en quatre valeurs (0.950)
+
+Une case, un diviseur, un fichier, un nombre lu dans un texte peuvent manquer. Beaucoup de langages n'ont qu'un mot pour cela (`null`, une
+exception). vtx a les quatre valeurs de sa logique, et dit laquelle :
+
+| État | Ce qu'il veut dire | Exemples |
+|---|---|---|
+| **vrai** | la valeur est là | `t[1]` d'un tableau de trois cases |
+| **faux** | on sait qu'il n'y en a pas | `t[8]`, `10 / 0`, `nombre("abc")`, `premier([])`, une clé absente d'un `dico()` |
+| **inconnu** | personne n'a rien dit | `nombre("")`, un fichier absent, `nul`, une clé absente d'un `dico_ouvert()`, un flottant jamais calculé |
+| **variable** | deux réponses contraires | `0.0 / 0.0`, `racine(-1.0)`, une clé affirmée puis niée |
+
+**Trois façons de demander**, sur n'importe quelle expression :
+
+```
+soit note = notes[place] sinon 0;                  // la valeur, ou celle-ci
+notes[place] ? {                                   // les quatre réponses, exigées (ou « autre »)
+    vrai(n)  : afficher(n);
+    faux     : afficher("pas de note à cette place");
+    inconnu  : afficher("on ne sait pas");
+    variable : afficher("deux notes contraires");
+}
+selon total / combien { vrai(m) { … } autre { … } }
+```
+
+**Le doute traverse le calcul.** Une seule question suffit pour toute l'expression, si longue soit-elle ; le premier doute rencontré est la
+réponse. Ce qui dépend d'une valeur qui manque ne se joue pas :
+
+```
+soit age = "12 ans" -> nombre -> double sinon 0;   // « 12 ans » n'est pas un nombre : double ne se joue pas, age vaut 0
+soit m = (a[i] + b[j]) / n sinon 0;                // une case, l'autre, ou un diviseur nul
+afficher(p.suite.nom sinon "personne");            // un maillon nul de la chaîne : inconnu
+```
+
+L'autre valeur, elle, ne se calcule que si elle sert : `nombre(ligne) sinon demander_encore()` ne redemande que s'il le faut.
+
+**Sans question, vtx ne ment pas.** La machine s'arrête et dit la ligne, au lieu de donner une valeur fausse. Avant la 0.950, `5 / 0` valait -1,
+`7 % 0` valait 7, `nombre("abc")` et `premier([])` valaient 0, sans un mot :
+
+```
+erreur : ligne 4 : une division par zéro ; la machine s'arrête plutôt que de donner un nombre faux (« a / b sinon v » dit quoi prendre alors)
+```
+
+| On écrit | Sans question | Demandé |
+|---|---|---|
+| `t[i]`, `t[i][j]`, `s[i]` (un texte), un tableau posé | arrêt (un tableau posé `@étage[…]` : rien n'est vérifié) | faux |
+| `a / b`, `a % b` d'entiers, `b` nul | arrêt | faux |
+| `nombre(t)` | arrêt si t n'est pas un nombre, ou s'il est vide | faux ; inconnu s'il est vide |
+| `premier`, `dernier`, `retirer`, `piocher`, `maximum`, `minimum` d'un tableau vide | arrêt | faux |
+| `p.nom`, `p` nul | arrêt | inconnu |
+| `trouver(d, c)` | 0 (ce qui sert à compter : `trouver(d, c) + 1`) | faux, inconnu ou variable, comme `savoir` |
+| `trouver_si(t, f)` | 0 | faux |
+| `position(t, u)`, `indice(t, x)`, `rang_si`… | -1 | faux |
+| `lire_fichier(f)`, `argument(k)`, `lire_ligne()` | un texte vide | inconnu ; faux ; inconnu à la fin de l'entrée |
+| un flottant (`0.0 / 0.0`, `lire_flottant("")`) | le flottant porte son état | son état (`etat(x)`) |
+| une fonction `: T?` | la valeur, et son état à part | son état |
+
+`E sinon v` est refusé quand rien ne peut manquer dans `E` (`2 + 3 sinon 0`) : la question n'aurait pas de sens, et vtx le dit. Les deux
+côtés sont de la même sorte : `notes[7] sinon "rien"` est refusé (un texte à la place d'un nombre), `notes[7] sinon 2.5` donne un flottant. Dans un fichier
+écrit avec `hex;` (section 38), une division par zéro garde l'ancien résultat. Sur la carte graphique, un diviseur nul lève un drapeau : la
+boucle revient au processeur, qui s'arrête et dit la ligne. Dans une réaction, les erreurs passent par les liaisons (`reparer`, `docs/vtx-reactions.md`).
+
+`nombre` accepte maintenant les blancs autour et le `+`, comme `nombre_su`. Une division dont le diviseur n'est pas un nombre écrit regarde
+d'abord s'il est nul : sans prix mesurable (trois millions de `pgcd(i, j)` : 201 ms avant, 202 après).
+
+Tests : `tests/test_manques.py`, `tests/ecriture/manques.vtx`, `tests/phrases/manques.vtx`.

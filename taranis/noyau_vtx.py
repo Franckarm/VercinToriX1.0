@@ -166,6 +166,13 @@ def sans_retours(corps, fini, rv):
     return liste(list(corps))
 
 
+def divise(e):
+    """un diviseur regardé (0.950) dans cette expression ?"""
+    if isinstance(e, tuple) and e[:2] == ("appel", "__diviseur"):
+        return True
+    return isinstance(e, (tuple, list)) and any(divise(x) for x in e)
+
+
 class Noyau:
     """Une valeur entière du noyau est une paire (bas, haut) d'identifiants SPIR-V de mots de 32 bits."""
 
@@ -499,7 +506,13 @@ class Noyau:
         if e[0] == "bin" and e[1] in ("&&", "||"):
             if self.contient_appel(e):
                 raise PasPourLaCarte("&& ou || autour d'un appel (le court-circuit)")
-            a, b = self.booleen(e[2]), self.booleen(e[3])
+            a, avant = self.booleen(e[2]), self.sous
+            if divise(e[3]):
+                # (à droite d'un && : a est vrai ; d'un || : a est faux)
+                lu = a if e[1] == "&&" else self.b("LogicalNot", a)
+                self.sous = lu if avant is None else self.b("LogicalAnd", avant, lu)
+            b = self.booleen(e[3])
+            self.sous = avant
             return self.b("LogicalAnd" if e[1] == "&&" else "LogicalOr", a, b)
         if e[0] == "non_log":
             return self.b("LogicalNot", self.booleen(e[1]))
@@ -510,10 +523,25 @@ class Noyau:
         self.verifier_type(e)
         return self.b("LogicalNot", self.eq(self.expr(e), self.cst(0)))
 
+    sous = None         # ce qui doit être vrai pour que la division écrite ici compte
+
+    def diviseur_nul(self, x):
+        """0.950 : un diviseur nul : la carte lève le drapeau 3 ; le processeur rejoue la boucle, et dit la ligne"""
+        nul = self.eq(x, self.cst(0))
+        if self.sous is not None:
+            nul = self.b("LogicalAnd", self.sous, nul)
+        oui, fin = self.id(), self.id()
+        self.e("SelectionMerge", fin, 0)
+        self.e("BranchConditional", nul, oui, fin)
+        self.etiquette(oui)
+        self.drapeau_n(3)
+        self.aller(fin)
+        self.etiquette(fin)
+
     @staticmethod
     def contient_appel(e):
         if isinstance(e, tuple):
-            if e and e[0] in ("appel", "lire"):
+            if e and (e[0] == "lire" or (e[0] == "appel" and e[1] != "__diviseur")):
                 return True
             return any(Noyau.contient_appel(x) for x in e)
         if isinstance(e, list):
@@ -528,6 +556,10 @@ class Noyau:
             return self.charger(self.cherche(e[1]))
         if g == "lire":
             return self.lire(e[1], e[2])
+        if g == "appel" and e[1] == "__diviseur":
+            x = self.expr(e[2][0])
+            self.diviseur_nul(x)
+            return x
         if g == "appel":
             return self.appel(e)
         if g == "non_log" or (g == "bin" and (e[1] in CMP or e[1] in ("&&", "||"))):

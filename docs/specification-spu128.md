@@ -206,6 +206,10 @@ Ceux du SPU-64 (1 à 7, 10 à 13, 16 à 23), sur 128 bits ; la valeur d'erreur e
 l'image), un point de matière donne à l'écran l'octet fort de chacune de ses voies de couleur : rouge = bits 127-120,
 vert = 95-88, bleu = 63-56 (la matière est pour le rendu du programme, pas pour l'écran).
 
+0.950 : ce qui manque sans qu'on l'ait demandé arrête la machine ; t est le lieu (la ligne, et le module dans les bits 16 à 23) :
+`SYS 54`, une division par zéro ; `SYS 55`, rien à prendre dans un tableau vide ; `SYS 56`, un texte qui n'est pas un nombre. DIV et MOD
+eux-mêmes n'ont pas changé (−1, et le dividende) : c'est le compilateur qui regarde le diviseur, sauf dans un fichier « hex; ».
+
 ## 6. Conformité
 
 Le corpus de conformité de Lugus aura la forme de ceux des SPU-32 et SPU-64 : une ligne par programme, « mots;entrées »

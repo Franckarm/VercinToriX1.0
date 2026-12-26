@@ -1,0 +1,68 @@
+dunon;
+// 0.950 : ce qui peut manquer se demande : « E sinon v », « E ? { … } », « selon E { vrai(v) … } », sur toute expression
+structure Pt { x: flottant; y: flottant; nom: texte; suite: Pt }
+enumeration Outil { gomme, pipette }
+fonction double(n) { ecrire("(double ", n, ") "); retour n * 2; }
+fonction chercher(t, v): entier? { pour i dans 0..longueur(t) { si t[i] == v { retour i; } } retour inconnu; }
+fonction mesure(t: texte) { retour lire_flottant(t); }
+tableau cases[8] @2[100];
+fonction pair(a): entier? { si a % 2 == 0 { retour a; } retour variable; }
+fonction principal() {
+    soit f = [1.5, 2.5];
+    afficher(f[0] sinon 0.0, f[4] sinon 9.5, f[1] * 2.0 sinon 0.0, f[7] * 2.0 sinon -1.0);
+    soit s = ["le", "gui"];
+    afficher(s[1] sinon "rien", s[2] sinon "rien", (s[5] + "!") sinon "absent");
+    soit m = [[1, 2], [3]];
+    afficher(m[0][1] sinon 0, m[1][1] sinon -1, m[8][0] sinon -2, m[1] sinon [], m[2] sinon [7]);
+    soit d = dico(); ranger(d, "a", 5); 
+    afficher(trouver(d, "a") sinon 0, trouver(d, "z") sinon -1, trouver(d, "z") + 1 sinon double(21));
+    soit o = dico_ouvert(); ranger(o, "a", 1);
+    trouver(o, "b") ? { vrai(v) { afficher(v); } faux { afficher("non"); } inconnu { afficher("on ne sait pas"); } variable { afficher("oui et non"); } }
+    soit p = Pt { x: 1.0, y: 2.0, nom: "a", suite: nul };
+    afficher(p.x sinon 0.0, p.suite.nom sinon "personne", p.nom sinon "?");
+    soit q: Pt = nul;
+    q ? { vrai(v) { afficher(v.nom); } autre { afficher("pas de point"); } }
+    afficher(q.x sinon -3.5, (p.suite sinon p).nom);
+    afficher(double(nombre("21")) sinon 0, double(nombre("x")) sinon 0);
+    afficher("" -> nombre -> double sinon -7, "4" -> nombre -> double sinon -7);
+    afficher(chercher([4, 5], 5) + 1 sinon 0, chercher([4, 5], 6) + 1 sinon 0, chercher([4, 5], 6) sinon 99);
+    afficher(mesure("2,5") sinon 0.0, mesure("") sinon -1.0, mesure("beaucoup") sinon -2.0);
+    afficher(premier([]) sinon 3, premier([8]) sinon 3, maximum([]) sinon 0, retirer([5]) sinon 1, premier(["a"]) sinon "b");
+    afficher(position("a b", " ") sinon -5, position("ab", " ") sinon -5, indice([4, 5], 6) sinon 100);
+    lire_fichier("/nulle/part") ? { vrai(t) { afficher("lu ", t); } inconnu { afficher("pas de fichier"); } autre { afficher("?"); } }
+    afficher("abc"[1] sinon 0, "abc"[5] sinon 63);
+    soit a: Outil = Outil.gomme; soit b: Outil = Outil.du_nom("scie");
+    afficher(Outil.nom(a sinon Outil.pipette), Outil.nom(b sinon Outil.pipette));
+    soit l = [vrai, faux, inconnu];
+    afficher(l[0] sinon faux, l[1] sinon vrai, l[2] sinon vrai, l[9] sinon variable);
+    afficher(1.0 / 0.0 sinon 5.0, 0.0 / 0.0 sinon 6.0, racine(-1.0) sinon 7.0);
+    afficher(trouver_si([1, 2, 3], fonction(x) { retour x > 2; }) sinon 0, trouver_si([1, 2], fonction(x) { retour x > 2; }) sinon -1);
+    // un seul doute suffit ; ce qui en vient ne se joue pas ; l'autre valeur ne se calcule que si elle sert
+    soit g = [10, 20, 30]; soit n = 0;
+    afficher(g[1] + g[2] * 2 sinon 0, g[1] + g[5] * 2 sinon 0, 10 / n sinon -1, 10 % n sinon 5);
+    pour i dans 0..5 { ecrire(g[i] sinon (g[i - 3] sinon double(9)), " "); }
+    afficher();
+    pour i dans 2..5 {
+        selon g[i] / (i - 3) {
+            vrai(v) { ecrire(v, " "); }
+            faux { ecrire("non "); }
+            inconnu, variable { ecrire("? "); }
+        }
+    }
+    afficher();
+    afficher((g[7] sinon g[8]) sinon 3, g[0] sinon double(1));
+    // un tableau posé, et une grille
+    cases[3] = 7;
+    afficher(cases[3] sinon -1, cases[n + 8] sinon -1, cases[n - 1] sinon -1);
+    soit grille = [[1, 2], [3, 4]];
+    afficher(grille[1][0] sinon 0, grille[2][0] sinon 0, grille[0][2] sinon 0);
+    // la largeur d'un flottant, un entier à côté ; une fonction à état demande aussi ses arguments
+    soit mesures: flottant_64[] = [1.5];
+    afficher(mesures[7] sinon 0.1, mesures[0] * 0.5 sinon 2, mesures[n + 9] sinon n, g[8] sinon 2.5, g[1] sinon 2.5);
+    pair(g[8]) ? { vrai(v) : afficher(v), faux : afficher("pas de case"), autre : afficher("autre") }
+    pair(g[0] + 1) ? { vrai(v) : afficher(v), faux : afficher("pas de case"), autre : afficher("impair") }
+    // « comme on écrit » : un compteur, un menu
+    soit somme_ = 0;
+    pour i dans 0..100 { somme_ += [3, 4, 5][i] sinon 1 / (i - 50) sinon 1000; }
+    afficher(somme_);
+}

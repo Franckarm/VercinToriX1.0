@@ -136,7 +136,7 @@ DIV = """fonction principal() {
     afficher(a / ((1 << 70) + 3), a % ((1 << 70) + 3));
     afficher((0 - 1) / 3, (0 - 1) % 1000);
     afficher((0 - 100) ./ 7, (0 - 100) .% 7, 100 ./ (0 - 7));
-    afficher(a / 0, a % 0);
+    afficher(a / 0 sinon 0, a % 0 sinon 0);
     soit m = 1 << 127;
     afficher(m ./ (0 - 1), m .% (0 - 1));
     afficher(((1 << 127) + 5) / ((1 << 127) + 1), ((1 << 127) + 5) % ((1 << 127) + 1));
@@ -149,6 +149,19 @@ p = os.path.join(d, "division128.vtx")
 open(p, "w", encoding="utf-8").write(DIV)
 ok, detail = comparer(p)
 verifier("l'entier de 128 bits : la division et le modulo, comme Lugus", ok, detail)
+# 0.950 : les mots du cube, sans signe (« hex; ») : la division par zéro y rend 0, sans rien demander
+open(os.path.join(d, "division_hex.vtx"), "w", encoding="utf-8").write("hex;\n" + DIV.replace(" sinon 0", ""))
+ok, detail = comparer(os.path.join(d, "division_hex.vtx"))
+verifier("l'entier de 128 bits, les mots du cube (hex;) : comme Lugus", ok, detail)
+# 0.950 : ce qui manque sans qu'on l'ait demandé arrête l'exécutable (services 54 à 56), et il le dit
+p = os.path.join(d, "manque.vtx")
+open(p, "w", encoding="utf-8").write("fonction principal() {\n    soit z = 0;\n    afficher(\"avant\");\n    afficher(7 / z);\n}\n")
+exe, info = forger(p, "windows" if WIN else "linux")
+r = lancer([exe]) if exe else None
+verifier("une division par zéro que rien ne demande : « avant » écrit, puis l'arrêt dit (code 3)",
+         r is not None and r.returncode == 3 and r.stdout.decode("utf-8").replace("\r\n", "\n") == "avant\n"
+         and "quelque chose manque" in r.stderr.decode("utf-8"),
+         info if r is None else f"{r.returncode} {r.stdout!r} {r.stderr!r}")
 
 # 5. l'exécutable Windows (vérifié sous Linux) : PE32+, une section, KERNEL32 et ses sept fonctions
 if not WIN:

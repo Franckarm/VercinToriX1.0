@@ -1,0 +1,22 @@
+// 0.950 : une question sur toute valeur qui peut manquer
+fonction double(n) rend n * 2
+
+notes est [12, 15]
+place est 5
+notes[place] ?
+    vrai(n)  : afficher "note", n
+    faux     : afficher "pas de note à cette place"
+    inconnu  : afficher "on ne sait pas"
+    variable : afficher "deux notes contraires"
+
+age est "12 ans" -> nombre -> double sinon 0
+afficher age
+age devient "12" -> nombre -> double sinon 0
+afficher age
+
+nombre("") ?
+    vrai(n) : afficher n
+    inconnu : afficher "rien d'écrit"
+    autre   : afficher "ce n'est pas un nombre"
+
+pour i dans 0..4 : afficher notes[i] sinon "rien"[i], 6 / (i - 2) sinon 99

@@ -1656,6 +1656,16 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    Son ordre pour la suite (5 h 25) : les erreurs en quatre valeurs ; la vitesse, avec les quatre valeurs, l'ARN et l'ADN, le U de
    l'hypothèse, le hex et les petits objets ; le Druide branché ; le dessin de Sucellos ; Ogmios sur Sucellos, avec le chat du Druide ; le
    nouveau Gobatix ; la 1.0, et un GitHub propre. Bardos, l'autre chat, après tout cela.*
+   *0.950 (26 décembre) : les erreurs en quatre valeurs. Ce qui peut manquer (une case, un diviseur, un fichier, un nombre dans un texte, une
+   clé, un maillon nul) se demande, sur n'importe quelle expression : `E sinon v`, ou `E ? { vrai(v) : … faux : … inconnu : … variable : … }`.
+   Faux : on sait qu'il n'y en a pas ; inconnu : personne n'a rien dit ; variable : deux réponses contraires. Une seule question pour tout le
+   calcul : le premier doute est la réponse, une fonction dont un argument manque ne se joue pas, l'autre valeur ne se calcule que si elle
+   sert. Sans question, vtx ne ment plus : `5 / 0` (avant : -1), `7 % 0` (7), `nombre("abc")` et `premier([])` (0) arrêtent le programme et
+   disent la ligne ; un fichier en `hex;` garde l'ancien résultat. Prix de la division regardée : rien de mesurable.
+   Trouvé en contrôlant : `notes[7] sinon "rien"` affichait une adresse (refusé maintenant, avec ce qu'il faut écrire ; `f(x) sinon` le faisait
+   depuis la 0.943) ; une case de `flottant_64[]` refusait tout `sinon` ; une fonction « : T? » ne demandait pas ses propres arguments.
+   Contrôlé : 320 programmes de demandes tirés au hasard, contre un calcul refait en Python : aucun écart.
+   Idée gardée pour la vitesse : `hypothèse { … } sinon { … }`, qui s'efface d'elle-même si une de ses opérations manque.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

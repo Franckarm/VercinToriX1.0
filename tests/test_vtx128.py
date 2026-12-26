@@ -154,7 +154,7 @@ verifier(f"entier (64 bits) : opérations, signées comprises ({len(cas2)} cas)"
          not ec and len(sor2) == len(att2),
          f"{len(ec)} écart(s) ; premier : cas {ec[0] // par if ec else '-'}, place {ec[0] % par if ec else '-'}, "
          f"{sor2[ec[0]] if ec else ''} au lieu de {att2[ec[0]] if ec else ''} ; longueurs {len(sor2)}/{len(att2)}")
-SRC2S = SRC2.replace("hex;\n", "", 1)
+SRC2S = SRC2.replace("hex;\n", "", 1).replace("a / b)", "a / b sinon -1)").replace("a % b)", "a % b sinon a)").replace("a ./ b)", "a ./ b sinon -1)").replace("a .% b)", "a .% b sinon a)")
 att2 = [v for a, b, k in cas2 for v in attendu2_signe(a, b, k)]
 sor2, _, _ = lancer(SRC2S, ent2)
 ec = [i for i, (u, v) in enumerate(zip(sor2, att2)) if u != v]

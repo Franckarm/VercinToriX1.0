@@ -1,0 +1,4 @@
+fonction principal() {
+    soit notes = [12, 15, 9];
+    afficher(notes[7] sinon "rien");
+}

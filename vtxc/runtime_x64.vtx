@@ -3666,6 +3666,7 @@ fonction __xk_fixer_un() {
         ecrire_nombre(1, r);
         ecrire_texte(1, ", état ");
         ecrire_nombre(1, etat);
+        si etat == 3 { ecrire_texte(1, " : une division par zéro"); }
         ecrire_texte(1, ") ; le monde n'est plus sûr, la machine s'arrête\n");
         __service(44, 1);                    // quitter(1) : ce qui est sorti est écrit
     }

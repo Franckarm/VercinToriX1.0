@@ -49,7 +49,7 @@ classes 1 1 1 0 1 1 0 1
 chiffres 15 -1 98 -1
 ff 101 0 255 5
 00042 ab..
-premier 3 6 0
+premier 3 6
 echanger 4 2 3 1
 remplir 7 7 7 7
 tourner_tableau 3 4 5 1 2
