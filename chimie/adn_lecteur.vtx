@@ -3242,7 +3242,7 @@ fonction niveau_service(code, su) {
     si su == 0 {
         retour 3;
     }
-    si code == 10 || code == 13 || code == 26 {
+    si code == 10 || code == 13 || code == 26 || code == 57 {
         retour 2;
     }
     // 0.69b : 32 et 33, t[i] hors des bornes (retenir l'indice, arrêter la machine) : une lecture, rien de plus

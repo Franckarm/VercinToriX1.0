@@ -966,11 +966,11 @@ impl Spu128 {
             22 => Ok(crate::miroir::prendre_etat() as u128),
             // le compte des instructions jouées (instructions() du prélude)
             25 => Ok(self.pas as u128),
-            // effacer n mots de l'étage 3 à partir de p (arg = p + n * 2^24), comme les boucles de nouveau d'avant
+            // effacer n mots de l'étage 3 à partir de p (arg = p + n * 2^32 ; 0.952), comme les boucles de nouveau d'avant
             // (0.6k) : chaque page touchée comme la boucle la touchait (le premier mot écrit par ecrire_mem : chargée
             // du disque ou créée, l'ADN vérifié), puis le reste de la page effacé d'un coup s'il n'a pas de brin
             26 => {
-                let (p, n) = (arg & 0xFF_FFFF, (arg >> 24) & 0xFF_FFFF);
+                let (p, n) = (arg & 0xFFFF_FFFF, (arg >> 32) & 0xFFFF_FFFF);
                 let base = 3u128 << 62;
                 let mut k = 0u128;
                 while k < n {
@@ -1033,6 +1033,8 @@ impl Spu128 {
             }
             33 => Err(hors_du_tableau((arg & 0xFF_FFFF) as u64, self.borne_indice as u64 as i64 as i128, arg >> 24)),
             // 0.950 : ce qui manque sans qu'on l'ait demandé
+            // 0.952 : la mémoire du grand tas jusqu'à cette place : ici, chaque page naît quand on y écrit
+            57 => Ok(1),
             54..=56 => Err(manque(code, (arg & 0xFF_FFFF) as u64)),
             31 => {
                 // 0.64 : une face d'une molécule du programme (arg = k << 32 | sa place, k de 0 à 5), ou son centre (k = 6)

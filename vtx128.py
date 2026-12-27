@@ -3372,7 +3372,8 @@ def fonctions_adn(jetons):
 # docs/vtx-carte-des-roles.md. Une région du programme ne les recouvre pas, et le programme n'y écrit pas à une adresse
 # écrite.
 CONSTANTES_TAB = 14680256     # 0.938 : @3[…] : les poignées des constantes tableaux (256 au plus)
-RESERVES = [(3, 8388608, 14680512, "au prélude (son tas et ses mots de contrôle)"),
+RESERVES = [(3, 14400000, 14680512, "au prélude (ses mots de contrôle)"),
+            (3, 1 << 30, 1 << 31, "au prélude (son tas : les cubes 64 à 127)"),
             (3, 15728640, 16777202, "au prélude (le journal des hypothèses)"),
             (3, 0x1000000, 0x1100000, "au compilateur (les copies des tableaux cumulés)")]
 
@@ -4557,7 +4558,7 @@ class Molecule:
                                 [("soit", var, Analyseur.element(v_(tt), v_(kk)), l, None, "chaque"),
                                  ("si", cond, [("ecrire", 3, Analyseur.element(v_(s_), v_(cc))[2], v_(var), l),
                                                ("affecter", cc, ("bin", "+", v_(cc), ("nombre", 1)), l)], None, l)], l, 1),
-                               ("ecrire", 3, ("bin", "&", v_(s_), ("nombre", 16777215)), v_(cc), l)])
+                               ("ecrire", 3, ("bin", "&", v_(s_), ("nombre", 281474976710655)), v_(cc), l)])
                     if garde is not None and a.sorties:
                         ok[s_] = self._drapeau(st, s_, garde, l)
                     continue

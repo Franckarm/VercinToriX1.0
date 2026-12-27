@@ -208,9 +208,9 @@ fn cases(s: &Spu128, h: u128) -> Option<(usize, Vec<u128>)> {
         return None;
     }
     let e3 = 3u128 << 62;
-    let p = h & 0xFF_FFFF;
+    let p = h & 0xFFFF_FFFF_FFFF; // (0.952 : le tas est aux cubes 64 à 127)
     let (n, cap, d) = (s.regarder(e3 | p), s.regarder(e3 | (p + 1)), s.regarder(e3 | (p + 2)));
-    if n > cap || cap > 1 << 24 || d > 0xFF_FFFF {
+    if n > cap || cap > 1 << 30 || d > 0xFFFF_FFFF_FFFF {
         return None;
     }
     let v = (0..(n as usize).min(PLAFOND)).map(|i| s.regarder(e3 | (d + i as u128))).collect();

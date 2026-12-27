@@ -356,7 +356,7 @@ fermer(f);
 
 - **Texte** : un littéral `"…"` est rangé après le code (longueur, puis un caractère par mot). Échappements `\n`, `\t`, `\\`, `\'`, `\"`, `\0`. Sa valeur est une adresse globale, comme toute référence : `(étage << 62) | (fréquence << 24) | place`.
 - **Références** : une variable, un paramètre, un retour ou un champ déclaré avec un nom de structure contient l'adresse d'un bloc. `x.champ` lit et écrit le champ (`a.b.c = 1` marche aussi). On ne peut que comparer deux références de même structure (`==`, `!=`) ou une référence à `nul`.
-- **Tas** : dans l'étage 3, de 8 388 608 à 14 680 048. `Structure { champ: valeur, … }`, `nouveau(n)` (n mots), `nouveau_de(Structure)` (comme `Structure {}`), `tas_marque()`, `tas_retour(m)` (rend d'un coup tout ce qui a été pris depuis la marque). Pas de libération mot à mot. `nouveau` rend `nul` quand le tas est plein.
+- **Tas** : dans l'étage 3, les cubes 64 à 127 (0.952 ; avant : de 8 388 608 à 14 680 048). `Structure { champ: valeur, … }`, `nouveau(n)` (n mots), `nouveau_de(Structure)` (comme `Structure {}`), `tas_marque()`, `tas_retour(m)` (rend d'un coup tout ce qui a été pris depuis la marque). Pas de libération mot à mot. `nouveau` rend `nul` quand le tas est plein.
 - **Le type `texte`** : `soit t: texte = "abc";`, `fonction nom(): texte`, `structure P { nom: texte }`. Une variable initialisée par un texte est un texte (`soit t = "abc";`). Pour la machine, un texte reste une adresse (un mot).
   - `a + b` colle deux textes en un texte neuf, pris sur le tas. Si l'un des deux n'est pas un texte, il est d'abord écrit en texte : `"n = " + n` (entier signé), `"x = " + 1.5`, `"g = " + 5L`, `"l = " + fusion(vrai, faux)` (`variable`).
   - `a == b` et `a != b` comparent le contenu de deux textes (`texte_egal`). Un texte comparé à autre chose qu'un texte (`t == nul`) compare les adresses.
@@ -683,7 +683,7 @@ Chaque bloc du tas (`nouveau`, structures, tableaux, textes, dicos) porte un mot
 
 - `liberer(h)` rend un bloc ; `nouveau` reprend d'abord un bloc libéré de la bonne taille (une liste par taille jusqu'à 64 mots, une liste pour les grands). Un tableau qui grandit et un dico qui grandit rendent eux-mêmes leurs anciens blocs.
 - `ramasser()` : le ramasse-miettes. Il part de ce que tiennent les variables (la pile, de `pile()` au sommet) et des poignées protégées par `proteger(h)` (une poignée rangée seulement dans `@1` ou `@2` doit être protégée), suit toutes les liaisons, et libère les blocs qu'on ne peut plus atteindre ; il rend le nombre de mots libérés. Il est prudent : un nombre qui ressemble à une poignée garde son bloc. Appelez-le comme une instruction (`ramasser();` ou `soit n = ramasser();`).
-- **Purge automatique** : quand le tas est plein, `nouveau` ramasse les miettes puis réessaie (les 600 000 derniers mots du tas, de 14 080 048 à 14 680 048, restent au ramasse-miettes pour travailler). Le balayage fond les blocs libres voisins en un seul, un grand bloc libre est découpé pour une petite demande, et une suite libre qui touche le sommet fait redescendre le tas. Si une purge ne rend presque rien, il n'y en a plus d'automatique jusqu'au prochain `ramasser()` (pas d'acharnement). Si le tas reste plein, les tableaux, textes et dicos arrêtent le programme avec le message « mémoire pleine » ; `nouveau` seul rend `nul`. `purges()` : le nombre de purges faites.
+- **Purge automatique** (0.952) : le tas a une limite, qui part de 5,7 millions de mots. Arrivé là, `nouveau` ramasse les miettes ; la limite passe ensuite au double de ce qui vit encore, jusqu'à un milliard de mots (section 41). Le balayage fond les blocs libres voisins, et une suite libre au sommet fait redescendre le tas.
 - `tas_utilise()` : les mots pris par le tas. `tas_marque()` et `tas_retour(m)` restent (tas_retour vide aussi les listes de blocs libres).
 - `sauver_tas(nom, racine)` enregistre tout le tas dans le fichier `nom` (et son en-tête dans `nom.ent`) ; `charger_tas(nom)` le recharge et rend la racine (0 si le fichier n'existe pas). La racine est une poignée : pour une structure, `sauver_tas("m", entier(s))`, puis au lancement suivant `soit s: Souvenir = charger_tas("m");` (une déclaration explicite vaut conversion d'un entier en référence).
 - `sauver_bloc(nom, adresse, n)` et `charger_bloc(nom, adresse, n)` : n mots à partir d'une adresse globale, dans un fichier binaire.
@@ -2417,3 +2417,43 @@ double maintenant quand il est plein ; si la mémoire manque, rien n'est écrit 
 comptes et les copies étaient faux, sans un mot, depuis la 0.859. Chaque mot est maintenant entier.
 
 Tests : `tests/test_petits_objets.py`.
+
+## 41. Le grand tas (0.952)
+
+Avant la 0.952, tout ce qu'un programme fabriquait (textes, tableaux, objets) devait tenir dans 5,7 millions de mots : `tableau(20000000)`
+s'arrêtait sur « mémoire pleine ». Il y en a maintenant un milliard, seize gigaoctets, et rien à écrire :
+
+```
+soit image = tableau(100000000);                  // cent millions de cases
+pour i dans 0..100000000 { image[i] = i & 255; }
+afficher(somme(image));                           // une seconde en tout
+```
+
+**L'adresse de vtx est celle du processeur.** Le tas est aux cubes 64 à 127 de l'étage 3. L'adresse d'un mot, écrite en hexadécimal, est sa
+place dans la machine, un chiffre plus à gauche : le mot `#40000123` est à l'octet `#400001230`. Une case, un champ, une lettre se lisent donc
+sans rien chercher, qu'il y ait mille objets ou cent millions.
+
+**La mémoire ne se prend qu'à mesure.** Au départ, le programme réserve des adresses, pas de la mémoire. Une limite grandit avec ce qui vit :
+5,7 millions de mots d'abord ; quand le tas y arrive, le ramasse-miettes passe, puis la limite devient le double de ce qui reste.
+
+**Jamais plus que la moitié de la mémoire de l'ordinateur.** Un programme qui s'emballe (une boucle qui ajoute sans fin) ne prend pas tout : il
+s'arrête à la moitié, et dit la ligne (`vtx : mémoire pleine`), comme quand le système n'en a plus. Avec 16 Go, le tas va donc jusqu'à 8 Go ; il
+faut 32 Go pour le milliard de mots.
+
+**Le ramasse-miettes va deux fois plus vite** : il est maintenant en code machine (dans la version en vtx, que gardent les autres machines, rien
+n'a changé). Le programme *binary-trees* du Benchmarks Game à sa taille officielle (profondeur 21) tient dans le tas et se joue en six à sept
+secondes, contre quinze pour un C ordinaire (`malloc` et `free`) sur la même machine.
+
+**Un programme sans ADN n'en paie rien.** Seul un programme qui fixe quelque chose (`fixer`, `marquer_adn`, une fonction `adn`…) regarde le brin
+d'un mot avant de l'écrire ; vtx le sait en compilant.
+
+| | 0.951 | 0.952 |
+|---|---|---|
+| le plus grand tableau | 5,7 millions de cases | un milliard |
+| compiler Gobatix | 3,2 s | 2,6 s |
+
+À savoir : les cubes 64 à 127 de l'étage 3 sont au tas (une `region` qui les touche est refusée), les cubes 128 à 159 au compilateur quand il se
+compile. L'ancienne place du tas (`@3[8388608..14400000]`) est rendue au programme. Une image faite par `sauver_tas` avant la 0.952 n'est plus lue
+(`charger_tas` rend 0, comme pour un fichier absent).
+
+Tests : `tests/test_grand_tas.py`.

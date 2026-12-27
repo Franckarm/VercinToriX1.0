@@ -394,13 +394,17 @@ fonction lg_service(code, arg) {
         }
     }
     si code == 26 {
-        // le bloc (place, nombre) remis à zéro : arg = place + n << 24 (étage 3)
-        soit p = arg & 16777215;
-        soit n = arg >> 24;
+        // le bloc (place, nombre) remis à zéro : arg = place + n << 32 (étage 3 ; 0.952)
+        soit p = arg & 4294967295;
+        soit n = arg >> 32;
         pour k dans 0..n {
             lg_ecrire_mem((3 << 62) | (p + k), 0);
         }
         retour 0;
+    }
+    si code == 57 {
+        // 0.952 : la mémoire du grand tas jusqu'à cette place : ici, chaque page naît quand on y écrit
+        retour 1;
     }
     si code == 10 {
         lg_erreur("le tas est plein");

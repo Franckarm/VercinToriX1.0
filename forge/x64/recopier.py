@@ -121,11 +121,11 @@ for w, suf in [(0, "l"), (1, "w")]:
 lignes.append("}")
 consts += ["constante XIO_%s = %d;" % (n.upper(), k) for k, n in enumerate(IO)]
 consts.append("constante XIO_N = %d;" % len(IO))
-# 0.947 : le tas d'un seul tenant (tas.s) : une fonction x_tas_NOM par étiquette ; les adresses 0x7A5… à 0x7AB… rendues à x_abs, les sauts vers
+# 0.947 : le tas d'un seul tenant (tas.s) : une fonction x_tas_NOM par étiquette ; les adresses 0x7A5… à 0x7AF… rendues à x_abs, les sauts vers
 # les étiquettes de la fin rendus aux routines de vtxc128 (forge/construire.vtx fait le même travail, en vtx)
-TAS = "lire ecrire page brins adn marquer marquer_un brin brin_un zero case case_mot case_haut case_adresse direct poser case_longue rangee jeter fin".split()
-TAS_LOIN = "froid froid2 c_radn c_rbrins c_rlire c_rpage c_rborne c_rjete".split()
-TAS_FIXES = ["6, ", "6, X_TAS_OCTETS + ", "6, X_TAS_VUES + ", "6, X_TAS_RANGEE + ", "1, XB_BORNE + ", "5, XB_FILS + ", "6, 1048576 + "]
+TAS = "lire ecrire page brins adn marquer marquer_un brin brin_un zero grandir ramasser case case_mot case_haut case_adresse direct poser poser_libre loin loin3 case_longue rangee jeter fin".split()
+TAS_LOIN = "froid froid2 c_radn c_rbrins c_rlire c_rpage c_rborne c_rjete c_rreserver c_rdonner c_rtaille c_rgrandir".split()
+TAS_FIXES = ["6, ", "6, X_TAS_OCTETS + ", "6, X_TAS_VUES + ", "6, X_TAS_RANGEE + ", "1, XB_BORNE + ", "5, XB_FILS + ", "6, 1048576 + ", "6, X_TAS_LIM + ", "6, X_TAS_LIM + 16 + ", "5, XB_PILEH + ", "6, 234880000 + "]
 with tempfile.TemporaryDirectory() as d:
     o = os.path.join(d, "t.o")
     b = os.path.join(d, "t.bin")
@@ -143,6 +143,10 @@ for nom, apres in zip(TAS, TAS[1:]):
         for i in range(de, jusque, 32):
             tas.append('    x_hex(c, "' + " ".join("%02X" % x for x in to[i:min(jusque, i + 32)]) + '");')
     q = de
+    # 0.952 : un appel ou un saut lointain commence-t-il à k ? (ses octets, pris de travers, peuvent ressembler à une adresse fixe)
+    def saut(k):
+        v = lambda j: int.from_bytes(to[j:j + 4], "little")                  # noqa: E731
+        return (to[k] in (0xE8, 0xE9) and (k + 5 + v(k + 1)) & 0xFFFFFFFF in loin) or (to[k] == 0x0F and to[k + 1] >> 4 == 8 and (k + 6 + v(k + 2)) & 0xFFFFFFFF in loin)
     while q < a:
         u = lambda k: int.from_bytes(to[k:k + 4], "little")                  # noqa: E731
         ligne = None
@@ -150,7 +154,7 @@ for nom, apres in zip(TAS, TAS[1:]):
             ligne, n = "    %s(c, %s);" % ("x_call" if to[q] == 0xE8 else "x_jmp", loin[(q + 5 + u(q + 1)) & 0xFFFFFFFF]), 5
         elif to[q] == 0x0F and to[q + 1] >> 4 == 8 and (q + 6 + u(q + 2)) & 0xFFFFFFFF in loin:
             ligne, n = "    x_jcc(c, %d, %s);" % (to[q + 1] & 15, loin[(q + 6 + u(q + 2)) & 0xFFFFFFFF]), 6
-        elif 0x7A5 <= u(q) >> 20 <= 0x7AB:
+        elif 0x7A5 <= u(q) >> 20 <= 0x7AF and not any(saut(q + j) for j in (1, 2, 3)):
             ligne, n = "    x_abs(c, %s%d);" % (TAS_FIXES[(u(q) >> 20) - 0x7A5], u(q) & 0xFFFFF), 4
         if ligne:
             octets_t(q)

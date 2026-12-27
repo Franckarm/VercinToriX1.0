@@ -2688,3 +2688,28 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - Essayé et retiré : une table des places des pages (au lieu du cache de 1 024 pages) : la compilation de Gobatix passait de 2,5 à 2,9 s.
 - Tests : `tests/test_petits_objets.py` (des objets au hasard contre la machine Rust, 86 848 divisions et 60 tris contre Python).
 - Version 951.
+
+## 0.952 : le grand tas
+- **Deux fenêtres** (forge/x64/tas.s) : l'étage 3 posé dans la mémoire du processeur à 16 fois l'adresse : les cubes 64 à 127 (le tas du prélude, de
+  0x400000000 à 0x800000000), les cubes 128 à 159 (celui du compilateur). Leurs brins, un octet par mot : au bit 33 et au bit 32 de la place dans la
+  fenêtre. Le système réserve au premier besoin (R_RESERVER : mmap PROT_NONE, VirtualAlloc MEM_RESERVE ; de moins en moins grand s'il refuse) et donne
+  à mesure (R_DONNER : mprotect, MEM_COMMIT). `X_TAS_LIM`, `X_TAS_LIM + 16` : les mots présents de chaque fenêtre. Au-delà : les pages, comme avant.
+  R_TAILLE dit la mémoire de la machine (sysinfo ; GlobalMemoryStatusEx, place 97 des imports) : une fenêtre n'en prend pas plus de la moitié. `page` ne prend
+  pour ces fenêtres que les clés de l'étage 3 (les cubes 64 à 159 des étages 1 et 2 sont au programme).
+- **Le service 57** (R_GRANDIR) : la mémoire jusqu'à une place de l'étage 3 ; 1, ou 0. Dans les autres machines, il rend 1. **Le service 26** : la longueur
+  est maintenant au-dessus de 32 bits (avant : 24).
+- **Le service 58** (R_RAMASSER, `ramasser` dans tas.s) : le ramasse-miettes en code machine ; le même travail que `ramasser` du prélude, que les
+  autres machines jouent toujours (`__service(58, …)` y rend 0). Ses tables (un bit par mot : où commence un bloc, lesquels vivent) et la pile de ce
+  qui reste à suivre se posent au-dessus du sommet du tas. S'il change, les deux changent.
+- **Le prélude** : `nouveau`, `__tas_grandir`, `__tas_a_un_bloc`, `ramasser` ; la limite du tas : @3[14680147]. Les places se masquent sur 48 bits
+  (`& 281474976710655`), plus sur 24. Les mots de contrôle (14680056…) restent au cube 0, lus à une adresse fixe.
+- **vtxc128.vtx** : `x_place_du_tas` (une référence, sur place), `x_tas3` (les fonctions du compilateur regardent la seconde fenêtre), `x_des_adn` (un programme
+  qui ne marque jamais rien n'a pas à regarder les brins), `@[adresse]` sur place (froid, sortes 18, 19, 20). Le compilateur : `nouveau`, `tas_grandir`,
+  TAS_LIBRE.
+- **La recopie de tas.s** (recopier.py, construire.vtx) reconnaît les adresses fixes à leur valeur (0x7A5… à 0x7AF…) : quatre octets qui chevauchent un appel
+  ou un saut lointain ne comptent plus (l'un d'eux ressemblait à une adresse, et le code était faux).
+- Près de la limite, `__tas_grandir` demande la moitié de ce qui reste, puis la moitié encore : on ne ramasse pas les miettes à chaque bloc.
+- Un vtx d'avant ne forge pas la 0.952 (il ne connaît pas le service 57) : dans `essai-….bat`, la graine du paquet prend la suite, comme à la 0.949. À la
+  main : une première forge où `__service(57, but)` de `tas_grandir` est remplacé par 1.
+- Tests : `tests/test_grand_tas.py`.
+- Version 952.

@@ -596,13 +596,16 @@ class CPU:
             canal = max([1] + list(self.fichiers)) + 1
             self.fichiers[canal] = ["l", [ord(ch) for ch in r], 0, ""]
             return canal
+        if code == 57:
+            # 0.952 : la mémoire du grand tas jusqu'à cette place : ici, chaque page naît quand on y écrit
+            return 1
         if code == 25:
             # le compte des instructions jouées (instructions() du prélude)
             return self.pas
         if code == 26:
-            # effacer n mots de l'étage 3 à partir de p (arg = p + n * 2^24), comme les boucles de nouveau d'avant
+            # effacer n mots de l'étage 3 à partir de p (arg = p + n * 2^32 ; 0.952), comme les boucles de nouveau d'avant
             # (0.6k) : chaque mot écrit à zéro, l'ADN vérifié ; une seule instruction au lieu de neuf par mot
-            p, n = arg & 0xFFFFFF, (arg >> 24) & 0xFFFFFF
+            p, n = arg & 0xFFFFFFFF, (arg >> 32) & 0xFFFFFFFF
             for k in range(n):
                 self.ecrire_mem((3 << 62) + p + k, 0)
             return 0

@@ -1410,6 +1410,14 @@ fonction traduire_un(p) {
         ranger(d, RAX, 255);
         soit fin5 = jmp8();
         ici8(pas25);
+        // 0.952 : le service 57 : la mémoire du grand tas : ici, chaque page naît quand on y écrit
+        op_ri(7, RAX, 57);
+        soit pas57 = jcc8(CC_NE);
+        mov_ri(RAX, 1);
+        poser_z(RAX, 255);
+        ranger(d, RAX, 255);
+        soit fin57 = jmp8();
+        ici8(pas57);
         // 0.950 : les services 54, 55 et 56 : ce qui manque, et que rien ne demandait
         op_ri(7, RAX, 54);
         soit pas54 = jcc8(CC_B);
@@ -1420,6 +1428,7 @@ fonction traduire_un(p) {
         ici8(pas56);
         ici8(autre4);
         piege("ce service de la machine n'est pas encore traduit", p);
+        ici8(fin57);
         ici8(fin5);
         ici8(fin4);
         retour suivant;
@@ -1873,12 +1882,11 @@ fonction routines_memoire() {
     ici8(fini);
     ret_();
 
-    // R_SYS26 : effacer n mots de l'étage 3 à partir de p (r10 = p + n * 2^24)
+    // R_SYS26 : effacer n mots de l'étage 3 à partir de p (r10 = p + n * 2^32 ; 0.952)
     routine(R_SYS26);
     mov_rr(R8, R10);
-    dec_ri(5, R8, 24);
-    mov_ri(RDI, 0xFFFFFF);
-    op_rr(0x21, R8, RDI);
+    dec_ri(5, R8, 32);
+    mov_ri(RDI, 0xFFFFFFFF);
     op_rr(0x21, R10, RDI);
     mov_ri(RAX, 3 << 62);
     op_rr(0x01, RAX, R10);

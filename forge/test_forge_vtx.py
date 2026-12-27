@@ -49,7 +49,8 @@ PROPRES = [
      "pour i dans 0..n { l = N { v: i, s: l }; soit m = N { v: 7, s: nul }; } retour l; } "
      "fonction somme(l: N) { soit s = 0; tantque l != nul { s = s + l.v; l = l.s; } retour s; } "
      "fonction principal() { soit a = faire(300); sortie(ramasser() > 0); soit b = faire(200); "
-     "sortie(somme(a)); sortie(somme(b)); sortie(ramasser()); sortie(somme(a) + somme(b)); }", []),
+     "sortie(somme(a)); sortie(somme(b)); sortie(ramasser() >= 398); sortie(somme(a) + somme(b)); }", []),   # (200 objets de deux mots ;
+    # 0.952 : la pile en retient parfois un de plus, d'une machine à l'autre)
     ("textes et logiques", "fonction principal() { soit t = \"bonjour\"; afficher(longueur(t)); soit l = vrai; "
      "selon l { vrai { sortie(1); } faux { sortie(2); } inconnu { sortie(3); } variable { sortie(4); } } "
      "afficher(t); }", []),

@@ -54,7 +54,7 @@ CAS = [
     ("une région, lue et écrite par son nom", "region journal @3[33554432..33554532];\nregion autre @2[0..50];\n"
      "fonction principal() {\n    pour i dans 0..10 { @journal[i] = i * i; }\n    @autre[3] = 7;\n"
      "    sortie(@journal[9]); sortie(@3[33554441]); sortie(@2[3]);\n}\n", None),
-    ("une région sur le tas du prélude", "region a @3[14000000..14000100];\nfonction principal() { sortie(1); }\n",
+    ("une région sur le tas du prélude", "region a @3[1100000000..1100000100];\nfonction principal() { sortie(1); }\n",
      "recouvre ce qui appartient au prélude"),
     ("deux régions qui se recouvrent", "region a @2[0..100];\nregion b @2[50..150];\nfonction principal() { sortie(1); }\n",
      "recouvre la région « a »"),

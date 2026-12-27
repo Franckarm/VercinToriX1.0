@@ -132,11 +132,11 @@ fonction entier_dit(v): texte {
         retour signe_dit(v);
     }
     soit e3 = 3 << 62;
-    soit p = v & 16777215;
+    soit p = v & 281474976710655;              // (0.952 : le tas est aux cubes 64 à 127)
     soit n = lg_lire(e3 | p);
     soit cap = lg_lire(e3 | (p + 1));
     soit d = lg_lire(e3 | (p + 2));
-    si n > cap || cap == 0 || cap > 16777216 || d > 16777215 {
+    si n > cap || cap == 0 || cap > 1073741824 || d > 281474976710655 {
         retour signe_dit(v);
     }
     soit t: texte = "[";

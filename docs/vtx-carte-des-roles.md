@@ -88,8 +88,8 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
 - couche : logiciel
 - rôle : compile vtx en mots de Lugus, en Rust, en SPIR-V, en code machine ; se compile lui-même.
 - possède : ses tables (étage 3, cubes 3000 à 20010 : K_VARS, K_PRELUDE, K_TEXTES, K_CONSTANTES, K_FONCTIONS, K_NOMS,
-  K_TNOMS, K_MOTS…) ; son tas à lui (0.939 : à partir du cube 64 de l'étage 3, son sommet au cube 2999, ce qu'il dit au
-  cube 2998), que le programme qui l'importe ne partage pas.
+  K_TNOMS, K_MOTS…) ; son tas à lui (0.952 : les cubes 128 à 159 de l'étage 3 ; ses deux premiers mots : son sommet et sa limite ; ce qu'il dit
+  au cube 2998), que le programme qui l'importe ne partage pas.
 - reçoit : source.vtx, ses options (la ligne de commande).
 - transmet : code.mots, code.x64, code.xm, code.carte, les relevés.
 
@@ -104,7 +104,7 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
 - couche : logiciel
 - rôle : les fonctions écrites en vtx ajoutées à tout programme (textes, tableaux, tas, ramasse-miettes, hypothèses,
   affichage des nombres).
-- possède (étage 3) : le tas de 8 388 608 à 14 080 048 ; la réserve du ramasse-miettes jusqu'à 14 680 048 ; les mots de
+- possède (étage 3) : le tas (0.952 : les cubes 64 à 127, 1 073 741 824 à 2 147 483 648 ; le ramasse-miettes travaille au-dessus du sommet) ; les mots de
   contrôle 14 680 056 à 14 680 063 (sommet, écran, bloc à sauver) ; les listes libres 14 680 064 à 14 680 128 ; les
   poignées protégées 14 680 200 à 14 680 250 ; le ramasse-miettes 14 680 252 à 14 680 255 ; le journal des hypothèses
   de 15 728 640 (sommet en 16 777 200, profondeur en 16 777 201).
@@ -205,7 +205,7 @@ programme ; l'étage 3 : le tas et la mémoire de travail.
 |---|---|---|
 | le tas de l'étage 3 (à partir de 8 388 608) | vtxc128 (son `nouveau`) et le prélude (`__prelude_nouveau`) | **réparé** en 0.859k : le prélude prend le `nouveau` du programme |
 | l'étage 3 de 14 680 064 à 14 680 255 | les copies des segments et le prélude (listes libres, poignées protégées, ramasse-miettes) | **réparé** en 0.859l (décidé avec le créateur) : les copies vont au cube 1 de l'étage 3 |
-| le haut de l'étage 3 au-delà de 14 080 048 | le tas de vtxc128 (sans borne) et la réserve du prélude | **à mesurer** : jusqu'où monte le tas de vtxc128 quand il se compile |
+| le haut de l'étage 3 au-delà de 14 080 048 | le tas de vtxc128 (sans borne) et la réserve du prélude | **réglé** (0.952) : le tas du prélude aux cubes 64 à 127, celui de vtxc128 aux cubes 128 à 159, chacun sa limite |
 | une place du cube et son anticube | le cube et son miroir | **permis** : la règle de Pauli (le miroir déclaré seulement) |
 
 ## 6. La propriété, faite respecter (0.859l)

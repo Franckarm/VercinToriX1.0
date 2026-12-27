@@ -153,19 +153,25 @@ fonction rangs(t) {
     retour r;
 }
 
-// 0.947 : le tas d'un seul tenant (forge/x64/tas.s) : une fonction x_tas_NOM par étiquette, comme recopier.py : les adresses 0x7A5… à 0x7AB…
+// 0.947 : le tas d'un seul tenant (forge/x64/tas.s) : une fonction x_tas_NOM par étiquette, comme recopier.py : les adresses 0x7A5… à 0x7AF…
 // rendues à x_abs, les sauts vers les étiquettes de la fin rendus aux routines de vtxc128
 fonction mot_32(img, k) {
     retour img[k] | (img[k + 1] << 8) | (img[k + 2] << 16) | (img[k + 3] << 24);
 }
 // le rang du mot de k octets après lui, si le saut qui finit en k va à une de ces places ; -1 : non
+// 0.952 : un appel ou un saut lointain commence-t-il à q ? (ses octets, pris de travers, peuvent ressembler à une adresse fixe)
+fonction saut_ici(img, q, places) {
+    si img[q] == 232 || img[q] == 233 { retour saut_loin(img, q + 1, places) != 0 - 1; }
+    si img[q] == 15 && (img[q + 1] >> 4) == 8 { retour saut_loin(img, q + 2, places) != 0 - 1; }
+    retour 0;
+}
 fonction saut_loin(img, k, places) {
     retour indice(places, (k + 4 + mot_32(img, k)) & 4294967295);
 }
 fonction plus_tas(s: Suite, g: Ax) {
-    soit noms = decouper("lire ecrire page brins adn marquer marquer_un brin brin_un zero case case_mot case_haut case_adresse direct poser case_longue rangee jeter fin", " ");
-    soit loin = decouper("froid froid2 c_radn c_rbrins c_rlire c_rpage c_rborne c_rjete", " ");
-    soit fixes = ["6, ", "6, X_TAS_OCTETS + ", "6, X_TAS_VUES + ", "6, X_TAS_RANGEE + ", "1, XB_BORNE + ", "5, XB_FILS + ", "6, 1048576 + "];
+    soit noms = decouper("lire ecrire page brins adn marquer marquer_un brin brin_un zero grandir ramasser case case_mot case_haut case_adresse direct poser poser_libre loin loin3 case_longue rangee jeter fin", " ");
+    soit loin = decouper("froid froid2 c_radn c_rbrins c_rlire c_rpage c_rborne c_rjete c_rreserver c_rdonner c_rtaille c_rgrandir", " ");
+    soit fixes = ["6, ", "6, X_TAS_OCTETS + ", "6, X_TAS_VUES + ", "6, X_TAS_RANGEE + ", "1, XB_BORNE + ", "5, XB_FILS + ", "6, 1048576 + ", "6, X_TAS_LIM + ", "6, X_TAS_LIM + 16 + ", "5, XB_PILEH + ", "6, 234880000 + "];
     soit places = tableau(0);
     pour i dans 0..longueur(loin) {
         soit li: texte = loin[i];
@@ -201,7 +207,7 @@ fonction plus_tas(s: Suite, g: Ax) {
             } sinon {
                 n = 0;
                 soit v = mot_32(img, q);
-                si (v >> 20) >= 1957 && (v >> 20) <= 1963 {
+                si (v >> 20) >= 1957 && (v >> 20) <= 1967 && !saut_ici(img, q + 1, places) && !saut_ici(img, q + 2, places) && !saut_ici(img, q + 3, places) {
                     soit fixe: texte = fixes[(v >> 20) - 1957];
                     n = 4;
                     ligne = "x_abs(c, " + fixe + texte(v & 1048575);

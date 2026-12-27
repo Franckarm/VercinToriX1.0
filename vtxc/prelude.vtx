@@ -111,7 +111,7 @@ fonction nouveau(n) {
             @3[14680064 + n] = @3[t];
             @3[t - 1] = n;
             liberer_brin(0xC000000000000000 + t, n);
-            __service(26, t + n * 16777216);
+            __service(26, t + n * 4294967296);
             retour 0xC000000000000000 + t;
         }
     }
@@ -119,7 +119,7 @@ fonction nouveau(n) {
     soit prec = 0;
     soit g = @3[14680064];
     tantque g != 0 {
-        soit taille = @3[g - 1] & 16777215;
+        soit taille = @3[g - 1] & 2147483647;
         si taille >= n {
             si prec == 0 {
                 @3[14680064] = @3[g];
@@ -132,7 +132,7 @@ fonction nouveau(n) {
             }
             @3[g - 1] = taille;
             liberer_brin(0xC000000000000000 + g, taille);
-            __service(26, g + taille * 16777216);
+            __service(26, g + taille * 4294967296);
             retour 0xC000000000000000 + g;
         }
         prec = g;
@@ -140,32 +140,83 @@ fonction nouveau(n) {
     }
     soit p = @3[14680056];
     si p == 0 {
-        p = 8388608;
-    }
-    si p + n + 1 > 14080048 {
-        // le tas est plein (les 600 000 derniers mots restent au ramasse-miettes) : une purge, puis un second essai
+        p = 1073741824;
         @3[14680056] = p;
-        // pas de purge automatique si la dernière n'a rendu presque rien (le tas est vraiment plein : on ne s'acharne
-        // pas, nouveau rend nul) ; une purge demandée (ramasser) lève cette interdiction
-        si @3[14680252] == 0 && @3[14680253] == 0 {
-            @3[14680252] = 1;
-            soit libres = ramasser();
-            @3[14680252] = 0;
-            si libres < 355715 {
-                @3[14680253] = 1;
-            }
-            si libres > n {
-                retour nouveau(n);
-            }
+    }
+    si p + n + 1 > @3[14680147] {
+        si __tas_grandir(n) == 0 {
+            retour 0;
         }
-        retour 0;
+        retour nouveau(n);
     }
     @3[p] = n;
     @3[14680056] = p + n + 1;
     liberer_brin(0xC000000000000001 + p, n);
     // le bloc remis à zéro par la machine, d'un coup (0.6k ; une boucle de neuf instructions par mot avant)
-    __service(26, p + 1 + n * 16777216);
+    __service(26, p + 1 + n * 4294967296);
     retour 0xC000000000000001 + p;
+}
+// 0.952 : le grand tas : les cubes 64 à 127 de l'étage 3 (de 1073741824 à 2147483647 : un milliard de mots). Il a une limite (@3[14680147]) qui
+// grandit avec ce qui vit : arrivé là, on ramasse les miettes, puis la limite passe au double de ce qui reste (5,7 millions de mots au moins,
+// comme avant), et assez pour ce qu'on demande. Rend 0 si la mémoire manque
+fonction __tas_grandir(n) {
+    soit haut = @3[14680056];
+    soit vivant = haut - 1073741824;
+    si @3[14680147] != 0 && @3[14680252] == 0 && vivant > n / 4 {
+        @3[14680252] = 1;
+        soit libres = ramasser();
+        @3[14680252] = 0;
+        haut = @3[14680056];
+        vivant = haut - 1073741824;
+        si libres < vivant {
+            vivant = vivant - libres;
+        } sinon {
+            vivant = 0;
+        }
+    }
+    soit fin = haut + n + 1;
+    soit but = 1073741824 + 2 * vivant;
+    si but < 1079433264 {
+        but = 1079433264;
+    }
+    si but < fin {
+        but = fin + n / 8;
+    }
+    si but > 2147483648 {
+        but = 2147483648;
+    }
+    si but > @3[14680147] {
+        // le service 57 : la mémoire jusqu'à cette adresse, au système (0 : il n'en a pas tant : à mi-chemin de ce qu'il faut, alors, et ainsi de
+        // suite : près de la fin, on ne ramasse pas les miettes à chaque bloc)
+        si fin > 2147483648 {
+            retour __tas_a_un_bloc(n);
+        }
+        tantque __service(57, but) == 0 {
+            si but == fin {
+                retour __tas_a_un_bloc(n);
+            }
+            but = fin + (but - fin) / 2;
+        }
+        @3[14680147] = but;
+    }
+    si fin > @3[14680147] {
+        // la limite n'a pas bougé : un bloc rendu est assez grand, ou le tas est plein
+        retour __tas_a_un_bloc(n);
+    }
+    retour 1;
+}
+fonction __tas_a_un_bloc(n) {
+    si n <= 64 && @3[14680064 + n] != 0 {
+        retour 1;
+    }
+    soit g = @3[14680064];
+    tantque g != 0 {
+        si (@3[g - 1] & 2147483647) >= n {
+            retour 1;
+        }
+        g = @3[g];
+    }
+    retour 0;
 }
 // un bloc libre d'en-tête h0, qui s'étend jusqu'à h1 (exclu) : rangé dans la liste de sa taille
 fonction __rendre_suite(h0, h1) {
@@ -224,8 +275,8 @@ fonction __verifier(h) {
     retour h;
 }
 fonction liberer(h) {
-    soit p = h & 16777215;
-    si p <= 8388608 || p >= @3[14680056] {
+    soit p = h & 281474976710655;
+    si p <= 1073741824 || p >= @3[14680056] {
         retour;
     }
     soit taille = @3[p - 1];
@@ -250,7 +301,7 @@ fonction liberer(h) {
 fonction marquer_tas() {
     soit p = @3[14680056];
     si p == 0 {
-        p = 8388608;
+        p = 1073741824;
     }
     retour (@3[14680254] << 32) | p;
 }
@@ -260,7 +311,7 @@ fonction rendre_tas(m0) {
         retour 0;
     }
     soit m = m0 & 4294967295;
-    si m < 8388608 || m > @3[14680056] {
+    si m < 1073741824 || m > @3[14680056] {
         retour 0;
     }
     // les blocs libres au-dessus de la marque quittent les listes
@@ -285,9 +336,9 @@ fonction rendre_tas(m0) {
     retour 1;
 }
 fonction fixer(h) {
-    soit p = h & 16777215;
-    si (h >> 62) == 3 && p > 8388608 && p < @3[14680056] {
-        marquer_adn(0xC000000000000000 + p, @3[p - 1] & 16777215);
+    soit p = h & 281474976710655;
+    si (h >> 62) == 3 && p > 1073741824 && p < @3[14680056] {
+        marquer_adn(0xC000000000000000 + p, @3[p - 1] & 2147483647);
     }
     retour h;
 }
@@ -297,7 +348,7 @@ fonction copier_arn(h) {
     si (h >> 62) == 0 {
         n = @[h] + 1;
     } sinon {
-        n = @3[(h & 16777215) - 1] & 16777215;
+        n = @3[(h & 281474976710655) - 1] & 2147483647;
     }
     soit r = __verifier(nouveau(n));
     pour i dans 0..n {
@@ -345,13 +396,13 @@ fonction __adn_fixer(k, a, b, c, d, r) {
 }
 fonction fixer_tableau(t) {
     fixer(t);
-    fixer(0xC000000000000000 + @3[(t & 16777215) + 2]);
+    fixer(0xC000000000000000 + @3[(t & 281474976710655) + 2]);
     retour t;
 }
 fonction copier_arn_tableau(t) {
     soit r = copie(t);
     marquer_arn(r, 3);
-    marquer_arn(0xC000000000000000 + @3[(r & 16777215) + 2], @3[(r & 16777215) + 1]);
+    marquer_arn(0xC000000000000000 + @3[(r & 281474976710655) + 2], @3[(r & 281474976710655) + 1]);
     retour r;
 }
 // 0.859n : les fermetures (« fonction(a) { … } » dans une expression) : la boîte d'ARN des variables partagées (une
@@ -612,7 +663,7 @@ fonction est_arn(h) { retour brin(h) == 2; }
 fonction tas_marque() {
     soit p = @3[14680056];
     si p == 0 {
-        p = 8388608;
+        p = 1073741824;
     }
     retour p;
 }
@@ -627,19 +678,19 @@ fonction tas_utilise() {
     si p == 0 {
         retour 0;
     }
-    retour p - 8388608;
+    retour p - 1073741824;
 }
-// une valeur qui pourrait être l'adresse d'un bloc du tas : à l'étage 0 ou 3, au cube de fréquence 0
+// une valeur qui pourrait être l'adresse d'un bloc du tas : à l'étage 0 ou 3, dans les cubes 64 à 127
 fonction __marquer(v, deb, mar, pil, np, cap, haut) {
     soit e = v >> 62;
-    si (e != 3 && e != 0) || ((v >> 24) & 274877906943) != 0 {
+    si e != 3 && e != 0 {
         retour np;
     }
-    soit p = v & 16777215;
-    si p <= 8388608 || p >= haut {
+    soit p = v & 4611686018427387903;
+    si p <= 1073741824 || p >= haut {
         retour np;
     }
-    soit k = p - 8388608;
+    soit k = p - 1073741824;
     si ((@3[deb + k / 32] >> (k % 32)) & 1) == 0 || ((@3[mar + k / 32] >> (k % 32)) & 1) == 1 {
         retour np;
     }
@@ -659,25 +710,28 @@ fonction ramasser() {
         retour 0;
     }
     @3[14680254] = @3[14680254] + 1;
-    si @3[14680252] == 0 {
-        @3[14680253] = 0;
+    // 0.952 : le code machine a le sien, écrit pour lui (R_RAMASSER, forge/x64/tas.s) : la même chose ; les autres machines rendent -1
+    soit fait = __service(58, 0);
+    si fait != (0 - 1) {
+        retour fait;
     }
-    soit nm = (haut - 8388608) / 32 + 1;
+    soit nm = (haut - 1073741824) / 32 + 1;
     soit deb = haut;
     soit mar = haut + nm;
     soit pil = haut + 2 * nm;
-    si pil + 1024 > 14680048 {
+    // (assez de place pour tous les blocs : la pile ne déborde jamais)
+    soit cap = (haut - 1073741824) / 2 + 1024;
+    si __service(57, pil + cap) == 0 {
         retour 0;
     }
-    soit cap = 14680048 - pil;
     pour i dans 0..(2 * nm) {
         @3[deb + i] = 0;
     }
-    soit h = 8388608;
+    soit h = 1073741824;
     tantque h < haut {
-        soit kb = h + 1 - 8388608;
+        soit kb = h + 1 - 1073741824;
         @3[deb + kb / 32] = @3[deb + kb / 32] | (1 << (kb % 32));
-        h = h + 1 + (@3[h] & 16777215);
+        h = h + 1 + (@3[h] & 2147483647);
     }
     @3[14680063] = 0;
     soit np = 0;
@@ -715,11 +769,11 @@ fonction ramasser() {
     }
     soit libres = 0;
     soit debut_libre = 0;
-    h = 8388608;
+    h = 1073741824;
     tantque h < haut {
         soit b = h + 1;
         soit t2 = @3[h];
-        soit kb2 = b - 8388608;
+        soit kb2 = b - 1073741824;
         si t2 >= 2147483648 || (((@3[mar + kb2 / 32] >> (kb2 % 32)) & 1) == 0 && brin(0xC000000000000000 + b) != 1) {
             si t2 < 2147483648 {
                 libres = libres + t2;
@@ -731,7 +785,7 @@ fonction ramasser() {
             __rendre_suite(debut_libre, h);
             debut_libre = 0;
         }
-        h = b + (t2 & 16777215);
+        h = b + (t2 & 2147483647);
     }
     si debut_libre != 0 {
         @3[14680056] = debut_libre;
@@ -787,27 +841,34 @@ fonction __nom_ent(nom) {
 fonction sauver_tas(nom, racine) {
     // tout le tas dans le fichier « nom », et son en-tête (sommet, listes libres, racine, format) dans « nom.ent »
     @3[14680063] = racine;
-    @3[14680255] = 64;
+    @3[14680255] = 65;                                  // (0.952 : 65 : le grand tas ; une image d'avant est refusée)
     soit haut = tas_marque();
     soit e = __nom_ent(nom);
     soit r = sauver_bloc(e, 0xC000000000000000 + 14680056, 200);
     si r == (0 - 1) {
         retour r;
     }
-    retour sauver_bloc(nom, 0xC000000000000000 + 8388608, haut - 8388608);
+    retour sauver_bloc(nom, 0xC000000000000000 + 1073741824, haut - 1073741824);
 }
 fonction charger_tas(nom) {
     // rend la racine rangée par sauver_tas, ou 0 si le fichier n'existe pas
     // l'en-tête est lu à part (dans la réserve du ramasse-miettes) : un fichier absent, ou d'un autre format, ne
     // touche à rien et rend 0
     soit e = __nom_ent(nom);
-    si charger_bloc(e, 0xC000000000000000 + 14400000, 200) != 200 || @3[14400199] != 64 {
+    si charger_bloc(e, 0xC000000000000000 + 14400000, 200) != 200 || @3[14400199] != 65 {
         retour 0;
     }
     pour i dans 0..200 {
         @3[14680056 + i] = @3[14400000 + i];
     }
-    charger_bloc(nom, 0xC000000000000000 + 8388608, @3[14680056] - 8388608);
+    // (0.952 : la limite du tas vient avec l'en-tête : sa mémoire se demande)
+    si __service(57, @3[14680147]) == 0 {
+        @3[14680147] = @3[14680056] + 1;
+        si __service(57, @3[14680147]) == 0 {
+            retour 0;
+        }
+    }
+    charger_bloc(nom, 0xC000000000000000 + 1073741824, @3[14680056] - 1073741824);
     retour @3[14680063];
 }
 fonction ecrire_texte(c, t) {
@@ -1301,8 +1362,8 @@ fonction __texte_t(t): texte {
 }
 fonction __texte_fin(t): texte {
     // le dernier bloc du tas prend juste la place du texte écrit ; un bloc repris ailleurs garde sa taille
-    soit p = t & 16777215;
-    si p + (@3[p - 1] & 16777215) == @3[14680056] {
+    soit p = t & 281474976710655;
+    si p + (@3[p - 1] & 2147483647) == @3[14680056] {
         @3[p - 1] = 1 + longueur(t);
         @3[14680056] = p + 1 + longueur(t);
     }
@@ -1417,7 +1478,7 @@ fonction __coller(l): texte {
         k = k + longueur(m);
         si i % 2 == 1 { liberer(m); }
     }
-    liberer(0xC000000000000000 + @3[(l & 16777215) + 2]);
+    liberer(0xC000000000000000 + @3[(l & 281474976710655) + 2]);
     liberer(l);
     retour r;
 }
@@ -2767,36 +2828,36 @@ fonction bruit_logique(): logique {
 // ---- tableaux dynamiques : une poignée (étage 3) : longueur, capacité, indice des données (étage 3)
 fonction tableau(n) {
     soit h = __verifier(nouveau(3));
-    soit p = h & 16777215;
+    soit p = h & 281474976710655;
     soit cap = n;
     si cap < 4 {
         cap = 4;
     }
     @3[p] = n;
     @3[p + 1] = cap;
-    @3[p + 2] = __verifier(nouveau(cap)) & 16777215;
+    @3[p + 2] = __verifier(nouveau(cap)) & 281474976710655;
     retour h;
 }
 fonction tableau_flottants(n): flottant[] {
     // un tableau dynamique de n flottants, 0.0 au départ (le zéro du flottant de 64 bits : son état « positif », 1 << 63)
     soit t = tableau(n);
-    soit d = @3[(t & 16777215) + 2];
+    soit d = @3[(t & 281474976710655) + 2];
     pour i dans 0..n {
         @3[d + i] = 9223372036854775808;
     }
     retour t;
 }
 fonction __remplir(t, i, v) {
-    @3[@3[(t & 16777215) + 2] + i] = v;
+    @3[@3[(t & 281474976710655) + 2] + i] = v;
     retour t;
 }
 fonction __ajouter(t, v) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit n = @3[p];
     soit cap = @3[p + 1];
     soit d = @3[p + 2];
     si n == cap {
-        soit d2 = __verifier(nouveau(2 * cap)) & 16777215;
+        soit d2 = __verifier(nouveau(2 * cap)) & 281474976710655;
         pour i dans 0..n {
             @3[d2 + i] = @3[d + i];
         }
@@ -2812,7 +2873,7 @@ fonction ajouter(t, v) {
     __ajouter(t, v);
 }
 fonction retirer(t) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit n = @3[p];
     si n == 0 {
         retour 0;
@@ -2822,7 +2883,7 @@ fonction retirer(t) {
 }
 fonction inserer(t, i, v) {
     __ajouter(t, 0);
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit k = @3[p] - 1;
     tantque k > i {
@@ -2832,7 +2893,7 @@ fonction inserer(t, i, v) {
     @3[d + i] = v;
 }
 fonction enlever(t, i) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit n = @3[p];
     soit v = @3[d + i];
@@ -2843,10 +2904,10 @@ fonction enlever(t, i) {
     retour v;
 }
 fonction vider(t) {
-    @3[t & 16777215] = 0;
+    @3[t & 281474976710655] = 0;
 }
 fonction indice(t, v) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     pour k dans 0..@3[p] {
         si @3[d + k] == v {
@@ -2861,7 +2922,7 @@ fonction contient(t, v) {
 // 0.938 : une constante tableau devient de l'ADN : la poignée, ses cases, et ce qu'elles tiennent (prof : les niveaux de
 // tableaux ; nb : les champs d'une structure, 0 sinon) ; une écriture arrête la machine
 fonction __fixer_tableau(t, prof, nb) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit n = @3[p];
     soit d = @3[p + 2];
     si prof > 1 {
@@ -2884,7 +2945,7 @@ fonction __fixer_tableau(t, prof, nb) {
 }
 // 0.938 : les tableaux de textes : comparés par ce qu'ils disent (pas par leur adresse)
 fonction __indice_t(t, v) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     pour k dans 0..@3[p] {
         si texte_egal(@3[d + k], v) == 1 {
@@ -2897,7 +2958,7 @@ fonction __contient_t(t, v) {
     retour __indice_t(t, v) != (0 - 1);
 }
 fonction __trier_t(t) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit n = @3[p];
     soit ecart = n / 2;
@@ -2915,7 +2976,7 @@ fonction __trier_t(t) {
     }
 }
 fonction somme(t) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit s = 0;
     pour k dans 0..@3[p] {
@@ -3995,7 +4056,7 @@ fonction largeur_texte(t, e) {
     retour large;
 }
 fonction __somme_f(t): flottant {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit s = 0.0;
     pour k dans 0..@3[p] {
@@ -4004,7 +4065,7 @@ fonction __somme_f(t): flottant {
     retour s;
 }
 fonction __somme_x(t): flottant_petuar {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit s = 0.0Q;
     pour k dans 0..@3[p] {
@@ -4051,8 +4112,8 @@ fonction __casiers(d, n, s) {
     soit hc = nouveau(casiers);
     si hc == 0 { liberer(hb); retour 0; }
     soit a = d;
-    soit b = hb & 16777215;
-    soit c = hc & 16777215;
+    soit b = hb & 281474976710655;
+    soit c = hc & 281474976710655;
     pour i dans 0..n { @3[d + i] = __cle_casier(@3[d + i], s) - bas_; }
     pour q dans 0..k {
         soit dec = large * q;
@@ -4090,7 +4151,7 @@ fonction __casiers(d, n, s) {
     retour 1;
 }
 fonction __trier_x(t) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit n = @3[p];
     si n > 32 && __casiers(d, n, 126) != 0 {
@@ -4118,7 +4179,7 @@ fonction __cle_f(b) {
     retour b;
 }
 fonction __trier_f(t) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit n = @3[p];
     si n > 32 && __casiers(d, n, 62) != 0 {
@@ -4139,7 +4200,7 @@ fonction __trier_f(t) {
     }
 }
 fonction inverser(t) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit a = 0;
     soit b = @3[p] - 1;
@@ -4152,17 +4213,17 @@ fonction inverser(t) {
     }
 }
 fonction copie(t) {
-    soit n = @3[t & 16777215];
+    soit n = @3[t & 281474976710655];
     soit r = tableau(n);
-    soit ds = @3[(t & 16777215) + 2];
-    soit dr = @3[(r & 16777215) + 2];
+    soit ds = @3[(t & 281474976710655) + 2];
+    soit dr = @3[(r & 281474976710655) + 2];
     pour k dans 0..n {
         @3[dr + k] = @3[ds + k];
     }
     retour r;
 }
 fonction trier(t) {
-    soit p = t & 16777215;
+    soit p = t & 281474976710655;
     soit d = @3[p + 2];
     soit n = @3[p];
     si n > 32 && __casiers(d, n, 0) != 0 {
@@ -4207,11 +4268,11 @@ fonction __prise(p, i) {
 }
 fonction __dico(ouvert) {
     soit h = __verifier(nouveau(6));
-    soit p = h & 16777215;
+    soit p = h & 281474976710655;
     @3[p + 1] = 16;
-    @3[p + 2] = __verifier(nouveau(16)) & 16777215;
-    @3[p + 3] = __verifier(nouveau(16)) & 16777215;
-    @3[p + 4] = __verifier(nouveau(16)) & 16777215;
+    @3[p + 2] = __verifier(nouveau(16)) & 281474976710655;
+    @3[p + 3] = __verifier(nouveau(16)) & 281474976710655;
+    @3[p + 4] = __verifier(nouveau(16)) & 281474976710655;
     @3[p + 5] = ouvert;
     retour h;
 }
@@ -4231,7 +4292,7 @@ fonction dico_nombres_ouvert() {
     retour __dico(3);
 }
 fonction __place(d, cle) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     soit cap = @3[p + 1];
     soit ks = @3[p + 2];
     si (@3[p + 5] & 2) != 0 {
@@ -4249,7 +4310,7 @@ fonction __place(d, cle) {
     retour i;
 }
 fonction __remettre(d, cle, v, q) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     soit i = __place(d, cle);
     si __prise(p, i) == 0 {
         @3[@3[p + 2] + i] = cle;
@@ -4259,7 +4320,7 @@ fonction __remettre(d, cle, v, q) {
     @3[@3[p + 4] + i] = q;
 }
 fonction __case(d, cle) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     si (@3[p] + 1) * 4 > @3[p + 1] * 3 {
         soit cap = @3[p + 1];
         soit ks = @3[p + 2];
@@ -4267,9 +4328,9 @@ fonction __case(d, cle) {
         soit qs = @3[p + 4];
         @3[p] = 0;
         @3[p + 1] = 2 * cap;
-        @3[p + 2] = __verifier(nouveau(2 * cap)) & 16777215;
-        @3[p + 3] = __verifier(nouveau(2 * cap)) & 16777215;
-        @3[p + 4] = __verifier(nouveau(2 * cap)) & 16777215;
+        @3[p + 2] = __verifier(nouveau(2 * cap)) & 281474976710655;
+        @3[p + 3] = __verifier(nouveau(2 * cap)) & 281474976710655;
+        @3[p + 4] = __verifier(nouveau(2 * cap)) & 281474976710655;
         pour k dans 0..cap {
             soit prise = @3[ks + k] != 0;
             si (@3[p + 5] & 2) != 0 {
@@ -4295,13 +4356,13 @@ fonction __case(d, cle) {
     retour i;
 }
 fonction ranger(d, cle, v) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     soit i = __case(d, cle);
     @3[@3[p + 3] + i] = v;
     @3[@3[p + 4] + i] = 2;
 }
 fonction affirmer(d, cle, v) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     soit neuf = existe(d, cle) == 0;
     soit i = __case(d, cle);
     soit q = @3[@3[p + 4] + i];
@@ -4314,7 +4375,7 @@ fonction affirmer(d, cle, v) {
     @3[@3[p + 4] + i] = q;
 }
 fonction nier(d, cle) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     soit neuf = existe(d, cle) == 0;
     soit i = __case(d, cle);
     soit q = @3[@3[p + 4] + i];
@@ -4326,19 +4387,19 @@ fonction nier(d, cle) {
     @3[@3[p + 4] + i] = q;
 }
 fonction trouver(d, cle) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     soit i = __place(d, cle);
     retour @3[@3[p + 3] + i];
 }
 fonction existe(d, cle) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     retour __prise(p, __place(d, cle));
 }
 fonction savoir(d, cle): logique {
     si d == 0 {
         retour inconnu;
     }
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     soit i = __place(d, cle);
     si __prise(p, i) == 0 {
         si (@3[p + 5] & 1) == 1 {
@@ -4349,10 +4410,10 @@ fonction savoir(d, cle): logique {
     retour comme_logique(@3[@3[p + 4] + i]);
 }
 fonction nommer(l: logique, noms): texte {
-    retour @3[@3[(noms & 16777215) + 2] + entier(l)];
+    retour @3[@3[(noms & 281474976710655) + 2] + entier(l)];
 }
 fonction cles(d) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     soit r = tableau(0);
     soit ks = @3[p + 2];
     pour k dans 0..@3[p + 1] {
@@ -4542,7 +4603,7 @@ fonction formater(modele: texte, valeurs): texte {
     retour joindre(morceaux, texte_neuf(0));
 }
 fonction assembler(tab, sep): texte {
-    soit p = tab & 16777215;
+    soit p = tab & 281474976710655;
     soit d = @3[p + 2];
     soit n = @3[p];
     soit total = 0;
@@ -5417,11 +5478,11 @@ fonction __vn_hasard(): flottant_petuar { retour flottant_petuar(hasard_flottant
 // 0.926 : sous « dunon; » (les entiers de 64 bits : nb_bits(0 - 1) vaut 64), les tableaux de flottants du programme
 // tiennent des flottants de 64 bits : lus et écrits comme tels
 fonction __vt_lire(t, i): flottant_petuar {
-    si nb_bits(0 - 1) == 64 { retour flottant_petuar(comme_flottant(@3[@3[(t & 16777215) + 2] + i])); }
-    retour comme_flottant_petuar(entier_petuar(@3[@3[(t & 16777215) + 2] + i]));
+    si nb_bits(0 - 1) == 64 { retour flottant_petuar(comme_flottant(@3[@3[(t & 281474976710655) + 2] + i])); }
+    retour comme_flottant_petuar(entier_petuar(@3[@3[(t & 281474976710655) + 2] + i]));
 }
 fonction __vt_ecrire(t, i, v: flottant_petuar) {
-    si nb_bits(0 - 1) == 64 { @3[@3[(t & 16777215) + 2] + i] = bits(flottant_64(v)); } sinon { @3[@3[(t & 16777215) + 2] + i] = bits(v); }
+    si nb_bits(0 - 1) == 64 { @3[@3[(t & 281474976710655) + 2] + i] = bits(flottant_64(v)); } sinon { @3[@3[(t & 281474976710655) + 2] + i] = bits(v); }
 }
 fonction __vn_reste(a: flottant_petuar, b: flottant_petuar): flottant_petuar {
     // le reste exact (0.61b) : la division longue des mantisses, quit par quit (sept à la fois), en entiers
@@ -6939,7 +7000,7 @@ fonction __trier_par_t(t, __fv) {
 }
 // valeurs(d) : ce que range un dictionnaire, dans l'ordre de cles(d) (Rust values) ; un dictionnaire se montre comme il s'écrirait
 fonction valeurs(d) {
-    soit p = d & 16777215;
+    soit p = d & 281474976710655;
     soit r = tableau(0);
     soit vs = @3[p + 3];
     pour k dans 0..@3[p + 1] { si __prise(p, k) { __ajouter(r, @3[vs + k]); } }

@@ -1677,6 +1677,10 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    entier.
    Essayé, retiré : une table des places des pages ; la compilation y perdait.
    Vu pour la suite : le tas s'arrête à 5,7 millions de mots (91 Mo) ; un tableau de vingt millions de cases n'y tient pas.*
+   *0.952 (26 décembre) : le grand tas. Un milliard de mots au lieu de 5,7 millions, sans rien écrire : `tableau(100000000)` marche. L'adresse
+   d'un mot de vtx est sa place dans la machine, un chiffre hexadécimal plus à gauche : une case, un champ se lisent sans rien chercher. La
+   mémoire ne se prend qu'à mesure ; le ramasse-miettes passe quand le tas a doublé. Le compilateur a sa propre fenêtre. Un programme qui ne
+   fixe rien (pas d'ADN) ne regarde plus les brins.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

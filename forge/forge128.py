@@ -391,7 +391,7 @@ CUBE_SUPPOSE = [[]]   # les fréquences supposées vides au départ (le programm
 CUBE_FOND = [{}]      # 0.839 : étage -> ce qu'une écriture d'adresse non située (mais d'étage connu) peut y mettre, partout
 ZERO6 = (0, 0, G128, 0, 0, 0)
 # les services qui n'écrivent pas dans les étages 1 et 2 (26 efface le tas, à l'étage 3 ; 12 présente l'image)
-SERVICES_SURS = {3, 4, 5, 10, 12, 18, 22, 25, 26, 32, 33, 35, 36, 54, 55, 56}
+SERVICES_SURS = {3, 4, 5, 10, 12, 18, 22, 25, 26, 32, 33, 35, 36, 54, 55, 56, 57}
 INTEGRES_ECRIVENT = {"gemv", "melanger"}
 NOEUDS_OPAQUES = {"asm", "segments", "mem", "rangee_lire", "ecrire_champ"}
 # les mots du prélude qui n'écrivent que dans un texte (ses caractères, son bloc neuf du tas) : une écriture y est
