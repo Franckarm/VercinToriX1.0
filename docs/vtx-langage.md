@@ -1677,8 +1677,8 @@ fonction signe(n): texte {
   déclarée ». C'est voulu : `soit` écrit par erreur à la place de `x = …` ne passe pas inaperçu. Un paramètre compte comme une
   variable du bloc de la fonction.
 - Deux boucles `pour x dans …` peuvent prendre le même nom sur des tableaux de types différents.
-- **Une variable lue hors de son bloc** (`si c { soit y = 1; } afficher(y);`) reste permise, comme avant : dans cette fonction, ce
-  nom-là garde l'ancienne règle, un seul `soit`.
+- **Une variable lue hors de son bloc** (`pour i dans 0..3 { } afficher(i);`) reste permise, comme avant : dans cette fonction, ce
+  nom-là garde l'ancienne règle, un seul `soit`. Depuis la 0.957, elle doit aussi avoir sûrement une valeur (section 46).
 
 Les deux compilateurs font la même réécriture des jetons (`portees`) : la deuxième variable s'appelle « x·2 » pour eux, et les
 messages disent toujours `x`. Test : `tests/test_portee.py`.
@@ -2664,8 +2664,8 @@ L'atelier est refait sur Sucellos. **F5** lance, **F7** avance d'une ligne, **F8
   changer.)
 - **Le cube**, à droite, est rangé comme Fischer. La masse des atomes d'un paragraphe dit sa colonne, sa signature (ce qu'il fait, sans les noms) dit sa place, et
   ses atomes se suivent sur le fil d'or. Trois vues : *Fischer* (tous les paragraphes), *Molécule* (celui où l'on est ; un clic sur un atome choisit sa case, et
-  l'inverse), *Mots* (l'ADN, et la mémoire pendant le pas à pas). Deux paragraphes qui font la même chose : « existe déjà : … ». Cette place est celle
-  qu'Ogmios calcule ; le compilateur, lui, ne range encore ainsi que les réactions.
+  l'inverse), *Mots* (l'ADN, et la mémoire pendant le pas à pas). Deux paragraphes qui font la même chose : « existe déjà : … ». Cette place est la même
+  que celle de `vtx formules` (section 46).
 - **Le pas à pas** montre la pile des appels et les variables par leur nom ; un clic dans la marge pose un arrêt.
 - **Le Druide** : « Que vois-tu ? », « Corrige », et le chat du parloir. **Fichier, Exemples…** : dix programmes, ouverts en copie.
 
@@ -2674,3 +2674,95 @@ L'atelier est refait sur Sucellos. **F5** lance, **F7** avance d'une ligne, **F8
 `vtx pas PROG DOSSIER` et `vtx mots PROG DOSSIER` écrivent leurs fichiers (code.pas, code.sym ; code.mots, code.carte) dans ce dossier, plus à côté du programme.
 
 Tests : `tests/test_ogmios.py`, `tests/test_sucellos.py`, `tests/test_ecrire.py`.
+
+## 46. Une variable qui n'a pas encore de valeur ; un programme en molécules (0.957)
+
+### Encore inconnue
+
+Une variable se lit quand elle a sûrement une valeur. Avant, celle-ci montrait 0 quand `c` est faux, sans un mot :
+
+```
+si c { soit r = 5; }
+afficher(r);
+    erreur ligne 2 : « r » est inconnue dans certains cas : elle ne reçoit sa valeur que si l'on passe par la ligne 1 ; donnez-lui une valeur avant
+```
+
+vtx suit chaque fonction, instruction après instruction. « Sûr » : une valeur par tous les chemins. « Dans certains cas » : par l'un d'eux seulement (un `si`, une boucle
+qui peut ne pas se jouer, `essayer`). « Encore inconnue ici » : par aucun (`afficher(x); soit x = 3;`). La réponse est toujours la même : donner une valeur avant, là où la
+variable doit vivre.
+
+```
+soit r = 0;
+si c { r = 5; }
+afficher(r);
+```
+
+- Une sortie compte : après `si a > 1 { retour 0; } sinon { a = 2; }`, la suite ne lit que l'autre branche.
+- Les quatre valeurs font le tour : un `selon` qui dit `vrai`, `faux`, `inconnu` et `variable` n'a pas de cinquième cas.
+- La variable d'une boucle `pour` se lit encore après elle.
+- Pas encore suivies : les variables qu'une fonction sans nom écrit.
+
+**Une fonction que rien n'appelle est lue aussi.** Un nom que rien ne déclare s'y dit maintenant, comme ailleurs. (Un fichier où il n'y a rien à lancer est un module : il se
+sert de ce que le programme lui donne ; vtx ne lui reproche rien d'autre.)
+
+### `sinon`, puis une comparaison
+
+`t[i] sinon 0 == y` se lisait `t[i] sinon (0 == y)`, sans un mot, quand on voulait presque toujours `(t[i] sinon 0) == y`. vtx demande maintenant les parenthèses, pour `==`,
+`!=`, `<`, `>`, `<=`, `>=`, `et`, `ou`. `t[i] sinon 3 + 4 * 2` et `a sinon b sinon c` n'ont qu'une lecture : rien ne change.
+
+### Un `si` en valeur dans une tête
+
+```
+si f(si c { 4 } sinon { 5 }, 2) == 42 { … }
+pour x dans si c { grands } sinon { petits } { … }
+pour i dans 0..(si c { 3 } sinon { 5 }) { … }
+```
+
+La valeur se calcule une fois, avant l'instruction. Refusé là où ce serait faux : après `&&` ou `||` (elle ne se calculerait pas toujours), dans la condition d'un `tantque`
+(elle se relit à chaque tour) ; vtx dit de la ranger d'abord dans une variable.
+
+### `continuer dehors;`
+
+`continuer` avec une étiquette ne passait que le tour de la boucle du dedans, qui allait ensuite jusqu'à son bout : `dehors: pour i … { pour j dans 0..3 { si j == 1 { continuer
+dehors; } … } }` jouait encore `j = 2`. Faux sans un mot depuis la 0.943 ; il quitte maintenant toutes les boucles du dedans. `arrêter dehors;` était juste.
+
+### `dunon;` et les mots de 128 bits
+
+Un programme `dunon;` qui se sert aussi d'un mot de 128 bits (`1.5Q`, `metal_f0`, un `point`…) a un code machine de 128 bits. Un entier négatif y devenait un flottant
+immense (`flottant(-28)` : 1,8 × 10¹⁹) ; il garde son signe. Et une valeur ou une variable qui s'appelle `matiere` ou `point` ne suffit plus à faire passer tout le programme
+en 128 bits : la vue de Gobatix va deux à trois fois plus vite.
+
+### Les molécules : `vtx formules`
+
+```
+vtx formules prog.vtx
+la ligne le nom        masse  colonne  signature          la formule
+7        moitie        17     263      #8B3308F6D876FBF6  H C He
+13       saluer        245    2271     #14F68C4BA1FFD1F2  H Mg SiNaC Ne Cs He
+         le programme  671    3268     #878A26A07E47B218  H Au Na OFZn SiC NeNC N Ra Ne He
+```
+
+Une seule règle, pour vtx et pour Ogmios (`ogmios/lire.vtx`, `ogmios/molecules.vtx`) : un paragraphe est une molécule, une instruction est un atome.
+
+- **La formule** : ses atomes comptés, dans l'ordre où ils paraissent ; ce qu'une instruction fait en plus est accolé (`SiC` : une condition qui calcule).
+- **La masse** : celle de ses vrais atomes. Elle choisit la colonne du cube (4096 colonnes), comme la chaîne d'une molécule dans la projection de Fischer.
+- **La signature** : ce que fait le paragraphe. Ni les noms, ni les blancs, ni les commentaires, ni la place dans le fichier n'y comptent. Elle choisit la place dans la
+  colonne. Deux paragraphes de même signature font la même chose ; vtx le dit à côté.
+
+Un ADN se lit aussi (`vtx formules prog.adn`) : le texte qu'il garde.
+
+### Deux versions d'un programme : `vtx comparer`
+
+```
+vtx comparer avant.vtx après.vtx
+changé    : unaire  (ligne 9894)  H SiN₇ N₁₉  ->  H SiN₆ N₁₉
+renommé   : plus_grand  ->  le_plus_grand
+neuf      : dans_niveau  (ligne 3046)  H Mg SiCN He₂
+parti     : essai
+pareils   : 1863 paragraphe(s)
+```
+
+Paragraphe par paragraphe. En déplacer un, le renommer, le réindenter, le commenter : rien n'a changé. Un programme et son ADN se comparent aussi, ou deux ADN. Dans Ogmios :
+Programme, « Ce qui a changé depuis l'ouverture ».
+
+Tests : `tests/test_inconnues.py` (dont 160 programmes au hasard, joués par tous leurs chemins), `tests/test_tetes.py`, `tests/test_molecules.py` (chaque paragraphe de chaque programme du dépôt).

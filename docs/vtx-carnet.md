@@ -1694,6 +1694,9 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    paragraphes au lieu de 60. Le cube est rangé comme Fischer : arêtes en torque, fil d'or en entrelacs, triskèle ; « existe déjà » quand deux paragraphes font
    la même chose. Le texte porte les mêmes atomes dans sa marge. Des titres gravés, en lettres celtiques, gauloises, en ogham ou en runes. À faire ensuite : la
    même règle de Fischer dans les deux compilateurs.*
+   *0.957 (27 décembre) : une variable se lit quand elle a sûrement une valeur (avant, 0 sans un mot) ; une fonction que rien n'appelle est lue aussi ; « sinon 0 == y »
+   demande des parenthèses. Un programme en molécules : `vtx formules` (la formule, la masse, la place selon Fischer, la règle même d'Ogmios), `vtx comparer` (deux versions,
+   paragraphe par paragraphe, sans les noms ni les blancs).*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

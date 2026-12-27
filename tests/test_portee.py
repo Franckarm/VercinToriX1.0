@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """0.940 : la portée d'une variable, son bloc (docs/vtx-langage.md, section 23). Un nom se reprend une fois son bloc fermé, avec
-un autre type s'il le faut ; deux « soit » dont le premier vit encore sont refusés ; une variable lue hors de son bloc garde
-l'ancienne règle. Les deux compilateurs : les mêmes mots, les mêmes refus ; Lugus et le code machine : la même sortie."""
+un autre type s'il le faut ; deux « soit » dont le premier vit encore sont refusés ; une variable lue hors de son bloc est
+refusée si elle peut n'avoir rien reçu (0.957), sauf celle d'une boucle. Les deux compilateurs : les mêmes mots, les mêmes refus ; Lugus et le code machine : la même sortie."""
 import os
 import subprocess
 import sys
@@ -82,9 +82,10 @@ fonction principal() {
     afficher(g(5), g(1));
 }
 """, "8\n72\n5 -1\n"),
-    # l'ancienne règle, pour les programmes d'avant : une variable lue hors de son bloc
+    # la variable d’une boucle se lit après elle ; les autres se déclarent dehors (0.957)
     "lue hors de son bloc": ("""fonction principal() {
-    si 1 == 1 { soit y = 5; }
+    soit y = 0;
+    si 1 == 1 { y = 5; }
     afficher(y);
     pour i dans 0..4 { }
     afficher(i);
@@ -114,7 +115,8 @@ for nom, src in REFUS.items():
     open(os.path.join(T, "p.vtx"), "w", encoding="utf-8").write(src + "\n")
     c, t = jouer(V, "p.vtx")
     mp, e = mots_python(src)
-    dire(c == 1 and "déjà déclarée" in t and mp is None and "déjà déclarée" in e, "refusé : " + nom, (t, e))
+    mot = "est inconnue dans certains cas" if nom in ("deux fois, et lue hors de ses blocs", "elle-même dans son calcul") else "déjà déclarée"
+    dire(c == 1 and mot in t and mp is None and mot in e, "refusé : " + nom, (t, e))
 open(os.path.join(T, "p.vtx"), "w", encoding="utf-8").write(
     "fonction principal() {\n    si 1 == 1 { soit nombre_de = 1; }\n    si 1 == 1 { soit nombre_de = 2; afficher(nombr_de); }\n}\n")
 c, t = jouer(V, "p.vtx")

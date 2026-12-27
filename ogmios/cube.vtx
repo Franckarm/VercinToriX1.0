@@ -10,18 +10,19 @@ importer "../sucellos/orfevre.vtx" comme orf;
 importer "../sucellos/gravure.vtx" comme gr;
 importer "../sucellos/page.vtx" comme pg;
 importer "atomes.vtx" comme at;
+importer "lire.vtx" comme li;
+importer "molecules.vtx" comme mo;
 importer "paillasse.vtx" comme pl;
 importer "fischer.vtx" comme fi;
 importer "marche.vtx" comme ma;
 importer "../lugus/lugus.vtx" comme lg;
 
 structure Mots { v: entier[], noms: texte[], debuts: entier[], fins: entier[] }          // les mots de l'ADN, la carte de ses fonctions
-structure Mol { nom: texte, l, l1, atomes: texte[], rangs: entier[], lignes: entier[], sig, masse, col, rang, role: texte, jumeau: texte }
 structure Vu { x, y, z }                                                                 // un point vu : à l'écran en seizièmes, sa distance (plus grand : plus près)
 structure Oeil { cl: flottant_64, sl: flottant_64, ct: flottant_64, st: flottant_64, ech: flottant_64, ox, oy }
 structure Cube_ {
     m: Mots, vue, voulue, etage, lacet, tangage, tire, tx, ty, l0, t0, sur_, choix, ordre: entier[], ord_l, pris: entier[], pris_v: entier[], pas_vu,
-    mols: Mol[], mols_v, mols_t, connues: entier[], fil: entier[], vx: entier[], vy: entier[], vr: entier[], cle, tampon: entier[], neuve, burin: gr.Burin, fond_: entier[], fond_l
+    mols: mo.Mol[], mols_v, mols_t, connues: entier[], fil: entier[], vx: entier[], vy: entier[], vr: entier[], cle, tampon: entier[], neuve, burin: gr.Burin, fond_: entier[], fond_l
 }
 fonction neuf(): Cube_ {
     soit f: entier[] = []; pour k dans 0..64 { ajouter(f, fi.case_du_fil(k, 2)); }
@@ -48,18 +49,7 @@ fonction relever(q: Cube_, k: pl.Paillasse, p: pg.Page) {
     si longueur(q.mols) > 60 && horloge() - q.mols_t < 600 && q.mols_v >= 0 { retour 0; }                 // un gros programme : pas à chaque lettre
     si k.version != p.version { pl.relire(k, p); }
     q.mols_v = p.version; q.mols_t = horloge(); q.mols = []; q.neuve += 1;
-    soit l = copie(k.blocs); si pl.il_y_a_un_programme(k, p) { ajouter(l, pl.le_programme()); }
-    soit vus = dico_nombres(); soit garde = k.rangs;
-    pour i, b dans l {
-        soit a = pl.atomes_de(k, p, b); soit t: texte[] = [];
-        si b.l0 >= 0 { ajouter(t, fi.ouverte(p.lignes[b.l0].t, b.l1 == b.l0 && !b.nu)); }
-        pour z dans pl.lignes_du_bloc(k, p, b) { ajouter(t, p.lignes[z].t); }
-        soit g = fi.signature(t, b.nom); soit w = fi.masse(a); soit c = fi.colonne(q.connues, w, g);
-        soit m = Mol { nom: b.nom, l: b.l0, l1: b.l1, atomes: a, rangs: k.rangs, lignes: k.lignes_at, sig: g, masse: w, col: c, rang: fi.rang_du_fil(c, g, longueur(a)), role: at.role_de(a), jumeau: "" };
-        si existe(vus, g) { m.jumeau = q.mols[trouver(vus, g)].nom; } sinon { ranger(vus, g, i); }
-        ajouter(q.mols, m);
-    }
-    k.rangs = garde;
+    q.mols = mo.molecules(k.lu, pg.textes(p), q.connues);
     retour 1;
 }
 // la molécule du paragraphe que montre la paillasse, ou -1
@@ -221,7 +211,7 @@ fonction montrer(u: su.Su, place: su.Case, q: Cube_, k: pl.Paillasse, page: pg.P
     dire(u, pied, q, k, mienne, courante, pas_);
     retour r;
 }
-fonction premiere_ligne(k: pl.Paillasse, p: pg.Page) { pour l dans pl.lignes_du_bloc(k, p, pl.le_programme()) { si pl.fin_code(p.lignes[l].t) > 0 { retour l; } } retour 0; }
+fonction premiere_ligne(k: pl.Paillasse, p: pg.Page) { pour l dans li.lignes_du_bloc(k.lu, pg.textes(p), li.le_programme()) { si li.fin_code(p.lignes[l].t) > 0 { retour l; } } retour 0; }
 
 // ce que l'on voit, en une ou deux lignes
 fonction dire(u: su.Su, pied: su.Case, q: Cube_, k: pl.Paillasse, mienne, courante: texte, pas_) {

@@ -1,0 +1,79 @@
+// machine : lugus
+// Un programme en molécules : pour chaque paragraphe, ses atomes, sa masse, sa signature, sa place dans le cube selon Fischer. Une seule règle, pour Ogmios (le
+// cube) et pour vtx (`vtx molecules`, `vtx comparer`) : deux paragraphes de même signature font la même chose, quels que soient leurs noms.
+importer "atomes.vtx" comme at;
+importer "lire.vtx" comme li;
+importer "fischer.vtx" comme fi;
+
+structure Mol { nom: texte, l, l1, atomes: texte[], rangs: entier[], lignes: entier[], sig, masse, col, rang, role: texte, jumeau: texte }
+// les paragraphes de p, dans l'ordre ; le programme lui-même (ce qui est écrit hors de tout paragraphe) en dernier
+fonction molecules(q: li.Lecture, p: texte[], connues: entier[]): Mol[] {
+    soit r: Mol[] = []; soit l = copie(q.blocs); si li.il_y_a_un_programme(q, p) { ajouter(l, li.le_programme()); }
+    soit vus = dico_nombres(); soit garde = q.rangs;
+    pour i, b dans l {
+        soit a = li.atomes_de(q, p, b); soit t: texte[] = [];
+        si b.l0 >= 0 { ajouter(t, fi.ouverte(p[b.l0], b.l1 == b.l0 && !b.nu)); }
+        pour z dans li.lignes_du_bloc(q, p, b) { ajouter(t, p[z]); }
+        soit g = fi.signature(t, b.nom); soit w = fi.masse(a); soit c = fi.colonne(connues, w, g);
+        soit m = Mol { nom: b.nom, l: b.l0, l1: b.l1, atomes: a, rangs: q.rangs, lignes: q.lignes_at, sig: g, masse: w, col: c, rang: fi.rang_du_fil(c, g, longueur(a)), role: at.role_de(a), jumeau: "" };
+        si existe(vus, g) { m.jumeau = r[trouver(vus, g)].nom; } sinon { ranger(vus, g, i); }
+        ajouter(r, m);
+    }
+    q.rangs = garde;
+    retour r;
+}
+fonction du_texte(t: texte): Mol[] { soit p = lignes_du_programme(decouper(remplacer(t, "\r", ""), "\n")); retour molecules(li.lecture(p), p, fi.masses_connues()); }
+// Le texte qu'un ADN garde porte aussi ses modules. « __segment 12 x.vtx » : ce qui suit vient de x.vtx, à partir de sa ligne 12 ; sans nom : du programme.
+// On ne garde que le programme, chaque ligne à sa place ; « __fin_module; », au début d'une ligne, ferme un module
+fonction lignes_du_programme(p: texte[]): texte[] {
+    si longueur(p) == 0 || !commence_par(p[0], "__segment ") { retour p; }
+    soit r: texte[] = []; soit k = -1;
+    pour l dans p {
+        si commence_par(l, "__segment ") { soit m = decouper(l, " "); k = si longueur(m) == 2 { (nombre(m[1]) sinon 1) - 1 } sinon { -1 }; continuer; }
+        si k < 0 { continuer; }
+        soit x: texte = l;
+        tantque commence_par(x, "__fin_module; ") { x = sous_texte(x, 14, longueur(x)); }
+        tantque longueur(r) <= k { ajouter(r, ""); }
+        r[k] = x; k += 1;
+    }
+    retour r;
+}
+fonction formule(m: Mol): texte { retour remplacer(assembler(at.formule(m.atomes), " "), "·", ""); }
+
+// ---- ce qu'en dit vtx
+fonction cale(t: texte, n): texte { si longueur(t) >= n { retour t; } retour t + repeter(" ", n - longueur(t)); }
+fonction en_hex(v): texte { soit r = ""; pour k dans 0..16 { soit x = (v >> (60 - 4 * k)) & 15; r += car_texte(si x < 10 { '0' + x } sinon { 'A' + x - 10 }); } retour "#" + r; }
+fonction dire(l: Mol[]) {
+    soit n = 9; pour m dans l { n = max(n, min(32, longueur(m.nom))); }
+    afficher(cale("la ligne", 9) + cale("le nom", n) + "  masse  colonne  signature          la formule");
+    pour m dans l {
+        soit ou_: texte = si m.l < 0 { "" } sinon { texte(m.l + 1) };
+        afficher(cale(ou_, 9) + cale(m.nom, n) + "  " + cale(texte(m.masse), 5) + "  " + cale(texte(m.col), 7) + "  " + en_hex(m.sig) + "  " + formule(m) + (si m.jumeau != "" { "   (la même chose que « " + m.jumeau + " »)" } sinon { "" }));
+    }
+}
+// deux versions d'un programme, paragraphe par paragraphe : ni la place, ni les noms, ni les blancs, ni les commentaires ne comptent
+fonction ecarts(a: Mol[], b: Mol[]): texte[] {
+    soit r: texte[] = [];
+    soit pa = dico(); soit pris: entier[] = tableau(longueur(a)); soit fait: entier[] = tableau(longueur(b)); soit pareils = 0; soit autres = 0;
+    pour i, m dans a { ranger(pa, m.nom, i); }
+    // le même nom : pareil, ou changé
+    pour j, m dans b {
+        si existe(pa, m.nom) {
+            soit i = trouver(pa, m.nom); si pris[i] { continuer; }
+            pris[i] = 1; fait[j] = 1;
+            si a[i].sig == m.sig { pareils += 1; continuer; }
+            autres += 1; soit f = formule(a[i]); soit g = formule(m);
+            ajouter(r, "changé    : " + m.nom + (si m.l < 0 { "" } sinon { "  (ligne " + texte(m.l + 1) + ")" }) + "  " + (si f == g { g } sinon { f + "  ->  " + g }));
+        }
+    }
+    // un autre nom, la même signature : renommé
+    pour j, m dans b {
+        si fait[j] { continuer; }
+        pour i, x dans a { si !pris[i] && !fait[j] && x.sig == m.sig { pris[i] = 1; fait[j] = 1; autres += 1; ajouter(r, "renommé   : " + x.nom + "  ->  " + m.nom); } }
+    }
+    pour j, m dans b { si !fait[j] { autres += 1; ajouter(r, "neuf      : " + m.nom + "  (ligne " + texte(m.l + 1) + ")  " + formule(m)); } }
+    pour i, x dans a { si !pris[i] { autres += 1; ajouter(r, "parti     : " + x.nom); } }
+    ajouter(r, si autres == 0 { "les deux font la même chose : " + texte(pareils) + " paragraphe(s)" } sinon { "pareils   : " + texte(pareils) + " paragraphe(s)" });
+    retour r;
+}
+fonction comparer(a: Mol[], b: Mol[]) { pour l dans ecarts(a, b) { afficher(l); } }

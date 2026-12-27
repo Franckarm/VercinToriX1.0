@@ -57,23 +57,26 @@ fonction fabrique(i): P { retour P { x: i, y: i * 2, s: nul }; }
 fonction long(p: P) { soit n = 0; tantque p != nul { n = n + p.x; p = p.s; } retour n; }
 fonction d_un_tour_a_l_autre() {
     soit t = 0;
+    soit prec: P = nul;
     pour i dans 0..10 {
         si i > 0 { t = t + long(prec); }
-        soit prec: P = fabrique(i);
+        prec = fabrique(i);
         soit z: P = P { x: 100, y: 1, s: nul };
         t = t + z.x;
     }
     afficher(t);
     soit k = 0;
+    soit m = "";
     tantque k < 5 {
         si k > 0 { afficher(m); }
-        soit m = "tour " + texte(k);
+        m = "tour " + texte(k);
         soit u = "autre " + texte(k * 7);
         k = k + 1;
     }
     soit j = 0;
+    soit gg: P = nul;
     tantque j < 6 {
-        si j % 2 == 0 { soit gg: P = fabrique(j); }
+        si j % 2 == 0 { gg = fabrique(j); }
         soit bruit_: P = fabrique(1000);
         si j % 2 == 1 { afficher(gg.x, bruit_.x); }
         j = j + 1;

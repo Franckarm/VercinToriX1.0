@@ -1,0 +1,192 @@
+// machine : lugus
+// Lire un programme en paragraphes, en instructions, en atomes : la même lecture pour Ogmios (la paillasse, le cube) et pour vtx (`vtx molecules`).
+// p : les lignes du programme. Rien ici ne dessine.
+importer "atomes.vtx" comme at;
+
+structure Lecture {
+    blocs: Bloc[], contrats: entier[], table,
+    lignes_at: entier[],                                             // atomes_de : la ligne de chaque atome
+    rangs: entier[]                                                  // et sa case (-1 : une promesse, une fin sous-entendue)
+}
+fonction lecture(p: texte[]): Lecture { retour Lecture { blocs: lire_blocs(p), contrats: [], table: at.table(), lignes_at: [], rangs: [] }; }
+fonction de_nom(x) { retour at.de_nom(x); }
+fonction retrait(t: texte) { soit n = 0; tantque n < longueur(t) && car(t, n) == ' ' { n += 1; } retour n; }
+structure Lien { nom: texte, l, a, src }                            // où il est écrit (la ligne, la colonne) ; src : la case qui le donne, plus un
+structure Piece { l, d, f }                                         // une instruction : sa ligne, de d à f (plusieurs peuvent tenir sur une ligne)
+structure Case_ { l, d, f, a, b, nom: texte, sorte, entrees: Lien[], sorties: Lien[], vague, voulue, x, y, w, h, mere, quoi: texte, atome: texte, plus: texte[], note: texte, formule: texte[] }   // sorte : 0 calcul, 1 condition, 2 boucle, 3 effet, 4 fin, 5 l'ouverture d'un paragraphe
+structure Bloc { sorte, l0, l1, nom: texte, a, nu }                 // sorte : 1 réaction, 2 fonction ; nu : sans accolades ; l0 = -1 : ce qui est écrit hors de tout paragraphe (le programme lui-même)
+fonction nom_en(t: texte, a): texte { soit b = a; tantque b < longueur(t) && de_nom(car(t, b)) { b += 1; } retour sous_texte(t, a, b); }
+fonction est_ici(t: texte, a, m: texte) { soit n = longueur(m); si a + n > longueur(t) { retour 0; } pour i dans 0..n { si car(t, a + i) != car(m, i) { retour 0; } } retour 1; }
+fonction blancs(t: texte, a, f) { tantque a < f && car(t, a) == ' ' { a += 1; } retour a; }
+// la fin du code (avant « // », hors d'un texte), les espaces de la fin retirés
+fonction fin_code(t: texte) {
+    soit i = 0; soit n = longueur(t);
+    tantque i < n {
+        soit ap = at.apres(t, i); si ap != i { i = ap; continuer; }
+        si car(t, i) == '/' && i + 1 < n && car(t, i + 1) == '/' { arrêter; }
+        i += 1;
+    }
+    tantque i > 0 && car(t, i - 1) == ' ' { i -= 1; }
+    retour i;
+}
+fonction accolades(t: texte) {
+    soit n = 0; soit i = 0; soit f = fin_code(t);
+    tantque i < f { soit x = car(t, i); si x == '{' { n += 1; } si x == '}' { n -= 1; } soit ap = at.apres(t, i); i = si ap != i { ap } sinon { i + 1 }; }
+    retour n;
+}
+fonction ouvre(p: texte[], k) {
+    soit t = p[k];
+    soit f = fin_code(t); si place_de(t, 0, f, "{") < f { retour 1; }
+    si k + 1 >= longueur(p) { retour 0; }
+    retour commence_par(nettoyer(p[k + 1]), "{");
+}
+// la place, entre d et f, d'un motif hors d'un texte (f : absent)
+fonction place_de(t: texte, d, f, m: texte) { soit i = d; tantque i < f { si est_ici(t, i, m) { retour i; } soit ap = at.apres(t, i); i = si ap != i { ap } sinon { i + 1 }; } retour f; }
+// les réactions et les fonctions de la page
+fonction lire_blocs(p: texte[]): Bloc[] {
+    soit r: Bloc[] = []; soit k = 0; soit n = longueur(p);
+    tantque k < n {
+        soit t = p[k]; soit s = 0; soit a = 0;
+        si commence_par(t, "reaction ") { s = 1; a = 9; } si commence_par(t, "fonction ") { s = 2; a = 9; } si commence_par(t, "adn fonction ") { s = 2; a = 13; }
+        soit nom = ""; si s != 0 { nom = nom_en(t, a); }
+        si nom == "" { k += 1; continuer; }
+        soit j = k; soit nu = accolades(t) == 0 && !ouvre(p, k);
+        si nu {
+            soit z = k + 1;
+            tantque z < n && (nettoyer(p[z]) == "" || retrait(p[z]) > retrait(t)) { si nettoyer(p[z]) != "" { j = z; } z += 1; }
+        } sinon {
+            soit prof = 0; soit vu = 0;
+            tantque j < n {
+                soit q = p[j]; soit c = accolades(q);
+                prof += c; si c != 0 || prof != 0 { vu = 1; }
+                si (vu && prof <= 0) || (j == k && c == 0 && finit_par(sous_texte(q, 0, fin_code(q)), "}")) { arrêter; }
+                j += 1;
+            }
+            j = min(j, n - 1);
+        }
+        ajouter(r, Bloc { sorte: s, l0: k, l1: j, nom: nom, a: a, nu: nu });
+        k = j + 1;
+    }
+    retour r;
+}
+fonction donner(c: Case_, t: texte, a) { soit n = nom_en(t, a); si n != "" && longueur(c.sorties) < 4 { ajouter(c.sorties, Lien { nom: n, l: c.l, a: a }); } }
+// les instructions d'une ligne. Une accolade qui ouvre un bloc finit la sienne ; celles d'une valeur (Point { x: 1 }, si a { 1 } sinon { 2 }) n'y changent rien
+fonction ouvre_bloc(t: texte, d, i) {
+    pour m dans ["si ", "sinon", "pour ", "tantque ", "tant que ", "répéter ", "selon ", "fonction ", "adn fonction ", "essayer", "autre"] { si est_ici(t, d, m) { retour 1; } }
+    pour k dans d..i { soit x = car(t, k); si x == '=' || x == '(' || x == ';' { retour 0; } }
+    retour car(t, d) == '"' || (car(t, d) >= '0' && car(t, d) <= '9') || est_ici(t, d, "vrai") || est_ici(t, d, "faux") || est_ici(t, d, "inconnu") || est_ici(t, d, "variable") || nettoyer(sous_texte(t, d, i)) == "";
+}
+fonction ouvre_phrase(t: texte, d) { pour m dans ["si ", "sinon ", "pour ", "tant que ", "tantque ", "répéter ", "fonction ", "adn fonction "] { si est_ici(t, d, m) { retour 1; } } retour 0; }
+fonction pieces_de(r: Piece[], k, t: texte, d0, sorte) {
+    soit f = fin_code(t); soit d = blancs(t, d0, f);
+    si sorte == 1 { si d < f { ajouter(r, Piece { l: k, d: d, f: f }); } retour; }                  // une réaction : une ligne, une case
+    soit i = d; soit prof = 0;
+    tantque i < f {
+        soit x = car(t, i); soit fini = 0;
+        soit ap = at.apres(t, i); si ap != i { i = min(ap, f); continuer; }
+        si x == '(' || x == '[' { prof += 1; }
+        si x == ')' || x == ']' { prof -= 1; }
+        si x == '}' { si prof <= 0 { si i > d { ajouter(r, Piece { l: k, d: d, f: i }); } ajouter(r, Piece { l: k, d: i, f: i + 1 }); fini = 1; } sinon { prof -= 1; } }
+        si x == '{' { si prof <= 0 && ouvre_bloc(t, d, i) { ajouter(r, Piece { l: k, d: d, f: i + 1 }); fini = 1; } sinon { prof += 1; } }
+        si x == ';' && prof <= 0 { ajouter(r, Piece { l: k, d: d, f: i + 1 }); fini = 1; }
+        // une phrase : « si x < 3 : afficher x » : la condition, puis ce qu'elle fait
+        si x == ':' && prof <= 0 && i > d && car(t, i - 1) == ' ' && blancs(t, i + 1, f) < f && ouvre_phrase(t, d) { ajouter(r, Piece { l: k, d: d, f: i + 1 }); fini = 1; }
+        // « fonction double(x) rend x * 2 » : l'ouverture, puis la fin
+        si x == ' ' && prof <= 0 && est_ici(t, i + 1, "rend ") && (est_ici(t, d, "fonction ") || est_ici(t, d, "adn fonction ")) { ajouter(r, Piece { l: k, d: d, f: i }); fini = 1; }
+        i += 1;
+        si fini { prof = 0; i = blancs(t, i, f); d = i; }
+    }
+    si d < f { ajouter(r, Piece { l: k, d: d, f: f }); }
+}
+// une instruction du bloc, lue comme une case ; nul si ce n'en est pas une
+fonction lire_case(q: Lecture, k, t: texte, d, f, sorte): Case_ {
+    si f <= d { retour nul; }
+    si car(t, d) == '}' { retour nul; }
+    soit c = Case_ { l: k, d: d, f: f, entrees: [], sorties: [], nom: "", quoi: "", atome: "C", plus: ["C"], note: "", formule: [], mere: -1 };
+    si sorte == 1 {
+        si est_ici(t, d, "exige ") || est_ici(t, d, "garantit ") { ajouter(q.contrats, k); retour nul; }
+        soit fl = place_de(t, d, f, "->"); soit n0 = nom_en(t, d); soit e = blancs(t, d + longueur(n0), fl);
+        si e < fl && car(t, e) == '=' && !est_ici(t, e, "==") { c.nom = n0; d = blancs(t, e + 1, fl); }
+        soit fe = fl; tantque fe > d && car(t, fe - 1) == ' ' { fe -= 1; }
+        c.a = d; c.b = fe;
+        soit s = fl + 2;
+        tantque s < f { s = blancs(t, s, f); donner(c, t, s); tantque s < f && car(t, s) != ',' { s += 1; } s += 1; }
+        si est_ici(t, d, "si ") { c.sorte = 1; } sinon si est_ici(t, d, "pour ") || est_ici(t, d, "somme ") { c.sorte = 2; } sinon si longueur(c.sorties) == 0 { c.sorte = 3; }
+    } sinon {
+        // une instruction d'une fonction
+        si car(t, f - 1) == ';' || car(t, f - 1) == '{' { f -= 1; }
+        tantque f > d && car(t, f - 1) == ' ' { f -= 1; }
+        si f <= d { retour nul; }
+        c.a = d; c.b = f;
+        si est_ici(t, d, "soit ") {
+            donner(c, t, blancs(t, d + 5, f));
+            soit eg = place_de(t, d, f, "="); si eg < f { c.a = blancs(t, eg + 1, f); }
+        } sinon si est_ici(t, d, "retour") || est_ici(t, d, "rend ") { c.sorte = 4; }
+        sinon si est_ici(t, d, "sinon") || est_ici(t, d, "si ") || est_ici(t, d, "selon ") { c.sorte = 1; }
+        sinon si est_ici(t, d, "tantque ") || est_ici(t, d, "tant que ") || est_ici(t, d, "répéter ") { c.sorte = 2; }
+        sinon si est_ici(t, d, "pour ") { c.sorte = 2; donner(c, t, blancs(t, d + 5, f)); }
+        sinon {
+            soit nn = nom_en(t, d); soit e2 = blancs(t, d + longueur(nn), f); soit dit_ = 0;
+            c.sorte = 3;
+            si nn != "" && e2 < f && car(t, e2) == '=' && !est_ici(t, e2, "==") { dit_ = 1; }
+            si e2 > d + longueur(nn) { si est_ici(t, e2, "est ") { dit_ = 4; } si est_ici(t, e2, "devient ") { dit_ = 8; } }
+            si dit_ != 0 && nn != "" { c.sorte = 0; donner(c, t, d); c.a = blancs(t, e2 + dit_, f); }
+        }
+    }
+    c.quoi = sous_texte(t, c.a, c.b);
+    retour c;
+}
+// les lignes d'un paragraphe ; celles du programme lui-même : hors des paragraphes, sans l'intérieur des structures
+fonction lignes_du_bloc(q: Lecture, p: texte[], b: Bloc): entier[] {
+    soit r: entier[] = [];
+    si b.l0 >= 0 { pour k dans b.l0 + 1..b.l1 + b.nu { ajouter(r, k); } retour r; }
+    soit k = 0; soit i = 0; soit n = longueur(p);
+    tantque k < n {
+        si i < longueur(q.blocs) && q.blocs[i].l0 == k { k = q.blocs[i].l1 + 1; i += 1; continuer; }
+        soit t = p[k];
+        si commence_par(t, "importer ") { k += 1; continuer; }                                  // un import n'est pas une instruction
+        ajouter(r, k);
+        si (commence_par(t, "structure ") || commence_par(t, "enumeration ") || commence_par(t, "donnees ")) && accolades(t) > 0 {
+            soit prof = accolades(t); k += 1;
+            tantque k < n && prof > 0 { prof += accolades(p[k]); k += 1; }
+            continuer;
+        }
+        k += 1;
+    }
+    retour r;
+}
+// les instructions d'un paragraphe, l'ouverture et l'accolade de la fin non comprises
+fonction pieces_du_bloc(q: Lecture, p: texte[], b: Bloc): Piece[] {
+    soit r: Piece[] = [];
+    si b.l0 >= 0 && b.sorte == 2 {
+        // ce qui suit l'accolade de l'ouverture, sur sa ligne
+        soit t = p[b.l0]; soit e: Piece[] = []; pieces_de(e, b.l0, t, 0, 2);
+        pour i, x dans e { si i > 0 { ajouter(r, x); } }
+    }
+    pour k dans lignes_du_bloc(q, p, b) { pieces_de(r, k, p[k], 0, b.sorte); }
+    si b.l0 >= 0 && !b.nu && b.sorte == 2 && b.l1 > b.l0 { pieces_de(r, b.l1, p[b.l1], 0, 2); }
+    si b.l0 >= 0 && !b.nu && b.sorte == 2 && longueur(r) > 0 { soit z = r[longueur(r) - 1]; si car(p[z.l], z.d) == '}' { retirer(r); } }
+    retour r;
+}
+// les atomes d'un paragraphe, dans l'ordre des lignes
+fonction atomes_de(q: Lecture, p: texte[], b: Bloc): texte[] {
+    soit r: texte[] = ["H"]; soit fin_ = 0; soit nc = 0; q.rangs = [0]; q.lignes_at = [b.l0]; soit garde: entier[] = q.contrats; soit res = "";
+    si b.sorte == 1 { soit t = p[b.l0]; soit f = fin_code(t); soit fl = place_de(t, b.a, f, "->"); si fl < f { res = nom_en(t, blancs(t, fl + 2, f)); } }
+    pour z dans pieces_du_bloc(q, p, b) {
+        q.contrats = [];
+        soit c = lire_case(q, z.l, p[z.l], z.d, z.f, b.sorte);
+        si longueur(q.contrats) > 0 { ajouter(r, "Pb"); ajouter(q.rangs, -1); ajouter(q.lignes_at, z.l); }
+        si c == nul { continuer; }
+        soit rend_ = c.sorte == 4;
+        si b.sorte == 1 { pour s dans c.sorties { si s.nom == res { rend_ = 1; } } }
+        si rend_ { fin_ = 1; c.sorte = 4; }
+        nc += 1; ajouter(q.rangs, nc); ajouter(q.lignes_at, z.l);
+        ajouter(r, assembler(at.tous(q.table, c.quoi, c.sorte), "·"));
+    }
+    si !fin_ { ajouter(r, "He"); ajouter(q.rangs, -1); ajouter(q.lignes_at, -1); }
+    q.contrats = garde;
+    retour r;
+}
+// le programme lui-même (ce qui est écrit hors de tout paragraphe) : y a-t-il quelque chose ?
+fonction le_programme(): Bloc { retour Bloc { sorte: 2, l0: -1, l1: -1, nom: "le programme", a: 0, nu: 0 }; }
+fonction il_y_a_un_programme(q: Lecture, p: texte[]) { pour k dans lignes_du_bloc(q, p, le_programme()) { si fin_code(p[k]) > 0 { retour 1; } } retour 0; }

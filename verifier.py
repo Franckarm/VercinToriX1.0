@@ -36,7 +36,7 @@ if TEMOIN:
     ENV["VTX_TEMOIN"] = "1"
 TOUT = DEUX or TEMOIN or "--tout" in sys.argv or "--depuis" in sys.argv
 COURTE = ("verifier_corpus128", "test_vtxc128_seul", "test_x64", "test_lugus_vtx", "test_fonctions_adn", "test_cubes_natif", "test_construire", "test_gobatix", "test_adn.py",
-          "test_quatre_verites", "test_modules", "test_cubes_nommes", "test_tableaux_structures", "test_enumerations", "test_tableaux_enumerations", "test_ecriture", "test_manques", "test_petits_objets", "test_grand_tas", "test_virgule", "test_vues", "test_partage", "test_calme", "test_places", "test_phrases", "test_pourquoi_tout", "test_refaire_heure", "test_ordre", "test_nul", "test_relatifs", "test_modules_cubes", "test_roles", "test_preuve_mort", "test_lignes_modules", "test_tableaux_938", "test_reactions.py", "test_programme_module", "test_outil_vtx", "test_epreuves", "test_patrouille_x64", "test_portee", "test_recursion", "test_montrer", "test_sans_nom", "test_fonctions_valeurs")
+          "test_quatre_verites", "test_modules", "test_cubes_nommes", "test_tableaux_structures", "test_enumerations", "test_tableaux_enumerations", "test_ecriture", "test_manques", "test_petits_objets", "test_grand_tas", "test_virgule", "test_vues", "test_partage", "test_calme", "test_places", "test_phrases", "test_pourquoi_tout", "test_refaire_heure", "test_ordre", "test_nul", "test_relatifs", "test_modules_cubes", "test_roles", "test_preuve_mort", "test_lignes_modules", "test_tableaux_938", "test_reactions.py", "test_programme_module", "test_outil_vtx", "test_epreuves", "test_patrouille_x64", "test_portee", "test_tetes", "test_recursion", "test_montrer", "test_sans_nom", "test_fonctions_valeurs")
 TEXTE = dict(capture_output=True, text=True, encoding="utf-8", errors="replace", env=ENV)
 try:
     sys.stdout.reconfigure(errors="replace")
@@ -108,6 +108,8 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_paillasse.py")]))
     etapes.append(("la carte du programme sur la paillasse : une case par fonction, une liaison par appel",
                    [sys.executable, os.path.join("tests", "test_carte.py")]))
+    etapes.append(("ce qui est encore inconnu : une variable se lit quand elle a sûrement une valeur (0.957)", [sys.executable, os.path.join("tests", "test_inconnues.py")]))
+    etapes.append(("un programme en molécules : vtx formules, vtx comparer (0.957)", [sys.executable, os.path.join("tests", "test_molecules.py")]))
     etapes.append(("Sucellos 1.0 : la vitrine, les pièces, l'éditeur (0.956)", [sys.executable, os.path.join("tests", "test_sucellos.py")]))
     etapes.append(("Ogmios 1.0, joué sans fenêtre : écrire, lancer, le pas à pas, la paillasse, les atomes, le cube rangé comme Fischer, le chat (0.956)",
                    [sys.executable, os.path.join("tests", "test_ogmios.py")]))
@@ -207,6 +209,7 @@ if shutil.which("cargo"):
     etapes.append(("la patrouille du code machine : un exécutable abîmé ne part pas, un isotope lourd se relit (0.940)",
                    [sys.executable, os.path.join("tests", "test_patrouille_x64.py")]))
     etapes.append(("la portée d'une variable : son bloc (0.940)", [sys.executable, os.path.join("tests", "test_portee.py")]))
+    etapes.append(("un « si » en valeur dans une tête, le signe avec des mots de 128 bits (0.957)", [sys.executable, os.path.join("tests", "test_tetes.py")]))
     etapes.append(("une récursion sans fin s'arrête et le dit, dans toutes les machines (0.940)",
                    [sys.executable, os.path.join("tests", "test_recursion.py")]))
     etapes.append(("une valeur se montre comme elle s'écrit : tableaux, structures, énumérations (0.940)",

@@ -2,7 +2,7 @@
    /* l'un dans l'autre */ fini */
 enumeration Outil { pinceau, gomme }
 structure Point { x, y: texte, z }
-fonction age(n): entier? { si n == 0 { refuser; } retour n * 2; }
+fonction age(n): entier? { si n == 0 { retour inconnu; } retour n * 2; }
 fonction f(a, b = 2) { retour a + b; }
 exemple f(1) == 3;
 fonction principal() {

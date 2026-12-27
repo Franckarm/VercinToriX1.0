@@ -1,7 +1,6 @@
 // machine : lugus
 // Le rangement de Fischer dans Ogmios (chimie/fischer.py, docs/vtx-chimie.md) : un paragraphe est une molécule, une case est un atome. La masse de la molécule
 // choisit sa colonne, sa signature choisit sa place dans la colonne, ses atomes se suivent sur le fil, un par point du cube : l'ouverture d'abord.
-importer "../sucellos/page.vtx" comme pg;
 importer "atomes.vtx" comme at;
 
 constante FI_COLONNES = 4096;                                                          // le cube de 256 de côté : 4096 colonnes, de 4096 points chacune (16 de côté)
@@ -48,12 +47,12 @@ fonction signature(lignes: texte[], nom: texte) {
             si !dans_ && x == '/' && k + 1 < f && car(l, k + 1) == '/' { k = f; continuer; }
             si x == ' ' && !dans_ { k += 1; continuer; }
             vu = 1;
-            si dans_ || !pg.de_nom(x) {
+            si dans_ || !at.de_nom(x) {
                 h = meler_(h, x); der = x;
                 si i == 0 && par_ == 0 { attend = x == '(' || x == ','; si x == ')' { par_ = 1; attend = 0; } }
                 m0 = ""; k += 1; continuer;
             }
-            soit j = k; tantque j < f && pg.de_nom(car(l, j)) { j += 1; }
+            soit j = k; tantque j < f && at.de_nom(car(l, j)) { j += 1; }
             soit m = sous_texte(l, k, j); soit suite = 0; si j < f { suite = car(l, j); }
             si (i == 0 && attend && suite != '(') || m0 == "soit" || m0 == "pour" { si !existe(noms, m) && m != "chaque" { ranger(noms, m, n); n += 1; } }
             si m == nom { h = meler_(h, 7001); }

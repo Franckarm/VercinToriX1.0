@@ -1,7 +1,7 @@
 // machine : lugus
 // Les atomes de la paillasse : l'atome dit le rôle d'une case (claude/ogmios-atomes.md, 27 décembre 2026). Un paragraphe est une molécule : H l'ouvre, He la ferme.
 // Pour changer un rôle : le mot dans « de », sa ligne dans « dit » et « teinte ».
-importer "../sucellos/page.vtx" comme pg;
+fonction de_nom(x) { retour (x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || (x >= '0' && x <= '9') || x == '_' || (x >= 192 && x < 8192); }
 
 // un texte (« "…" », « … ») ou un caractère ('{') qui commence à i : la place juste après lui ; i sinon. Ce qui est dedans n'est pas du code
 fonction apres(t: texte, i) {
@@ -48,8 +48,8 @@ fonction tous(t, quoi: texte, sorte): texte[] {
         soit ap = apres(quoi, i); si ap != i { i = ap; continuer; }
         si x == '@' { vus = vus | (1 << rang("Fe")); }
         si contient_texte("+-*/%×÷<>&|^≤≥≠", car_texte(x)) || (x == '=' && i + 1 < n && car(quoi, i + 1) == '=') { calcul = 1; }
-        si !pg.de_nom(x) { i += 1; continuer; }
-        soit j = i; tantque j < n && pg.de_nom(car(quoi, j)) { j += 1; }
+        si !de_nom(x) { i += 1; continuer; }
+        soit j = i; tantque j < n && de_nom(car(quoi, j)) { j += 1; }
         soit m = sous_texte(quoi, i, j); noms += 1;
         soit suite = 0; si j < n { suite = car(quoi, j); }
         soit a: texte = "";

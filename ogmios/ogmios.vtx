@@ -9,13 +9,16 @@ importer "../sucellos/orfevre.vtx" comme orf;
 importer "../sucellos/gravure.vtx" comme gr;
 importer "marche.vtx" comme ma;
 importer "atomes.vtx" comme at;
+importer "lire.vtx" comme li;
+importer "fischer.vtx" comme fi;
+importer "molecules.vtx" comme mo;
 importer "../lugus/lugus.vtx" comme lg;
 importer "chat.vtx" comme ch;
 importer "pas.vtx" comme pa;
 importer "paillasse.vtx" comme pl;
 importer "cube.vtx" comme cu;
 
-structure Feuille { nom: texte, p: pg.Page, gardee, relue, etat, retours, bom }                                  // gardee, relue : la version enregistrée, la version relue
+structure Feuille { nom: texte, p: pg.Page, gardee, relue, etat, retours, bom, ouverte: texte }                                  // gardee, relue : la version enregistrée, la version relue
 structure Trouvaille { l, c }
 structure Atelier {
     u: su.Su, s: ma.Systeme, feuilles: Feuille[], ici, volet, druide, bas, bas_h, tire_bas,          // volet : 0 fermé, 1 les fichiers, 2 le plan
@@ -38,7 +41,7 @@ fonction ouvrir_feuille(o: Atelier, nom: texte) {
     soit bom = car(t, 0) sinon 0;
     si bom == 65279 { t = sous_texte(t, 1, longueur(t)); }
     soit deux = retours_doubles(nom);                                                                     // ses fins de ligne, et sa marque de tête, sont rendues comme elles étaient
-    soit f = Feuille { nom: nom, p: pg.neuve(t), retours: deux, bom: bom == 65279 };
+    soit f = Feuille { nom: nom, p: pg.neuve(t), retours: deux, bom: bom == 65279, ouverte: t };
     f.relue = -1;
     // une page neuve à laquelle on n'a pas touché laisse sa place
     si longueur(o.feuilles) == 1 && o.feuilles[0].p.version == 0 && !ma.ici(o.feuilles[0].nom) { o.feuilles[0] = f; o.ici = 0; } sinon { ajouter(o.feuilles, f); o.ici = longueur(o.feuilles) - 1; }
@@ -53,7 +56,7 @@ fonction feuille_neuve(o: Atelier) {
         pour f dans o.feuilles { si f.nom == nom { pris = 1; } }
         si pris { nom = ""; n += 1; }
     }
-    soit f = Feuille { nom: nom, p: pg.neuve("") }; f.relue = -1;
+    soit f = Feuille { nom: nom, p: pg.neuve(""), ouverte: "" }; f.relue = -1;
     ajouter(o.feuilles, f); o.ici = longueur(o.feuilles) - 1; o.plan_v = -1;
 }
 // les exemples : des programmes entiers, ouverts dans une feuille neuve ; l'original ne bouge pas
@@ -157,6 +160,12 @@ fonction corriger(o: Atelier) {
     o.w = ma.partir(o.s, 3, f.nom, ma.entre(o.s.vtx) + " corriger " + ma.entre(f.nom), 0);
     o.druide = 1;
 }
+// paragraphe par paragraphe : ni la place, ni les noms, ni les blancs, ni les commentaires ne comptent (molecules.vtx, comme « vtx comparer »)
+fonction ce_qui_a_change(o: Atelier) {
+    soit f = feuille(o);
+    pg.dire(o.sortie, "— " + ma.nom_seul(f.nom) + ", depuis que tu l'as ouvert :\n" + assembler(mo.ecarts(mo.du_texte(f.ouverte), mo.du_texte(pg.le_texte(f.p))), "\n"));
+    o.bas = 1;
+}
 fonction voir(o: Atelier) {
     soit f = feuille(o);
     si o.w.tourne { retour; }
@@ -237,16 +246,16 @@ fonction aller(o: Atelier, p: pg.Page, l, c) { pg.poser_curseur(p, l, c, 0); p.v
 // la fonction où est le curseur (« principal » hors de toutes)
 fonction fonction_au_curseur(o: Atelier): texte {
     faire_plan(o); soit l = feuille(o).p.l; soit r = "principal";
-    pour i, x dans o.plan { si o.plan_l[i] <= l { r = pl.nom_en(x, 0); si l > o.plan_f[i] { r = "principal"; } } }
+    pour i, x dans o.plan { si o.plan_l[i] <= l { r = li.nom_en(x, 0); si l > o.plan_f[i] { r = "principal"; } } }
     retour r;
 }
-fonction aller_a(o: Atelier, nom: texte) { faire_plan(o); pour i, x dans o.plan { si pl.nom_en(x, 0) == nom { aller(o, feuille(o).p, o.plan_l[i], 0); o.u.foyer = 0; } } }
+fonction aller_a(o: Atelier, nom: texte) { faire_plan(o); pour i, x dans o.plan { si li.nom_en(x, 0) == nom { aller(o, feuille(o).p, o.plan_l[i], 0); o.u.foyer = 0; } } }
 // ---- le plan : ce que la feuille définit
 fonction faire_plan(o: Atelier) {
     soit p = feuille(o).p;
     si o.plan_v == p.version && o.plan_i == o.ici { retour; }
     o.plan_v = p.version; o.plan_i = o.ici; o.plan = []; o.plan_l = []; o.plan_f = [];
-    soit blocs = pl.lire_blocs(p);
+    soit blocs = li.lire_blocs(pg.textes(p));
     pour i, q dans p.lignes {
         soit t = q.t; soit k = pg.retrait(t);
         si k > 0 { continuer; }
@@ -337,7 +346,7 @@ fonction dessiner(o: Atelier) {
     soit ph = "Phrases"; pour x dans phrases() { ph += "|" + x; }
     soit m = su.menus(u, su.case_(128, 5, 620, 38), ["Fichier|Nouveau      Ctrl+N|Ouvrir...      Ctrl+O|Enregistrer      Ctrl+S|Enregistrer sous...|Fermer la feuille      Ctrl+W|Exemples...|-|Quitter      Ctrl+Q",
         "Édition|Annuler      Ctrl+Z|Refaire      Ctrl+Y|-|Couper      Ctrl+X|Copier      Ctrl+C|Coller      Ctrl+V|Tout choisir      Ctrl+A|-|Chercher...      Ctrl+F|Aller à la ligne...      Ctrl+G",
-        "Programme|Lancer      F5|Arrêter      Maj+F5|Ses entrées...|-|Une ligne      F7|Par-dessus      F8|Continuer      F9|-|Corriger (le Druide)|Que voit le Druide ?", "Voir|La paillasse, avec le texte|La paillasse seule|Le texte seul|-|Le cube|Le Druide|Ce que dit le programme|-|Les fichiers|Le plan|Les atomes dans le texte|Tout en plus grand (écran très fin)", ph]);
+        "Programme|Lancer      F5|Arrêter      Maj+F5|Ses entrées...|-|Une ligne      F7|Par-dessus      F8|Continuer      F9|-|Corriger (le Druide)|Que voit le Druide ?|Ce qui a changé depuis l'ouverture", "Voir|La paillasse, avec le texte|La paillasse seule|Le texte seul|-|Le cube|Le Druide|Ce que dit le programme|-|Les fichiers|Le plan|Les atomes dans le texte|Tout en plus grand (écran très fin)", ph]);
     si m != 0 { commander(o, m); f = feuille(o); }
     soit b = su.bords(su.droite(tete, 420), 12, 8);
     soit tourne = o.w.tourne && o.w.quoi == 1;
@@ -574,6 +583,7 @@ fonction commander(o: Atelier, m) {
         307 { pas_a_pas(o, 3); }
         309 { corriger(o); }
         310 { o.druide = 1; voir(o); }
+        311 { ce_qui_a_change(o); }
         401 { o.paillasse = 1; }
         402 { o.paillasse = 2; }
         403 { o.paillasse = 0; }

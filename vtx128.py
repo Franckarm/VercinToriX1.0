@@ -2170,6 +2170,8 @@ def ecriture_utile(t):
                 return True
             if v == "retour" and ((k2 == "op" and v2 == "{") or (k2 == "kw" and v2 in ("si", "selon")) or (k2 == "op" and v2 == "(")):
                 return True
+            if v == "dans" and k2 == "kw" and v2 in ("si", "selon"):
+                return True
             if v in ("arrêter", "continuer") and k2 == "id":
                 return True
             if v == "fonction" and k2 == "id" and prof == 0:
@@ -2455,6 +2457,11 @@ class Ecriture:
             if any(b[0] == etiquette for b in self.boucles):
                 self.erreur(i, f"l'étiquette « {etiquette} » est déjà celle d'une boucle autour")
             self.mettre(i, i + 2, [])
+        while self.kw(i, "si", "pour", "selon", "tantque"):
+            d = self.valeur_de_tete(i)
+            if d is None:
+                break
+            i = self.instruction(self.cacher(i, d))
         if self.kw(i, "si"):
             return self.si(i)
         if self.kw(i, "tantque"):
@@ -2500,12 +2507,7 @@ class Ecriture:
         d = self.une_valeur_dedans(i)
         if d is not None:
             # f(1, si c { 2 } sinon { 3 }); x *= selon y { … }; : la valeur d'abord, dans une variable cachée
-            v, l = self.nom("v"), self.t[d][2]
-            f, _ = self.fin_instruction(d)
-            dedans = self.t[d:f]
-            self.mettre(d, f, [("id", v, l)])
-            self.mettre(i, i, self.faits(f"soit {v} =", l) + dedans + [("op", ";", l)])
-            return self.instruction(self.instruction(i))
+            return self.instruction(self.instruction(self.cacher(i, d)))
         if self.kw(i, "soit"):
             if self.op(i + 1, "(") or self.idt(i + 1) and self.op(i + 2, "{"):
                 self.destructurer(i)
@@ -2581,6 +2583,41 @@ class Ecriture:
             e = self.jusqua(i, "=", ";")
             return self.fin(self.expr(e + 1, ";"))
         return self.fin(self.expr(i, ";", debut=True))
+
+    def cacher(self, i, d):
+        """le « si » ou le « selon » en valeur qui commence en d passe avant l'instruction i, dans une variable cachée ; rend i"""
+        v, l = self.nom("v"), self.t[d][2]
+        f, _ = self.fin_instruction(d)
+        dedans = self.t[d:f]
+        self.mettre(d, f, [("id", v, l)])
+        self.mettre(i, i, self.faits(f"soit {v} =", l) + dedans + [("op", ";", l)])
+        return i
+
+    def valeur_de_tete(self, i):
+        """0.957 : « si f(si c { 1 } sinon { 2 }) == x { », « pour x dans si c { a } sinon { b } { » : la place d'une valeur dans la tête de
+        l'instruction qui commence en i ; None : aucune. Après « && », « || » ou « sinon », elle ne se calcule pas toujours : refusée"""
+        d, prof, doute = i, 0, False
+        if self.kw(i, "selon") and self.op(i + 1, "{"):
+            return None
+        i += 1
+        while self.t[i][0] != "eof" and not (prof == 0 and self.op(i, "{", ";", "}")):
+            if self.kw(i, "fonction") and self.op(i + 1, "("):
+                i = self.sauter_sans_nom(i)
+                continue
+            if self.op(i, "(", "[", "{"):
+                prof += 1
+            elif self.op(i, ")", "]", "}"):
+                prof -= 1
+            elif self.op(i, "&&", "||") or self.kw(i, "sinon"):
+                doute = True
+            elif self.kw(i, "si", "selon"):
+                if self.kw(d, "tantque"):
+                    self.erreur(i, f"la condition d'un « tantque » se relit à chaque tour : rangez d'abord ce « {self.t[i][1]} » dans une variable")
+                if doute:
+                    self.erreur(i, f"ce « {self.t[i][1]} » ne se calculerait que selon ce qui le précède : rangez-le d'abord dans une variable")
+                return i
+            i += 1
+        return None
 
     def une_valeur_dedans(self, i):
         """un « si » ou un « selon » dans l'expression de l'instruction qui commence en i, ailleurs qu'à la place de sa valeur"""
@@ -2772,7 +2809,8 @@ class Ecriture:
         for b in self.boucles[k + 1:]:
             if not any(x is cible for x in b[2]):
                 b[2].append(cible)
-        self.mettre(i, i + 2, self.faits(f"{cible[1]} = {1 if mot == 'arrêter' else 2} ; {mot}", l))
+        # (0.957 : « continuer dehors; » quitte aussi les boucles du dedans : il n'en passait que le tour, sans un mot)
+        self.mettre(i, i + 2, self.faits(f"{cible[1]} = {1 if mot == 'arrêter' else 2} ; arrêter", l))
         return self.fin(i + 5)
 
     def pour(self, i, etiquette):
@@ -7878,7 +7916,7 @@ class Analyseur:
                 # 0.950 : toute expression dont une opération peut manquer
                 l = self.suivant()[2]
                 self.nappels += 1
-                e = ("appel", "__ou_sinon", [self.demandee(e, l), self.expr()], l)
+                e = ("appel", "__ou_sinon", [self.demandee(e, l), self.valeur_de_secours()], l)
             return e
         if niveau == len(NIVEAUX):
             return self.unaire()
@@ -7887,6 +7925,19 @@ class Analyseur:
             j = self.suivant()
             gauche = self.binaire(j[1], gauche, self.expr(niveau + 1), j[2])
         return gauche
+
+    def valeur_de_secours(self):
+        """ce qui suit « sinon ». 0.957 : « t[i] sinon 0 == y » se lisait t[i] sinon (0 == y), sans un mot : des parenthèses sont demandées"""
+        v = self.expr(3)
+        if self.est_op(*NIVEAUX[0], *NIVEAUX[1], *NIVEAUX[2]):
+            o = self.regard()
+            o = (o[0], {"||": "ou", "&&": "et"}.get(o[1], o[1]), o[2])
+            raise VtxError(f"ligne {o[2]} : « … sinon … {o[1]} … » se lit de deux façons : écrivez « (… sinon …) {o[1]} … », ou « … sinon (… {o[1]} …) »")
+        if self.regard()[:2] == ("kw", "sinon") and self.regard(1)[:2] not in (("op", "{"), ("kw", "si")):
+            l = self.suivant()[2]
+            self.nappels += 1
+            v = ("appel", "__ou_sinon", [self.demandee(v, l), self.valeur_de_secours()], l)
+        return v
 
     def binaire(self, op, a, b, l):
         """Opérateurs signés (complément à deux) : ./ .% .>> .< .<= .> .>= restent dans l'arbre ; le générateur les
@@ -15112,6 +15163,175 @@ def verifier_exemples(src, exemples, prelude, optim):
 RIEN_A_LANCER = [""]
 
 
+def _noms_poses(x, r, aussi=False):
+    """les variables que x déclare (soit, pour) : nom -> la ligne de la première ; aussi : celles à qui il donne une valeur"""
+    if isinstance(x, list):
+        for y in x:
+            _noms_poses(y, r, aussi)
+    elif isinstance(x, tuple) and x:
+        # (un champ peut s'appeler « var » : (son nom, sa valeur) n'est pas une instruction)
+        if len(x) > 3 and isinstance(x[1], str):
+            if x[0] == "soit" or aussi and x[0] == "affecter":
+                r.setdefault(x[1], x[3])
+            elif x[0] in ("pour", "segments"):
+                r.setdefault(x[1], x[5])
+        for y in x[1:]:
+            if isinstance(y, (list, tuple)):
+                _noms_poses(y, r, aussi)
+
+
+INSTRUCTIONS_A_LIGNE = {"expr", "retour", "ecrire", "ecrire_champ", "affecter", "si", "tantque"}
+
+
+def _derniere_valeur(s):
+    """le dernier « si » d'un selon : les valeurs déjà prises, un bit chacune (rangé par _selons)"""
+    return SELONS.get(id(s), 0)
+
+
+def _selons(x):
+    """pour chaque « si __selonN == une des quatre valeurs » : les valeurs prises par lui et par ceux d'avant"""
+    if isinstance(x, list):
+        for y in x:
+            _selons(y)
+        return
+    if not isinstance(x, tuple) or not x:
+        return
+    if x[0] == "si" and id(x) not in SELONS:
+        s, pris, qui = x, 0, None
+        while True:
+            c = s[1]
+            if not (c[0] == "bin" and c[1] == "==" and c[2][0] == "var" and str(c[2][1]).startswith("__selon") and c[3][0] == "qnombre"
+                    and qui in (None, c[2][1])):
+                break
+            qui, pris = c[2][1], pris | 1 << c[3][1]
+            SELONS[id(s)] = pris
+            if not (isinstance(s[3], list) and len(s[3]) == 1 and s[3][0][0] == "si"):
+                break
+            s = s[3][0]
+    for y in x[1:]:
+        if isinstance(y, (list, tuple)):
+            _selons(y)
+
+
+SELONS = {}
+
+
+class _Inconnue(Exception):
+    pass
+
+
+def valeurs_lues(fs):
+    """0.957 : une variable se lit quand elle a sûrement une valeur. Avant, « si c { soit r = 1; } afficher(r); » montrait 0 quand c est faux, sans un
+    mot. On suit chaque fonction du programme, instruction après instruction : « sûr » est ce qui a une valeur par tous les chemins, « possible » ce qui
+    en a une par l'un d'eux. Les deux compilateurs : le même parcours, le même refus (le premier dans l'ordre du texte)."""
+    fautes = []
+    if not any(f.nom == "principal" for f in fs):
+        return
+    SELONS.clear()
+    for f in fs:
+        _selons(f.corps)
+        poses = {}
+        _noms_poses(f.corps, poses)
+        suivis = {v for v in poses if v not in f.params and not v.startswith("__")}
+        if not suivis:
+            continue
+
+        def lire(e, sur, possible, ligne):
+            if isinstance(e, list):
+                for y in e:
+                    lire(y, sur, possible, ligne)
+            elif isinstance(e, tuple) and e:
+                if e[0] == "var" and isinstance(e[1], str):
+                    v = e[1]
+                    if v in suivis and v not in sur:
+                        ici = e[2] if len(e) > 2 and e[2] else ligne
+                        n = poses[v]
+                        if v in possible:
+                            raise _Inconnue(ici, f"ligne {ici} : « {v} » est inconnue dans certains cas : elle ne reçoit sa valeur que si l'on passe par "
+                                           f"la ligne {lieu_mot(n) & 0xFFFF} ; donnez-lui une valeur avant")
+                        raise _Inconnue(ici, f"ligne {ici} : « {v} » est encore inconnue ici : elle ne reçoit sa valeur qu'à la ligne {lieu_mot(n) & 0xFFFF}")
+                    return
+                for y in e[1:]:
+                    if isinstance(y, (list, tuple)):
+                        lire(y, sur, possible, ligne)
+
+        def boucle(corps, sur, possible, var):
+            """le corps d'une boucle : joué peut-être, et plusieurs fois"""
+            dedans = {}
+            _noms_poses(corps, dedans, True)
+            possible |= set(dedans)
+            suite(corps, sur | ({var} if var else set()), set(possible))
+
+        def suite(b, sur, possible):
+            """joue b ; rend faux si l'on n'arrive jamais à sa fin (la suite n'est pas lue)"""
+            for s in b or []:
+                g = s[0]
+                if g in ("soit", "affecter"):
+                    lire(s[2], sur, possible, s[3])
+                    sur.add(s[1])
+                    possible.add(s[1])
+                elif g == "si":
+                    lire(s[1], sur, possible, s[4])
+                    s1, p1, s2, p2 = set(sur), set(possible), set(sur), set(possible)
+                    a, z = suite(s[2], s1, p1), suite(s[3], s2, p2)
+                    if not s[3] and _derniere_valeur(s) == 15:
+                        z = False                         # selon l { vrai … faux … inconnu … variable … } : il n'y a pas de cinquième cas
+                    if not a and not z:
+                        return False
+                    ici = s1 & s2 if a and z else s1 if a else s2
+                    sur.clear()
+                    sur |= ici
+                    possible |= p1 | p2
+                elif g == "tantque":
+                    lire(s[1], sur, possible, s[3])
+                    boucle(s[2], sur, possible, None)
+                elif g in ("pour", "segments"):
+                    lire(s[2], sur, possible, s[5])
+                    lire(s[3], sur, possible, s[5])
+                    boucle(s[4], sur, possible, s[1])
+                    sur.add(s[1])
+                    possible.add(s[1])
+                elif g in ("retour", "arreter", "continuer"):
+                    lire(list(s[1:]), sur, possible, s[-1] if isinstance(s[-1], int) else 0)
+                    return False
+                elif g == "bloc":
+                    if not suite(s[1], sur, possible):
+                        return False
+                else:
+                    lire(list(s[1:]), sur, possible, s[-1] if isinstance(s[-1], int) else 0)
+            return True
+
+        try:
+            suite(f.corps, set(f.params), set(f.params))
+        except _Inconnue as e:
+            fautes.append(e)
+    if fautes:
+        raise VtxError(min(fautes, key=lambda e: e.args[0]).args[1])
+
+
+def noms_inconnus(fs):
+    """0.957 : un nom que rien ne déclare se dit même dans une fonction que rien n'appelle (avant, elle n'était pas regardée)"""
+    if not any(f.nom == "principal" for f in fs):
+        return                           # rien à lancer : un module, qui se sert de ce que le programme lui donne ; on le dit, et rien d'autre
+    for f in fs:
+        if getattr(f, "origine", "") == "prélude":
+            continue
+        poses = {}
+        _noms_poses(f.corps, poses)
+
+        def lire(x, ligne):
+            if isinstance(x, list):
+                for y in x:
+                    lire(y, y[-1] if isinstance(y, tuple) and len(y) > 1 and isinstance(y[-1], int) and y[0] in INSTRUCTIONS_A_LIGNE else ligne)
+            elif isinstance(x, tuple) and x:
+                if x[0] in ("var", "affecter") and isinstance(x[1], str) and x[1] not in poses and x[1] not in f.params:
+                    raise VtxError(f"ligne {x[2] if x[0] == 'var' and len(x) > 2 and x[2] else ligne} : variable « {x[1]} » inconnue")
+                for y in x[1:]:
+                    if isinstance(y, (list, tuple)):
+                        lire(y, ligne)
+        lire(f.corps, f.ligne)
+
+
 def rien_a_lancer(fs):
     """0.945 : un programme fait de fonctions que personne n'appelle : la faute nomme la dernière, et dit quoi écrire"""
     siennes = [f for f in fs if f.nom[0] != "_" and f.ligne > 0 and not lieu_mot(f.ligne) >> 16]
@@ -15132,6 +15352,7 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
     fs = a.programme()
     rien_a_lancer(fs)
     surcharger(fs)
+    valeurs_lues(fs)
     if remplacer is not None:
         fs = remplacer(a, fs)
     elif a.exemples and EXEMPLES:
@@ -15184,6 +15405,7 @@ def _compiler(src, prelude=True, optim=True, partition=True, melange=None, rempl
         fs = fs + pre
     montre = ce_qui_se_montre(a)
     trampoline = resoudre_valeurs(fs)          # 0.940 : d'abord : le type d'une fonction en valeur peut être relatif
+    noms_inconnus(fs)
     typer_relatifs(fs, a.types_champs, a.lignes_champs)
     typer_textes(fs, a.types_champs, montre)
     for f in fs:

@@ -18,6 +18,7 @@ structure Page {
     rubans: Ruban[], signes: Signe[], signe_de: entier[], clic_signe, ruban_ici,        // dans la marge (poser_signes) ; clic_signe : la ligne dont on a cliqué le signe, plus un
     ecl_l, ecl_d, ecl_f, ecl_c,                                         // une part de ligne éclairée (ecl_c : sa couleur ; 0 : aucune)
     lignes: Ligne[], l, c, al, ac, voulue,                              // le curseur, l'ancre de ce qui est choisi, la colonne qu'il garde en montant
+    tx: texte[], tx_v,                                                  // le texte, une ligne par case (textes)
     haut, gauche, version, bas_vu,                                              // ce qu'on voit (en points), et combien de fois elle a changé
     faits: Geste[], defaits: Geste[], marques: Marque[],
     clic_t, clic_l, clic_c, tire, mots, propose: texte, nue, lecture, arret, points: entier[], clic_marge       // nue : sans couleurs ni numéros (un texte ordinaire) ; lecture : on n'y écrit pas ; arret : la ligne où un programme est arrêté (à partir de 1), points : ses points d'arrêt, clic_marge : le numéro que l'on vient de cliquer ; tire : la souris choisit
@@ -42,7 +43,7 @@ fonction pastille(u: su.Su, x, y, t: texte, c, vif, plein) {
 // ---- ouvrir, relire
 fonction ligne_(t: texte): Ligne { retour Ligne { t: t, k: [], vue: 0 }; }
 fonction neuve(t: texte): Page {
-    soit p = Page { rubans: [], signes: [], signe_de: [], lignes: [], faits: [], defaits: [], marques: [], mots: vocabulaire(), propose: "", points: [] };
+    soit p = Page { rubans: [], signes: [], signe_de: [], lignes: [], faits: [], defaits: [], marques: [], mots: vocabulaire(), propose: "", points: [], tx: [], tx_v: -1 };
     pour q dans decouper(t, "\n") {
         soit q2: texte = q;
         si finit_par(q2, "\r") { q2 = sous_texte(q2, 0, longueur(q2) - 1); }
@@ -213,6 +214,11 @@ fonction ecrire_ici(p: Page, t: texte, sorte) {
 // ---- les touches
 fonction ferme_de(k) { si k == '(' { retour ')'; } si k == '[' { retour ']'; } si k == '{' { retour '}'; } si k == '"' { retour '"'; } si k == 171 { retour 187; } retour 0; }
 fonction car_ici(p: Page, d) { soit t = p.lignes[p.l].t; soit i = p.c + d; si i < 0 || i >= longueur(t) { retour 0; } retour car(t, i); }
+// le texte de la page, une ligne par case ; refait seulement quand elle a changé
+fonction textes(p: Page): texte[] {
+    si p.tx_v != p.version || longueur(p.tx) != longueur(p.lignes) { p.tx = []; pour l dans p.lignes { ajouter(p.tx, l.t); } p.tx_v = p.version; }
+    retour p.tx;
+}
 fonction retrait(t: texte) { soit n = 0; tantque n < longueur(t) && car(t, n) == ' ' { n += 1; } retour n; }
 // avec : Maj 1, Ctrl 2, Alt 4
 fonction taper(u: su.Su, p: Page, k, avec, vues) {

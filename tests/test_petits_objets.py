@@ -81,22 +81,25 @@ def corps(R,p,outer,ind,prof):
         elif x<.96: l.append(f'{pad}soit w{R.randrange(10**6)} = meme({o});')
         elif x<.965: l.append(f'{pad}t = (t + longueur(texte(flottant_64({i} % 97 + 1) * 1.7e{R.randrange(-300,300)}D))) % 1000003;')
         elif x<.975:
-            # posé un tour sur k, lu à tous les autres : il garde sa valeur d'un tour à l'autre
+            # posé un tour sur k, lu à tous les autres : il garde sa valeur d'un tour à l'autre (0.957 : déclaré avant les boucles)
             v=f'v{R.randrange(10**6)}'; k=R.randrange(2,5)
-            l.append(f'{pad}si {i} % {k} == 0 {{ soit {v} = neuf({i} % 101, 3); }}'); l.append(f'{pad}soit x{v} = neuf(7777, 7);')
+            AVANT.append(v); l.append(f'{pad}si {i} % {k} == 0 {{ {v} = neuf({i} % 101, 3); }}'); l.append(f'{pad}soit x{v} = neuf(7777, 7);')
             l.append(f'{pad}si {v} != nul {{ t = (t + {v}.x + x{v}.y) % 1000003; }}')
         elif prof>0:
             j=f'j{R.randrange(10**6)}'; l.append(f'{pad}pour {j} dans 0..{R.randrange(1,12)} {{'); l+=corps(R,p,outer+[j],ind+1,prof-1); l.append(pad+'}')
         if R.random()<.12 and prof>0:
             j=f'j{R.randrange(10**6)}'; l.append(f'{pad}soit {j} = {R.randrange(1,9)}; tantque {j} > 0 {{'); l.append(f'{pad}    {j} -= 1;'); l+=corps(R,p,outer+[j],ind+1,prof-1); l.append(pad+'}')
     return l
+AVANT = []
 def prog():
+    AVANT.clear()
     l=['fonction principal() {','    soit a = neuf(1, 2); soit b = neuf(3, 4); soit c = neuf(5, 6); soit t = 0; soit m = "";','    soit tab = [neuf(7, 7)];']
     for _ in range(R.randrange(1,4)):
         i=f'i{R.randrange(10**6)}'; n=R.choice([5,60,400,3000]+([60000] if R.random()<.35 else []))
         l.append(f'    pour {i} dans 0..{n} {{'); l+=corps(R,None,[i],2,2); l.append('    }')
         l.append('    afficher(t, a.x, a.y, b.x, b.y, c.x, c.y, longueur(m)); pour z dans tab { ecrire(z.x, z.y, ""); } afficher();')
         l.append('    si a.s != nul { afficher(a.s.x, a.s.y); } si b.s != nul { afficher(b.s.x, b.s.y); }')
+    l[2:2] = [f'    soit {v}: P = nul;' for v in AVANT]
     l.append('    afficher(m);'); l.append('}')
     return ('dunon;\n' if R.random()<.3 else '')+TETE+'\n'.join(l)+'\n'
 

@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.956)
+# Commencer avec Vercintorix (0.957)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -97,6 +97,9 @@ vtx_neuf.exe apprendre programme.adn        ses souvenirs (ce que ses réactions
 **D'où vient une valeur** : `vtx_neuf.exe pourquoi programme.vtx` lance le programme, puis remonte ce qu'il montre de ligne en ligne,
 jusqu'aux nombres et aux entrées dont cela vient ; `vtx_neuf.exe pourquoi programme.vtx total` : la variable `total`.
 
+**Deux versions d'un programme** : `vtx_neuf.exe comparer avant.vtx après.vtx` dit ce qui a changé, paragraphe par paragraphe ; déplacer, renommer, commenter ne compte
+pas. `vtx_neuf.exe formules programme.vtx` : la formule de chaque paragraphe, et sa place dans le cube (celles d'Ogmios).
+
 **vtx lui-même** : `vtx_neuf.exe construire .` le refait depuis ses sources ; `vtx_neuf.exe version` dit sa version.
 
 Tout cela se fait sans Rust ni Python. La machine Rust (`vtx-rs`) ne sert plus que de témoin, dans les vérifications.
@@ -119,6 +122,9 @@ total / combien ?
 
 Faux : on sait qu'il n'y en a pas. Inconnu : personne n'a rien dit. Variable : deux réponses contraires. Tout est dans
 `docs/vtx-langage.md`, section 39.
+
+**Une variable se lit quand elle a une valeur** (0.957). `si c { soit r = 5; } afficher(r);` est refusé : quand `c` est faux, `r` est inconnue. On lui donne une valeur
+avant : `soit r = 0;`, puis `r = 5;` dans le `si`.
 
 **`afficher` ou `sortie` ?** `afficher(x)` écrit en clair : un entier signé (`-2`), un flottant (`3.5`), un logique
 (`variable`), un texte. `sortie(x)` écrit le mot de la machine tel quel (sans signe : en 128 bits, −2 s'écrit

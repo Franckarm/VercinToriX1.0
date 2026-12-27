@@ -340,6 +340,8 @@ fonction livres(): texte[] {
             "ogmios/paillasse.vtx",
             "ogmios/atomes.vtx",
             "ogmios/fischer.vtx",
+            "ogmios/lire.vtx",
+            "ogmios/molecules.vtx",
             "ogmios/cube.vtx",
             "ogmios/chat.vtx",
             "sucellos/su.vtx",

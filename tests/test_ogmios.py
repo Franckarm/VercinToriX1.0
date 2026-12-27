@@ -174,6 +174,12 @@ dire("existe déjà : plus_clair" in t[-1], "le même paragraphe sous un autre n
 t = jouer("j.vtx", ["touche %d" % BAS] * 4 + ["dire"])
 dire("existe déjà" not in t[-1], "un paragraphe qui en diffère d'un signe n'est pas le même", t[-1])
 
+ecrire("j.vtx", "fonction plus_clair(a, b) {\n    si a > b { retour a; }\n    retour b;\n}\nafficher plus_clair(1, 2);\n")
+t = jouer("j.vtx", ["touche %d" % FIN] + frappe(" // le plus clair") + ["menu 311", "dire"])
+dire("les deux font la même chose : 2 paragraphe(s)" in t[-1], "ce qui a changé depuis l'ouverture : rien", t[-1])
+t = jouer("j.vtx", ["touche %d" % BAS] * 2 + ["touche %d" % FIN, "touche 8", "touche 8", "touche 97", "touche 59", "menu 311", "dire"])
+dire("changé    : plus_clair" in t[-1] and "pareils   : 1 paragraphe(s)" in t[-1], "ce qui a changé depuis l'ouverture : un paragraphe", t[-1])
+
 # ---- 5 bis. les atomes dans la marge du texte : un clic sur celui d'une ligne choisit sa case, qui s'éclaire
 ecrire("m.vtx", "fonction f(x) {\n    soit a = x * 2;\n    si a > 9 { retour 9; }\n    retour a;\n}\nafficher f(3);\n")
 t = jouer("m.vtx", ["clic 58 136", "dire", "clic 200 200", "dire", "menu 411", "dire"])

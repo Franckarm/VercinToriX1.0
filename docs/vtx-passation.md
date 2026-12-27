@@ -2809,3 +2809,17 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
 
 **La lecture d'Ogmios** : « '{' », « '"' » entre deux apostrophes comptaient comme du code ; `at.apres` saute maintenant les textes et les caractères, à un seul endroit.
 547 programmes du dépôt relus : aucun paragraphe perdu.
+
+## 0.957 : ce qui est encore inconnu ; les molécules
+
+- **valeurs_lues** (vtx128.py ; vtxc128.vtx : `Suivi`, vl_…) : après la lecture du programme, avant le prélude. Chaque fonction est suivie avec deux ensembles, sûr et possible ;
+  une branche qui sort ne compte pas ; un corps de boucle est joué une fois, avec en « possible » tout ce qu'il pose. La faute dite est la première du texte. Les variables
+  de boîte (écrites par une fonction sans nom) n'y sont pas : `__boite_lire_…` ne passe pas par N_VAR.
+- Avant de la garder, la règle a été essayée sur les 547 programmes du dépôt : trois lectures la rompaient, toutes dans `tests/ecriture/moments.vtx`, qui les faisait exprès.
+- **noms_inconnus** : après resoudre_valeurs (une fonction nommée en valeur n'est plus une variable). Rien pour un module (pas de principal).
+- **valeur_de_secours** : ce qui suit `sinon` se lit au niveau 3 (au-dessus des comparaisons) ; un opérateur des niveaux 0 à 2 ensuite est refusé.
+- **ogmios/lire.vtx** (paragraphes, instructions, atomes ; rien ne dessine), **ogmios/molecules.vtx** (masse, signature, place, comparaison) : sortis de paillasse.vtx et de
+  cube.vtx, importés aussi par vtxc/vtx.vtx. Le texte d'un ADN : seules les lignes du programme, à leur place (`__segment N` sans nom).
+- **Un piège du langage, laissé** : la borne d'un `pour i dans a..f(x)` se recalcule à chaque tour ; si f parcourt x, la boucle devient carrée. À sortir de la boucle quand f ne
+  fait que lire et que rien n'écrit dans la boucle (l'analyse de la 0.954 sait le dire).
+- Tests : `tests/test_inconnues.py`, `tests/test_molecules.py`. Version 957.

@@ -6532,6 +6532,9 @@ fonction ecriture_utile(c: Ctx) {
             si egal(j.texte, "retour") && (jeton_op(b, "{") || jeton_kw(b, "si") || jeton_kw(b, "selon") || jeton_op(b, "(")) {
                 retour 1;
             }
+            si egal(j.texte, "dans") && (jeton_kw(b, "si") || jeton_kw(b, "selon")) {
+                retour 1;
+            }
             si (egal(j.texte, "arrêter") || egal(j.texte, "continuer")) && b.genre == 1 {
                 retour 1;
             }
@@ -7200,6 +7203,20 @@ fonction e_instruction(e: Ecr, i) {
         }
         e_mettre(e, i, i + 2, liste());
     }
+    tantque e_kw(e, i, "si") || e_kw(e, i, "selon") || e_boucle_ici(e, i) {
+        soit dt = e_valeur_de_tete(e, i);
+        si dt == 0 {
+            arrêter;
+        }
+        si e.c.erreur != 0 {
+            retour i + 1;
+        }
+        e_cacher(e, i, dt - 1);
+        i = e_instruction(e, i);
+        si e.c.erreur != 0 {
+            retour i;
+        }
+    }
     si e_kw(e, i, "si") {
         retour e_si(e, i);
     }
@@ -7260,17 +7277,7 @@ fonction e_instruction(e: Ecr, i) {
     soit dv = e_une_valeur_dedans(e, i);
     si dv > 0 {
         // f(1, si c { 2 } sinon { 3 }); x *= selon y { … }; : la valeur d'abord, dans une variable cachée
-        soit v1 = e_nom(e, "__v");
-        soit l1 = e_j(e, dv - 1).ligne;
-        soit f1 = e_fin_instruction(e, dv - 1) >> 1;
-        soit m1 = liste();
-        e_faits(m1, "soit $ =", l1, v1, 0, 0);
-        e_prendre(m1, e, dv - 1, f1);
-        e_faits(m1, ";", l1, 0, 0, 0);
-        soit m2 = liste();
-        e_faits(m2, "$", l1, v1, 0, 0);
-        e_mettre(e, dv - 1, f1, m2);
-        e_mettre(e, i, i, m1);
+        e_cacher(e, i, dv - 1);
         i = e_instruction(e, i);
         si e.c.erreur != 0 {
             retour i;
@@ -7416,6 +7423,56 @@ fonction e_instruction(e: Ecr, i) {
         retour e_apres(e, e_expr(e, ea + 1, ";", 0));
     }
     retour e_apres(e, e_expr(e, i, ";", 1));
+}
+
+// le « si » ou le « selon » en valeur qui commence en d passe avant l'instruction i, dans une variable cachée
+fonction e_cacher(e: Ecr, i, d) {
+    soit v1 = e_nom(e, "__v");
+    soit l1 = e_j(e, d).ligne;
+    soit f1 = e_fin_instruction(e, d) >> 1;
+    soit m1 = liste();
+    e_faits(m1, "soit $ =", l1, v1, 0, 0);
+    e_prendre(m1, e, d, f1);
+    e_faits(m1, ";", l1, 0, 0, 0);
+    soit m2 = liste();
+    e_faits(m2, "$", l1, v1, 0, 0);
+    e_mettre(e, d, f1, m2);
+    e_mettre(e, i, i, m1);
+}
+
+// 0.957 : « si f(si c { 1 } sinon { 2 }) == x { », « pour x dans si c { a } sinon { b } { » : la place d'une valeur dans la tête de
+// l'instruction qui commence en i, plus un ; 0 : aucune. Après « && », « || » ou « sinon », elle ne se calcule pas toujours : refusée
+fonction e_valeur_de_tete(e: Ecr, i) {
+    soit relue = e_kw(e, i, "tantque");
+    soit prof = 0;
+    soit doute = 0;
+    si e_kw(e, i, "selon") && e_op(e, i + 1, "{") {
+        retour 0;
+    }
+    i = i + 1;
+    tantque !e_fin(e, i) && !(prof == 0 && (e_op(e, i, "{") || e_op(e, i, ";") || e_op(e, i, "}"))) {
+        soit j = e_j(e, i);
+        si jeton_kw(j, "fonction") && e_op(e, i + 1, "(") {
+            i = e_sauter_sans_nom(e, i);
+        } sinon {
+            si jeton_ouvre(j) {
+                prof = prof + 1;
+            } sinon si jeton_ferme(j) {
+                prof = prof - 1;
+            } sinon si e_op(e, i, "&&") || e_op(e, i, "||") || jeton_kw(j, "sinon") {
+                doute = 1;
+            } sinon si jeton_kw(j, "si") || jeton_kw(j, "selon") {
+                si relue {
+                    e_faux_nom(e, i, "la condition d'un « tantque » se relit à chaque tour : rangez d'abord ce « ", j.texte, " » dans une variable");
+                } sinon si doute {
+                    e_faux_nom(e, i, "ce « ", j.texte, " » ne se calculerait que selon ce qui le précède : rangez-le d'abord dans une variable");
+                }
+                retour i + 1;
+            }
+            i = i + 1;
+        }
+    }
+    retour 0;
 }
 
 // un « si » ou un « selon » dans l'expression de l'instruction qui commence en i, ailleurs qu'à la place de sa valeur : sa place, plus un ;
@@ -7730,8 +7787,8 @@ fonction e_sortir(e: Ecr, i) {
         s = 2;
     }
     soit l = liste();
-    e_faits(l, "$ = # ;", e_j(e, i).ligne, cible.sortie, s, 0);
-    ajouter(l, elem(e.t, i));
+    // (0.957 : « continuer dehors; » quitte aussi les boucles du dedans : il n'en passait que le tour, sans un mot)
+    e_faits(l, "$ = # ; arrêter", e_j(e, i).ligne, cible.sortie, s, 0);
     e_mettre(e, i, i + 2, l);
     retour e_apres(e, i + 5);
 }
@@ -9517,11 +9574,39 @@ fonction expr(c: Ctx, n): Noeud {
             avancer(c);
             c.b_nappels = c.b_nappels + 1;
             g = demandee(c, g, ls);
-            g.suivant = expr(c, 0);
+            g.suivant = valeur_de_secours(c);
             g = Noeud { genre: N_APPEL, nom: "__ou_sinon", premier: g, ligne: ls };
         }
     }
     retour g;
+}
+// ce qui suit « sinon ». 0.957 : « t[i] sinon 0 == y » se lisait t[i] sinon (0 == y), sans un mot : des parenthèses sont demandées
+fonction valeur_de_secours(c: Ctx): Noeud {
+    soit v = expr(c, 3);
+    si c.erreur != 0 {
+        retour v;
+    }
+    si niveau_op(c, 0) || niveau_op(c, 1) || niveau_op(c, 2) {
+        soit o = c.tok.texte;
+        si egal(o, "||") { o = "ou"; } sinon si egal(o, "&&") { o = "et"; }
+        soit m = joindre_textes("« … sinon … ", o);
+        m = joindre_textes(joindre_textes(m, " … » se lit de deux façons : écrivez « (… sinon …) "), o);
+        m = joindre_textes(joindre_textes(m, " … », ou « … sinon (… "), o);
+        erreur(c, c.tok.ligne, joindre_textes(m, " …) »"));
+        retour v;
+    }
+    si est_kw(c, "sinon") {
+        soit js = c.tok.suivant;
+        si !(jeton_op(js, "{") || jeton_kw(js, "si")) {
+            soit ls = c.tok.ligne;
+            avancer(c);
+            c.b_nappels = c.b_nappels + 1;
+            soit g = demandee(c, v, ls);
+            g.suivant = valeur_de_secours(c);
+            v = Noeud { genre: N_APPEL, nom: "__ou_sinon", premier: g, ligne: ls };
+        }
+    }
+    retour v;
 }
 
 // ---- 0.950 : les erreurs en quatre valeurs (Demande de vtx128.py). Chaque opération qui peut manquer, dans une expression que l'on
@@ -29217,7 +29302,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 956;         // 0.939 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 957;         // 0.939 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -37782,6 +37867,12 @@ fonction x_expr_vp(c: Ctx, e: Noeud, p: Param) {
 
 // une valeur vers le flottant t (comme rs_vers_flottant) : un entier par de_entier (0.948 : avec son signe, tel qu'il s'affiche),
 // un autre flottant par vers
+// (0.957 : l'entier de « dunon; » a 64 bits, même quand le code machine en a 128 : son signe passe dans le haut, « cqo »)
+fonction x_signe_64(c: Ctx, te) {
+    si te == 0 && c.x_d64 == 1 && c.x_pleine == 0 {
+        x_hex(c, "48 99");
+    }
+}
 fonction x_fl_val(c: Ctx, e: Noeud, t) {
     soit te = typ(c, e);
     x_expr(c, e);
@@ -37798,6 +37889,7 @@ fonction x_fl_val(c: Ctx, e: Noeud, t) {
         retour;
     }
     si te == 0 || te == T_L {
+        x_signe_64(c, te);
         si t == T_X {
             x_rf(c, XF_X_STOF128);
         } sinon si c.x_large == 1 {
@@ -37952,6 +38044,7 @@ fonction x_flottants(c: Ctx, e: Noeud) {
             si t == T_L {
                 x_hex(c, "48 99");               // 0.859s : l'entier_64 lu signé (SEXT.64, comme Lugus)
             }
+            x_signe_64(c, t);
             si c.x_large == 1 {
                 x_rf(c, XF_F_STOF128);
             } sinon {
@@ -37965,6 +38058,7 @@ fonction x_flottants(c: Ctx, e: Noeud) {
             si t == T_L {
                 x_hex(c, "48 99");
             }
+            x_signe_64(c, t);
             x_rf(c, XF_X_STOF128);
             retour 1;
         }
@@ -38216,6 +38310,7 @@ fonction x_flot_surcharge(c: Ctx, e: Noeud) {
 // fait (les opérations de l'entier à la largeur 64)
 fonction x_jetons_128(c: Ctx) {
     soit j = c.jetons;
+    soit type_ici = 0;
     tantque j != nul {
         si j.genre == 10 || j.genre == 11 || j.genre == 13 {
             retour 1;
@@ -38225,9 +38320,12 @@ fonction x_jetons_128(c: Ctx) {
             retour 1;
         }
         // 0.860 : le point de matière (128 bits) : « dunon; » passe aussi en 128 bits (les entiers coupés à 64)
-        si j.genre == 12 || (j.genre == 1 && (egal(j.texte, "point") || egal(j.texte, "matiere"))) {
+        // 0.957 : écrits comme un type (x: point) ou appelés (point(…)) : une valeur ou une variable de ce nom ne demande rien
+        si j.genre == 12 || (j.genre == 1 && (egal(j.texte, "point") || egal(j.texte, "matiere")) && j.suivant != nul && (type_ici != 0
+                || jeton_op(j.suivant, "(") || jeton_op(j.suivant, "["))) {
             retour 1;
         }
+        type_ici = jeton_op(j, ":") || jeton_op(j, "->") || (j.genre == 1 && j.texte != 0 && egal(j.texte, "de"));
         si j.genre == 1 && j.texte != 0 {
             soit n = longueur(j.texte);
             si n >= 4 && car(j.texte, n - 4) == '_' && car(j.texte, n - 3) == '1' && car(j.texte, n - 2) == '2'
@@ -39308,11 +39406,13 @@ fonction x_fd_feuille(c: Ctx, e: Noeud, t, r) {
     }
     si x_quat_conversion(c, e, t) && x_tmp_de(c, e) == 0 {
         x_expr(c, e.premier);
+        x_signe_64(c, typ(c, e.premier));
         x_quat_entier(c, r);
         retour;
     }
     si (e.genre == N_VAR || e.genre == N_NOMBRE) && typ(c, e) == 0 {
         x_expr(c, e);
+        x_signe_64(c, 0);
         x_quat_entier(c, r);
         retour;
     }
@@ -50382,6 +50482,7 @@ fonction resoudre_valeurs(c: Ctx) {
         refaire_valeurs(c, f.corps, loc);
         f = f.suivant;
     }
+    noms_inconnus(c);
 }
 
 // 0.69c, l'épissage sûr (vtx128.py epissage_sur) : dans « pour i dans a..longueur(t) », t[i] n'a pas besoin de
@@ -52818,6 +52919,284 @@ fonction constantes_predefinies(c: Ctx) {
 }
 
 // 0.859o : la compilation entière (après la source chargée et les réglages), pour principal et pour le pilote
+// ---- 0.957 : une variable se lit quand elle a sûrement une valeur (valeurs_lues de vtx128.py : le même parcours, le même refus)
+structure Suivi { noms: Liste, lignes: Liste, ligne, qui, sorte, pleins: Liste }          // les variables d'une fonction ; la première faute : sa ligne, laquelle, 1 jamais, 2 pas toujours
+
+// les variables que n déclare (soit, pour) ; aussi : celles à qui il donne une valeur
+fonction vl_noms(n: Noeud, noms: Liste, lignes: Liste, aussi) {
+    tantque n != nul {
+        si n.genre == N_SOIT || n.genre == N_POUR || (aussi && n.genre == N_AFFECTER) {
+            si !dans_noms(noms, n.nom) {
+                ajouter(noms, n.nom);
+                ajouter(lignes, n.ligne);
+            }
+        }
+        vl_noms(n.a, noms, lignes, aussi);
+        vl_noms(n.b, noms, lignes, aussi);
+        vl_noms(n.c, noms, lignes, aussi);
+        vl_noms(n.premier, noms, lignes, aussi);
+        vl_noms(n.deuxieme, noms, lignes, aussi);
+        n = n.suivant;
+    }
+}
+fonction vl_place(s: Suivi, nom) {
+    pour i dans 0..s.noms.n {
+        si egal(elem(s.noms, i), nom) {
+            retour i + 1;
+        }
+    }
+    retour 0;
+}
+fonction vl_copie(l: Liste): Liste {
+    soit r = liste();
+    pour i dans 0..l.n {
+        ajouter(r, elem(l, i));
+    }
+    retour r;
+}
+// sur : ce qui a une valeur par tous les chemins ; possible : par l'un d'eux
+fonction vl_lire(s: Suivi, e: Noeud, sur: Liste, possible: Liste, ligne) {
+    tantque e != nul && s.sorte == 0 {
+        si e.genre == N_VAR {
+            soit k = vl_place(s, e.nom);
+            si k != 0 && elem(sur, k - 1) == 0 {
+                s.sorte = 1 + elem(possible, k - 1);
+                s.qui = k - 1;
+                s.ligne = ligne;
+                si e.ligne != 0 {
+                    s.ligne = e.ligne;
+                }
+                retour;
+            }
+        } sinon {
+            vl_lire(s, e.a, sur, possible, ligne);
+            vl_lire(s, e.b, sur, possible, ligne);
+            vl_lire(s, e.c, sur, possible, ligne);
+            vl_lire(s, e.premier, sur, possible, ligne);
+            vl_lire(s, e.deuxieme, sur, possible, ligne);
+        }
+        e = e.suivant;
+    }
+}
+fonction vl_poser(s: Suivi, nom, sur: Liste, possible: Liste) {
+    soit k = vl_place(s, nom);
+    si k != 0 {
+        poser(sur, k - 1, 1);
+        poser(possible, k - 1, 1);
+    }
+}
+// le corps d'une boucle : joué peut-être, et plusieurs fois
+fonction vl_boucle(s: Suivi, corps: Noeud, sur: Liste, possible: Liste, nom) {
+    soit dedans = liste();
+    vl_noms(corps, dedans, liste(), 1);
+    pour i dans 0..dedans.n {
+        soit k = vl_place(s, elem(dedans, i));
+        si k != 0 {
+            poser(possible, k - 1, 1);
+        }
+    }
+    soit s1 = vl_copie(sur);
+    soit p1 = vl_copie(possible);
+    si nom != 0 {
+        soit kn = vl_place(s, nom);
+        si kn != 0 {
+            poser(s1, kn - 1, 1);
+        }
+    }
+    vl_suite(s, corps, s1, p1);
+}
+// les « si __selonN == une des quatre valeurs » qui se suivent depuis b : les quatre sont prises ? le dernier est rangé dans s.pleins
+fonction vl_selon(s: Suivi, b: Noeud) {
+    soit pris = 0;
+    soit qui = 0;
+    tantque b != nul && b.genre == N_SI && b.a != nul && b.a.genre == N_BIN && egal(b.a.op, "==") && b.a.a.genre == N_VAR
+            && commence(b.a.a.nom, "__selon") && b.a.b.genre == N_QNOMBRE && (qui == 0 || egal(qui, b.a.a.nom)) {
+        qui = b.a.a.nom;
+        pris = pris | (1 << b.a.b.val);
+        si pris == 15 && b.deuxieme == nul {
+            ajouter(s.pleins, bits(b));
+        }
+        si b.deuxieme == nul || b.deuxieme.suivant != nul {
+            retour;
+        }
+        b = b.deuxieme;
+    }
+}
+fonction dans_nombres(l: Liste, x) {
+    pour i dans 0..l.n {
+        si elem(l, i) == x {
+            retour 1;
+        }
+    }
+    retour 0;
+}
+// joue les instructions b ; rend 0 si l'on n'arrive jamais à leur fin (la suite n'est pas lue)
+fonction vl_suite(s: Suivi, b: Noeud, sur: Liste, possible: Liste) {
+    tantque b != nul && s.sorte == 0 {
+        soit g = b.genre;
+        si g == N_SOIT || g == N_AFFECTER {
+            vl_lire(s, b.a, sur, possible, b.ligne);
+            vl_poser(s, b.nom, sur, possible);
+        } sinon si g == N_SI {
+            vl_lire(s, b.a, sur, possible, b.ligne);
+            soit s1 = vl_copie(sur);
+            soit p1 = vl_copie(possible);
+            soit s2 = vl_copie(sur);
+            soit p2 = vl_copie(possible);
+            vl_selon(s, b);
+            soit a = vl_suite(s, b.premier, s1, p1);
+            soit z = vl_suite(s, b.deuxieme, s2, p2);
+            si b.deuxieme == nul && s.pleins.n > 0 && dans_nombres(s.pleins, bits(b)) {
+                z = 0;                                  // selon l { vrai … faux … inconnu … variable … } : il n'y a pas de cinquième cas
+            }
+            si a == 0 && z == 0 {
+                retour 0;
+            }
+            pour i dans 0..sur.n {
+                soit v = elem(s1, i);
+                si a == 0 {
+                    v = elem(s2, i);
+                } sinon si z != 0 {
+                    v = v & elem(s2, i);
+                }
+                poser(sur, i, v);
+                poser(possible, i, elem(p1, i) | elem(p2, i));
+            }
+        } sinon si g == N_TANTQUE {
+            vl_lire(s, b.a, sur, possible, b.ligne);
+            vl_boucle(s, b.premier, sur, possible, 0);
+        } sinon si g == N_POUR {
+            vl_lire(s, b.a, sur, possible, b.ligne);
+            vl_lire(s, b.b, sur, possible, b.ligne);
+            vl_boucle(s, b.premier, sur, possible, b.nom);
+            vl_poser(s, b.nom, sur, possible);
+        } sinon si g == N_RETOUR || g == N_ARRETER || g == N_CONTINUER {
+            vl_lire(s, b.a, sur, possible, b.ligne);
+            retour 0;
+        } sinon si g == N_BLOC {
+            si vl_suite(s, b.premier, sur, possible) == 0 {
+                retour 0;
+            }
+        } sinon {
+            vl_lire(s, b.a, sur, possible, b.ligne);
+            vl_lire(s, b.b, sur, possible, b.ligne);
+            vl_lire(s, b.c, sur, possible, b.ligne);
+            vl_lire(s, b.premier, sur, possible, b.ligne);
+            vl_lire(s, b.deuxieme, sur, possible, b.ligne);
+        }
+        b = b.suivant;
+    }
+    retour 1;
+}
+fonction valeurs_lues(c: Ctx) {
+    soit pire: Suivi = nul;
+    si fonction_de(c, "principal") == nul {
+        retour;
+    }
+    soit f = c.fonctions;
+    tantque f != nul {
+        soit tous = liste();
+        soit l0 = liste();
+        vl_noms(f.corps, tous, l0, 0);
+        soit s = Suivi { noms: liste(), lignes: liste(), pleins: liste() };
+        soit sur = liste();
+        soit possible = liste();
+        pour i dans 0..tous.n {
+            soit nom = elem(tous, i);
+            soit suivi = 1 - commence_par_qq(nom);
+            soit p = f.params;
+            tantque p != nul && suivi {
+                si egal(p.nom, nom) {
+                    suivi = 0;
+                }
+                p = p.suivant;
+            }
+            si suivi {
+                ajouter(s.noms, nom);
+                ajouter(s.lignes, elem(l0, i));
+                ajouter(sur, 0);
+                ajouter(possible, 0);
+            }
+        }
+        si s.noms.n > 0 {
+            vl_suite(s, f.corps, sur, possible);
+            si s.sorte != 0 && (pire == nul || s.ligne < pire.ligne) {
+                pire = s;
+            }
+        }
+        f = f.suivant;
+    }
+    si pire == nul {
+        retour;
+    }
+    dire("erreur ");
+    ecrire_ligne(c, pire.ligne);
+    dire(" : « ");
+    dire(nom_ecrit(elem(pire.noms, pire.qui)));
+    si pire.sorte == 1 {
+        dire(" » est encore inconnue ici : elle ne reçoit sa valeur qu'à la ligne ");
+    } sinon {
+        dire(" » est inconnue dans certains cas : elle ne reçoit sa valeur que si l'on passe par la ligne ");
+    }
+    dire_nombre(lieu_mot(c, elem(pire.lignes, pire.qui)) & 65535);
+    si pire.sorte == 2 {
+        dire(" ; donnez-lui une valeur avant");
+    }
+    dire_car(10);
+    montrer_ligne(c, pire.ligne);
+    c.erreur = 1;
+}
+
+// 0.957 : un nom que rien ne déclare se dit même dans une fonction que rien n'appelle (avant, elle n'était pas regardée)
+fonction ni_lire(c: Ctx, n: Noeud, loc: Liste, ligne) {
+    tantque n != nul && c.erreur == 0 {
+        soit l = ligne;
+        si n.genre >= N_SOIT && n.ligne != 0 && n.genre <= N_EXPR {
+            l = n.ligne;
+        }
+        si (n.genre == N_VAR || n.genre == N_AFFECTER) && !dans_noms(loc, n.nom) {
+            si n.ligne != 0 {
+                l = n.ligne;
+            }
+            // les noms de la fonction, pour proposer le plus proche
+            c.vars = nul;
+            pour i dans 0..loc.n {
+                c.vars = Var { nom: elem(loc, i), suivant: c.vars };
+            }
+            var_de(c, n.nom, l);
+            retour;
+        }
+        ni_lire(c, n.a, loc, l);
+        ni_lire(c, n.b, loc, l);
+        si n.c != nul && n.c.genre != N_INFO {                   // (les tableaux cumulés d'une boucle en segments ne sont pas des variables)
+            ni_lire(c, n.c, loc, l);
+        }
+        ni_lire(c, n.premier, loc, l);
+        ni_lire(c, n.deuxieme, loc, l);
+        n = n.suivant;
+    }
+}
+// (un fichier où il n'y a rien à lancer est un module : il se sert de ce que le programme lui donne ; on le dit, et rien d'autre)
+fonction noms_inconnus(c: Ctx) {
+    si fonction_de(c, "principal") == nul {
+        retour;
+    }
+    soit f = c.fonctions;
+    tantque f != nul && c.erreur == 0 {
+        si !f.prelude {
+            soit loc = liste();
+            soit p = f.params;
+            tantque p != nul {
+                ajouter(loc, p.nom);
+                p = p.suivant;
+            }
+            vl_noms(f.corps, loc, liste(), 0);
+            ni_lire(c, f.corps, loc, f.ligne);
+        }
+        f = f.suivant;
+    }
+}
+
 fonction compiler_tout(c: Ctx, avec_prelude) {
     c.rs = liste();
     c.lignes_bandes = liste();
@@ -52854,6 +53233,9 @@ fonction compiler_tout(c: Ctx, avec_prelude) {
     programme(c);
     si c.mode_exemples && c.erreur == 0 {
         principal_des_exemples(c);
+    }
+    si c.erreur == 0 {
+        valeurs_lues(c);
     }
     c.segs_prog = c.segs;
     si c.cumul_utilise {
