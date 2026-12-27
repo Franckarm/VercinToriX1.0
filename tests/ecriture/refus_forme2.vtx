@@ -1,0 +1,2 @@
+soit a = 3;
+afficher(f"un {a mot");

@@ -338,6 +338,40 @@ def lexer(src, compat=None, prelude=False):
 FORME = re.compile(r":([<>^]?)(0?)(\d*)(?:\.(\d+))?$")
 
 
+def saut_forme(t, i):
+    """0.958 : dans l'accolade d'un texte f, la place qui suit le signe, le texte ou le caractère écrit en i ; -1 : un texte n'y finit pas"""
+    if t[i] == "'" and t[i + 2:i + 3] == "'" and t[i + 1] != "\\":
+        return i + 3
+    if t[i] != '"':
+        return i + (2 if t[i] == "\\" else 1)
+    if t[i - 1] == "f" and not (t[i - 2].isalnum() or t[i - 2] == "_"):
+        return fin_forme(t, i + 1) + 1 or -1
+    i += 1
+    while i < len(t) and t[i] not in '"\n':
+        i += 2 if t[i] == "\\" else 1
+    return i + 1 if t[i:i + 1] == '"' else -1
+
+
+def fin_forme(t, i):
+    """0.958 : le guillemet qui ferme le texte f commencé en i, ceux de ses accolades sautés ; -1 : on ne le trouve pas ainsi"""
+    prof = 0
+    while i < len(t):
+        c = t[i]
+        if prof == 0 and c == '"':
+            return i
+        if prof == 0 and (c == "\\" or c in "{}" and t[i + 1:i + 2] == c):
+            i += 2
+        elif prof == 0:
+            prof = c == "{"
+            i += 1
+        else:
+            prof += (c in "{([") - (c in "})]")
+            i = saut_forme(t, i)
+            if i < 0:
+                return -1
+    return -1
+
+
 def texte_forme(t, jetons, ligne, compat, f64):
     """0.943 : f"il y a {n} choses, à {x:.2} près" : ("il y a " + texte(n) + " choses, à " + decimales(x, 2) + " près") ; {n:5} : sur
     cinq places, à droite (< à gauche, ^ au milieu, 05 : des zéros devant) ; {{ et }} : les accolades elles-mêmes"""
@@ -373,7 +407,8 @@ def texte_forme(t, jetons, ligne, compat, f64):
             prof += (t[f] in "{([") - (t[f] in "})]")
             if prof == 0:
                 break
-            f += 1
+            f = max(saut_forme(t, f), f + 1)
+        f = min(f, len(t))
         dedans = t[i + 1:f]
         if f == len(t) or not dedans.strip():
             raise VtxError(f"ligne {ligne} : « {{ » sans valeur ou sans « }} » dans un texte f\"…\" (écrivez {{{{ pour l'accolade)")
@@ -455,6 +490,9 @@ def jetons_de(src, jetons, ligne, compat, f64, colonnes=True):
             if not marge.strip(" \t"):
                 jetons.debuts[len(jetons)] = len(marge.expandtabs(4)) + 1
         if genre == "fstr":
+            fin = fin_forme(src, m.start() + 2)      # 0.958 : f"{trouver(ages, "Ana")} ans"
+            if fin >= 0:
+                pos, texte = fin + 1, src[m.start():fin + 1]
             texte_forme(texte[2:-1], jetons, ligne, compat, f64)
             ligne += texte.count("\n")
             continue
@@ -3330,8 +3368,17 @@ def modules(jetons):
             raise VtxError(f"ligne {t[fin][2]} : « {MODULE_FIN} » sans module")
         a = t[debut + 1][1]
         corps = t[debut + 3:fin]
-        noms, prof = set(), 0
+        noms, prof, valeurs = set(), 0, set()
         for q, (k, v, _) in enumerate(corps):
+            # 0.958 : les valeurs de ses énumérations gardent leur nom, même quand une fonction du module le porte aussi
+            if prof == 0 and v == "enumeration" and k == "id" and q + 2 < len(corps) and corps[q + 2][:2] == ("op", "{"):
+                p, z = 1, q + 3
+                while z < len(corps) and p:
+                    if corps[z][0] == "op":
+                        p += (corps[z][1] in ("{", "(", "[")) - (corps[z][1] in ("}", ")", "]"))
+                    elif p == 1 and corps[z][0] == "id" and corps[z - 1][:2] in (("op", "{"), ("op", ",")):
+                        valeurs.add(corps[z][1])
+                    z += 1
             if k == "op" and v in ("{", "(", "["):
                 prof += 1
             elif k == "op" and v in ("}", ")", "]"):
@@ -3340,11 +3387,15 @@ def modules(jetons):
                   and ((k == "kw" and v in ("fonction", "constante"))
                        or (k == "id" and v in ("structure", "tableau", "reaction", "enumeration", "cube", "region", "type")))):
                 noms.add(corps[q + 1][1])
-        pile, nouveau = [], []
+        pile, nouveau, choix = [], [], -1
         for q, (k, v, l) in enumerate(corps):
+            if k == "kw" and v == "selon":
+                choix = len(pile)
             if k == "op" and v in ("{", "(", "["):
                 dans_structure = v == "{" and q >= 2 and corps[q - 2][:2] == ("id", "structure") and not pile
-                pile.append((v, dans_structure))
+                enumere = v == "{" and q >= 2 and corps[q - 2][:2] == ("id", "enumeration") and not pile
+                pile.append((v, dans_structure, 1 if enumere else 2 if v == "{" and choix == len(pile) else 0))
+                choix = -1 if v == "{" and choix == len(pile) - 1 else choix
             elif k == "op" and v in ("}", ")", "]") and pile:
                 pile.pop()
             if k == "id" and v in noms:
@@ -3352,7 +3403,10 @@ def modules(jetons):
                 apres = corps[q + 1][:2] if q + 1 < len(corps) else None
                 champ = (avant == ("op", ".")
                          or (pile and pile[-1][1] and avant != ("op", ":"))
-                         or (pile and pile[-1][0] == "{" and apres == ("op", ":") and avant in (("op", "{"), ("op", ","))))
+                         or (pile and pile[-1][0] == "{" and apres == ("op", ":") and avant in (("op", "{"), ("op", ",")))
+                         or (pile and pile[-1][2] == 1 and avant in (("op", "{"), ("op", ",")))
+                         or (pile and pile[-1][2] == 2 and v in valeurs and avant != ("op", ":")
+                             and apres in (("op", "{"), ("op", ","), ("op", ":"), ("op", "("), ("kw", "si"))))
                 if not champ:
                     v = a + "__" + v
                     bruts[debut + 3 + q] = v

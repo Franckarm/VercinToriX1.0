@@ -1697,6 +1697,10 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    *0.957 (27 décembre) : une variable se lit quand elle a sûrement une valeur (avant, 0 sans un mot) ; une fonction que rien n'appelle est lue aussi ; « sinon 0 == y »
    demande des parenthèses. Un programme en molécules : `vtx formules` (la formule, la masse, la place selon Fischer, la règle même d'Ogmios), `vtx comparer` (deux versions,
    paragraphe par paragraphe, sans les noms ni les blancs).*
+   *Le créateur (27 décembre, 10 h 09) : que Gobatix dessine la pièce à modeler par la carte graphique, « comme font les autres logiciels et 3dcoat ».
+   0.958 (27 décembre) : le nouveau Gobatix, sur Sucellos. Cinq salles : la Forge, l'Atelier, la Toile, le Chaudron, la Vannerie. La vue vient de la carte
+   (Taranis) : un plateau à entrelacs, les ombres, la lueur de la forge ; quand rien ne bouge, l'image se lisse. Dans le langage : `carte_ouverte`, `carte_lit`,
+   `carte_ecrit`, `carte_change`, la carte dans une application ; un texte dans l'accolade d'un texte f.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

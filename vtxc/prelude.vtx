@@ -3057,6 +3057,19 @@ fonction ecran(l, h) {
         @1[i] = 0;
     }
 }
+// 0.958 : la carte graphique dans une application (« taranis; », code machine) ; partout ailleurs, sans carte : 0
+fonction carte_ouverte() {
+    retour 0;
+}
+fonction carte_lit(f, n) {
+    retour 0;
+}
+fonction carte_ecrit(f, n) {
+    retour 0;
+}
+fonction carte_change(f, i, n) {
+    retour 0;
+}
 // une couleur de 8 bits par canal, approfondie à 16 bits (c × 257), opaque
 fonction rgb(r, g, b) {
     retour (((r & 255) * 257) << 48) | (((g & 255) * 257) << 32) | (((b & 255) * 257) << 16) | 65535;

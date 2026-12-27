@@ -1,0 +1,8 @@
+// les couleurs du corps noir, de 1700 à 12000 kelvins, tous les 100 : la table de gobatix/chaudron.vtx
+dunon;
+fonction rac(v) { si v <= 0 { retour 0; } soit r = entier(racine(flottant(v))); si r * r > v { r -= 1; } retour min(255, r); }
+fonction feu(k) { soit r = corps_noir(flottant_petuar(flottant(k))); soit c = 0; pour v dans 0..3 { c = (c << 8) | rac(entier(flottant(__vt_lire(r, v)) * 65025.0)); } retour c; }
+fonction h(v) { soit t = ""; pour i dans 0..6 { soit q = (v >> (4 * (5 - i))) & 15; t += car_texte(si q < 10 { 48 + q } sinon { 55 + q }); } retour t; }
+pour k dans 0..104 { ecrire("0x" + h(feu(1700 + 100 * k)) + ", "); } afficher("");
+fonction met(z) { soit c = 0; pour v dans 0..3 { c = (c << 8) | rac(entier(flottant(metal_f0(z, v)) * 1000.0) * 65025 / 1000); } retour c; }
+pour z dans [26, 29, 79, 47, 13, 22, 28, 30, 78, 24, 27] { ecrire(element_symbole(z) + " 0x" + h(met(z)) + ", "); } afficher("");

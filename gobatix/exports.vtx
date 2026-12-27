@@ -1,603 +1,144 @@
 // machine : lugus
-// 0.928 : les exports de Gobatix (demande du créateur, 20 décembre : « exporter la toile 2D en JPEG ou PNG ; le modèle en
-// FBX ou d'autres fichiers, comme sur Blender ou 3DCoat »).
-//   la toile : PNG (sans perte), JPEG (le JPEG de base : 8 x 8, la DCT en entiers, les tables de Huffman de la norme,
-//     qualité 92, sans sous-échantillonnage) ;
-//   le modèle (le maillage des polygones, en couleurs) : glTF binaire .glb (Blender, 3DCoat, Godot, Unity : la matière
-//     PBR, rugosité et métal, avec), STL binaire (l'impression 3D), PLY (les couleurs des sommets), OBJ ;
-//   le maillage fin (chaque face des points de matière) : OBJ, comme avant.
-// Les fichiers .glb et .stl veulent des nombres en virgule flottante binaire de 32 bits : vtx n'en calcule aucun, il en
-// écrit seulement les bits (f32_bits : une fraction d'entiers rangée au format de la norme IEEE 754), comme il écrit les
-// octets d'un PNG. Le FBX (un format fermé d'Autodesk) viendra après, vérifié dans Blender.
+// Les fichiers des autres : le modèle en .glb (Blender, 3DCoat, Godot, Unity), .stl (l'impression 3D), .ply et .obj ; une image en .jpg. Une unité : un point d'un
+// cube de 256. Les nombres à virgule de ces fichiers sont des fractions d'entiers, écrites au format de la norme (f32).
+dunon;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+importer "vannerie.vtx" comme va;
 
-hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
-constante E_JB = 340;               // le JPEG : les bits en attente, leur nombre
-constante E_JN = 341;
-constante E_JC = 342;               // le canal
-constante JH = 31950000;            // les codes de Huffman : 4 tables de 256 (le code, puis sa longueur à + 1024)
-constante JQ = 31960000;            // les tables de quantification (64 + 64), dans l'ordre naturel
-constante JBK = 31960200;           // un bloc (64), sa DCT (64)
-
-// ---- les nombres flottants binaires de 32 bits d'un fichier, écrits depuis une fraction n / d (n signé)
-fonction f32_bits(n, d) {
+fonction octets(c, v, n) { pour i dans 0..n { ecrire_car(c, (v >> (8 * i)) & 255); } }
+fonction o32(c, v) { octets(c, v, 4); }
+fonction dire_a(c, t: texte) { pour x dans t { ecrire_car(c, x & 255); } }
+// n / d, en flottant binaire de 32 bits
+fonction f32(n, d) {
     si n == 0 { retour 0; }
-    soit s = 0;
-    soit a = n;
-    si n .< 0 {
-        s = 1 << 31;
-        a = 0 - n;
-    }
-    // q = a / d avec 30 bits après la virgule ; sa plus haute puissance de deux
-    soit q = (a << 30) / d;
-    si q == 0 { retour s; }
-    soit h = 0;
-    tantque (q >> (h + 1)) != 0 { h = h + 1; }
-    soit m = 0;
-    si h >= 23 {
-        soit dec = h - 23;
-        m = q >> dec;
-        si dec > 0 && ((q >> (dec - 1)) & 1) == 1 { m = m + 1; }
-        si m >= (1 << 24) {
-            m = m >> 1;
-            h = h + 1;
-        }
-    } sinon {
-        m = q << (23 - h);
-    }
-    soit e = h + 127 - 30;
-    retour s | (e << 23) | (m & 8388607);
+    soit s = si n < 0 { 1 << 31 } sinon { 0 }; soit q = (abs(n) << 30) / d; si q == 0 { retour s; }
+    soit h = 0; tantque q >> (h + 1) != 0 { h += 1; }
+    soit k = 0; si h >= 23 { k = q >> (h - 23); si h > 23 && (q >> (h - 24)) & 1 == 1 { k += 1; } si k >= 1 << 24 { k = k >> 1; h += 1; } } sinon { k = q << (23 - h); }
+    retour s | ((h + 97) << 23) | (k & 0x7FFFFF);
 }
-fonction o32(c, v) { octets(c, v & 4294967295, 4); }
-// un nombre en texte, n / d avec six chiffres après la virgule (pour le JSON du glTF)
-fonction texte_frac(n, d): texte {
-    soit t = "";
-    soit a = n;
-    si n .< 0 {
-        t = "-";
-        a = 0 - n;
-    }
-    soit v = a * 1000000 / d;
-    soit f = texte(v % 1000000);
-    tantque longueur(f) < 6 { f = "0" + f; }
-    retour t + texte(v / 1000000) + "." + f;
+fonction fraction(n, d): texte { soit v = abs(n) * 1000000 / d; soit f = texte(v % 1000000); tantque longueur(f) < 6 { f = "0" + f; } retour si n < 0 { "-" } sinon { "" } + texte(v / 1000000) + "." + f; }
+fonction mille(c, v) { ecrire_texte(c, f"{v / 1000}."); ecrire_car(c, 48 + v % 1000 / 100); ecrire_car(c, 48 + v % 100 / 10); ecrire_car(c, 48 + v % 10); ecrire_car(c, ' '); }
+fonction echelle(m: ma.Matiere) { retour 65536 * (m.n / 256); }
+fonction triangles(t: va.Tresse) { soit n = 0; pour f dans 0..t.nf { n += va.cotes(f) - 2; } retour n; }
+fonction coin(f, k) { retour @va.faces[va.FAC * f + k]; }
+fonction en_place(s, k) { retour @va.sommets[va.SOM * s + k]; }
+fonction couleur_de(s) { retour @va.sommets[va.SOM * s + va.COUL]; }
+
+// .glb : les places, les couleurs, les triangles ; la matière (métal, rugosité)
+fonction glb(m: ma.Matiere, t: va.Tresse, nom: texte, matiere: texte, metal, brillance) {
+    soit ns = t.ns; soit nt = triangles(t); si ns == 0 || nt == 0 { retour 0; }
+    soit d = echelle(m); soit mn: entier[] = [1 << 60, 1 << 60, 1 << 60]; soit mx: entier[] = [0, 0, 0];
+    pour s dans 0..ns { pour k dans 0..3 { soit v = en_place(s, k); mn[k] = min(mn[k], v); mx[k] = max(mx[k], v); } }
+    soit lp = ns * 12; soit lc = ns * 4; soit li = nt * 12; soit lb = lp + lc + li; soit g = "\"";
+    soit j = "{'asset':{'version':'2.0','generator':'Gobatix (Vercintorix)'},'scene':0,'scenes':[{'nodes':[0]}],'nodes':[{'mesh':0,'name':'Gobatix'}],'meshes':[{'name':'Gobatix','primitives':[{'attributes':{'POSITION':0,'COLOR_0':1},'indices':2,'material':0}]}],"
+        + "'materials':[{'name':'" + matiere + "','pbrMetallicRoughness':{'baseColorFactor':[1,1,1,1],'metallicFactor':" + fraction(metal, 255) + ",'roughnessFactor':" + fraction(255 - brillance, 255) + "}}],'buffers':[{'byteLength':" + texte(lb) + "}],"
+        + "'bufferViews':[{'buffer':0,'byteOffset':0,'byteLength':" + texte(lp) + ",'target':34962},{'buffer':0,'byteOffset':" + texte(lp) + ",'byteLength':" + texte(lc) + ",'target':34962},{'buffer':0,'byteOffset':" + texte(lp + lc) + ",'byteLength':" + texte(li) + ",'target':34963}],"
+        + "'accessors':[{'bufferView':0,'componentType':5126,'count':" + texte(ns) + ",'type':'VEC3','min':[" + fraction(mn[0], d) + "," + fraction(mn[1], d) + "," + fraction(mn[2], d) + "],'max':[" + fraction(mx[0], d) + "," + fraction(mx[1], d) + "," + fraction(mx[2], d) + "]},"
+        + "{'bufferView':1,'componentType':5121,'normalized':true,'count':" + texte(ns) + ",'type':'VEC4'},{'bufferView':2,'componentType':5125,'count':" + texte(nt * 3) + ",'type':'SCALAR'}]}";
+    j = remplacer(j, "'", g); soit n = 0; pour x dans j { n += 1; } soit pad = (4 - n % 4) % 4;
+    soit c = ouvrir_ecriture("octets:" + nom); si c == -1 { retour 0; }
+    o32(c, 0x46546C67); o32(c, 2); o32(c, 12 + 8 + n + pad + 8 + lb); o32(c, n + pad); o32(c, 0x4E4F534A); dire_a(c, j); pour i dans 0..pad { ecrire_car(c, ' '); }
+    o32(c, lb); o32(c, 0x004E4942);
+    pour s dans 0..ns { pour k dans 0..3 { o32(c, f32(en_place(s, k), d)); } }
+    pour s dans 0..ns { soit w = couleur_de(s); ecrire_car(c, w >> 16); ecrire_car(c, (w >> 8) & 255); ecrire_car(c, w & 255); ecrire_car(c, 255); }
+    pour f dans 0..t.nf { pour q dans 2..va.cotes(f) { o32(c, coin(f, 0)); o32(c, coin(f, q - 1)); o32(c, coin(f, q)); } }
+    retour si fermer(c) == 0 { nt } sinon { 0 };
+}
+fonction stl(m: ma.Matiere, t: va.Tresse, nom: texte) {
+    soit nt = triangles(t); si nt == 0 { retour 0; }
+    soit d = echelle(m); soit c = ouvrir_ecriture("octets:" + nom); si c == -1 { retour 0; }
+    soit tete = "Gobatix (Vercintorix), STL binaire"; dire_a(c, tete); pour i dans longueur(tete)..80 { ecrire_car(c, ' '); } o32(c, nt);
+    pour f dans 0..t.nf { pour q dans 2..va.cotes(f) {
+        soit s = [coin(f, 0), coin(f, q - 1), coin(f, q)]; soit u: entier[] = []; soit v: entier[] = []; pour k dans 0..3 { ajouter(u, (en_place(s[1], k) - en_place(s[0], k)) .>> 12); ajouter(v, (en_place(s[2], k) - en_place(s[0], k)) .>> 12); }
+        soit nx = u[1] * v[2] - u[2] * v[1]; soit ny = u[2] * v[0] - u[0] * v[2]; soit nz = u[0] * v[1] - u[1] * v[0]; soit n = max(1, ma.racine_e(nx * nx + ny * ny + nz * nz));
+        o32(c, f32(nx, n)); o32(c, f32(ny, n)); o32(c, f32(nz, n)); pour x dans s { pour k dans 0..3 { o32(c, f32(en_place(x, k), d)); } } octets(c, 0, 2);
+    } }
+    retour si fermer(c) == 0 { nt } sinon { 0 };
+}
+fonction ply(m: ma.Matiere, t: va.Tresse, nom: texte) {
+    si t.ns == 0 { retour 0; } soit c = ouvrir_ecriture(nom); si c == -1 { retour 0; } soit e = m.n / 256;
+    ecrire_texte(c, f"ply\nformat ascii 1.0\ncomment Gobatix (Vercintorix)\nelement vertex {t.ns}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nelement face {t.nf}\nproperty list uchar int vertex_indices\nend_header\n");
+    pour s dans 0..t.ns { pour k dans 0..3 { mille(c, (en_place(s, k) * 1000 >> 16) / e); } soit w = couleur_de(s); ecrire_texte(c, f"{w >> 16} {(w >> 8) & 255} {w & 255}\n"); }
+    pour f dans 0..t.nf { soit n = va.cotes(f); ecrire_nombre(c, n); pour k dans 0..n { ecrire_car(c, ' '); ecrire_nombre(c, coin(f, k)); } ecrire_car(c, 10); }
+    retour si fermer(c) == 0 { t.nf } sinon { 0 };
+}
+fonction obj(m: ma.Matiere, t: va.Tresse, nom: texte) {
+    si t.ns == 0 { retour 0; } soit c = ouvrir_ecriture(nom); si c == -1 { retour 0; } soit e = m.n / 256; ecrire_texte(c, f"# Gobatix (Vercintorix), {t.nf} polygones\n");
+    pour s dans 0..t.ns { ecrire_texte(c, "v "); pour k dans 0..3 { mille(c, (en_place(s, k) * 1000 >> 16) / e); } soit w = couleur_de(s); pour k dans 0..3 { mille(c, ((w >> (16 - 8 * k)) & 255) * 1000 / 255); } ecrire_car(c, 10); }
+    pour f dans 0..t.nf { ecrire_texte(c, "f"); pour k dans 0..va.cotes(f) { ecrire_car(c, ' '); ecrire_nombre(c, coin(f, k) + 1); } ecrire_car(c, 10); }
+    retour si fermer(c) == 0 { t.nf } sinon { 0 };
 }
 
-// ---- le modèle : le maillage des polygones (mailler), ses sommets en 1/65536 de point, à l'échelle de l'OBJ
-fonction ech_export() { retour 65536 * max(1, @2[E + E_N] / 256); }
-fonction nb_triangles() {
-    soit n = 0;
-    pour f dans 0..@2[E + E_NF] {
-        si @2[PG_F + 8 * f + 2] == @2[PG_F + 8 * f + 3] { n = n + 1; } sinon { n = n + 2; }
-    }
-    retour n;
+// ---- le JPEG de base : des carrés de 8, la transformée en cosinus (en entiers), les tables de Huffman de la norme ; sans rien perdre des couleurs (pas de sous-échantillonnage)
+cube carres @2 frequence 204;                  // les coefficients d'une bande de carrés (64 chacun) ; plus haut (4194304), leur calcul (128 chacun)
+region codes_ @2[31950000..31958192];          // quatre tables de 256 codes (et leurs longueurs, 1024 plus loin), 2048 mots chacune
+region reste_ @2[31960000..31960256];          // la quantification (64 + 64), les cosinus (64, en 1/4096)
+structure Jpeg { c, reste_b, nb }
+fonction zigzag(): entier[] { retour [0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63]; }
+fonction cosinus(): entier[] { retour [1448, 1448, 1448, 1448, 1448, 1448, 1448, 1448, 2009, 1703, 1138, 400, -400, -1138, -1703, -2009, 1892, 784, -784, -1892, -1892, -784, 784, 1892, 1703, -400, -2009, -1138, 1138, 2009, 400, -1703, 1448, -1448, -1448, 1448, 1448, -1448, -1448, 1448, 1138, -2009, 400, 1703, -1703, -400, 2009, -1138, 784, -1892, 1892, -784, -784, 1892, -1892, 784, 400, -1138, 1703, -2009, 2009, -1703, 1138, -400]; }
+fonction finesse_(q): entier[] {
+    si q == 0 { retour [16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99]; }
+    retour [17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99];
 }
-// le sommet k du triangle t de la face f (deux triangles pour un quadrilatère : 0 1 2, puis 0 2 3)
-fonction sommet_tri(f, t, k) {
-    si t == 0 { retour @2[PG_F + 8 * f + k]; }
-    si k == 0 { retour @2[PG_F + 8 * f]; }
-    retour @2[PG_F + 8 * f + k + 1];
-}
-fonction exporter_glb(nom: texte) {
-    mailler();
-    soit ns = @2[E + E_NS];
-    soit nt = nb_triangles();
-    si ns == 0 || nt == 0 { retour 0; }
-    soit d = ech_export();
-    // les bornes des positions (le glTF les veut)
-    soit mn = [1 << 62, 1 << 62, 1 << 62];
-    soit mx = [0, 0, 0];
-    pour s dans 0..ns {
-        pour k dans 0..3 {
-            soit v = @2[PG_S + 16 * s + k];
-            si v < mn[k] { mn[k] = v; }
-            si v > mx[k] { mx[k] = v; }
-        }
-    }
-    soit lpos = ns * 12;
-    soit lcol = ns * 4;
-    soit lind = nt * 12;
-    soit lbin = lpos + lcol + lind;
-    soit met = texte_frac(@2[E + E_MET], 255);
-    soit rug = texte_frac(255 - @2[E + E_BRI], 255);
-    soit j = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Gobatix (Vercintorix)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],"
-             + "\"nodes\":[{\"mesh\":0,\"name\":\"Gobatix\"}],"
-             + "\"meshes\":[{\"name\":\"Gobatix\",\"primitives\":[{\"attributes\":{\"POSITION\":0,\"COLOR_0\":1},\"indices\":2,\"material\":0}]}],"
-             + "\"materials\":[{\"name\":\"" + nom_materiau(@2[E + E_MATID]) + "\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,1],\"metallicFactor\":" + met + ",\"roughnessFactor\":" + rug + "}}],"
-             + "\"buffers\":[{\"byteLength\":" + texte(lbin) + "}],"
-             + "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":" + texte(lpos) + ",\"target\":34962},"
-             + "{\"buffer\":0,\"byteOffset\":" + texte(lpos) + ",\"byteLength\":" + texte(lcol) + ",\"target\":34962},"
-             + "{\"buffer\":0,\"byteOffset\":" + texte(lpos + lcol) + ",\"byteLength\":" + texte(lind) + ",\"target\":34963}],"
-             + "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":" + texte(ns) + ",\"type\":\"VEC3\",\"min\":["
-             + texte_frac(mn[0], d) + "," + texte_frac(mn[1], d) + "," + texte_frac(mn[2], d) + "],\"max\":["
-             + texte_frac(mx[0], d) + "," + texte_frac(mx[1], d) + "," + texte_frac(mx[2], d) + "]},"
-             + "{\"bufferView\":1,\"componentType\":5121,\"normalized\":true,\"count\":" + texte(ns) + ",\"type\":\"VEC4\"},"
-             + "{\"bufferView\":2,\"componentType\":5125,\"count\":" + texte(nt * 3) + ",\"type\":\"SCALAR\"}]}";
-    soit lj = longueur(j);
-    soit pad = (4 - lj % 4) % 4;
-    soit c = ouvrir_ecriture("octets:" + nom);
-    si c == 0 - 1 { retour 0; }
-    o32(c, 0x46546C67);
-    o32(c, 2);
-    o32(c, 12 + 8 + lj + pad + 8 + lbin);
-    o32(c, lj + pad);
-    o32(c, 0x4E4F534A);
-    pour i dans 0..lj { ecrire_car(c, car(j, i) & 255); }
-    pour i2 dans 0..pad { ecrire_car(c, 32); }
-    o32(c, lbin);
-    o32(c, 0x004E4942);
-    pour s2 dans 0..ns {
-        pour k2 dans 0..3 { o32(c, f32_bits(@2[PG_S + 16 * s2 + k2], d)); }
-    }
-    pour s3 dans 0..ns {
-        soit cl = @2[PG_S + 16 * s3 + 3];
-        ecrire_car(c, (cl >> 16) & 255);
-        ecrire_car(c, (cl >> 8) & 255);
-        ecrire_car(c, cl & 255);
-        ecrire_car(c, 255);
-    }
-    pour f dans 0..@2[E + E_NF] {
-        soit nq = 2 - (@2[PG_F + 8 * f + 2] == @2[PG_F + 8 * f + 3]);
-        pour t dans 0..nq {
-            pour k3 dans 0..3 { o32(c, sommet_tri(f, t, k3)); }
-        }
-    }
-    si fermer(c) != 0 { retour 0; }
-    retour nt;
-}
-fonction exporter_stl(nom: texte) {
-    mailler();
-    soit nt = nb_triangles();
-    si nt == 0 { retour 0; }
-    soit d = ech_export();
-    soit c = ouvrir_ecriture("octets:" + nom);
-    si c == 0 - 1 { retour 0; }
-    soit tete = "Gobatix (Vercintorix), STL binaire";
-    pour i dans 0..80 {
-        si i < longueur(tete) { ecrire_car(c, car(tete, i) & 255); } sinon { ecrire_car(c, 32); }
-    }
-    o32(c, nt);
-    pour f dans 0..@2[E + E_NF] {
-        soit nq = 2 - (@2[PG_F + 8 * f + 2] == @2[PG_F + 8 * f + 3]);
-        pour t dans 0..nq {
-            soit a = PG_S + 16 * sommet_tri(f, t, 0);
-            soit b = PG_S + 16 * sommet_tri(f, t, 1);
-            soit e = PG_S + 16 * sommet_tri(f, t, 2);
-            // la normale : le produit vectoriel des deux côtés (en 1/16 de point), à l'unité
-            soit ux = (@2[b] - @2[a]) .>> 12;
-            soit uy = (@2[b + 1] - @2[a + 1]) .>> 12;
-            soit uz = (@2[b + 2] - @2[a + 2]) .>> 12;
-            soit vx = (@2[e] - @2[a]) .>> 12;
-            soit vy = (@2[e + 1] - @2[a + 1]) .>> 12;
-            soit vz = (@2[e + 2] - @2[a + 2]) .>> 12;
-            soit nx = uy * vz - uz * vy;
-            soit ny = uz * vx - ux * vz;
-            soit nz = ux * vy - uy * vx;
-            soit nn = max(1, su_racine(nx * nx + ny * ny + nz * nz));
-            o32(c, f32_bits(nx, nn));
-            o32(c, f32_bits(ny, nn));
-            o32(c, f32_bits(nz, nn));
-            pour k dans 0..3 {
-                soit p = PG_S + 16 * sommet_tri(f, t, k);
-                pour k2 dans 0..3 { o32(c, f32_bits(@2[p + k2], d)); }
-            }
-            ecrire_car(c, 0);
-            ecrire_car(c, 0);
-        }
-    }
-    si fermer(c) != 0 { retour 0; }
-    retour nt;
-}
-fonction exporter_ply(nom: texte) {
-    mailler();
-    soit ns = @2[E + E_NS];
-    si ns == 0 { retour 0; }
-    soit c = ouvrir_ecriture(nom);
-    si c == 0 - 1 { retour 0; }
-    soit ech = max(1, @2[E + E_N] / 256);
-    ecrire_texte(c, "ply\nformat ascii 1.0\ncomment Gobatix (Vercintorix)\nelement vertex " + texte(ns) + "\nproperty float x\nproperty float y\nproperty float z\n");
-    ecrire_texte(c, "property uchar red\nproperty uchar green\nproperty uchar blue\nelement face " + texte(@2[E + E_NF]) + "\nproperty list uchar int vertex_indices\nend_header\n");
-    pour s dans 0..ns {
-        soit p = PG_S + 16 * s;
-        pour k dans 0..3 { ecrire_mille(c, (@2[p + k] * 1000 >> 16) / ech); }
-        soit cl = @2[p + 3];
-        ecrire_texte(c, texte((cl >> 16) & 255) + " " + texte((cl >> 8) & 255) + " " + texte(cl & 255) + "\n");
-    }
-    pour f dans 0..@2[E + E_NF] {
-        soit nc = 4 - (@2[PG_F + 8 * f + 2] == @2[PG_F + 8 * f + 3]);
-        ecrire_nombre(c, nc);
-        pour k3 dans 0..nc {
-            ecrire_car(c, 32);
-            ecrire_nombre(c, @2[PG_F + 8 * f + k3]);
-        }
-        ecrire_car(c, 10);
-    }
-    si fermer(c) != 0 { retour 0; }
-    retour @2[E + E_NF];
-}
-
-// ---- la toile en JPEG
-fonction jp_t() { retour [1448, 1448, 1448, 1448, 1448, 1448, 1448, 1448, 2009, 1703, 1138, 400, (0 - 400), (0 - 1138), (0 - 1703), (0 - 2009), 1892, 784, (0 - 784), (0 - 1892), (0 - 1892), (0 - 784), 784, 1892, 1703, (0 - 400), (0 - 2009), (0 - 1138), 1138, 2009, 400, (0 - 1703), 1448, (0 - 1448), (0 - 1448), 1448, 1448, (0 - 1448), (0 - 1448), 1448, 1138, (0 - 2009), 400, 1703, (0 - 1703), (0 - 400), 2009, (0 - 1138), 784, (0 - 1892), 1892, (0 - 784), (0 - 784), 1892, (0 - 1892), 784, 400, (0 - 1138), 1703, (0 - 2009), 2009, (0 - 1703), 1138, (0 - 400)]; }
-fonction jp_zz() { retour [0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63]; }
-fonction jp_ql() { retour [16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99]; }
-fonction jp_qc() { retour [17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99]; }
-fonction jp_bits(k) {
-    si k == 0 { retour [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]; }
-    si k == 1 { retour [0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 125]; }
-    si k == 2 { retour [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]; }
-    retour [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 119];
-}
-fonction jp_vals(k) {
-    si k == 0 || k == 2 { retour [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; }
+fonction combien_(k): entier[] { retour selon k { 0 { [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0] } 1 { [0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 125] } 2 { [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0] } autre { [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 119] } }; }
+fonction valeurs_(k): entier[] {
+    si k & 1 == 0 { retour [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; }
     si k == 1 { retour [1, 2, 3, 0, 4, 17, 5, 18, 33, 49, 65, 6, 19, 81, 97, 7, 34, 113, 20, 50, 129, 145, 161, 8, 35, 66, 177, 193, 21, 82, 209, 240, 36, 51, 98, 114, 130, 9, 10, 22, 23, 24, 25, 26, 37, 38, 39, 40, 41, 42, 52, 53, 54, 55, 56, 57, 58, 67, 68, 69, 70, 71, 72, 73, 74, 83, 84, 85, 86, 87, 88, 89, 90, 99, 100, 101, 102, 103, 104, 105, 106, 115, 116, 117, 118, 119, 120, 121, 122, 131, 132, 133, 134, 135, 136, 137, 138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164, 165, 166, 167, 168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194, 195, 196, 197, 198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217, 218, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250]; }
     retour [0, 1, 2, 3, 17, 4, 5, 33, 49, 6, 18, 65, 81, 7, 97, 113, 19, 34, 50, 129, 8, 20, 66, 145, 161, 177, 193, 9, 35, 51, 82, 240, 21, 98, 114, 209, 10, 22, 36, 52, 225, 37, 241, 23, 24, 25, 26, 38, 39, 40, 41, 42, 53, 54, 55, 56, 57, 58, 67, 68, 69, 70, 71, 72, 73, 74, 83, 84, 85, 86, 87, 88, 89, 90, 99, 100, 101, 102, 103, 104, 105, 106, 115, 116, 117, 118, 119, 120, 121, 122, 130, 131, 132, 133, 134, 135, 136, 137, 138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164, 165, 166, 167, 168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194, 195, 196, 197, 198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217, 218, 226, 227, 228, 229, 230, 231, 232, 233, 234, 242, 243, 244, 245, 246, 247, 248, 249, 250];
 }
-// les codes de Huffman d'une table (la norme, annexe C) : le code de chaque valeur, et sa longueur
-fonction jp_huffman(k) {
-    soit b = jp_bits(k);
-    soit v = jp_vals(k);
-    soit code = 0;
-    soit n = 0;
-    pour l dans 0..16 {
-        pour i dans 0..b[l] {
-            soit x = v[n];
-            @2[JH + k * 2048 + x] = code;
-            @2[JH + k * 2048 + 1024 + x] = l + 1;
-            code = code + 1;
-            n = n + 1;
-        }
-        code = code << 1;
-    }
+fonction huffman(k) { soit b = combien_(k); soit v = valeurs_(k); soit code_ = 0; soit n = 0; pour l dans 0..16 { pour i dans 0..b[l] { soit p = k * 2048 + v[n]; @codes_[p] = code_; @codes_[p + 1024] = l + 1; code_ += 1; n += 1; } code_ = code_ << 1; } }
+fonction bits(j: Jpeg, v, n) {
+    soit w = (j.reste_b << n) | (v & ((1 << n) - 1)); soit k = j.nb + n;
+    tantque k >= 8 { soit o = (w >> (k - 8)) & 255; ecrire_car(j.c, o); si o == 255 { ecrire_car(j.c, 0); } k -= 8; }
+    j.reste_b = w & ((1 << k) - 1); j.nb = k;
 }
-fonction jp_bits_ecrire(v, n) {
-    soit c = @2[E + E_JC];
-    soit tampon = (@2[E + E_JB] << n) | (v & ((1 << n) - 1));
-    soit nb = @2[E + E_JN] + n;
-    tantque nb >= 8 {
-        soit o = (tampon >> (nb - 8)) & 255;
-        ecrire_car(c, o);
-        si o == 255 { ecrire_car(c, 0); }
-        nb = nb - 8;
-    }
-    @2[E + E_JB] = tampon & ((1 << nb) - 1);
-    @2[E + E_JN] = nb;
+fonction code(j: Jpeg, k, x) { bits(j, @codes_[k * 2048 + x], @codes_[k * 2048 + 1024 + x]); }
+fonction taille_(v) { soit a = abs(v); soit n = 0; tantque a != 0 { n += 1; a = a >> 1; } retour n; }
+fonction valeur(j: Jpeg, v, n) { bits(j, si v < 0 { v - 1 } sinon { v }, n); }
+// un carré : la lumière (0) ou une couleur (1, 2), ses cosinus pliés (les sommes pour les fréquences paires, les différences pour les impaires), sa quantification
+fonction carre(k, quoi, bx, by, lire: fonction(entier): entier, l, h) {
+    soit t = 4194304 + 128 * k; soit cf = 64 * k; soit q = si quoi > 0 { 64 } sinon { 0 };
+    pour y dans 0..8 { soit yy = min(h - 1, by * 8 + y) * l; pour x dans 0..8 {
+        soit w = lire(yy + min(l - 1, bx * 8 + x)); soit r = (w >> 16) & 255; soit g = (w >> 8) & 255; soit b = w & 255;
+        @carres[t + 64 + 8 * y + x] = selon quoi { 0 { ((77 * r + 150 * g + 29 * b + 128) >> 8) - 128 } 1 { (128 * b - 43 * r - 85 * g + 128) .>> 8 } autre { (128 * r - 107 * g - 21 * b + 128) .>> 8 } };
+    } }
+    pour y dans 0..8 { soit e = t + 64 + 8 * y; pour u dans 0..8 { soit s = 0; pour x dans 0..4 { s += @reste_[128 + 8 * u + x] * si u & 1 == 1 { @carres[e + x] - @carres[e + 7 - x] } sinon { @carres[e + x] + @carres[e + 7 - x] }; } @carres[t + 8 * y + u] = s; } }
+    pour u dans 0..8 { pour v dans 0..8 {
+        soit s = 0; pour y dans 0..4 { s += @reste_[128 + 8 * v + y] * si v & 1 == 1 { @carres[t + 8 * y + u] - @carres[t + 8 * (7 - y) + u] } sinon { @carres[t + 8 * y + u] + @carres[t + 8 * (7 - y) + u] }; }
+        soit d = @reste_[q + 8 * v + u] << 24; @carres[cf + 8 * v + u] = si s < 0 { 0 - (d / 2 - s) / d } sinon { (s + d / 2) / d };
+    } }
 }
-fonction jp_code(k, x) { jp_bits_ecrire(@2[JH + k * 2048 + x], @2[JH + k * 2048 + 1024 + x]); }
-fonction jp_taille(v) {
-    soit a = v;
-    si v .< 0 { a = 0 - v; }
-    soit n = 0;
-    tantque a != 0 {
-        n = n + 1;
-        a = a >> 1;
-    }
-    retour n;
-}
-fonction jp_valeur(v, n) {
-    si v .< 0 { jp_bits_ecrire(v - 1, n); } sinon { jp_bits_ecrire(v, n); }
-}
-// 0.929 : la DCT et la quantification d'un bloc (composante comp : 0 la lumière, 1 et 2 les couleurs), lues dans l'image,
-// rangées en JCF (64 coefficients, l'ordre naturel) ; sans tas : elle tourne sur tous les cœurs (en bandes)
-constante JCF = 138 << 24;          // les coefficients d'une bande de blocs
-constante JTM = 139 << 24;          // le calcul en cours de chaque bloc
-constante JTT = 31960400;           // la table de la DCT (64), en 1/4096
-fonction jp_dct(k, comp, bx, by, p, l, h, t) {
-    soit tm = JTM + k * 128;
-    // le bloc, converti une fois (YCbCr, centré sur 0)
-    pour y dans 0..8 {
-        soit yy = min(h - 1, by * 8 + y);
-        pour x dans 0..8 {
-            soit px = @2[p + yy * l + min(l - 1, bx * 8 + x)];
-            soit r = (px >> 16) & 255;
-            soit g = (px >> 8) & 255;
-            soit bb = px & 255;
-            soit val = 0;
-            si comp == 0 { val = ((77 * r + 150 * g + 29 * bb + 128) >> 8) - 128; }
-            si comp == 1 { val = ((128 * bb - 43 * r - 85 * g + 128) .>> 8); }
-            si comp == 2 { val = ((128 * r - 107 * g - 21 * bb + 128) .>> 8); }
-            @2[tm + 64 + y * 8 + x] = val;
-        }
-    }
-    // les rangées : la DCT de 8 points, pliée (les sommes pour les fréquences paires, les différences pour les impaires)
-    pour y2 dans 0..8 {
-        soit e = tm + 64 + y2 * 8;
-        pour u dans 0..8 {
-            soit s = 0;
-            pour x2 dans 0..4 {
-                soit w = @2[e + x2] + @2[e + 7 - x2];
-                si (u & 1) == 1 { w = @2[e + x2] - @2[e + 7 - x2]; }
-                s = s + @2[JTT + u * 8 + x2] * w;
-            }
-            @2[tm + y2 * 8 + u] = s;
-        }
-    }
-    soit q = (comp > 0) * 64;
-    soit cf = JCF + k * 64;
-    pour u3 dans 0..8 {
-        pour v3 dans 0..8 {
-            soit s3 = 0;
-            pour y3 dans 0..4 {
-                soit w3 = @2[tm + y3 * 8 + u3] + @2[tm + (7 - y3) * 8 + u3];
-                si (v3 & 1) == 1 { w3 = @2[tm + y3 * 8 + u3] - @2[tm + (7 - y3) * 8 + u3]; }
-                s3 = s3 + @2[JTT + v3 * 8 + y3] * w3;
-            }
-            soit qq = @2[JQ + q + v3 * 8 + u3] << 24;
-            soit r3 = 0;
-            si s3 .< 0 { r3 = 0 - (((0 - s3) + qq / 2) / qq); } sinon { r3 = (s3 + qq / 2) / qq; }
-            @2[cf + v3 * 8 + u3] = r3;
-        }
-    }
-}
-// un bloc rangé (k) codé : ses coefficients (table q : 0 la lumière, 1 la couleur) ; rend le coefficient continu
-fonction jp_coder(k, zz, q, avant) {
-    soit cf = JCF + k * 64;
-    soit dc = @2[cf];
-    soit diff = dc - avant;
-    soit n = jp_taille(diff);
-    jp_code(q * 2, n);
-    si n > 0 { jp_valeur(diff, n); }
+fonction coder(j: Jpeg, k, z: entier[], q, avant) {
+    soit cf = 64 * k; soit dc = @carres[cf]; soit n = taille_(dc - avant); code(j, q * 2, n); si n > 0 { valeur(j, dc - avant, n); }
     soit course = 0;
     pour i dans 1..64 {
-        soit a = @2[cf + zz[i]];
-        si a == 0 {
-            course = course + 1;
-        } sinon {
-            tantque course > 15 {
-                jp_code(q * 2 + 1, 240);
-                course = course - 16;
-            }
-            soit n2 = jp_taille(a);
-            jp_code(q * 2 + 1, (course << 4) | n2);
-            jp_valeur(a, n2);
-            course = 0;
-        }
+        soit a = @carres[cf + z[i]]; si a == 0 { course += 1; continuer; }
+        tantque course > 15 { code(j, q * 2 + 1, 240); course -= 16; }
+        n = taille_(a); code(j, q * 2 + 1, (course << 4) | n); valeur(j, a, n); course = 0;
     }
-    si course > 0 { jp_code(q * 2 + 1, 0); }
+    si course > 0 { code(j, q * 2 + 1, 0); }
     retour dc;
 }
-fonction o16b(c, v) {
-    ecrire_car(c, (v >> 8) & 255);
-    ecrire_car(c, v & 255);
-}
-// l'image du cube à l'adresse p, l x h points (0xRRGGBB), en JPEG ; 1, ou 0
-fonction jpeg(nom: texte, p, l, h, qualite) {
-    soit c = ouvrir_ecriture("octets:" + nom);
-    si c == 0 - 1 { retour 0; }
-    soit m = marquer_tas();
-    @2[E + E_JC] = c;
-    @2[E + E_JB] = 0;
-    @2[E + E_JN] = 0;
-    pour k dans 0..4 { jp_huffman(k); }
-    soit e = 200 - 2 * qualite;
-    si qualite < 50 { e = 5000 / max(1, qualite); }
-    soit ql = jp_ql();
-    soit qc = jp_qc();
-    pour i dans 0..64 {
-        @2[JQ + i] = min(255, max(1, (ql[i] * e + 50) / 100));
-        @2[JQ + 64 + i] = min(255, max(1, (qc[i] * e + 50) / 100));
+fonction o16(c, v) { ecrire_car(c, (v >> 8) & 255); ecrire_car(c, v & 255); }
+// lire(p) : la couleur du point p, rangée après rangée ; qualite : 1 à 100
+fonction jpeg(nom: texte, lire: fonction(entier): entier, l, h, qualite) {
+    soit c = ouvrir_ecriture("octets:" + nom); si c == -1 { retour 0; }
+    soit j = Jpeg { c: c }; soit z = zigzag(); soit e = si qualite < 50 { 5000 / max(1, qualite) } sinon { 200 - 2 * qualite };
+    pour k dans 0..4 { huffman(k); } pour q dans 0..2 { pour i, x dans finesse_(q) { @reste_[64 * q + i] = borne((x * e + 50) / 100, 1, 255); } } pour i, x dans cosinus() { @reste_[128 + i] = x; }
+    o16(c, 0xFFD8); o16(c, 0xFFE0); o16(c, 16); pour x dans [74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0] { ecrire_car(c, x); }
+    pour q dans 0..2 { o16(c, 0xFFDB); o16(c, 67); ecrire_car(c, q); pour x dans z { ecrire_car(c, @reste_[64 * q + x]); } }
+    o16(c, 0xFFC0); o16(c, 17); ecrire_car(c, 8); o16(c, h); o16(c, l); ecrire_car(c, 3); pour k dans 1..4 { ecrire_car(c, k); ecrire_car(c, 17); ecrire_car(c, k > 1); }
+    pour k dans 0..4 { soit v = valeurs_(k); o16(c, 0xFFC4); o16(c, 19 + longueur(v)); ecrire_car(c, ((k & 1) << 4) | (k >> 1)); pour x dans combien_(k) { ecrire_car(c, x); } pour x dans v { ecrire_car(c, x); } }
+    o16(c, 0xFFDA); o16(c, 12); ecrire_car(c, 3); pour k dans 1..4 { ecrire_car(c, k); ecrire_car(c, si k == 1 { 0 } sinon { 17 }); } ecrire_car(c, 0); ecrire_car(c, 63); ecrire_car(c, 0);
+    soit a: entier[] = [0, 0, 0]; soit nx = (l + 7) / 8; soit ny = (h + 7) / 8; soit y0 = 0;
+    // par bandes de seize rangées de carrés : la transformée sur tous les cœurs, puis le code, dans l'ordre
+    tantque y0 < ny {
+        soit n = min(16, ny - y0) * nx;
+        pour k dans 0..3 * n en bandes { carre(k, k % 3, k / 3 % nx, y0 + k / 3 / nx, lire, l, h); }
+        pour k dans 0..3 * n { a[k % 3] = coder(j, k, z, si k % 3 == 0 { 0 } sinon { 1 }, a[k % 3]); }
+        y0 += 16;
     }
-    soit zz = jp_zz();
-    soit t = jp_t();
-    pour it dans 0..64 { @2[JTT + it] = t[it]; }
-    // SOI, APP0 (JFIF 1.1)
-    o16b(c, 0xFFD8);
-    o16b(c, 0xFFE0);
-    o16b(c, 16);
-    pour o dans [74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0] { ecrire_car(c, o); }
-    // DQT : les deux tables, dans l'ordre du zigzag
-    pour tq dans 0..2 {
-        o16b(c, 0xFFDB);
-        o16b(c, 67);
-        ecrire_car(c, tq);
-        pour i2 dans 0..64 { ecrire_car(c, @2[JQ + tq * 64 + zz[i2]]); }
-    }
-    // SOF0 : 8 bits, h x l, trois composantes sans sous-échantillonnage
-    o16b(c, 0xFFC0);
-    o16b(c, 17);
-    ecrire_car(c, 8);
-    o16b(c, h);
-    o16b(c, l);
-    ecrire_car(c, 3);
-    pour cp dans 1..4 {
-        ecrire_car(c, cp);
-        ecrire_car(c, 17);
-        ecrire_car(c, (cp > 1));
-    }
-    // DHT : les quatre tables
-    pour k2 dans 0..4 {
-        soit b = jp_bits(k2);
-        soit v = jp_vals(k2);
-        o16b(c, 0xFFC4);
-        o16b(c, 19 + longueur(v));
-        ecrire_car(c, ((k2 & 1) << 4) | (k2 >> 1));
-        pour i3 dans 0..16 { ecrire_car(c, b[i3]); }
-        pour i4 dans 0..longueur(v) { ecrire_car(c, v[i4]); }
-    }
-    // SOS
-    o16b(c, 0xFFDA);
-    o16b(c, 12);
-    ecrire_car(c, 3);
-    pour cs dans 1..4 {
-        ecrire_car(c, cs);
-        si cs == 1 { ecrire_car(c, 0); } sinon { ecrire_car(c, 17); }
-    }
-    ecrire_car(c, 0);
-    ecrire_car(c, 63);
-    ecrire_car(c, 0);
-    soit ay = 0;
-    soit acb = 0;
-    soit acr = 0;
-    soit nbx = (l + 7) / 8;
-    soit nby = (h + 7) / 8;
-    // par bandes de 16 rangées de blocs : la DCT sur tous les cœurs, puis le codage, dans l'ordre
-    soit by0 = 0;
-    tantque by0 < nby {
-        soit nb = min(16, nby - by0) * nbx;
-        pour kb dans 0..(nb * 3) en bandes { jp_dct(kb, kb % 3, (kb / 3) % nbx, by0 + (kb / 3) / nbx, p, l, h, t); }
-        pour kc dans 0..nb {
-            ay = jp_coder(kc * 3, zz, 0, ay);
-            acb = jp_coder(kc * 3 + 1, zz, 1, acb);
-            acr = jp_coder(kc * 3 + 2, zz, 1, acr);
-        }
-        by0 = by0 + 16;
-    }
-    // les derniers bits, complétés de 1
-    si @2[E + E_JN] > 0 { jp_bits_ecrire(127, 8 - @2[E + E_JN]); }
-    o16b(c, 0xFFD9);
-    soit ok = fermer(c) == 0;
-    rendre_tas(m);
-    retour ok;
-}
-
-// ---- le menu des exports (sous le bouton « Exporter »)
-constante E_EXPO = 337;
-fonction nom_export(k): texte {
-    si toile2d() == 1 {
-        si k == 0 { retour "PNG (.png), sans perte"; }
-        retour "JPEG (.jpg), qualité 92";
-    }
-    soit t = ["OBJ (.obj), le maillage fin", "OBJ (.obj), les polygones", "STL binaire (.stl)", "glTF binaire (.glb)", "PLY (.ply), couleurs"];
-    retour t[k];
-}
-fonction nb_exports() {
-    si toile2d() == 1 { retour 2; }
-    retour 5;
-}
-fonction dessiner_exports() {
-    soit x = VX + 376;
-    soit y = VY + 4;
-    soit n = nb_exports();
-    su_cadre(x, y, 290, 46 + 32 * n, 8, C_BORD, C_PANNEAU);
-    su_texte(x + 14, y + 10, "Exporter", C_LIN, 1);
-    pour k dans 0..n { su_bouton(x + 10, y + 40 + 32 * k, 270, 28, nom_export(k), 115 + k, 0); }
-}
-// l'export choisi (k) sous le nom du modèle ; ce qu'il en dit
-fonction exporter_choix(nom: texte, k): texte {
-    si toile2d() == 1 {
-        soit b = nom;
-        si finit_par(b, ".toile") == 1 { b = sous_texte(b, 0, longueur(b) - 6); }
-        si k == 0 {
-            si png(b + ".png", TO, tw(), tw()) == 1 { retour "exporté : " + b + ".png"; }
-            retour "impossible d'écrire " + b + ".png";
-        }
-        si jpeg(b + ".jpg", TO, tw(), tw(), 92) == 1 { retour "exporté : " + b + ".jpg"; }
-        retour "impossible d'écrire " + b + ".jpg";
-    }
-    soit b2 = nom;
-    si finit_par(b2, ".gob") == 1 { b2 = sous_texte(b2, 0, longueur(b2) - 4); }
-    soit f = "";
-    soit n = 0;
-    si k == 0 {
-        f = b2 + ".obj";
-        n = exporter(f);
-    }
-    si k == 1 {
-        f = b2 + "-polygones.obj";
-        n = exporter_polygones(f);
-    }
-    si k == 2 {
-        f = b2 + ".stl";
-        n = exporter_stl(f);
-    }
-    si k == 3 {
-        f = b2 + ".glb";
-        n = exporter_glb(f);
-    }
-    si k == 4 {
-        f = b2 + ".ply";
-        n = exporter_ply(f);
-    }
-    si n > 0 { retour "exporté : " + f + " (" + texte(n) + " faces)"; }
-    retour "impossible d'écrire " + f;
-}
-
-// ---- 0.931 : le .gob enrichi (le créateur, 20 décembre : « le .gob actuel est bien, il suffit de l'enrichir »).
-// Après la matière et la peau, des sections : un nom de 4 lettres, sa longueur (8 octets), ses octets. Une section
-// inconnue se saute : un Gobatix plus ancien lit ce qu'il connaît, un plus récent ajoute les siennes.
-//   MATI : la matière choisie (teinte, saturation, clarté, brillance, métal, matériau, relief : 7 x 8 octets)
-//   VUEC : la vue (les angles, la distance, ce que l'œil regarde : 6 x 8 octets)
-//   TOIL : la toile, si elle n'est pas blanche : son côté (4), puis des suites de points égaux, leur nombre (4) et leur
-//          couleur (3)
-//   FINS : la fin
-constante E_EXFMT = 392;            // le format d'export choisi
-fonction gob_nom(t: texte) {
-    soit v = 0;
-    pour i dans 0..4 { v = v | ((car(t, i) & 255) << (8 * i)); }
-    retour v;
-}
-fonction gob_sections_ecrire(c) {
-    octets(c, gob_nom("MATI"), 4);
-    octets(c, 56, 8);
-    pour k dans [E_TEI, E_SAT, E_CLA, E_BRI, E_MET, E_MATID, E_PROF] { octets(c, @2[E + k], 8); }
-    octets(c, gob_nom("VUEC"), 4);
-    octets(c, 48, 8);
-    pour k2 dans 0..6 { octets(c, @2[E + k2], 8); }
-    // la toile : seulement si l'on y a peint
-    soit w = tw();
-    soit blanche = 1;
-    pour i dans 0..(w * w) { si @2[TO + i] != 0xFFFFFF { blanche = 0; } }
-    si blanche == 0 {
-        // la longueur d'abord : compter les suites
-        soit ns = 0;
-        soit j = 0;
-        tantque j < w * w {
-            soit k3 = j + 1;
-            tantque k3 < w * w && @2[TO + k3] == @2[TO + j] { k3 = k3 + 1; }
-            ns = ns + 1;
-            j = k3;
-        }
-        octets(c, gob_nom("TOIL"), 4);
-        octets(c, 4 + 7 * ns, 8);
-        octets(c, w, 4);
-        soit j2 = 0;
-        tantque j2 < w * w {
-            soit k4 = j2 + 1;
-            tantque k4 < w * w && @2[TO + k4] == @2[TO + j2] { k4 = k4 + 1; }
-            octets(c, k4 - j2, 4);
-            octets(c, @2[TO + j2], 3);
-            j2 = k4;
-        }
-    }
-    octets(c, gob_nom("FINS"), 4);
-    octets(c, 0, 8);
-}
-fonction gob_sections_lire(c) {
-    soit nm = lire_octets(c, 4);
-    soit tours = 0;
-    tantque nm != gob_nom("FINS") && nm != 0xFFFFFFFF && tours < 64 {
-        soit l = lire_octets(c, 8);
-        si nm == gob_nom("MATI") && l == 56 {
-            pour k dans [E_TEI, E_SAT, E_CLA, E_BRI, E_MET, E_MATID, E_PROF] { @2[E + k] = lire_octets(c, 8); }
-        } sinon si nm == gob_nom("VUEC") && l == 48 {
-            pour k2 dans 0..6 { @2[E + k2] = lire_octets(c, 8); }
-        } sinon si nm == gob_nom("TOIL") {
-            soit w = lire_octets(c, 4);
-            si w == 512 || w == 1024 || w == 2048 || w == 4096 {
-                @2[E + E_TW] = w;
-                soit j = 0;
-                tantque j < w * w {
-                    soit n = lire_octets(c, 4);
-                    soit col = lire_octets(c, 3);
-                    si n == 0 || n > w * w - j { n = w * w - j; }
-                    pour i dans j..(j + n) { @2[TO + i] = col; }
-                    j = j + n;
-                }
-                toile_neuve_sans_effacer();
-            } sinon {
-                pour q dans 4..l { lire_car(c); }
-            }
-        } sinon {
-            // une section inconnue : sautée
-            pour q2 dans 0..l { lire_car(c); }
-        }
-        nm = lire_octets(c, 4);
-        tours = tours + 1;
-    }
-}
-fonction toile_neuve_sans_effacer() {
-    @2[E + E_TU] = 0;
-    @2[E + E_TU + 1] = 0;
-    @2[E + E_TU + 2] = 0;
-    @2[E + E_TRN] = 0;
-    @2[E + E_TSER] = @2[E + E_TSER] + 1;
-    toile_cadrer();
+    si j.nb > 0 { bits(j, 127, 8 - j.nb); }
+    o16(c, 0xFFD9); retour fermer(c) == 0;
 }

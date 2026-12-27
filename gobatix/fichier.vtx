@@ -1,0 +1,97 @@
+// machine : lugus
+// Le fichier .gob : « GOBATIX2 », la finesse (4 octets) ; chaque bloc qui n'est pas vide : son numéro (4), sa valeur de Belnap (1), puis son mot (8), ou, au bord, des suites
+// de points égaux : leur nombre (2), leur mot (8). 0xFFFFFFFF finit la liste. Puis les peaux, de même (les mots ont 7 octets) ; puis des sections nommées : quatre lettres,
+// leur longueur (8 octets). MATI : le pinceau ; VUEC : l'œil ; FINS : la fin. Une section que ce Gobatix ne connaît pas est gardée telle quelle, et réécrite.
+dunon;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+
+cube inconnues @2 frequence 88;                 // les sections qu'on ne connaît pas, octet par octet
+constante TETE = 0x3258495441424F47;            // « GOBATIX2 »
+constante TETE_1 = 0x3158495441424F47;          // « GOBATIX1 » : les points d'un cube de 256, à la suite
+constante FIN = 0xFFFFFFFF;
+
+structure Gob { mati: entier[], vuec: entier[], gardes, dit: texte }
+
+fonction octets(c, v, n) { pour i dans 0..n { ecrire_car(c, (v >> (8 * i)) & 255); } }
+fonction lire_octets(c, n) { soit v = 0; pour i dans 0..n { v = v | ((lire_car(c) & 255) << (8 * i)); } retour v; }
+fonction nom_de(t: texte) { retour car(t, 0) | (car(t, 1) << 8) | (car(t, 2) << 16) | (car(t, 3) << 24); }
+
+fonction suites(c, q: fonction(entier): entier, p, taille) {
+    soit i = 0;
+    tantque i < 512 { soit w = q(p + i); soit k = i + 1; tantque k < 512 && q(p + k) == w { k += 1; } octets(c, k - i, 2); octets(c, w, taille); i = k; }
+}
+fonction point_(p) { retour @ma.points(0)[p]; }
+fonction peau_(p) { retour @ma.peaux(0)[p]; }
+fonction enregistrer(m: ma.Matiere, g: Gob, nom: texte) {
+    soit c = ouvrir_ecriture("octets:" + nom);
+    si c == -1 { g.dit = "ce fichier ne peut pas s'écrire : " + nom; retour 0; }
+    octets(c, TETE, 8); octets(c, m.n, 4); soit nb = m.n >> 3;
+    pour x dans 0..nb { pour y dans 0..nb { pour b dans (x << 14) + (y << 7)..(x << 14) + (y << 7) + nb {
+        soit e = @ma.blocs[b];
+        si e == 0 { continuer; }
+        octets(c, b, 4); octets(c, e & 3, 1);
+        si e & 3 != 3 { octets(c, e >> 2, 8); } sinon { suites(c, point_, (e >> 2) * 512, 8); }
+    } } }
+    octets(c, FIN, 4);
+    pour x dans 0..nb { pour y dans 0..nb { pour b dans (x << 14) + (y << 7)..(x << 14) + (y << 7) + nb {
+        soit e = @ma.blocs[b];
+        si e & 3 != 3 { continuer; }
+        soit p = (e >> 2) * 512; soit a = 0;
+        pour i dans p..p + 512 { a = a | @ma.peaux(0)[i]; }
+        si a != 0 { octets(c, b, 4); suites(c, peau_, p, 7); }
+    } } }
+    octets(c, FIN, 4);
+    octets(c, nom_de("MATI"), 4); octets(c, 8 * longueur(g.mati), 8); pour x dans g.mati { octets(c, x, 8); }
+    octets(c, nom_de("VUEC"), 4); octets(c, 8 * longueur(g.vuec), 8); pour x dans g.vuec { octets(c, x, 8); }
+    pour i dans 0..g.gardes { ecrire_car(c, @inconnues[i]); }
+    octets(c, nom_de("FINS"), 4); octets(c, 0, 8);
+    si fermer(c) != 0 { g.dit = "le disque n'a pas tout pris : " + nom; retour 0; }
+    m.change = 0; g.dit = "enregistré"; retour 1;
+}
+fonction ouvrir(m: ma.Matiere, g: Gob, nom: texte) {
+    soit c = ouvrir_lecture("octets:" + nom);
+    si c == -1 { g.dit = nom + " : introuvable"; retour 0; }
+    soit tete = lire_octets(c, 8);
+    si tete == TETE_1 { ouvrir_premier(m, c); fermer(c); g.gardes = 0; g.dit = "relu (le premier format)"; retour 1; }
+    soit n = lire_octets(c, 4);
+    si tete != TETE || (n != 256 && n != 512 && n != 1024) { fermer(c); g.dit = "ce n'est pas un modèle de Gobatix"; retour 0; }
+    ma.vider(m, n);
+    soit b = lire_octets(c, 4);
+    tantque b < 2097152 {
+        soit q = lire_octets(c, 1);
+        si q == 3 && m.cases < ma.CASES {
+            soit p = m.cases * 512; @ma.blocs[b] = (m.cases << 2) | 3; m.cases += 1; soit i = 0;
+            tantque i < 512 { soit k = lire_octets(c, 2); soit w = lire_octets(c, 8); si k == 0 || k > 512 - i { k = 512 - i; } pour j dans p + i..p + i + k { @ma.points(0)[j] = w; } i += k; }
+        } sinon { @ma.blocs[b] = (lire_octets(c, 8) << 2) | (q & 3); }
+        b = lire_octets(c, 4);
+    }
+    // la peau, si le fichier en a une (à la fin d'un fichier, lire_car rend -1 : le bloc lu vaut 0xFFFFFFFF)
+    b = lire_octets(c, 4);
+    tantque b < 2097152 {
+        soit e = @ma.blocs[b]; soit p = (e >> 2) * 512; soit i = 0;
+        tantque i < 512 { soit k = lire_octets(c, 2); soit w = lire_octets(c, 7); si k == 0 || k > 512 - i { k = 512 - i; } si e & 3 == 3 { m.peinte = 1; pour j dans p + i..p + i + k { @ma.peaux(0)[j] = w; } } i += k; }
+        b = lire_octets(c, 4);
+    }
+    g.gardes = 0; soit s = lire_octets(c, 4); soit tours = 0;
+    tantque s != nom_de("FINS") && s != FIN && tours < 64 {
+        soit l = lire_octets(c, 8);
+        si s == nom_de("MATI") && l == 56 { g.mati = []; pour k dans 0..7 { ajouter(g.mati, lire_octets(c, 8)); } }
+        sinon si s == nom_de("VUEC") && l == 48 { g.vuec = []; pour k dans 0..6 { ajouter(g.vuec, lire_octets(c, 8)); } }
+        sinon si g.gardes + l + 12 < 16777216 { pour i dans 0..4 { garder(g, s >> (8 * i)); } pour i dans 0..8 { garder(g, l >> (8 * i)); } pour i dans 0..l { garder(g, lire_car(c)); } }
+        sinon { pour i dans 0..l { lire_car(c); } }
+        s = lire_octets(c, 4); tours += 1;
+    }
+    ma.distances(m); ma.tout_dire(m); fermer(c); m.change = 0; m.a_voir = 1; g.dit = "ouvert"; retour 1;
+}
+fonction garder(g: Gob, x) { @inconnues[g.gardes] = x & 255; g.gardes += 1; }
+fonction ouvrir_premier(m: ma.Matiere, c) {
+    ma.vider(m, 256); soit p = 0;
+    tantque p < 16777216 {
+        soit n = lire_octets(c, 4); soit w = lire_octets(c, 8);
+        si n == 0 || n > 16777216 - p { n = 16777216 - p; w = 0; }
+        si w != 0 { pour k dans p..p + n { ma.ecrire_pt(m, k >> 16, (k >> 8) & 255, k & 255, w); } }
+        p += n; ma.oublier(m);
+    }
+    m.change = 0;
+}

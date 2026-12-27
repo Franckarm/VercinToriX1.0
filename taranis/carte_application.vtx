@@ -1,0 +1,40 @@
+// 0.958 : la carte graphique dans une application : seules les boucles « en segments » y vont, et les pages n'y passent que quand on le dit.
+// Sans carte, les mêmes mots ne font rien, et le programme rend les mêmes nombres.
+dunon;
+taranis_dire;
+cube lu_ @2 frequence 40;
+cube ecrit_ @2 frequence 41;
+cube tiers_ @2 frequence 42;
+fonction f(x) {
+    soit r = @lu_[x & 65535];
+    si x > 5 && @lu_[(x + 1) & 65535] > 100 { r = r + 1; }
+    si x < 3 || @lu_[(x + 2) & 65535] == 7 { r = r + 100000; }
+    retour r;
+}
+fonction temoin(n) { soit s = 0; pour i dans 0..n { s = (s * 31 + f(i)) & 0xFFFFFFFFFF; } retour s; }
+soit n = 300000;
+pour i dans 0..70000 { @lu_[i] = i * 7; }
+@tiers_[5] = 12;
+soit carte = carte_ouverte();
+carte_lit(40, 65536);
+carte_ecrit(41, n);
+pour tour dans 0..3 {
+    soit voulu = temoin(n);
+    pour i dans 0..n en segments { @ecrit_[i] = f(i); }
+    soit s = 0;
+    pour i dans 0..n { s = (s * 31 + @ecrit_[i]) & 0xFFFFFFFFFF; }
+    afficher(tour, s == voulu, voulu);
+    @lu_[tour] = 1000 + tour;                    // le processeur change un mot : il le dit
+    carte_change(40, tour, 1);
+}
+soit t = tableau(8);
+pour i dans 0..8 en bandes { t[i] = @lu_[i] + @tiers_[5]; }
+afficher(t[3]);
+pour i dans 0..n en segments { @ecrit_[i] = f(i) + 1; }
+afficher(@ecrit_[7]);                            // le processeur lit : cette page redescend
+si nombre_arguments() > 0 {
+    afficher("carte :", carte);
+    pour i dans 0..n en segments { @ecrit_[i] = f(i); }
+    pour i dans 0..8 en bandes { t[i] = @ecrit_[i * 30000]; }     // un fil ne va pas chercher une page sur la carte : c'est une erreur, dite
+    afficher(t[3]);
+}

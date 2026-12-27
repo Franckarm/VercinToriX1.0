@@ -1,0 +1,216 @@
+// machine : lugus
+// Les gestes sur la matière : un trait de la souris, coup après coup. Le pinceau épouse la peau (sa normale) et tourne avec le trait.
+// L'écran dit où (le rayon de la vue), la matière dit quoi : ce module fait le lien, et ne dessine rien.
+dunon;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+importer "vue.vtx" comme vu;
+
+enumeration Pointe { boule, cube, cylindre, disque, anneau, pointe }                 // la forme du pinceau ; pour peindre : doux, carré, dur, plume, cercle, bombe
+structure Reglages { coup: ma.Coup, graver, rayon, force, pointe: Pointe, symetrie,  // rayon : en points d'un cube de 256 ; graver : creuser fin, d'un cinquième
+                     couleur, brillance, metal, materiau }
+structure Trait {
+    x, y, z, sx, sy, sz, arc, dab,                                                   // le dernier coup (1/65536 de point) ; le sens du trait ; le chemin fait ; le numéro du coup
+    px, py, pz, attend, ax, ay, acx, acy, acz,                                       // le coup de peinture d'avant ; le premier coup d'un trait, qui attend le second pour savoir son sens
+    lie, lx, ly, lz, dx_, dy_, dz_,                                                  // la boule d'avant (poser, creuser) : le trait est un fil, pas un chapelet ; de combien elle sortait de la peau
+    tx, ty, prof, mx, my, mz                                                         // tirer : d'où, à quelle profondeur
+}
+fonction matiere(r: Reglages) { retour (r.couleur & 0xFFFFFF) | (r.brillance << 32) | (r.metal << 40) | (r.materiau << 48); }
+
+// où le rayon du point (sx, sy) touchait au début du geste
+fonction debut(v: vu.Vue) {
+    si v.carte { soit s = 0; pour k dans 0..(v.l * v.h + 65535) >> 16 { s += @vu.touches[k << 16]; } v.temoin = s; }      // chaque page redescend de la carte, avant que les fils la lisent
+    pour j dans 0..v.h en bandes { pour i dans j * v.l..(j + 1) * v.l { @vu.touches_avant[i] = @vu.touches[i]; } }
+    v.pasg = v.pasf;
+}
+fonction profond(v: vu.Vue, sx, sy) {
+    si sx < 0 || sy < 0 || sx >= v.l || sy >= v.h { retour 0; }
+    soit p = v.pasg; si v.carte { retour @vu.touches_avant[sy / p * ((v.l + p - 1) / p) + sx / p]; }
+    retour @vu.touches_avant[min(v.h - 1, sy / p * p + p / 2) * v.l + min(v.l - 1, sx / p * p + p / 2)];
+}
+fonction lieu_x(v: vu.Vue, sx, sy, t) { retour v.o.ox + ((vu.vx_(v, sx, sy) * t) .>> 8); }
+fonction lieu_y(v: vu.Vue, sx, sy, t) { retour v.o.oy + ((vu.vy_(v, sx, sy) * t) .>> 8); }
+fonction lieu_z(v: vu.Vue, sx, sy, t) { retour v.o.oz + ((vu.vz_(v, sx, sy) * t) .>> 8); }
+
+// ---- le repère du pinceau là où il touche : n la normale de la peau (vers dehors), u le sens du trait couché sur la peau, v le troisième
+fonction unite(x, y, z): (entier, entier, entier) { soit l = ma.racine_e(x * x + y * y + z * z); si l == 0 { retour (0, 0, 0); } retour (x * 65536 / l, y * 65536 / l, z * 65536 / l); }
+fonction coucher(m: ma.Matiere, v: vu.Vue, t: Trait) {
+    soit f = m.f; soit o = v.o; soit cx = f.x << 8; soit cy = f.y << 8; soit cz = f.z << 8; soit e = 131072;
+    soit nx = 0; soit ny = 0; soit nz = 0; soit ux = 0; soit uy = 0; soit uz = 0;
+    (nx, ny, nz) = unite(ma.champ(m, cx - e, cy, cz) - ma.champ(m, cx + e, cy, cz), ma.champ(m, cx, cy - e, cz) - ma.champ(m, cx, cy + e, cz), ma.champ(m, cx, cy, cz - e) - ma.champ(m, cx, cy, cz + e));
+    si nx == 0 && ny == 0 && nz == 0 { nx = 0 - o.fx; ny = 0 - o.fy; nz = 0 - o.fz; }                // loin de toute peau : face à l'œil
+    // le trait : son sens, ôté de ce qui va selon la normale ; pas encore de trait : la droite de l'écran
+    soit d = (t.sx * nx + t.sy * ny + t.sz * nz) .>> 16;
+    (ux, uy, uz) = unite(t.sx - ((d * nx) .>> 16), t.sy - ((d * ny) .>> 16), t.sz - ((d * nz) .>> 16));
+    si ux == 0 && uy == 0 && uz == 0 {
+        soit d2 = (o.dx * nx + o.dy * ny + o.dz * nz) .>> 16;
+        (ux, uy, uz) = unite(o.dx - ((d2 * nx) .>> 16), o.dy - ((d2 * ny) .>> 16), o.dz - ((d2 * nz) .>> 16));
+        si ux == 0 && uy == 0 && uz == 0 { (ux, uy, uz) = unite(ny, 0 - nz, nx); }
+    }
+    f.ux = ux; f.uy = uy; f.uz = uz; f.nx = nx; f.ny = ny; f.nz = nz;
+    f.vx = (uy * nz - uz * ny) .>> 16; f.vy = (uz * nx - ux * nz) .>> 16; f.vz = (ux * ny - uy * nx) .>> 16; f.couchee = 1;
+}
+// la forme du pinceau, de rayon r (1/256 de point), posée dans m.f
+fonction former_pinceau(m: ma.Matiere, v: vu.Vue, t: Trait, p: Pointe, creux, r) {
+    soit f = m.f; f.sorte = ma.Sorte.boule; f.a = r; f.sin_ = 0; f.cos_ = ma.UN; f.couchee = 0;
+    si p == Pointe.boule { retour; }
+    coucher(m, v, t);
+    si p == Pointe.cube { f.sorte = ma.Sorte.boite; f.a = r * 3 / 4; f.b = f.a; f.c = f.a; f.d = r / 6; }
+    si p == Pointe.cylindre { f.sorte = ma.Sorte.cylindre; f.a = r * 3 / 4; f.b = r; f.d = 1; }
+    si p == Pointe.disque { f.sorte = ma.Sorte.cylindre; f.a = r; f.b = max(256, r / 5); f.d = 1; }
+    si p == Pointe.anneau { f.sorte = ma.Sorte.anneau; f.a = r * 2 / 3; f.b = max(256, r / 3); f.d = 1; }
+    si p == Pointe.pointe { f.sorte = ma.Sorte.fut; f.a = 0; f.b = si creux { 0 - 2 * r } sinon { 2 * r }; f.c = 0; f.d = r * 3 / 4; f.e = 0; }       // de la peau vers l'œil, ou vers le fond
+}
+
+// ---- un coup au point (x, y, z) (en 1/65536), de rayon r (en points)
+fonction coup(m: ma.Matiere, v: vu.Vue, t: Trait, g: Reglages, x, y, z, r, lie, px, py, pz) {
+    soit w = m.t; soit c = g.coup;
+    si c == ma.Coup.lisser || c == ma.Coup.gonfler || c == ma.Coup.aplatir || c == ma.Coup.relief {
+        w.coup = c; w.x = x .>> 16; w.y = y .>> 16; w.z = z .>> 16; w.r = r; w.force = g.force; w.a = 0; w.b = 0; w.c = 0;
+        si c == ma.Coup.aplatir {
+            // le plan : la pente moyenne sous le pinceau
+            soit e = r * 32768; soit nx = ma.champ(m, x - e, y, z) - ma.champ(m, x + e, y, z); soit ny = ma.champ(m, x, y - e, z) - ma.champ(m, x, y + e, z); soit nz = ma.champ(m, x, y, z - e) - ma.champ(m, x, y, z + e);
+            soit n = max(1, ma.racine_e(nx * nx + ny * ny + nz * nz)); w.a = nx * 1024 / n; w.b = ny * 1024 / n; w.c = nz * 1024 / n;
+            w.mat = ma.plus_plein(m, w.x, w.y, w.z);
+        }
+        w.dessin = si g.materiau == 0 { mt.Dessin.roche } sinon { v.mats[g.materiau].dessin };
+        ma.suivre_la_peau(m); retour;
+    }
+    w.coup = si g.graver { ma.Coup.creuser } sinon { c }; w.mat = matiere(g); w.force = 255;
+    m.f.x = x .>> 8; m.f.y = y .>> 8; m.f.z = z .>> 8;
+    former_pinceau(m, v, t, g.pointe, w.coup == ma.Coup.creuser, r * 256);
+    si lie && g.pointe == Pointe.boule {                                              // du coup d'avant à celui-ci, d'un seul tenant : aucune marche dans la peau
+        soit f = m.f; f.sorte = ma.Sorte.fut; f.a = (px - x) .>> 8; f.b = (py - y) .>> 8; f.c = (pz - z) .>> 8; f.d = r * 256; f.e = f.d;
+    }
+    ma.former(m); m.f.couchee = 0;
+}
+
+// ---- peindre la peau : le pinceau est une forme sur l'écran ; chaque point de l'écran sous lui donne le point de la peau qu'il voit, et seuls ces points-là
+//      changent. Le dessin du matériau colle à la pièce et suit le trait. Un point n'est peint qu'une fois par coup.
+fonction part(p: Pointe, dx, dy, r) {
+    soit d2 = dx * dx + dy * dy;
+    si p == Pointe.cube { retour si abs(dx) <= r && abs(dy) <= r { 256 } sinon { 0 }; }
+    si p == Pointe.disque { soit u = dx + dy; soit w = dx - dy; retour si u * u * 16 + w * w * 256 > 512 * r * r { 0 } sinon { 256 }; }              // la plume, penchée, quatre fois plus longue que large
+    si d2 > r * r + r { retour 0; }
+    si p == Pointe.boule { soit t = max(0, 256 - d2 * 256 / max(1, r * r)); retour t * t >> 8; }
+    si p == Pointe.anneau { retour si abs(ma.racine_e(d2 * 64) - r * 6) <= max(8, r * 8 / 5) { 256 } sinon { 0 }; }
+    si p == Pointe.pointe { retour si hasard(100) < 6 { 256 } sinon { 0 }; }                                                                                // la bombe
+    retour max(0, min(256, 256 - (ma.racine_e(d2 * 256) - (r - 1) * 16) * 16));                                                                             // dur : un point de bord adouci
+}
+fonction peindre(m: ma.Matiere, v: vu.Vue, t: Trait, g: Reglages, sx, sy, premier, cx, cy, cz) {
+    soit r = max(2, g.rayon * v.foy / v.o.dist); t.dab += 1;
+    si premier { t.arc = 0; } sinon { soit dx = (cx - t.px) .>> 8; soit dy = (cy - t.py) .>> 8; soit dz = (cz - t.pz) .>> 8; t.arc += ma.racine_e(dx * dx + dy * dy + dz * dz) << 8; }
+    t.px = cx; t.py = cy; t.pz = cz; m.f.x = cx .>> 8; m.f.y = cy .>> 8; m.f.z = cz .>> 8;
+    coucher(m, v, t); m.f.couchee = 0;
+    soit mat = matiere(g); soit n = m.n; soit x0 = 1 << 20; soit y0 = 1 << 20; soit z0 = 1 << 20; soit x1 = -1; soit y1 = 0; soit z1 = 0;
+    pour j dans max(0, sy - r)..min(v.h, sy + r + 1) { pour i dans max(0, sx - r)..min(v.l, sx + r + 1) {
+        soit a = part(g.pointe, i - sx, j - sy, r) * (g.force + 1) >> 8;
+        si a == 0 { continuer; }
+        soit p = profond(v, i, j);
+        si p == 0 { continuer; }
+        soit qx = lieu_x(v, i, j, p) >> 16; soit qy = lieu_y(v, i, j, p) >> 16; soit qz = lieu_z(v, i, j, p) >> 16;
+        pour k dans 0..8 {
+            soit x = qx + (k >> 2); soit y = qy + ((k >> 1) & 1); soit z = qz + (k & 1);
+            si x < n && y < n && z < n && colorer(m, t, x, y, z, a, mat, cx, cy, cz) {
+                x0 = min(x0, x); y0 = min(y0, y); z0 = min(z0, z); x1 = max(x1, x); y1 = max(y1, y); z1 = max(z1, z);
+                si g.symetrie && n - 1 - x != x { colorer(m, t, n - 1 - x, y, z, a, mat, cx, cy, cz); }
+            }
+        }
+    } }
+    si x1 >= 0 { si g.symetrie { soit a = min(x0, n - 1 - x1); x1 = max(x1, n - 1 - x0); x0 = a; } ma.salir(m, x0, y0, z0, x1, y1, z1); m.a_voir = 1; }
+}
+// un point de la peau peint (s'il est de la matière, et pas déjà peint par ce coup) ; 1 : peint
+fonction colorer(m: ma.Matiere, t: Trait, x, y, z, a, mat, cx, cy, cz) {
+    soit w = ma.lire(x, y, z);
+    si (w >> 24) & 255 == 0 { retour 0; }
+    soit b = ma.bloc_de(x, y, z);
+    si !ma.detailler(m, b) { retour 0; }
+    soit o = (@ma.blocs[b] >> 2) * 512 + ma.dans_bloc(x, y, z);
+    si @ma.marques(0)[o] == t.dab { retour 0; }
+    @ma.marques(0)[o] = t.dab;
+    soit k = a * 255 >> 8; soit id = si k >= 128 { mat >> 48 } sinon { w >> 48 } & 255;                     // le matériau, là où le pinceau est assez fort
+    soit nw = (w & 0xFF000000FF000000) | ma.melee(w & 0xFFFFFF, mat & 0xFFFFFF, k) | (ma.voie(w >> 32, mat >> 32, k) << 32) | (ma.voie(w >> 40, mat >> 40, k) << 40) | (id << 48);
+    si nw != w { ma.changer_point(m, o, nw); }
+    // la peau : le matériau peint garde son dessin le long du trait
+    si k >= 128 {
+        soit uv = 0;
+        si id != 0 {
+            soit f = m.f; soit ox = (x << 16) - cx; soit oy = (y << 16) - cy; soit oz = (z << 16) - cz;
+            soit u = t.arc + ((ox * f.ux + oy * f.uy + oz * f.uz) .>> 16); soit q = (ox * f.vx + oy * f.vy + oz * f.vz) .>> 16;
+            uv = (1 << 48) | ((((q .>> 8) + (1 << 22)) & 0xFFFFFF) << 24) | (((u .>> 8) + (1 << 22)) & 0xFFFFFF);
+        }
+        si uv != @ma.peaux(0)[o] { ma.changer_peau(m, o, uv); }
+    }
+    retour 1;
+}
+// le premier coup d'un trait de peinture, s'il attend encore (au second coup, ou quand la souris est lâchée)
+fonction finir(m: ma.Matiere, v: vu.Vue, t: Trait, g: Reglages) { si t.attend { t.attend = 0; peindre(m, v, t, g, t.ax, t.ay, 1, t.acx, t.acy, t.acz); } }
+
+// ---- un coup là où la souris touche ; premier : celui qui commence le geste (m : le geste est déjà ouvert). Rend 1 s'il touche
+fonction toucher(m: ma.Matiere, v: vu.Vue, t: Trait, g: Reglages, sx, sy, premier) {
+    vu.viser(v, m);
+    soit o = v.o; soit c = g.coup; soit ajoute = c == ma.Coup.poser || c == ma.Coup.creuser; soit p = 0;
+    si premier && (ajoute || c == ma.Coup.peindre) { debut(v); }
+    si ajoute {
+        p = profond(v, sx, sy);
+        si p == 0 && c == ma.Coup.poser && premier && ma.rien(m) { p = o.dist * (m.n >> 8) * 256; }                // rien encore : la première boule au milieu
+    } sinon { p = vu.rayon(m, o.ox, o.oy, o.oz, vu.vx_(v, sx, sy), vu.vy_(v, sx, sy), vu.vz_(v, sx, sy)); }
+    si p == 0 { retour 0; }
+    soit x = lieu_x(v, sx, sy, p); soit y = lieu_y(v, sx, sy, p); soit z = lieu_z(v, sx, sy, p); soit r = g.rayon * (m.n >> 8);
+    si g.graver { r = max(2, r / 5); }
+    si premier { t.sx = 0; t.sy = 0; t.sz = 0; } sinon {
+        // un coup tous les huitièmes de rayon
+        soit ex = (x - t.x) .>> 8; soit ey = (y - t.y) .>> 8; soit ez = (z - t.z) .>> 8;
+        si ex * ex + ey * ey + ez * ez < r * r * 65536 / 64 && c != ma.Coup.lisser && c != ma.Coup.relief { retour 1; }
+        t.sx = x - t.x; t.sy = y - t.y; t.sz = z - t.z;
+    }
+    t.x = x; t.y = y; t.z = z;
+    si ajoute && !g.graver {
+        // la boule entre dans la peau : la force dit de combien elle en sort ; la pente de la peau d'alors : le produit de deux de ses côtés
+        soit large_ = borne(g.rayon * v.foy / o.dist / 3, 6, 24); soit loin = r * 512; soit e = r * (255 - g.force) * 257; soit pa = profond(v, sx + large_, sy); soit pb = profond(v, sx, sy + large_);
+        si pa == 0 || pb == 0 || abs(pa - p) > loin || abs(pb - p) > loin { large_ = 6; pa = profond(v, sx + 6, sy); pb = profond(v, sx, sy + 6); }
+        si pa == 0 || pb == 0 { pa = p; pb = p; }
+        soit ax = (lieu_x(v, sx + large_, sy, pa) - x) .>> 8; soit ay = (lieu_y(v, sx + large_, sy, pa) - y) .>> 8; soit az = (lieu_z(v, sx + large_, sy, pa) - z) .>> 8;
+        soit bx = (lieu_x(v, sx, sy + large_, pb) - x) .>> 8; soit by = (lieu_y(v, sx, sy + large_, pb) - y) .>> 8; soit bz = (lieu_z(v, sx, sy + large_, pb) - z) .>> 8;
+        soit nx = (by * az - bz * ay) .>> 8; soit ny = (bz * ax - bx * az) .>> 8; soit nz = (bx * ay - by * ax) .>> 8;
+        si nx * o.fx + ny * o.fy + nz * o.fz > 0 { nx = 0 - nx; ny = 0 - ny; nz = 0 - nz; }
+        soit n = ma.racine_e(nx * nx + ny * ny + nz * nz); soit s = si c == ma.Coup.creuser { 1 } sinon { -1 };
+        // de combien la boule sort de la peau, sans à-coup d'un point du trait au suivant
+        soit qx = 0; soit qy = 0; soit qz = 0; si n > 0 { qx = s * nx * e / n; qy = s * ny * e / n; qz = s * nz * e / n; }
+        si !premier { qx = (3 * t.dx_ + qx) / 4; qy = (3 * t.dy_ + qy) / 4; qz = (3 * t.dz_ + qz) / 4; }
+        t.dx_ = qx; t.dy_ = qy; t.dz_ = qz; x += qx; y += qy; z += qz;
+    }
+    si premier { t.lie = 0; }
+    si c == ma.Coup.peindre {
+        // le premier coup attend le second : le sens du trait n'est connu qu'alors (sinon le dessin du matériau tournerait)
+        si premier { t.attend = 1; t.ax = sx; t.ay = sy; t.acx = x; t.acy = y; t.acz = z; retour 1; }
+        finir(m, v, t, g); peindre(m, v, t, g, sx, sy, 0, x, y, z); retour 1;
+    }
+    soit lie = ajoute && t.lie && abs(x - t.lx) + abs(y - t.ly) + abs(z - t.lz) < r * 262144; soit large_n = m.n * ma.UN;
+    coup(m, v, t, g, x, y, z, r, lie, t.lx, t.ly, t.lz);
+    si g.symetrie { t.sx = 0 - t.sx; coup(m, v, t, g, large_n - x, y, z, r, lie, large_n - t.lx, t.ly, t.lz); t.sx = 0 - t.sx; }
+    t.lie = 1; t.lx = x; t.ly = y; t.lz = z;
+    retour 1;
+}
+
+// ---- tirer : la matière sous la souris la suit, dans le plan de l'écran
+fonction tirer_debut(m: ma.Matiere, v: vu.Vue, t: Trait, sx, sy) {
+    vu.viser(v, m); soit o = v.o; soit p = vu.rayon(m, o.ox, o.oy, o.oz, vu.vx_(v, sx, sy), vu.vy_(v, sx, sy), vu.vz_(v, sx, sy));
+    si p == 0 { t.prof = 0; retour 0; }
+    t.prof = p; t.tx = sx; t.ty = sy; t.mx = lieu_x(v, sx, sy, p); t.my = lieu_y(v, sx, sy, p); t.mz = lieu_z(v, sx, sy, p); retour 1;
+}
+fonction tirer(m: ma.Matiere, v: vu.Vue, t: Trait, g: Reglages, sx, sy) {
+    si t.prof == 0 { retour 0; }
+    vu.viser(v, m); soit x = lieu_x(v, sx, sy, t.prof); soit y = lieu_y(v, sx, sy, t.prof); soit z = lieu_z(v, sx, sy, t.prof); soit r = g.rayon * (m.n >> 8);
+    soit dx = x - t.mx; soit dy = y - t.my; soit dz = z - t.mz; soit d = ma.racine_e((dx .>> 8) * (dx .>> 8) + (dy .>> 8) * (dy .>> 8) + (dz .>> 8) * (dz .>> 8)); soit pas = r * 64;
+    si d < 128 { retour 1; }
+    // des pas d'un quart de rayon au plus : la matière s'étire sans se déchirer
+    soit n = min(24, d / max(1, pas) + 1);
+    pour k dans 0..n {
+        soit w = m.t; w.coup = ma.Coup.tirer; w.r = r; w.x = t.mx .>> 16; w.y = t.my .>> 16; w.z = t.mz .>> 16; w.a = dx / n; w.b = dy / n; w.c = dz / n;
+        ma.suivre_la_peau(m);
+        si g.symetrie { w.x = m.n - (t.mx .>> 16); w.a = 0 - w.a; ma.suivre_la_peau(m); }
+        t.mx += dx / n; t.my += dy / n; t.mz += dz / n;
+    }
+    retour 1;
+}

@@ -1,0 +1,8 @@
+enumeration Brosse { pinceau, degrade, flou }
+constante LARGE = 7;
+structure Outil { brosse: Brosse, degrade: entier }
+fonction degrade(x) { retour x + 1; }
+fonction flou(b: Brosse): texte { selon b { inconnu { retour "?"; } pinceau { retour "un pinceau"; } degrade { retour f"un degrade de {degrade(2)}"; } flou { retour "un flou"; } } }
+fonction nom(b: Brosse) { retour selon b { pinceau: 1, degrade: degrade(5), flou: 3, inconnu: 0 }; }
+fonction large(x) { selon x { LARGE { retour 1; } autre { retour 0; } } }
+fonction un(): Outil { retour Outil { brosse: Brosse.degrade, degrade: degrade(40) }; }

@@ -1,0 +1,109 @@
+// machine : lugus
+// La finesse du modèle : 256, 512 ou 1024 points de côté. Affiner ou alléger garde l'autre finesse : si rien n'a changé entre-temps, on y revient telle quelle.
+dunon;
+importer "matiere.vtx" comme ma;
+
+
+fonction accentuer(d) { retour ma.entre(d * 2 - 128, 0, 255); }                      // la pente du bord reste de quatre points
+
+// les cases dont plus aucun bloc ne se sert sont reprises (annuler est oublié)
+fonction tasser(m: ma.Matiere) {
+    soit nb = m.n >> 3; soit j = 0;
+    jeter_cube(2, 83);                                                               // qui tient chaque case : le bloc, plus 1
+    pour x dans 0..nb { pour y dans 0..nb { pour b dans (x << 14) + (y << 7)..(x << 14) + (y << 7) + nb { soit e = @ma.blocs[b]; si e & 3 == 3 { @ma.tache_a[e >> 2] = b + 1; } } } }
+    pour c dans 0..m.cases {
+        soit b = @ma.tache_a[c];
+        si b == 0 { continuer; }
+        si j != c { pour i dans 0..512 { @ma.points(0)[j * 512 + i] = @ma.points(0)[c * 512 + i]; si m.peinte { @ma.peaux(0)[j * 512 + i] = @ma.peaux(0)[c * 512 + i]; } } @ma.blocs[b - 1] = (j << 2) | 3; }
+        j += 1;
+    }
+    m.cases = j; m.pleine = 0; m.autre = 0; ma.oublier(m); ma.tout_dire(m);
+}
+fonction poser(m: ma.Matiere, n) { m.n = n; m.lg = 8 + (n > 256) + (n > 512); m.loin = 0; m.maille = 0; ma.oublier(m); ma.distances(m); ma.tout_dire(m); m.a_voir = 1; }
+fonction echanger(m: ma.Matiere, n) {
+    si m.autre != n || m.nann != 0 { retour 0; }
+    m.autre = m.n;
+    pour x dans 0..128 en bandes { pour y dans 0..128 { pour b dans (x << 14) + (y << 7)..(x << 14) + (y << 7) + 128 { soit e = @ma.blocs[b]; @ma.blocs[b] = @ma.autres[b]; @ma.autres[b] = e; } } }
+    poser(m, n); retour 1;
+}
+// ---- le modèle d'avant
+fonction case_avant(x, y, z) { retour @ma.autres[((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)]; }
+fonction lire_avant(x, y, z) { soit e = case_avant(x, y, z); retour si e & 3 == 3 { @ma.points(0)[(e >> 2) * 512 + ma.dans_bloc(x, y, z)] } sinon { ma.uniforme(e) }; }
+fonction peau_avant(x, y, z) { soit e = case_avant(x, y, z); retour si e & 3 == 3 { @ma.peaux(0)[(e >> 2) * 512 + ma.dans_bloc(x, y, z)] } sinon { 0 }; }
+// ce que devient le bloc (x, y, z), deux fois plus fin : d'un seul tenant, ou 3 (ses points sont à calculer)
+fonction bloc_affine(x, y, z) {
+    soit e = @ma.autres[((x >> 1) << 14) + ((y >> 1) << 7) + (z >> 1)];
+    si e & 3 != 3 { retour e; }
+    soit w = lire_avant(x * 4, y * 4, z * 4); soit d = (w >> 24) & 255; soit a = w >> 56;
+    si (d != 0 && d != 255) || (a != 0 && a != 255) || (d == 0 && a != 0) { retour 3; }
+    pour i dans 0..5 { pour j dans 0..5 { pour k dans 0..5 {
+        soit v = lire_avant(x * 4 + i, y * 4 + j, z * 4 + k);
+        si d == 0 { si v & ma.PLEIN != 0 { retour 3; } } sinon si v != w { retour 3; }
+    } } }
+    retour si d == 0 { 0 } sinon si a == 0 { (w << 2) | 2 } sinon { ((w & ma.SANS_ANTI) << 2) | 1 };
+}
+// ce que devient le bloc (x, y, z), deux fois moins fin
+fonction bloc_allege(x, y, z) {
+    soit e = @ma.autres[(x << 15) + (y << 8) + 2 * z];
+    si e & 3 == 3 { retour 3; }
+    pour k dans 0..27 {
+        soit a = 2 * x + k / 9 - 1; soit b = 2 * y + (k / 3) % 3 - 1; soit c = 2 * z + k % 3 - 1;
+        soit v = si a >= 0 && b >= 0 && c >= 0 && a < 128 && b < 128 && c < 128 { @ma.autres[(a << 14) + (b << 7) + c] } sinon { 0 };
+        si v != e { retour 3; }
+    }
+    retour e;
+}
+// un point entre ceux d'avant : leur moyenne, le bord resserré
+fonction point_entre(x, y, z) {
+    soit a = lire_avant(x >> 1, y >> 1, z >> 1); soit d = 0; soit t = 0;
+    pour k dans 0..8 {
+        soit w = lire_avant((x >> 1) + ((x & 1) & (k >> 2)), (y >> 1) + ((y & 1) & ((k >> 1) & 1)), (z >> 1) + ((z & 1) & (k & 1)));
+        d += (w >> 24) & 255; t += w >> 56;
+        si (w >> 24) & 255 > (a >> 24) & 255 { a = (a & ma.SANS_MAT) | (w & ma.MAT); }
+    }
+    retour (a & ma.MAT) | (accentuer(d >> 3) << 24) | (accentuer(t >> 3) << 56);
+}
+// un point de la finesse d'en dessous : la moyenne (1 2 1 dans chaque sens) autour de lui
+fonction point_moyen(x, y, z) {
+    soit a = 0; soit d = 0; soit t = 0;
+    si x == 0 || y == 0 || z == 0 { retour 0; }
+    pour k dans 0..27 {
+        soit i = k / 9; soit j = (k / 3) % 3; soit l = k % 3;
+        soit w = lire_avant(2 * x + i - 1, 2 * y + j - 1, 2 * z + l - 1); soit f = (1 + (i == 1)) * (1 + (j == 1)) * (1 + (l == 1));
+        d += f * ((w >> 24) & 255); t += f * (w >> 56);
+        si (w >> 24) & 255 > (a >> 24) & 255 || k == 0 { a = w; }
+    }
+    retour (a & ma.MAT) | ((d >> 6) << 24) | ((t >> 6) << 56);
+}
+// la finesse passe à n (le double ou la moitié) ; 1 : fait
+fonction changer(m: ma.Matiere, n) {
+    si n < 256 || n > 1024 || n == m.n { retour 0; }
+    si echanger(m, n) { retour 1; }
+    soit plus = n > m.n; soit nb = n >> 3; soit avant = m.n;
+    tasser(m);
+    soit total = m.cases;
+    pour x dans 0..128 en bandes { pour b dans x << 14..(x + 1) << 14 { @ma.autres[b] = @ma.blocs[b]; } }
+    pour x dans 0..nb en bandes { pour y dans 0..nb { pour z dans 0..nb { @ma.tache_a[(x << 14) + (y << 7) + z] = si plus { bloc_affine(x, y, z) } sinon { bloc_allege(x, y, z) }; } } }
+    pour x dans 0..nb { pour y dans 0..nb { pour b dans (x << 14) + (y << 7)..(x << 14) + (y << 7) + nb { si @ma.tache_a[b] == 3 { @ma.tache_a[b] = (total << 2) | 3; total += 1; } } } }
+    si total > ma.CASES { poser(m, avant); retour 0; }                              // trop de détail pour cette finesse : rien n'a changé
+    pour x dans 0..nb en bandes { pour y dans 0..nb { pour z dans 0..nb { remplir_bloc(plus, x, y, z); } } }
+    jeter_cube(2, 80);
+    pour x dans 0..nb en bandes { pour y dans 0..nb { pour b dans (x << 14) + (y << 7)..(x << 14) + (y << 7) + nb { @ma.blocs[b] = @ma.tache_a[b]; } } }
+    m.cases = total; m.autre = avant; poser(m, n); retour 1;
+}
+fonction remplir_bloc(plus, x, y, z) {
+    soit e = @ma.tache_a[(x << 14) + (y << 7) + z];
+    si e & 3 != 3 { retour; }
+    pour i dans 0..512 {
+        soit px = x * 8 + (i >> 6); soit py = y * 8 + ((i >> 3) & 7); soit pz = z * 8 + (i & 7); soit p = (e >> 2) * 512 + i;
+        @ma.points(0)[p] = si plus { point_entre(px, py, pz) } sinon { point_moyen(px, py, pz) };
+        // la peau suit : celle du point d'avant, à la nouvelle échelle
+        soit uv = si plus { peau_avant(px >> 1, py >> 1, pz >> 1) } sinon { peau_avant(px * 2, py * 2, pz * 2) };
+        si uv != 0 {
+            soit u = uv & 0xFFFFFF; soit v = (uv >> 24) & 0xFFFFFF;
+            si plus { u = (u * 2) & 0xFFFFFF; v = (v * 2) & 0xFFFFFF; } sinon { u = u >> 1; v = v >> 1; }
+            uv = (1 << 48) | (v << 24) | u;
+        }
+        si @ma.peaux(0)[p] != uv { @ma.peaux(0)[p] = uv; }
+    }
+}

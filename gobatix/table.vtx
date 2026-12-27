@@ -1,0 +1,124 @@
+// machine : lugus
+// La table à dessin : la toile (toile.vtx) dans la fenêtre : ce que fait la souris, ce qui se montre par-dessus, et ses panneaux (les pointes, les calques).
+dunon;
+importer "../sucellos/su.vtx" comme su;
+importer "../sucellos/orfevre.vtx" comme orf;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+importer "outils.vtx" comme ol;
+importer "toile.vtx" comme to;
+
+cube apercus @2 frequence 187;                                             // les pointes, BOUT × BOUT chacune : leur part, de 0 à 255
+constante BOUT = 34;
+constante POINTES = 21;
+enumeration Prise { rien, peindre, glisser, sortir }
+structure Table { t: to.Toile, p: to.Pinceau, marques: ol.Marque[], prise: Prise, px, py, nom: texte, prete, sx, sy }
+
+fonction neuve(): Table { retour Table { t: to.Toile { calques: [], gestes: [], refaits: [] }, p: to.Pinceau { brosse: to.Brosse.pinceau, bout: to.Bout.doux, rayon: 24, force: 255, espace: 20, couleur: 0xC9A27C }, marques: ol.de_la_toile(), nom: "" }; }
+// à la première visite seulement : une toile de 2048 points de côté, et les images des pointes
+fonction preparer(b: Table) {
+    si b.prete { retour; }
+    b.prete = 1; b.t = to.neuve(2048); soit p = to.Pinceau { brosse: to.Brosse.pinceau, bout: to.Bout.doux, rayon: BOUT / 2 - 2, force: 255 }; soit k = 0;
+    pour x dans to.Bout {
+        p.bout = x; to.preparer_profil(p);
+        pour j dans 0..BOUT { pour i dans 0..BOUT { @apercus[k * BOUT * BOUT + j * BOUT + i] = borne(to.part(b.t, p, i - BOUT / 2, j - BOUT / 2, i + 40, j + 40), 0, 255); } }
+        k += 1;
+    }
+}
+
+// ---- la vue
+fonction tailler(b: Table, l, h) { soit t = b.t; si t.l != l || t.h != h { soit neuf = t.l == 0; t.l = l; t.h = h; si neuf { to.cadrer(t); } t.a_voir = 1; } }
+// la souris sur la toile, en (sx, sy) de la vue ; dessus : elle y est
+fonction souris(b: Table, u: su.Su, sx, sy, dessus) {
+    soit t = b.t; soit p = b.p; soit x = to.x_(t, sx); soit y = to.y_(t, sy); b.sx = sx; b.sy = sy;
+    selon b.prise {
+        rien, inconnu {
+            si dessus && u.roue != 0 { soit k = u.roue; tantque k > 0 { to.approcher(t, sx, sy, 1); k -= 1; } tantque k < 0 { to.approcher(t, sx, sy, 0); k += 1; } }
+            si dessus && u.clic { b.px = sx; b.py = sy; b.prise = si to.appuyer(t, p, x, y) { Prise.peindre } sinon { Prise.sortir }; }
+            sinon si dessus && (u.clic_droit || u.tenu_milieu) { b.prise = Prise.glisser; b.px = sx; b.py = sy; }
+        }
+        autre {
+            soit bouge = sx != b.px || sy != b.py;
+            si b.prise == Prise.peindre && bouge { to.tirer(t, p, x, y); }
+            si b.prise == Prise.glisser && bouge { t.ox += (sx - b.px) * 256; t.oy += (sy - b.py) * 256; t.a_voir = 1; }
+            b.px = sx; b.py = sy;
+            si !u.tenu && !u.tenu_droit && !u.tenu_milieu { si b.prise == Prise.peindre { to.lacher(t, p); } b.prise = Prise.rien; }
+        }
+    }
+}
+fonction ex(t: to.Toile, x) { retour (x * t.z + t.ox) >> 8; }
+fonction ey(t: to.Toile, y) { retour (y * t.z + t.oy) >> 8; }
+// un trait de deux couleurs, qu'on voit sur tout ; tirets : la sélection
+fonction trait_(u: su.Su, c: su.Case, x0, y0, x1, y1, tirets) {
+    soit n = max(1, max(abs(x1 - x0), abs(y1 - y0))); soit t = su.temps(u) / 90;
+    pour k dans 0..min(n + 1, 6000) { soit clair = si tirets { ((k + t) >> 2) & 1 == 0 } sinon { 1 }; soit x = c.x + x0 + (x1 - x0) * k / n; soit y = c.y + y0 + (y1 - y0) * k / n; su.point_(u, x + 1, y + 1, 0x14171C, 170); su.point_(u, x, y, si clair { 0xF4F1E8 } sinon { 0x14171C }, 255); }
+}
+fonction rond_(u: su.Su, c: su.Case, x, y, rx, ry) {
+    soit n = borne(max(rx, ry), 12, 240); soit a = x + rx; soit b = y;
+    pour k dans 1..n + 1 { soit q = x + rx * mt.cos_(k * 1024 / n) / 65536; soit r = y + ry * mt.sin_(k * 1024 / n) / 65536; trait_(u, c, a, b, q, r, 0); a = q; b = r; }
+}
+fonction par_dessus(b: Table, u: su.Su, c: su.Case, dessus) {
+    soit t = b.t; soit p = b.p; soit o = p.brosse;
+    si t.sel {
+        soit mx = si t.bouge { t.mx } sinon { 0 }; soit my = si t.bouge { t.my } sinon { 0 }; soit x0 = ex(t, t.sx0 + mx); soit y0 = ey(t, t.sy0 + my); soit x1 = ex(t, t.sx1 + mx); soit y1 = ey(t, t.sy1 + my);
+        trait_(u, c, x0, y0, x1, y0, 1); trait_(u, c, x1, y0, x1, y1, 1); trait_(u, c, x1, y1, x0, y1, 1); trait_(u, c, x0, y1, x0, y0, 1); su.animer(u);
+    }
+    si t.tire {
+        soit x0 = ex(t, t.x0); soit y0 = ey(t, t.y0); soit x1 = ex(t, t.px); soit y1 = ey(t, t.py);
+        si o == to.Brosse.trait || o == to.Brosse.degrade { trait_(u, c, x0, y0, x1, y1, 0); } sinon si o == to.Brosse.ellipse { rond_(u, c, (x0 + x1) / 2, (y0 + y1) / 2, abs(x1 - x0) / 2, abs(y1 - y0) / 2); }
+        sinon { trait_(u, c, x0, y0, x1, y0, 0); trait_(u, c, x1, y0, x1, y1, 0); trait_(u, c, x1, y1, x0, y1, 0); trait_(u, c, x0, y1, x0, y0, 0); }
+    }
+    si dessus && b.prise != Prise.glisser {
+        soit r = max(2, p.rayon * t.z >> 8);
+        si o == to.Brosse.pipette || o == to.Brosse.remplir || o == to.Brosse.baguette || o == to.Brosse.fenetre || o == to.Brosse.deplacer { r = 5; }
+        rond_(u, c, b.sx, b.sy, r, r);
+        si o == to.Brosse.tampon && t.clone != 0 { soit gx = si t.clone == 1 { t.cx } sinon { to.x_(t, b.sx) + t.cx }; soit gy = si t.clone == 1 { t.cy } sinon { to.y_(t, b.sy) + t.cy }; soit a = ex(t, gx); soit d = ey(t, gy); trait_(u, c, a - 6, d, a + 6, d, 0); trait_(u, c, a, d - 6, a, d + 6, 0); }
+    }
+}
+
+// ---- les panneaux
+fonction les_outils(b: Table, u: su.Su, c: su.Case, depuis): texte {
+    soit pas = min(56, (c.h - 12) / longueur(b.marques)); soit dit = ""; soit deux = pas < 40; si deux { pas = min(56, (c.h - 12) / 8); }
+    pour k, x dans b.marques {
+        soit q = si deux { su.case_(c.x + 2 + (k & 1) * 30, c.y + 8 + (k >> 1) * pas, 30, pas - 4) } sinon { su.case_(c.x + 8, c.y + 8 + k * pas, 48, pas - 4) }; soit s = su.toucher(u, q); soit lui = entier(b.p.brosse) == k + 1;
+        si lui { su.cadre(u, q, 10, u.liv.accent, u.liv.carte); } sinon si s != 0 { su.carton(u, q, 10, u.liv.survol, 255); }
+        ol.montrer(u, depuis + k, q.x + (q.l - ol.COTE) / 2, q.y + (q.h - ol.COTE) / 2);
+        si s == 3 { b.p.brosse = to.Brosse.de(k + 1); dit = x.aide; }
+        su.aide(u, q, x.aide);
+    }
+    retour dit;
+}
+fonction nom_du_bout(k): texte { retour ["doux", "carré", "dur", "plume", "cercle", "bombe", "nuage", "cellules", "herbe", "éclaboussure", "craie", "éponge", "étincelle", "briques", "pavés", "écailles", "griffe", "cheveux", "paille", "cuir", "tissu"][k]; }
+fonction les_pointes(b: Table, u: su.Su, r: su.Case) {
+    pour k dans 0..POINTES {
+        soit q = su.case_(r.x + (k % 7) * (r.l + 4) / 7, r.y + (k / 7) * 40, BOUT, BOUT + 2); soit t = su.toucher(u, q); soit lui = entier(b.p.bout) == k + 1; soit e = si lui { u.liv.accent_haut } sinon { u.liv.lin };
+        si lui { su.cadre(u, q, 7, u.liv.accent, u.liv.carte); } sinon { su.carton(u, q, 7, si t != 0 { u.liv.survol } sinon { u.liv.carte }, 255); }
+        pour j dans 0..BOUT { pour i dans 0..BOUT { soit a = @apercus[k * BOUT * BOUT + j * BOUT + i]; si a > 0 { su.point_(u, q.x + i, q.y + 1 + j, e, a); } } }
+        si t == 3 { b.p.bout = to.Bout.de(k + 1); }
+        su.aide(u, q, nom_du_bout(k));
+    }
+}
+fonction nom_de_fusion(k): texte { retour ["posé", "produit", "écran", "ajout"][k]; }
+// les calques, du dessus au dessous ; un clic le choisit, l'œil le cache
+fonction les_calques(b: Table, u: su.Su, d: su.Case): texte {
+    soit t = b.t; soit n = longueur(t.calques); soit dit = "";
+    pour rang dans 0..n {
+        soit k = n - 1 - rang; soit x = t.calques[k]; soit c = su.haut(d, 30); su.haut(d, 4); soit lui = k == t.actif; soit oeil = su.case_(c.x + 4, c.y + 3, 26, 24); soit so = su.toucher(u, oeil); soit s = su.toucher(u, su.case_(c.x + 32, c.y, c.l - 32, c.h));
+        si lui { su.cadre(u, c, 7, u.liv.accent, u.liv.carte); } sinon { su.carton(u, c, 7, si s != 0 { u.liv.survol } sinon { u.liv.carte }, 255); }
+        su.disque(u, oeil.x + 13, oeil.y + 12, 7, si x.voir { u.liv.lin } sinon { u.liv.ligne }); su.disque(u, oeil.x + 13, oeil.y + 12, 3, u.liv.carte);
+        su.etiquette(u, su.case_(c.x + 36, c.y, c.l - 130, c.h), x.nom, si x.voir { u.liv.lin } sinon { u.liv.brume }, lui, 0);
+        su.etiquette(u, su.case_(c.x + c.l - 100, c.y, 92, c.h), f"{nom_de_fusion(entier(x.fusion_) - 1)} {(x.opacite * 100 + 127) / 255} %", u.liv.brume, 0, 2);
+        si so == 3 { x.voir = !x.voir; to.tout_remeler(t); }
+        si s == 3 { t.actif = k; }
+        su.aide(u, oeil, "le montrer, le cacher");
+    }
+    soit q = to.le_calque(t); soit a = su.haut(d, 40); su.haut(d, 4); soit pc = (q.opacite * 100 + 127) / 255; soit np = su.curseur(u, a, "Son opacité", pc, 0, 100); si np != pc { q.opacite = np * 255 / 100; to.tout_remeler(t); }
+    soit r = su.haut(d, 28); su.haut(d, 8);
+    pour k dans 0..4 { si su.bouton_de(u, su.colonne(r, k, 4, 6), nom_de_fusion(k), entier(q.fusion_) == k + 1) && entier(q.fusion_) != k + 1 { q.fusion_ = to.Fusion.de(k + 1); to.tout_remeler(t); } }
+    soit g = su.haut(d, 28); su.haut(d, 8);
+    si su.bouton(u, su.colonne(g, 0, 4, 6), "Neuf") { si n < to.CALQUES { to.ajouter_calque(t); } sinon { dit = "seize calques au plus"; } }
+    si su.bouton(u, su.colonne(g, 1, 4, 6), "Ôter") { si n > 1 { to.retirer_calque(t, t.actif); } sinon { dit = "la toile garde un calque"; } }
+    si su.bouton(u, su.colonne(g, 2, 4, 6), "Monter") { to.deplacer_calque(t, t.actif, t.actif + 1); }
+    si su.bouton(u, su.colonne(g, 3, 4, 6), "Fondre") { si t.actif > 0 { to.fondre(t, t.actif); } sinon { dit = "rien au-dessous"; } }
+    retour dit;
+}

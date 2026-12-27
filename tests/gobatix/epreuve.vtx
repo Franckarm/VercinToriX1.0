@@ -1,0 +1,94 @@
+// machine : lugus
+// L'épreuve de Gobatix, sans fenêtre : ses modules, l'un après l'autre. Chaque ligne : 1 ou 0, puis ce qui est éprouvé. L'argument : un dossier où écrire.
+dunon;
+importer "../../gobatix/materiaux.vtx" comme mt;
+importer "../../gobatix/matiere.vtx" comme ma;
+importer "../../gobatix/vue.vtx" comme vu;
+importer "../../gobatix/gestes.vtx" comme ge;
+importer "../../gobatix/fichier.vtx" comme fi;
+importer "../../gobatix/finesse.vtx" comme fn;
+importer "../../gobatix/selection.vtx" comme se;
+importer "../../gobatix/vannerie.vtx" comme va;
+importer "../../gobatix/exports.vtx" comme ex;
+importer "../../gobatix/images.vtx" comme im;
+importer "../../gobatix/toile.vtx" comme to;
+importer "../../gobatix/seance.vtx" comme dr;
+
+fonction dire(oui, t: texte) { afficher(si oui { "1" } sinon { "0" }, t); }
+fonction empreinte(v: vu.Vue, m: ma.Matiere) { vu.rendre(v, m, 1); soit h = 14695981039346656037; pour i dans 0..v.l * v.h { h = (h ^ @vu.image[i]) * 1099511628211; } retour h; }
+fonction trait_(m: ma.Matiere, v: vu.Vue, t: ge.Trait, g: ge.Reglages, x0, y0, x1, y1, n) {
+    vu.rendre(v, m, 1); ma.ouvrir_geste(m); pour i dans 0..n + 1 { ge.toucher(m, v, t, g, x0 + (x1 - x0) * i / max(1, n), y0 + (y1 - y0) * i / max(1, n), i == 0); } ge.finir(m, v, t, g);
+}
+fonction boule(m: ma.Matiere, n) { ma.vider(m, n); m.f.sorte = ma.Sorte.boule; m.f.x = n * 128; m.f.y = n * 128; m.f.z = n * 128; m.f.a = n * 72; m.t.coup = ma.Coup.poser; m.t.mat = 0xC9A27C | (70 << 32); m.t.force = 255; ma.former(m); ma.oublier(m); }
+fonction dens(x, y, z) { retour (ma.lire(x, y, z) >> 24) & 255; }
+
+fonction sculpter(d: texte) {
+    soit m = ma.neuve(); soit v = vu.neuve(); soit t = ge.Trait {}; soit g = ge.Reglages { coup: ma.Coup.poser, rayon: 14, force: 150, pointe: ge.Pointe.boule, couleur: 0xC9A27C, brillance: 70 };
+    boule(m, 512); soit e0 = empreinte(v, m);
+    trait_(m, v, t, g, 440, 330, 560, 330, 8); soit e1 = empreinte(v, m); ma.defaire(m); dire(empreinte(v, m) == e0 && e1 != e0, "poser ; annuler rend la vue d'avant"); ma.refaire(m); dire(empreinte(v, m) == e1, "refaire rend la vue d'après");
+    // le trait d'une boule est d'un seul tenant : le long de son dos, la peau ne fait pas de marche
+    boule(m, 512); trait_(m, v, t, g, 400, 330, 600, 330, 40); vu.rendre(v, m, 1); soit marche = 0;
+    pour x dans 430..570 { soit a = @vu.touches[330 * v.l + x - 1]; soit b = @vu.touches[330 * v.l + x]; soit c = @vu.touches[330 * v.l + x + 1]; marche = max(marche, abs(a + c - 2 * b)); }
+    dire(marche < 130, f"le trait d'une boule est lisse : {marche} (un point : 256)"); vider_(m);
+    boule(m, 512); soit coups = 0;
+    pour c dans [ma.Coup.poser, ma.Coup.creuser, ma.Coup.lisser, ma.Coup.gonfler, ma.Coup.aplatir, ma.Coup.relief, ma.Coup.peindre] {
+        soit av = empreinte(v, m); g.coup = c; g.materiau = si c == ma.Coup.peindre { 7 } sinon { 6 }; g.couleur = si c == ma.Coup.peindre { 0x3060C0 } sinon { 0xC9A27C }; trait_(m, v, t, g, 440, 300 + 20 * entier(c), 560, 330 + 10 * entier(c), 10); coups += empreinte(v, m) != av;
+    }
+    dire(coups == 7, f"chaque pinceau change la vue : {coups} sur 7");
+    soit formes = 0; g.coup = ma.Coup.poser; pour p dans ge.Pointe { soit av = empreinte(v, m); g.pointe = p; trait_(m, v, t, g, 380, 420, 380, 420, 0); formes += empreinte(v, m) != av; } g.pointe = ge.Pointe.boule; dire(formes == 6, f"les six pointes : {formes}");
+    vu.rendre(v, m, 1); ma.ouvrir_geste(m); soit av = empreinte(v, m); soit pris = ge.tirer_debut(m, v, t, 600, 420); ge.tirer(m, v, t, g, 650, 450); dire(pris && empreinte(v, m) != av, "tirer la matière");
+    soit fin_ = empreinte(v, m); soit n = longueur(m.gestes); tantque ma.defaire(m) { } boule_pareille(m, v, e0); tantque ma.refaire(m) { } dire(empreinte(v, m) == fin_, f"tout refait, {n} gestes");
+    // l'antimatière : creuser ne détruit rien
+    boule(m, 512); g.coup = ma.Coup.creuser; g.rayon = 20; trait_(m, v, t, g, 500, 368, 540, 368, 6); soit creux = empreinte(v, m); v.mode = vu.Mode.moulage; soit moule = 0; vu.rendre(v, m, 1); pour i dans 0..v.l * v.h { moule += @vu.touches[i] != 0; } v.mode = vu.Mode.pleine;
+    dire(creux != e0 && moule > 2000, f"le creux, et son moulage ({moule} points)"); g.coup = ma.Coup.gommer; g.rayon = 40; trait_(m, v, t, g, 480, 368, 560, 368, 8); dire(empreinte(v, m) == e0, "rendre : l'antimatière ôtée, la boule est intacte");
+    // la symétrie
+    boule(m, 512); g.coup = ma.Coup.poser; g.rayon = 10; g.symetrie = 1; trait_(m, v, t, g, 430, 330, 450, 300, 4); g.symetrie = 0; soit ecarts = 0; pour x dans 0..256 { pour y dans 200..320 { si abs(dens(x, y, 380) - dens(511 - x, y, 380)) > 40 { ecarts += 1; } } } dire(ecarts == 0, f"la symétrie, à {ecarts} points près");
+}
+fonction vider_(m: ma.Matiere) { ma.effacer_tout(m); dire(ma.rien(m), "tout effacer"); ma.defaire(m); dire(!ma.rien(m), "et le faire revenir"); }
+fonction boule_pareille(m: ma.Matiere, v: vu.Vue, e0) { dire(empreinte(v, m) == e0, "tout défait : la boule du début"); }
+
+fonction fichiers(d: texte) {
+    soit m = ma.neuve(); soit v = vu.neuve(); soit t = ge.Trait {}; soit g = ge.Reglages { coup: ma.Coup.peindre, rayon: 24, force: 255, pointe: ge.Pointe.boule, couleur: 0x3060C0, materiau: 7 };
+    boule(m, 512); trait_(m, v, t, g, 420, 330, 560, 380, 20); g.coup = ma.Coup.creuser; trait_(m, v, t, g, 600, 420, 620, 440, 3); soit e = empreinte(v, m);
+    soit f = fi.Gob { mati: [1, 2, 3, 4, 5, 6, 7], vuec: [10, 20, 300, 40, 50, 60], dit: "" }; soit a = fi.enregistrer(m, f, d + "a.gob"); soit q = fi.Gob { mati: [], vuec: [], dit: "" }; ma.vider(m, 256); soit b = fi.ouvrir(m, q, d + "a.gob");
+    dire(a && b && empreinte(v, m) == e && q.mati[6] == 7 && q.vuec[2] == 300, "le .gob relu : la même vue, les mêmes réglages"); fi.enregistrer(m, q, d + "b.gob"); dire(octets_de(d + "a.gob") == octets_de(d + "b.gob"), "réécrit, le même fichier");
+    dire(!fi.ouvrir(m, q, d + "absent.gob"), "un fichier absent se dit"); fi.ouvrir(m, q, d + "a.gob");
+    // les finesses
+    soit n1 = m.cases; dire(fn.changer(m, 1024) && m.n == 1024 && m.cases > 2 * n1, f"affiné : {m.cases} cases"); dire(fn.changer(m, 512) && empreinte(v, m) == e, "la finesse d'avant revient telle quelle"); dire(fn.changer(m, 256) && m.n == 256, "allégé");
+}
+fonction octets_de(nom: texte) { soit c = ouvrir_lecture("octets:" + nom); si c == -1 { retour 0; } soit h = 14695981039346656037; soit x = lire_car(c); tantque x >= 0 { h = (h ^ x) * 1099511628211; x = lire_car(c); } fermer(c); retour h; }
+
+fonction selections() {
+    soit m = ma.neuve(); soit v = vu.neuve(); soit s = se.neuve(); boule(m, 512); vu.rendre(v, m, 1); soit c = 256; soit b = se.bloc_sous(m, v, v.l / 2, v.h / 2); se.par_morceau(s, m, b); soit tout = s.n; dire(tout > 5000, f"le morceau : {tout} blocs");
+    s.x0 = 0; s.y0 = 0; s.x1 = 20; s.y1 = 20; se.par_rectangle(s, m, v); soit rien_ = s.n; s.x0 = 0; s.y0 = 0; s.x1 = v.l - 1; s.y1 = v.h - 1; se.par_rectangle(s, m, v); dire(rien_ == 0 && s.n == tout, "la fenêtre : rien dans un coin, tout dans la vue entière");
+    soit a = dens(c - 140, c, c); se.deplacer(s, m, 40, 0, 0, 0); dire(a == 255 && dens(c - 140, c, c) == 0 && dens(c + 160, c, c) == 255, "déplacer"); ma.defaire(m); dire(dens(c - 140, c, c) == 255 && dens(c + 160, c, c) == 0, "déplacer, annulé");
+    se.par_morceau(s, m, b); se.remplir(s, m, 0x2060E0); dire(ma.lire(c, c, c + 60) & 0xFFFFFF == 0x2060E0, "remplir"); se.effacer(s, m); dire(dens(c, c, c) == 0, "effacer le choix");
+}
+
+fonction tresses(d: texte) {
+    soit m = ma.neuve(); soit v = vu.neuve(); soit t = ge.Trait {}; soit g = ge.Reglages { coup: ma.Coup.creuser, rayon: 20, force: 255, pointe: ge.Pointe.cube, couleur: 0xC9A27C }; boule(m, 512); trait_(m, v, t, g, 500, 368, 540, 368, 6); soit w = va.neuve();
+    w.quota = 3000; soit n = va.tresser(m, w); dire(n > 1500 && n < 4200, f"adaptés : {n} polygones pour 3000"); ex.obj(m, w, d + "adapte.obj"); soit x = ex.glb(m, w, d + "a.glb", "Uni", 0, 70); soit y = ex.stl(m, w, d + "a.stl"); soit z = ex.ply(m, w, d + "a.ply"); dire(x > n && x == y && z == n, "les fichiers .glb, .stl, .ply");
+    va.dessiner(v, m, w, 1); soit vus = 0; pour i dans 0..v.l * v.h { vus += @va.profonds[i] < 1 << 40; } dire(vus > 100000, f"dessinés : {vus} points");
+    w.regle = 1; w.faite = 0; n = va.tresser(m, w); dire(n > 1500 && n < 4800, f"réguliers : {n} polygones pour 3000"); ex.obj(m, w, d + "regulier.obj"); w.regle = 0; w.coque = 1; w.faite = 0; va.tresser(m, w); ex.obj(m, w, d + "coque.obj");
+}
+fonction lu(p) { retour @vu.image[p]; }
+fonction images(d: texte) { soit m = ma.neuve(); soit v = vu.neuve(); boule(m, 256); vu.tailler(v, 200, 150); vu.rendre(v, m, 1); dire(im.png(d + "v.png", lu, v.l, v.h) && ex.jpeg(d + "v.jpg", lu, v.l, v.h, 92), "la vue en .png et en .jpg"); }
+
+fonction mettre(i, c) { @vu.image[i] = c; retour 0; }
+fonction glisse(t: to.Toile, p: to.Pinceau, x0, y0, x1, y1) { to.appuyer(t, p, x0, y0); pour k dans 1..5 { to.tirer(t, p, x0 + (x1 - x0) * k / 4, y0 + (y1 - y0) * k / 4); } to.lacher(t, p); }
+fonction de_toile(t: to.Toile) { to.tout_meler(t); soit h = 14695981039346656037; pour i dans 0..t.c * t.c { h = (h ^ @to.melange[i]) * 1099511628211; } retour h; }
+fonction toiles(d: texte) {
+    soit t = to.neuve(512); t.l = 500; t.h = 400; to.cadrer(t); soit p = to.Pinceau { brosse: to.Brosse.pinceau, bout: to.Bout.doux, rayon: 20, force: 255, espace: 25, couleur: 0xC04020 }; soit bouts = 0; soit y = 20;
+    pour b dans to.Bout { soit a = de_toile(t); p.bout = b; glisse(t, p, 30, y, 200, y); y += 22; bouts += de_toile(t) != a; } p.bout = to.Bout.doux; dire(bouts == 21, f"les vingt et une pointes : {bouts}");
+    to.ajouter_calque(t); soit outils = 0;
+    pour o dans [to.Brosse.trait, to.Brosse.cadre, to.Brosse.ellipse, to.Brosse.degrade, to.Brosse.gomme, to.Brosse.doigt, to.Brosse.flou, to.Brosse.eclaircir, to.Brosse.assombrir] { soit a = de_toile(t); si o == to.Brosse.gomme { t.actif = 0; } p.brosse = o; p.rayon = 12; glisse(t, p, 60, 60, 400, 300); outils += de_toile(t) != a; }
+    dire(outils == 9, f"les outils de la toile : {outils} sur 9"); p.brosse = to.Brosse.fenetre; glisse(t, p, 100, 100, 200, 200); p.brosse = to.Brosse.pinceau; p.couleur = 0x10FF10; p.rayon = 60; p.bout = to.Bout.dur; t.actif = 1; glisse(t, p, 90, 150, 300, 150);
+    dire(to.lire(t, 150, 150) & 0xFFFFFF == 0x10FF10 && to.lire(t, 230, 150) & 0xFFFFFF != 0x10FF10, "la fenêtre borne le pinceau"); p.brosse = to.Brosse.deplacer; glisse(t, p, 150, 150, 350, 150); dire(to.lire(t, 350, 150) & 0xFFFFFF == 0x10FF10, "déplacer ce qui est choisi"); to.tout_choisir(t);
+    soit e = de_toile(t); soit a = to.enregistrer(t, d + "a.toile"); soit b = to.ouvrir(t, d + "a.toile"); dire(a && b && de_toile(t) == e && longueur(t.calques) == 2, "la .toile relue : la même image, ses calques");
+    p.brosse = to.Brosse.pinceau; glisse(t, p, 20, 20, 400, 400); soit f = de_toile(t); to.defaire(t); soit g = de_toile(t); to.refaire(t); dire(g == e && de_toile(t) == f, "annuler, refaire"); to.fondre(t, 1); dire(de_toile(t) == f && longueur(t.calques) == 1, "fondre deux calques ne change pas l'image");
+    to.cadrer(t); to.rendre(t, mettre); soit n = 0; pour i dans 0..500 * 400 { n += @vu.image[i] == 0x1B1F25; } dire(n > 1000 && n < 100000, "la toile dans sa vue");
+}
+fonction seance() {
+    soit d = dr.neuve(); soit inconnu_ = dr.etat_image(d) == 0; pour i dans 0..4 { dr.image(d, 90000); } soit gros = d.pas; pour i dans 0..12 { dr.image(d, 2000); } dire(inconnu_ && gros == 4 && d.pas < 4, f"le Druide de séance : inconnu d'abord, un point sur {gros}, puis sur {d.pas}");
+}
+fonction principal() { soit d = argument(0); mt.preparer(); sculpter(d); fichiers(d); selections(); tresses(d); images(d); toiles(d); seance(); }

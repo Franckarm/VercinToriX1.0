@@ -1,0 +1,134 @@
+// machine : lugus
+// Le Chaudron : la surface choisie, montrée comme une matière éclairée (couleur, brillance, métal, dessin, relief) sur une boule et un cube ; les billes des
+// matériaux ; les métaux purs, à leur couleur mesurée ; la couleur du feu, en kelvins.
+dunon;
+importer "../sucellos/su.vtx" comme su;
+importer "materiaux.vtx" comme mt;
+
+cube billes @2 frequence 244;                                  // les aperçus des matériaux, COTE × COTE chacun ; plus haut, le présentoir ; plus haut encore, la bande du feu
+constante COTE = 44;
+constante PRESENTOIR = 1048576;
+constante FEU = 2097152;
+constante RIEN = 0x1000000;                                    // ce point n'est pas sur l'objet
+
+structure Surface { couleur, brillance, metal, materiau: mt.Materiau, relief }
+structure Chaudron { signe, l, h, feu_l }
+
+// x à la puissance p, x de 0 à 1024 (1/1024)
+fonction puissance_(x, p) { soit r = 1024; soit b = x; soit e = p; tantque e > 0 { si e & 1 == 1 { r = r * b >> 10; } b = b * b >> 10; e = e >> 1; } retour r; }
+// le ciel et le sol que reflète la matière, selon la hauteur de la direction (-1024 à 1024)
+fonction environnement(y) { retour si y > 0 { su.meler(0x6A6E74, 0xD6DBE2, min(255, y * 255 / 1024)) } sinon { su.meler(0x6A6E74, 0x2C2722, min(255, (0 - y) * 400 / 1024)) }; }
+// la couleur d'un point : la normale n (1/1024), la valeur k du dessin
+fonction ombrer(s: Surface, nx, ny, nz, k) {
+    soit q = s.materiau; soit a = s.couleur; soit dessine = q.dessin != mt.Dessin.uni;
+    si dessine { a = su.meler(si q.b == 0 { su.meler(a, 0, 105) } sinon { q.b }, a, k); }
+    soit bri = s.brillance; soit met = s.metal;
+    soit rel = si dessine { (k - 128) * q.relief * s.relief / 384 } sinon { 0 };
+    soit ndl = max(0, (ny * 733 + nz * 550 - nx * 458) / 1024 + rel / 8); soit ndh = max(0, (nx * 65 + ny * 727 + nz * 718) / 1024); soit ndv = max(0, (nx * 570 + ny * 512 + nz * 679) / 1024);
+    soit env = environnement(2 * ndv * ny / 1024 - 512);                 // le reflet : la direction de l'œil renvoyée par la normale
+    soit p = 2 + bri * bri / 220; soit sp = puissance_(min(1024, ndh), p) * (p + 8) / 40; soit fr = puissance_(1024 - min(1024, ndv), 5); soit c = 0;
+    pour v dans 0..3 {
+        soit dec = 16 - 8 * v; soit b = (a >> dec) & 255; soit f0 = (10 * (255 - met) + b * met) / 255;
+        soit mate = b * (255 - met) / 255 * (ndl * 820 / 1024 + 150) / 1024;
+        soit reflet = (((env >> dec) & 255) * bri + 110 * (255 - bri)) / 255 * (f0 + (255 - f0) * fr / 1024 * bri / 255) / 255;       // plein pour un métal poli, flou pour un rugueux
+        c = (c << 8) | min(255, mate + reflet + min(255, sp) * (f0 + 30) / 285 * bri / 255);
+    }
+    retour c;
+}
+// un point de la boule de rayon r (tout en 1/1024 de point), vue de biais ; RIEN en dehors
+fonction boule(s: Surface, u, v, r) {
+    soit d2 = (u * u + v * v) >> 10;
+    si d2 >= r * r >> 10 { retour RIEN; }
+    soit w = mt.racine_e(((r * r >> 10) - d2) << 10);
+    soit nx = (u * 784 - v * 329 + w * 570) / r; soit ny = (v * 887 + w * 512) / r; soit nz = (w * 679 - u * 658 - v * 392) / r;
+    retour ombrer(s, nx, ny, nz, mt.dessin(s.materiau.dessin, 30000 + nx * 8, 30000 + ny * 8, 30000 + nz * 8));
+}
+// la pente d'une normale près d'une arête du cube : l'arête est adoucie
+fonction arete(p, c) { soit bord = c - abs(p); si bord >= 3072 { retour 0; } soit k = (3072 - max(0, bord)) * 700 / 3072; retour si p < 0 { 0 - k } sinon { k }; }
+fonction cube_(s: Surface, u, v, c) {
+    soit ox = (u * 784 - v * 329) / 1024 + 114000; soit oy = v * 887 / 1024 + 102400; soit oz = (0 - u * 658 - v * 392) / 1024 + 135800;
+    soit tx = (ox - c) * 1024 / 570; soit ty = (oy - c) * 1024 / 512; soit tz = (oz - c) * 1024 / 679;                                     // on entre par les faces +x, +y, +z
+    soit t = max(tx, max(ty, tz)); si t > min((ox + c) * 1024 / 570, min((oy + c) * 1024 / 512, (oz + c) * 1024 / 679)) { retour RIEN; }
+    soit px = ox - t * 570 / 1024; soit py = oy - t * 512 / 1024; soit pz = oz - t * 679 / 1024;
+    soit nx = arete(px, c); soit ny = arete(py, c); soit nz = arete(pz, c);
+    si t == tx { nx = 1024; } sinon si t == ty { ny = 1024; } sinon { nz = 1024; }
+    soit n = max(1, mt.racine_e(nx * nx + ny * ny + nz * nz)); soit e = c / 1024;
+    retour ombrer(s, nx * 1024 / n, ny * 1024 / n, nz * 1024 / n, mt.dessin(s.materiau.dessin, 30000 + px * 8 / e, 30000 + py * 8 / e, 30000 + pz * 8 / e));
+}
+fonction surface(q: mt.Materiau): Surface { retour Surface { couleur: q.a, brillance: q.brillance, metal: q.metal, materiau: q, relief: 128 }; }
+
+// ---- les billes, une fois pour toutes
+fonction preparer(mats: mt.Materiau[]) { pour k, q dans mats { bille_(k, surface(q)); } }
+fonction bille_(k, s: Surface) {
+    pour j dans 0..COTE en bandes { pour i dans 0..COTE {
+        soit r = 0; soit g = 0; soit b = 0; soit n = 0;
+        pour q dans 0..4 {
+            soit c = boule(s, i * 1024 + 256 + (q & 1) * 512 - 22528, 22528 - j * 1024 - 256 - (q >> 1) * 512, 21504);
+            si c != RIEN { r += c >> 16; g += (c >> 8) & 255; b += c & 255; n += 1; }
+        }
+        @billes[k * COTE * COTE + j * COTE + i] = si n == 0 { 0 } sinon { (n << 24) | (r / n << 16) | (g / n << 8) | (b / n) };                  // au-dessus de la couleur : combien des quatre
+    } }
+}
+// la bille du matériau k, de côté d points (d au plus COTE)
+fonction montrer_bille(u: su.Su, k, x, y, d) {
+    pour j dans 0..d { pour i dans 0..d {
+        soit w = @billes[k * COTE * COTE + (j * COTE / d) * COTE + i * COTE / d];
+        si w >> 24 != 0 { su.point_(u, x + i, y + j, w & 0xFFFFFF, min(255, (w >> 24) * 64)); }
+    } }
+}
+// ---- le présentoir : la surface choisie, sur une boule et un cube ; refait seulement quand elle change
+fonction presentoir(u: su.Su, ch: Chaudron, c: su.Case, s: Surface) {
+    soit signe = s.couleur ^ (s.brillance << 24) ^ (s.metal << 32) ^ (s.relief << 40) ^ (longueur(s.materiau.nom) << 48) ^ (car(s.materiau.nom, 0) << 54) ^ (entier(s.materiau.dessin) << 60) ^ 1;
+    si ch.signe != signe || ch.l != c.l || ch.h != c.h { ch.signe = signe; ch.l = c.l; ch.h = c.h; soit l = c.l; soit h = c.h; pour j dans 0..h en bandes { presentoir_rangee(s, l, h, j); } }
+    pour j dans 0..c.h { pour i dans 0..c.l { su.point_(u, c.x + i, c.y + j, @billes[PRESENTOIR + j * c.l + i], 255); } }
+}
+fonction presentoir_rangee(s: Surface, l, h, j) {
+    soit bx = l * 27 / 100; soit cx = l * 73 / 100; soit cy = h / 2; soit r = h * 36 / 100;
+    pour i dans 0..l {
+        // un fond de studio, plus clair au milieu ; l'ombre douce sous chaque objet
+        soit fond = su.meler(0x101317, 0x2B313A, 255 - min(255, abs(j - h * 2 / 5) * 3)); soit y = j - cy - r;
+        soit oa = (i - bx) * (i - bx) * 4 + y * y * 36; soit ob = (i - cx) * (i - cx) * 3 + y * y * 30;
+        si oa < 14000 { fond = su.meler(fond, 0x07080A, 160 - oa * 160 / 14000); }
+        si ob < 14000 { fond = su.meler(fond, 0x07080A, 160 - ob * 160 / 14000); }
+        soit a = 0; soit g = 0; soit b = 0;
+        pour q dans 0..4 {
+            soit ex = i * 1024 + 256 + (q & 1) * 512; soit ey = (cy - j) * 1024 - 256 - (q >> 1) * 512;
+            soit c = boule(s, ex - bx * 1024, ey, r * 1024);
+            si c == RIEN { c = cube_(s, ex - cx * 1024, ey, r * 640); }
+            si c == RIEN { c = fond; }
+            a += c >> 16; g += (c >> 8) & 255; b += c & 255;
+        }
+        @billes[PRESENTOIR + j * l + i] = ((a >> 2) << 16) | ((g >> 2) << 8) | (b >> 2);
+    }
+}
+
+// ---- les métaux purs, à leur part renvoyée de face (mesurée : metal_f0 du vocabulaire), et la couleur d'un corps noir (corps_noir, de 1700 à 12000 kelvins, tous
+//      les 100). Les deux tables sont écrites ici, calculées par outils/couleurs_gobatix.vtx : le vocabulaire compte en 128 bits, et tout Gobatix irait deux fois moins vite
+structure Metal { symbole: texte, couleur }
+fonction metaux(): Metal[] {
+    retour [Metal { symbole: "Fe", couleur: 0xBFBFC1 }, Metal { symbole: "Cu", couleur: 0xF9CBBB }, Metal { symbole: "Au", couleur: 0xFFDF93 }, Metal { symbole: "Ag", couleur: 0xFBF9F3 },
+            Metal { symbole: "Al", couleur: 0xF3F3F4 }, Metal { symbole: "Ti", couleur: 0xBBB3AA }, Metal { symbole: "Ni", couleur: 0xCFC6B8 }, Metal { symbole: "Zn", couleur: 0xCFE7EB },
+            Metal { symbole: "Pt", couleur: 0xD1CBC3 }, Metal { symbole: "Cr", couleur: 0xBCBEBD }, Metal { symbole: "Co", couleur: 0xCFCECB }];
+}
+constante FROID = 1700; constante CHAUD = 12000;
+fonction feux(): entier[] {
+    retour [
+        0xFF6D00, 0xFF7400, 0xFF7A00, 0xFF8116, 0xFF8721, 0xFF8C2A, 0xFF9233, 0xFF973B, 0xFF9B42, 0xFFA049, 0xFFA450, 0xFFA857, 0xFFAC5D, 0xFFB064, 0xFFB36A,
+        0xFFB770, 0xFFBA76, 0xFFBD7C, 0xFFC081, 0xFFC387, 0xFFC68C, 0xFFC892, 0xFFCB97, 0xFFCE9C, 0xFFD0A1, 0xFFD2A6, 0xFFD5AB, 0xFFD7B0, 0xFFD9B4, 0xFFDBB9,
+        0xFFDDBD, 0xFFDFC1, 0xFFE1C6, 0xFFE3CA, 0xFFE4CE, 0xFFE6D2, 0xFFE7D6, 0xFFE9D9, 0xFFEBDD, 0xFFECE1, 0xFFEDE4, 0xFFEFE8, 0xFFF0EB, 0xFFF1EE, 0xFFF3F1,
+        0xFFF4F5, 0xFFF5F8, 0xFFF6FB, 0xFFF7FE, 0xFDF6FF, 0xFAF5FF, 0xF7F3FF, 0xF5F2FF, 0xF2F0FF, 0xF0EFFF, 0xEEEDFF, 0xECECFF, 0xEAEBFF, 0xE8E9FF, 0xE6E8FF,
+        0xE4E7FF, 0xE2E6FF, 0xE0E5FF, 0xDFE4FF, 0xDDE3FF, 0xDCE2FF, 0xDAE1FF, 0xD9E0FF, 0xD7DFFF, 0xD6DEFF, 0xD5DDFF, 0xD3DCFF, 0xD2DCFF, 0xD1DBFF, 0xD0DAFF,
+        0xCFD9FF, 0xCDD9FF, 0xCCD8FF, 0xCBD7FF, 0xCAD7FF, 0xC9D6FF, 0xC8D5FF, 0xC8D5FF, 0xC7D4FF, 0xC6D4FF, 0xC5D3FF, 0xC4D2FF, 0xC3D2FF, 0xC3D1FF, 0xC2D1FF,
+        0xC1D0FF, 0xC0D0FF, 0xC0CFFF, 0xBFCFFF, 0xBECEFF, 0xBECEFF, 0xBDCDFF, 0xBCCDFF, 0xBCCDFF, 0xBBCCFF, 0xBACCFF, 0xBACBFF, 0xB9CBFF, 0xB9CBFF
+    ];
+}
+fonction feu_couleur(k) { soit t = feux(); soit d = borne(k, FROID, CHAUD) - FROID; retour su.meler(t[d / 100], t[min(d / 100 + 1, longueur(t) - 1)], d % 100 * 255 / 100); }
+fonction bande_du_feu(u: su.Su, ch: Chaudron, c: su.Case, kelvins) {
+    si ch.feu_l != c.l { ch.feu_l = c.l; pour i dans 0..c.l { @billes[FEU + i] = feu_couleur(FROID + i * (CHAUD - FROID) / c.l); } }
+    soit k = su.toucher(u, c); soit r = kelvins;
+    pour i dans 0..c.l { su.remplir(u, c.x + i, c.y + 6, 1, c.h - 12, @billes[FEU + i]); }
+    si k >= 2 { r = max(FROID, min(CHAUD, FROID + (u.sx - c.x) * (CHAUD - FROID) / c.l)); }
+    soit x = c.x + (r - FROID) * c.l / (CHAUD - FROID);
+    su.carton(u, su.case_(x - 3, c.y + 1, 6, c.h - 2), 3, u.liv.nuit, 255); su.carton(u, su.case_(x - 2, c.y + 2, 4, c.h - 4), 2, u.liv.lin, 255);
+    retour r;
+}

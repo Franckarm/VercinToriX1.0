@@ -1,0 +1,6 @@
+importer "brosses.vtx" comme en;
+soit ages = dico(); ranger(ages, "Ana", 41);
+afficher(f"{trouver(ages, "Ana")} ans, {si trouver(ages, "Ana") > 40 { "plus de : 40" } sinon { "moins" }} ; {"{"}{'"' + 0:5}|{f"dedans {"x" + "}"} {1.5:.2}"}");
+afficher(f"un \"cité\" {"a\"b"} {{ici}}", f"{longueur("à:5"):4}");
+soit o = en.un(); afficher(en.flou(o.brosse), en.nom(en.Brosse.degrade), en.nom(o.brosse), o.degrade, en.large(7), en.large(8), en.degrade(1));
+selon o.brosse { degrade { afficher("oui"); } autre { afficher("non"); } }

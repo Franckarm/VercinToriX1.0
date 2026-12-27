@@ -1,0 +1,149 @@
+// machine : lugus
+// Les outils : chacun est une structure (son nom, ce qu'il fait, sa touche, son geste) et une vignette : une boule d'argile où l'on voit son effet. Une vignette
+// est une hauteur en chaque point, éclairée ; elle est calculée une fois, au départ.
+dunon;
+importer "../sucellos/su.vtx" comme su;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+
+enumeration Main { coup, tirer, pipette, fenetre, morceau, deplacer, remplir }                      // ce que fait la souris
+structure Outil { nom: texte, aide: texte, touche_, main: Main, coup: ma.Coup, graver, taille_, forme: fonction(entier, entier): entier }
+cube vignettes @2 frequence 245;                                                                    // COTE × COTE chacune : la couleur, et au-dessus combien des quatre points
+constante COTE = 40;
+constante TEINTE = 0x1000000;                                                                       // ajoutée à une hauteur : ce point est peint
+constante VIDE = -1000000;
+
+// ---- les hauteurs : x et y de -1024 à 1024 ; VIDE : rien ici
+fonction rond(x, y, r) { soit d = r * r - x * x - y * y; retour si d <= 0 { VIDE } sinon { mt.racine_e(d) }; }
+fonction bosse(x, y, r) { soit d = x * x + y * y; si d >= r * r { retour 0; } soit k = 1024 - d * 1024 / (r * r); retour k * k / 1024 * k / 1024; }                // 0 à 1024, douce
+fonction posee(h, d) { retour si h == VIDE { VIDE } sinon { h + d }; }
+fonction v_poser(x, y) { soit h = rond(x + 60, y - 60, 880); soit b = rond(x - 330, y + 330, 400); si b != VIDE { b += 640; } retour max(h, b); }
+fonction v_creuser(x, y) { soit h = rond(x, y, 940); soit b = rond(x - 170, y + 170, 520); si b != VIDE && h != VIDE { retour min(h, 760 - b); } retour h; }
+fonction v_rendre(x, y) { soit h = v_creuser(x, y); soit b = rond(x - 170, y + 170, 300); si b != VIDE { retour TEINTE + 500 + b; } retour h; }
+fonction v_lisser(x, y) { soit h = rond(x, y, 940); si x > 60 { retour h; } retour posee(h, (mt.sin_(x * 3 + y * 2) + mt.sin_(y * 4 - x)) / 1300 * min(200, 60 - x) / 200); }
+fonction v_gonfler(x, y) { soit h = rond(x, y, 800); soit m = h; pour k dans 0..5 { soit a = k * 205 + 60; soit b = rond(x - (mt.cos_(a) * 520 / 65536), y - (mt.sin_(a) * 520 / 65536), 430); si b != VIDE { m = max(m, b + 420); } } retour m; }
+fonction v_aplatir(x, y) { soit h = rond(x, y, 940); retour si h == VIDE { VIDE } sinon { min(h, 700 + (x - y) / 6) }; }
+fonction v_tirer(x, y) {
+    soit h = rond(x + 220, y - 220, 700); soit m = h;                                               // un bec, de la boule vers le coin
+    pour k dans 0..9 { soit q = 40 + k * 82; soit b = rond(x - q + 180, y + q - 180, 470 - k * 46); si b != VIDE { m = max(m, b + 260 - k * 14); } }
+    retour m;
+}
+fonction v_relief(x, y) {
+    soit h = rond(x, y, 940); si h == VIDE { retour VIDE; }
+    soit j = (y + 4096) / 330; soit fx = (x + 4096 + (j & 1) * 260) % 520; soit fy = (y + 4096) % 330;                                                           // des briques
+    retour h - (fx < 60 || fy < 60) * 90;
+}
+fonction v_graver(x, y) {
+    soit h = rond(x, y, 940); si h == VIDE { retour VIDE; }
+    soit m = 1 << 30; pour k dans 0..70 { soit a = k * 26; soit r = 60 + k * 9; soit dx = x - mt.cos_(a) * r / 65536; soit dy = y - mt.sin_(a) * r / 65536; m = min(m, dx * dx + dy * dy); }                // une spirale
+    soit d = mt.racine_e(m); retour h - max(0, 90 - d) * 3;
+}
+fonction v_peindre(x, y) { soit h = rond(x, y, 940); si h == VIDE { retour VIDE; } soit c = y + x / 3 + mt.sin_(x / 3 + 200) * 200 / 65536; retour si abs(c) < 250 { h + TEINTE } sinon { h }; }
+fonction v_pipette(x, y) { soit a = (x + y) * 181 / 256; soit b = (x - y) * 181 / 256; soit l = rond(max(0, abs(b + 150) - 420), a, si b > 260 { 0 } sinon { 150 }); soit p = rond(b - 420, a, 300); soit c = rond(b + 760, a, 110); retour si c != VIDE { c + TEINTE } sinon { max(l, p) }; }
+fonction v_fenetre(x, y) { soit h = rond(x, y, 520); soit e = max(abs(x), abs(y)); si e > 760 && e < 900 && ((x + y + 4096) / 200) & 1 == 0 { retour 300 + TEINTE; } retour h; }
+fonction v_morceau(x, y) { soit h = rond(x - 380, y - 330, 500); soit b = rond(x + 380, y + 330, 520); retour si b != VIDE { b + TEINTE } sinon { h }; }
+fonction v_deplacer(x, y) {
+    soit h = rond(x, y, 440); si h != VIDE { retour h; }
+    soit a = max(abs(x), abs(y)); soit b = min(abs(x), abs(y)); retour si a > 600 && a < 980 && b < 980 - a && b < 300 { 200 + TEINTE } sinon { VIDE };              // quatre flèches
+}
+fonction v_remplir(x, y) { soit h = rond(x, y, 940); si h == VIDE { retour VIDE; } retour si y > mt.sin_(x / 4 + 300) * 90 / 65536 - 100 { h + TEINTE } sinon { h }; }
+
+fonction de_la_forge(): Outil[] {
+    retour [
+        Outil { nom: "Poser", aide: "Poser : ajoute de la matière sous la souris (P).", touche_: 'p', main: Main.coup, coup: ma.Coup.poser, forme: v_poser },
+        Outil { nom: "Creuser", aide: "Creuser : pose de l'antimatière. Rien n'est perdu : « Rendre » fait revenir la forme (C).", touche_: 'c', main: Main.coup, coup: ma.Coup.creuser, forme: v_creuser },
+        Outil { nom: "Lisser", aide: "Lisser : adoucit la peau (L).", touche_: 'l', main: Main.coup, coup: ma.Coup.lisser, forme: v_lisser },
+        Outil { nom: "Gonfler", aide: "Gonfler : la peau enfle (G).", touche_: 'g', main: Main.coup, coup: ma.Coup.gonfler, forme: v_gonfler },
+        Outil { nom: "Aplatir", aide: "Aplatir : rabote les bosses, comble les creux (A).", touche_: 'a', main: Main.coup, coup: ma.Coup.aplatir, forme: v_aplatir },
+        Outil { nom: "Tirer", aide: "Tirer : prend la matière et l'emmène avec la souris (T).", touche_: 't', main: Main.tirer, coup: ma.Coup.tirer, forme: v_tirer },
+        Outil { nom: "Relief", aide: "Relief : sculpte pour de bon le dessin du matériau choisi (briques, écailles, écorce…) (B).", touche_: 'b', main: Main.coup, coup: ma.Coup.relief, forme: v_relief },
+        Outil { nom: "Graver", aide: "Graver : un trait fin, à l'antimatière (V).", touche_: 'v', main: Main.coup, coup: ma.Coup.creuser, graver: 1, forme: v_graver },
+        Outil { nom: "Rendre", aide: "Rendre : retire l'antimatière ; ce qui a été creusé revient (R).", touche_: 'r', main: Main.coup, coup: ma.Coup.gommer, forme: v_rendre },
+        Outil { nom: "Peindre", aide: "Peindre : change la couleur et le matériau, pas la forme (E).", touche_: 'e', main: Main.coup, coup: ma.Coup.peindre, forme: v_peindre },
+        Outil { nom: "Fenêtre", aide: "Fenêtre : tire un rectangle ; la matière qui y tombe est choisie. Échap l'oublie (W).", touche_: 'w', main: Main.fenetre, forme: v_fenetre },
+        Outil { nom: "Morceau", aide: "Morceau : un clic choisit la matière d'un seul tenant (O).", touche_: 'o', main: Main.morceau, forme: v_morceau },
+        Outil { nom: "Déplacer", aide: "Déplacer : la sélection suit la souris, dans le plan de l'écran ; avec Maj, elle se double (D).", touche_: 'd', main: Main.deplacer, forme: v_deplacer },
+        Outil { nom: "Remplir", aide: "Remplir : tout le morceau touché prend la matière choisie (K).", touche_: 'k', main: Main.remplir, forme: v_remplir }
+    ];
+}
+fonction de_l_atelier(): Outil[] {
+    retour [
+        Outil { nom: "Pinceau", aide: "Pinceau : pose la couleur et le matériau choisis sur la peau (E).", touche_: 'e', main: Main.coup, coup: ma.Coup.peindre, forme: v_peindre },
+        Outil { nom: "Pipette", aide: "Pipette : prend la couleur et la matière d'un point du modèle (I). Avec n'importe quel outil : la touche I.", touche_: 'i', main: Main.pipette, forme: v_pipette },
+        Outil { nom: "Remplir", aide: "Remplir : tout le morceau touché prend la matière choisie (K).", touche_: 'k', main: Main.remplir, forme: v_remplir },
+        Outil { nom: "Relief", aide: "Relief : sculpte pour de bon le dessin du matériau choisi (B).", touche_: 'b', main: Main.coup, coup: ma.Coup.relief, forme: v_relief }
+    ];
+}
+
+// ---- les outils de la toile : des médailles plates, où l'or montre la marque de l'outil
+fonction medaille(x, y, marque) { soit h = rond(x, y, 960); si h == VIDE { retour VIDE; } h = min(h, 560); retour si marque { h + TEINTE } sinon { h }; }
+fonction au_trait(x, y, x0, y0, x1, y1, r) {                                                                       // à moins de r du segment ?
+    soit dx = x1 - x0; soit dy = y1 - y0; soit t = borne(((x - x0) * dx + (y - y0) * dy) * 256 / (dx * dx + dy * dy), 0, 256); soit a = x - x0 - dx * t / 256; soit b = y - y0 - dy * t / 256; retour a * a + b * b < r * r;
+}
+fonction v_t_pinceau(x, y) { retour medaille(x, y, abs(y + mt.sin_(x / 2) * 300 / 65536) < 190 - abs(x + 100) / 8 && abs(x) < 700); }
+fonction v_t_gomme(x, y) { retour medaille(x, y, !au_trait(x, y, -600, 420, 600, -420, 260)); }
+fonction v_t_trait(x, y) { retour medaille(x, y, au_trait(x, y, -480, 480, 480, -480, 70)); }
+fonction v_t_cadre(x, y) { soit e = max(abs(x), abs(y) * 5 / 4); retour medaille(x, y, e > 460 && e < 600); }
+fonction v_t_ellipse(x, y) { soit e = mt.racine_e(x * x + y * y * 25 / 16); retour medaille(x, y, e > 520 && e < 670); }
+fonction v_t_degrade(x, y) { soit k = (x + 4000) / 180; retour medaille(x, y, (x + 4000) % 180 < (k - 17) * 180 / 11 && abs(y) < 560); }
+fonction v_t_flou(x, y) { soit d = mt.racine_e(x * x + y * y); soit g = 130; soit i = (x + 4160) % g - g / 2; soit j = (y + 4160) % g - g / 2; soit r = max(0, 100 - d / 9); retour medaille(x, y, i * i + j * j < r * r && d < 800); }
+fonction v_t_doigt(x, y) { retour medaille(x, y, (x < 0 && x * x + y * y < 90000) || (x >= 0 && x < 760 && abs(y + mt.sin_(x / 2) * 130 / 65536) < 300 - x * 300 / 760)); }
+fonction v_t_tampon(x, y) { soit a = (x + 300) * (x + 300) + (y - 270) * (y - 270); soit b = (x - 300) * (x - 300) + (y + 270) * (y + 270); retour medaille(x, y, b < 90000 || (a < 90000 && a > 48000)); }
+fonction v_t_clair(x, y) {
+    soit d = x * x + y * y; soit m = d < 100000;
+    pour k dans 0..8 { m = m || au_trait(x, y, mt.cos_(k * 128) * 440 / 65536, mt.sin_(k * 128) * 440 / 65536, mt.cos_(k * 128) * 700 / 65536, mt.sin_(k * 128) * 700 / 65536, 60); }
+    retour medaille(x, y, m);
+}
+fonction v_t_sombre(x, y) { retour medaille(x, y, x * x + y * y < 400000 && (x - 280) * (x - 280) + (y + 200) * (y + 200) > 300000); }
+fonction v_t_fenetre(x, y) { soit e = max(abs(x), abs(y)); retour medaille(x, y, e > 470 && e < 600 && ((x + y + 4096) / 230) & 1 == 0); }
+fonction v_t_baguette(x, y) {
+    soit a = x - 240; soit b = y + 260; soit m = au_trait(x, y, -540, 520, 60, -80, 80);
+    pour k dans 0..4 { m = m || au_trait(a, b, mt.cos_(k * 128) * -300 / 65536, mt.sin_(k * 128) * -300 / 65536, mt.cos_(k * 128) * 300 / 65536, mt.sin_(k * 128) * 300 / 65536, 44); }
+    retour medaille(x, y, m);
+}
+fonction v_t_deplacer(x, y) { soit a = max(abs(x), abs(y)); soit b = min(abs(x), abs(y)); retour medaille(x, y, (b < 60 && a < 480) || (a > 440 && a < 740 && b < 740 - a)); }
+fonction v_t_remplir(x, y) { retour medaille(x, y, y > mt.sin_(x / 3 + 300) * 110 / 65536 - 60); }
+
+structure Marque { nom: texte, aide: texte, touche_, forme: fonction(entier, entier): entier }
+fonction de_la_toile(): Marque[] {                                                                                  // dans l'ordre de toile.Brosse
+    retour [
+        Marque { nom: "Pinceau", aide: "Pinceau : peint avec la pointe choisie (P).", touche_: 'p', forme: v_t_pinceau },
+        Marque { nom: "Gomme", aide: "Gomme : rend la toile transparente (G).", touche_: 'g', forme: v_t_gomme },
+        Marque { nom: "Pipette", aide: "Pipette : prend la couleur d'un point (I).", touche_: 'i', forme: v_pipette },
+        Marque { nom: "Remplir", aide: "Remplir : la tache de couleur, d'un clic (K).", touche_: 'k', forme: v_t_remplir },
+        Marque { nom: "Trait", aide: "Trait : une ligne droite (T).", touche_: 't', forme: v_t_trait },
+        Marque { nom: "Cadre", aide: "Cadre : un rectangle, vide ou plein (C).", touche_: 'c', forme: v_t_cadre },
+        Marque { nom: "Ellipse", aide: "Ellipse : un rond, vide ou plein (O).", touche_: 'o', forme: v_t_ellipse },
+        Marque { nom: "Dégradé", aide: "Dégradé : de la couleur vers le transparent, le long du trait (D).", touche_: 'd', forme: v_t_degrade },
+        Marque { nom: "Flou", aide: "Flou : adoucit (F).", touche_: 'f', forme: v_t_flou },
+        Marque { nom: "Doigt", aide: "Doigt : étale la couleur (E).", touche_: 'e', forme: v_t_doigt },
+        Marque { nom: "Tampon", aide: "Tampon : le premier clic choisit la source, les suivants la recopient (S).", touche_: 's', forme: v_t_tampon },
+        Marque { nom: "Éclaircir", aide: "Éclaircir (L).", touche_: 'l', forme: v_t_clair },
+        Marque { nom: "Assombrir", aide: "Assombrir (M).", touche_: 'm', forme: v_t_sombre },
+        Marque { nom: "Fenêtre", aide: "Fenêtre : choisit un rectangle ; on ne peint plus qu'à l'intérieur (W).", touche_: 'w', forme: v_t_fenetre },
+        Marque { nom: "Baguette", aide: "Baguette : choisit la tache de couleur touchée (B).", touche_: 'b', forme: v_t_baguette },
+        Marque { nom: "Déplacer", aide: "Déplacer : emporte ce qui est choisi, ou tout le calque (V).", touche_: 'v', forme: v_t_deplacer }
+    ];
+}
+fonction preparer_marques(depuis, o: Marque[]) { pour k, x dans o { vignette(depuis + k, x.forme); } }
+
+// ---- les vignettes
+fonction preparer(depuis, o: Outil[]) { pour k, x dans o { vignette(depuis + k, x.forme); } }
+fonction vignette(k, f: fonction(entier, entier): entier) {
+    pour j dans 0..COTE { pour i dans 0..COTE {
+        soit r = 0; soit g = 0; soit b = 0; soit n = 0;
+        pour q dans 0..4 {
+            soit x = (4 * i + 1 + 2 * (q & 1) - 2 * COTE) * 512 / COTE; soit y = (4 * j + 1 + (q >> 1) * 2 - 2 * COTE) * 512 / COTE; soit h = f(x, y);
+            si h == VIDE { continuer; }
+            soit peint = h >= TEINTE / 2; si peint { h -= TEINTE; }
+            soit hx = f(x + 24, y); soit hy = f(x, y + 24);
+            si hx >= TEINTE / 2 { hx -= TEINTE; } si hy >= TEINTE / 2 { hy -= TEINTE; }
+            si hx == VIDE { hx = h - 60; } si hy == VIDE { hy = h - 60; }
+            soit nx = h - hx; soit ny = h - hy; soit nn = max(1, mt.racine_e(nx * nx + ny * ny + 576)); soit e = max(0, (24 * 700 - nx * 480 - ny * 560) / nn);                       // la lumière vient d'en haut à gauche
+            soit c = si peint { 0xD9A441 } sinon { 0xB9B4A8 }; soit f_ = 46 + e * 210 / 1024; soit s = max(0, e - 860) * 3 / 4;
+            r += min(255, ((c >> 16) & 255) * f_ / 256 + s); g += min(255, ((c >> 8) & 255) * f_ / 256 + s); b += min(255, (c & 255) * f_ / 256 + s); n += 1;
+        }
+        @vignettes[k * COTE * COTE + j * COTE + i] = si n == 0 { 0 } sinon { (n << 24) | (r / n << 16) | (g / n << 8) | (b / n) };
+    } }
+}
+fonction montrer(u: su.Su, k, x, y) { pour j dans 0..COTE { pour i dans 0..COTE { soit w = @vignettes[k * COTE * COTE + j * COTE + i]; si w >> 24 != 0 { su.point_(u, x + i, y + j, w & 0xFFFFFF, min(255, (w >> 24) * 64)); } } } }

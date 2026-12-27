@@ -1,0 +1,333 @@
+// machine : lugus
+// La vue sur la carte graphique (Taranis) : le même rayon, la même lumière que vue.vtx, récrits en boucles que la carte joue : des entiers et des cubes, ni structure
+// ni flottant. Trois boucles par image : où chaque rayon touche ; ce qu'il voit ; puis tout ensemble (la vue, l'habillage) sur l'écran. Quand rien ne bouge, huit
+// images décalées d'une fraction de point s'ajoutent : les bords deviennent lisses, sans rien refaire.
+dunon;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+importer "vue.vtx" comme vu;
+importer "../sucellos/su.vtx" comme su;
+
+cube oeil_ @2 frequence 246;                       // ce que la carte lit de l'œil et des matériaux (une seule page, écrite à chaque image)
+cube touche_ @2 frequence 248;                     // où chaque rayon des images décalées touche ; ceux de la première image : vu.touches
+cube somme_ @2 frequence 247;                      // la somme des images d'une vue immobile : trois voies de 16 bits
+constante OX = 0; constante FX = 3; constante DX = 6; constante HX = 9; constante L_ = 12; constante H_ = 13; constante FOY = 14; constante N_ = 15; constante LG = 16; constante MODE = 17; constante RELIEF = 18;
+constante DIST = 19; constante MATS = 20; constante JX = 21; constante JY = 22; constante TABLE = 64;           // TABLE + 8 k : le matériau k (a, b, son dessin, son relief)
+constante DECOR = 23; constante SOL = 24; constante LX = 25;                             // LX : vers la lampe (trois mots, 65536 pour 1)
+constante SINUS = 4096;                            // le tour des sinus, recopié ici : la carte ne monte que ses pages
+constante TOUCHES = 242 << 24; constante TOUCHES_2 = 248 << 24; constante SOMME = 247 << 24;
+
+fonction racine_i(v) { soit r = 0; soit b = 1 << 24; soit x = v; pour k dans 0..25 { soit t = r + b; si x >= t * b { x -= t * b; r += 2 * b; } b = b >> 1; } retour r >> 1; }
+fonction lit(x, y, z) {
+    soit e = @ma.blocs[((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)]; soit q = e & 3; soit w = e >> 2;
+    si q == 3 { w = @ma.points(0)[(e >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7)]; }
+    si q == 1 { w = w | ma.ANTI; }
+    si q == 0 { w = 0; }
+    retour w;
+}
+// ce que l'on voit d'un point (0 à 255) ; dans le moulage, le creux
+fonction voit(w, moule) { soit a = w >> 56; soit d = (w >> 24) & 255; soit r = 0; si moule != 0 { r = a; si d < a { r = d; } } sinon { si d > a { r = d - a; } } retour r; }
+fonction champ_(px, py, pz, moule) {
+    soit x = px >> 16; soit y = py >> 16; soit z = pz >> 16; soit fx = (px >> 8) & 255; soit fy = (py >> 8) & 255; soit fz = (pz >> 8) & 255; soit v = 0;
+    soit e = @ma.blocs[((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)]; soit q = e & 3; soit seul = 0;
+    si (x & 7) != 7 && (y & 7) != 7 && (z & 7) != 7 { seul = 1; }
+    si seul == 1 && q != 3 { si q == 2 - moule { v = 16320 << 18; } } sinon {
+        pour k dans 0..8 {
+            soit a = x + (k >> 2); soit b = y + ((k >> 1) & 1); soit c = z + (k & 1); soit w = 0;
+            si seul == 1 { w = @ma.points(0)[(e >> 2) * 512 + ((a & 7) << 6) + ((b & 7) << 3) + (c & 7)]; } sinon { w = lit(a, b, c); }
+            soit d = voit(w, moule);
+            si k & 4 != 0 { d = d * fx; } sinon { d = d * (256 - fx); } si k & 2 != 0 { d = d * fy; } sinon { d = d * (256 - fy); } si k & 1 != 0 { d = d * fz; } sinon { d = d * (256 - fz); }
+            v += d;
+        }
+    }
+    retour v >> 18;
+}
+fonction sens(k, x, y) {                          // la direction du rayon du point (x, y), sur l'axe k ; décalée de (JX, JY) seizièmes de point
+    retour @oeil_[FX + k] + (@oeil_[DX + k] * (16 * (x - @oeil_[L_] / 2) + @oeil_[JX]) + @oeil_[HX + k] * (16 * (@oeil_[H_] / 2 - y) - @oeil_[JY])) / (16 * @oeil_[FOY]);
+}
+// ---- la première boucle : où le rayon du point i touche
+fonction toucher(x, y) {
+    soit dx = sens(0, x, y); soit dy = sens(1, x, y); soit dz = sens(2, x, y); soit ox = @oeil_[OX]; soit oy = @oeil_[OX + 1]; soit oz = @oeil_[OX + 2];
+    soit moule = 0; si @oeil_[MODE] == 5 { moule = 1; }
+    soit bas = 131072; soit haut = (@oeil_[N_] - 3) << 16; soit a = 1; soit b = 1048576;
+    pour k dans 0..3 {
+        soit o = ox; soit d = dx; si k == 1 { o = oy; d = dy; } si k == 2 { o = oz; d = dz; }
+        si d == 0 { si o < bas || o > haut { a = 1; b = 0; } } sinon { soit u = (bas - o) * 256 / d; soit w = (haut - o) * 256 / d; si d < 0 { soit s = u; u = w; w = s; } si u > a { a = u; } si w < b { b = w; } }
+    }
+    soit t = a + 2; soit r = 0; soit plein = 2 - moule; soit pas = 0;
+    tantque t < b && r == 0 && pas < 6000 {
+        pas += 1; soit px = ox + ((dx * t) .>> 8); soit py = oy + ((dy * t) .>> 8); soit pz = oz + ((dz * t) .>> 8);
+        soit bloc = ((px >> 19) << 14) + ((py >> 19) << 7) + (pz >> 19); soit k = @ma.loins[bloc];
+        si k > 1 { t += 170 + (k - 1) * 1600; } sinon {
+            soit e = 0; si k == 0 { e = @ma.blocs[bloc]; }
+            si e & plein == 0 {
+                soit s = 4096;
+                pour j dans 0..3 { soit p = px; soit d = dx; si j == 1 { p = py; d = dy; } si j == 2 { p = pz; d = dz; } soit c = 4096; si d > 0 { c = ((524288 - (p & 524287)) << 8) / d; } si d < 0 { c = ((p & 524287) << 8) / (0 - d); } si c < s { s = c; } }
+                t += s + 20;
+            } sinon {
+                soit f = 240;
+                si voit(lit(px >> 16, py >> 16, pz >> 16), moule) != 0 {
+                    // des demi-pas, dès que la matière passe 128 : f, le pas ; q, le premier lieu plein
+                    soit p = t; soit q = t; f = 170;
+                    pour i dans 0..7 {
+                        soit c = t; si i > 0 { c = (p + q) >> 1; }
+                        si i == 0 || f == 0 {
+                            soit plus = champ_(ox + ((dx * c) .>> 8), oy + ((dy * c) .>> 8), oz + ((dz * c) .>> 8), moule) >= 8192;
+                            si i == 0 { si plus { f = 0; p = t - 240; } } sinon { si plus { q = c; } sinon { p = c; } }
+                        }
+                    }
+                    si f == 0 { r = q; si r < 1 { r = 1; } }
+                }
+                t += f;
+            }
+        }
+    }
+    retour r;
+}
+// ---- la deuxième : ce qu'il voit
+fonction mele(a, b, k) { soit q = 255 - k; retour ((((a & 0xFF00FF) * q + (b & 0xFF00FF) * k + 0x800080) >> 8) & 0xFF00FF) | ((((a & 0xFF00) * q + (b & 0xFF00) * k + 0x8000) >> 8) & 0xFF00); }
+fonction hache_(i, j, k) { soit h = (i * 374761393 + j * 668265263 + k * 1440662683) & 0xFFFFFFFF; h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF; retour (h ^ (h >> 16)) & 0xFFFFFF; }
+fonction bruit(x, y, z, s) {
+    soit i = x >> s; soit j = y >> s; soit k = z >> s; soit u = (x >> (s - 8)) & 255; soit v = (y >> (s - 8)) & 255; soit w = (z >> (s - 8)) & 255; soit r = 0; soit a = 0; soit b = 0;
+    pour q dans 0..4 {
+        soit j2 = j + (q & 1); soit k2 = k + (q >> 1); soit g = ((hache_(i, j2, k2) & 255) * (256 - u) + (hache_(i + 1, j2, k2) & 255) * u) >> 8;
+        si q & 1 == 0 { a = g; } sinon { g = (a * (256 - v) + g * v) >> 8; si q == 1 { b = g; } sinon { r = (b * (256 - w) + g * w) >> 8; } }
+    }
+    retour r;
+}
+fonction cellule(x0, y0, z0, s, paroi) {
+    soit t = 1 << s; soit x = x0 + 4 * t; soit y = y0 + 4 * t; soit z = z0 + 4 * t; soit i = (x - t / 2) >> s; soit j = (y - t / 2) >> s; soit k = (z - t / 2) >> s; soit a = 1 << 40; soit b = 1 << 40;
+    pour c dans 0..8 {
+        soit ci = i + (c & 1); soit cj = j + ((c >> 1) & 1); soit ck = k + (c >> 2); soit h = hache_(ci, cj, ck);
+        soit dx = (ci << s) + (((h & 255) * 3 / 4 + 32) << (s - 8)) - x; soit dy = (cj << s) + ((((h >> 8) & 255) * 3 / 4 + 32) << (s - 8)) - y; soit dz = (ck << s) + (((h >> 16) * 3 / 4 + 32) << (s - 8)) - z;
+        soit d = dx * dx + dy * dy + dz * dz; si d < a { b = a; a = d; } sinon { si d < b { b = d; } }
+    }
+    soit r = racine_i(a); si paroi != 0 { r = racine_i(b) - r; }
+    r = (r * 255) >> s; si r > 255 { r = 255; } retour r;
+}
+fonction absolu_(v) { soit r = v; si v < 0 { r = 0 - v; } retour r; }
+fonction borne_(v, a, b) { soit r = v; si v < a { r = a; } si v > b { r = b; } retour r; }
+// le même dessin que mt.dessin : les bruits d'abord (trois au plus, selon le dessin), puis ce qu'il en fait
+fonction dessine(m, x, y, z) {
+    soit r = 128; soit b0 = 0; soit b1 = 0; soit b2 = 0; soit y1 = y; soit s0 = 0; soit s1 = 0; soit s2 = 0; soit x1 = x; soit z1 = z; soit y2 = y;
+    si m == 2 { s0 = 12; y1 = y >> 3; s1 = 8; y2 = y >> 3; } si m == 3 { s0 = 12; s1 = 10; s2 = 9; } si m == 4 { s0 = 13; s1 = 11; } si m == 5 { s0 = 9; } si m == 10 { s0 = 11; y1 = y >> 2; s1 = 9; y2 = y >> 1; } si m == 11 { s0 = 8; } si m == 12 { s0 = 12; s1 = 10; } si m == 13 { s0 = 9; s1 = 8; }
+    pour k dans 0..3 {
+        soit s = s0; soit yy = y1; si k == 1 { s = s1; yy = y2; si m == 2 { x1 = x << 2; z1 = z << 2; } } si k == 2 { s = s2; }
+        si s != 0 { soit b = bruit(x1, yy, z1, s); si k == 0 { b0 = b; } si k == 1 { b1 = b; } si k == 2 { b2 = b; } }
+    }
+    si m == 2 || m == 6 {
+        soit u = x - 30000; soit v = z - 26000; si m == 6 { u = (x + z + ((y / 2200) & 1) * 1600) % 3200 - 1600; v = y % 2200; }
+        soit d = racine_i(u * u + v * v);
+        si m == 2 { d += b0 * 7; soit t = (d >> 2) & 511; si t > 255 { t = 511 - t; } r = (t * 2 + b1 * 2) >> 2; } sinon { si d > 2200 { r = 40; } sinon { r = 255 - d * 170 / 2200; } }
+    }
+    si m == 3 { r = (b0 * 2 + b1 + b2) >> 2; }
+    si m == 4 { r = absolu_(@oeil_[SINUS + ((((x + y * 2 + z) >> 6) + b0 * 3 + b1) & 1023)]) >> 7; si r > 255 { r = 255; } }
+    si m == 5 { soit j = y / 2800; soit u = x + z + (j & 1) * 3200; r = 150 + (hache_(j, u / 6400, 3) & 63) + (b0 >> 3); si y % 2800 < 320 || u % 6400 < 320 { r = 0; } }
+    si m == 7 || m == 9 || m == 14 { soit s = 10; soit p = 1; si m == 9 { s = 11; p = 0; } si m == 14 { s = 12; } r = cellule(x, y, z, s, p); si m == 7 { r = r * 3; } si m == 14 { r = r * 4; } si r > 255 { r = 255; } }
+    si m == 8 { soit u = x + z; soit v = u; si (((u >> 9) + (y >> 9)) & 1) == 1 { v = y; } r = absolu_(@oeil_[SINUS + (v & 1023)]) >> 8; }
+    si m == 10 { r = (255 - absolu_(2 * b0 - 255)) * 3 / 4 + (b1 >> 2); }
+    si m == 11 { r = 180; si b0 > 160 { r = 255; } si b0 < 90 { r = 60; } }
+    si m == 12 { r = borne_((((b0 + b1) >> 1) - 105) * 6, 0, 255); }
+    si m == 13 { r = (b0 + b1 * 2) / 3; }
+    retour r;
+}
+// ce qui a été creusé, en fantôme rouge : le premier lieu, avant t, où l'antimatière annule de la matière
+fonction fantome(x, y, t1) {
+    soit dx = sens(0, x, y); soit dy = sens(1, x, y); soit dz = sens(2, x, y); soit n = @oeil_[N_]; soit t = 256; soit r = 0;
+    tantque t < t1 && r == 0 {
+        soit a = (@oeil_[OX] + ((dx * t) .>> 8)) .>> 16; soit b = (@oeil_[OX + 1] + ((dy * t) .>> 8)) .>> 16; soit c = (@oeil_[OX + 2] + ((dz * t) .>> 8)) .>> 16; soit s = 1600;
+        si a >= 0 && b >= 0 && c >= 0 && a < n && b < n && c < n {
+            soit k = @ma.loins[((a >> 3) << 14) + ((b >> 3) << 7) + (c >> 3)]; s = 200;
+            si k > 0 { s = 200 + (k - 1) * 1600; } sinon { soit w = lit(a, b, c); si (w >> 56) >= 128 && ((w >> 24) & 255) >= 128 { r = t; } }
+        }
+        t += s;
+    }
+    retour r;
+}
+fonction voir(x, y, t) {
+    soit c = voir_matiere(x, y, t);
+    si @oeil_[MODE] == 4 {
+        soit loin = t; si t == 0 { loin = 1300 * 256; }
+        soit a = fantome(x, y, loin); si a != 0 { soit k = (loin - a) >> 8; si k > 90 { k = 90; } c = mele(c, 0xE0405A, 110 + k); }
+    }
+    retour c;
+}
+// ---- la lampe : 1 si la matière est entre ce point et elle
+fonction dans_l_ombre(px, py, pz) {
+    soit dx = @oeil_[LX]; soit dy = @oeil_[LX + 1]; soit dz = @oeil_[LX + 2]; soit n = @oeil_[N_] - 3; soit t = 0; soit r = 0; soit pas = 0;
+    tantque r == 0 && pas < 260 {
+        pas += 1; soit x = (px + ((dx * t) .>> 8)) .>> 16; soit y = (py + ((dy * t) .>> 8)) .>> 16; soit z = (pz + ((dz * t) .>> 8)) .>> 16;
+        si x < 2 || y < 2 || z < 2 || x > n || y > n || z > n { t += 2000; si (y > n && dy >= 0) || t > 1300 * 256 { pas = 1000; } } sinon {
+            soit bloc = ((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3); soit k = @ma.loins[bloc];
+            si k > 1 { t += 170 + (k - 1) * 1600; } sinon {
+                soit e = 0; si k == 0 { e = @ma.blocs[bloc]; }
+                si e & 2 == 0 { t += 1100; } sinon { si voit(lit(x, y, z), 0) >= 128 { r = 1; } t += 280; }
+            }
+        }
+    }
+    retour r;
+}
+fonction ajoute(c, w, k) {                                                         // la couleur c, plus w fois k / 256
+    soit r = (c >> 16) + (((w >> 16) & 255) * k >> 8); soit v = ((c >> 8) & 255) + (((w >> 8) & 255) * k >> 8); soit b = (c & 255) + ((w & 255) * k >> 8);
+    si r > 255 { r = 255; } si v > 255 { v = 255; } si b > 255 { b = 255; } retour (r << 16) | (v << 8) | b;
+}
+// ---- le plateau : le disque de pierre où la pièce est posée, son entrelacs, ses degrés ; il se fond dans la nuit. c : le fond de la vue à cet endroit
+fonction arc_(x, z) {                                                              // l'angle, 4096 par tour
+    soit a = absolu_(x); soit b = absolu_(z); soit u = a; soit v = b; si b > a { u = b; v = a; } si u == 0 { u = 1; }
+    soit q = v * 4096 / u; soit r = (q * 512 + ((178 * q >> 12) * (4096 - q))) >> 12; si b > a { r = 1024 - r; } si x < 0 { r = 2048 - r; } si z < 0 { r = 4096 - r; } retour r & 4095;
+}
+fonction sinus_(a) { retour @oeil_[SINUS + (a & 1023)]; }
+fonction plateau(c, x, y) {
+    soit dy = sens(1, x, y); soit oy = @oeil_[OX + 1] - @oeil_[SOL]; si dy >= -600 || oy <= 0 { retour c; }
+    soit t = oy * 256 / (0 - dy); soit px = @oeil_[OX] + ((sens(0, x, y) * t) .>> 8); soit pz = @oeil_[OX + 2] + ((sens(2, x, y) * t) .>> 8);
+    soit lg = @oeil_[LG]; soit qx = (px - (@oeil_[N_] << 15)) .>> lg; soit qz = (pz - (@oeil_[N_] << 15)) .>> lg;                      // depuis le milieu, 256 pour un point d'un cube de 256
+    soit r = racine_i(qx * qx + qz * qz); soit bord = 47000; si r >= bord { retour c; }
+    // la pierre : un grain qui tourne avec le tour du potier
+    soit a = arc_(qx, qz); soit g = bruit(r * 3, a << 3, 77, 9); soit pierre = mele(0x2A2F36, 0x3A4048, g); soit jaune = 0;
+    // l'entrelacs : deux brins qui se croisent, l'un dessus, l'autre dessous, à tour de rôle
+    soit bande = r - 36500; soit phase = a * 24; soit onde = sinus_(phase >> 2) * 1500 .>> 16; soit w = 620;
+    si bande > -2600 && bande < 2600 {
+        soit d1 = absolu_(bande - onde); soit d2 = absolu_(bande + onde); soit dessus = ((phase + 1024) >> 11) & 1; soit d = d1; soit autre_ = d2; si dessus == 1 { d = d2; autre_ = d1; }
+        si d < w { jaune = 255 - d * d * 200 / (w * w); } sinon { si d < w + 260 { pierre = mele(pierre, 0x0D0F12, 190); } sinon { si autre_ < w { jaune = 200 - autre_ * autre_ * 160 / (w * w); } sinon { si autre_ < w + 260 { pierre = mele(pierre, 0x0D0F12, 150); } } } }
+    }
+    si (bande > 2900 && bande < 3150) || (bande > -3150 && bande < -2900) { jaune = 150; }
+    // les degrés : un trait tous les quinze degrés, plus long tous les quarts
+    si bande < -3600 && bande > -5400 { soit k = a * 24 % 4096; si k > 2048 { k = 4096 - k; } soit q = (a * 4 + 2048) & 4095; soit l = -4500; si q > 1700 && q < 2400 { l = -5400; } si k * r < 60 * 36000 && bande > l { jaune = 130; } }
+    si jaune > 0 { pierre = mele(0x1C1408, 0xC9973C, jaune); }
+    // l'ombre de la pièce, et le creux d'ombre là où elle touche la pierre
+    soit lum = 205; si @oeil_[DECOR] & 1 != 0 { si dans_l_ombre(px, @oeil_[SOL] + 65536, pz) == 1 { lum = 92; } }
+    soit ech = @oeil_[N_] >> 8; soit n = @oeil_[N_] - 4;
+    pour k dans 1..4 { soit h = (k * k * 3 * ech) << 16; soit ax = px >> 16; soit az = pz >> 16; si px > 0 && pz > 0 && ax > 3 && az > 3 && ax < n && az < n { soit f = champ_(px, @oeil_[SOL] + h, pz, 0); lum -= f * (30 - 6 * k) >> 13; } }
+    si lum < 26 { lum = 26; }
+    pierre = mele(0, pierre, lum);
+    soit k = 255; si r > 40500 { k = (bord - r) * 255 / 6500; } retour mele(c, pierre, k * 235 >> 8);
+}
+// ce qu'un miroir verrait, dans la direction (a, b, d) du repère de l'œil : le ciel froid, la fenêtre de l'atelier, la braise en bas à droite ; flou : 0 à 255
+fonction reflet(a, b, d, flou) {
+    soit k = (b + 1024) >> 1; si k < 0 { k = 0; } si k > 1024 { k = 1024; }
+    soit c = mele(0x1A1613, 0x9FB2C6, k * 255 >> 10); soit h = 1024 - absolu_(b + 60) * (12 - (flou >> 5)) / 2; si h > 0 { c = ajoute(c, 0xE8E2D4, h * 90 >> 10); }
+    soit u = absolu_(a + 520) - 230; soit v = absolu_(b - 470) - 260; soit m = u; si v > u { m = v; } soit bord = 60 + flou * 3; soit f = 256 - m * 256 / bord; si f > 256 { f = 256; } si f > 0 && d > -700 { c = ajoute(c, 0xFFFFFF, f * (330 - flou) >> 8); }
+    soit g = (a * 7 - b * 6) / 9 - 420 + (flou >> 1); si g > 0 { g = g * (210 + flou) >> 10; si g > 215 { g = 215; } c = ajoute(c, 0xFF7E30, g); }
+    retour c;
+}
+fonction voir_matiere(x, y, t) {
+    soit fond = mele(0x2C333D, 0x14171C, y * 255 / @oeil_[H_]); soit mode = @oeil_[MODE];
+    soit decor = @oeil_[DECOR]; si t == 0 { si decor & 2 != 0 && mode != 3 { fond = plateau(fond, x, y); } retour fond; }
+    si mode == 3 { retour (255 - borne_(((t >> 8) - @oeil_[DIST] * (@oeil_[N_] >> 8) + @oeil_[N_] * 3 / 8) * 340 / @oeil_[N_], 0, 255)) * 0x10101; }
+    soit moule = 0; si mode == 5 { moule = 1; }
+    soit px = @oeil_[OX] + ((sens(0, x, y) * t) .>> 8); soit py = @oeil_[OX + 1] + ((sens(1, x, y) * t) .>> 8); soit pz = @oeil_[OX + 2] + ((sens(2, x, y) * t) .>> 8);
+    soit nx = 0; soit ny = 0; soit nz = 0; soit c = 0; soit bri = 0; soit met = 0; soit ombre = 0; soit ech = @oeil_[N_] >> 8;
+    // huit lectures de la matière : six pour sa pente ; la surface (sa couleur, son dessin, qui penche la normale) ; deux pour l'ombre de contact
+    pour k dans 0..8 {
+        si k == 6 {
+            soit n = racine_i(nx * nx + ny * ny + nz * nz); si n < 1 { n = 1; } nx = nx * 1024 / n; ny = ny * 1024 / n; nz = nz * 1024 / n;
+            si mode == 2 { c = 0xBFB4A6; bri = 30; } sinon {
+                // la matière du lieu, un peu sous la peau : celle des huit points voisins, mêlée ; et la peau du plus plein
+                soit qx = px - nx * 40; soit qy = py - ny * 40; soit qz = pz - nz * 40; soit x0 = qx >> 16; soit y0 = qy >> 16; soit z0 = qz >> 16; soit fx = (qx >> 12) & 15; soit fy = (qy >> 12) & 15; soit fz = (qz >> 12) & 15;
+                soit r = 0; soit v = 0; soit b = 0; soit tt = 0; soit id = 0; soit fort = 0;
+                pour j dans 0..8 {
+                    soit w = lit(x0 + (j >> 2), y0 + ((j >> 1) & 1), z0 + (j & 1));
+                    si (w >> 24) & 255 != 0 {
+                        soit a = 16 - fx; si j >= 4 { a = fx; } si j & 2 != 0 { a = a * fy; } sinon { a = a * (16 - fy); } si j & 1 != 0 { a = a * fz; } sinon { a = a * (16 - fz); }
+                        r += a * ((w >> 16) & 255); v += a * ((w >> 8) & 255); b += a * (w & 255); bri += a * ((w >> 32) & 255); met += a * ((w >> 40) & 255); tt += a; si a > fort { fort = a; id = (w >> 48) & 255; }
+                    }
+                }
+                si tt == 0 { soit w = lit(x0, y0, z0); c = w & 0xFFFFFF; bri = (w >> 32) & 255; met = (w >> 40) & 255; id = (w >> 48) & 255; } sinon { c = ((r / tt) << 16) | ((v / tt) << 8) | (b / tt); bri = bri / tt; met = met / tt; }
+                soit nmat = @oeil_[MATS]; si id > 0 && id < nmat {
+                    soit q = TABLE + 8 * id; soit des = @oeil_[q + 2]; soit lg = @oeil_[LG]; soit mx = px >> lg; soit my = py >> lg; soit mz = pz >> lg;
+                    soit uv = 0; soit plus = 0; soit ax = px >> 16; soit ay = py >> 16; soit az = pz >> 16;
+                    pour j dans 0..8 {
+                        soit a = ax + (j >> 2); soit g = ay + ((j >> 1) & 1); soit d = az + (j & 1); soit e = @ma.blocs[((a >> 3) << 14) + ((g >> 3) << 7) + (d >> 3)];
+                        si e & 3 == 3 { soit p = (e >> 2) * 512 + ((a & 7) << 6) + ((g & 7) << 3) + (d & 7); soit s = @ma.peaux(0)[p]; si s != 0 { soit f = (@ma.points(0)[p] >> 24) & 255; si f >= plus { plus = f; uv = s; } } }
+                    }
+                    si uv != 0 { soit pu = ((uv & 0xFFFFFF) << 8) >> lg; soit pv = (((uv >> 24) & 0xFFFFFF) << 8) >> lg; mx = pu; my = pv; mz = 0; si des == 2 || des == 10 { mx = pv; my = pu; mz = 26000; } }
+                    soit rel = (@oeil_[q + 3] * @oeil_[RELIEF]) >> 7; soit d0 = 0; soit gx = 0; soit gy = 0; soit gz = 0;
+                    pour j dans 0..4 { si j == 0 || rel > 0 { soit d = dessine(des, mx + 90 * (j == 1), my + 90 * (j == 2), mz + 90 * (j == 3)); si j == 0 { d0 = d; } si j == 1 { gx = d - d0; } si j == 2 { gy = d - d0; } si j == 3 { gz = d - d0; } } }
+                    soit fonce = @oeil_[q + 1]; si fonce == 0 { fonce = mele(c, 0, 105); } c = mele(fonce, c, d0);
+                    si rel > 0 {
+                        nx -= (gx * rel) .>> 7; ny -= (gy * rel) .>> 7; nz -= (gz * rel) .>> 7; soit n3 = racine_i(nx * nx + ny * ny + nz * nz); si n3 < 1 { n3 = 1; } nx = nx * 1024 / n3; ny = ny * 1024 / n3; nz = nz * 1024 / n3;
+                    }
+                }
+            }
+        }
+        soit e = 90000; soit sx = 0; soit sy = 0; soit sz = 0;
+        si k == 0 { sx = 0 - e; } si k == 1 { sx = e; } si k == 2 { sy = 0 - e; } si k == 3 { sy = e; } si k == 4 { sz = 0 - e; } si k == 5 { sz = e; }
+        si k >= 6 { soit loin = 190 * ech; si k == 7 { loin = 420 * ech; } sx = nx * loin; sy = ny * loin; sz = nz * loin; }
+        soit v = champ_(px + sx, py + sy, pz + sz, moule);
+        si k == 0 { nx = v; } si k == 1 { nx -= v; } si k == 2 { ny = v; } si k == 3 { ny -= v; } si k == 4 { nz = v; } si k == 5 { nz -= v; } si k == 6 { ombre = v >> 4; } si k == 7 { ombre += v >> 5; }
+    }
+    // la lumière, dans le repère de l'œil
+    soit a = (nx * @oeil_[DX] + nz * @oeil_[DX + 2]) .>> 16; soit b = (nx * @oeil_[HX] + ny * @oeil_[HX + 1] + nz * @oeil_[HX + 2]) .>> 16; soit d = 0 - ((nx * @oeil_[FX] + ny * @oeil_[FX + 1] + nz * @oeil_[FX + 2]) .>> 16); si d < 0 { d = 0; }
+    soit cle = (b * 5 + d * 6 - a * 5) / 9; si cle < 0 { cle = 0; }
+    si decor & 1 != 0 && cle > 0 && moule == 0 { si dans_l_ombre(px + nx * 160, py + ny * 160, pz + nz * 160) == 1 { cle = cle / 4; bri = bri / 3; } }
+    soit ciel = (b + 1100) .>> 1; si ciel < 0 { ciel = 0; } soit contre = (a * 7 - d * 6 + b * 2) / 9; si contre < 0 { contre = 0; }
+    soit libre = borne_(1060 - ombre, 360, 1024); soit lum = (((cle * 640 + ciel * 330 + contre * 200) >> 10) + 130) * libre >> 10; soit h = (b * 4 + d * 14 - a * 4) / 15; soit s = 0;
+    si bri > 0 && h > 0 { si h > 1024 { h = 1024; } pour k dans 0..4 { h = h * h >> 10; } s = h * bri * libre >> 20; }
+    soit r = 0;
+    si decor & 4 == 0 { pour k dans 0..3 { soit w = (c >> (16 - 8 * k)) & 255; soit v = (w * lum >> 10) + s * (255 - met + (met * w >> 8)) / 255; si v > 255 { v = 255; } r = (r << 8) | v; } } sinon {
+        // la lumière de l'atelier : la clé et le ciel sur la couleur, la braise en contre-jour, et ce que la surface reflète (un métal : presque tout, dans sa couleur)
+        soit flou = 255 - bri; soit mir = reflet((2 * d * a) .>> 10, (2 * d * b) .>> 10, (2 * d * d >> 10) - 1024, flou); soit rase = 1024 - d; rase = rase * rase >> 10; rase = rase * rase >> 10;            // rase : plus on regarde de biais, plus elle reflète
+        soit part = 18 + (rase * 150 >> 10) * bri / 255; si met > 0 { part = part + (235 - part) * met / 255; } soit mat_ = 256 - met * 215 / 255; soit braise = (contre * libre >> 10) * 210 >> 10;
+        pour k dans 0..3 {
+            soit w = (c >> (16 - 8 * k)) & 255; soit e = (mir >> (16 - 8 * k)) & 255; soit f = (0xFF8E45 >> (16 - 8 * k)) & 255;
+            soit v = ((w * ((((cle * 640 + ciel * 330) >> 10) + 125) * libre >> 10) >> 10) + (w * f * braise >> 18)) * mat_ >> 8;
+            v += (e * (255 - met + (met * w >> 8)) / 255) * part * libre >> 18; v += s * (255 - met + (met * w >> 8)) / 255;
+            si v > 255 { v = 255; } r = (r << 8) | v;
+        }
+    }
+    retour r;
+}
+fonction en_voies(c) { retour ((c >> 16) << 32) | (((c >> 8) & 255) << 16) | (c & 255); }
+
+// ---- ce que la carte lit de l'œil ; image : la quantième de cette vue immobile (0 : la première)
+fonction poser_l_oeil(ox, oy, oz, fx, fy, fz, dx, dy, dz, hx, hy, hz) { @oeil_[OX] = ox; @oeil_[OX + 1] = oy; @oeil_[OX + 2] = oz; @oeil_[FX] = fx; @oeil_[FX + 1] = fy; @oeil_[FX + 2] = fz; @oeil_[DX] = dx; @oeil_[DX + 1] = dy; @oeil_[DX + 2] = dz; @oeil_[HX] = hx; @oeil_[HX + 1] = hy; @oeil_[HX + 2] = hz; }
+fonction poser_materiaux(t: mt.Materiau[]) {
+    pour i dans 0..1024 { @oeil_[SINUS + i] = @mt.sinus_[i]; }
+    @oeil_[MATS] = longueur(t); pour k, q dans t { @oeil_[TABLE + 8 * k] = q.a; @oeil_[TABLE + 8 * k + 1] = q.b; @oeil_[TABLE + 8 * k + 2] = entier(q.dessin); @oeil_[TABLE + 8 * k + 3] = q.relief; } }
+
+// ---- la vue par la carte : à qui sont les cubes (rend 0 : pas de carte, vue.vtx s'en charge)
+fonction preparer(u: su.Su, v: vu.Vue) {
+    si !carte_ouverte() { v.carte = 0; retour 0; }
+    poser_materiaux(v.mats); carte_lit(246, 8192); carte_change(246, 0, 8192);
+    carte_lit(80, 2097152); carte_lit(81, 2097152); pour k dans 0..8 { carte_lit(64 + k, 0); carte_lit(140 + k, 0); }
+    v.carte = 1; u.par_la_carte = 1; retour 1;
+}
+fonction tailles(u: su.Su, v: vu.Vue) {
+    soit n = u.l * u.h; soit k = (n + n / 4 + 65535) >> 16 << 16;                               // un quart d'avance : la fenêtre que l'on tire ne refait pas tout à chaque pas
+    si k <= v.places && n * 2 > v.places { retour; }
+    v.places = k; carte_lit(240, k); carte_ecrit(242, k); carte_ecrit(247, k); carte_ecrit(248, k); carte_ecrit(256, k);
+}
+// où passe le rayon dans le point, en seizièmes ; 0 : par son milieu ; de 1 à 8 : les huit lieux d'un point lisse
+fonction lieu_dx(k) { retour [0, 1, -1, 5, -3, -5, -7, 3, 7][k]; }
+fonction lieu_dy(k) { retour [0, -3, 3, 1, -5, 5, -1, 7, -7][k]; }
+// une image de plus ; k 0 : la vue a changé ; sinon la k-ième d'une vue immobile
+fonction image(v: vu.Vue, m: ma.Matiere, k) {
+    soit o = v.o; soit pas = v.pas; soit lp = (v.l + pas - 1) / pas; soit n = lp * ((v.h + pas - 1) / pas); soit d = pas / 2;
+    si k == 0 {
+        vu.viser(v, m); m.a_voir = 0; m.sale.oui = 0; m.dite = 0; v.pasf = pas;
+        poser_l_oeil(o.ox, o.oy, o.oz, o.fx, o.fy, o.fz, o.dx, o.dy, o.dz, o.hx, o.hy, o.hz);
+        @oeil_[DECOR] = v.decor; @oeil_[SOL] = v.sol << 16; @oeil_[L_] = v.l; @oeil_[H_] = v.h; @oeil_[FOY] = v.foy; @oeil_[N_] = m.n; @oeil_[LG] = m.lg; @oeil_[MODE] = entier(v.mode); @oeil_[RELIEF] = v.relief; @oeil_[DIST] = o.dist;
+    }
+    // la lampe, au-dessus de l'épaule gauche ; à chaque image d'une vue immobile elle bouge un peu : les ombres se font douces
+    soit la = -5 * 256 + lieu_dy(k) * 40; soit lb = 5 * 256 + lieu_dx(k) * 40; soit lc = -6 * 256; pour q dans 0..3 { @oeil_[LX + q] = (la * @oeil_[DX + q] + lb * @oeil_[HX + q] + lc * @oeil_[FX + q]) / 2374; }
+    @oeil_[JX] = lieu_dx(k) * pas; @oeil_[JY] = lieu_dy(k) * pas; carte_change(246, 0, 64); v.images = k;
+    soit a = si k == 0 { TOUCHES } sinon { TOUCHES_2 }; soit s = SOMME; soit neuve = k <= 1;
+    pour i dans 0..n en segments { @2[a + i] = toucher(i % lp * pas + d, i / lp * pas + d); }
+    pour j dans 0..n en segments { soit c = en_voies(voir(j % lp * pas + d, j / lp * pas + d, @2[a + j])); si neuve == 0 { c += @2[s + j]; } @2[s + j] = c; }
+}
+// la vue sous l'habillage, sur l'écran : partout où su_image laisse voir (CLAIR), la moyenne des images ; et la fenêtre la montre. Rend 1 si elle a été fermée
+fonction montrer(u: su.Su, v: vu.Vue, c: su.Case) { composer(u, v, c); retour presenter(); }
+fonction composer(u: su.Su, v: vu.Vue, c: su.Case) {
+    soit l = u.l; soit x0 = c.x; soit y0 = c.y; soit pas = v.pas; soit lp = (v.l + pas - 1) / pas; soit part_ = 257 * 65536 / max(1, v.images);
+    si v.ecran_l != l || v.ecran_h != u.h { ecran(l, u.h); v.ecran_l = l; v.ecran_h = u.h; }
+    pour i dans 0..l * u.h en segments {
+        soit w = @su.su_image[i]; soit t = (w >> 24) & 255; soit r = ((w >> 16) & 255) * 257; soit g = ((w >> 8) & 255) * 257; soit b = (w & 255) * 257;
+        si t != 0 {
+            soit q = @somme_[(i / l - y0) / pas * lp + (i % l - x0) / pas];
+            r += ((q >> 32) * part_ >> 16) * t / 255; g += (((q >> 16) & 0xFFFF) * part_ >> 16) * t / 255; b += ((q & 0xFFFF) * part_ >> 16) * t / 255;
+        }
+        @1[i] = (r << 48) | (g << 32) | (b << 16) | 65535;
+    }
+}
+// l'écran composé revient dans su_image (les essais : ce que la fenêtre montrerait)
+fonction relire(u: su.Su) { pour i dans 0..u.l * u.h { soit c = @1[i]; @su.su_image[i] = ((c >> 56) << 16) | (((c >> 40) & 255) << 8) | ((c >> 24) & 255); } }

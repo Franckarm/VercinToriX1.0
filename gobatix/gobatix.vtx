@@ -1,518 +1,836 @@
 // machine : lugus
-// Gobatix 0.10 (vtx 0.930) : la sélection (Fenêtre, Objet, Déplacer, Remplir), le pointeur couché sur la peau, la toile 4K ;
-// Gobatix 0.9 (vtx 0.927) : la maison façon vtx (gobatix/maison.vtx) : la Forge sculpte la matière (gobatix/matiere.vtx),
-// l'Atelier peint (sur le modèle, ou la toile : gobatix/toile.vtx), le Chaudron fait les matières et joue les potions du
-// Druide (gobatix/druide.vtx, gobatix/recettes) ; en bas, le bandeau du Druide de séance, ses mesures et la boussole du cube.
+// Gobatix 1.0 : le modeleur, écrit en vtx, sur Sucellos ; la vue vient de la carte graphique (Taranis, carte.vtx), et du processeur sans carte.
+// La Forge sculpte la matière ; l'Atelier la peint ; la Toile dessine, sur seize calques ; le Chaudron fait les surfaces ; la Vannerie tresse le
+// modèle en polygones, et ses fichiers (.glb, .obj, .stl, .ply). Le Druide joue ses recettes, et dit ce qu'il mesure.
 //
-//     vtx gobatix/gobatix.vtx [MODELE.gob]
-//     gobatix --potion RECETTE.potion SORTIE      sans fenêtre : SORTIE.gob, SORTIE.png, et le jugement du Druide (pour une IA)
-//   la souris : gauche sculpte, droite tourne, milieu déplace, molette approche.
+//     gobatix [MODELE.gob]
+//   la souris : à gauche, l'outil (à côté du modèle : tourner) ; à droite, tourner ; au milieu, déplacer ; la molette, approcher.
+// Sans fenêtre, pour une IA ou un essai :
+//     gobatix --potion RECETTE.potion SORTIE            SORTIE.gob, SORTIE.png, et le jugement du Druide
+//     gobatix MODELE.gob|- --mesurer                    combien d'images par seconde, ici
+//     gobatix MODELE.gob|- --scenario S.txt carte|brut  la souris et les touches rejouées, les photos (.ppm) écrites
+//     gobatix --comparer A.ppm B.ppm                    deux photos comparées
 dunon;
-hex;                      // les entiers de ce fichier sont des mots du cube : sans signe (0.949)
-importer "coeur.vtx";
+taranis_dire;
+importer "../sucellos/su.vtx" comme su;
+importer "../sucellos/orfevre.vtx" comme orf;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+importer "vue.vtx" comme vu;
+importer "carte.vtx" comme ca;
+importer "gestes.vtx" comme ge;
+importer "fichier.vtx" comme fi;
+importer "finesse.vtx" comme fn;
+importer "selection.vtx" comme se;
+importer "chaudron.vtx" comme cd;
+importer "outils.vtx" comme ol;
+importer "seance.vtx" comme dr;
+importer "images.vtx" comme im;
+importer "toile.vtx" comme to;
+importer "table.vtx" comme ta;
+importer "vannerie.vtx" comme va;
+importer "exports.vtx" comme ex;
+importer "recettes.vtx" comme re;
+importer "potions.vtx" comme po;
+
+enumeration Salle { forge, atelier, toile, chaudron, vannerie }
+enumeration Tenue { rien, outil, tourner, glisser, rectangle, sortir }                 // ce que fait la souris tenue (sortir : elle a commencé ailleurs)
+enumeration Demande { rien, ouvrir, enregistrer, photo, neuf, quitter }
+
+structure Atelier {
+    u: su.Su, m: ma.Matiere, v: vu.Vue, r: ge.Reglages, t: ge.Trait, s: se.Selection, gob: fi.Gob, ch: cd.Chaudron, d: dr.Seance, b: ta.Table, w: va.Tresse, fil, quota, po_: po.Potion, souhait: texte, reponse: texte, verdict: texte[],
+    salle: Salle, forge: ol.Outil[], atelier: ol.Outil[], outil, outil_atelier, tailles: entier[],
+    place: su.Case, tenue: Tenue, px, py, debut, defile, haut_panneau,
+    teinte, sat, clarte, feu, tenu_couleur, doubler,
+    de: entier[], vers: entier[], depart, pose, tout, ax, ay, atenu, al, ah, image_t,                                             // tout : les images où tout se redessine ; la souris et la fenêtre de l'image d'avant ; quand la dernière image est partie
+    nom: texte, dossier: texte, dit: texte, etat, dit_t, demande: Demande, saisie: texte, fichiers: texte[], choisi, apres: Demande, scene, fini
+}
+
+fonction dire(o: Atelier, etat, t: texte) { o.dit = t; o.etat = etat; o.dit_t = horloge(); o.tout = 2; su.rafraichir_(o.u); }
+fonction l_outil(o: Atelier): ol.Outil { retour si o.salle == Salle.forge { o.forge[o.outil] } sinon { o.atelier[o.outil_atelier] }; }
+fonction materiau_(o: Atelier): mt.Materiau { retour o.v.mats[o.r.materiau]; }
+
+// ---- la couleur : la teinte (0 à 1535), la saturation, la clarté
+fonction en_rvb(t, s, v) {
+    soit k = t >> 8; soit f = t & 255; soit a = v * (255 - s) / 255; soit b = v * (65025 - s * f) / 65025; soit d = v * (65025 - s * (255 - f)) / 65025;
+    retour selon k { 0 { (v << 16) | (d << 8) | a } 1 { (b << 16) | (v << 8) | a } 2 { (a << 16) | (v << 8) | d } 3 { (a << 16) | (b << 8) | v } 4 { (d << 16) | (a << 8) | v } autre { (v << 16) | (a << 8) | b } };
+}
+fonction reteindre(o: Atelier) { o.r.couleur = en_rvb(o.teinte, o.sat, o.clarte); }
+fonction choisir_couleur(o: Atelier, c) {
+    soit r = (c >> 16) & 255; soit v = (c >> 8) & 255; soit b = c & 255; soit h = max(r, max(v, b)); soit d = h - min(r, min(v, b));
+    o.clarte = h; o.sat = si h == 0 { 0 } sinon { d * 255 / h };
+    si d > 0 { o.teinte = si r == h { si v >= b { (v - b) * 255 / d } sinon { 1535 - (b - v) * 255 / d } } sinon si v == h { 512 + (b - r) * 255 / d } sinon { 1024 + (r - v) * 255 / d }; }
+    o.r.couleur = c;
+}
+fonction choisir_materiau(o: Atelier, k) { soit q = o.v.mats[k]; o.r.materiau = k; choisir_couleur(o, q.a); o.r.brillance = q.brillance; o.r.metal = q.metal; }
+
+// ---- le modèle : neuf, ouvert, enregistré
+fonction modele_neuf(o: Atelier, sorte: ma.Sorte) {
+    soit m = o.m; ma.vider(m, 512); soit f = m.f; soit t = m.t;
+    f.sorte = sorte; f.x = 65536; f.y = 65536; f.z = 65536; f.a = 36864; f.b = 36864; f.c = 36864; f.d = 2048; f.sin_ = 0; f.cos_ = ma.UN; f.couchee = 0;
+    si sorte == ma.Sorte.boite { f.a = 32768; f.b = 32768; f.c = 32768; }
+    t.coup = ma.Coup.poser; t.mat = 0xC9A27C | (70 << 32); t.force = 255; ma.former(m); ma.oublier(m); m.change = 0; se.vider(o.s); o.nom = "";
+}
+fonction garder(o: Atelier) {
+    soit g = o.gob; soit e = o.v.o; soit r = o.r;
+    g.mati = [o.teinte, o.sat, o.clarte, r.brillance, r.metal, r.materiau, o.v.relief]; g.vuec = [e.lacet & 1023, e.tangage & 1023, e.dist, e.cx, e.cy, e.cz];
+}
+fonction reprendre(o: Atelier) {
+    soit g = o.gob; soit e = o.v.o; soit r = o.r;
+    si longueur(g.mati) == 7 { o.teinte = g.mati[0]; o.sat = g.mati[1]; o.clarte = g.mati[2]; reteindre(o); r.brillance = g.mati[3]; r.metal = g.mati[4]; r.materiau = borne(g.mati[5], 0, longueur(o.v.mats) - 1); o.v.relief = g.mati[6]; }
+    si longueur(g.vuec) == 6 { e.lacet = g.vuec[0]; e.tangage = si g.vuec[1] > 512 { g.vuec[1] - 1024 } sinon { g.vuec[1] }; e.dist = max(40, g.vuec[2]); e.cx = g.vuec[3]; e.cy = g.vuec[4]; e.cz = g.vuec[5]; }
+}
+fonction ouvrir(o: Atelier, nom: texte) {
+    si finit_par(nom, ".toile") { ta.preparer(o.b); si !to.ouvrir(o.b.t, nom) { dire(o, 1, "ce n'est pas une toile : " + nom); retour 0; } o.b.nom = nom; dire(o, 2, f"{nom} : {longueur(o.b.t.calques)} calques, {o.b.t.c} points de côté"); retour 1; }
+    si !fi.ouvrir(o.m, o.gob, nom) { dire(o, 1, o.gob.dit); retour 0; }
+    o.nom = nom; se.vider(o.s); reprendre(o); dire(o, 2, f"{nom} : {o.m.cases} blocs de peau, finesse {o.m.n}"); retour 1;
+}
+fonction enregistrer(o: Atelier, nom: texte) {
+    si o.salle == Salle.toile {
+        soit f = si finit_par(nom, ".toile") { nom } sinon { nom + ".toile" }; si !to.enregistrer(o.b.t, f) { dire(o, 1, "ce fichier ne peut pas s'écrire : " + f); retour 0; }
+        o.b.nom = f; dire(o, 2, f + " enregistrée"); retour 1;
+    }
+    soit n = si finit_par(nom, ".gob") { nom } sinon { nom + ".gob" }; garder(o);
+    si !fi.enregistrer(o.m, o.gob, n) { dire(o, 1, o.gob.dit); retour 0; }
+    o.nom = n; dire(o, 2, n + " enregistré"); retour 1;
+}
+fonction lire_le_dossier(o: Atelier) {
+    o.fichiers = ["../"]; soit g: texte[] = [];
+    soit fin_ = si o.salle == Salle.toile { ".toile" } sinon { ".gob" };
+    pour n: texte dans lister_dossier(si o.dossier == "" { "./" } sinon { o.dossier }) { si commence_par(n, ".") { continuer; } si finit_par(n, "/") { ajouter(o.fichiers, n); } sinon si finit_par(n, fin_) { ajouter(g, n); } }
+    pour x dans g { ajouter(o.fichiers, x); }
+    o.choisi = -1;
+}
+
+// ---- la vue
+fonction cadrer(o: Atelier) { soit v = o.v.o; soit e = vu.Oeil { lacet: v.lacet, tangage: v.tangage }; si viser_tout(o.m, e) { aller_vers(o, [e.lacet, e.tangage, e.dist, e.cx, e.cy, e.cz]); } }
+// tout le modèle dans la vue
+fonction viser_tout(m: ma.Matiere, e: vu.Oeil) {
+    soit nb = m.n >> 3; soit b = ma.Boite { x0: 1 << 20, y0: 1 << 20, z0: 1 << 20 };
+    pour x dans 0..nb { pour y dans 0..nb { pour z dans 0..nb { si se.plein((x << 14) + (y << 7) + z) { b.x0 = min(b.x0, x); b.y0 = min(b.y0, y); b.z0 = min(b.z0, z); b.x1 = max(b.x1, x); b.y1 = max(b.y1, y); b.z1 = max(b.z1, z); b.oui = 1; } } } }
+    si !b.oui { retour 0; }
+    soit k = m.n >> 8; e.cx = ((b.x0 + b.x1 + 1) << 18) / k; e.cy = ((b.y0 + b.y1 + 1) << 18) / k; e.cz = ((b.z0 + b.z1 + 1) << 18) / k;
+    soit l = b.x1 - b.x0 + 1; soit h = b.y1 - b.y0 + 1; soit p = b.z1 - b.z0 + 1;
+    e.dist = borne(ma.racine_e(l * l + h * h + p * p) * 8 / k * 13 / 10, 60, 900); retour 1;
+}
+fonction regarder_de(o: Atelier, lacet, tangage) { soit e = o.v.o; aller_vers(o, [lacet, tangage, e.dist, e.cx, e.cy, e.cz]); }
+// l'œil va à sa nouvelle place en un cinquième de seconde, et l'on ne perd pas la pièce de vue
+fonction aller_vers(o: Atelier, but: entier[]) {
+    soit e = o.v.o; si o.scene || but[2] == 0 { e.lacet = but[0]; e.tangage = but[1]; e.dist = but[2]; e.cx = but[3]; e.cy = but[4]; e.cz = but[5]; o.m.a_voir = 1; su.rafraichir_(o.u); retour; }
+    soit d = ((but[0] - e.lacet) & 1023); si d > 512 { d -= 1024; }                                                   // par le plus court
+    o.de = [e.lacet, e.tangage, e.dist, e.cx, e.cy, e.cz]; o.vers = [e.lacet + d, but[1], but[2], but[3], but[4], but[5]]; o.depart = horloge_us(); su.animer(o.u);
+}
+fonction avancer_l_oeil(o: Atelier) {
+    si o.depart == 0 { retour; }
+    soit k = (horloge_us() - o.depart) * 256 / 200000; si o.tenue != Tenue.rien { o.depart = 0; retour; }              // la main d'abord
+    si k >= 256 { k = 256; o.depart = 0; } sinon { su.animer(o.u); } k = k * k * (768 - 2 * k) >> 16;
+    soit x: entier[] = []; pour i dans 0..6 { ajouter(x, o.de[i] + (o.vers[i] - o.de[i]) * k / 256); }
+    soit e = o.v.o; e.lacet = x[0] & 1023; e.tangage = x[1]; e.dist = x[2]; e.cx = x[3]; e.cy = x[4]; e.cz = x[5]; o.m.a_voir = 1;
+}
+// une image grossière, puis fine dès qu'on ne bouge plus
+// le plus bas point du modèle : le plateau est dessous
+fonction bas_du_modele(m: ma.Matiere) {
+    soit nb = m.n >> 3;
+    pour y dans 0..nb {
+        soit bas = 8;
+        pour x dans 0..nb { pour z dans 0..nb {
+            soit e = @ma.blocs[(x << 14) + (y << 7) + z]; si e & 2 == 0 { continuer; } si e & 3 == 2 { bas = 0; continuer; }
+            pour j dans 0..bas { pour i dans 0..64 { si ma.clair(@ma.points(0)[(e >> 2) * 512 + ((i >> 3) << 6) + (j << 3) + (i & 7)]) >= 128 { bas = min(bas, j); } } }
+        } }
+        si bas < 8 { retour y * 8 + bas; }
+    }
+    retour m.n / 2;
+}
+fonction refaire_la_vue(o: Atelier) {
+    soit v = o.v; soit m = o.m;
+    si v.carte && !carte_ouverte() { v.carte = 0; o.u.par_la_carte = 0; m.a_voir = 1; dire(o, 1, "la carte graphique n'a pas la place : le processeur dessine"); }
+    si v.carte {
+        ca.tailles(o.u, v);
+        // pendant qu'on tourne, la finesse que le Druide a réglée ; dès que la main s'arrête, toute la finesse
+        soit bouge = (o.tenue == Tenue.tourner || o.tenue == Tenue.glisser) && !o.scene;
+        soit ici = m.nann * 4099 + longueur(m.gestes) * 31 + m.cases * 7 + m.n; si ici != o.pose && o.tenue != Tenue.outil { o.pose = ici; v.sol = bas_du_modele(m); m.a_voir = 1; }
+        si m.a_voir || m.sale.oui || (!bouge && v.pas != 1) { v.pas = si bouge { max(1, o.d.pas) } sinon { 1 }; ca.image(v, m, 0); }
+        retour;
+    }
+    si m.a_voir {
+        soit bouge = o.tenue == Tenue.tourner || o.tenue == Tenue.glisser || o.u.roue != 0; soit t = horloge_us();
+        vu.rendre(v, m, si o.scene { 1 } sinon { max(si bouge { o.d.pas } sinon { 2 }, 1) });
+        si bouge { dr.image(o.d, horloge_us() - t); }
+        su.rafraichir_(o.u);
+    } sinon si m.sale.oui { vu.rendre_sali(v, m); su.rafraichir_(o.u); }
+    sinon si v.fin < v.h && o.tenue != Tenue.tourner && o.tenue != Tenue.glisser { vu.affiner(v, m, 14000); su.rafraichir_(o.u); }
+}
+
+// ---- la souris sur la vue (sx, sy : le point de la vue)
+fonction rayon_ecran(o: Atelier) { retour max(2, o.r.rayon * o.v.foy / o.v.o.dist); }
+fonction commencer(o: Atelier, sx, sy) {
+    si o.salle == Salle.vannerie { o.tenue = Tenue.tourner; o.px = sx; o.py = sy; retour; }
+    soit x = l_outil(o); soit m = o.m; soit v = o.v; soit r = o.r; o.px = sx; o.py = sy; o.debut = m.nann; r.coup = x.coup; r.graver = x.graver; o.tenue = Tenue.tourner;
+    selon x.main {
+        coup {
+            ma.ouvrir_geste(m); o.debut = m.nann; soit t = horloge_us();
+            si ge.toucher(m, v, o.t, r, sx, sy, 1) { o.tenue = Tenue.outil; dr.coup(o.d, horloge_us() - t); } sinon { retirer(m.gestes); }
+        }
+        tirer { ma.ouvrir_geste(m); o.debut = m.nann; si ge.tirer_debut(m, v, o.t, sx, sy) { o.tenue = Tenue.outil; } sinon { retirer(m.gestes); } }
+        pipette { si prendre(o, sx, sy) { o.tenue = Tenue.sortir; } }
+        fenetre { o.tenue = Tenue.rectangle; o.s.tire = 1; o.s.x0 = sx; o.s.y0 = sy; o.s.x1 = sx; o.s.y1 = sy; }
+        morceau { soit b = se.bloc_sous(m, v, sx, sy); si b >= 0 { se.par_morceau(o.s, m, b); o.tenue = Tenue.sortir; dire(o, 2, f"le morceau : {o.s.n} blocs de matière"); } sinon { se.vider(o.s); } }
+        deplacer {
+            soit b = se.bloc_sous(m, v, sx, sy);
+            si b >= 0 { si @se.tenus[b] != o.s.serie || o.s.n == 0 { se.par_morceau(o.s, m, b); } o.tenue = Tenue.outil; o.s.bouge = 1; o.s.sx = sx; o.s.sy = sy; o.s.dx = 0; o.s.dy = 0; o.s.dz = 0; }
+        }
+        remplir { soit b = se.bloc_sous(m, v, sx, sy); si b >= 0 { si @se.tenus[b] != o.s.serie || o.s.n == 0 { se.par_morceau(o.s, m, b); } se.remplir(o.s, m, ge.matiere(r)); se.vider(o.s); o.tenue = Tenue.sortir; } }
+        inconnu { }
+    }
+}
+fonction prendre(o: Atelier, sx, sy) {
+    soit p = vu.touche_en(o.v, o.m, sx, sy);
+    si p == 0 { retour 0; }
+    vu.viser(o.v, o.m);
+    soit w = ma.lire(borne(ge.lieu_x(o.v, sx, sy, p + 256) >> 16, 0, o.m.n - 1), borne(ge.lieu_y(o.v, sx, sy, p + 256) >> 16, 0, o.m.n - 1), borne(ge.lieu_z(o.v, sx, sy, p + 256) >> 16, 0, o.m.n - 1));
+    si (w >> 24) & 255 == 0 { retour 0; }
+    o.r.materiau = min((w >> 48) & 255, longueur(o.v.mats) - 1); choisir_couleur(o, w & 0xFFFFFF); o.r.brillance = (w >> 32) & 255; o.r.metal = (w >> 40) & 255;
+    dire(o, 2, f"prise : #{su.hexa(o.r.couleur, 6)}, {materiau_(o).nom}"); retour 1;
+}
+// la souris a bougé de (px, py) à (sx, sy) ; tout : le trait finit, rien n'attend l'image suivante
+fonction suivre(o: Atelier, sx, sy, tout) {
+    soit m = o.m; soit v = o.v; soit dx = sx - o.px; soit dy = sy - o.py; soit e = v.o;
+    si o.tenue == Tenue.tourner {
+        si dx != 0 || dy != 0 { e.lacet = (e.lacet - dx * 700 / v.h) & 1023; e.tangage = borne(e.tangage - dy * 700 / v.h, -256, 256); m.a_voir = 1; o.px += dx * 700 / v.h * v.h / 700; o.py += dy * 700 / v.h * v.h / 700; }
+        retour;
+    }
+    si o.tenue == Tenue.glisser {
+        si dx != 0 || dy != 0 { vu.viser(v, m); e.cx -= (e.dx * dx - e.hx * dy) * e.dist / v.foy; e.cy -= (e.dy * dx - e.hy * dy) * e.dist / v.foy; e.cz -= (e.dz * dx - e.hz * dy) * e.dist / v.foy; m.a_voir = 1; }
+        o.px = sx; o.py = sy; retour;
+    }
+    si o.tenue == Tenue.rectangle { o.s.x1 = sx; o.s.y1 = sy; o.px = sx; o.py = sy; retour; }
+    si o.tenue != Tenue.outil || (dx == 0 && dy == 0) { retour; }
+    selon l_outil(o).main {
+        coup {
+            // le trait est suivi coup après coup, sans dépasser le temps d'une image : le reste attend la suivante
+            soit d = ma.racine_e(dx * dx + dy * dy); soit n = borne(d * 8 / rayon_ecran(o) + 1, 1, 400); soit t0 = horloge_us(); soit k = 1; soit x0 = o.px; soit y0 = o.py;
+            tantque k <= n && (tout || o.scene || horloge_us() - t0 < 24000) { soit t = horloge_us(); o.px = x0 + dx * k / n; o.py = y0 + dy * k / n; ge.toucher(m, v, o.t, o.r, o.px, o.py, 0); dr.coup(o.d, horloge_us() - t); k += 1; }
+            si o.px != sx || o.py != sy { su.rafraichir_(o.u); }
+        }
+        tirer { ge.tirer(m, v, o.t, o.r, sx, sy); o.px = sx; o.py = sy; }
+        deplacer { se.mener(o.s, m, v, sx, sy); o.px = sx; o.py = sy; }
+        autre { }
+    }
+}
+fonction lacher(o: Atelier, sx, sy) {
+    soit m = o.m; suivre(o, sx, sy, 1);
+    si o.tenue == Tenue.rectangle { se.par_rectangle(o.s, m, o.v); dire(o, si o.s.n > 0 { 2 } sinon { 0 }, si o.s.n > 0 { f"{o.s.n} blocs de matière choisis" } sinon { "rien dans ce rectangle" }); }
+    si o.tenue == Tenue.outil {
+        selon l_outil(o).main {
+            coup { ge.finir(m, o.v, o.t, o.r); si m.nann == o.debut { retirer(m.gestes); } }
+            tirer { si m.nann == o.debut { retirer(m.gestes); } }
+            deplacer { o.s.bouge = 0; si se.deplacer(o.s, m, o.s.dx, o.s.dy, o.s.dz, o.doubler) { dire(o, 2, si o.doubler { "doublée" } sinon { "déplacée" } + f" de {o.s.dx}, {o.s.dy}, {o.s.dz} points"); } }
+            autre { }
+        }
+        si m.pleine { dire(o, 1, "plus de place pour ce détail : la finesse d'en dessous le tiendrait"); m.pleine = 0; }
+    }
+    o.tenue = Tenue.rien;
+}
+fonction souris_sur_la_vue(o: Atelier) {
+    soit u = o.u; soit c = o.place; soit sx = u.sx - c.x; soit sy = u.sy - c.y; soit dessus = su.dedans(c, u.sx, u.sy) && !u.voile && o.demande == Demande.rien && !sur_la_boussole(o, sx, sy);
+    si o.tenue == Tenue.rien {
+        si dessus && u.clic { commencer(o, sx, sy); } sinon si dessus && u.clic_droit { o.tenue = Tenue.tourner; o.px = sx; o.py = sy; } sinon si dessus && u.tenu_milieu { o.tenue = Tenue.glisser; o.px = sx; o.py = sy; }
+        si dessus && u.roue != 0 { soit k = u.roue; tantque k > 0 { o.v.o.dist = max(20, o.v.o.dist * 9 / 10); k -= 1; } tantque k < 0 { o.v.o.dist = min(1200, o.v.o.dist * 10 / 9 + 1); k += 1; } o.m.a_voir = 1; }
+    } sinon si !u.tenu && !u.tenu_droit && !u.tenu_milieu { lacher(o, sx, sy); } sinon { suivre(o, sx, sy, 0); }
+}
+
+// ---- ce qui se dessine par-dessus la vue
+fonction trait_(o: Atelier, x0, y0, x1, y1, c) { soit p = o.place; soit a = 16 * (p.x + x0) + 8; soit b = 16 * (p.y + y0) + 8; soit d = 16 * (p.x + x1) + 8; soit e = 16 * (p.y + y1) + 8; orf.brin(o.u, a, b, d, e, 17, 0x101010); orf.brin(o.u, a, b, d, e, 9, c); }
+fonction profondeur(o: Atelier, sx, sy) { retour vu.touche_en(o.v, o.m, sx, sy); }
+// le pointeur : un cercle couché sur la peau, à la vraie taille du pinceau, et sa normale ; à côté du modèle, un cercle plat
+fonction pointeur(o: Atelier, sx, sy) {
+    soit v = o.v; soit e = v.o; vu.viser(v, o.m); soit q = 3 * v.pasf; soit p = profondeur(o, sx, sy); soit pa = profondeur(o, sx + q, sy); soit pb = profondeur(o, sx, sy + q);
+    soit c = si o.r.graver || l_outil(o).coup == ma.Coup.creuser { o.u.liv.variable_ } sinon { 0xF4F1E8 };
+    si p == 0 || pa == 0 || pb == 0 { soit r = rayon_ecran(o); pour k dans 0..32 { trait_(o, sx + mt.cos_(k * 32) * r / 65536, sy + mt.sin_(k * 32) * r / 65536, sx + mt.cos_(k * 32 + 32) * r / 65536, sy + mt.sin_(k * 32 + 32) * r / 65536, 0x8D97A5); } retour; }
+    soit x = ge.lieu_x(v, sx, sy, p); soit y = ge.lieu_y(v, sx, sy, p); soit z = ge.lieu_z(v, sx, sy, p);
+    soit ax = (ge.lieu_x(v, sx + q, sy, pa) - x) .>> 8; soit ay = (ge.lieu_y(v, sx + q, sy, pa) - y) .>> 8; soit az = (ge.lieu_z(v, sx + q, sy, pa) - z) .>> 8;
+    soit bx = (ge.lieu_x(v, sx, sy + q, pb) - x) .>> 8; soit by = (ge.lieu_y(v, sx, sy + q, pb) - y) .>> 8; soit bz = (ge.lieu_z(v, sx, sy + q, pb) - z) .>> 8;
+    (soit nx, soit ny, soit nz) = ge.unite((by * az - bz * ay) .>> 8, (bz * ax - bx * az) .>> 8, (bx * ay - by * ax) .>> 8);
+    si nx * e.fx + ny * e.fy + nz * e.fz > 0 { nx = 0 - nx; ny = 0 - ny; nz = 0 - nz; }
+    soit d = (e.dx * nx + e.dy * ny + e.dz * nz) .>> 16;
+    (soit tx, soit ty, soit tz) = ge.unite(e.dx - ((d * nx) .>> 16), e.dy - ((d * ny) .>> 16), e.dz - ((d * nz) .>> 16));
+    soit wx = (ny * tz - nz * ty) .>> 16; soit wy = (nz * tx - nx * tz) .>> 16; soit wz = (nx * ty - ny * tx) .>> 16;
+    soit r = o.r.rayon * (o.m.n >> 8); si l_outil(o).graver { r = max(2, r / 5); }
+    soit x0 = 0; soit y0 = 0;
+    pour k dans 0..41 {
+        soit co = mt.cos_(k * 1024 / 40); soit si_ = mt.sin_(k * 1024 / 40);
+        (soit a, soit b, soit oui) = se.projeter(v, x + ((co * tx + si_ * wx) .>> 16) * r, y + ((co * ty + si_ * wy) .>> 16) * r, z + ((co * tz + si_ * wz) .>> 16) * r);
+        si !oui { retour; }
+        si k > 0 { trait_(o, x0, y0, a, b, c); } x0 = a; y0 = b;
+    }
+    (soit a, soit b, soit oui) = se.projeter(v, x + nx * r / 2, y + ny * r / 2, z + nz * r / 2);
+    si oui { trait_(o, sx, sy, a, b, o.u.liv.accent); }
+}
+fonction dessiner_selection(o: Atelier) {
+    soit s = o.s; soit c = o.u.liv.accent;
+    si s.tire { trait_(o, s.x0, s.y0, s.x1, s.y0, c); trait_(o, s.x1, s.y0, s.x1, s.y1, c); trait_(o, s.x1, s.y1, s.x0, s.y1, c); trait_(o, s.x0, s.y1, s.x0, s.y0, c); }
+    si s.n == 0 { retour; }
+    soit b = s.boite; soit px: entier[] = []; soit py: entier[] = []; vu.viser(o.v, o.m); soit dx = si s.bouge { s.dx } sinon { 0 }; soit dy = si s.bouge { s.dy } sinon { 0 }; soit dz = si s.bouge { s.dz } sinon { 0 };
+    pour k dans 0..8 {
+        soit x = si k & 1 != 0 { b.x1 * 8 + 8 } sinon { b.x0 * 8 }; soit y = si k & 2 != 0 { b.y1 * 8 + 8 } sinon { b.y0 * 8 }; soit z = si k & 4 != 0 { b.z1 * 8 + 8 } sinon { b.z0 * 8 };
+        (soit a, soit e, soit oui) = se.projeter(o.v, (x + dx) << 16, (y + dy) << 16, (z + dz) << 16); si !oui { retour; }
+        ajouter(px, a); ajouter(py, e);
+    }
+    pour k dans 0..8 { pour q dans [1, 2, 4] { si k & q == 0 { trait_(o, px[k], py[k], px[k + q], py[k + q], c); } } }
+}
+
+// ---- la boussole : le cube, tourné comme la vue ; un clic sur une face, et on la regarde de front
+constante BOUS = 58;                                                                  // son demi-côté à l'écran
+fonction boussole_x(o: Atelier) { retour o.place.l - BOUS - 22; }
+constante BOUS_Y = 80;
+fonction sur_la_boussole(o: Atelier, sx, sy) { retour o.tenue == Tenue.rien && abs(sx - boussole_x(o)) < BOUS && abs(sy - BOUS_Y) < BOUS; }
+fonction boussole(o: Atelier) {
+    soit u = o.u; soit v = o.v; soit e = v.o; vu.viser(v, o.m); soit cx = o.place.x + boussole_x(o); soit cy = o.place.y + BOUS_Y; soit t = 30;
+    soit px: entier[] = []; soit py: entier[] = []; soit pz: entier[] = [];
+    pour k dans 0..8 {
+        soit a = si k & 1 != 0 { 1 } sinon { -1 }; soit b = si k & 2 != 0 { 1 } sinon { -1 }; soit c = si k & 4 != 0 { 1 } sinon { -1 };
+        soit z = (e.fx * a + e.fy * b + e.fz * c) .>> 8; soit g = 16 * t * 1280 / (1280 + z);                                                    // un peu de fuite
+        ajouter(px, 16 * cx + 8 + (((e.dx * a + e.dy * b + e.dz * c) .>> 8) * g .>> 8)); ajouter(py, 16 * cy + 8 - (((e.hx * a + e.hy * b + e.hz * c) .>> 8) * g .>> 8)); ajouter(pz, z);
+    }
+    orf.halo(u, cx, cy, BOUS + 14, 0x20303E, 150);
+    // la face sous la souris : la plus proche dont le contour tient le point
+    soit sx = 16 * u.sx + 8; soit sy = 16 * u.sy + 8; soit dessus = -1; soit noms = ["gauche", "droite", "dessous", "dessus", "arrière", "avant"];
+    soit faces = [0x0264, 0x1375, 0x0154, 0x2376, 0x0132, 0x4576];                    // les quatre coins de chaque face, dans l'ordre du tour
+    pour f dans 0..6 {
+        soit q = 1 << (f >> 1); soit vis = si f >> 1 == 0 { e.fx } sinon si f >> 1 == 1 { e.fy } sinon { e.fz }; si f & 1 == 0 { vis = 0 - vis; }
+        si vis >= -6000 || o.tenue != Tenue.rien || u.voile { continuer; }
+        soit plus = 0; soit moins = 0;
+        pour k dans 0..4 { soit i = (faces[f] >> (4 * (3 - k))) & 7; soit j = (faces[f] >> (4 * (3 - (k + 1) % 4))) & 7; soit cr = (px[j] - px[i]) * (sy - py[i]) - (py[j] - py[i]) * (sx - px[i]); si cr >= 0 { plus += 1; } si cr <= 0 { moins += 1; } }
+        si plus == 4 || moins == 4 { dessus = f; }
+    }
+    pour devant dans 0..2 {
+        pour k dans 0..8 { pour q dans [1, 2, 4] { si k & q != 0 { continuer; } soit z = pz[k] + pz[k + q]; si (z < 0) != devant { continuer; } orf.corde(u, px[k], py[k], px[k + q], py[k + q], si devant { 26 } sinon { 20 }, borne(150 - z / 5, 70, 235)); } }
+        si !devant && dessus >= 0 { remplir_face(o, px, py, faces[dessus]); }
+        pour k dans 0..8 { si (pz[k] < 0) != devant { continuer; } orf.bille(u, px[k], py[k], 56, [0x2A2F38, 0xE0402E, 0x3FB56A, 0xF0C534, 0x3A78E0, 0xC24FC0, 0x3EC0CC, 0xF2EFE6][k], 18, 0x12181F, borne(60 + pz[k] / 6, 0, 150)); }
+    }
+    si dessus >= 0 {
+        su.etiquette(u, su.case_(cx - 50, cy + BOUS - 4, 100, 18), noms[dessus], u.liv.lin, 0, 1);
+        si u.clic { regarder_de(o, [256, 768, e.lacet, e.lacet, 0, 512][dessus], [0, 0, 256, -256, 0, 0][dessus]); }
+    }
+}
+fonction remplir_face(o: Atelier, px: entier[], py: entier[], f) {
+    soit u = o.u; soit ya = 1 << 30; soit yb = 0; pour k dans 0..4 { soit i = (f >> (4 * k)) & 7; ya = min(ya, py[i]); yb = max(yb, py[i]); }
+    pour y dans ya >> 4..(yb >> 4) + 1 {
+        soit xa = 1 << 30; soit xb = 0;
+        pour k dans 0..4 { soit i = (f >> (4 * k)) & 7; soit j = (f >> (4 * ((k + 1) % 4))) & 7; soit s = 16 * y + 8; si (py[i] <= s) != (py[j] <= s) { soit x = px[i] + (px[j] - px[i]) * (s - py[i]) / (py[j] - py[i]); xa = min(xa, x); xb = max(xb, x); } }
+        si xa < xb { su.voile_(u, xa >> 4, y, (xb - xa) >> 4, 1, u.liv.accent, 110); }
+    }
+}
+
+fonction dessiner_vue(o: Atelier) {
+    soit u = o.u; soit c = o.place; soit v = o.v; soit l = v.l; soit x = c.x; soit y = c.y; soit g = u.l;
+    si v.carte && o.salle != Salle.vannerie { pour j dans 0..c.h en bandes { pour i dans 0..c.l { @su.su_image[(y + j) * g + x + i] = su.CLAIR; } } }      // la carte peint dessous
+    sinon { pour j dans 0..min(c.h, v.h) en bandes { pour i dans 0..l { @su.su_image[(y + j) * g + x + i] = @vu.image[j * l + i]; } } }
+    soit garde = u.coupe; u.coupe = c;
+    dessiner_selection(o);
+    soit sx = u.sx - c.x; soit sy = u.sy - c.y; soit k = l_outil(o).main;
+    si o.salle != Salle.chaudron && o.salle != Salle.vannerie && su.dedans(c, u.sx, u.sy) && !u.voile && o.demande == Demande.rien && o.tenue != Tenue.tourner && o.tenue != Tenue.glisser && !sur_la_boussole(o, sx, sy) && (k == ol.Main.coup || k == ol.Main.tirer) { pointeur(o, sx, sy); }
+    boussole(o);
+    si o.salle == Salle.vannerie { u.coupe = garde; retour; }
+    // le choix de la vue
+    soit noms = ["Matière", "Argile", "Profondeur", "Creux", "Moulage"]; soit x0 = c.x + 12;
+    pour i, n dans noms {
+        soit q = su.case_(x0, c.y + 12, su.largeur(n, 0) + 24, 28); soit t = su.toucher(u, q); soit lui = entier(v.mode) == i + 1;
+        su.carton(u, q, 14, si lui { u.liv.accent } sinon si t != 0 { u.liv.survol } sinon { u.liv.panneau }, si lui { 255 } sinon { 200 });
+        su.etiquette(u, q, n, si lui { u.liv.encre } sinon { u.liv.lin }, 0, 1);
+        si t == 3 { v.mode = vu.Mode.de(i + 1); o.m.a_voir = 1; o.tenue = Tenue.rien; su.rafraichir_(u); }
+        x0 += q.l + 6;
+    }
+    u.coupe = garde;
+}
+
+// ---- les panneaux
+fonction titre_(o: Atelier, d: su.Case, t: texte, a_droite: texte): su.Case {
+    soit c = su.haut(d, 26); su.etiquette(o.u, c, t, o.u.liv.lin, 1, 0); si a_droite != "" { su.etiquette(o.u, c, a_droite, o.u.liv.accent, 0, 2); } su.haut(d, 6); retour c;
+}
+fonction en_pour_cent(v) { retour (v * 100 + 127) / 255; }
+fonction pour_cent(o: Atelier, d: su.Case, nom: texte, valeur) { soit a = en_pour_cent(valeur); soit b = su.curseur(o.u, su.haut(d, 40), nom, a, 0, 100); su.haut(d, 4); retour si b == a { valeur } sinon { b * 255 / 100 }; }
+fonction les_pointes(o: Atelier, c: su.Case) {
+    soit u = o.u; soit r = o.r; soit peint = l_outil(o).coup == ma.Coup.peindre;
+    soit noms = si peint { ["doux", "carré", "dur", "plume", "cercle", "bombe"] } sinon { ["boule", "cube", "cylindre", "disque", "anneau", "pointe"] };
+    pour k dans 0..6 {
+        soit q = su.case_(c.x + c.l - 6 * 28 + k * 28, c.y - 1, 26, 26); soit t = su.toucher(u, q); soit lui = entier(r.pointe) == k + 1;
+        si lui { su.cadre(u, q, 6, u.liv.accent, u.liv.carte); } sinon si t != 0 { su.carton(u, q, 6, u.liv.survol, 255); }
+        soit e = si lui { u.liv.accent_haut } sinon { u.liv.lin }; soit x = q.x + 13; soit y = q.y + 13;
+        selon k { 0 { su.disque(u, x, y, 7, e); } 1 { su.carton(u, su.case_(x - 6, y - 6, 12, 12), 2, e, 255); } 2 { su.carton(u, su.case_(x - 4, y - 7, 8, 14), 2, e, 255); } 3 { su.carton(u, su.case_(x - 8, y - 2, 16, 4), 2, e, 255); }
+                  4 { su.disque(u, x, y, 7, e); su.disque(u, x, y, 4, si lui { u.liv.carte } sinon { u.liv.panneau }); } autre { pour j dans 0..13 { su.remplir(u, x - j / 2, y - 7 + j, j / 2 * 2 + 1, 1, e); } } }
+        si t == 3 { r.pointe = ge.Pointe.de(k + 1); }
+        su.aide(u, q, noms[k]);
+    }
+}
+fonction panneau_pinceau(o: Atelier, d: su.Case) {
+    soit c = titre_(o, d, "Le pinceau", ""); les_pointes(o, c);
+    o.r.rayon = su.curseur(o.u, su.haut(d, 40), "Taille", o.r.rayon, 2, 64); su.haut(d, 4);
+    o.r.force = pour_cent(o, d, "Force", o.r.force);
+    o.r.symetrie = su.interrupteur(o.u, su.haut(d, 28), "Symétrie (gauche, droite)", o.r.symetrie); su.haut(d, 12);
+}
+constante NUANCES = 14;
+fonction nuance(k) { soit t = [0xC9A27C, 0xF2EDE4, 0x8C8F94, 0x2B2D31, 0x6B4A32, 0xC8452F, 0xE0A040, 0xF3D264, 0x7BA348, 0x2F6B4F, 0x5FA8A0, 0x3D6FB5, 0x6A4C9C, 0xD98AA8]; retour t[k]; }
+fonction panneau_couleur(o: Atelier, d: su.Case, h) {
+    soit u = o.u; titre_(o, d, "La couleur", "#" + su.hexa(o.r.couleur, 6));
+    soit c = su.haut(d, h); su.haut(d, 8); soit b = su.haut(d, 12); su.haut(d, 10); soit k = su.toucher(u, c); soit kb = su.toucher(u, su.case_(b.x, b.y - 3, b.l, b.h + 6));
+    si k >= 2 { o.sat = borne((u.sx - c.x) * 255 / (c.l - 1), 0, 255); o.clarte = borne(255 - (u.sy - c.y) * 255 / (c.h - 1), 0, 255); reteindre(o); }
+    si kb >= 2 { o.teinte = borne((u.sx - b.x) * 1535 / (b.l - 1), 0, 1535); reteindre(o); }
+    soit g = u.l; soit ya = max(0, u.coupe.y - c.y); soit yb = min(c.h, u.coupe.y + u.coupe.h - c.y);
+    pour j dans ya..yb { pour i dans 0..c.l { @su.su_image[(c.y + j) * g + c.x + i] = en_rvb(o.teinte, i * 255 / (c.l - 1), 255 - j * 255 / (c.h - 1)); } }
+    pour i dans 0..b.l { su.remplir(u, b.x + i, b.y, 1, b.h, en_rvb(i * 1535 / (b.l - 1), 255, 255)); }
+    soit x = c.x + o.sat * (c.l - 1) / 255; soit y = c.y + (255 - o.clarte) * (c.h - 1) / 255;
+    su.disque(u, x, y, 8, u.liv.nuit); su.disque(u, x, y, 7, 0xFFFFFF); su.disque(u, x, y, 5, o.r.couleur);
+    soit xt = b.x + o.teinte * (b.l - 1) / 1535; su.carton(u, su.case_(xt - 4, b.y - 3, 8, b.h + 6), 4, u.liv.nuit, 255); su.carton(u, su.case_(xt - 3, b.y - 2, 6, b.h + 4), 3, 0xFFFFFF, 255);
+    soit r = su.haut(d, 20); su.haut(d, 12);
+    pour i dans 0..NUANCES { soit q = su.case_(r.x + i * (r.l + 3) / NUANCES, r.y, (r.l + 3) / NUANCES - 3, 18); soit t = su.toucher(u, q); su.carton(u, q, 4, nuance(i), 255); si t != 0 { su.cadre(u, q, 4, u.liv.lin, nuance(i)); } si t == 3 { choisir_couleur(o, nuance(i)); } }
+}
+fonction panneau_materiaux(o: Atelier, d: su.Case) {
+    soit u = o.u; titre_(o, d, "Le matériau", materiau_(o).nom); soit r = su.haut(d, 72); su.haut(d, 8);
+    pour k, q dans o.v.mats {
+        soit c = su.case_(r.x + (k % 8) * (r.l - 30) / 7 - 2, r.y + (k / 8) * 36, 34, 34); soit t = su.toucher(u, c);
+        si k == o.r.materiau { su.carton(u, c, 17, u.liv.accent, 255); } sinon si t != 0 { su.carton(u, c, 17, u.liv.survol, 255); }
+        cd.montrer_bille(u, k, c.x + 2, c.y + 2, 30);
+        si t == 3 { choisir_materiau(o, k); }
+        su.aide(u, c, q.nom);
+    }
+}
+fonction panneau_surface(o: Atelier, d: su.Case) {
+    o.r.brillance = pour_cent(o, d, "Brillance", o.r.brillance); o.r.metal = pour_cent(o, d, "Métal", o.r.metal); panneau_relief(o, d);
+}
+fonction panneau_relief(o: Atelier, d: su.Case) { soit a = pour_cent(o, d, "Relief du dessin", o.v.relief); si a != o.v.relief { o.v.relief = a; o.m.a_voir = 1; su.rafraichir_(o.u); } su.haut(d, 8); }
+fonction panneau_finesse(o: Atelier, d: su.Case) {
+    soit u = o.u; soit m = o.m; titre_(o, d, "La finesse", f"{m.cases} blocs de peau"); soit r = su.haut(d, 32); su.haut(d, 14);
+    pour k, n dans [256, 512, 1024] {
+        si su.bouton_de(u, su.colonne(r, k, 3, 8), texte(n), n == m.n) && n != m.n {
+            soit t = horloge(); soit va = 1; tantque va && m.n != n { va = fn.changer(m, si n > m.n { m.n * 2 } sinon { m.n / 2 }); }
+            se.vider(o.s); dire(o, si va { 2 } sinon { 1 }, si va { f"finesse {m.n} : {m.cases} blocs de peau, en {(horloge() - t) / 1000},{((horloge() - t) / 100) % 10} s (annuler repart d'ici)" } sinon { "trop de détail pour cette finesse : rien n'a changé" });
+        }
+    }
+}
+fonction panneau_selection(o: Atelier, d: su.Case) {
+    soit u = o.u; soit s = o.s; soit k = l_outil(o).main;
+    si s.n == 0 && k != ol.Main.fenetre && k != ol.Main.morceau && k != ol.Main.deplacer { retour; }
+    titre_(o, d, "La sélection", si s.n == 0 { "rien" } sinon { f"{s.n} blocs" });
+    soit r = su.haut(d, 32); su.haut(d, 8);
+    si su.bouton(u, su.colonne(r, 0, 3, 8), "Remplir") && s.n > 0 { se.remplir(s, o.m, ge.matiere(o.r)); }
+    si su.bouton(u, su.colonne(r, 1, 3, 8), "Effacer") && s.n > 0 { se.effacer(s, o.m); }
+    si su.bouton(u, su.colonne(r, 2, 3, 8), "Oublier") { se.vider(s); }
+    o.doubler = su.interrupteur(u, su.haut(d, 28), "Déplacer double la matière", o.doubler); su.haut(d, 12);
+}
+fonction panneau_metaux(o: Atelier, d: su.Case) {
+    soit u = o.u; titre_(o, d, "Les métaux purs", "couleur mesurée"); soit r = su.haut(d, 66); su.haut(d, 10);
+    pour k, z dans cd.metaux() {
+        soit c = su.case_(r.x + (k % 6) * (r.l + 6) / 6, r.y + (k / 6) * 34, (r.l + 6) / 6 - 6, 30); soit t = su.toucher(u, c); soit q = z.couleur;
+        su.carton(u, c, 6, q, 255); si t != 0 { su.cadre(u, c, 6, u.liv.accent, q); } su.etiquette(u, c, z.symbole, u.liv.encre, 1, 1);
+        si t == 3 { choisir_couleur(o, q); o.r.metal = 255; o.r.brillance = 210; o.r.materiau = 0; }
+    }
+}
+fonction dessiner_panneau(o: Atelier, c: su.Case) {
+    soit u = o.u; soit v = u.liv; su.remplir(u, c.x, c.y, c.l, c.h, v.panneau); su.remplir(u, c.x, c.y, 1, c.h, v.ligne);
+    soit garde = u.coupe; u.coupe = c; soit reste = max(0, o.haut_panneau - c.h);
+    si su.dedans(c, u.sx, u.sy) && u.roue != 0 { o.defile -= u.roue * 60; u.roue = 0; }                               // la molette fait glisser le panneau, jamais un réglage
+    o.defile = borne(o.defile, 0, reste);
+    soit d = su.case_(c.x + 16, c.y + 14 - o.defile, c.l - 32, 4000); soit y0 = d.y;
+    selon o.salle {
+        toile { panneau_toile(o, d); }
+        vannerie { panneau_vannerie(o, d); }
+        forge { panneau_pinceau(o, d); panneau_selection(o, d); panneau_couleur(o, d, 84); panneau_materiaux(o, d); panneau_relief(o, d); panneau_finesse(o, d); }
+        atelier { panneau_pinceau(o, d); panneau_couleur(o, d, 120); panneau_materiaux(o, d); panneau_surface(o, d); }
+        inconnu { }
+        chaudron {
+            soit p = su.haut(d, 150); su.haut(d, 14); cd.presentoir(u, o.ch, p, cd.Surface { couleur: o.r.couleur, brillance: o.r.brillance, metal: o.r.metal, materiau: materiau_(o), relief: o.v.relief });
+            panneau_materiaux(o, d); panneau_surface(o, d); panneau_couleur(o, d, 84); panneau_metaux(o, d);
+            panneau_druide(o, d);
+            titre_(o, d, "La couleur du feu", f"{o.feu} kelvins"); soit k = cd.bande_du_feu(u, o.ch, su.haut(d, 26), o.feu); si k != o.feu { o.feu = k; choisir_couleur(o, cd.feu_couleur(k)); } su.haut(d, 12);
+        }
+    }
+    o.haut_panneau = d.y - y0 + 14;
+    si reste > 0 { soit hp = c.h * c.h / o.haut_panneau; su.carton(u, su.case_(c.x + c.l - 6, c.y + (c.h - hp) * o.defile / reste, 4, hp), 2, v.survol, 255); }
+    u.coupe = garde;
+}
+// ce qu'on apprend au Druide : la pièce, gardée dans NOM.appris.gob, à côté des recettes (ou dans le dossier de travail). Rend ce qu'il répond ; "" : la phrase parle d'autre chose
+fonction est_la(f: texte) { retour fichier_present(f) == vrai; }
+fonction savoir(o: Atelier, t: texte): texte {
+    soit w = po.mots_de(remplacer(remplacer(t, ",", " "), "'", " ")); si longueur(w) == 0 { retour ""; }
+    soit nom = w[longueur(w) - 1]; soit f = o.po_.dossier + "/" + nom + ".appris.gob";
+    si w[0] == "apprends" || w[0] == "retiens" {
+        si longueur(w) < 2 { retour "apprends quoi ? Donnez un nom : « apprends vase »"; } si ma.rien(o.m) { retour "il n'y a rien à apprendre ici"; }
+        si est_la(f) { retour f"je sais déjà faire : {nom}. « oublie {nom} » d'abord, ou un autre nom"; }
+        garder(o); soit change = o.m.change; soit bon = fi.enregistrer(o.m, o.gob, f); o.m.change = change; retour si bon { "je sais maintenant faire : " + nom } sinon { o.gob.dit };
+    }
+    si w[0] == "oublie" || w[0] == "oublier" {
+        si est_la(f) { retour si ouvrir_lecture("efface:" + f) != -1 { "j'ai oublié : " + nom } sinon { "ce fichier ne s'efface pas : " + f }; }
+        pour x dans re.noms() { si x == nom { retour f"« {nom} » est une recette d'origine, je la garde"; } } retour "je ne connais pas : " + nom;
+    }
+    pour x dans w {
+        soit g = o.po_.dossier + "/" + x + ".appris.gob"; si !est_la(g) { continuer; }
+        si o.m.change { retour f"je sais faire : {x}. Mais votre pièce n'est pas enregistrée : Ctrl+S d'abord, puis redemandez"; }
+        si !fi.ouvrir(o.m, o.gob, g) { retour o.gob.dit; } o.nom = ""; reprendre(o); retour "voici : " + x + ", appris de vous";
+    }
+    retour "";
+}
+// ce qu'on demande au Druide : une phrase, une forme, ou une recette de sa liste ; puis ce qu'il en pense, en quatre valeurs
+fonction demander_au_druide(o: Atelier, t: texte) {
+    soit m = o.m; soit avant = m.n; o.reponse = savoir(o, t); si o.reponse == "" { o.reponse = po.phrase(o.po_, m, t); } o.verdict = po.juger(o.po_, m); se.vider(o.s); si m.n != avant { o.nom = ""; }
+    pour x dans o.po_.dits { ajouter(o.verdict, x); } o.pose = -1; cadrer(o); dire(o, 3, "Le Druide : " + o.reponse);
+}
+fonction panneau_druide(o: Atelier, d: su.Case) {
+    soit u = o.u; titre_(o, d, "Demander au Druide", ""); soit r = su.haut(d, 34); su.haut(d, 8); soit b = su.droite(r, 62); su.droite(r, 8);
+    soit va = u.foyer == su.id_(r) && u.touche_ == 13; o.souhait = su.champ(u, r, o.souhait, "une maison de granit"); si su.bouton_fort(u, b, "Créer") { va = 1; }
+    si va && o.souhait != "" { u.foyer = 0; demander_au_druide(o, o.souhait); }
+    soit l = re.noms(); soit n = (longueur(l) + 2) / 3;
+    pour k, x dans l { soit c = su.case_(d.x + (k % 3) * (d.l + 6) / 3, d.y + k / 3 * 32, (d.l + 6) / 3 - 6, 27); si su.bouton(u, c, re.titre(x)) { o.souhait = x; demander_au_druide(o, x); } }
+    su.haut(d, n * 32 + 6);
+    pour x dans o.verdict { pour t dans su.plier(x, d.l) { su.etiquette(u, su.haut(d, 19), t, si contient_texte(x, "faux") || contient_texte(x, "ligne") { u.liv.faux_ } sinon si contient_texte(x, "variable") { u.liv.variable_ } sinon { u.liv.brume }, 0, 0); } }
+    su.haut(d, 14);
+}
+fonction dessiner_outils(o: Atelier, c: su.Case) {
+    soit u = o.u; soit v = u.liv; su.remplir(u, c.x, c.y, c.l, c.h, v.panneau); su.remplir(u, c.x + c.l - 1, c.y, 1, c.h, v.ligne);
+    si o.salle == Salle.toile { soit q = ta.les_outils(o.b, u, c, longueur(o.forge) + longueur(o.atelier)); si q != "" { dire(o, 0, q); } retour; }
+    soit forge = o.salle == Salle.forge; soit t = si forge { o.forge } sinon { o.atelier }; soit depuis = si forge { 0 } sinon { longueur(o.forge) }; soit pas = min(56, (c.h - 12) / longueur(t)); soit choix = si forge { o.outil } sinon { o.outil_atelier };
+    pour k, x dans t {
+        soit q = su.case_(c.x + 8, c.y + 8 + k * pas, 48, pas - 4); soit s = su.toucher(u, q);
+        si k == choix { su.cadre(u, q, 10, v.accent, v.carte); } sinon si s != 0 { su.carton(u, q, 10, v.survol, 255); }
+        ol.montrer(u, depuis + k, q.x + 4, q.y + (q.h - ol.COTE) / 2);
+        si s == 3 { prendre_outil(o, k); }
+        su.aide(u, q, x.aide);
+    }
+}
+fonction prendre_outil(o: Atelier, k) {
+    si o.salle == Salle.forge { o.outil = k; } sinon { o.outil_atelier = k; }
+    dire(o, 0, l_outil(o).aide);
+}
+fonction changer_de_salle(o: Atelier, s) { si entier(o.salle) == s { retour; } o.tout = 2; o.salle = Salle.de(s); o.defile = 0; o.m.a_voir = 1; si o.salle == Salle.toile { ta.preparer(o.b); } dire(o, 0, ["La Forge : sculpter la matière.", "L'Atelier : peindre le modèle.", "La Toile : dessiner, sur seize calques.", "Le Chaudron : faire une surface, puis la poser à la Forge ou à l'Atelier.", "La Vannerie : le modèle en polygones, et ses fichiers pour Blender, un jeu ou une imprimante 3D."][s - 1]); }
+
+// ---- la tête, le pied, les menus
+fonction dessiner_tete(o: Atelier, c: su.Case) {
+    soit u = o.u; soit v = u.liv; su.remplir(u, c.x, c.y, c.l, c.h, v.panneau); su.remplir(u, c.x, c.y + c.h - 1, c.l, 1, v.ligne);
+    soit g = su.bords(c, 14, 0); su.losange(u, g.x + 10, c.y + 23, 9, v.accent); su.losange(u, g.x + 10, c.y + 23, 5, v.panneau); su.losange(u, g.x + 10, c.y + 23, 3, v.accent_haut);
+    su.gauche(g, 26); su.etiquette(u, su.gauche(g, 72), "Gobatix", v.lin, 1, 0);
+    soit r = 0;
+    si o.salle == Salle.toile {
+        r = su.menus(u, su.case_(g.x, c.y + 8, 420, 32), ["Fichier|Toile neuve : 1024|Toile neuve : 2048|Toile neuve : 4096|-|Ouvrir…   Ctrl+O|Enregistrer   Ctrl+S|Enregistrer sous…|Exporter en PNG…|-|Quitter",
+            "Édition|Annuler   Ctrl+Z|Refaire   Ctrl+Y|-|Tout choisir   Échap|L'inverse du choix|Effacer le choix   Suppr", "Vue|Toute la toile   F|Taille réelle   1"]);
+        si r != 0 { au_menu_toile(o, r); }
+    } sinon { r = su.menus(u, su.case_(g.x, c.y + 8, 420, 32), ["Fichier|Nouveau : une boule|Nouveau : un bloc|-|Ouvrir…   Ctrl+O|Enregistrer   Ctrl+S|Enregistrer sous…|-|Photo de la vue…|-|Quitter",
+        "Édition|Annuler   Ctrl+Z|Refaire   Ctrl+Y|-|Tout effacer", "Vue|Tout voir   F|-|De face   1|De droite   3|De dessus   7|De dos   9|-|" + si o.v.decor & 2 != 0 { "Sans le plateau" } sinon { "Avec le plateau" } + "|" + si o.v.decor & 1 != 0 { "Sans les ombres" } sinon { "Avec les ombres" } + "|-|Tout en plus grand", "Druide|" + joindre(re.titres(), "|") + "|-|Demander autre chose…"]);
+    si r != 0 { au_menu(o, r); } }
+    // les salles, au milieu ; annuler, refaire, à droite
+    // une fenêtre étroite : les salles se rangent contre les menus, et annuler, refaire restent dans « Édition »
+    soit noms = ["Forge", "Atelier", "Toile", "Chaudron", "Vannerie"]; soit large = 0; pour n dans noms { large += su.largeur(n, 1) + 36; }
+    soit etroit = c.l < 366 + large + 330; soit k = su.onglets(u, su.case_(c.x + max(366, min(c.l / 2 - large / 2, c.l - large - 330)), c.y, large, c.h), noms, entier(o.salle) - 1); changer_de_salle(o, k + 1);
+    soit d = su.bords(c, 12, 8);
+    si su.bouton_fort(u, su.droite(d, 112), "Enregistrer") { au_menu(o, 105); } su.droite(d, 10); si etroit { retour; }
+    si su.bouton(u, su.droite(d, 84), "Refaire") { au_menu(o, 202); } su.droite(d, 8);
+    si su.bouton(u, su.droite(d, 84), "Annuler") { au_menu(o, 201); }
+}
+fonction demander(o: Atelier, q: Demande) { o.demande = q; o.apres = Demande.rien; si q == Demande.ouvrir { lire_le_dossier(o); } si q == Demande.enregistrer { o.saisie = si o.salle == Salle.toile { si o.b.nom == "" { "dessin.toile" } sinon { o.b.nom } } sinon si o.nom == "" { "modele.gob" } sinon { o.nom }; } si q == Demande.photo { o.saisie = si o.salle == Salle.toile { "dessin.png" } sinon { "vue.png" }; } su.rafraichir_(o.u); }
+// les menus de la toile
+fonction au_menu_toile(o: Atelier, r) {
+    soit t = o.b.t;
+    selon r {
+        101, 102, 103 { o.scene = r; si t.change { demander(o, Demande.neuf); } sinon { neuf_(o); } }
+        105 { demander(o, Demande.ouvrir); }
+        106 { si o.b.nom == "" { demander(o, Demande.enregistrer); } sinon { enregistrer(o, o.b.nom); } }
+        107 { demander(o, Demande.enregistrer); }
+        108 { demander(o, Demande.photo); }
+        110 { quitter_(o); }
+        201 { si !to.defaire(t) { dire(o, 0, "rien à annuler"); } t.a_voir = 1; }
+        202 { si !to.refaire(t) { dire(o, 0, "rien à refaire"); } t.a_voir = 1; }
+        204 { to.tout_choisir(t); }
+        205 { si t.sel { t.envers = !t.envers; } sinon { dire(o, 0, "rien n'est choisi"); } }
+        206 { si !to.effacer(t) { dire(o, 0, "rien n'est choisi"); } }
+        301 { to.cadrer(t); }
+        302 { t.z = 256; t.ox = (t.l - t.c) * 128; t.oy = (t.h - t.c) * 128; t.a_voir = 1; }
+        autre { }
+    }
+    o.tout = 2; su.rafraichir_(o.u);
+}
+fonction au_menu(o: Atelier, r) {
+    soit m = o.m; soit v = o.v;
+    si o.salle == Salle.toile { au_menu_toile(o, selon r { 104 { 105 } 105 { 106 } autre { r } }); retour; }                // les boutons et les touches parlent à la salle où l'on est
+    selon r {
+        101, 102 { o.scene = r; si m.change { demander(o, Demande.neuf); } sinon { neuf_(o); } }
+        104 { demander(o, Demande.ouvrir); }
+        105 { si o.nom == "" { demander(o, Demande.enregistrer); } sinon { enregistrer(o, o.nom); } }
+        106 { demander(o, Demande.enregistrer); }
+        108 { demander(o, Demande.photo); }
+        110 { quitter_(o); }
+        201 { si ma.defaire(m) { se.vider(o.s); } sinon { dire(o, 0, "rien à annuler"); } }
+        202 { si ma.refaire(m) { se.vider(o.s); } sinon { dire(o, 0, "rien à refaire"); } }
+        204 { ma.effacer_tout(m); se.vider(o.s); dire(o, 0, "tout est effacé (Annuler le fait revenir)"); }
+        301 { cadrer(o); }
+        303 { regarder_de(o, 512, 0); }
+        304 { regarder_de(o, 768, 0); }
+        305 { regarder_de(o, 512, -256); }
+        306 { regarder_de(o, 0, 0); }
+        308 { v.decor = v.decor ^ 2; o.m.a_voir = 1; }
+        309 { v.decor = v.decor ^ 1; o.m.a_voir = 1; }
+        311 { o.u.e = 3 - o.u.e; o.m.a_voir = 1; }
+        autre {
+            soit l = re.noms(); si r > 400 && r <= 400 + longueur(l) { demander_au_druide(o, l[r - 401]); }
+            si r > 401 + longueur(l) { changer_de_salle(o, entier(Salle.chaudron)); o.defile = 100000; dire(o, 0, "Écrivez votre souhait dans le panneau : une recette, une matière, ou une forme (boule 128 128 128 40)."); }
+        }
+    }
+    o.tout = 2; su.rafraichir_(o.u);
+}
+fonction neuf_(o: Atelier) {
+    si o.salle == Salle.toile { to.vider(o.b.t, 1024 << (o.scene - 101)); o.b.nom = ""; o.scene = 0; dire(o, 2, f"une toile neuve de {o.b.t.c} points de côté"); retour; }
+    modele_neuf(o, si o.scene == 102 { ma.Sorte.boite } sinon { ma.Sorte.boule }); o.scene = 0; soit e = o.v.o; e.cx = 128 << 16; e.cy = 128 << 16; e.cz = 128 << 16; e.dist = 330; dire(o, 2, "un modèle neuf"); }
+fonction quitter_(o: Atelier) { si o.m.change || o.b.t.change { demander(o, Demande.quitter); } sinon { o.fini = 1; } }
+
+fonction dessiner_pied(o: Atelier, c: su.Case) {
+    soit u = o.u; soit v = u.liv; soit mot = o.dit; soit etat = o.etat;
+    si horloge() - o.dit_t > 9000 { soit k = dr.conseil(o.d); si k != "" { mot = k; etat = 3; } }
+    // la boussole du cube : le point sous la souris, son adresse
+    soit sx = u.sx - o.place.x; soit sy = u.sy - o.place.y; soit ou_ = "";
+    si o.salle == Salle.toile { soit t = o.b.t; ou_ = f"{t.z * 100 / 256} %   {to.x_(t, sx)}, {to.y_(t, sy)}   sur {t.c}"; } sinon si su.dedans(o.place, u.sx, u.sy) && o.salle != Salle.vannerie {
+        soit p = profondeur(o, sx, sy); soit m = o.m; soit moitie = m.n / 2;
+        si p != 0 { vu.viser(o.v, m); soit x = ge.lieu_x(o.v, sx, sy, p) >> 16; soit y = ge.lieu_y(o.v, sx, sy, p) >> 16; soit z = ge.lieu_z(o.v, sx, sy, p) >> 16; ou_ = f"#{su.hexa(((x & 255) << 16) | ((y & 255) << 8) | (z & 255), 6)}   {x - moitie}, {y - moitie}, {z - moitie}"; }
+    }
+    su.remplir(u, c.x, c.y, c.l, c.h, v.panneau); su.remplir(u, c.x, c.y, c.l, 1, v.ligne);
+    su.losange(u, c.x + 20, c.y + c.h / 2, 5, su.couleur_de(u, etat)); su.etiquette(u, su.case_(c.x + 36, c.y, c.l - 640, c.h), mot, v.brume, 0, 0);
+    soit d = su.bords(c, 14, 0);
+    soit a = su.droite(d, 118); su.losange(u, a.x + 6, c.y + c.h / 2, 5, su.couleur_de(u, dr.etat_image(o.d))); su.etiquette(u, su.case_(a.x + 18, c.y, 100, c.h), si o.d.images == 0 { "vue : ?" } sinon { "vue " + dr.ms(o.d.image_us) }, v.lin, 0, 0);
+    soit b = su.droite(d, 124); su.losange(u, b.x + 6, c.y + c.h / 2, 5, su.couleur_de(u, dr.etat_coup(o.d))); su.etiquette(u, su.case_(b.x + 18, c.y, 106, c.h), si o.d.coups == 0 { "coup : ?" } sinon { "coup " + dr.ms(o.d.coup_us) }, v.lin, 0, 0);
+    su.etiquette(u, su.droite(d, 260), ou_, v.accent, 0, 0);
+}
+
+// ---- les questions, au-dessus du reste
+fonction fenetre_fichiers(o: Atelier) {
+    soit u = o.u; soit v = u.liv; su.voile_(u, 0, 0, u.l, u.h, v.nuit, 150); u.voile = 0;
+    soit d = su.panneau(u, su.milieu(su.page(u), 560, 480), si o.salle == Salle.toile { "Ouvrir une toile" } sinon { "Ouvrir un modèle" }); soit b = su.bas(d, 38); su.bas(d, 14);
+    su.etiquette(u, su.haut(d, 24), si o.dossier == "" { "ce dossier" } sinon { o.dossier }, v.brume, 0, 0); su.haut(d, 6);
+    soit k = su.liste(u, d, o.fichiers, o.choisi); soit va = u.touche_ == 13 && k >= 0; si k != o.choisi { o.choisi = k; } sinon si k >= 0 && u.lache && u.clics == 2 && su.dedans(d, u.sx, u.sy) { va = 1; }
+    si su.bouton_fort(u, su.droite(b, 124), "Ouvrir") && k >= 0 { va = 1; } su.droite(b, 10);
+    si su.bouton(u, su.droite(b, 124), "Revenir") || u.touche_ == touche_echap() { o.demande = Demande.rien; }
+    si va {
+        soit n: texte = o.fichiers[k];
+        si n == "../" { o.dossier = au_dessus(o.dossier); lire_le_dossier(o); } sinon si finit_par(n, "/") { o.dossier += n; lire_le_dossier(o); }
+        sinon { o.demande = Demande.rien; ouvrir(o, o.dossier + n); }
+        su.rafraichir_(u);
+    }
+}
+fonction au_dessus(d: texte): texte {
+    si d == "" || finit_par(d, "../") { retour d + "../"; }
+    soit t = sous_texte(d, 0, longueur(d) - 1); soit k = longueur(t); tantque k > 0 && car(t, k - 1) != '/' { k -= 1; }
+    retour sous_texte(t, 0, k);
+}
+fonction fenetre_nom(o: Atelier) {
+    soit u = o.u; soit v = u.liv; soit photo = o.demande == Demande.photo; su.voile_(u, 0, 0, u.l, u.h, v.nuit, 150); u.voile = 0;
+    soit c = su.milieu(su.page(u), 520, 200); soit d = su.panneau(u, c, si photo { si o.salle == Salle.toile { "Exporter la toile" } sinon { "Photo de la vue" } } sinon si o.salle == Salle.toile { "Enregistrer la toile" } sinon { "Enregistrer le modèle" }); soit b = su.bas(d, 38);
+    soit q = su.case_(d.x, d.y + 8, d.l, 38); si u.foyer != su.id_(q) && u.image % 2 == 0 { u.foyer = su.id_(q); u.curseur_ = longueur(o.saisie); }
+    soit fini = u.touche_ == 13; soit t = su.champ(u, q, o.saisie, "un nom de fichier"); o.saisie = t;
+    si su.bouton_fort(u, su.droite(b, 124), "Enregistrer") { fini = 1; } su.droite(b, 10);
+    si su.bouton(u, su.droite(b, 124), "Revenir") || u.touche_ == touche_echap() { o.demande = Demande.rien; u.foyer = 0; }
+    si fini && t != "" {
+        o.demande = Demande.rien; u.foyer = 0;
+        si photo {
+            soit toile = o.salle == Salle.toile; soit l = o.v.l; soit h = o.v.h; si toile { to.tout_meler(o.b.t); l = o.b.t.c; h = l; } sinon { la_photo(o); }
+            soit jpg = finit_par(t, ".jpg") || finit_par(t, ".jpeg"); soit n = si jpg || finit_par(t, ".png") { t } sinon { t + ".png" };
+            soit va = si jpg { ex.jpeg(n, si toile { to.a_plat } sinon { vu_point }, l, h, 92) } sinon { im.png(n, si toile { to.a_plat } sinon { vu_point }, l, h) };
+            dire(o, si va { 2 } sinon { 1 }, si va { n + " enregistrée" } sinon { "cette image ne peut pas s'écrire : " + n });
+        }
+        sinon si enregistrer(o, t) && o.apres == Demande.quitter { o.fini = 1; }
+        su.rafraichir_(u);
+    }
+}
+fonction vu_point(p) { retour @vu.image[p]; }
+// la vue, lisse, dans vu.image
+fonction la_photo(o: Atelier) {
+    soit v = o.v; si o.salle == Salle.vannerie { retour; } si !v.carte { vu.rendre(v, o.m, 1); retour; }
+    ca.image(v, o.m, 0); pour k dans 1..9 { ca.image(v, o.m, k); }
+    pour i dans 0..v.l * v.h { soit q = @ca.somme_[i]; @vu.image[i] = ((q >> 35) << 16) | (((q >> 19) & 255) << 8) | ((q >> 3) & 255); }
+}
+fonction repondre(o: Atelier) {
+    selon o.demande {
+        ouvrir { fenetre_fichiers(o); }
+        enregistrer, photo { fenetre_nom(o); }
+        neuf { soit k = su.question(o.u, si o.salle == Salle.toile { "Une toile neuve ?" } sinon { "Un modèle neuf ?" }, "Ce qui est là a changé depuis son dernier enregistrement.", ["Revenir", "Tant pis"]); si k == 1 { o.demande = Demande.rien; o.scene = 0; } si k == 2 { o.demande = Demande.rien; neuf_(o); } }
+        quitter { soit k = su.question(o.u, "Fermer sans enregistrer ?", si o.m.change { "Le modèle a changé depuis son dernier enregistrement." } sinon { "La toile a changé depuis son dernier enregistrement." }, ["Revenir", "Tant pis"]); si k == 1 { o.demande = Demande.rien; } si k == 2 { o.fini = 1; } }
+        autre { }
+    }
+}
+
+// ---- le clavier
+fonction au_clavier(o: Atelier, k) {
+    soit u = o.u;
+    si o.salle == Salle.toile {
+        soit p = o.b.p;
+        selon k {
+            26 { au_menu_toile(o, 201); } 25 { au_menu_toile(o, 202); } 19 { au_menu_toile(o, 106); } 15 { au_menu_toile(o, 105); } 17 { quitter_(o); }
+            '+', '=' { p.rayon = min(400, p.rayon + max(1, p.rayon / 8)); } '-' { p.rayon = max(1, p.rayon - max(1, p.rayon / 8)); } 'f' { au_menu_toile(o, 301); } '1' { au_menu_toile(o, 302); }
+            65582 { au_menu_toile(o, 206); }
+            autre { si k == touche_echap() { to.tout_choisir(o.b.t); } pour i, x dans o.b.marques { si x.touche_ == k { p.brosse = to.Brosse.de(i + 1); dire(o, 0, x.aide); } } }
+        }
+        o.tout = 2; su.rafraichir_(u); retour;
+    }
+    selon k {
+        26 { au_menu(o, 201); } 25 { au_menu(o, 202); } 19 { au_menu(o, 105); } 15 { au_menu(o, 104); } 17 { quitter_(o); }
+        '+', '=' { o.r.rayon = min(64, o.r.rayon + 2); } '-' { o.r.rayon = max(2, o.r.rayon - 2); }
+        '1' { au_menu(o, 303); } '3' { au_menu(o, 304); } '7' { au_menu(o, 305); } '9' { au_menu(o, 306); } 'f' { au_menu(o, 301); } 'x' { o.r.symetrie = !o.r.symetrie; dire(o, 0, si o.r.symetrie { "la symétrie : ce qu'on fait à gauche se fait à droite" } sinon { "sans symétrie" }); }
+        'i' { prendre(o, u.sx - o.place.x, u.sy - o.place.y); }
+        65582 { si o.s.n > 0 { se.effacer(o.s, o.m); } }                              // Suppr
+        autre {
+            si k == touche_echap() { se.vider(o.s); }
+            si o.salle != Salle.chaudron && o.salle != Salle.vannerie { pour i, x dans si o.salle == Salle.forge { o.forge } sinon { o.atelier } { si x.touche_ == k { prendre_outil(o, i); } } }
+        }
+    }
+    su.rafraichir_(u);
+}
+
+fonction dessiner(o: Atelier) {
+    soit u = o.u; soit page = su.page(u); soit tete = su.haut(page, 48); soit pied = su.bas(page, 34); soit cote = su.gauche(page, si o.salle == Salle.vannerie { 0 } sinon { 64 }); soit pan = su.droite(page, 300);
+    si o.place.l != page.l || o.place.h != page.h { vu.tailler(o.v, page.l, page.h); o.m.a_voir = 1; }
+    o.place = page;
+    si o.demande == Demande.rien && u.foyer == 0 { pour k dans u.frappes { au_clavier(o, k); } }
+    soit toile = o.salle == Salle.toile; si o.demande != Demande.rien { u.voile = 1; } sinon si !toile { souris_sur_la_vue(o); }
+    avancer_l_oeil(o);
+    soit tresse = o.salle == Salle.vannerie; si tresse { refaire_la_tresse(o); } sinon si !toile { refaire_la_vue(o); }
+    // la souris qui bouge sur la vue ne change que la vue et le pied : les panneaux ne se redessinent que si elle y est, ou si quelque chose a changé
+    soit tenu_ = u.tenu | (u.tenu_droit << 1) | (u.tenu_milieu << 2);
+    si u.l != o.al || u.h != o.ah || tenu_ != o.atenu || u.touche_ != 0 || u.roue != 0 || u.menu_id != 0 || u.bulle != "" || u.foyer != 0 || o.demande != Demande.rien || o.scene { o.tout = 2; }
+    si toile { dessiner_la_toile(o); } sinon { dessiner_vue(o); } dessiner_pied(o, pied);
+    si !tresse && a_refaire(o, cote) { dessiner_outils(o, cote); } si a_refaire(o, pan) { dessiner_panneau(o, pan); } si a_refaire(o, tete) { dessiner_tete(o, tete); }
+    si o.demande != Demande.rien { repondre(o); }
+    o.ax = u.sx; o.ay = u.sy; o.atenu = tenu_; o.al = u.l; o.ah = u.h; si o.tout > 0 { o.tout -= 1; }
+}
+// ---- la Vannerie
+fonction refaire_la_tresse(o: Atelier) {
+    soit m = o.m; soit v = o.v; soit w = o.w; soit u = o.u;
+    si o.quota != w.quota && !u.tenu { w.quota = o.quota; w.faite = 0; }                                             // le curseur lâché : on retresse
+    si !w.faite || !m.maille { soit t = horloge(); va.tresser(m, w); m.a_voir = 1; dire(o, 2, f"{w.nf} polygones, {w.ns} sommets, en {(horloge() - t) / 1000},{((horloge() - t) / 100) % 10} s"); }
+    si m.a_voir { m.a_voir = 0; v.pasf = 1; va.dessiner(v, m, w, o.fil); m.a_voir = 0; su.rafraichir_(u); }
+}
+fonction nom_court(t: texte): texte { soit k = 0; pour i dans 0..longueur(t) { si car(t, i) == '/' || car(t, i) == 92 { k = i + 1; } } retour sous_texte(t, k, longueur(t) - k); }
+fonction exporter(o: Atelier, k) {
+    soit n = si finit_par(o.nom, ".gob") { sous_texte(o.nom, 0, longueur(o.nom) - 4) } sinon { "modele" }; soit f = n + [".glb", ".stl", ".obj", ".ply"][k]; soit m = o.m; soit w = o.w;
+    soit nb = selon k { 0 { ex.glb(m, w, f, materiau_(o).nom, o.r.metal, o.r.brillance) } 1 { ex.stl(m, w, f) } 2 { ex.obj(m, w, f) } autre { ex.ply(m, w, f) } };
+    dire(o, si nb > 0 { 2 } sinon { 1 }, si nb > 0 { f"{f} écrit : {nb} faces" } sinon { "ce fichier ne peut pas s'écrire : " + f });
+}
+fonction panneau_vannerie(o: Atelier, d: su.Case) {
+    soit u = o.u; soit w = o.w; titre_(o, d, "Les polygones", f"{w.nf} faces");
+    soit qc = min(500, o.quota / 100); soit qn = su.curseur(u, su.haut(d, 40), "Voulus (en centaines)", qc, 2, 500); si qn != qc { o.quota = qn * 100; } su.haut(d, 4);
+    soit r = su.haut(d, 30); su.haut(d, 6); soit r2 = su.haut(d, 30); su.haut(d, 12); pour k, n dans [500, 2000, 6000, 15000, 40000, 1000000] { si su.bouton_de(u, su.colonne(si k < 3 { r } sinon { r2 }, k % 3, 3, 6), ["500", "2 000", "6 000", "15 000", "40 000", "Tout"][k], n == o.quota) { o.quota = n; } }
+    soit q = su.haut(d, 32); su.haut(d, 12);
+    si su.bouton_de(u, su.colonne(q, 0, 2, 8), "Adaptés", !w.regle) && w.regle { w.regle = 0; w.faite = 0; } si su.bouton_de(u, su.colonne(q, 1, 2, 8), "Réguliers", w.regle) && !w.regle { w.regle = 1; w.faite = 0; }
+    soit f = su.interrupteur(u, su.haut(d, 28), "Montrer le fil", o.fil); si f != o.fil { o.fil = f; o.m.a_voir = 1; } su.haut(d, 4);
+    soit c = su.interrupteur(u, su.haut(d, 28), "Sans les creux (la coque)", w.coque); si c != w.coque { w.coque = c; w.faite = 0; } su.haut(d, 16);
+    titre_(o, d, "Les fichiers", si o.nom == "" { "modele" } sinon { nom_court(o.nom) });
+    pour k, t dans ["GLB : Blender, 3DCoat, Godot, Unity", "STL : l'impression 3D", "OBJ : partout, avec les couleurs", "PLY : les couleurs des sommets"] { si su.bouton(u, su.haut(d, 34), t) { exporter(o, k); } su.haut(d, 8); }
+    su.haut(d, 8); pour t dans su.plier("Le fichier se pose à côté du modèle. Une unité vaut un point d'un cube de 256.", d.l) { su.etiquette(u, su.haut(d, 20), t, u.liv.brume, 0, 0); }
+}
+fonction mettre_(i, c) { @vu.image[i] = c; retour 0; }
+fonction dessiner_la_toile(o: Atelier) {
+    soit u = o.u; soit c = o.place; soit b = o.b; soit sx = u.sx - c.x; soit sy = u.sy - c.y; soit dessus = su.dedans(c, u.sx, u.sy) && !u.voile && o.demande == Demande.rien; soit g = u.l; soit l = c.l; soit x = c.x; soit y = c.y;
+    ta.tailler(b, c.l, c.h); b.p.couleur = o.r.couleur; ta.souris(b, u, sx, sy, dessus); si b.p.couleur != o.r.couleur { choisir_couleur(o, b.p.couleur); o.tout = 2; }
+    si b.t.a_voir { to.rendre(b.t, mettre_); }
+    pour j dans 0..c.h en bandes { pour i dans 0..l { @su.su_image[(y + j) * g + x + i] = @vu.image[j * l + i]; } }
+    soit garde = u.coupe; u.coupe = c; ta.par_dessus(b, u, c, dessus); u.coupe = garde;
+}
+fonction panneau_toile(o: Atelier, d: su.Case) {
+    soit u = o.u; soit p = o.b.p; titre_(o, d, "Le pinceau", ta.nom_du_bout(entier(p.bout) - 1));
+    p.rayon = su.curseur(u, su.haut(d, 40), "Taille", p.rayon, 1, 400); su.haut(d, 4); p.force = pour_cent(o, d, "Force", p.force);
+    soit r = su.haut(d, 40); su.haut(d, 4); p.durete = su.curseur(u, su.colonne(r, 0, 2, 16), "Dureté", p.durete, 0, 100); p.espace = su.curseur(u, su.colonne(r, 1, 2, 16), "Espace", p.espace, 1, 200);
+    soit q = su.haut(d, 40); su.haut(d, 4); p.gigue = su.curseur(u, su.colonne(q, 0, 2, 16), "Gigue", p.gigue, 0, 200); p.plein = su.interrupteur(u, su.case_(q.x + q.l / 2 + 8, q.y + 10, q.l / 2 - 8, 28), "Plein", p.plein);
+    soit s = su.haut(d, 30); su.haut(d, 10); p.sym_x = su.interrupteur(u, su.colonne(s, 0, 2, 16), "Miroir x", p.sym_x); p.sym_y = su.interrupteur(u, su.colonne(s, 1, 2, 16), "Miroir y", p.sym_y);
+    ta.les_pointes(o.b, u, su.haut(d, 118)); su.haut(d, 12);
+    panneau_couleur(o, d, 84);
+    titre_(o, d, "Les calques", f"{longueur(o.b.t.calques)} sur 16"); soit dit = ta.les_calques(o.b, u, d); si dit != "" { dire(o, 0, dit); }
+}
+fonction a_refaire(o: Atelier, c: su.Case) { retour o.tout > 0 || su.dedans(c, o.u.sx, o.u.sy) || su.dedans(c, o.ax, o.ay); }
+
+fonction neuf(u: su.Su): Atelier {
+    soit v = vu.neuve();
+    soit o = Atelier { u: u, m: ma.neuve(), v: v, r: ge.Reglages { coup: ma.Coup.poser, rayon: 14, force: 150, pointe: ge.Pointe.boule, brillance: 70 }, t: ge.Trait {}, s: se.neuve(), gob: fi.Gob { mati: [], vuec: [], dit: "" }, ch: cd.Chaudron {}, d: dr.neuve(), b: ta.neuve(), w: va.neuve(), de: [], vers: [], po_: po.neuve(), souhait: "", reponse: "", verdict: [], fil: 1, quota: 6000,
+                       salle: Salle.forge, forge: ol.de_la_forge(), atelier: ol.de_l_atelier(), tailles: [], place: su.case_(0, 0, 0, 0), tenue: Tenue.rien, feu: 1900, nom: "", dossier: "", dit: "", demande: Demande.rien, saisie: "", fichiers: [], choisi: -1, apres: Demande.rien };
+    ol.preparer(0, o.forge); ol.preparer(longueur(o.forge), o.atelier); ol.preparer_marques(longueur(o.forge) + longueur(o.atelier), o.b.marques); cd.preparer(v.mats);
+    modele_neuf(o, ma.Sorte.boule); choisir_couleur(o, 0xC9A27C); v.o.lacet = 566; v.o.tangage = -58; v.o.dist = 330;
+    dire(o, 0, l_outil(o).aide); u.garder = 1;
+    retour o;
+}
+
+// ---- pour les essais, sans fenêtre : un texte, un geste par ligne. « souris X Y BOUTONS », « touche K », « photo NOM », « attendre »
+fonction jouer(o: Atelier, nom: texte) {
+    soit u = o.u; o.scene = 1; u.muette = 1; o.v.brut = nombre_arguments() > 3; si nombre_arguments() < 5 { o.v.decor = 0; }
+    pour l dans decouper(lire_fichier(nom), "\n") {
+        soit w = decouper(remplacer(l, "\r", ""), " "); si w[0] == "" { continuer; }
+        soit k: entier[] = []; si w[0] == "touche" { ajouter(k, entier(nombre(w[1]))); }
+        si w[0] == "souris" { su.jouer(u, entier(nombre(w[1])), entier(nombre(w[2])), entier(nombre(w[3])), k, 0); si longueur(w) > 4 { u.roue = entier(nombre(w[4])); } } sinon { su.jouer(u, u.sx, u.sy, u.tenu | (u.tenu_droit << 1), k, 0); }
+        si w[0] == "photo" { dessiner(o); su.montrer(u); si o.v.carte { carte_change(240, 0, u.l * u.h); ca.composer(u, o.v, o.place); ca.relire(u); } su.photo(u, w[1]); continuer; }
+        si w[0] == "lisser" { si o.v.carte { pour q dans 1..9 { ca.image(o.v, o.m, q); } } continuer; }
+        si w[0] == "druide" { demander_au_druide(o, remplacer(l, "druide ", "")); continuer; }
+        si w[0] == "ouvrir" { ouvrir(o, w[1]); continuer; } si w[0] == "enregistrer" { enregistrer(o, w[1]); continuer; }
+        si w[0] == "dire" { afficher(o.dit, "; gestes", longueur(o.m.gestes), "; sélection", o.s.n, "; finesse", o.m.n); continuer; }
+        dessiner(o); su.montrer(u);
+        si o.fini { retour; }
+    }
+}
+
+// la vue et l'habillage, ensemble, à l'écran ; neuf : l'habillage a changé
+fonction par_la_carte(o: Atelier, neuf) {
+    soit u = o.u; si neuf { carte_change(240, 0, u.l * u.h); }
+    si ca.montrer(u, o.v, o.place) { u.ferme = 1; }
+    // la cadence, tant que la vue bouge
+    soit t = horloge_us(); si o.tenue == Tenue.tourner || o.tenue == Tenue.glisser { si o.image_t != 0 { dr.image(o.d, t - o.image_t); } o.image_t = t; } sinon { o.image_t = 0; }
+}
+// combien d'images par seconde : le modèle tourne, seul, puis avec tout l'habillage redessiné
+// deux photos (.ppm) comparées, voie par voie : le plus grand écart, et combien de points s'écartent de plus de quatre
+fonction ouvrir_photo(nom: texte) { retour ouvrir_lecture("octets:" + nom); }
+fonction entete(f) { soit t = [0, 0, 0, 0]; soit i = 0; tantque i < 4 { soit c = lire_car(f); si c < 0 { retour 0; } si c == ' ' || c == 10 { i += 1; } sinon si c >= '0' && c <= '9' { t[i] = t[i] * 10 + c - '0'; } } retour (t[1] << 32) | t[2]; }
+fonction comparer(a: texte, b: texte) {
+    soit x = ouvrir_photo(a); soit y = ouvrir_photo(b); si x == -1 || y == -1 { afficher("comparer : une photo manque"); quitter(1); }
+    // l'en-tête « P6 largeur hauteur 255 » ; puis les points, sans le pied de la fenêtre (24 lignes) : il dit le temps que l'image a pris
+    soit t = entete(x); si entete(y) != t { afficher("comparer : deux photos de tailles différentes"); quitter(1); } soit n = 0; soit pire = 0; soit loin = 0; soit p = lire_car(x); soit q = lire_car(y);
+    tantque p >= 0 && q >= 0 && n < 3 * (t >> 32) * ((t & 0xFFFFFFFF) - 24) { n += 1; soit e = abs(p - q); pire = max(pire, e); loin += e > 4; p = lire_car(x); q = lire_car(y); }
+    fermer(x); fermer(y); afficher(f"{a} et {b} : {n / 3} points, le plus grand écart {pire} sur 255, {loin} au-delà de 4"); quitter(n == 0 || (p >= 0) != (q >= 0) || loin * 10000 > n);
+}
+fonction mesurer(o: Atelier) {
+    si !o.v.carte {
+        soit w = o.u; w.muette = 1; su.commencer(w); dessiner(o); soit t = horloge_us();
+        pour i dans 0..50 { su.commencer(w); dessiner(o); }
+        afficher("sans la carte ; l'habillage seul :", (horloge_us() - t) / 50, "µs"); retour;
+    }
+    soit u = o.u; o.place = su.case_(64, 48, u.l - 364, u.h - 82); vu.tailler(o.v, o.place.l, o.place.h); ca.tailles(u, o.v); su.commencer(u); dessiner(o); su.montrer(u);
+    pour tour dans 0..2 {
+        soit t = horloge_us(); soit n = 0;
+        tantque horloge_us() - t < 2000000 || n < 5 {
+            o.v.o.lacet = (o.v.o.lacet + 2) & 1023; o.m.a_voir = 1; n += 1;
+            si tour == 1 { su.commencer(u); dessiner(o); su.montrer(u); } sinon { ca.image(o.v, o.m, 0); }
+            par_la_carte(o, tour == 1 || n == 1);
+        }
+        afficher(si tour == 0 { "la vue seule :" } sinon { "avec l'habillage :" }, (horloge_us() - t) / n, "µs par image,", n * 1000000 / (horloge_us() - t), "images par seconde");
+    }
+}
+
+// sans fenêtre, pour une IA ou un script : --potion RECETTE SORTIE : SORTIE.gob, SORTIE.png, et le jugement du Druide
+fonction jouer_une_potion(f: texte, sortie_: texte) {
+    soit t = lire_fichier(f); si t == "" { afficher("gobatix : pas de recette « " + f + " »"); quitter(1); }
+    mt.preparer(); soit m = ma.neuve(); soit p = po.neuve(); soit k = longueur(f) - 1; tantque k >= 0 && car(f, k) != '/' && car(f, k) != 92 { k -= 1; } p.dossier = si k > 0 { sous_texte(f, 0, k) } sinon { "." };
+    soit h = horloge_us(); po.jouer(p, m, t); afficher(f"gobatix : la recette jouée en {(horloge_us() - h) / 1000} ms"); pour x dans p.dits { afficher("druide : " + x); } pour x dans po.juger(p, m) { afficher("druide : " + x); }
+    soit v = vu.neuve(); soit g = fi.Gob { mati: [0, 0, 128, 70, 0, 0, 128], vuec: [100, 934, 420, 128 << 16, 128 << 16, 128 << 16], dit: "" }; soit e = v.o; viser_tout(m, e); g.vuec = [e.lacet & 1023, e.tangage & 1023, e.dist, e.cx, e.cy, e.cz];
+    si !fi.enregistrer(m, g, sortie_ + ".gob") { afficher("gobatix : " + g.dit); quitter(1); }
+    vu.rendre(v, m, 1); im.png(sortie_ + ".png", vu_point, v.l, v.h); si p.erreurs > 0 { quitter(1); }
+}
 
 fonction principal() {
-    su_ouvrir(L, H);
-    soit nom = "modele.gob";
-    soit a0 = argument(0);
-    preparer();
-    si a0 == "--potion" {
-        jouer_potion(argument(1), argument(2));
-        retour;
+    si nombre_arguments() > 2 && argument(0) == "--potion" { jouer_une_potion(argument(1), argument(2)); retour; }
+    si nombre_arguments() == 3 && argument(0) == "--comparer" { comparer(argument(1), argument(2)); }
+    si nombre_arguments() > 0 && commence_par(argument(0), "--") {
+        afficher("gobatix : je ne connais pas « " + argument(0) + " ». Sans rien : la fenêtre ; FICHIER.gob : l'ouvrir ; --potion RECETTE.potion SORTIE ; FICHIER.gob --mesurer ; --comparer A.ppm B.ppm"); quitter(1);
     }
-    si a0 == "--essai" {
-        essai(argument(1));
-        retour;
-    }
-    si longueur(a0) > 0 {
-        nom = a0;
-        charger(nom);
-    }
-    titre_fenetre("Gobatix : " + nom);
-    soit dit = "";
-    soit tenu = 0;                // ce que la souris tient : 1 le pinceau, 2 tourner, 3 déplacer, 100 + : un curseur
-    soit bx = 0;
-    soit by = 0;
-    soit avant = 0;               // les boutons de l'image d'avant
-    soit calme = 0;
-    soit anx = 0;                 // l'anneau montré
-    soit any = 0;
-    soit anr = 0;
-    soit fini = 0;
-    @2[E + E_VUE] = 1;
-    @2[E + E_UI] = 1;
-    @2[E + E_MESH] = 0;
-    tantque fini == 0 {
-        soit tas = marquer_tas();
-        soit s = souris();
-        soit sx = souris_x(s);
-        soit sy = souris_y(s);
-        soit b = souris_boutons(s);
-        soit dans_vue = sx >= VX && sx < VX + VL && sy >= VY && sy < VY + VH;
-        soit presse = b & (7 - avant);
-        si su_survoler(su_commande_en(sx, sy)) == 1 { @2[E + E_UI] = 1; }
-        si presse & 1 != 0 {
-            soit cmd = su_commande_en(sx, sy);
-            si cmd >= 400 {
-                si @2[E + E_SUR] == cmd - 399 {
-                    soit le = modeles();
-                    si cmd - 400 < longueur(le) {
-                        soit adieu: texte = le[cmd - 400];
-                        effacer_fichier(adieu);
-                    }
-                    @2[E + E_SUR] = 0;
-                } sinon {
-                    @2[E + E_SUR] = cmd - 399;
-                }
-                @2[E + E_UI] = 1;
-            } sinon si cmd >= 300 {
-                soit li = modeles();
-                si cmd - 300 < longueur(li) {
-                    soit choisi: texte = li[cmd - 300];
-                    si toile2d() == 1 { toile_charger(choisi); } sinon { charger(choisi); }
-                    @2[E + E_MESH] = 0;
-                    @2[E + E_UI] = 1;
-                    @2[E + E_LISTE] = 0;
-                    @2[E + 60] = cmd - 299;
-                }
-            } sinon si cmd == 104 {
-                @2[E + 61] = 1;
-            } sinon si cmd >= 115 && cmd < 120 {
-                @2[E + 61] = 2;
-                @2[E + E_EXFMT] = cmd - 115;
-            } sinon si cmd == 109 {
-                @2[E + 61] = 4;
-            } sinon si cmd == 112 {
-                @2[E + 61] = 6;
-            } sinon si cmd == 110 {
-                @2[E + 61] = 3;
-            } sinon si (cmd >= 201 && cmd <= 213) || cmd == 126 {
-                tenu = cmd;
-                glisser(cmd, sx, sy);
-            } sinon si cmd != 0 {
-                commander(cmd, sx, sy);
-            } sinon si dans_vue {
-                si @2[E + E_EXPO] == 1 {
-                    commander(105, 0, 0);
-                } sinon si @2[E + E_LISTE] == 1 {
-                    commander(103, 0, 0);
-                } sinon si toile2d() == 1 && @2[E + E_OUTIL2] == 12 {
-                    // la toile : Fenêtre
-                    tenu = 9;
-                    @2[E + E_SRECT] = 1;
-                    @2[E + E_SRECT + 1] = sx - VX;
-                    @2[E + E_SRECT + 2] = sy - VY;
-                    @2[E + E_SRECT + 3] = sx - VX;
-                    @2[E + E_SRECT + 4] = sy - VY;
-                } sinon si toile2d() == 1 && @2[E + E_OUTIL2] == 13 {
-                    // la toile : Déplacer (si l'on prend dans la sélection)
-                    si @2[E + E_TSEL] == 1 && dans_tsel(toile_x(sx - VX), toile_y(sy - VY)) == 1 {
-                        tenu = 10;
-                        @2[E + E_TMOV] = 1;
-                        @2[E + E_TMOV + 1] = toile_x(sx - VX);
-                        @2[E + E_TMOV + 2] = toile_y(sy - VY);
-                        @2[E + E_TMOV + 3] = 0;
-                        @2[E + E_TMOV + 4] = 0;
-                    }
-                } sinon si toile2d() == 0 && @2[E + E_SALLE] == 0 && @2[E + E_OUTIL] >= 11 {
-                    // la Forge : Fenêtre, Objet, Déplacer, Remplir
-                    soit oq = @2[E + E_OUTIL];
-                    si oq == 11 {
-                        tenu = 7;
-                        @2[E + E_SRECT] = 1;
-                        @2[E + E_SRECT + 1] = sx - VX;
-                        @2[E + E_SRECT + 2] = sy - VY;
-                        @2[E + E_SRECT + 3] = sx - VX;
-                        @2[E + E_SRECT + 4] = sy - VY;
-                    }
-                    si oq == 12 {
-                        soit bq = bloc_sous(sx - VX, sy - VY);
-                        si bq == (1 << 40) { sel_vider(); } sinon { sel_objet(bq); }
-                        dit = "sélection : " + texte(@2[E + E_SN]) + " blocs de matière";
-                    }
-                    si oq == 13 && @2[E + E_SN] > 0 {
-                        tenu = 8;
-                        @2[E + E_SMOV] = 1;
-                        @2[E + E_SMOV + 4] = sx;
-                        @2[E + E_SMOV + 5] = sy;
-                        pour kq dans 1..4 { @2[E + E_SMOV + kq] = 0; }
-                    }
-                    si oq == 14 {
-                        soit nq = remplir_objet(sx - VX, sy - VY);
-                        si nq > 0 { dit = "rempli : " + texte(nq) + " blocs"; }
-                    }
-                    @2[E + E_UI] = 1;
-                } sinon si toile2d() == 1 {
-                    tenu = 5;
-                    toile_souris(sx - VX, sy - VY, 1);
-                    @2[E + E_MODIF] = 1;
-                    @2[E + E_UI] = 1;
-                } sinon si @2[E + E_SALLE] >= 1 && @2[E + E_OUTIL2] == 3 {
-                    // la pipette sur le modèle : la couleur, la brillance, le métal et le matériau du point touché
-                    preparer_oeil();
-                    soit tp = rayon(@2[E + E_OX], @2[E + E_OX + 1], @2[E + E_OX + 2], vise(sx - VX, sy - VY, 0), vise(sx - VX, sy - VY, 1), vise(sx - VX, sy - VY, 2));
-                    si tp != 0 {
-                        soit wp = teinte(place(sx - VX, sy - VY, tp, 0), place(sx - VX, sy - VY, tp, 1), place(sx - VX, sy - VY, tp, 2));
-                        prendre_couleur(wp & 0xFFFFFF);
-                        @2[E + E_BRI] = (wp >> 32) & 255;
-                        @2[E + E_MET] = (wp >> 40) & 255;
-                        @2[E + E_MATID] = (wp >> 48) & 255;
-                    }
-                } sinon {
-                    tenu = 1;
-                    ouvrir_geste();
-                    si @2[E + E_OUTIL] == 8 {
-                        // tirer : le point pris, sa profondeur
-                        preparer_oeil();
-                        soit tt = rayon(@2[E + E_OX], @2[E + E_OX + 1], @2[E + E_OX + 2], vise(sx - VX, sy - VY, 0), vise(sx - VX, sy - VY, 1), vise(sx - VX, sy - VY, 2));
-                        si tt == 0 {
-                            tenu = 0;
-                            @2[E + E_NGES] = @2[E + E_NGES] - 1;
-                        } sinon {
-                            tenu = 4;
-                            pour kt2 dans 0..3 { @2[E + E_TIRX + kt2] = place(sx - VX, sy - VY, tt, kt2); }
-                            @2[E + E_TIRX + 3] = tt;
-                        }
-                    } sinon {
-                        soit tq0 = horloge_us();
-                        si toucher(sx - VX, sy - VY, 1) == 0 { @2[E + E_NGES] = @2[E + E_NGES] - 1; }
-                        druide_pas(horloge_us() - tq0);
-                    }
-                    @2[E + E_UI] = 1;
-                }
-            }
-        } sinon si presse & 2 != 0 && dans_vue {
-            tenu = 2;
-        } sinon si presse & 4 != 0 && dans_vue {
-            tenu = 3;
-        }
-        si b == 0 && tenu == 5 { toile_lacher(); }
-        si b == 0 && (tenu == 7 || tenu == 9) {
-            @2[E + E_SRECT] = 0;
-            si tenu == 7 {
-                sel_fenetre(@2[E + E_SRECT + 1], @2[E + E_SRECT + 2], @2[E + E_SRECT + 3], @2[E + E_SRECT + 4]);
-                dit = "sélection : " + texte(@2[E + E_SN]) + " blocs de matière";
-            } sinon {
-                tsel_poser(toile_x(@2[E + E_SRECT + 1]), toile_y(@2[E + E_SRECT + 2]), toile_x(@2[E + E_SRECT + 3]), toile_y(@2[E + E_SRECT + 4]));
-            }
-            @2[E + E_UI] = 1;
-        }
-        si b == 0 && tenu == 8 {
-            @2[E + E_SMOV] = 0;
-            sel_deplacer(@2[E + E_SMOV + 1], @2[E + E_SMOV + 2], @2[E + E_SMOV + 3]);
-            @2[E + E_UI] = 1;
-        }
-        si b == 0 && tenu == 10 {
-            @2[E + E_TMOV] = 0;
-            tsel_deplacer(@2[E + E_TMOV + 3], @2[E + E_TMOV + 4]);
-            @2[E + E_UI] = 1;
-        }
-        si b == 0 && tenu == 1 { si peindre_attente() == 1 { @2[E + E_UI] = 1; } }
-        si b == 0 && tenu == 1 { @2[E + E_UI] = 1; }
-        si b == 0 { tenu = 0; }
-        si sx != bx || sy != by {
-            si tenu == 5 { toile_souris(sx - VX, sy - VY, 0); }
-            si tenu == 7 || tenu == 9 {
-                @2[E + E_SRECT + 3] = sx - VX;
-                @2[E + E_SRECT + 4] = sy - VY;
-            }
-            si tenu == 8 { sel_offset(sx - @2[E + E_SMOV + 4], sy - @2[E + E_SMOV + 5]); }
-            si tenu == 10 {
-                @2[E + E_TMOV + 3] = toile_x(sx - VX) - @2[E + E_TMOV + 1];
-                @2[E + E_TMOV + 4] = toile_y(sy - VY) - @2[E + E_TMOV + 2];
-            }
-            si tenu == 1 && dans_vue {
-                // une souris rapide : des coups réguliers entre ses deux places
-                soit mx = sx - bx;
-                soit my = sy - by;
-                soit pas = max(2, @2[E + E_RAY] * FOY / @2[E + E_DIS] / 8);
-                soit nb = min(40, su_racine(mx * mx + my * my) / pas + 1);
-                si @2[E + E_OUTIL] == 3 || @2[E + E_OUTIL] >= 6 { nb = min(nb, 4); }
-                soit tq1 = horloge_us();
-                pour kp dans 1..(nb + 1) { toucher(bx - VX + (mx * kp) ./ nb, by - VY + (my * kp) ./ nb, 0); }
-                druide_pas(horloge_us() - tq1);
-            }
-            si tenu == 4 {
-                // la souris emmène la matière : d'autant que le point pris est loin
-                soit rt = @2[E + E_RAY] * (@2[E + E_N] >> 8);
-                soit vv = @2[E + E_TIRX + 3];
-                soit tx = ((@2[E + 26] * (sx - bx) - @2[E + 29] * (sy - by)) ./ FOY * vv) .>> 8;
-                soit ty = ((@2[E + 27] * (sx - bx) - @2[E + 30] * (sy - by)) ./ FOY * vv) .>> 8;
-                soit tz = ((@2[E + 28] * (sx - bx) - @2[E + 31] * (sy - by)) ./ FOY * vv) .>> 8;
-                // par petits pas : jamais plus du quart du pinceau
-                soit lon = max(absolu(tx), max(absolu(ty), absolu(tz)));
-                soit np4 = min(12, lon / (max(1, rt) * 16384) + 1);
-                pour kq dans 0..np4 {
-                    tirer(@2[E + E_TIRX], @2[E + E_TIRX + 1], @2[E + E_TIRX + 2], rt, tx ./ np4, ty ./ np4, tz ./ np4);
-                    si @2[E + E_SYM] == 1 { tirer(@2[E + E_N] * UN - @2[E + E_TIRX], @2[E + E_TIRX + 1], @2[E + E_TIRX + 2], rt, 0 - tx ./ np4, ty ./ np4, tz ./ np4); }
-                    @2[E + E_TIRX] = @2[E + E_TIRX] + tx ./ np4;
-                    @2[E + E_TIRX + 1] = @2[E + E_TIRX + 1] + ty ./ np4;
-                    @2[E + E_TIRX + 2] = @2[E + E_TIRX + 2] + tz ./ np4;
-                }
-                @2[E + E_MESH] = 0;
-            }
-            si (tenu == 2 || tenu == 3) && toile2d() == 1 {
-                toile_glisser(sx - bx, sy - by);
-            }
-            si tenu == 2 && toile2d() == 0 {
-                @2[E + E_LAC] = (@2[E + E_LAC] - ((sx - bx) * 3 ./ 4)) & 1023;
-                soit tg = @2[E + E_TAN] - ((sy - by) * 3 ./ 4);
-                soit q = (tg + 512) & 1023;
-                si q > 264 && q < 760 { @2[E + E_TAN] = tg & 1023; }
-                @2[E + E_VUE] = 1;
-            }
-            si tenu == 3 && toile2d() == 0 {
-                soit e = @2[E + E_DIS] * 65536 / FOY;
-                pour k dans 0..3 {
-                    @2[E + E_CX + k] = @2[E + E_CX + k] - ((@2[E + 26 + k] * (sx - bx) - @2[E + 29 + k] * (sy - by)) ./ 65536) * e;
-                }
-                @2[E + E_VUE] = 1;
-            }
-            si tenu >= 100 { glisser(tenu, sx, sy); }
-        }
-        soit mo = molette();
-        soit zoome = 0;
-        si mo != 0 && dans_vue && toile2d() == 1 {
-            toile_zoom(sx - VX, sy - VY, mo .> 0);
-            zoome = 1;
-            mo = 0;
-        }
-        si mo != 0 && dans_vue {
-            soit di = @2[E + E_DIS];
-            si mo .> 0 { di = di * 9 / 10; } sinon { di = di * 10 / 9 + 1; }
-            si di < 60 { di = 60; }
-            si di > 900 { di = 900; }
-            @2[E + E_DIS] = di;
-            @2[E + E_VUE] = 1;
-        }
-        soit kt = touche();
-        tantque kt != 0 && @2[E + E_MODE] != 0 {
-            // la ligne écrite
-            si kt == 27 {
-                @2[E + E_MODE] = 0;
-                dit = "";
-                @2[E + E_VUE] = 1;
-            } sinon si kt == 13 {
-                @2[E + 61] = 5;
-            } sinon si kt == 8 {
-                si @2[E + E_NSAI] > 0 { @2[E + E_NSAI] = @2[E + E_NSAI] - 1; }
-            } sinon si kt >= 32 && kt < 65536 && @2[E + E_NSAI] < 110 {
-                @2[SAI + @2[E + E_NSAI]] = kt;
-                @2[E + E_NSAI] = @2[E + E_NSAI] + 1;
-            }
-            @2[E + E_UI] = 1;
-            kt = touche();
-        }
-        tantque kt != 0 {
-            si kt == 27 {
-                @2[E + E_TSEL] = 0;
-                sel_vider();
-                @2[E + E_UI] = 1;
-            }
-            si (kt == 127 || kt == 8) && toile2d() == 1 { tsel_vider(); }
-            si kt == 48 { commander(10, 0, 0); }
-            si (kt == 43 || kt == 61) && toile2d() == 0 { @2[E + E_RAY] = min(48, @2[E + E_RAY] + 2); @2[E + E_UI] = 1; }
-            si kt == 45 && toile2d() == 0 { @2[E + E_RAY] = max(4, @2[E + E_RAY]) - 2; @2[E + E_UI] = 1; }
-            si (kt == 43 || kt == 61) && toile2d() == 1 { @2[E + E_RAY] = min(500, @2[E + E_RAY] * 5 / 4 + 1); @2[E + E_UI] = 1; }
-            si kt == 45 && toile2d() == 1 { @2[E + E_RAY] = max(1, @2[E + E_RAY] * 4 / 5); @2[E + E_UI] = 1; }
-            si kt == 26 { commander(106, 0, 0); }
-            si kt == 25 { commander(107, 0, 0); }
-            si kt == 19 { @2[E + 61] = 1; }
-            si kt == 15 { commander(103, 0, 0); }
-            kt = touche();
-        }
-        // la vue : le seul morceau changé pendant un coup de pinceau ; toute la vue, grossière, quand l'œil bouge ; puis fine, peu à peu
-        si @2[E + E_MODEV] == 2 && @2[E + E_SALE] == 1 {
-            @2[E + E_SALE] = 0;
-            @2[E + E_VUE] = 1;
-        }
-        soit bouge = 0;
-        si @2[E + E_VUE] == 1 {
-            bouge = 1;
-            calme = 0;
-            @2[E + E_VUE] = 0;
-            @2[E + E_SALE] = 0;
-            // (les polygones se refont quand le geste est fini)
-            si @2[E + E_MODEV] == 2 && @2[E + E_MESH] == 0 && b != 0 {
-                @2[E + E_MESH] = 1;
-                @2[E + 76] = 1;
-            }
-            // la finesse pendant le geste : le Druide de séance la règle, et mesure chaque image
-            soit pv = druide_vue();
-            si toile2d() == 1 {
-                si b != 0 || zoome == 1 { dessiner_toile_k(1); } sinon { dessiner_toile(); }
-            } sinon {
-                soit ti0 = horloge_us();
-                rendre(pv);
-                druide_image(horloge_us() - ti0, pv);
-            }
-            a_poser(0, 0, VL, VH);
-        } sinon si @2[E + E_SALE] == 1 {
-            bouge = 1;
-            calme = 0;
-            rendre_sali();
-        } sinon si toile2d() == 1 && @2[E + E_TGROS] == 1 {
-            calme = calme + 1;
-            si calme > 3 {
-                dessiner_toile();
-                a_poser(0, 0, VL, VH);
-                bouge = 1;
-            }
-        } sinon si @2[E + E_FIN] < VH {
-            calme = calme + 1;
-            si calme > 3 {
-                rendre_fin();
-                bouge = 1;
-            }
-        }
-        si @2[E + 76] == 1 && b == 0 {
-            @2[E + 76] = 0;
-            @2[E + E_MESH] = 0;
-            @2[E + E_VUE] = 1;
-        }
-        rendre_tas(tas);
-        si @2[E + 60] != 0 {
-            soit li2 = modeles();
-            nom = li2[@2[E + 60] - 1];
-            @2[E + 60] = 0;
-            dit = "";
-            titre_fenetre("Gobatix : " + nom);
-        }
-        si @2[E + 61] == 1 {
-            // le nom se demande, celui d'avant proposé
-            @2[E + E_MODE] = 2;
-            soit pr = nom;
-            si toile2d() == 1 && finit_par(nom, ".toile") == 0 { pr = "image.toile"; }
-            @2[E + E_NSAI] = longueur(pr);
-            pour kn dans 0..longueur(pr) { @2[SAI + kn] = car(pr, kn); }
-            @2[E + E_UI] = 1;
-        }
-        si @2[E + 61] == 3 {
-            soit np = nom + ".png";
-            soit ok = 0;
-            si toile2d() == 1 {
-                ok = png(np, TO, tw(), tw());
-            } sinon {
-                rendre(1);
-                ok = png(np, VUE, VL, VH);
-            }
-            si ok == 1 { dit = "photo : " + np; } sinon { dit = "impossible d'écrire " + np; }
-            @2[E + E_UI] = 1;
-        }
-        si @2[E + 61] == 4 || @2[E + 61] == 6 {
-            soit fine = 0;
-            si @2[E + 61] == 4 { fine = affiner(); } sinon { fine = alleger(); }
-            si fine == 1 {
-                dit = "finesse : " + texte(@2[E + E_N]) + " points de côté";
-            } sinon si @2[E + 61] == 4 {
-                dit = "pas plus fin : la place manque, ou c'est déjà 1024";
-            } sinon {
-                dit = "256 : la finesse la plus légère";
-            }
-            @2[E + E_MESH] = 0;
-            @2[E + E_UI] = 1;
-        }
-        si @2[E + 61] == 5 {
-            soit ecrit = "";
-            pour ke dans 0..@2[E + E_NSAI] { ecrit = ecrit + car_texte(@2[SAI + ke]); }
-            si @2[E + E_MODE] == 2 {
-                @2[E + E_MODE] = 0;
-                si longueur(ecrit) > 0 {
-                    nom = ecrit;
-                    si toile2d() == 1 {
-                        si finit_par(nom, ".toile") == 0 { nom = nom + ".toile"; }
-                        si toile_enregistrer(nom) == 1 { dit = "enregistré : " + nom + " (et son .png)"; } sinon { dit = "impossible d'écrire " + nom; }
-                    } sinon {
-                        si finit_par(nom, ".gob") == 0 { nom = nom + ".gob"; }
-                        si enregistrer(nom) == 1 { dit = "enregistré : " + nom; } sinon { dit = "impossible d'écrire " + nom; }
-                    }
-                    titre_fenetre("Gobatix : " + nom);
-                }
-            } sinon {
-                dit = druide_phrase(ecrit, dossier_recettes());
-                @2[E + E_MESH] = 0;
-                si commence_par(dit, "voici") == 1 {
-                    soit jg = druide_juger();
-                    cadrer();
-                    pour kj dans 0..min(3, longueur(jg)) {
-                        soit lj: texte = jg[kj];
-                        dit = dit + " ; " + lj;
-                    }
-                }
-                @2[E + E_NSAI] = 0;
-            }
-            @2[E + E_VUE] = 1;
-            @2[E + E_UI] = 1;
-        }
-        si @2[E + 61] == 2 {
-            dit = exporter_choix(nom, @2[E + E_EXFMT]);
-            @2[E + E_EXPO] = 0;
-            @2[E + E_VUE] = 1;
-            @2[E + E_UI] = 1;
-        }
-        @2[E + 61] = 0;
-        soit tas2 = marquer_tas();
-        si @2[E + E_UI] == 1 {
-            @2[E + E_UI] = 0;
-            dessiner_ui(nom, dit);
-            a_poser(0, 0, VL, VH);
-            si @2[E + E_LISTE] == 1 {
-                poser_vue();
-                dessiner_liste();
-            }
-            si @2[E + E_EXPO] == 1 {
-                poser_vue();
-                dessiner_exports();
-            }
-            bouge = 1;
-        }
-        // l'anneau du pinceau : seuls sa place d'avant et sa place changent
-        si (sx != bx || sy != by || bouge == 1) && @2[E + E_LISTE] == 0 && @2[E + E_EXPO] == 0 {
-            si anr > 0 { a_poser(plus0(anx - anr), plus0(any - anr), anx + anr, any + anr); }
-            anr = 0;
-            soit bul = @2[E + E_MODE] == 1 && longueur(dit) > 0;
-            si bul { a_poser(0, 0, VL, VH); }
-            soit rr = max(3, @2[E + E_RAY] * FOY / @2[E + E_DIS]);
-            si toile2d() == 1 { rr = max(2, @2[E + E_RAY] * @2[E + E_TZ] / 256); }
-            soit hb = dessus_bas();
-            soit haut = @2[E + E_POSE + 2] > 470 && @2[E + E_POSE + 1] < hb;
-            si dans_vue && sx - VX + rr + 4 > 470 && sy - VY .< hb + 4 + rr { haut = 1; }
-            si haut { a_poser(470, 0, VL, hb); }
-            // la sélection et le rectangle qui se tire : redessinés sur la vue propre
-            soit sur = @2[E + E_SRECT] == 1 || (@2[E + E_SN] > 0 && toile2d() == 0) || (@2[E + E_TSEL] == 1 && toile2d() == 1);
-            si sur || @2[E + E_SURV] == 1 { a_poser(0, 0, VL, VH); }
-            @2[E + E_SURV] = sur;
-            poser_vue();
-            si sur {
-                sel_dessiner();
-                si toile2d() == 1 { tsel_dessiner(); }
-                su_salir(VX, VY, VL, VH);
-            }
-            si dans_vue {
-                su_couper(VX, VY, VX + VL, VY + VH);
-                // le pointeur couché sur la peau (la Forge, l'Atelier sur le modèle, le Chaudron)
-                soit rp = 0;
-                si toile2d() == 0 && (@2[E + E_SALLE] != 0 || @2[E + E_OUTIL] <= 10) && tenu != 2 && tenu != 3 { rp = pointeur_peau(sx - VX, sy - VY); }
-                si rp == 0 { su_anneau(sx, sy, rr, 0xFFFFFF, 150); } sinon { rr = rp; }
-                su_couper(0, 0, L, H);
-                anx = sx - VX;
-                any = sy - VY;
-                anr = rr + 3;
-                soit ax0 = plus0(anx - anr);
-                soit ay0 = plus0(any - anr);
-                su_salir(VX + ax0, VY + ay0, min(VL, anx + anr) - ax0, min(VH, any + anr) - ay0);
-            }
-            si haut { dessus_vue(); }
-            si bul { bulle(dit); }
-        }
-        si (sx != bx || sy != by) && @2[E + E_MODE] == 0 && toile2d() == 0 {
-            // la boussole du cube : le point sous la souris, son adresse, sa place depuis le centre ; ou l'ombre nulle
-            boussole(sx - VX, sy - VY);
-        }
-        rendre_tas(tas2);
-        bx = sx;
-        by = sy;
-        avant = b;
-        si su_montrer() != 0 { fini = 1; }
+    soit petit = nombre_arguments() > 2 && (argument(1) == "--mesurer" || nombre_arguments() > 3); soit moyen = nombre_arguments() > 5; soit u = su.ouvrir("Gobatix", si moyen { 1180 } sinon si petit { 900 } sinon { 1360 }, si moyen { 780 } sinon si petit { 600 } sinon { 860 }); soit o = neuf(u);
+    si nombre_arguments() > 0 && argument(0) != "" && argument(0) != "-" { ouvrir(o, argument(0)); }
+    si nombre_arguments() > 2 && argument(1) == "--scenario" { si nombre_arguments() > 3 && argument(3) == "carte" { ca.preparer(u, o.v); } jouer(o, argument(2)); retour; }
+    si ca.preparer(u, o.v) { o.d.pas = 1; }
+    si nombre_arguments() > 1 && argument(1) == "--mesurer" { mesurer(o); retour; }
+    cadence(16);
+    tantque !o.fini {
+        soit occupe = o.salle != Salle.toile && o.salle != Salle.vannerie && (o.m.a_voir || o.m.sale.oui || si o.v.carte { o.v.images < 8 } sinon { o.v.fin < o.v.h });
+        si !su.vivre_un_peu(u, si occupe { 1 } sinon { 120 }) { si u.ferme { su.rester(u); quitter_(o); su.rafraichir_(u); si o.fini { arrêter; } } }
+        si u.dessine { dessiner(o); su.montrer(u); si o.v.carte { par_la_carte(o, 1); } }
+        sinon si o.v.carte && o.v.images < 8 && o.salle != Salle.toile && o.salle != Salle.vannerie { si o.v.pas != 1 { refaire_la_vue(o); } sinon { ca.image(o.v, o.m, o.v.images + 1); } par_la_carte(o, 0); }                    // rien ne bouge : la vue se lisse
+        su.nommer_fenetre(u, si o.m.change { "• " } sinon { "" } + si o.nom == "" { "sans nom" } sinon { o.nom } + " — Gobatix");
     }
 }

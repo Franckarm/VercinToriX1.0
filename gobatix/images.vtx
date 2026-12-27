@@ -1,0 +1,25 @@
+// machine : lugus
+// Une image dans un fichier .png : chaque rangée telle quelle, sans compression (n'importe quel lecteur la relit).
+dunon;
+region crc_ @2[31102000..31102256];
+fonction preparer_crc() { si @crc_[1] != 0 { retour; } pour i dans 0..256 { soit c = i; pour k dans 0..8 { c = si c & 1 == 1 { 0xEDB88320 ^ (c >> 1) } sinon { c >> 1 }; } @crc_[i] = c; } }
+structure Png { c, crc, a, b }                        // a, b : la somme d'Adler
+fonction octet(p: Png, x) { ecrire_car(p.c, x & 255); p.crc = @crc_[(p.crc ^ x) & 255] ^ (p.crc >> 8); }
+fonction mot_(p: Png, x) { pour k dans 0..4 { octet(p, (x >> (24 - 8 * k)) & 255); } }
+fonction debut(p: Png, n, t: texte) { mot_(p, n); p.crc = 0xFFFFFFFF; pour x dans t { octet(p, x); } }
+fonction fin(p: Png) { soit c = p.crc ^ 0xFFFFFFFF; mot_(p, c); }
+fonction donnee(p: Png, x) { octet(p, x); p.a += x; si p.a >= 65521 { p.a -= 65521; } p.b += p.a; si p.b >= 65521 { p.b -= 65521; } }
+// lire(p) : la couleur du point p (rangée après rangée) ; rend 1 si le fichier est écrit
+fonction png(nom: texte, lire: fonction(entier): entier, l, h) {
+    soit c = ouvrir_ecriture("octets:" + nom); si c == -1 { retour 0; }
+    preparer_crc(); soit p = Png { c: c, a: 1 };
+    pour x dans [137, 80, 78, 71, 13, 10, 26, 10] { ecrire_car(c, x); }
+    debut(p, 13, "IHDR"); mot_(p, l); mot_(p, h); pour x dans [8, 2, 0, 0, 0] { octet(p, x); } fin(p);
+    soit r = 3 * l + 1; debut(p, 2 + h * (r + 5) + 4, "IDAT"); octet(p, 0x78); octet(p, 1);
+    pour j dans 0..h {
+        octet(p, j == h - 1); octet(p, r & 255); octet(p, r >> 8); octet(p, (r ^ 0xFFFF) & 255); octet(p, (r ^ 0xFFFF) >> 8); donnee(p, 0);
+        pour i dans j * l..j * l + l { soit x = lire(i); donnee(p, (x >> 16) & 255); donnee(p, (x >> 8) & 255); donnee(p, x & 255); }
+    }
+    mot_(p, (p.b << 16) | p.a); fin(p); debut(p, 0, "IEND"); fin(p);
+    retour fermer(c) == 0;
+}

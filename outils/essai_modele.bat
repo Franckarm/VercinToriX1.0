@@ -54,7 +54,9 @@ if exist ogmios_vtx.exe echo ogmios_vtx.exe est la : l'antivirus l'a laisse
 echo -- Gobatix (le modeleur), raccourci sur le Bureau
 del /q gobatix.exe >nul 2>&1
 vtx_neuf.exe forger gobatix\gobatix.vtx -o gobatix.exe 2>&1
-if exist gobatix.exe gobatix.exe --essai travail\ <nul 2>&1
+if not exist travail mkdir travail
+if exist gobatix.exe gobatix.exe --potion gobatix\recettes\casque.potion travail\casque <nul 2>&1
+if exist travail\casque.png echo travail\casque.png est la
 set DOS=%CD%
 if exist gobatix.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Gobatix.lnk')); $s.TargetPath=(Join-Path $env:DOS 'gobatix.exe'); $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.Save()"
 if exist ogmios_vtx.exe powershell -NoProfile -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Ogmios vtx.lnk')); $s.TargetPath=(Join-Path $env:DOS 'ogmios_vtx.exe'); $s.Arguments=''; $s.WorkingDirectory=(Join-Path $env:DOS 'travail'); $s.Save()"

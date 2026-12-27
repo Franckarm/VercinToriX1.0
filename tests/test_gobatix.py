@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""0.866 : Gobatix : sculpter, creuser par l'antimatière, peindre, annuler, refaire, rendre, enregistrer, relire, mailler.
+"""0.958 : le nouveau Gobatix, sans fenêtre. Ses modules (tests/gobatix/epreuve.vtx), ses maillages fermés, ses recettes, son scénario (la
+souris et les touches rejouées), et l'image de la carte graphique, pareille à celle du processeur quand une carte est là.
 
     python3 tests/test_gobatix.py"""
 import collections
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -12,8 +12,12 @@ import tempfile
 
 racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXT = ".exe" if os.name == "nt" else ""
-L = os.path.join(racine, "vtx-rs", "target", "release", "lugus" + EXT)
+sys.path[:0] = [os.path.join(racine, "tests")]
+from outil import outil  # noqa: E402
+
+VTX = os.environ.get("VTX") or outil()
 T = tempfile.mkdtemp(prefix="gobatix-")
+ENV = dict(os.environ, VTX_DRUIDE="non")
 rate = 0
 
 
@@ -23,56 +27,99 @@ def dire(ok, nom, plus=""):
     print(("OK   " if ok else "RATÉ ") + nom + ("" if ok else " : " + str(plus)[-600:]), flush=True)
 
 
-exe = os.path.join(T, "gobatix" + EXT)
-r = subprocess.run([L, "forger", os.path.join(racine, "gobatix", "gobatix.vtx"), "--x64", "--seul", "-o", exe],
-                   capture_output=True, text=True, encoding="utf-8")
-dire(r.returncode == 0, "Gobatix, forgé en code machine", r.stdout + r.stderr)
-r = subprocess.run([exe, "--essai", T + os.sep], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
-s = r.stdout + r.stderr
-for t in ("annuler change la vue : 1 ; refaire la rend : 1", "enregistrer : 1", "rendre l'antimatière change la vue : 1",
-          "relu : 1 ; la même vue : 1", "affiné : 1, 1024 points de côté", "loin de la vue entière : 0 points", "il grandit : 1 ; la vue d'ici revenue : 1",
-          "les formes du pinceau : 6 sur 6", "les outils de la toile : dureté 1 ; espacement 1 ; gigue 1 ; symétrie 1 ; dégradé 1 ; flou 1 ; doigt 1 ; tampon 1 ; éclaircir et assombrir 1 ; pochoirs 1 ; atténuations 7 sur 7 ; pointes et motifs 13 sur 13", "au fond du plein : 0 ; relue, la même vue : 1", "la gomme : 1 ; annuler : 1 ; remplir dedans : 1, dehors : 1 ; la pipette : 1 ; les formes : 6 sur 6 ; enregistrée et relue : 1", "tout effacé : 1 ; annulé, loin de la vue d'avant : 0 points",
-          "la finesse revient : 1 (512) ; la même vue en haut : 1 ; en bas après un coup : 1", "effacer un fichier : 0110",
-          "la maison : trois salles 1 ; le Druide d'abord inconnu 1, il grossit la vue 1, l'affine 1, hésite 1 puis attend 1, conseille un pinceau lourd 1 ; la boussole 1 ; les quatre valeurs 1 ; le cuivre 1, l'or 1, le feu 1 ; le présentoir 1",
-          "les exports : glb 1, stl 1, ply 1", "la toile en jpeg 1", "la toile de 4096 : peinte 1, annulée 1, refaite 1",
-          "la sélection : le pointeur sur la peau 1 ; Objet 1, Fenêtre 1 ; Déplacer 1", "annulé 1 ; Remplir 1 ; la toile : la fenêtre borne le pinceau 1, Déplacer 1 ; le .gob enrichi 1 ; Sucellos lit la toile 1"):
-    dire(t in s, t, s)
-m = re.search(r"les pinceaux :((?: \d)+)", s)
-dire(bool(m) and all(x in "23" for x in m.group(1).split()) and len(m.group(1).split()) == 10, "les dix pinceaux changent la matière", s)
+def jouer(*a, env=ENV):
+    return subprocess.run(list(a), capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, env=env, cwd=T)
 
 
-# les maillages : fermés (chaque arête entre deux faces, dans les deux sens)
-for fichier, quoi, peu in (("essai.obj", "le maillage fin", 10000), ("adapte.obj", "la retopologie adaptée", 800),
-                           ("regulier.obj", "la retopologie régulière", 800), ("creux.obj", "la coque sans les creux", 800)):
+def forger(source, sortie):
+    r = jouer(VTX, "forger", os.path.join(racine, *source), "-o", sortie)
+    dire(r.returncode == 0 and os.path.exists(sortie), "forgé en code machine : " + "/".join(source), r.stdout + r.stderr)
+
+
+# 1. ses modules
+epreuve = os.path.join(T, "epreuve" + EXT)
+forger(("tests", "gobatix", "epreuve.vtx"), epreuve)
+r = jouer(epreuve, T + os.sep)
+lignes = [l for l in r.stdout.splitlines() if l[:2] in ("0 ", "1 ")]
+for l in lignes:
+    dire(l[0] == "1", l[2:])
+dire(r.returncode == 0 and len(lignes) == 39, "l'épreuve est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
+
+# 2. les maillages : fermés (chaque arête entre deux faces, dans les deux sens)
+for fichier, quoi in (("adapte.obj", "les polygones adaptés"), ("regulier.obj", "les polygones réguliers"), ("coque.obj", "la coque, sans les creux")):
     som, aretes, mauvais = 0, collections.Counter(), 0
-    for l in open(os.path.join(T, fichier), encoding="utf-8"):
+    chemin = os.path.join(T, fichier)
+    for l in open(chemin, encoding="utf-8") if os.path.exists(chemin) else ():
         m = l.split()
         if m[0] == "v":
             som += 1
         elif m[0] == "f":
-            f = [int(x) for x in m[1:]]
-            mauvais += min(f) < 1 or max(f) > som or len(set(f)) < len(f)
+            f = [int(x.split("/")[0]) for x in m[1:]]
+            mauvais += min(f) < 1 or len(set(f)) < len(f)
             for a, b in zip(f, f[1:] + f[:1]):
                 aretes[(a, b)] += 1
     ouvertes = sum(1 for (a, b), n in aretes.items() if aretes[(b, a)] != n)
-    dire(mauvais == 0 and som > peu, "%s : %d sommets, chaque face les a" % (quoi, som), mauvais)
-    dire(ouvertes == 0, quoi + " : fermé, ses faces tournées du même côté", ouvertes)
-# 0.867 : le Druide : chaque recette se joue sans erreur ; une recette fausse est dite
+    dire(mauvais == 0 and som > 800, "%s : %d sommets, chaque face les a" % (quoi, som), mauvais)
+    dire(bool(aretes) and ouvertes == 0, quoi + " : fermé, ses faces tournées du même côté", ouvertes)
+
+# 3. le Druide : chaque recette se joue sans faute ; une recette fausse est dite, à sa ligne
+exe = os.path.join(T, "gobatix" + EXT)
+forger(("gobatix", "gobatix.vtx"), exe)
 R = os.path.join(racine, "gobatix", "recettes")
 for f in sorted(os.listdir(R)):
-    r = subprocess.run([exe, "--potion", os.path.join(R, f), os.path.join(T, "o")], capture_output=True, text=True, encoding="utf-8",
-                       stdin=subprocess.DEVNULL)
-    png = open(os.path.join(T, "o.png"), "rb").read()
+    r = jouer(exe, "--potion", os.path.join(R, f), os.path.join(T, "o"))
+    png = open(os.path.join(T, "o.png"), "rb").read() if os.path.exists(os.path.join(T, "o.png")) else b""
     dire(r.returncode == 0 and "tient debout" in r.stdout and png[:4] == b"\x89PNG", "la recette " + f, r.stdout + r.stderr)
 faux = os.path.join(T, "faux.potion")
 open(faux, "w", encoding="utf-8").write("matiere bois\nboule 60 60 128 20\nbulle 3\nboule 200 200 128 20\n")
-r = subprocess.run([exe, "--potion", faux, os.path.join(T, "o")], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
-dire(r.returncode == 1 and "ligne 3" in r.stdout and "faux, 2 morceaux" in r.stdout, "le Druide juge une recette fausse", r.stdout)
-# 0.895 : « objet » : une recette posée dans une autre ; un objet inconnu est dit
+r = jouer(exe, "--potion", faux, os.path.join(T, "o"))
+dire(r.returncode == 1 and "ligne 3" in r.stdout and "2 morceaux" in r.stdout, "le Druide juge une recette fausse", r.stdout)
 mauvais = os.path.join(T, "mauvais.potion")
 open(mauvais, "w", encoding="utf-8").write("finesse 256\nobjet licorne 128 0 128 0.5\nobjet\n")
-r = subprocess.run([exe, "--potion", mauvais, os.path.join(T, "o")], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+r = jouer(exe, "--potion", mauvais, os.path.join(T, "o"))
 dire("ligne 2" in r.stdout and "licorne" in r.stdout and "ligne 3" in r.stdout, "le Druide dit un objet inconnu", r.stdout)
-shutil.rmtree(T, ignore_errors=True)
+
+
+# 4. l'atelier entier, sans l'ouvrir : la souris et les touches rejouées, au processeur
+g = os.path.join(T, "gestes.txt")
+open(g, "w", encoding="utf-8").write("""souris 10 10 0
+photo un.ppm
+souris 300 300 0
+souris 300 300 1
+souris 330 310 1
+souris 330 310 0
+photo deux.ppm
+touche 26
+souris 10 10 0
+photo trois.ppm
+druide un casque gaulois en or
+dire
+druide deux menhirs et une maison
+dire
+druide un dragon
+dire
+druide apprends hameau
+dire
+druide un hameau
+dire
+enregistrer essai
+druide un hameau
+dire
+druide oublie hameau
+dire
+""")
+r = jouer(exe, "-", "--scenario", g, "brut")
+for t in ("voici : casque (or)", "voici : menhir, menhir, maison", "inconnu : je n'ai pas cette recette", "je sais maintenant faire : hameau", "Ctrl+S d'abord",
+          "voici : hameau, appris de vous", "j'ai oublié : hameau"):
+    dire(t in r.stdout, "le Druide répond « %s »" % t, r.stdout + r.stderr)
+a, b = (jouer(exe, "--comparer", "un.ppm", x) for x in ("deux.ppm", "trois.ppm"))
+dire(a.returncode == 1 and "points" in a.stdout, "un coup de pinceau, à la souris, change la vue", a.stdout + a.stderr)
+haut = [open(os.path.join(T, x), "rb").read()[15:15 + 900 * 560 * 3] for x in ("un.ppm", "trois.ppm")]      # sans le pied : il dit ce qu'on vient de faire
+dire(len(haut[0]) == 900 * 560 * 3 and haut[0] == haut[1], "Ctrl+Z rend la vue d'avant, au point près", b.stdout + b.stderr)
+
+r = jouer(exe, "--essai", "ailleurs")
+dire(r.returncode == 1 and "je ne connais pas" in r.stdout, "une option inconnue se dit, et la fenêtre ne s'ouvre pas", r.stdout + r.stderr)
+
 print("Gobatix : " + ("tout est conforme" if not rate else "%d raté(s)" % rate))
+shutil.rmtree(T, ignore_errors=True)
 sys.exit(1 if rate else 0)

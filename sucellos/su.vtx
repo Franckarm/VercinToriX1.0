@@ -17,15 +17,19 @@ importer "chasse.vtx";
 cube su_image @2 frequence 240;          // l'image de la fenêtre : le point (x, y) à y * la largeur + x, 0xRRVVBB
 region su_carac @2[30400000..30610000];  // où est chaque caractère (gras : 70000 plus loin ; à chasse fixe : 140000)
 
+constante CLAIR = 0xFF000000;            // un point où l'on voit ce qui est dessous (une vue que la carte graphique dessine)
+
 structure Case { x, y, l, h }
 // la livrée d'un programme : ses couleurs, ses rayons, ses marges
 structure Livree { nuit, panneau, carte, survol, ligne, lin, brume, accent, accent_haut, encre, inconnu_, faux_, vrai_, variable_, rayon, marge }
 structure Su {
     l, h, e, titre: texte, liv: Livree,
-    sx, sy, tenu, clic, lache, clic_droit, tenu_droit, clics, clic_t, clic_x, clic_y, roue, touche_, frappes: entier[], avec: entier[],  // la souris, la molette, les touches de cette image (touche_ : la première)
+    sx, sy, tenu, clic, lache, clic_droit, tenu_droit, tenu_milieu, clics, clic_t, clic_x, clic_y, roue, touche_, frappes: entier[], avec: entier[],  // la souris, la molette, les touches de cette image (touche_ : la première)
     actif, foyer, curseur_, ancre, image, clignote, ferme,
     memo, coupe: Case, bulle: texte, bulle_id, bulle_t, sur,
     menu, menu_id, menu_c: Case, menu_l: texte[], menu_choisi, voile,
+    garder,                                                                                       // 1 : l'image d'avant reste (le programme ne redessine que ce qui a changé) ; 0 : elle repart de la nuit
+    par_la_carte,                                                                                 // 1 : le programme montre l'image lui-même, avec la carte graphique (la vue sous l'habillage : CLAIR)
     souris_, encore, anime, dessine, muette, seconde, presse: texte                               // de quoi ne redessiner que si quelque chose a changé
 }
 
@@ -77,7 +81,7 @@ fonction nommer_fenetre(u: Su, t: texte) { si t != u.titre { u.titre = t; titre_
 fonction jouer(u: Su, x, y, m, touches: entier[], avec) {
     u.muette = 1; u.sx = x; u.sy = y;
     u.clic = (m & 1) == 1 && u.tenu == 0; u.lache = (m & 1) == 0 && u.tenu == 1; u.tenu = m & 1;
-    u.clic_droit = (m & 2) != 0 && !u.tenu_droit; u.tenu_droit = (m & 2) != 0;
+    u.clic_droit = (m & 2) != 0 && !u.tenu_droit; u.tenu_droit = (m & 2) != 0; u.tenu_milieu = (m & 4) != 0;
     si u.clic { u.clics = si horloge() - u.clic_t < 400 && abs(u.sx - u.clic_x) < 5 && abs(u.sy - u.clic_y) < 5 && u.clics == 1 { 2 } sinon { 1 }; u.clic_t = horloge(); u.clic_x = x; u.clic_y = y; }
     u.roue = 0; u.frappes = copie(touches); u.avec = []; pour w dans touches { ajouter(u.avec, avec); }
     u.touche_ = 0; si longueur(touches) > 0 { u.touche_ = touches[0]; }
@@ -115,7 +119,7 @@ fonction regarder(u: Su) {
         u.lache = bouton_ == 0 && u.tenu == 1;
         u.tenu = bouton_;
         soit droit_ = (souris_boutons(m) >> 1) & 1;
-        u.clic_droit = droit_ == 1 && u.tenu_droit == 0; u.tenu_droit = droit_;
+        u.clic_droit = droit_ == 1 && u.tenu_droit == 0; u.tenu_droit = droit_; u.tenu_milieu = (souris_boutons(m) >> 2) & 1;
         si u.clic {
             // deux clics de suite au même endroit : clics vaut 2
             u.clics = si horloge() - u.clic_t < 400 && abs(u.sx - u.clic_x) < 5 && abs(u.sy - u.clic_y) < 5 && u.clics == 1 { 2 } sinon { 1 };
@@ -172,7 +176,7 @@ fonction commencer(u: Su) {
         }
         si u.touche_ == touche_echap() { u.menu_id = 0; u.touche_ = 0; }
     } sinon { u.voile = 0; }
-    remplir(u, 0, 0, u.l, u.h, u.liv.nuit);
+    si !u.garder { remplir(u, 0, 0, u.l, u.h, u.liv.nuit); }
 }
 fonction montrer(u: Su) {
     si u.menu_id != 0 { dessiner_menu(u); }
@@ -189,7 +193,7 @@ fonction rangee_2(j, l) {
     pour i dans 0..l { soit c = @su_image[j * l + i]; soit p = 4 * j * l + 2 * i; __service(45, (p << 32) | c); __service(45, ((p + 1) << 32) | c); __service(45, ((p + 2 * l) << 32) | c); __service(45, ((p + 2 * l + 1) << 32) | c); }
 }
 fonction envoyer(u: Su) {
-    si u.muette { retour 0; }                    // (un essai : l'image se dessine, aucune fenêtre ne s'ouvre)
+    si u.muette || u.par_la_carte { retour 0; }                    // (un essai : l'image se dessine, aucune fenêtre ne s'ouvre)
     si __service(46, u.l * u.e | (u.h * u.e << 32)) == 0 { retour 0; }
     si u.e == 2 { pour j dans 0..u.h en bandes { rangee_2(j, u.l); } } sinon { pour j dans 0..u.h en bandes { rangee(j * u.l, j * u.l + u.l); } }
     retour __service(12, 0);
@@ -202,11 +206,11 @@ fonction remplir(u: Su, x, y, l, h, c) {
     soit lg = u.l;
     pour j dans y0..y1 { pour i dans x0..x1 { @su_image[j * lg + i] = c; } }
 }
-// a mêlé à b, k sur 255
+// a mêlé à b, k sur 255 ; l'octet du haut (la clarté : ce qu'on voit au travers) se mêle comme les autres
 fonction meler(a, b, k) {
     soit q = 255 - k;
     soit rb = (((a & 0xFF00FF) * q + (b & 0xFF00FF) * k + 0x800080) >> 8) & 0xFF00FF;
-    retour rb | ((((a & 0xFF00) * q + (b & 0xFF00) * k + 0x8000) >> 8) & 0xFF00);
+    retour rb | ((((a >> 8) & 0xFF00FF) * q + ((b >> 8) & 0xFF00FF) * k + 0x800080) & 0xFF00FF00);
 }
 fonction voile_(u: Su, x, y, l, h, c, k) {
     soit x0 = max(x, u.coupe.x); soit y0 = max(y, u.coupe.y);

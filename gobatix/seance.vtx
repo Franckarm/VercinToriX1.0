@@ -1,0 +1,30 @@
+// machine : lugus
+// Le Druide de séance : il mesure chaque coup de pinceau et chaque image, et règle la finesse de la vue pendant qu'on bouge (un point sur un, sur deux, sur
+// quatre) pour tenir une image en 33 ms. Ce réglage ne dure que la séance ; rien n'est écrit. Trois changements en quatre secondes : il hésite (variable), et garde la
+// finesse six secondes. Ce qu'il ne peut pas régler, il le conseille.
+dunon;
+constante IMAGE = 33000;                                  // une image, en microsecondes
+constante COUP = 16000;                                   // un coup de pinceau
+structure Seance { image_us, images, coup_us, coups, pas, changes, change_t, hesite_t }
+fonction neuve(): Seance { retour Seance { pas: 2 }; }
+fonction maintenant_() { retour horloge_us() / 1000; }
+fonction image(d: Seance, us) {
+    d.images += 1; d.image_us = si d.images == 1 { us } sinon { (d.image_us * 3 + us) / 4 };
+    soit ici = maintenant_(); soit neuf = d.pas;
+    si d.images < 3 || ici < d.hesite_t { retour; }
+    si d.image_us > IMAGE { neuf = min(4, d.pas * 2); } sinon si d.pas > 1 && d.image_us * 4 < IMAGE * 3 / 4 { neuf = d.pas / 2; }        // deux fois plus fin coûte quatre fois plus
+    si neuf == d.pas { retour; }
+    d.pas = neuf; d.images = 0; d.changes = si ici - d.change_t < 4000 { d.changes + 1 } sinon { 1 }; d.change_t = ici;
+    si d.changes >= 3 { d.hesite_t = ici + 6000; d.changes = 0; }
+}
+fonction coup(d: Seance, us) { d.coups += 1; d.coup_us = si d.coups == 1 { us } sinon { (d.coup_us * 7 + us) / 8 }; }
+// les états : 0 inconnu (pas mesuré), 1 faux (au-delà du budget), 2 vrai, 3 variable (il hésite)
+fonction etat_image(d: Seance) { si maintenant_() < d.hesite_t { retour 3; } si d.images == 0 { retour 0; } retour si d.image_us > IMAGE && d.pas == 4 { 1 } sinon { 2 }; }
+fonction etat_coup(d: Seance) { si d.coups == 0 { retour 0; } retour si d.coup_us > COUP { 1 } sinon { 2 }; }
+fonction ms(us): texte { retour f"{us / 1000},{(us / 100) % 10} ms"; }
+fonction conseil(d: Seance): texte {
+    si etat_image(d) == 3 { retour "Le Druide hésite entre deux finesses de la vue : il garde celle-ci le temps que la machine se calme."; }
+    si etat_coup(d) == 1 { retour f"Le Druide : un coup de pinceau prend {ms(d.coup_us)} ; un pinceau plus petit, ou un modèle moins fin, irait plus vite."; }
+    si etat_image(d) == 1 { retour f"Le Druide : même un point sur quatre, la vue prend {ms(d.image_us)} ; un modèle moins fin irait plus vite."; }
+    retour "";
+}

@@ -109,6 +109,7 @@ if shutil.which("cargo"):
     etapes.append(("la carte du programme sur la paillasse : une case par fonction, une liaison par appel",
                    [sys.executable, os.path.join("tests", "test_carte.py")]))
     etapes.append(("ce qui est encore inconnu : une variable se lit quand elle a sûrement une valeur (0.957)", [sys.executable, os.path.join("tests", "test_inconnues.py")]))
+    etapes.append(("la carte graphique dans une application : carte_lit, carte_ecrit, les noyaux de Gobatix (0.958)", [sys.executable, os.path.join("tests", "test_carte_application.py")]))
     etapes.append(("un programme en molécules : vtx formules, vtx comparer (0.957)", [sys.executable, os.path.join("tests", "test_molecules.py")]))
     etapes.append(("Sucellos 1.0 : la vitrine, les pièces, l'éditeur (0.956)", [sys.executable, os.path.join("tests", "test_sucellos.py")]))
     etapes.append(("Ogmios 1.0, joué sans fenêtre : écrire, lancer, le pas à pas, la paillasse, les atomes, le cube rangé comme Fischer, le chat (0.956)",
@@ -222,7 +223,7 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_ordre.py")]))
     etapes.append(("une référence nulle s'arrête et dit sa ligne, dans les six machines (0.941)",
                    [sys.executable, os.path.join("tests", "test_nul.py")]))
-    etapes.append(("Gobatix : sculpter, creuser, peindre, annuler, enregistrer, mailler",
+    etapes.append(("Gobatix : la matière, les polygones, la toile, les fichiers, les recettes du Druide (0.958)",
                    [sys.executable, os.path.join("tests", "test_gobatix.py")]))
     etapes.append(("La mémoire et les cubes du code machine",
                    [sys.executable, os.path.join("tests", "test_cubes_natif.py")]))

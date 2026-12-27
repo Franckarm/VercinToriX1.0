@@ -102,7 +102,7 @@ fonction halo(u: su.Su, x, y, r, c, fort) {
             soit d2 = (i - x) * (i - x) + (j - y) * (j - y);
             si d2 >= r2 { continuer; }
             soit k = 256 - 256 * d2 / r2; k = k * k / 256 * fort / 256; soit p = j * lg + i; soit a = @su.su_image[p];
-            @su.su_image[p] = (min(255, ((a >> 16) & 255) + cr * k / 256) << 16) | (min(255, ((a >> 8) & 255) + cv * k / 256) << 8) | min(255, (a & 255) + cb * k / 256);
+            @su.su_image[p] = (a & su.CLAIR) | (min(255, ((a >> 16) & 255) + cr * k / 256) << 16) | (min(255, ((a >> 8) & 255) + cv * k / 256) << 8) | min(255, (a & 255) + cb * k / 256);
         }
     }
 }

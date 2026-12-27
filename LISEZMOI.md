@@ -1,4 +1,4 @@
-# Vercintorix (vtx) 0.957
+# Vercintorix (vtx) 0.958
 
 Un langage de programmation en français, écrit en lui-même. Il s'inspire de la biologie, de la physique et de la chimie : un programme
 a un ADN, ses fonctions sont des molécules, la mémoire est un cube de couleurs, et la logique a quatre valeurs.
@@ -60,7 +60,7 @@ comparent, mot pour mot, ce que vtx dit de lui-même à ce qu'ils disent. Le pas
 | `vtxc/` | `vtx.vtx` (l'outil), `vtxc128.vtx` (le compilateur), `prelude.vtx`, `runtime_x64.vtx` |
 | `forge/` | `construire.vtx` (vtx refait par vtx), `assembleur.vtx`, les routines du code machine (`x64/`) |
 | `chimie/`, `lugus/` | le lecteur d'ADN ; la machine des mots de 128 bits, écrite en vtx |
-| `ogmios/`, `sucellos/`, `gobatix/` | l'atelier ; la boîte à outils d'interface ; le modeleur, sa toile et ses recettes |
+| `ogmios/`, `sucellos/`, `gobatix/` | l'atelier ; la boîte à outils d'interface ; le modeleur (son guide : `gobatix/LISEZMOI.md`), sa toile et ses recettes |
 | `belenos/`, `taranis/`, `vergobret/`, `gutuater/`, `druide/` | le graphique, la carte graphique, et les agents qui règlent les programmes |
 | `bibliotheque/`, `maths/` | les modules à importer ; les constantes mathématiques |
 | `exemples128/`, `exemples/`, `exemples64/`, `jeu3/`, `feu/`, `mesures/` | des programmes à lire et à lancer |

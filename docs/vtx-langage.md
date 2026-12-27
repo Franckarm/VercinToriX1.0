@@ -2766,3 +2766,58 @@ Paragraphe par paragraphe. En déplacer un, le renommer, le réindenter, le comm
 Programme, « Ce qui a changé depuis l'ouverture ».
 
 Tests : `tests/test_inconnues.py` (dont 160 programmes au hasard, joués par tous leurs chemins), `tests/test_tetes.py`, `tests/test_molecules.py` (chaque paragraphe de chaque programme du dépôt).
+
+## 47. La carte graphique dans une application (0.958)
+
+Depuis la 0.8, `taranis;` envoie toutes les boucles à la carte graphique : c'est ce qu'il faut à un film ou à un jeu, où tout se joue là-bas. Une application (un modeleur,
+un tableur) est faite autrement : elle vit sur le processeur, ne redessine que ce qui change, et ne veut la carte que pour une image. Quatre mots le lui permettent, dans un
+programme `taranis;` :
+
+| Le mot | Ce qu'il fait |
+|---|---|
+| `carte_ouverte()` | 1 : il y a une carte, elle est prête ; 0 : il n'y en a pas (ou une boucle vient d'y échouer) |
+| `carte_lit(f, n)` | les n premiers mots de la fréquence f de l'étage 2 : le processeur les écrit, la carte les lit |
+| `carte_ecrit(f, n)` | ces n mots : la carte les écrit ; le processeur qui les lit les fait redescendre (f = 256 : l'écran, l'étage 1) |
+| `carte_change(f, i, n)` | le processeur vient de changer n mots à partir du mot i : la carte les reprendra avant sa prochaine boucle |
+
+```
+taranis;
+cube matiere @2 frequence 40;
+cube image   @2 frequence 41;
+soit carte = carte_ouverte();
+carte_lit(40, 1 << 20);
+carte_ecrit(41, 800 * 600);
+…
+@matiere[i] = 5; carte_change(40, i, 1);                       // un coup de pinceau : un mot part, pas le monde
+si carte { pour i dans 0..480000 en segments { @image[i] = couleur(i); } }
+```
+
+- **Un programme qui s'en sert n'envoie à la carte que ses boucles `en segments`.** Ses boucles `en bandes` restent sur les cœurs du processeur : elles servent au reste (les
+  mesures, les boutons, les fichiers).
+- **Un oubli se dit.** Une boucle qui lit un cube nommé que rien n'annonce, ou qui en écrit un autre que ceux de `carte_ecrit`, arrête le programme et dit la ligne et le mot à
+  écrire. Reste à savoir : un mot changé sans `carte_change` garde son ancienne valeur sur la carte.
+- **Les boucles se promettent** : le compilateur prouve que deux tours n'écrivent jamais au même endroit. Il lit maintenant les adresses faites d'une somme (`base + i * 4 +
+  k`) et les `<<`. `taranis_dire;` dit, à la forge, chaque boucle : à la carte, ou au processeur et pourquoi.
+- **`&&` et `||`** peuvent lire un cube ou appeler une fonction dans une boucle de la carte ; le côté droit ne se calcule que s'il le faut, comme ailleurs.
+- **Un fil ne va pas chercher une page partie** : une boucle `en bandes` qui lit une partie écrite par la carte s'arrête et le dit. La lire une fois avant la boucle suffit.
+- Si une boucle échoue sur la carte, elle se rejoue sur le processeur, et `carte_ouverte()` rend 0 ensuite : l'application continue sans elle.
+
+Sans carte, sous Linux, sur Lugus, les quatre mots ne font rien et rendent 0 : le programme donne les mêmes nombres. `VTX_TARANIS=bavard` raconte chaque passage.
+
+**Pour tous les programmes `taranis;`** : une boucle qui reste au processeur ne fait plus redescendre tout ce qui est sur la carte, seulement ce qu'elle lit ; et une fenêtre
+dont on change la taille rend la mémoire de l'ancienne image.
+
+### Un texte dans l'accolade d'un texte
+
+```
+afficher(f"{trouver(ages, "Ana")} ans, {si n > 1 { "plusieurs" } sinon { "un seul" }}");
+```
+
+Avant, le premier guillemet de l'accolade fermait le texte. Un texte écrit dans une accolade tient sur sa ligne.
+
+### Une énumération et une fonction du même nom, dans un module
+
+`enumeration Brosse { pinceau, degrade }` et `fonction degrade(…)` dans le même fichier : importé `comme en`, la valeur devenait introuvable (`en.Brosse.degrade`). Elle garde
+son nom.
+
+Un exemple : `taranis/carte_application.vtx`. Tests : `tests/test_carte_application.py`, `tests/ecriture/formes.vtx`.

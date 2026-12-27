@@ -2823,3 +2823,25 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
 - **Un piège du langage, laissé** : la borne d'un `pour i dans a..f(x)` se recalcule à chaque tour ; si f parcourt x, la boucle devient carrée. À sortir de la boucle quand f ne
   fait que lire et que rien n'écrit dans la boucle (l'analyse de la 0.954 sait le dire).
 - Tests : `tests/test_inconnues.py`, `tests/test_molecules.py`. Version 957.
+
+## 0.958 : la carte dans une application ; le nouveau Gobatix
+
+- **Le mode application** : le programme appelle un des quatre mots de la carte (`carte_…`, dans le prélude : ils ne font rien) ; en code machine, vtxc128 les renomme
+  `__xk_carte_…` (`c.x_appli`), écrits dans `vtxc/runtime_x64.vtx`. Rôle 1 (« lit ») : les pages restent au processeur, une copie va à la carte (état 4 ; 7 : changée ; 2 :
+  absente). Rôle 2 (« écrit ») : la page part, une lecture du processeur la fait redescendre. L'étage 1 est toujours du rôle 2. Pas de copie de garde.
+- **`__xk_lister`** ne laisse à une boucle que les pages de ses rôles ; 32 pages de réserve par lancement en vol.
+- **La promesse** (`tk_somme`) : une adresse faite d'une somme de constantes, du tour et d'une variable du dehors ; `<<` par une constante.
+- **`x_taranis_dire_non`** : la raison d'une boucle laissée au processeur, en un seul endroit.
+- **`__xk_lue`** : avant chaque lancement, un cube nommé que le noyau lit (`c.tk_lues`, noté par tk_lire) et que rien n'annonce arrête le programme ; sinon la carte n'y verrait
+  que des zéros. Une adresse calculée (un cube choisi par un indice) n'est pas suivie.
+- **La mémoire** : `__xk_liberer` ; les petits tampons une fois, les grands rendus quand ils grandissent ; l'ancienne image rendue quand la fenêtre change de taille.
+- **VTX_TARANIS_TAMPON=grand** : pour les essais avec la carte logicielle (lavapipe), qui annonce 128 Mo par tampon et en supporte plus. Ne sert qu'à cela.
+- **Un essai qui trompe** : dès qu'un pilote Vulkan logiciel est installé sous Linux, les programmes forgés par Rust s'en servent, et `tests/test_tableau.py` échoue (sa limite
+  de 128 Mo). Le cacher aux vérifications.
+- **Les textes f** : `fin_forme` et `saut_forme`, les mêmes dans les deux compilateurs ; si rien ne ferme ainsi, l'ancienne lecture (le premier guillemet) garde ses messages.
+- **`modules()`** : les valeurs des énumérations d'un module (`K_MODULES_V`) ne sont renommées ni à leur déclaration, ni comme étiquettes d'un `selon`.
+- **Gobatix** (`gobatix/`) : `matiere.vtx` (la matière, ses gestes, annuler), `vue.vtx` (la vue au processeur), `carte.vtx` (la même vue, par la carte), `gestes.vtx`,
+  `selection.vtx`, `finesse.vtx`, `fichier.vtx` (.gob), `chaudron.vtx`, `materiaux.vtx`, `toile.vtx` et `table.vtx` (la toile et sa salle), `vannerie.vtx` et `exports.vtx`
+  (les polygones, leurs fichiers), `potions.vtx` et `recettes.vtx` (le Druide), `seance.vtx` (ce qu'il mesure), `outils.vtx` (les icônes). La vue de la carte et celle du
+  processeur sont le même calcul : deux de plus grand écart sur 255. `gobatix/ancien/` : ce que Gergovie 2 lit encore.
+- Tests : `tests/test_gobatix.py` (et `tests/gobatix/epreuve.vtx`), `tests/test_carte_application.py`. Version 958.

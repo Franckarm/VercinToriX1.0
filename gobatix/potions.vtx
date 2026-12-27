@@ -1,0 +1,208 @@
+// machine : lugus
+// Le Druide de Gobatix : il lit une recette (une « potion » : un texte, écrit par vous ou par une IA), pose les formes, puis juge l'objet en quatre valeurs. Ce jugement
+// dit ce qui cloche : c'est lui qui permet de corriger.
+//   # une note
+//   finesse 512                                  256, 512 ou 1024 ; les places vont toujours de 0 à 256
+//   matiere bois                                 ou #8A5A2B ; puis « brillance 40 », « metal 100 » (en pour cent)
+//   boule x y z rayon             oeuf x y z rx ry rz            bloc x y z largeur hauteur profondeur [arrondi]        (x y z : le centre)
+//   cylindre x y z axe rayon hauteur             tore x y z axe grand petit                                              (axe : x, y ou z)
+//   fut x y z x2 y2 z2 rayon rayon2              (d'un point à un autre : une branche, un pied, une corne)
+// devant une forme : creuser, peindre, miroir (aussi de l'autre côté), tourne N (degrés, autour de la verticale), repeter N dx dy dz, couronne N (N fois autour du milieu)
+//   objet NOM x y z taille [tourne N]            une autre recette, posée en petit : son milieu en (x, z), sa base sur y
+dunon;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+importer "recettes.vtx" comme re;
+
+cube vus_ @2 frequence 205;                    // le jugement : les blocs qui se voient (1), déjà parcourus (2)
+cube file_ @2 frequence 206;
+constante MILIEU = 128000;                     // les places d'une recette, en millièmes
+structure Pose { x, y, z, taille_, tour }                                               // où un objet se pose : en millièmes ; tour : 1024 par tour
+structure Potion { mat, erreurs, formes, depasse, dits: texte[], dans_: Pose[], dossier: texte }
+fonction neuve(): Potion { retour Potion { mat: matiere_de("argile"), dits: [], dans_: [], dossier: si dossier_present("recettes") == vrai { "recettes" } sinon { "." } }; }
+
+// ---- les mots
+fonction matiere_de(nom: texte) {
+    soit noms = "bois chene pierre granit fer acier or bronze cuivre argent cuir os peau herbe feuille terre eau feu tissu rouge bleu vert jaune blanc noir gris ecorce argile";
+    soit c = [0x8A5A2B, 0x6E4522, 0x9A958C, 0x6F6E72, 0x7C8086, 0xB8BEC6, 0xE8B93C, 0xB9802F, 0xC06A3A, 0xD8DCE0, 0x6B3F22, 0xE6DCC2, 0xD9A27E, 0x6E9A3C, 0x3F7A36, 0x6B4F35, 0x3D7FA8, 0xF07A24, 0xB03A48, 0xC0392B, 0x2F5FA8, 0x3F8F4F, 0xE8C84A, 0xF0EDE6, 0x26272A, 0x8C8F94, 0x54402E, 0xB5694A];
+    soit b = [30, 30, 15, 25, 110, 200, 210, 170, 170, 220, 40, 60, 50, 10, 20, 5, 230, 60, 10, 60, 60, 60, 60, 60, 60, 60, 5, 10]; soit t = [0, 0, 0, 0, 160, 220, 240, 210, 210, 230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    soit g = [1, 1, 3, 4, 10, 10, 12, 10, 12, 12, 8, 0, 0, 13, 13, 14, 15, 0, 9, 0, 0, 0, 0, 0, 0, 0, 2, 0];                                                          // brillance, métal, matériau (materiaux.vtx)
+    pour i, n: texte dans decouper(noms, " ") { si n == nom { retour c[i] | (b[i] << 32) | (t[i] << 40) | (g[i] << 48); } }
+    retour -1;
+}
+fonction sans_accent(t: texte): texte { soit r = minuscules(t); pour p dans [["é", "e"], ["è", "e"], ["ê", "e"], ["û", "u"], ["ô", "o"], ["î", "i"], ["â", "a"], ["à", "a"], ["œ", "oe"]] { r = remplacer(r, p[0], p[1]); } retour r; }
+fonction mots_de(l: texte): texte[] { soit m: texte[] = []; pour x: texte dans decouper(sans_accent(nettoyer(l)), " ") { si x != "" { ajouter(m, x); } } retour m; }
+fonction est_nombre(t: texte) { si t == "" { retour 0; } pour c dans t { si !(c >= '0' && c <= '9') && c != '-' && c != '.' { retour 0; } } retour car(t, longueur(t) - 1) >= '0'; }
+fonction milli(t: texte) {                                                              // « 12 », « -3.5 », en millièmes
+    soit v = 0; soit moins = 0; soit apres = 0; soit k = 100;
+    pour c dans t { si c == '-' { moins = 1; } sinon si c == '.' { apres = 1; } sinon si !apres { v = v * 10 + (c - 48) * 1000; } sinon { v += (c - 48) * k; k = k / 10; } }
+    retour si moins { 0 - v } sinon { v };
+}
+fonction hexa_de(t: texte) { soit v = 0; pour i dans 1..longueur(t) { soit c = car(t, i); v = v * 16 + si c >= 'a' { c - 87 } sinon si c >= 'A' { c - 55 } sinon { c - 48 }; } retour v & 0xFFFFFF; }
+fonction dire_(p: Potion, ligne, t: texte) { p.erreurs += 1; ajouter(p.dits, si ligne > 0 { f"ligne {ligne} : {t}" } sinon { t }); retour 0; }
+
+// ---- une ligne ; rend 1 si elle est comprise
+fonction ligne(p: Potion, m: ma.Matiere, l: texte, num) {
+    soit w = mots_de(l); soit n = longueur(w); si n == 0 { retour 1; }
+    si car(w[0], 0) == '#' && longueur(w[0]) != 7 { retour 1; }
+    si w[0] == "finesse" && n > 1 {
+        si longueur(p.dans_) > 0 { retour 1; }                                          // un objet posé a la finesse du monde
+        soit f = milli(w[1]) / 1000; si f != 256 && f != 512 && f != 1024 { retour dire_(p, num, "la finesse vaut 256, 512 ou 1024"); }
+        si p.formes > 0 { retour dire_(p, num, "la finesse se choisit avant la première forme"); }
+        ma.vider(m, f); retour 1;
+    }
+    si w[0] == "matiere" && n > 1 {
+        soit c = si car(w[1], 0) == '#' { hexa_de(w[1]) | (40 << 32) } sinon { matiere_de(w[1]) }; si c == -1 { retour dire_(p, num, "la matière « " + w[1] + " » m'est inconnue"); }
+        soit j = 2;
+        tantque j + 1 < n {
+            soit v = min(255, milli(w[j + 1]) * 255 / 100000);
+            si w[j] == "brillance" { c = (c & 0xFFFFFF00FFFFFFFF) | (v << 32); } sinon si w[j] == "metal" { c = (c & 0xFFFF00FFFFFFFFFF) | (v << 40); } sinon { retour dire_(p, num, "« " + w[j] + " » m'est inconnu (brillance, metal)"); }
+            j += 2;
+        }
+        p.mat = c; retour 1;
+    }
+    si w[0] == "objet" { retour objet(p, m, w, num); }
+    // les mots devant la forme
+    soit coup = ma.Coup.poser; soit miroir = 0; soit tour = 0; soit fois = 1; soit pas: entier[] = [0, 0, 0]; soit cour = 1; soit k = 0; soit lit = 1;
+    tantque lit && k < n {
+        si w[k] == "creuser" { coup = ma.Coup.creuser; k += 1; } sinon si w[k] == "peindre" { coup = ma.Coup.peindre; k += 1; } sinon si w[k] == "miroir" { miroir = 1; k += 1; }
+        sinon si w[k] == "tourne" && k + 1 < n { tour = milli(w[k + 1]) / 1000; k += 2; } sinon si w[k] == "couronne" && k + 1 < n { cour = milli(w[k + 1]) / 1000; k += 2; }
+        sinon si w[k] == "repeter" && k + 4 < n { fois = milli(w[k + 1]) / 1000; pas = [milli(w[k + 2]), milli(w[k + 3]), milli(w[k + 4])]; k += 5; } sinon { lit = 0; }
+    }
+    si k >= n { retour dire_(p, num, "il manque la forme"); }
+    soit formes = ["boule", "oeuf", "bloc", "cylindre", "tore", "fut"]; soit q = -1; pour i, x dans formes { si w[k] == x { q = i; } }
+    si q < 0 { retour dire_(p, num, "« " + w[k] + " » m'est inconnu (boule, oeuf, bloc, cylindre, tore, fut)"); }
+    soit nv = [4, 6, 6, 6, 6, 8][q]; si n - k - 1 < nv { retour dire_(p, num, f"{formes[q]} attend {nv} mesures, il y en a {n - k - 1}"); }
+    soit a: entier[] = [];
+    pour i dans 1..n - k {
+        soit x = w[k + i];
+        si i == 4 && (q == 3 || q == 4) { si x == "x" { ajouter(a, 0); } sinon si x == "y" { ajouter(a, 1); } sinon si x == "z" { ajouter(a, 2); } sinon { retour dire_(p, num, "l'axe est x, y ou z, pas « " + x + " »"); } }
+        sinon { si !est_nombre(x) { retour dire_(p, num, "« " + x + " » n'est pas un nombre"); } ajouter(a, milli(x)); }
+    }
+    ajouter(a, 0);
+    pour r dans 0..borne(fois, 1, 400) { pour c dans 0..borne(cour, 1, 400) { pour s dans 0..1 + miroir {
+        forme(p, m, coup, ma.Sorte.de(q + 1), a, [r * pas[0], r * pas[1], r * pas[2]], tour * 1024 / 360 + c * 1024 / max(1, cour), cour > 1, s);
+    } } }
+    p.formes += 1; retour 1;
+}
+fonction tourner(x, z, a): (entier, entier) { soit c = mt.cos_(a); soit s = mt.sin_(a); retour (MILIEU + (((x - MILIEU) * c + (z - MILIEU) * s) .>> 16), MILIEU + (((z - MILIEU) * c - (x - MILIEU) * s) .>> 16)); }
+// une forme, à sa place : a, ses mesures ; d, de combien elle est décalée ; tour, 1024 par tour ; autour : c'est sa place qui tourne aussi ; s : de l'autre côté
+fonction forme(p: Potion, m: ma.Matiere, coup: ma.Coup, sorte: ma.Sorte, a: entier[], d: entier[], tour, autour, s) {
+    soit f = m.f; soit w = m.t; soit fut = sorte == ma.Sorte.fut; soit x = a[0] + d[0]; soit y = a[1] + d[1]; soit z = a[2] + d[2]; soit x2 = 0; soit y2 = 0; soit z2 = 0; soit g = tour; soit e = 1000;
+    si fut { x2 = a[3] + d[0]; y2 = a[4] + d[1]; z2 = a[5] + d[2]; }
+    si autour { (x, z) = tourner(x, z, tour); si fut { (x2, z2) = tourner(x2, z2, tour); } }
+    si s { x = 2 * MILIEU - x; x2 = 2 * MILIEU - x2; g = 0 - tour; }
+    si longueur(p.dans_) > 0 {                                                          // dans un objet posé : sa place, sa taille, son tour
+        soit o = p.dans_[longueur(p.dans_) - 1]; e = o.taille_; (x, z) = tourner(x, z, o.tour); x = o.x + (x - MILIEU) * e / 1000; y = o.y + y * e / 1000; z = o.z + (z - MILIEU) * e / 1000;
+        si fut { (x2, z2) = tourner(x2, z2, o.tour); x2 = o.x + (x2 - MILIEU) * e / 1000; y2 = o.y + y2 * e / 1000; z2 = o.z + (z2 - MILIEU) * e / 1000; }
+        g += o.tour;
+    }
+    soit u = m.n; f.sorte = sorte; f.x = x * u / 1000; f.y = y * u / 1000; f.z = z * u / 1000; f.sin_ = 0; f.cos_ = ma.UN; f.couchee = 0; soit t: entier[] = []; pour v dans a { ajouter(t, v * e / 1000 * u / 1000); }
+    selon sorte {
+        boule { f.a = t[3]; }
+        oeuf { f.a = max(64, t[3]); f.b = max(64, t[4]); f.c = max(64, t[5]); }
+        boite { f.a = t[3] / 2; f.b = t[4] / 2; f.c = t[5] / 2; f.d = min(t[6], min(f.a, min(f.b, f.c))); }
+        cylindre { f.d = a[3]; f.a = t[4]; f.b = t[5] / 2; }
+        anneau { f.d = a[3]; f.a = t[4]; f.b = t[5]; }
+        fut { f.a = x2 * u / 1000 - f.x; f.b = y2 * u / 1000 - f.y; f.c = z2 * u / 1000 - f.z; f.d = t[6]; f.e = t[7]; }
+        inconnu { }
+    }
+    si sorte != ma.Sorte.boule && !fut { f.sin_ = mt.sin_(g); f.cos_ = mt.cos_(g); }
+    w.coup = coup; w.mat = p.mat; w.force = 255; si ma.former(m) && coup == ma.Coup.poser { p.depasse += 1; }
+}
+// ---- une recette dans une autre
+fonction lire_recette(p: Potion, nom: texte): texte { soit t = lire_fichier(p.dossier + "/" + nom + ".potion"); retour si t != "" { t } sinon { re.texte_de(nom) }; }
+fonction objet(p: Potion, m: ma.Matiere, w: texte[], num) {
+    soit n = longueur(w); si n < 6 { retour dire_(p, num, "objet attend : objet NOM x y z taille [tourne degrés]"); }
+    pour k dans 2..6 { si !est_nombre(w[k]) { retour dire_(p, num, "« " + w[k] + " » n'est pas un nombre"); } }
+    si longueur(p.dans_) >= 3 { retour dire_(p, num, "trop d'objets dans des objets (trois au plus)"); }
+    soit t = lire_recette(p, w[1]); si t == "" { retour dire_(p, num, "je n'ai pas la recette « " + w[1] + " »"); }
+    soit q = Pose { x: milli(w[2]), y: milli(w[3]), z: milli(w[4]), taille_: milli(w[5]) }; si n >= 8 && w[6] == "tourne" && est_nombre(w[7]) { q.tour = milli(w[7]) * 1024 / 360000; }
+    si longueur(p.dans_) > 0 {
+        soit o = p.dans_[longueur(p.dans_) - 1]; soit x = 0; soit z = 0; (x, z) = tourner(q.x, q.z, o.tour); q.x = o.x + (x - MILIEU) * o.taille_ / 1000; q.y = o.y + q.y * o.taille_ / 1000; q.z = o.z + (z - MILIEU) * o.taille_ / 1000;
+        q.taille_ = q.taille_ * o.taille_ / 1000; q.tour += o.tour;
+    }
+    q.taille_ = max(1, q.taille_); soit mat = p.mat; ajouter(p.dans_, q); lignes_(p, m, t); retirer(p.dans_); p.mat = mat; retour 1;
+}
+fonction lignes_(p: Potion, m: ma.Matiere, t: texte) { pour i, l: texte dans decouper(remplacer(t, "\r", ""), "\n") { ligne(p, m, l, i + 1); } }
+// une recette entière, dans un cube vide ; rend le nombre d'erreurs (p.dits les dit)
+fonction jouer(p: Potion, m: ma.Matiere, t: texte) { p.mat = matiere_de("argile"); p.erreurs = 0; p.formes = 0; p.depasse = 0; p.dits = []; p.dans_ = []; ma.vider(m, 256); ma.ouvrir_geste(m); lignes_(p, m, t); m.a_voir = 1; retour p.erreurs; }
+
+// ---- le jugement, en quatre valeurs
+fonction place_(m: ma.Matiere, b): texte {
+    soit u = m.n >> 8; soit r = "#"; pour v dans [b >> 14, (b >> 7) & 127, b & 127] { soit x = min(255, v * 8 / u); r += car_texte(car("0123456789ABCDEF", x >> 4)) + car_texte(car("0123456789ABCDEF", x & 15)); } retour r;
+}
+fonction se_voit(m: ma.Matiere, b) {
+    soit e = @ma.blocs[b]; si e & 3 == 2 { retour 1; } si e & 3 != 3 { retour 0; }
+    pour i dans (e >> 2) * 512..(e >> 2) * 512 + 512 { si ma.vu(m, @ma.points(0)[i]) >= 128 { retour 1; } } retour 0;
+}
+fonction juger(p: Potion, m: ma.Matiere): texte[] {
+    soit r: texte[] = []; soit nb = m.n >> 3; soit n = 0; soit bas = 999; soit haut = 0; soit gx = 999; soit dx = 0; soit az = 999; soit fz = 0; soit sx = 0; soit sz = 0; jeter_cube(2, 205);
+    pour x dans 0..nb { pour y dans 0..nb { pour z dans 0..nb {
+        soit b = (x << 14) + (y << 7) + z; si @ma.blocs[b] == 0 || !se_voit(m, b) { continuer; }
+        @vus_[b] = 1; n += 1; bas = min(bas, y); haut = max(haut, y); gx = min(gx, x); dx = max(dx, x); az = min(az, z); fz = max(fz, z); sx += x; sz += z;
+    } } }
+    si n == 0 { retour ["rien à voir : le cube est vide (inconnu)"]; }
+    // la symétrie ; ce qui touche le sol ; les morceaux, de bloc en bloc voisin
+    soit meme = 0; soit px = 999; soit qx = 0; soit pz = 999; soit qz = 0;
+    pour x dans gx..dx + 1 { pour y dans bas..haut + 1 { pour z dans az..fz + 1 { si @vus_[(x << 14) + (y << 7) + z] == 0 { continuer; } si @vus_[((nb - 1 - x) << 14) + (y << 7) + z] != 0 { meme += 1; } si y <= bas + 1 { px = min(px, x); qx = max(qx, x); pz = min(pz, z); qz = max(qz, z); } } } }
+    soit morceaux = 0; soit petit = 0; soit tpetit = 0;
+    pour x dans gx..dx + 1 { pour y dans bas..haut + 1 { pour z dans az..fz + 1 {
+        soit b = (x << 14) + (y << 7) + z; si @vus_[b] != 1 { continuer; }
+        soit t = 0; soit fin_ = 1; @file_[0] = b; @vus_[b] = 2;
+        tantque t < fin_ {
+            soit c = @file_[t]; t += 1;
+            pour k dans 0..27 { soit vx = (c >> 14) + k / 9 - 1; soit vy = ((c >> 7) & 127) + k / 3 % 3 - 1; soit vz = (c & 127) + k % 3 - 1; si vx >= 0 && vy >= 0 && vz >= 0 && vx < nb && vy < nb && vz < nb { soit v = (vx << 14) + (vy << 7) + vz; si @vus_[v] == 1 { @vus_[v] = 2; @file_[fin_] = v; fin_ += 1; } } }
+        }
+        morceaux += 1; si tpetit == 0 || t < tpetit { tpetit = t; petit = b; }
+    } } }
+    ajouter(r, si morceaux == 1 { "d'un seul tenant : vrai" } sinon { f"d'un seul tenant : faux, {morceaux} morceaux ; le plus petit vers {place_(m, petit)}" });
+    soit mx = sx / n; soit mz = sz / n;
+    ajouter(r, "tient debout : " + si mx > px && mx < qx && mz > pz && mz < qz { "vrai" } sinon si mx >= px && mx <= qx && mz >= pz && mz <= qz { "variable (tout juste)" } sinon { "faux (son poids tombe à côté de ses pieds)" });
+    ajouter(r, "symétrique : " + si meme * 100 >= n * 98 { "vrai" } sinon si meme * 100 >= n * 90 { f"variable (à {meme * 100 / n} %)" } sinon { "faux" });
+    ajouter(r, si p.depasse > 0 { f"tient dans le cube : faux, {p.depasse} forme(s) dépassent" } sinon { "tient dans le cube : vrai" });
+    soit u = m.n >> 8; ajouter(r, f"il occupe, sur 256 : largeur {(dx - gx + 1) * 8 / u}, hauteur {(haut - bas + 1) * 8 / u}, profondeur {(fz - az + 1) * 8 / u} ; de {place_(m, (gx << 14) + (bas << 7) + az)} à {place_(m, (dx << 14) + (haut << 7) + fz)}");
+    si m.pleine { ajouter(r, "la place manque : baissez la finesse"); }
+    retour r;
+}
+
+// ---- une phrase : le Druide y cherche une recette qu'il connaît et une matière, ou une forme écrite telle quelle ; rend ce qu'il répond
+fonction recettes(p: Potion): texte[] {
+    soit r = re.noms(); pour f: texte dans lister_dossier(p.dossier) { si finit_par(f, ".potion") { soit n = sous_texte(f, 0, longueur(f) - 7); soit deja = 0; pour x dans r { si x == n { deja = 1; } } si !deja { ajouter(r, n); } } }
+    retour r;
+}
+// plusieurs choses, posées côte à côte (au-delà de trois, en rond), chacune à sa taille
+fonction plusieurs(p: Potion, m: ma.Matiere, choses: texte[], mat): texte {
+    soit n = longueur(choses); soit t = "finesse 512\n"; soit dit = "";
+    pour i, c: texte dans choses {
+        soit x = 256 * (2 * i + 1) / (2 * n); soit z = 128; soit taille = 100 / n;
+        si n > 3 { soit a = i * 1024 / n; x = 128 + ((80 * mt.sin_(a)) .>> 16); z = 128 - ((80 * mt.cos_(a)) .>> 16); taille = 130 / n; }
+        t += f"objet {c} {x} 0 {z} 0.{taille:02}\n"; dit += si i == 0 { c } sinon { ", " + c };
+    }
+    jouer(p, m, t); retour "voici : " + dit + si mat { " ; la matière, je sais la changer d'une chose seule" } sinon { "" };
+}
+fonction phrase(p: Potion, m: ma.Matiere, t: texte): texte {
+    soit w = mots_de(remplacer(remplacer(t, ",", " "), "'", " ")); si longueur(w) == 0 { retour "dites-moi quoi créer"; }
+    pour x dans ["boule", "oeuf", "bloc", "cylindre", "tore", "fut", "creuser", "peindre", "miroir", "repeter", "couronne", "tourne", "matiere"] {
+        si w[0] == x { ma.ouvrir_geste(m); p.dits = []; retour si ligne(p, m, t, 0) { "c'est fait" } sinon si longueur(p.dits) > 0 { p.dits[0] } sinon { "je n'ai pas compris cette forme" }; }
+    }
+    si w[0] == "efface" || w[0] == "effacer" { ma.effacer_tout(m); retour "tout est effacé ; Annuler le fait revenir"; }
+    soit con = recettes(p); soit quoi = ""; soit choses: texte[] = []; soit combien = 1; soit avant = ""; soit mat = -1; soit nmat = ""; soit contre = "";
+    pour x dans w {
+        soit y = si finit_par(x, "s") && longueur(x) > 4 { sous_texte(x, 0, longueur(x) - 1) } sinon { x };
+        pour i, c: texte dans ["deux", "trois", "quatre", "cinq", "six"] { si x == c { combien = i + 2; } } si longueur(x) == 1 && car(x, 0) >= '2' && car(x, 0) <= '9' { combien = car(x, 0) - '0'; }
+        // « un casque gaulois » : ici, un adjectif ; « deux menhirs et une maison » : trois choses, côte à côte
+        si !((x == "gaulois" || y == "gauloise") && avant != "") {
+            soit trouve = ""; pour c dans con { si c == y || c == x { trouve = c; } }
+            si trouve != "" { si quoi == "" { quoi = trouve; } pour k dans 0..combien { si longueur(choses) < 9 { ajouter(choses, trouve); } } combien = 1; }
+            avant = trouve;
+        }
+        soit c = matiere_de(y); si c != -1 { si mat != -1 && mat != c { contre = y; } mat = c; nmat = y; }
+    }
+    si quoi == "" { retour "inconnu : je n'ai pas cette recette. Je sais faire : " + joindre(con, ", "); }
+    si contre != "" { retour "variable : en " + nmat + " ou dans l'autre matière ? Dites-m'en une seule"; }
+    si longueur(choses) > 1 { retour plusieurs(p, m, choses, mat != -1); }
+    soit t2 = lire_recette(p, quoi); si t2 == "" { retour "je ne retrouve plus : " + quoi; }
+    si mat != -1 { soit k = position(t2, "matiere "); si k != -1 { soit e = k; tantque e < longueur(t2) && car(t2, e) != 10 { e += 1; } t2 = sous_texte(t2, 0, k) + "matiere " + nmat + sous_texte(t2, e, longueur(t2) - e); } }      // la matière demandée remplace la première
+    jouer(p, m, t2); retour "voici : " + quoi + si mat != -1 { " (" + nmat + ")" } sinon { "" };
+}

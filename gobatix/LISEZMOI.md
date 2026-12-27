@@ -1,0 +1,68 @@
+# Gobatix 1.0, le modeleur
+
+Écrit en vtx, sur Sucellos. La pièce est dessinée par la carte graphique (Taranis) ; sans carte, par le processeur, en plus gros points tant que ça bouge.
+
+```
+gobatix                      une boule d'argile sur le plateau
+gobatix casque.gob           un modèle
+```
+
+## La souris
+
+| | |
+|---|---|
+| à gauche, sur la pièce | l'outil choisi |
+| à gauche, à côté ; ou à droite | tourner |
+| au milieu | déplacer |
+| la molette | approcher |
+
+`1` de face, `3` de droite, `7` de dessus, `9` de dos, `F` tout voir. `+` et `-` : la taille du pinceau. `X` : la symétrie. `Ctrl+Z`, `Ctrl+Y` : annuler, refaire.
+
+## Les cinq salles
+
+**La Forge** sculpte. Creuser pose de l'antimatière : rien n'est perdu, « Rendre » fait revenir la forme.
+
+| Touche | L'outil | Touche | L'outil |
+|---|---|---|---|
+| `P` | Poser | `V` | Graver, un trait fin |
+| `C` | Creuser | `E` | Peindre |
+| `L` | Lisser | `B` | Relief : sculpte le dessin du matériau (briques, écailles, écorce) |
+| `G` | Gonfler | `R` | Rendre ce qui a été creusé |
+| `A` | Aplatir | `I` | Pipette |
+| `T` | Tirer la matière | `K` | Remplir tout le morceau |
+| `W` | Fenêtre : choisir | `O` | Morceau : choisir d'un clic |
+| `D` | Déplacer ce qui est choisi (avec `Maj` : le doubler) | `Suppr` | effacer ce qui est choisi |
+
+**L'Atelier** peint la pièce. **La Toile** dessine, sur seize calques. **Le Chaudron** fait un matériau, puis le pose à la Forge ou à l'Atelier. **La Vannerie** tresse la
+pièce en polygones, au nombre voulu, et écrit ses fichiers : `.glb` (jeux, Blender), `.obj`, `.stl` (imprimante 3D), `.ply`.
+
+## Le Druide
+
+Le menu Druide joue ses recettes : casque, épée, maison, dolmen, arbre… « Demander autre chose » lit une phrase : « un casque en or », « deux menhirs et une maison », « cinq
+menhirs » (en cercle). Une recette est un texte ; la vôtre se joue aussi :
+
+```
+# un menhir
+finesse 512
+matiere granit
+oeuf 128 90 128 34 92 26
+creuser boule 150 170 160 20
+matiere herbe
+bloc 128 3 128 160 6 160
+```
+
+`gobatix --potion menhir.potion menhir` écrit `menhir.gob`, `menhir.png`, et dit ce qui cloche (un morceau en l'air, un objet qui bascule). Une IA peut donc écrire une recette, lire ce
+jugement et se corriger. Tous les mots d'une recette : au début de `gobatix/potions.vtx`.
+
+Il apprend aussi vos pièces : « apprends vase » garde celle que vous venez de sculpter (`vase.appris.gob`), « un vase » la ramène, « oublie vase » l'efface.
+
+En bas de la fenêtre, il dit ce qu'il mesure : le temps d'un coup de pinceau, celui d'une vue.
+
+## Pour les essais
+
+```
+gobatix - --mesurer                                combien d'images par seconde, ici
+gobatix casque.gob --mesurer                       la même chose, sur un modèle
+gobatix - --scenario gestes.txt carte              la souris et les touches rejouées (« brut » : par le processeur)
+gobatix --comparer a.ppm b.ppm                     deux photos comparées
+```

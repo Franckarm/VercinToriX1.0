@@ -1,0 +1,266 @@
+// machine : lugus
+// La vue de Gobatix : l'image du modèle dans un rectangle, pour un œil. Même modèle, même œil, même image : c'est son contrat. Elle ne refait que ce qui a changé, et
+// passe par une image grossière quand la machine ne suit pas : la finesse revient quelques rangées à la fois, Gobatix répond toujours.
+dunon;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+
+cube image @2 frequence 241;                    // la vue, rangée après rangée
+cube touches @2 frequence 242;                  // où le rayon de chaque point touche (0 : nulle part)
+cube touches_avant @2 frequence 243;            // la même, au début du geste : un trait ne grimpe pas sur ce qu'il vient de poser
+
+enumeration Mode { pleine, argile, profondeur, creux, moulage }
+structure Oeil { lacet, tangage, dist, cx, cy, cz,                                          // ce qu'il regarde, en 1/65536 de point d'un cube de 256
+                 ox, oy, oz, fx, fy, fz, dx, dy, dz, hx, hy, hz }                           // sa place ; devant, à droite, en haut (65536 pour 1)
+structure Zone { x0, y0, x1, y1 }
+structure Vue {
+    l, h, foy, mode: Mode, relief,                                                          // sa taille ; la distance de l'image ; relief : la profondeur du dessin à l'œil, 0 à 255
+    carte, images, places, temoin, ecran_l, ecran_h,                                                                  // la carte graphique dessine (carte.vtx) ; la quantième image d'une vue immobile (8 : lisse) ; les points retenus
+    decor, sol,                                                                             // avec la carte : 1 les ombres, 2 le plateau, 4 les reflets ; la hauteur du plateau, en points
+    pas, pasf, pasg, fin, debit, brut,                                                         // un point sur « pas » ; celui des profondeurs, et au début du geste ; fine jusqu'à cette rangée ; points par milliseconde
+    o: Oeil, neuf: Zone, mats: mt.Materiau[]                                                 // neuf : le morceau à reposer dans la fenêtre
+}
+fonction neuve(): Vue {
+    mt.preparer();
+    retour Vue { l: 1000, h: 736, foy: 1150, mode: Mode.pleine, relief: 128, decor: 7, pas: 1, pasf: 1, pasg: 1, o: Oeil { lacet: 100, tangage: -90, dist: 420, cx: 128 << 16, cy: 128 << 16, cz: 128 << 16 }, neuf: Zone {}, mats: mt.liste() };
+}
+// une autre taille : le champ garde sa hauteur
+fonction tailler(v: Vue, l, h) { si v.l != l || v.h != h { v.l = max(16, l); v.h = max(16, h); v.foy = 1150 * v.h / 736; v.fin = 0; v.neuf.x1 = 0; retour 1; } retour 0; }
+
+fonction viser(v: Vue, m: ma.Matiere) {
+    soit o = v.o; soit sl = mt.sin_(o.lacet); soit cl = mt.cos_(o.lacet); soit st = mt.sin_(o.tangage); soit ct = mt.cos_(o.tangage); soit ech = m.n >> 8;
+    o.fx = (ct * sl) .>> 16; o.fy = st; o.fz = (ct * cl) .>> 16;
+    o.dx = 0 - cl; o.dy = 0; o.dz = sl;                                                      // x à droite quand on regarde la face z : le même sens que les autres logiciels
+    o.hx = 0 - ((st * sl) .>> 16); o.hy = ct; o.hz = 0 - ((st * cl) .>> 16);
+    o.ox = (o.cx - o.fx * o.dist) * ech; o.oy = (o.cy - o.fy * o.dist) * ech; o.oz = (o.cz - o.fz * o.dist) * ech;
+}
+// la direction du point (x, y) de la vue
+fonction vx_(v: Vue, x, y) { soit o = v.o; retour o.fx + (o.dx * (x - v.l / 2) + o.hx * (v.h / 2 - y)) / v.foy; }
+fonction vy_(v: Vue, x, y) { soit o = v.o; retour o.fy + (o.dy * (x - v.l / 2) + o.hy * (v.h / 2 - y)) / v.foy; }
+fonction vz_(v: Vue, x, y) { soit o = v.o; retour o.fz + (o.dz * (x - v.l / 2) + o.hz * (v.h / 2 - y)) / v.foy; }
+
+// l'entrée et la sortie du cube sur un axe : (ta << 32) | tb ; rien : 0
+fonction bornes(o, d, bas, haut, ta, tb): (entier, entier) {
+    si d == 0 { si o < bas || o > haut { retour (1, 0); } retour (ta, tb); }
+    soit u = (bas - o) * 256 / d; soit w = (haut - o) * 256 / d;
+    si d < 0 { soit e = u; u = w; w = e; }
+    retour (max(ta, u), min(tb, w));
+}
+fonction sortie(p, d) { si d > 0 { retour ((524288 - (p & 524287)) << 8) / d; } si d < 0 { retour ((p & 524287) << 8) / (0 - d); } retour 1 << 40; }
+// le rayon (o + d · t / 256) : t du premier point où la matière passe 128, 0 s'il ne touche rien
+fonction rayon(m: ma.Matiere, ox, oy, oz, dx, dy, dz) {
+    soit bas = 2 * ma.UN; soit haut = (m.n - 3) * ma.UN; soit a: entier = 1; soit b: entier = 1048576;
+    (a, b) = bornes(ox, dx, bas, haut, a, b); (a, b) = bornes(oy, dy, bas, haut, a, b); (a, b) = bornes(oz, dz, bas, haut, a, b);
+    soit t = a + 2; soit fin_ = b; soit plein = 2 - m.moule;
+    tantque t < fin_ {
+        soit x = ox + ((dx * t) .>> 8); soit y = oy + ((dy * t) .>> 8); soit z = oz + ((dz * t) .>> 8);
+        soit bloc = ((x >> 19) << 14) + ((y >> 19) << 7) + (z >> 19); soit k = @ma.loins[bloc];
+        si k > 1 { t += 170 + (k - 1) * 1600; continuer; }
+        soit e = 0; si k == 0 { e = @ma.blocs[bloc]; }
+        si (e & plein) == 0 {
+            // un bloc vide, ou tout entier creusé (dans le moulage : vide, ou plein sans creux) : droit à sa sortie
+            t += min(4096, min(sortie(x, dx), min(sortie(y, dy), sortie(z, dz)))) + 20;
+        } sinon si ma.vu_en(m, x >> 16, y >> 16, z >> 16) == 0 { t += 240; }
+        sinon si ma.champ(m, x, y, z) >= 8192 {
+            // entre le pas d'avant et celui-ci : des demi-pas
+            soit p = t - 240; soit q = t;
+            pour i dans 0..6 { soit c = (p + q) >> 1; si ma.champ(m, ox + ((dx * c) .>> 8), oy + ((dy * c) .>> 8), oz + ((dz * c) .>> 8)) >= 8192 { q = c; } sinon { p = c; } }
+            retour max(1, q);
+        } sinon { t += 170; }
+    }
+    retour 0;
+}
+// où le rayon du point (x, y) touche : la dernière image le sait ; avec la carte, un rayon du processeur (quelques microsecondes)
+fonction touche_en(v: Vue, m: ma.Matiere, x, y) {
+    si x < 0 || y < 0 || x >= v.l || y >= v.h { retour 0; }
+    si v.carte { viser(v, m); m.moule = v.mode == Mode.moulage; soit t = rayon(m, v.o.ox, v.o.oy, v.o.oz, vx_(v, x, y), vy_(v, x, y), vz_(v, x, y)); m.moule = 0; retour t; }
+    soit p = v.pasf; retour @touches[min(v.h - 1, y / p * p + p / 2) * v.l + min(v.l - 1, x / p * p + p / 2)];
+}
+fonction couleur_fond(v: Vue, y) { retour ma.melee(0x2C333D, 0x14171C, y * 255 / v.h); }
+
+// la peau d'un des huit points autour du lieu (en 1/65536), le plus plein qui en a une ; 0 : aucun
+fonction peau_proche(px, py, pz) {
+    soit x = px >> 16; soit y = py >> 16; soit z = pz >> 16; soit fort = 0; soit r = 0;
+    pour k dans 0..8 {
+        soit a = x + (k >> 2); soit b = y + ((k >> 1) & 1); soit c = z + (k & 1); soit uv = ma.peau_de(a, b, c);
+        si uv != 0 { soit d = (ma.lire(a, b, c) >> 24) & 255; si d >= fort { fort = d; r = uv; } }
+    }
+    retour r;
+}
+// la matière d'un lieu de la peau : celle des huit points voisins, mêlée (un trait de pinceau n'a pas d'escalier)
+fonction teinte(px, py, pz) {
+    soit x = px >> 16; soit y = py >> 16; soit z = pz >> 16; soit fx = (px >> 12) & 15; soit fy = (py >> 12) & 15; soit fz = (pz >> 12) & 15;
+    soit r = 0; soit v = 0; soit b = 0; soit br = 0; soit me = 0; soit t = 0; soit id = 0; soit fort = 0;
+    pour k dans 0..8 {
+        soit w = ma.lire(x + (k >> 2), y + ((k >> 1) & 1), z + (k & 1));
+        si (w >> 24) & 255 != 0 {
+            soit a = si k < 4 { 16 - fx } sinon { fx };
+            a = a * si k & 2 != 0 { fy } sinon { 16 - fy }; a = a * si k & 1 != 0 { fz } sinon { 16 - fz };
+            r += a * ((w >> 16) & 255); v += a * ((w >> 8) & 255); b += a * (w & 255); br += a * ((w >> 32) & 255); me += a * ((w >> 40) & 255); t += a;
+            si a > fort { fort = a; id = w & 0x00FF000000000000; }
+        }
+    }
+    si t == 0 { retour ma.lire(x, y, z); }
+    retour ((r / t) << 16) | ((v / t) << 8) | (b / t) | ((br / t) << 32) | ((me / t) << 40) | id;
+}
+fonction teindre(q: mt.Materiau, c, d) { retour ma.melee(si q.b == 0 { ma.melee(c, 0, 105) } sinon { q.b }, c, d); }
+
+// où le rayon touche de la matière annulée par l'antimatière, avant t1 ; 0 : nulle part
+fonction rayon_creux(m: ma.Matiere, ox, oy, oz, dx, dy, dz, t1) {
+    soit t = 256; soit n = m.n;
+    tantque t < t1 {
+        soit x = (ox + ((dx * t) .>> 8)) .>> 16; soit y = (oy + ((dy * t) .>> 8)) .>> 16; soit z = (oz + ((dz * t) .>> 8)) .>> 16;
+        si x >= 0 && y >= 0 && z >= 0 && x < n && y < n && z < n {
+            soit k = @ma.loins[ma.bloc_de(x, y, z)];
+            si k > 0 { t += 200 + (k - 1) * 1600; } sinon { soit w = ma.lire(x, y, z); si (w >> 56) >= 128 && ((w >> 24) & 255) >= 128 { retour t; } t += 200; }
+        } sinon { t += 1600; }
+    }
+    retour 0;
+}
+// la couleur du point (sx, sy) de la vue
+fonction peindre(v: Vue, m: ma.Matiere, sx, sy) {
+    soit o = v.o; soit c = peindre_matiere(v, m, sx, sy);
+    si v.mode != Mode.creux { retour c; }
+    // ce qui a été creusé, en fantôme rouge
+    soit t = @touches[sy * v.l + sx]; si t == 0 { t = 1300 * 256; }
+    soit a = rayon_creux(m, o.ox, o.oy, o.oz, vx_(v, sx, sy), vy_(v, sx, sy), vz_(v, sx, sy), t);
+    retour si a == 0 { c } sinon { ma.melee(c, 0xE0405A, 110 + min(90, (t - a) >> 8)) };
+}
+fonction peindre_matiere(v: Vue, m: ma.Matiere, sx, sy) {
+    soit o = v.o; soit dx = vx_(v, sx, sy); soit dy = vy_(v, sx, sy); soit dz = vz_(v, sx, sy);
+    soit t = rayon(m, o.ox, o.oy, o.oz, dx, dy, dz);
+    @touches[sy * v.l + sx] = t;
+    retour eclairer(v, m, sy, dx, dy, dz, t);
+}
+// la couleur de ce que le rayon (dx, dy, dz) touche en t
+fonction eclairer(v: Vue, m: ma.Matiere, sy, dx, dy, dz, t) {
+    soit o = v.o;
+    si t == 0 { retour couleur_fond(v, sy); }
+    soit x = o.ox + ((dx * t) .>> 8); soit y = o.oy + ((dy * t) .>> 8); soit z = o.oz + ((dz * t) .>> 8);
+    // la normale : la pente de la matière (1024 pour 1)
+    soit e = 90000;
+    soit nx = ma.champ(m, x - e, y, z) - ma.champ(m, x + e, y, z); soit ny = ma.champ(m, x, y - e, z) - ma.champ(m, x, y + e, z); soit nz = ma.champ(m, x, y, z - e) - ma.champ(m, x, y, z + e);
+    soit n = max(1, ma.racine_e(nx * nx + ny * ny + nz * nz));
+    nx = nx * 1024 / n; ny = ny * 1024 / n; nz = nz * 1024 / n;
+    // le point de matière : sa couleur (le voisin plein, un peu sous la peau), puis le dessin de son matériau
+    soit w = teinte(x - nx * 40, y - ny * 40, z - nz * 40);
+    si v.mode == Mode.argile { w = 0xBFB4A6 | (30 << 32); }
+    sinon si v.mode == Mode.profondeur { retour (255 - ma.entre(((t >> 8) - o.dist * (m.n >> 8) + m.n * 3 / 8) * 340 / m.n, 0, 255)) * 0x10101; }       // clair devant, sombre derrière
+    soit id = (w >> 48) & 255;
+    si id > 0 && id < longueur(v.mats) && v.mode != Mode.argile {
+        soit q = v.mats[id]; soit des = q.dessin; soit mx = x >> m.lg; soit my = y >> m.lg; soit mz = z >> m.lg;
+        // la peau posée par le pinceau : le dessin collé à la pièce, couché le long du trait (u le long du trait, v en travers)
+        soit uv = peau_proche(x, y, z);
+        si uv != 0 {
+            soit pu = ((uv & 0xFFFFFF) << 8) >> m.lg; soit pv = (((uv >> 24) & 0xFFFFFF) << 8) >> m.lg;
+            si des == mt.Dessin.bois || des == mt.Dessin.ecorce { mx = pv; my = pu; mz = 26000; } sinon { mx = pu; my = pv; mz = 0; }
+        }
+        soit d0 = mt.dessin(des, mx, my, mz);
+        w = (w & 0xFFFFFFFFFF000000) | teindre(q, w & 0xFFFFFF, d0);
+        // le relief : le dessin penche la lumière
+        soit rel = q.relief * v.relief >> 7;
+        si rel > 0 {
+            nx -= ((mt.dessin(des, mx + 90, my, mz) - d0) * rel) .>> 7; ny -= ((mt.dessin(des, mx, my + 90, mz) - d0) * rel) .>> 7; nz -= ((mt.dessin(des, mx, my, mz + 90) - d0) * rel) .>> 7;
+            soit n3 = max(1, ma.racine_e(nx * nx + ny * ny + nz * nz));
+            nx = nx * 1024 / n3; ny = ny * 1024 / n3; nz = nz * 1024 / n3;
+        }
+    }
+    // dans le repère de l'œil : a à droite, b en haut, c vers l'œil (1024 pour 1) ; trois lampes : la clé (en haut à gauche), le ciel, le contre-jour
+    soit a = (nx * o.dx + nz * o.dz) .>> 16; soit b = (nx * o.hx + ny * o.hy + nz * o.hz) .>> 16; soit c = max(0, 0 - ((nx * o.fx + ny * o.fy + nz * o.fz) .>> 16));
+    soit cle = max(0, (b * 5 + c * 6 - a * 5) / 9); soit ciel = max(0, (b + 1100) .>> 1); soit contre = max(0, (a * 7 - c * 6 + b * 2) / 9);
+    // l'ombre de contact : la matière au-dessus de la peau
+    soit ech = m.n >> 8;
+    soit o1 = ma.champ(m, x + nx * 190 * ech, y + ny * 190 * ech, z + nz * 190 * ech); soit o2 = ma.champ(m, x + nx * 420 * ech, y + ny * 420 * ech, z + nz * 420 * ech);
+    soit libre = ma.entre(1060 - (o1 >> 4) - (o2 >> 5), 360, 1024);
+    soit lum = (((cle * 640 + ciel * 330 + contre * 200) >> 10) + 130) * libre >> 10;
+    soit r = ((w >> 16) & 255) * lum >> 10; soit g = ((w >> 8) & 255) * lum >> 10; soit bl = (w & 255) * lum >> 10;
+    // le reflet : la moitié entre la lampe et l'œil
+    soit bri = (w >> 32) & 255;
+    si bri > 0 {
+        soit h = (b * 4 + c * 14 - a * 4) / 15;
+        si h > 0 {
+            h = min(h, 1024); h = h * h >> 10; h = h * h >> 10; h = h * h >> 10; h = h * h >> 10;
+            soit s = h * bri * libre >> 20; soit met = (w >> 40) & 255;
+            r += s * (255 - met + (met * ((w >> 16) & 255) >> 8)) / 255; g += s * (255 - met + (met * ((w >> 8) & 255) >> 8)) / 255; bl += s * (255 - met + (met * (w & 255) >> 8)) / 255;
+        }
+    }
+    retour (min(r, 255) << 16) | (min(g, 255) << 8) | min(bl, 255);
+}
+
+// ---- refaire la vue : tout entière, un point sur « pas » dans chaque sens
+fonction rendre(v: Vue, m: ma.Matiere, pas) {
+    viser(v, m); v.pasf = pas; v.pas = pas; v.fin = si pas == 1 { v.h } sinon { 0 }; m.sale.oui = 0; m.a_voir = 0;
+    rendre_zone(v, m, pas, 0, 0, v.l, v.h);
+}
+fonction rendre_rangee(v: Vue, m: ma.Matiere, pas, j, x0, x1) {
+    soit i = x0;
+    tantque i < x1 {
+        soit c = peindre(v, m, min(i + pas / 2, v.l - 1), min(j + pas / 2, v.h - 1));
+        pour q dans j..min(v.h, j + pas) { pour p dans q * v.l + i..q * v.l + min(v.l, i + pas) { @image[p] = c; } }
+        i += pas;
+    }
+}
+// les bords adoucis : là où la profondeur saute d'un point de l'image à l'autre, quatre rayons au lieu d'un
+fonction adoucir(v: Vue, m: ma.Matiere, x0, y0, x1, y1) {
+    si (x1 - x0) * (y1 - y0) > 4000 { pour j dans y0..y1 en bandes { adoucir_rangee(v, m, j, x0, x1); } } sinon { pour j dans y0..y1 { adoucir_rangee(v, m, j, x0, x1); } }
+}
+fonction adoucir_rangee(v: Vue, m: ma.Matiere, j, x0, x1) {
+    soit l = v.l; soit p = j * l; soit haut = si j > 0 { l } sinon { 0 }; soit bas = si j + 1 < v.h { l } sinon { 0 };
+    pour i dans x0..x1 {
+        soit t = @touches[p + i]; soit saut = 8 * t / v.foy + 64;
+        si abs(@touches[p + max(i - 1, 0)] - t) <= saut && abs(@touches[p + min(i + 1, l - 1)] - t) <= saut && abs(@touches[p + i - haut] - t) <= saut && abs(@touches[p + i + bas] - t) <= saut { continuer; }
+        @image[p + i] = quatre(v, m, i, j);
+    }
+}
+fonction quatre(v: Vue, m: ma.Matiere, sx, sy) {
+    soit o = v.o; soit r = 0; soit g = 0; soit b = 0;
+    pour q dans 0..4 {
+        soit x = 4 * (sx - v.l / 2) - 1 + 2 * (q & 1); soit y = 4 * (v.h / 2 - sy) + 1 - (q >> 1) * 2; soit f = 4 * v.foy;
+        soit dx = o.fx + (o.dx * x + o.hx * y) / f; soit dy = o.fy + (o.dy * x + o.hy * y) / f; soit dz = o.fz + (o.dz * x + o.hz * y) / f;
+        soit c = eclairer(v, m, sy, dx, dy, dz, rayon(m, o.ox, o.oy, o.oz, dx, dy, dz));
+        r += c >> 16; g += (c >> 8) & 255; b += c & 255;
+    }
+    retour ((r + 2) >> 2 << 16) | ((g + 2) >> 2 << 8) | ((b + 2) >> 2);
+}
+// un morceau de la vue ; un petit morceau reste dans un seul fil
+fonction rendre_zone(v: Vue, m: ma.Matiere, pas, x0, y0, x1, y1) {
+    m.moule = v.mode == Mode.moulage;
+    soit t0 = horloge_us(); soit xa = x0 / pas * pas; soit xb = min(v.l, (x1 + pas - 1) / pas * pas); soit j0 = y0 / pas; soit j1 = (min(v.h, y1) + pas - 1) / pas; soit n = (xb - xa) * (j1 - j0) / pas;
+    si n > 1500 {
+        pour j dans j0..j1 en bandes { rendre_rangee(v, m, pas, j * pas, xa, xb); }
+        soit d = n * 1000 / max(1, horloge_us() - t0);
+        v.debit = si v.debit == 0 { d } sinon { max(50, (v.debit * 3 + d) / 4) };
+    } sinon { pour j dans j0..j1 { rendre_rangee(v, m, pas, j * pas, xa, xb); } }
+    si pas == 1 && !v.brut { adoucir(v, m, xa, max(0, y0 - 1), xb, si y1 < v.h { y1 - 1 } sinon { v.h }); }
+    m.moule = 0;
+    soit z = v.neuf;
+    si z.x1 == 0 { z.x0 = v.l; z.y0 = v.h; z.y1 = 0; }
+    z.x0 = min(z.x0, xa); z.y0 = min(z.y0, y0); z.x1 = max(z.x1, xb); z.y1 = max(z.y1, min(v.h, y1));
+}
+// ce que les coups de pinceau ont changé, à l'écran : seul ce morceau de la vue est refait
+fonction rendre_sali(v: Vue, m: ma.Matiere) {
+    soit s = m.sale; soit o = v.o; si !s.oui { retour; }
+    s.oui = 0; viser(v, m); soit marge = 8 * (m.n >> 8); soit xa = v.l; soit ya = v.h; soit xb = 0; soit yb = 0;
+    pour k dans 0..8 {
+        soit x = ((si k & 1 != 0 { s.x1 + marge } sinon { s.x0 - marge } << 16) - o.ox) .>> 8;
+        soit y = ((si k & 2 != 0 { s.y1 + marge } sinon { s.y0 - marge } << 16) - o.oy) .>> 8;
+        soit z = ((si k & 4 != 0 { s.z1 + marge } sinon { s.z0 - marge } << 16) - o.oz) .>> 8;
+        soit d = (x * o.fx + y * o.fy + z * o.fz) .>> 16;
+        si d < 2048 { xa = 0; ya = 0; xb = v.l; yb = v.h; } sinon {
+            soit a = v.l / 2 + ((x * o.dx + z * o.dz) .>> 16) * v.foy / d; soit b = v.h / 2 - ((x * o.hx + y * o.hy + z * o.hz) .>> 16) * v.foy / d;
+            xa = min(xa, ma.entre(a - 3, 0, v.l)); xb = max(xb, ma.entre(a + 4, 0, v.l)); ya = min(ya, ma.entre(b - 3, 0, v.h)); yb = max(yb, ma.entre(b + 4, 0, v.h));
+        }
+    }
+    si xa >= xb || ya >= yb { retour; }
+    soit pas = 1; si (xb - xa) * (yb - ya) > v.debit * 25 { pas = max(2, v.pasf); }
+    ya = ya / pas * pas;
+    si pas > 1 { v.pasf = pas; v.pas = pas; v.fin = min(v.fin, ya); }
+    rendre_zone(v, m, pas, xa, ya, xb, min(v.h, (yb + pas - 1) / pas * pas));
+}
+// la vue grossière rendue fine, quelques rangées à la fois, pas plus de « us » microsecondes ; rend 1 quand elle est finie
+fonction affiner(v: Vue, m: ma.Matiere, us) {
+    viser(v, m); soit t0 = horloge_us();
+    tantque v.fin < v.h && horloge_us() - t0 < us { soit f = min(v.h, v.fin + ma.entre(v.debit * 10 / v.l, 4, 64)); rendre_zone(v, m, 1, 0, v.fin, v.l, f); v.fin = f; }
+    si v.fin >= v.h { v.pas = 1; v.pasf = 1; retour 1; }
+    retour 0;
+}
