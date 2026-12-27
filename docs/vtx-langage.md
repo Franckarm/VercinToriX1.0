@@ -2531,3 +2531,39 @@ ligne) décide à sa place : `partager * 0` (jamais), `partager MOLÉCULE 0`, `p
 
 Tests : `tests/test_partage.py`.
 
+## 44. Le cube va plus vite (0.955)
+
+Rien à écrire de nouveau. Trois choses que vtx fait de lui-même dans les boucles :
+
+```
+cube toile @2 frequence 240;
+fonction peindre(x0, y0, x1, y1, large, c) {
+    pour j dans y0..y1 {
+        pour i dans x0..x1 { @toile[j * large + i] = c; }
+    }
+}
+fonction meler(a, b, k) {                       // deux couleurs, voie par voie
+    soit q = 255 - k;
+    soit rb = (((a & 0xFF00FF) * q + (b & 0xFF00FF) * k + 0x800080) >> 8) & 0xFF00FF;
+    retour rb | ((((a & 0xFF00) * q + (b & 0xFF00) * k + 0x8000) >> 8) & 0xFF00);
+}
+```
+
+- **Ce qui ne change pas sort de la boucle.** `j * large` se calcule une fois par ligne, pas une fois par point. Des entiers seulement, sans division : le
+  calculer d'avance ne peut rien changer d'autre que le temps.
+- **La page gardée d'un cube.** Un cube est fait de pages de 65 536 mots. Dans une boucle calme (rien n'y change la place des pages), chaque accès `@C[…]` garde la
+  page où il était ; le suivant ne compare plus que son numéro. Une page gardée par cube nommé : lire une texture et écrire l'image ne se gênent pas.
+- **Le bas d'un calcul.** Un mot a 128 bits. Quand un calcul finit par un masque (`& 0xFF00FF`), ou sert d'adresse, seuls ses bits bas comptent : `+ - * & | ^` et
+  les décalages se font alors dans un seul registre. Le masque écrit en hexadécimal est ce qui le dit : c'est le Hex qui donne la vitesse.
+
+| Chez Claude | 0.954 | 0.955 |
+|---|---|---|
+| peindre 1280 × 800 points | 4,7 à 5,4 ms | 1,5 à 1,8 ms |
+| y mêler une couleur, point par point | 14,8 à 15,8 ms | 6,4 à 7,1 ms |
+
+**vtx se compile plus légèrement** : la mémoire qu'il lui faut pour se forger lui-même passe de 3,5 à 2,2 Go, et son temps baisse d'un sixième.
+
+**Pour les fenêtres** : un clic bref, appuyé et relâché entre deux images, n'est plus perdu (`souris()` le montre une fois) ; `__service(46, 0)` rend la taille de la
+fenêtre telle qu'on l'a tirée (la largeur, et la hauteur au-dessus de 32 bits ; 0 : pas encore de fenêtre).
+
+Tests : `tests/test_calme.py`.

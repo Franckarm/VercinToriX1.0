@@ -2756,3 +2756,16 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - `vtx druide` : vtx.vtx (`druide_dit`), druide/voir.vtx (les yeux du conseiller).
 - Tests : `tests/test_partage.py`.
 - Version 954.
+
+## 0.955 : le cube va plus vite, vtx se compile plus légèrement
+- **Hors de la boucle** (`x_sortir_boucles`, vtxc128.vtx, dans la préparation du code machine) : une expression entière sans division, sans appel, dont aucune variable n'est posée dans
+  la boucle, et qui coûte (`x_sort_cout`) : une variable cachée `__x_i0…` posée avant (X_SMAX 24 par fonction). Les mots de Lugus ne changent pas.
+- **La page gardée** (`x_pages_de`, `x_page`, `x_page_case`, `x_page_prendre`) : à côté des vues des tableaux, dans les mêmes places du cadre (X_VMAX 8 en tout) : le
+  numéro de page (-1 : aucune) et sa place. Le nom d'une page gardée : l'étage et la partie écrite de l'adresse (`x_page_base`, au-dessus de 24 bits). Froid 29 :
+  la table des pages, puis R_PAGE. Pas avec des cubes sur le disque ou sur la carte (x_disque, x_taranis), ni une écriture dans un programme à mots ADN.
+- **Le bas d'un calcul** (`x_bas`, `x_bas_sait`, `x_plie`) : d, le nombre de bits bas qui comptent (48 pour une adresse, ceux du masque sinon) ; `>> k` permis si
+  d + k <= 64. Appelé par x_page_case et par `&` avec un nombre écrit (x2_bin).
+- **Le compilateur** : `liste()` commence à 8 places ; `grandir` reprend les blocs rendus, par taille (PLACES) ; vidé dans `compilation_rendre`.
+- **La fenêtre** (fichiers.s) : W_BREF (les boutons appuyés pas encore vus), W_LU (vus depuis l'image montrée) ; service 46 avec 0 ; ConfigureNotify sous Linux.
+- Tests : `tests/test_calme.py` ; `tests/test_vues.py` et `tests/test_partage.py` y passent aussi.
+- Version 955.

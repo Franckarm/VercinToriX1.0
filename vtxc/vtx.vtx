@@ -20,7 +20,7 @@ importer "../druide/voir.vtx" comme yeux;      // 0.954 : vtx druide
 
 // la signature des mots de vtxc128 (vtxc/vtxc128.mots) : l'intron « compilateur » des ADN rangés par cet outil. Écrite par
 // vtxc/signature_vtx.py, ou par « vtx construire » (vtx signer) ; elle ne sert à rien d'autre.
-constante SIGNATURE_COMPILATEUR = 4346112858905009113;
+constante SIGNATURE_COMPILATEUR = 14590519179731405721;
 
 // ce que l'outil retient (l'étage 2, le cube 2500)
 constante O_DOSSIER = 41943040000;      // le dossier où se cherchent les modules d'un texte gardé (l'adresse d'un texte)

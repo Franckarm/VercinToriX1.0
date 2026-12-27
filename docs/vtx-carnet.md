@@ -1687,6 +1687,8 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    *0.954 (27 décembre) : le Druide partage le travail. Une boucle dont les tours ne se gênent pas se joue sur tous les cœurs, sans rien écrire : vtx le
    prouve, le Druide mesure et décide, boucle par boucle, dans les quatre valeurs (inconnu, seule, l'équipe, variable). Les sommes d'entiers, le plus grand,
    le plus petit, les images aussi. L'erreur dite est celle du premier tour fautif. `vtx druide PROG.vtx` : chaque boucle, partagée ou non, et pourquoi.*
+   *0.955 (27 décembre) : le cube va plus vite. Ce qui ne change pas sort de la boucle ; chaque cube nommé garde sa page ouverte dans une boucle calme ;
+   un calcul qui finit par un masque hexadécimal se fait dans un seul registre. vtx se forge avec un tiers de mémoire en moins. Un clic bref ne se perd plus.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

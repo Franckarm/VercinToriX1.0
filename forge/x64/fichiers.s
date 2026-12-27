@@ -38,6 +38,8 @@
         .set W_HINST, 400
         .set W_FREQ, 408
         .set W_VK, 416                  # 0.891 : la fenêtre est montrée par la chaîne d'images de la carte (plus de dessin)
+        .set W_BREF, 424                # 0.955 : les boutons appuyés que le programme n'a pas encore vus (un clic bref ne se perd pas)
+        .set W_LU, 432                  # ceux qu'il a vus depuis l'image montrée
         .set W_FILE, 512
         .set W_BAS, 1536
         .set W_MSG, 2048
@@ -2606,7 +2608,13 @@ io_fenetre_\s:
         mov rdx, r14
         shr rdx, 32
         test eax, eax
-        jz 90f
+        jnz 77f
+        mov eax, [r13 + W_CW]           # 0.955 : 0 : la taille de la fenêtre, telle qu'on l'a tirée (la largeur, la hauteur au-dessus de 32 bits)
+        mov edx, [r13 + W_CH]           # (pas encore de fenêtre : 0)
+        shl rdx, 32
+        or rax, rdx
+        jmp 91f
+77:
         test edx, edx
         jz 90f
         cmp eax, 4096
@@ -2720,9 +2728,15 @@ io_fenetre_\s:
         call io_wus_\s
 22:     mov [r13 + W_DERN], rax
         call io_wblit_\s
+        mov rax, [r13 + W_LU]
+        not rax
+        and [r13 + W_BREF], rax
+        mov qword ptr [r13 + W_LU], 0
         mov rax, [r13 + W_FERME]
         jmp 91f
-30:     mov rax, [r13 + W_SOURIS]
+30:     mov rax, [r13 + W_BREF]         # 0.955 : un bouton appuyé puis relâché entre deux lectures se voit quand même, une image
+        or [r13 + W_LU], rax
+        or rax, [r13 + W_SOURIS]
         jmp 91f
 31:     mov rax, [r13 + W_QH]
         cmp rax, [r13 + W_QT]
@@ -3101,10 +3115,13 @@ io_wproc_\s:
         or eax, edx
         or eax, r10d
         mov [rbx + W_SOURIS], rax
-48:     cmp edi, 0x201                  # un bouton appuyé : la fenêtre tient la souris ; tous relâchés : elle la rend
+48:     mov eax, 1 << 24
+        cmp edi, 0x201                  # un bouton appuyé : la fenêtre tient la souris ; tous relâchés : elle la rend
         je 45f
+        add eax, eax
         cmp edi, 0x204
         je 45f
+        add eax, eax
         cmp edi, 0x207
         je 45f
         cmp edi, 0x202
@@ -3114,7 +3131,8 @@ io_wproc_\s:
         cmp edi, 0x208
         je 46f
         jmp 98f
-45:     mov rcx, rsi
+45:     or [rbx + W_BREF], rax
+        mov rcx, rsi
         call [rbx + 8 * 10]             # SetCapture
         jmp 98f
 46:     test r8d, 0x13
@@ -3265,7 +3283,13 @@ io_wproc_\s:
         mov rdx, r14
         shr rdx, 32
         test eax, eax
-        jz 90f
+        jnz 77f
+        mov eax, [r13 + W_CW]           # 0.955 : 0 : la taille de la fenêtre, telle qu'on l'a tirée (la largeur, la hauteur au-dessus de 32 bits)
+        mov edx, [r13 + W_CH]           # (pas encore de fenêtre : 0)
+        shl rdx, 32
+        or rax, rdx
+        jmp 91f
+77:
         test edx, edx
         jz 90f
         cmp eax, 4096
@@ -3274,9 +3298,11 @@ io_wproc_\s:
         ja 90f
         mov [r13 + W_L], rax
         mov [r13 + W_H], rdx
+        cmp qword ptr [r13 + W_HWND], 0  # 0.955 : la fenêtre ouverte garde la taille qu'on lui a donnée en la tirant
+        jne 78f
         mov [r13 + W_CW], rax
         mov [r13 + W_CH], rdx
-        imul rax, rdx
+78:     imul rax, rdx
         cmp rax, [r13 + W_BUFN]
         jbe 13f
         mov rsi, rax
@@ -3325,9 +3351,15 @@ io_wproc_\s:
         call io_xus_\s
 22:     mov [r13 + W_DERN], rax
         call io_ximage_\s
+        mov rax, [r13 + W_LU]
+        not rax
+        and [r13 + W_BREF], rax
+        mov qword ptr [r13 + W_LU], 0
         mov rax, [r13 + W_FERME]
         jmp 91f
-30:     mov rax, [r13 + W_SOURIS]
+30:     mov rax, [r13 + W_BREF]         # 0.955 : un bouton appuyé puis relâché entre deux lectures se voit quand même, une image
+        or [r13 + W_LU], rax
+        or rax, [r13 + W_SOURIS]
         jmp 91f
 31:     mov rax, [r13 + W_QH]
         cmp rax, [r13 + W_QT]
@@ -4008,6 +4040,12 @@ io_xevenement_\s:
         je 30f
         cmp eax, 17                     # DestroyNotify
         je 31f
+        cmp eax, 22                     # ConfigureNotify (0.955) : la taille de la fenêtre qu'on tire
+        jne 99f
+        movzx eax, word ptr [r13 + X_EV + 20]
+        movzx edx, word ptr [r13 + X_EV + 22]
+        mov [r13 + W_CW], rax
+        mov [r13 + W_CH], rdx
         jmp 99f
 30:     mov eax, [r13 + X_EV + 12]       # ClientMessage : WM_DELETE_WINDOW
         cmp eax, [r13 + X_WMDEL]
@@ -4089,6 +4127,8 @@ io_xevenement_\s:
 49:     cmp ecx, 4
         jne 51f
         or r8d, r10d
+        shl r10, 24
+        or [r13 + W_BREF], r10
         jmp 47f
 51:     not r10d
         and r8d, r10d
