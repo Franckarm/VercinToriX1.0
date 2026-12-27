@@ -2526,7 +2526,9 @@ vite), **variable** (les deux se sont vus : il remesure).
 si les tours s'étaient joués l'un après l'autre, même si un tour plus loin est tombé avant.
 
 À savoir : une boucle seule l'est souvent à cause d'une variable qui passe d'un tour à l'autre, ou d'une fonction qui écrit ; `soit` dans la boucle, et rendre une
-valeur au lieu de l'écrire, suffisent souvent. Une boucle `en bandes` garde son sens : là, c'est vous qui promettez. Un gène de l'ARN du Druide (`druide.arn`, une
+valeur au lieu de l'écrire, suffisent souvent. Une boucle `en bandes` garde son sens : là, c'est vous qui promettez. Depuis la 0.959, `vtx druide` la dit aussi :
+« sur tous les cœurs », ou « mais dans un seul fil », avec la fonction et la ligne en cause : une boucle qui prend dans la mémoire (un tableau, un objet, plusieurs
+valeurs rendues) ne peut pas encore se partager. Un gène de l'ARN du Druide (`druide.arn`, une
 ligne) décide à sa place : `partager * 0` (jamais), `partager MOLÉCULE 0`, `partager * 2` (toujours).
 
 Tests : `tests/test_partage.py`.
@@ -2821,3 +2823,12 @@ Avant, le premier guillemet de l'accolade fermait le texte. Un texte écrit dans
 son nom.
 
 Un exemple : `taranis/carte_application.vtx`. Tests : `tests/test_carte_application.py`, `tests/ecriture/formes.vtx`.
+
+## 48. Ce que vtx dit de plus (0.959)
+
+- `vtx druide` : les boucles « en bandes », sur tous les cœurs ou dans un seul fil, et pourquoi (section 43).
+- `vtx forger PROG.vtx -o NOM` quand le programme d'avant tourne encore, ou quand le dossier n'existe pas : vtx le dit et rend 1. Avant, il disait « écrit » sans avoir rien écrit.
+- Sur la carte graphique, une petite différence (`(w >> 24) & 255 - (w >> 56)`) et le reste d'un nombre négatif s'écrivent autrement, toujours en 64 bits : le pilote d'une carte
+  NVIDIA (621.47) se trompait sur la première écriture. Rien à changer dans vos programmes ; les forger de nouveau suffit.
+
+La 0.959 est surtout celle de Gobatix : la retopologie vivante et la peau Hex (`gobatix/LISEZMOI.md`).

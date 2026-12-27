@@ -1,0 +1,212 @@
+// La peau Hex. Le tissu de la retopologie porte la forme ; le détail se dit en chiffres, un par point.
+//   Coupez un morceau de peau en deux dans chaque sens : quatre morceaux, un quit dit lequel. Il est deux fois plus petit, et ce qui dépasse du plat l'est quatre fois : un quit encore. Deux pas : seize
+//   morceaux, seize fois moins de relief. Un chiffre Hex pour la place, un chiffre Hex pour le relief : une surface compte en base 4.
+//   Le chiffre dit de combien la vraie peau dépasse de ce que l'on prévoyait : 0, rien ; 1 à 7, dehors ; F à 9, dedans ; 8, variable : trop loin pour un chiffre (une arête vive), la hauteur s'écrit alors
+//   en entier, quatre chiffres. Ce que l'on prévoit vient des coins : leurs pentes bombent déjà la face.
+//   Une arête est écrite une fois, et ses deux faces la lisent, l'une à l'envers (l'anticube) : il n'y a jamais de fente. Une animation ne bouge que les coins ; le détail suit.
+dunon;
+importer "matiere.vtx" comme ma;
+importer "vue.vtx" comme vu;
+importer "vannerie.vtx" comme va;
+importer "croix.vtx" comme cr;
+importer "tissu.vtx" comme ti;
+importer "soins.vtx" comme so;
+
+cube reliefs @2 frequence 129;                 // par arête, 4 places : ses trois hauteurs entre ses deux bouts ; en FONDS, par face, 16 places : les neuf du milieu (en 1/65536 de point)
+cube adn_ @2 frequence 128;                    // le tissu, gardé pendant que la peau est dépliée : les sommets (8 mots), puis en FACES_ les faces (4 mots)
+constante FONDS = 1 << 22; constante FACES_ = 1 << 23;
+constante N = 4;                               // une face : quatre morceaux de côté
+constante COURBE = 45;                         // au-delà de tant de centièmes, une arête est vive : ses pentes ne prévoient rien
+
+// cran : ce qui tombe d'une place pour tenir en seize bits (8 : un cube de 256 points ; 9 : de 512 ; 10 : de 1024) ; lue : elle vient d'un fichier ; pas : ce que vaut un chiffre, en 1/65536 de point ; ns, nf : le tissu ; depliee : 1 si la Vannerie montre la peau ; vides : les cases où tout est 0, pour cent ; variables : pour mille
+structure Peau { cran, lue, pas, ns, nf, depliee, prete, octets, vides, variables, ecart, perdus, limes }
+fonction neuve(): Peau { retour Peau { }; }
+
+// ---- le tissu, tel qu'il s'écrira : les places sur seize bits, les pentes sur deux fois huit. La peau se mesure sur ce tissu-là : qui le relit retrouve les mêmes hauteurs
+fonction replier(x) { retour ma.entre(x, 0 - 127, 127); }
+fonction pente_ecrite(x, y, z) {                                                            // la sphère, dépliée sur un carré
+    soit s = max(1, abs(x) + abs(y) + abs(z)); soit u = cr.arrondi(x * 127, s); soit v = cr.arrondi(y * 127, s); si z < 0 { soit a = (127 - abs(v)) * si u >= 0 { 1 } sinon { 0 - 1 }; soit b = (127 - abs(u)) * si v >= 0 { 1 } sinon { 0 - 1 }; u = a; v = b; }
+    retour (replier(u) + 128) | ((replier(v) + 128) << 8);
+}
+fonction pente_lue(w): (entier, entier, entier) {
+    soit u = (w & 255) - 128; soit v = (w >> 8) - 128; soit z = 127 - abs(u) - abs(v); si z < 0 { soit a = (127 - abs(v)) * si u >= 0 { 1 } sinon { 0 - 1 }; soit b = (127 - abs(u)) * si v >= 0 { 1 } sinon { 0 - 1 }; u = a; v = b; }
+    retour va.unite(u * 1024, v * 1024, z * 1024);
+}
+fonction fixer(s, cran) {
+    soit p = va.SOM * s; pour k dans 0..3 { @va.sommets[p + k] = ma.entre((@va.sommets[p + k] + (1 << (cran - 1))) .>> cran, 0, 65535) << cran; }
+    (soit x, soit y, soit z) = pente_lue(pente_ecrite(@va.sommets[p + va.PENTE], @va.sommets[p + va.PENTE + 1], @va.sommets[p + va.PENTE + 2])); @va.sommets[p + va.PENTE] = x; @va.sommets[p + va.PENTE + 1] = y; @va.sommets[p + va.PENTE + 2] = z;
+}
+
+// ---- une face : ses coins (une face de trois côtés a son dernier coin deux fois), un point (i, j) de 0 à 4, sa pente
+fonction coin(f, k, q) { retour @va.sommets[va.SOM * @va.faces[va.FAC * f + k] + q]; }
+fonction melange(f, i, j, q) { retour coin(f, 0, q) * (N - i) * (N - j) + coin(f, 1, q) * i * (N - j) + coin(f, 2, q) * i * j + coin(f, 3, q) * (N - i) * j; }
+fonction pente_de(f, i, j): (entier, entier, entier) {
+    soit x = melange(f, i, j, va.PENTE); soit y = melange(f, i, j, va.PENTE + 1); soit z = melange(f, i, j, va.PENTE + 2); soit l = cr.norme(x, y, z); si l < 64 { retour (0, 0, 0); } retour (x * 16384 / l, y * 16384 / l, z * 16384 / l);
+}
+fonction point(f, i, j, h): (entier, entier, entier) {
+    (soit x, soit y, soit z) = pente_de(f, i, j); retour ((melange(f, i, j, 0) .>> 4) + ((x * h) .>> 14), (melange(f, i, j, 1) .>> 4) + ((y * h) .>> 14), (melange(f, i, j, 2) .>> 4) + ((z * h) .>> 14));
+}
+// ce que les pentes des deux bouts d'une arête disent déjà de son milieu : un cubique
+fonction arc(f, a, b, t) {
+    soit x = coin(f, b, 0) - coin(f, a, 0); soit y = coin(f, b, 1) - coin(f, a, 1); soit z = coin(f, b, 2) - coin(f, a, 2); soit l = cr.norme(x, y, z);
+    soit p = (x * coin(f, a, va.PENTE) + y * coin(f, a, va.PENTE + 1) + z * coin(f, a, va.PENTE + 2)) .>> 10; soit q = (x * coin(f, b, va.PENTE) + y * coin(f, b, va.PENTE + 1) + z * coin(f, b, va.PENTE + 2)) .>> 10;
+    si max(abs(p), abs(q)) * 100 > l * COURBE { retour 0; } retour (t * t * (N - t) * q - t * (N - t) * (N - t) * p) .>> 6;
+}
+fonction bombe(f, i, j) { retour (arc(f, 0, 1, i) * (N - j) + arc(f, 3, 2, i) * j + arc(f, 0, 3, j) * (N - i) + arc(f, 1, 2, j) * i) .>> 2; }
+
+// la hauteur de la vraie peau au-dessus du point (i, j), le long de sa pente ; là où l'on ne trouve pas la peau, ce que l'on prévoyait
+constante RIEN = 1 << 40;
+fonction hauteur(m: ma.Matiere, f, i, j, loin) {
+    (soit nx, soit ny, soit nz) = pente_de(f, i, j); si nx == 0 && ny == 0 && nz == 0 { retour RIEN; } soit x = melange(f, i, j, 0) .>> 4; soit y = melange(f, i, j, 1) .>> 4; soit z = melange(f, i, j, 2) .>> 4;
+    soit dedans = va.plein(m, x, y, z); soit u = 0; soit k = 0;
+    tantque k * 32768 < loin {
+        k += 1; soit e = si dedans { k * 32768 } sinon { 0 - k * 32768 };
+        si va.plein(m, x + ((nx * e) .>> 14), y + ((ny * e) .>> 14), z + ((nz * e) .>> 14)) == dedans { u = e; continuer; }
+        soit v = e; pour q dans 0..8 { soit h = (u + v) .>> 1; si va.plein(m, x + ((nx * h) .>> 14), y + ((ny * h) .>> 14), z + ((nz * h) .>> 14)) == dedans { u = h; } sinon { v = h; } } retour u;
+    }
+    retour RIEN;
+}
+
+// ---- les arêtes : chacune un numéro ; vue de la face f, l'arête k va du coin k au suivant. Écrite du plus petit sommet au plus grand
+fonction bouts(f, k): (entier, entier) { soit a = @va.faces[va.FAC * f + k]; soit b = @va.faces[va.FAC * f + ((k + 1) & 3)]; retour (min(a, b), max(a, b)); }
+cube numeros_ @2 frequence 112;                // par côté de face : le numéro de son arête, plus un ; 0 : le côté replié d'un triangle
+fonction numeroter(nf) {
+    jeter_cube(2, 127); jeter_cube(2, 112); soit n = 0; pour f dans 0..nf { pour k dans 0..4 { (soit a, soit b) = bouts(f, k); si a == b { continuer; } soit o = so.arete(a, b, 1); si @so.aretes_[o] == 0 { n += 1; @so.aretes_[o] = n; } @numeros_[4 * f + k] = @so.aretes_[o]; } } retour n;
+}
+fonction numero(f, k) { retour @numeros_[4 * f + k] - 1; }
+fonction a_l_endroit(f, k) { retour @va.faces[va.FAC * f + k] < @va.faces[va.FAC * f + ((k + 1) & 3)]; }
+fonction sur_l_arete(k, t): (entier, entier) { retour selon k { 0 { (t, 0) } 1 { (N, t) } 2 { (N - t, N) } autre { (0, N - t) } }; }
+fonction lieu_(k, r): (entier, entier) { si k < 4 { retour sur_l_arete(k, r + 1); } retour (r / 3 + 1, r % 3 + 1); }                          // le r-ième point de l'arête k ; k = 4 : du milieu de la face
+// où se range la hauteur du point (i, j) ; -1 : un coin, toujours 0 ; -2 : l'arête repliée d'un triangle
+fonction place(f, i, j) {
+    si (i == 0 || i == N) && (j == 0 || j == N) { retour -1; } si i > 0 && i < N && j > 0 && j < N { retour FONDS + 16 * f + 3 * (i - 1) + j - 1; }
+    soit k = si j == 0 { 0 } sinon si i == N { 1 } sinon si j == N { 2 } sinon { 3 }; soit t = si k == 0 { i } sinon si k == 1 { j } sinon si k == 2 { N - i } sinon { N - j }; soit e = numero(f, k); si e < 0 { retour -2; } si !a_l_endroit(f, k) { t = N - t; } retour 4 * e + t - 1;
+}
+
+// ---- mesurer : les chiffres de toute la peau, d'après la matière. Les hauteurs gardées sont celles qu'on relira
+fonction mesurer(m: ma.Matiere, t: va.Tresse, p: Peau) {
+    m.coque = t.coque; p.cran = si m.n > 512 { 10 } sinon si m.n > 256 { 9 } sinon { 8 }; p.lue = 0; soit cran = p.cran; soit loin = (si t.coque { 2 } sinon { 6 }) * t.gp;
+    pour lot dans 0..(t.ns + 255) >> 8 en bandes { pour s dans lot << 8..min(t.ns, (lot + 1) << 8) { fixer(s, cran); } }
+    p.ns = t.ns; p.nf = t.nf; soit ne = numeroter(t.nf); jeter_cube(2, 129);
+    pour lot dans 0..(t.nf + 31) >> 5 en bandes { pour f dans lot << 5..min(t.nf, (lot + 1) << 5) { mesurer_face(m, f, loin); } } m.coque = 0;
+    p.perdus = 0; p.limes = 0; pour tour dans 0..3 { p.limes += limer(t); } soit histoire = tableau(1024); soit n = 0;                                  // de combien la peau dépasse du prévu, par 1/64 de point
+    pour f dans 0..t.nf { pour i dans 0..N + 1 { pour j dans 0..N + 1 { soit o = place(f, i, j); si o < 0 || (o < FONDS && !premier(f, i, j)) { continuer; } soit h = @reliefs[o]; si h == RIEN { p.perdus += 1; @reliefs[o] = bombe(f, i, j); continuer; } soit e = min(1023, abs(h - bombe(f, i, j)) >> 10); histoire[e] = histoire[e] + 1; n += 1; } } }
+    // un chiffre va jusqu'à sept pas et demi : le plus petit pas qui laisse au plus trois points sur cent à « variable », et pas moins d'un seizième de point : au-delà, on n'écrirait que du bruit
+    soit reste = n; soit k = 0; tantque k < 1023 && reste * 100 > 3 * n { reste -= histoire[k]; k += 1; } p.pas = max(4096, k * 1024 * 2 / 15);
+    p.octets = compter(t, p, ne); p.prete = 1; retour p.octets;
+}
+// limer : au fond d'un pli, le rayon trouve parfois une autre peau. Un point qui dépasse tous ses voisins de plus d'un demi petit carré est une épine : il prend leur milieu. (Une marche,
+// une crête, ont des voisins à leur hauteur : on n'y touche pas.) Un point sans peau prend aussi le milieu de ses voisins
+fonction limer(t: va.Tresse) {
+    soit n = 0; soit v = tableau(25);
+    pour f dans 0..t.nf {
+        soit cote = (cr.norme(coin(f, 1, 0) - coin(f, 0, 0), coin(f, 1, 1) - coin(f, 0, 1), coin(f, 1, 2) - coin(f, 0, 2)) + cr.norme(coin(f, 3, 0) - coin(f, 0, 0), coin(f, 3, 1) - coin(f, 0, 1), coin(f, 3, 2) - coin(f, 0, 2))) / (2 * N);
+        pour i dans 0..N + 1 { pour j dans 0..N + 1 { soit o = place(f, i, j); v[5 * i + j] = si o < 0 { 0 } sinon si @reliefs[o] == RIEN { RIEN } sinon { @reliefs[o] - bombe(f, i, j) }; } }
+        pour i dans 0..N + 1 { pour j dans 0..N + 1 {
+            soit o = place(f, i, j); si o < 0 || (o < FONDS && !premier(f, i, j)) { continuer; }
+            soit bas = RIEN; soit haut = 0 - RIEN; soit total = 0; soit k = 0; pour q dans 0..4 { soit a = i + [1, -1, 0, 0][q]; soit b = j + [0, 0, 1, -1][q]; si a < 0 || b < 0 || a > N || b > N { continuer; } soit h = v[5 * a + b]; si h == RIEN { continuer; } bas = min(bas, h); haut = max(haut, h); total += h; k += 1; }
+            si k == 0 { continuer; } soit milieu = si k > 2 { (total - bas - haut) / (k - 2) } sinon { total / k }; soit h = v[5 * i + j]; si h != RIEN && h <= haut + cote / 2 && h >= bas - cote / 2 { continuer; } v[5 * i + j] = milieu; @reliefs[o] = bombe(f, i, j) + milieu; n += 1;
+        } }
+    }
+    retour n;
+}
+// d'une arête, la première face qui la lit est celle qui l'écrit
+fonction premier(f, i, j) { soit k = si j == 0 { 0 } sinon si i == N { 1 } sinon si j == N { 2 } sinon { 3 }; retour a_l_endroit(f, k); }
+fonction mesurer_face(m: ma.Matiere, f, loin) {
+    pour i dans 0..N + 1 { pour j dans 0..N + 1 { soit o = place(f, i, j); si o < 0 || (o < FONDS && !premier(f, i, j)) { continuer; } @reliefs[o] = hauteur(m, f, i, j, loin); } }
+}
+// le chiffre d'un point : (le chiffre, la hauteur qu'on relira)
+fonction chiffrer(h, prevu, pas): (entier, entier) {
+    soit q = cr.arrondi(h - prevu, pas); si abs(q) <= 7 { retour (q & 15, prevu + q * pas); } soit g = ma.entre(cr.arrondi((h - prevu) * 16, pas), 0 - 32767, 32767); si abs(g) < 122 { g = si g < 0 { 0 - 122 } sinon { 122 }; }              // (jamais si près qu'un chiffre aurait suffi)
+    retour (8 | ((g & 65535) << 4), prevu + ((g * pas) .>> 4));
+}
+fonction compter(t: va.Tresse, p: Peau, ne) {                                                // pose les hauteurs qu'on relira ; rend les octets des chiffres
+    soit demis = 0; soit vides = 0; soit cases = 0; soit points = 0; soit var_ = 0; soit ecarts = 0;
+    pour f dans 0..t.nf {
+        pour k dans 0..5 {
+            si k < 4 && (numero(f, k) < 0 || !a_l_endroit(f, k)) { continuer; } soit moi = 0; soit rien = 1; cases += 1;
+            pour r dans 0..[3, 3, 3, 3, 9][k] { (soit i, soit j) = lieu_(k, r); soit o = place(f, i, j); (soit c, soit h) = chiffrer(@reliefs[o], bombe(f, i, j), p.pas); ecarts += abs(h - @reliefs[o]); @reliefs[o] = h; moi += si c & 15 == 8 { 5 } sinon { 1 }; var_ += c & 15 == 8; si c != 0 { rien = 0; } points += 1; }
+            si rien { vides += 1; } sinon { demis += moi; }
+        }
+    }
+    p.vides = vides * 100 / max(1, cases); p.variables = var_ * 1000 / max(1, points); p.ecart = ecarts * 1000 / max(1, points) >> 16; retour demis / 2 + cases / 8 + 1;
+}
+
+// ---- déplier : la peau, en petits carrés, dans la Vannerie (le tissu attend dans son ADN) ; replier : le tissu revient. Les coins gardent leur place ; puis viennent les points des arêtes, une fois
+// chacun, et ceux du milieu des faces : tout reste cousu
+constante GRILLE = 3 << 22;                    // dans adn_ : par face, 25 places : les numéros de ses points
+constante LE_PLUS = 31000;                     // de faces, pour les déplier dans la Vannerie
+fonction deplier(t: va.Tresse, p: Peau) {
+    si p.depliee || !p.prete || t.nf > LE_PLUS { retour 0; } soit nf = t.nf; soit ns = t.ns; soit ne = numeroter(nf); soit milieu = ns + 3 * ne;
+    pour s dans 0..ns { pour k dans 0..3 { @adn_[8 * s + k] = @va.sommets[va.SOM * s + k]; @adn_[8 * s + 3 + k] = @va.sommets[va.SOM * s + va.PENTE + k]; } @adn_[8 * s + 6] = @va.sommets[va.SOM * s + va.COUL]; } pour f dans 0..nf { pour k dans 0..4 { @adn_[FACES_ + 4 * f + k] = @va.faces[va.FAC * f + k]; } }
+    pour f dans 0..nf { pour i dans 0..N + 1 { pour j dans 0..N + 1 {
+        soit o = place(f, i, j); soit c = si i * 2 > N { si j * 2 > N { 2 } sinon { 1 } } sinon { si j * 2 > N { 3 } sinon { 0 } }; soit s = @va.faces[va.FAC * f + c];
+        si o >= 0 {
+            soit h = @reliefs[o]; soit d = va.COUL; soit couleur = coin(f, c, d); s = si o < FONDS { ns + 3 * (o >> 2) + (o & 3) } sinon { milieu + 9 * f + 3 * (i - 1) + j - 1 };
+            si o >= FONDS || premier(f, i, j) { (soit x, soit y, soit z) = point(f, i, j, h); soit q = va.SOM * s; @va.sommets[q] = x; @va.sommets[q + 1] = y; @va.sommets[q + 2] = z; @va.sommets[q + va.COUL] = couleur; }
+        }
+        @adn_[GRILLE + 25 * f + 5 * i + j] = s;
+    } } }
+    t.ns = milieu + 9 * nf; t.nf = 16 * nf;
+    pour f dans 0..nf { pour i dans 0..N { pour j dans 0..N { soit o = va.FAC * (16 * f + 4 * i + j); soit a = GRILLE + 25 * f + 5 * i + j; @va.faces[o] = @adn_[a]; @va.faces[o + 1] = @adn_[a + 5]; @va.faces[o + 2] = @adn_[a + 6]; @va.faces[o + 3] = @adn_[a + 1]; } } }
+    // la pente de chaque point : la somme de celles de ses petits carrés
+    pour s dans 0..t.ns { soit q = va.SOM * s; pour k dans 0..3 { @va.sommets[q + va.PENTE + k] = 0; } }
+    pour f dans 0..t.nf { (soit x, soit y, soit z) = penchant(f); pour k dans 0..va.cotes(f) { soit q = va.SOM * @va.faces[va.FAC * f + k] + va.PENTE; @va.sommets[q] = @va.sommets[q] + x; @va.sommets[q + 1] = @va.sommets[q + 1] + y; @va.sommets[q + 2] = @va.sommets[q + 2] + z; } }
+    pour lot dans 0..(t.ns + 255) >> 8 en bandes { pour s dans lot << 8..min(t.ns, (lot + 1) << 8) { soit q = va.SOM * s + va.PENTE; (soit x, soit y, soit z) = va.unite(@va.sommets[q], @va.sommets[q + 1], @va.sommets[q + 2]); @va.sommets[q] = x; @va.sommets[q + 1] = y; @va.sommets[q + 2] = z; } }
+    p.depliee = 1; retour 1;
+}
+fonction penchant(f): (entier, entier, entier) {
+    soit ax = (coin(f, 2, 0) - coin(f, 0, 0)) .>> 8; soit ay = (coin(f, 2, 1) - coin(f, 0, 1)) .>> 8; soit az = (coin(f, 2, 2) - coin(f, 0, 2)) .>> 8; soit bx = (coin(f, 3, 0) - coin(f, 1, 0)) .>> 8; soit by = (coin(f, 3, 1) - coin(f, 1, 1)) .>> 8; soit bz = (coin(f, 3, 2) - coin(f, 1, 2)) .>> 8;
+    retour (ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+}
+fonction replier_la_peau(t: va.Tresse, p: Peau) {
+    si !p.depliee { retour; } p.depliee = 0; t.ns = p.ns; t.nf = p.nf;
+    pour s dans 0..t.ns { pour k dans 0..3 { @va.sommets[va.SOM * s + k] = @adn_[8 * s + k]; @va.sommets[va.SOM * s + va.PENTE + k] = @adn_[8 * s + 3 + k]; } @va.sommets[va.SOM * s + va.COUL] = @adn_[8 * s + 6]; } pour f dans 0..t.nf { pour k dans 0..4 { @va.faces[va.FAC * f + k] = @adn_[FACES_ + 4 * f + k]; } }
+}
+
+// ---- le fichier .peau : « PEAU », la version, le pas, combien de sommets et de faces ; le tissu ; puis, case par case, un signe (tout est 0, ou non), et tous les chiffres à la suite
+structure Encre { f, moitie, reste, n }
+fonction octet(e: Encre, x) { ecrire_car(e.f, x & 255); e.n += 1; }
+fonction mot(e: Encre, x) { pour k dans 0..4 { octet(e, x >> (8 * k)); } }
+fonction chiffre(e: Encre, x) { si e.moitie { octet(e, e.reste | ((x & 15) << 4)); e.moitie = 0; } sinon { e.reste = x & 15; e.moitie = 1; } }
+fonction saut(e: Encre, x) { soit w = si x >= 0 { 2 * x } sinon { 0 - 2 * x - 1 }; tantque w > 127 { octet(e, 128 | (w & 127)); w = w >> 7; } octet(e, w); }                              // un écart : petit, un octet suffit
+fonction ecrire(t: va.Tresse, p: Peau, nom: texte) {
+    soit f = ouvrir_ecriture("octets:" + nom); si f == -1 { retour 0; } soit e = Encre { f: f }; replier_la_peau(t, p); numeroter(t.nf);
+    pour c dans [80, 69, 65, 85, 1, p.cran] { octet(e, c); } mot(e, p.pas); mot(e, t.ns); mot(e, t.nf);
+    pour s dans 0..t.ns { soit o = va.SOM * s; pour k dans 0..3 { soit x = @va.sommets[o + k] >> p.cran; octet(e, x); octet(e, x >> 8); } soit w = pente_ecrite(@va.sommets[o + va.PENTE], @va.sommets[o + va.PENTE + 1], @va.sommets[o + va.PENTE + 2]); octet(e, w); octet(e, w >> 8); soit c = @va.sommets[o + va.COUL]; octet(e, c >> 16); octet(e, c >> 8); octet(e, c); }
+    soit avant = [0, 0, 0, 0]; pour g dans 0..t.nf { pour k dans 0..4 { soit v = @va.faces[va.FAC * g + k]; saut(e, v - avant[k]); avant[k] = v; } }
+    // les signes, huit par octet ; puis les chiffres
+    soit huit = 0; soit nh = 0; soit suite: entier[] = [];
+    pour g dans 0..t.nf { pour k dans 0..5 {
+        si k < 4 && (numero(g, k) < 0 || !a_l_endroit(g, k)) { continuer; } soit rien = 1; soit moi: entier[] = [];
+        pour r dans 0..[3, 3, 3, 3, 9][k] { (soit i, soit j) = lieu_(k, r); (soit c, soit h) = chiffrer(@reliefs[place(g, i, j)], bombe(g, i, j), p.pas); ajouter(moi, c); si c != 0 { rien = 0; } }
+        huit = huit | (!rien << nh); nh += 1; si nh == 8 { octet(e, huit); huit = 0; nh = 0; } si !rien { pour c dans moi { ajouter(suite, c); } }
+    } }
+    si nh > 0 { octet(e, huit); } pour c dans suite { chiffre(e, c); si c & 15 == 8 { pour k dans 1..5 { chiffre(e, c >> (4 * k)); } } } si e.moitie { chiffre(e, 0); }
+    fermer(f); p.octets = e.n; retour e.n;
+}
+structure Lecture { f, n, moitie, reste }
+fonction octet_lu(l: Lecture) { l.n += 1; retour max(0, lire_car(l.f)); }
+fonction mot_lu(l: Lecture) { soit x = 0; pour k dans 0..4 { x = x | (octet_lu(l) << (8 * k)); } retour x; }
+fonction chiffre_lu(l: Lecture) { si l.moitie { l.moitie = 0; retour l.reste; } soit x = octet_lu(l); l.moitie = 1; l.reste = x >> 4; retour x & 15; }
+fonction saut_lu(l: Lecture) { soit w = 0; soit k = 0; tantque k < 35 { soit x = octet_lu(l); w = w | ((x & 127) << k); si x < 128 { arrêter; } k += 7; } retour si w & 1 == 0 { w >> 1 } sinon { 0 - (w >> 1) - 1 }; }
+fonction lire(t: va.Tresse, p: Peau, nom: texte) {                                         // 1 : lue ; 0 : ce n'est pas une peau
+    soit f = ouvrir_lecture("octets:" + nom); si f == -1 { retour 0; } soit l = Lecture { f: f }; pour c dans [80, 69, 65, 85, 1] { si octet_lu(l) != c { fermer(f); retour 0; } } p.cran = octet_lu(l); si p.cran < 8 || p.cran > 10 { fermer(f); retour 0; }
+    p.pas = mot_lu(l); t.ns = mot_lu(l); t.nf = mot_lu(l); si t.ns > va.GRANDS || t.nf > va.GRANDS { t.ns = 0; t.nf = 0; fermer(f); retour 0; } p.ns = t.ns; p.nf = t.nf; p.depliee = 0; p.lue = 1;
+    pour s dans 0..t.ns { soit o = va.SOM * s; pour k dans 0..3 { soit x = octet_lu(l); x = x | (octet_lu(l) << 8); @va.sommets[o + k] = x << p.cran; } soit w = octet_lu(l); w = w | (octet_lu(l) << 8); (soit x, soit y, soit z) = pente_lue(w); @va.sommets[o + va.PENTE] = x; @va.sommets[o + va.PENTE + 1] = y; @va.sommets[o + va.PENTE + 2] = z; soit c = octet_lu(l); c = (c << 8) | octet_lu(l); c = (c << 8) | octet_lu(l); @va.sommets[o + va.COUL] = c; }
+    soit avant = [0, 0, 0, 0]; pour g dans 0..t.nf { pour k dans 0..4 { avant[k] = ma.entre(avant[k] + saut_lu(l), 0, max(0, t.ns - 1)); @va.faces[va.FAC * g + k] = avant[k]; } }
+    numeroter(t.nf); jeter_cube(2, 129); soit signes: entier[] = []; soit cases = 0; pour g dans 0..t.nf { pour k dans 0..5 { cases += k == 4 || (numero(g, k) >= 0 && a_l_endroit(g, k)); } } pour i dans 0..(cases + 7) / 8 { ajouter(signes, octet_lu(l)); }
+    soit n = 0;
+    pour g dans 0..t.nf { pour k dans 0..5 {
+        si k < 4 && (numero(g, k) < 0 || !a_l_endroit(g, k)) { continuer; } soit ecrite = (signes[n >> 3] >> (n & 7)) & 1; n += 1;
+        pour r dans 0..[3, 3, 3, 3, 9][k] {
+            (soit i, soit j) = lieu_(k, r); soit prevu = bombe(g, i, j); soit o = place(g, i, j); si !ecrite { @reliefs[o] = prevu; continuer; }
+            soit c = chiffre_lu(l); si c != 8 { @reliefs[o] = prevu + (si c > 8 { c - 16 } sinon { c }) * p.pas; continuer; } soit g_ = 0; pour q dans 0..4 { g_ = g_ | (chiffre_lu(l) << (4 * q)); } si g_ > 32767 { g_ -= 65536; } @reliefs[o] = prevu + ((g_ * p.pas) .>> 4);
+        }
+    } }
+    fermer(f); p.octets = l.n; p.prete = 1; t.faite = 1; retour 1;
+}
+// tout le tissu, ou toute la peau dépliée, en un nombre : pareil au bit près, ou non
+fonction somme_du_tissu(t: va.Tresse) {
+    soit a = 0; pour s dans 0..t.ns { pour k dans [0, 1, 2, va.COUL, va.PENTE, va.PENTE + 1, va.PENTE + 2] { a = a * 31 + @va.sommets[va.SOM * s + k]; } } pour f dans 0..t.nf { pour k dans 0..4 { a = a * 31 + @va.faces[va.FAC * f + k]; } } retour a;
+}

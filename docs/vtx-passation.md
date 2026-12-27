@@ -2845,3 +2845,34 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
   (les polygones, leurs fichiers), `potions.vtx` et `recettes.vtx` (le Druide), `seance.vtx` (ce qu'il mesure), `outils.vtx` (les icônes). La vue de la carte et celle du
   processeur sont le même calcul : deux de plus grand écart sur 255. `gobatix/ancien/` : ce que Gergovie 2 lit encore.
 - Tests : `tests/test_gobatix.py` (et `tests/gobatix/epreuve.vtx`), `tests/test_carte_application.py`. Version 958.
+
+## 0.959 : la retopologie vivante, la peau Hex
+
+- **Le chemin** (`gobatix/`) : `vannerie.vtx` (la peau fine : une case, un sommet par peau qui la traverse ; `poser_et_tisser` ôte les grains de moins de 54 faces et, dans la coque,
+  les creux enfermés, puis bouche les fentes de moins de quatre points), `croix.vtx` (une croix par nœud, lissée d'étage en étage ; un étage ne mélange pas les six faces du cube),
+  `tissu.vtx` (les pas entre voisins, les pôles mariés, `redresser`, `accorder`, les vagues, `detordre`, `detendre`, les pointes), `soins.vtx` (les faces, les plaies refermées,
+  `jumeler` et `dedoubler`, `soigner`, les arêtes vives par échelles entières, `diviser` au-delà d'une grille de 240), `peau.vtx`.
+- **Fermé par construction** : on compte combien de fois une arête est prise dans chaque sens, et l'on referme la différence ; puis chaque côté de face choisit une fois son jumeau, et
+  chaque sommet se dédouble, un par ronde de faces.
+- **La peau Hex** (`peau.vtx`) : seize petits carrés par face ; ce que les pentes des coins prévoient (un cubique par arête), et un chiffre pour l'écart : 0 rien, 1 à 7 dehors, F à 9
+  dedans, 8 variable (quatre chiffres de plus). `pas` : le plus petit qui laisse trois points sur cent à « variable ». Une arête s'écrit une fois, la face d'en face la lit à l'envers.
+- **Le fichier `.peau`** : « PEAU », un octet 1, un octet `cran` (8, 9, 10 : un cube de 256, 512, 1024 points), trois mots de quatre octets, le petit bout d'abord (pas, sommets, faces) ;
+  par sommet, trois places de deux octets, la pente sur deux octets (une sphère dépliée sur un carré), la couleur sur trois ; par face, quatre écarts de numéro, de longueur variable ;
+  un bit par case (arête ou milieu de face) qui a des chiffres ; les chiffres, deux par octet.
+- **La table des arêtes** (`ARS`) a deux millions de places : pleine, `arete` tournerait sans fin.
+- **vtx forger** disait « écrit » quand le fichier ne s'ouvrait pas (le programme d'avant tournait encore) : `x_ok` = 2, et le pilote le dit.
+- **Le témoin de `vtxc128 seul`** : 21 empreintes refaites en 0.958. Le prélude a quatre fonctions de plus (les mots de la carte), donc les programmes compilés sans optimisation ont
+  seize mots de plus ; toutes les sorties, et les mots optimisés, sont les mêmes.
+- **vtx druide** dit aussi les boucles « en bandes » : sur tous les cœurs, ou dans un seul fil (avant, sans un mot), et ce qui l'y garde (`x_fil_non`). Trouvé ainsi : une fonction
+  qui rend plusieurs valeurs les prend dans le tas, et le tas est commun ; dans `gobatix/`, les croix, les sommets, la peau se calculent encore dans un seul fil.
+- **La pièce noire** (la 0.958 chez le créateur, RTX 3070, pilote NVIDIA 621.47) : la carte lisait bien la matière et se trompait dans `(w >> 24) & 255 - (w >> 56)` : le bas du
+  résultat juste, le haut plein de chiffres du mot. Le vide devant la pièce paraissait plein. Trouvé avec `gobatix/voir_la_carte.vtx` : chaque morceau de la vue, par la carte puis
+  par le processeur, et le premier qui diffère. **Une carte logicielle juste ne prouve rien pour une vraie carte.**
+- **`tk_refermer`** (`vtxc/vtxc128.vtx`) : une borne par nombre du noyau (une variable : la plus large de ce qu'on y range, au point fixe) ; une soustraction dont le résultat tient sous
+  2^31 s'écrit `((a + 2^32 - b) & (2^33 - 1)) - 2^32`. **Tout en 64 bits** (le créateur, 19 h 17 : « Pas de 32 bits. Du 64 »). Quatorze écritures essayées sur sa carte : les décalages
+  (`<< 32`, puis `.>> 32`) se trompaient encore ; ne pas remplacer le masque sans rejouer `gobatix/voir_la_carte.vtx` chez lui. Le reste signé d'une variable s'écrit `a - (a / b) * b` :
+  le même pilote prend `OpSRem` sans signe.
+- **La place 0** de la mémoire de la carte, où tombe une lecture hors du monde, est mise à zéro au rangement (`__xk_lancer`) : une vraie carte garde ce qu'un autre y a laissé.
+- **Gobatix se relit** (`carte.fautes_de_la_carte`) : quatre cents points de la première image, puis de loin en loin, refaits par le processeur ; s'ils diffèrent, il le dit et dessine
+  sans la carte.
+- Tests : `tests/gobatix/tissu.vtx` (par `tests/test_gobatix.py`), `tests/test_partage.py`. Version 959.

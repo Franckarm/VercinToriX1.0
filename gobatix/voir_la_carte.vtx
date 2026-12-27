@@ -1,0 +1,229 @@
+// machine : lugus
+// Le diagnostic de la carte graphique : chaque petit morceau de la vue de Gobatix, joué par la carte puis par le processeur ; ce qui diffère se dit. Il a trouvé la
+// pièce noire de la 0.958 (le pilote d'une carte se trompait dans une petite soustraction). vtx forger gobatix/voir_la_carte.vtx -o voir_la_carte.exe ; avec un
+// dossier en argument, il y écrit aussi ce que la carte a rendu, quatre octets par point. Un « DIFFERENT » : le premier de la liste désigne la faute.
+dunon;
+taranis;
+importer "../sucellos/su.vtx" comme su;
+importer "materiaux.vtx" comme mt;
+importer "matiere.vtx" comme ma;
+importer "vue.vtx" comme vu;
+importer "carte.vtx" comme ca;
+cube ici_ @2 frequence 230;       // 4 i : le t, puis le lieu (px, py, pz)
+cube la_ @2 frequence 231;        // ce que la carte rend
+cube cases_ @2 frequence 232;
+cube vals_ @2 frequence 233;
+cube bons_ @2 frequence 234;      // ou chaque rayon touche, pour le processeur
+cube notre_ @2 frequence 235;     // ce que le processeur rend
+fonction mot_mixte(x, y, z) { soit e = @ma.blocs[((x >> 3) << 14) + ((y >> 3) << 7) + (z >> 3)]; soit w = 0; si e & 3 == 3 { w = @ma.points(0)[(e >> 2) * 512 + ((x & 7) << 6) + ((y & 7) << 3) + (z & 7)]; } retour w; }
+fonction visible(x, y, z) { soit r = 7; si ca.voit(ca.lit(x, y, z), 0) != 0 { r = 9; } retour r; }
+fonction dense(x, y, z) { soit r = 7; soit plus = ca.champ_(x, y, z, 0) >= 8192; si plus { r = 9; } retour r; }
+fonction d_(x, y, z) { retour ca.voit(ca.lit(x, y, z), 0); }
+fonction somme_brute(px, py, pz) {
+    soit x = px >> 16; soit y = py >> 16; soit z = pz >> 16; soit fx = (px >> 8) & 255; soit fy = (py >> 8) & 255; soit fz = (pz >> 8) & 255; soit gx = 256 - fx; soit gy = 256 - fy; soit gz = 256 - fz;
+    retour ((d_(x, y, z) * gz + d_(x, y, z + 1) * fz) * gy + (d_(x, y + 1, z) * gz + d_(x, y + 1, z + 1) * fz) * fy) * gx + ((d_(x + 1, y, z) * gz + d_(x + 1, y, z + 1) * fz) * gy + (d_(x + 1, y + 1, z) * gz + d_(x + 1, y + 1, z + 1) * fz) * fy) * fx;
+}
+fonction champ_plat(px, py, pz) { retour somme_brute(px, py, pz) >> 18; }
+// le meme rayon que toucher ; quoi 0 : le premier bloc qui a de la matiere ; 1 : le champ, sans chercher plus fin ; 2 : tout, d'un seul trait
+fonction rayon_(x, y, quoi) {
+    soit dx = ca.sens(0, x, y); soit dy = ca.sens(1, x, y); soit dz = ca.sens(2, x, y); soit ox = @ca.oeil_[ca.OX]; soit oy = @ca.oeil_[ca.OX + 1]; soit oz = @ca.oeil_[ca.OX + 2];
+    soit bas = 131072; soit haut = (@ca.oeil_[ca.N_] - 3) << 16; soit a = 1; soit b = 1048576;
+    pour k dans 0..3 {
+        soit o = ox; soit d = dx; si k == 1 { o = oy; d = dy; } si k == 2 { o = oz; d = dz; }
+        si d == 0 { si o < bas || o > haut { a = 1; b = 0; } } sinon { soit u = (bas - o) * 256 / d; soit w = (haut - o) * 256 / d; si d < 0 { soit s = u; u = w; w = s; } si u > a { a = u; } si w < b { b = w; } }
+    }
+    soit t = a + 2; soit r = 0; soit pas = 0; soit p = 0; soit q = 0; soit etage = 0;
+    tantque t < b && r == 0 && pas < 6000 {
+        pas += 1; soit c = t; si etage > 0 { c = (p + q) >> 1; }
+        soit px = ox + ((dx * c) .>> 8); soit py = oy + ((dy * c) .>> 8); soit pz = oz + ((dz * c) .>> 8);
+        si etage > 0 { si somme_brute(px, py, pz) >> 18 >= 8192 { q = c; } sinon { p = c; } etage += 1; si etage == 7 { r = q; si r < 1 { r = 1; } } } sinon {
+            soit bloc = ((px >> 19) << 14) + ((py >> 19) << 7) + (pz >> 19); soit k = @ma.loins[bloc]; soit e = 0; si k == 0 { e = @ma.blocs[bloc]; }
+            si k > 1 { t += 170 + (k - 1) * 1600; } sinon {
+                si e & 2 == 0 {
+                    soit s = 4096;
+                    pour j dans 0..3 { soit h = px; soit d = dx; si j == 1 { h = py; d = dy; } si j == 2 { h = pz; d = dz; } soit g = 4096; si d > 0 { g = ((524288 - (h & 524287)) << 8) / d; } si d < 0 { g = ((h & 524287) << 8) / (0 - d); } si g < s { s = g; } }
+                    t += s + 20;
+                } sinon {
+                    si quoi == 0 { r = t; } sinon {
+                        si d_(px >> 16, py >> 16, pz >> 16) == 0 { t += 240; } sinon {
+                            si somme_brute(px, py, pz) >> 18 < 8192 { t += 170; } sinon { si quoi == 1 { r = t; } sinon { p = t - 240; q = t; etage = 1; } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    retour r;
+}
+// la pente de la matiere, puis sa couleur, la ou le rayon touche : le debut de voir
+fonction pente(x, y, t, quoi) {
+    soit px = @ca.oeil_[ca.OX] + ((ca.sens(0, x, y) * t) .>> 8); soit py = @ca.oeil_[ca.OX + 1] + ((ca.sens(1, x, y) * t) .>> 8); soit pz = @ca.oeil_[ca.OX + 2] + ((ca.sens(2, x, y) * t) .>> 8);
+    si t == 0 { retour 0; } soit nx = 0; soit ny = 0; soit nz = 0; soit e = 90000;
+    pour k dans 0..6 {
+        soit sx = 0; soit sy = 0; soit sz = 0; si k == 0 { sx = 0 - e; } si k == 1 { sx = e; } si k == 2 { sy = 0 - e; } si k == 3 { sy = e; } si k == 4 { sz = 0 - e; } si k == 5 { sz = e; }
+        soit v = ca.champ_(px + sx, py + sy, pz + sz, 0); si k == 0 { nx = v; } si k == 1 { nx -= v; } si k == 2 { ny = v; } si k == 3 { ny -= v; } si k == 4 { nz = v; } si k == 5 { nz -= v; }
+    }
+    si quoi == 0 { retour ((nx & 0xFFFFF) << 40) | ((ny & 0xFFFFF) << 20) | (nz & 0xFFFFF); }
+    soit n = ca.racine_i(nx * nx + ny * ny + nz * nz); si n < 1 { n = 1; } nx = nx * 1024 / n; ny = ny * 1024 / n; nz = nz * 1024 / n;
+    si quoi == 1 { retour ((nx & 0xFFFFF) << 40) | ((ny & 0xFFFFF) << 20) | (nz & 0xFFFFF); }
+    soit qx = px - nx * 40; soit qy = py - ny * 40; soit qz = pz - nz * 40; soit r = 0; soit v = 0; soit b = 0; soit tt = 0;
+    pour j dans 0..8 { soit w = ca.lit((qx >> 16) + (j >> 2), (qy >> 16) + ((j >> 1) & 1), (qz >> 16) + (j & 1)); si (w >> 24) & 255 != 0 { tt += 1; r += (w >> 16) & 255; v += (w >> 8) & 255; b += w & 255; } }
+    si tt == 0 { retour 7; } retour ((r / tt) << 16) | ((v / tt) << 8) | (b / tt) | (tt << 24);
+}
+fonction t_bloc(x, y) { retour rayon_(x, y, 0); }
+fonction t_simple(x, y) { retour rayon_(x, y, 1); }
+fonction t_plat(x, y) { retour rayon_(x, y, 2); }
+// la trace : le quoi-ieme nombre note le long du rayon numero k (16 rayons, 4 nombres par pas, 1024 cases chacun) : t, le bloc et sa distance, ce que l'on voit, le champ
+fonction trace(i0, k) {
+    soit r = 0; soit j = (k & 15); soit n = i0 | ((k >> 4) << 6); soit y = 20 + j * 32; soit x = 268 + (j & 1) * 90 - (j & 2) * 45;
+    soit dx = ca.sens(0, x, y); soit dy = ca.sens(1, x, y); soit dz = ca.sens(2, x, y); soit t = @bons_[y * 536 + x] - 6000 + (n >> 2) * 90; si t < 2 { t = 2; }
+    soit px = @ca.oeil_[ca.OX] + ((dx * t) .>> 8); soit py = @ca.oeil_[ca.OX + 1] + ((dy * t) .>> 8); soit pz = @ca.oeil_[ca.OX + 2] + ((dz * t) .>> 8);
+    soit m = 511 << 16; si px < 0 || py < 0 || pz < 0 || px > m || py > m || pz > m { retour 0 - 1; }
+    si n & 3 == 0 { r = t; }
+    si n & 3 == 1 { soit b = ((px >> 19) << 14) + ((py >> 19) << 7) + (pz >> 19); r = (@ma.loins[b] << 40) | (@ma.blocs[b] & 0xFFFFFFFFFF); }
+    si n & 3 == 2 { r = ca.voit(ca.lit(px >> 16, py >> 16, pz >> 16), 0); }
+    si n & 3 == 3 { r = ca.champ_(px, py, pz, 0); }
+    retour r;
+}
+fonction juger(nom: texte, n, voir_tout) {
+    soit ecarts = 0; soit dit = 0; soit c0 = 0; soit p0 = 0; soit ligne_ = "";
+    pour i dans 0..n {
+        soit c = @la_[i]; soit p = @notre_[i]; c0 += c == 0; p0 += p == 0;
+        si c != p { ecarts += 1; si dit < 4 { dit += 1; ligne_ = ligne_ + f"\n      {i} : la carte {su.hexa(c, 16)}, le processeur {su.hexa(p, 16)}"; } }
+    }
+    si ecarts != 0 { @ici_[3999997] = @ici_[3999997] + 1; carte_change(230, 3999997, 1); } sinon si voir_tout == 0 { retour; }
+    afficher(si ecarts == 0 { "  pareil    " } sinon { "  DIFFERENT " } + nom + f" : {ecarts} sur {n} ; des zeros : la carte {c0}, le processeur {p0}" + ligne_);
+}
+fonction garder(nom: texte, n) {
+    si car(nom, 0) == '/' { retour; }
+    soit f = ouvrir_ecriture("octets:" + nom); pour i dans 0..n { soit c = @la_[i]; pour k dans 0..4 { ecrire_car(f, (c >> (8 * k)) & 255); } } fermer(f);
+}
+
+fonction principal() {
+    soit ici = ""; si nombre_arguments() > 0 { ici = argument(0); } soit tout = nombre_arguments() > 0;
+    soit u = su.ouvrir("Gobatix : la carte se regarde", 900, 600); soit v = vu.neuve(); soit m = ma.neuve(); ma.vider(m, 512); soit f = m.f; soit t = m.t;
+    f.sorte = ma.Sorte.boule; f.x = 65536; f.y = 65536; f.z = 65536; f.a = 36864; f.b = 36864; f.c = 36864; f.d = 2048; f.sin_ = 0; f.cos_ = ma.UN; f.couchee = 0; t.coup = ma.Coup.poser; t.mat = 0xC9A27C | (70 << 32); t.force = 255; ma.former(m);
+    v.o.lacet = 566; v.o.tangage = -58; v.o.dist = 330; v.decor = 0; vu.tailler(v, 536, 518);
+    afficher("la carte :", ca.preparer(u, v)); ca.tailles(u, v);
+    carte_lit(230, 4000000); carte_ecrit(231, 300000); carte_lit(232, 65536); carte_lit(233, 65536); carte_lit(234, 300000);
+    // une image, comme Gobatix la fait
+    ca.image(v, m, 0);
+    pour i dans 0..277648 { @la_[i] = @vu.touches[i]; } garder(ici + "/touches_gobatix.bin", 277648);
+    pour i dans 0..277648 { soit c = @ca.somme_[i]; @la_[i] = ((c >> 32) << 16) | (((c >> 16) & 255) << 8) | (c & 255); } garder(ici + "/couleurs_gobatix.bin", 277648); afficher("une image est faite");
+    // les bons lieux, et 65536 endroits : le premier bloc qui a de la matiere sur chaque rayon, ou pres de la surface
+    pour i dans 0..277648 en bandes { @bons_[i] = ca.toucher(i % 536, i / 536); }
+    @ici_[3999999] = 0; @ici_[3999998] = m.cases; soit n = 0;
+    pour i dans 0..277648 {
+        si n == 65536 { arrêter; }
+        soit x = i * 7 % 277648 % 536; soit y = i * 7 % 277648 / 536; soit tt = t_bloc(x, y); si tt == 0 { continuer; } si i & 1 == 1 { tt += (i & 1023) * 3; }
+        soit px = @ca.oeil_[0] + ((ca.sens(0, x, y) * tt) .>> 8); soit py = @ca.oeil_[1] + ((ca.sens(1, x, y) * tt) .>> 8); soit pz = @ca.oeil_[2] + ((ca.sens(2, x, y) * tt) .>> 8);
+        @ici_[4 * n] = tt; @ici_[4 * n + 1] = px; @ici_[4 * n + 2] = py; @ici_[4 * n + 3] = pz;
+        soit e = @ma.blocs[((px >> 19) << 14) + ((py >> 19) << 7) + (pz >> 19)]; @cases_[n] = si e & 3 == 3 { (e >> 2) * 512 + (((px >> 16) & 7) << 6) + (((py >> 16) & 7) << 3) + ((pz >> 16) & 7) } sinon { 0 }; n += 1;
+    }
+    soit h = 88172645463325252; pour i dans 0..512 { h = h ^ (h << 13); h = h ^ (h >> 7); h = h ^ (h << 17); soit w = h >> (i & 63); si i & 1 == 1 { w = 0 - w; } @vals_[i] = w; }
+    soit z = [0, 1, -1, 2147483647, 2147483648, 2147483649, 4294967295, 4294967296, 4278190080, -2147483648, -2147483649, 1 << 63, 255 << 24, 255 << 56, 128 << 24, 4278190080 + 1]; pour i dans 0..16 { @vals_[i] = z[i]; }
+    afficher("les endroits :", n, "; les cases :", m.cases);
+
+    pour i dans 0..4096 en segments { @la_[i] = @ma.peaux(0)[i]; }
+    pour i dans 0..4096 { @notre_[i] = @ma.peaux(0)[i]; } juger("1. mot hors du monde", 4096, tout);
+    pour i dans 0..n en segments { @la_[i] = @ici_[4 * i] + @ici_[4 * i + 1] + @ici_[4 * i + 2] + @ici_[4 * i + 3]; }
+    pour i dans 0..n { @notre_[i] = @ici_[4 * i] + @ici_[4 * i + 1] + @ici_[4 * i + 2] + @ici_[4 * i + 3]; } juger("2. entree", n, tout);
+    pour i dans 0..n en segments { @la_[i] = @ma.blocs[((@ici_[4 * i + 1] >> 19) << 14) + ((@ici_[4 * i + 2] >> 19) << 7) + (@ici_[4 * i + 3] >> 19)]; }
+    pour i dans 0..n { @notre_[i] = @ma.blocs[((@ici_[4 * i + 1] >> 19) << 14) + ((@ici_[4 * i + 2] >> 19) << 7) + (@ici_[4 * i + 3] >> 19)]; } juger("3. blocs", n, tout);
+    pour i dans 0..n en segments { @la_[i] = @ma.loins[((@ici_[4 * i + 1] >> 19) << 14) + ((@ici_[4 * i + 2] >> 19) << 7) + (@ici_[4 * i + 3] >> 19)]; }
+    pour i dans 0..n { @notre_[i] = @ma.loins[((@ici_[4 * i + 1] >> 19) << 14) + ((@ici_[4 * i + 2] >> 19) << 7) + (@ici_[4 * i + 3] >> 19)]; } juger("4. loins", n, tout);
+    pour i dans 0..n en segments { @la_[i] = @ma.points(0)[@cases_[i]]; }
+    pour i dans 0..n { @notre_[i] = @ma.points(0)[@cases_[i]]; } juger("5. points, la case venue du processeur", n, tout);
+    pour i dans 0..n en segments { @la_[i] = mot_mixte((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)); }
+    pour i dans 0..n { @notre_[i] = mot_mixte((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)); } juger("6. points, la case calculee", n, tout);
+    pour i dans 0..300000 en segments { @la_[i] = @ma.points(0)[(i * 977) % (@ici_[3999998] * 512)]; }
+    pour i dans 0..300000 { @notre_[i] = @ma.points(0)[(i * 977) % (@ici_[3999998] * 512)]; } juger("7. points, partout", 300000, tout);
+    pour i dans 0..299593 en segments { @la_[i] = @ma.blocs[(i * 7) & 2097151]; }
+    pour i dans 0..299593 { @notre_[i] = @ma.blocs[(i * 7) & 2097151]; } juger("8. blocs, partout", 299593, tout);
+    pour i dans 0..299593 en segments { @la_[i] = @ma.loins[(i * 7) & 2097151]; }
+    pour i dans 0..299593 { @notre_[i] = @ma.loins[(i * 7) & 2097151]; } juger("9. loins, partout", 299593, tout);
+    pour i dans 0..n en segments { @la_[i] = ca.lit((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)); }
+    pour i dans 0..n { @notre_[i] = ca.lit((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)); } juger("10. lit", n, tout);
+    pour i dans 0..n en segments { @la_[i] = ca.lit((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)) >> 24; }
+    pour i dans 0..n { @notre_[i] = ca.lit((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)) >> 24; } juger("11. lit >> 24", n, tout);
+    pour i dans 0..n en segments { @la_[i] = (ca.lit((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)) >> 24) & 255; }
+    pour i dans 0..n { @notre_[i] = (ca.lit((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)) >> 24) & 255; } juger("12. densite", n, tout);
+    pour i dans 0..n en segments { @la_[i] = ca.voit(ca.lit((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)), @ici_[3999999]); }
+    pour i dans 0..n { @notre_[i] = ca.voit(ca.lit((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)), @ici_[3999999]); } juger("13. voit", n, tout);
+    pour i dans 0..n en segments { @la_[i] = visible((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)); }
+    pour i dans 0..n { @notre_[i] = visible((@ici_[4 * i + 1] >> 16), (@ici_[4 * i + 2] >> 16), (@ici_[4 * i + 3] >> 16)); } juger("14. voit != 0, en branche", n, tout);
+    pour i dans 0..n en segments { @la_[i] = ca.champ_(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3], @ici_[3999999]); }
+    pour i dans 0..n { @notre_[i] = ca.champ_(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3], @ici_[3999999]); } juger("15. champ", n, tout);
+    pour i dans 0..n en segments { @la_[i] = ca.champ_(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3], @ici_[3999999]) >= 8192; }
+    pour i dans 0..n { @notre_[i] = ca.champ_(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3], @ici_[3999999]) >= 8192; } juger("16. champ >= 8192", n, tout);
+    pour i dans 0..n en segments { @la_[i] = dense(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3]); }
+    pour i dans 0..n { @notre_[i] = dense(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3]); } juger("17. champ >= 8192, en branche", n, tout);
+    pour i dans 0..n en segments { @la_[i] = champ_plat(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3]); }
+    pour i dans 0..n { @notre_[i] = champ_plat(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3]); } juger("18. champ d'un seul trait", n, tout);
+    pour i dans 0..n en segments { @la_[i] = somme_brute(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3]); }
+    pour i dans 0..n { @notre_[i] = somme_brute(@ici_[4 * i + 1], @ici_[4 * i + 2], @ici_[4 * i + 3]); } juger("19. somme avant le decalage", n, tout);
+    pour i dans 0..512 en segments { @la_[i] = (@vals_[i] >> 18) >= 8192; }
+    pour i dans 0..512 { @notre_[i] = (@vals_[i] >> 18) >= 8192; } juger("20. v >> 18 >= 8192", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] >= 2147483648; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] >= 2147483648; } juger("21. v >= 2^31", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] >= 2147483647; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] >= 2147483647; } juger("22. v >= 2^31 - 1", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] < 0; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] < 0; } juger("23. v < 0", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = (@vals_[i] & 0xFF000000) != 0; }
+    pour i dans 0..512 { @notre_[i] = (@vals_[i] & 0xFF000000) != 0; } juger("24. v & 0xFF000000 != 0", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = ((@vals_[i] >> 24) & 255) > (@vals_[i] >> 56); }
+    pour i dans 0..512 { @notre_[i] = ((@vals_[i] >> 24) & 255) > (@vals_[i] >> 56); } juger("25. (v >> 24) & 255 > v >> 56", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] .>> 8; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] .>> 8; } juger("26. v .>> 8", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] / 9; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] / 9; } juger("27. v / 9", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] / 15; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] / 15; } juger("28. v / 15", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] / 255; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] / 255; } juger("29. v / 255", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] / 3; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] / 3; } juger("30. v / 3", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] % 3200; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] % 3200; } juger("31. v % 3200", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] / (0 - 7); }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] / (0 - 7); } juger("32. v / -7", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] / (@vals_[(i + 37) & 511] | 1); }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] / (@vals_[(i + 37) & 511] | 1); } juger("33. v / w", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] % (@vals_[(i + 37) & 511] | 1); }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] % (@vals_[(i + 37) & 511] | 1); } juger("34. v % w", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = @vals_[i] * @vals_[(i + 91) & 511]; }
+    pour i dans 0..512 { @notre_[i] = @vals_[i] * @vals_[(i + 91) & 511]; } juger("35. v * w", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = ca.racine_i(@vals_[i] & 0xFFFFFFFFFFF); }
+    pour i dans 0..512 { @notre_[i] = ca.racine_i(@vals_[i] & 0xFFFFFFFFFFF); } juger("36. racine", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = ca.mele(@vals_[i] & 0xFFFFFF, @vals_[(i + 5) & 511] & 0xFFFFFF, i & 255); }
+    pour i dans 0..512 { @notre_[i] = ca.mele(@vals_[i] & 0xFFFFFF, @vals_[(i + 5) & 511] & 0xFFFFFF, i & 255); } juger("37. mele", 512, tout);
+    pour i dans 0..512 en segments { @la_[i] = ca.hache_(i, @vals_[i] & 0xFFFF, 3); }
+    pour i dans 0..512 { @notre_[i] = ca.hache_(i, @vals_[i] & 0xFFFF, 3); } juger("38. hache", 512, tout);
+    pour i dans 0..276000 en segments { @la_[i] = ca.sens(i % 3, i / 3 % 536, i / 1608); }
+    pour i dans 0..276000 { @notre_[i] = ca.sens(i % 3, i / 3 % 536, i / 1608); } juger("39. sens", 276000, tout);
+    pour i dans 0..65536 en segments { @la_[i] = trace(i & 63, i >> 6); }
+    pour i dans 0..65536 { @notre_[i] = trace(i & 63, i >> 6); } juger("40. la trace du rayon, pas a pas", 65536, tout);
+    pour i dans 0..277648 en segments { @la_[i] = t_simple(i % 536, i / 536); }
+    pour i dans 0..277648 { @notre_[i] = t_simple(i % 536, i / 536); } juger("41. toucher, sans chercher plus fin", 277648, tout);
+    pour i dans 0..277648 en segments { @la_[i] = t_bloc(i % 536, i / 536); }
+    pour i dans 0..277648 { @notre_[i] = t_bloc(i % 536, i / 536); } juger("42. toucher, le bloc seul", 277648, tout);
+    garder(ici + "/carte_42.bin", 277648);
+    pour i dans 0..277648 en segments { @la_[i] = t_plat(i % 536, i / 536); }
+    pour i dans 0..277648 { @notre_[i] = t_plat(i % 536, i / 536); } juger("43. toucher, d'un seul trait", 277648, tout);
+    garder(ici + "/carte_43.bin", 277648);
+    pour i dans 0..277648 en segments { @la_[i] = ca.toucher(i % 536, i / 536); }
+    pour i dans 0..277648 { @notre_[i] = ca.toucher(i % 536, i / 536); } juger("44. TOUCHER", 277648, tout);
+    garder(ici + "/carte_44.bin", 277648);
+    pour i dans 0..277648 en segments { @la_[i] = pente(i % 536, i / 536, @bons_[i], 0); }
+    pour i dans 0..277648 { @notre_[i] = pente(i % 536, i / 536, @bons_[i], 0); } juger("45. la pente", 277648, tout);
+    pour i dans 0..277648 en segments { @la_[i] = pente(i % 536, i / 536, @bons_[i], 1); }
+    pour i dans 0..277648 { @notre_[i] = pente(i % 536, i / 536, @bons_[i], 1); } juger("46. la normale", 277648, tout);
+    pour i dans 0..277648 en segments { @la_[i] = pente(i % 536, i / 536, @bons_[i], 2); }
+    pour i dans 0..277648 { @notre_[i] = pente(i % 536, i / 536, @bons_[i], 2); } juger("47. la couleur", 277648, tout);
+    pour i dans 0..277648 en segments { @la_[i] = ca.voir(i % 536, i / 536, @bons_[i]); }
+    pour i dans 0..277648 { @notre_[i] = ca.voir(i % 536, i / 536, @bons_[i]); } juger("48. VOIR (avec les lieux du processeur)", 277648, tout);
+    garder(ici + "/carte_48.bin", 277648);
+    ca.image(v, m, 0); pour i dans 0..277648 { @la_[i] = @vu.touches[i]; @notre_[i] = @bons_[i]; } juger("l'image de Gobatix, ou touchent ses rayons", 277648, tout); garder(ici + "/touches_fin.bin", 277648);
+    afficher("la carte se trompe dans", @ici_[3999997], "calculs sur 49"); si !carte_ouverte() { afficher("(sans carte : le processeur a tout fait)"); }
+}

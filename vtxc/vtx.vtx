@@ -21,7 +21,7 @@ importer "../ogmios/molecules.vtx" comme mol;  // 0.957 : vtx formules, vtx comp
 
 // la signature des mots de vtxc128 (vtxc/vtxc128.mots) : l'intron « compilateur » des ADN rangés par cet outil. Écrite par
 // vtxc/signature_vtx.py, ou par « vtx construire » (vtx signer) ; elle ne sert à rien d'autre.
-constante SIGNATURE_COMPILATEUR = 17995867808922834865;
+constante SIGNATURE_COMPILATEUR = 2747708394144077057;
 
 // ce que l'outil retient (l'étage 2, le cube 2500)
 constante O_DOSSIER = 41943040000;      // le dossier où se cherchent les modules d'un texte gardé (l'adresse d'un texte)
@@ -426,6 +426,11 @@ fonction forger(c: vtxc.Ctx, exe: texte, cible) {
         retour 0;
     }
     vtxc.x_ecrire(c);
+    si c.x_ok == 2 {
+        // 0.959 : avant, vtx disait « écrit » sans avoir rien écrit
+        ecrire("vtx : " + exe + " ne peut pas s'écrire" + (si fichier_present("octets:" + exe) { " : le programme d'avant tourne encore ? (le fermer, ou donner un autre nom : -o NOM)" } sinon { " : son dossier existe-t-il ?" }) + "\n");
+        retour 0;
+    }
     si c.x_ok != 1 {
         // 0.860 : ce que le code machine ne sait pas encore écrire, dit
         pour k dans 0..c.x_manq.n {
@@ -485,6 +490,13 @@ fonction druide_dit(prog: texte) {
         si raison == 0 {
             parts += 1;
             t = t + " : partagée entre les cœurs, quand elle en vaut la peine";
+        } sinon si raison == 10 {
+            parts += 1;
+            t = t + " : « en bandes », sur tous les cœurs";
+        } sinon si raison == 11 && nom != "" {
+            t = t + " : « en bandes », mais dans un seul fil : " + nom + " prend dans la mémoire (un tableau, un objet, plusieurs valeurs rendues), ou joue un accord" + lieu;
+        } sinon si raison == 11 {
+            t = t + " : « en bandes », mais dans un seul fil : elle prend dans la mémoire, joue un accord, ou en sort au milieu" + lieu;
         } sinon si raison == 1 {
             t = t + " : seule : son pas n'est pas 1, ou ses bornes changent en route";
         } sinon si raison == 2 && nom != "" {

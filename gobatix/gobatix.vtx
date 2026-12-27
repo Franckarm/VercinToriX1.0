@@ -29,6 +29,10 @@ importer "images.vtx" comme im;
 importer "toile.vtx" comme to;
 importer "table.vtx" comme ta;
 importer "vannerie.vtx" comme va;
+importer "croix.vtx" comme cr;
+importer "tissu.vtx" comme ti;
+importer "soins.vtx" comme so;
+importer "peau.vtx" comme pe;
 importer "exports.vtx" comme ex;
 importer "recettes.vtx" comme re;
 importer "potions.vtx" comme po;
@@ -38,11 +42,11 @@ enumeration Tenue { rien, outil, tourner, glisser, rectangle, sortir }          
 enumeration Demande { rien, ouvrir, enregistrer, photo, neuf, quitter }
 
 structure Atelier {
-    u: su.Su, m: ma.Matiere, v: vu.Vue, r: ge.Reglages, t: ge.Trait, s: se.Selection, gob: fi.Gob, ch: cd.Chaudron, d: dr.Seance, b: ta.Table, w: va.Tresse, fil, quota, po_: po.Potion, souhait: texte, reponse: texte, verdict: texte[],
+    u: su.Su, m: ma.Matiere, v: vu.Vue, r: ge.Reglages, t: ge.Trait, s: se.Selection, gob: fi.Gob, ch: cd.Chaudron, d: dr.Seance, b: ta.Table, w: va.Tresse, peau: pe.Peau, detail, patience, fil, quota, po_: po.Potion, souhait: texte, reponse: texte, verdict: texte[],
     salle: Salle, forge: ol.Outil[], atelier: ol.Outil[], outil, outil_atelier, tailles: entier[],
     place: su.Case, tenue: Tenue, px, py, debut, defile, haut_panneau,
     teinte, sat, clarte, feu, tenu_couleur, doubler,
-    de: entier[], vers: entier[], depart, pose, tout, ax, ay, atenu, al, ah, image_t,                                             // tout : les images où tout se redessine ; la souris et la fenêtre de l'image d'avant ; quand la dernière image est partie
+    de: entier[], vers: entier[], depart, pose, tout, ax, ay, atenu, al, ah, image_t, jugee_t,                                             // tout : les images où tout se redessine ; la souris et la fenêtre de l'image d'avant ; quand la dernière image est partie
     nom: texte, dossier: texte, dit: texte, etat, dit_t, demande: Demande, saisie: texte, fichiers: texte[], choisi, apres: Demande, scene, fini
 }
 
@@ -82,6 +86,12 @@ fonction reprendre(o: Atelier) {
 }
 fonction ouvrir(o: Atelier, nom: texte) {
     si finit_par(nom, ".toile") { ta.preparer(o.b); si !to.ouvrir(o.b.t, nom) { dire(o, 1, "ce n'est pas une toile : " + nom); retour 0; } o.b.nom = nom; dire(o, 2, f"{nom} : {longueur(o.b.t.calques)} calques, {o.b.t.c} points de côté"); retour 1; }
+    // une peau : le tissu et ses chiffres, sans matière ; elle se montre dans la Vannerie
+    si finit_par(nom, ".peau") {
+        soit w = o.w; soit p = o.peau; si !pe.lire(w, p, nom) { dire(o, 1, "ce n'est pas une peau : " + nom); retour 0; }
+        ma.vider(o.m, 1 << p.cran); ma.oublier(o.m); o.m.change = 0; se.vider(o.s); o.nom = ""; w.quota = o.quota; w.faite = 1; w.coque = 0; o.m.maille = 1; o.m.a_voir = 1; va.compter_poles(w); o.detail = 1; o.salle = Salle.vannerie; o.tout = 2; viser_la_peau(o);
+        dire(o, 2, f"{nom} : {p.nf} faces et leur peau"); retour 1;
+    }
     si !fi.ouvrir(o.m, o.gob, nom) { dire(o, 1, o.gob.dit); retour 0; }
     o.nom = nom; se.vider(o.s); reprendre(o); dire(o, 2, f"{nom} : {o.m.cases} blocs de peau, finesse {o.m.n}"); retour 1;
 }
@@ -97,7 +107,7 @@ fonction enregistrer(o: Atelier, nom: texte) {
 fonction lire_le_dossier(o: Atelier) {
     o.fichiers = ["../"]; soit g: texte[] = [];
     soit fin_ = si o.salle == Salle.toile { ".toile" } sinon { ".gob" };
-    pour n: texte dans lister_dossier(si o.dossier == "" { "./" } sinon { o.dossier }) { si commence_par(n, ".") { continuer; } si finit_par(n, "/") { ajouter(o.fichiers, n); } sinon si finit_par(n, fin_) { ajouter(g, n); } }
+    pour n: texte dans lister_dossier(si o.dossier == "" { "./" } sinon { o.dossier }) { si commence_par(n, ".") { continuer; } si finit_par(n, "/") { ajouter(o.fichiers, n); } sinon si finit_par(n, fin_) || (fin_ == ".gob" && finit_par(n, ".peau")) { ajouter(g, n); } }
     pour x dans g { ajouter(o.fichiers, x); }
     o.choisi = -1;
 }
@@ -105,6 +115,11 @@ fonction lire_le_dossier(o: Atelier) {
 // ---- la vue
 fonction cadrer(o: Atelier) { soit v = o.v.o; soit e = vu.Oeil { lacet: v.lacet, tangage: v.tangage }; si viser_tout(o.m, e) { aller_vers(o, [e.lacet, e.tangage, e.dist, e.cx, e.cy, e.cz]); } }
 // tout le modèle dans la vue
+fonction viser_la_peau(o: Atelier) {
+    soit a = [1 << 40, 1 << 40, 1 << 40]; soit b = [0, 0, 0]; pour s dans 0..o.w.ns { pour k dans 0..3 { soit x = @va.sommets[va.SOM * s + k]; a[k] = min(a[k], x); b[k] = max(b[k], x); } }
+    soit e = o.v.o; soit l = b[0] - a[0]; soit h = b[1] - a[1]; soit p = b[2] - a[2]; soit c = o.peau.cran - 8; e.cx = (a[0] + b[0]) >> (1 + c); e.cy = (a[1] + b[1]) >> (1 + c); e.cz = (a[2] + b[2]) >> (1 + c);
+    l = l >> 16; h = h >> 16; p = p >> 16; e.dist = borne((ma.racine_e(l * l + h * h + p * p) >> c) * 16 / 10, 60, 900);
+}
 fonction viser_tout(m: ma.Matiere, e: vu.Oeil) {
     soit nb = m.n >> 3; soit b = ma.Boite { x0: 1 << 20, y0: 1 << 20, z0: 1 << 20 };
     pour x dans 0..nb { pour y dans 0..nb { pour z dans 0..nb { si se.plein((x << 14) + (y << 7) + z) { b.x0 = min(b.x0, x); b.y0 = min(b.y0, y); b.z0 = min(b.z0, z); b.x1 = max(b.x1, x); b.y1 = max(b.y1, y); b.z1 = max(b.z1, z); b.oui = 1; } } } }
@@ -149,8 +164,15 @@ fonction refaire_la_vue(o: Atelier) {
         // pendant qu'on tourne, la finesse que le Druide a réglée ; dès que la main s'arrête, toute la finesse
         soit bouge = (o.tenue == Tenue.tourner || o.tenue == Tenue.glisser) && !o.scene;
         soit ici = m.nann * 4099 + longueur(m.gestes) * 31 + m.cases * 7 + m.n; si ici != o.pose && o.tenue != Tenue.outil { o.pose = ici; v.sol = bas_du_modele(m); m.a_voir = 1; }
-        si m.a_voir || m.sale.oui || (!bouge && v.pas != 1) { v.pas = si bouge { max(1, o.d.pas) } sinon { 1 }; ca.image(v, m, 0); }
-        retour;
+        si m.a_voir || m.sale.oui || (!bouge && v.pas != 1) {
+            v.pas = si bouge { max(1, o.d.pas) } sinon { 1 }; ca.image(v, m, 0);
+            // la première image, puis de loin en loin quand le modèle a changé : la carte est relue
+            si !bouge && v.vue_jugee != o.pose && (v.vue_jugee == 0 || horloge() - o.jugee_t > 5000) {
+                v.vue_jugee = o.pose; o.jugee_t = horloge(); soit fautes = ca.fautes_de_la_carte(v);
+                si fautes > 0 { v.carte = 0; o.u.par_la_carte = 0; m.a_voir = 1; dire(o, 1, f"la carte graphique se trompe ({fautes} points sur 400) : le processeur dessine"); }
+            }
+        }
+        si v.carte { retour; }
     }
     si m.a_voir {
         soit bouge = o.tenue == Tenue.tourner || o.tenue == Tenue.glisser || o.u.roue != 0; soit t = horloge_us();
@@ -700,25 +722,37 @@ fonction dessiner(o: Atelier) {
 fonction refaire_la_tresse(o: Atelier) {
     soit m = o.m; soit v = o.v; soit w = o.w; soit u = o.u;
     si o.quota != w.quota && !u.tenu { w.quota = o.quota; w.faite = 0; }                                             // le curseur lâché : on retresse
-    si !w.faite || !m.maille { soit t = horloge(); va.tresser(m, w); m.a_voir = 1; dire(o, 2, f"{w.nf} polygones, {w.ns} sommets, en {(horloge() - t) / 1000},{((horloge() - t) / 100) % 10} s"); }
-    si m.a_voir { m.a_voir = 0; v.pasf = 1; va.dessiner(v, m, w, o.fil); m.a_voir = 0; su.rafraichir_(u); }
+    si (!w.faite || !m.maille) && !(o.peau.lue && m.cases == 0) {
+        si !o.scene && !o.patience { o.patience = 1; dire(o, 0, "je tisse…"); su.animer(u); retour; } o.patience = 0;             // (d'abord le dire : le tissu prend quelques secondes)
+        soit t = horloge(); o.peau.depliee = 0; o.peau.prete = 0; o.peau.lue = 0; so.tresser(m, w); m.a_voir = 1; t = (horloge() - t) / 100;
+        dire(o, 2, f"{w.nf} polygones, {w.ns} sommets, {w.trois + w.cinq} pôles, en {t / 10},{t % 10} s");
+    }
+    // la peau Hex : un chiffre par point, seize points par face
+    si o.detail && !o.peau.depliee && w.nf > 0 {
+        si !o.peau.prete { pe.mesurer(m, w, o.peau); } si pe.deplier(w, o.peau) { m.a_voir = 1; dire(o, 2, f"la peau Hex : {o.peau.nf} faces et {o.peau.octets / 1024 + 1} Ko de chiffres font {w.nf} petits carrés"); } sinon { o.detail = 0; dire(o, 1, f"la peau se montre jusqu'à {pe.LE_PLUS} faces ; son fichier .peau s'écrit toujours"); }
+    }
+    si !o.detail && o.peau.depliee { pe.replier_la_peau(w, o.peau); m.a_voir = 1; }
+    si m.a_voir { m.a_voir = 0; v.pasf = 1; soit marques = w.poles; si o.peau.depliee { w.poles = 0; } va.dessiner(v, m, w, si o.fil && o.peau.depliee { 2 } sinon { o.fil }); w.poles = marques; m.a_voir = 0; su.rafraichir_(u); }
 }
 fonction nom_court(t: texte): texte { soit k = 0; pour i dans 0..longueur(t) { si car(t, i) == '/' || car(t, i) == 92 { k = i + 1; } } retour sous_texte(t, k, longueur(t) - k); }
 fonction exporter(o: Atelier, k) {
-    soit n = si finit_par(o.nom, ".gob") { sous_texte(o.nom, 0, longueur(o.nom) - 4) } sinon { "modele" }; soit f = n + [".glb", ".stl", ".obj", ".ply"][k]; soit m = o.m; soit w = o.w;
+    soit n = si finit_par(o.nom, ".gob") { sous_texte(o.nom, 0, longueur(o.nom) - 4) } sinon { "modele" }; soit f = n + [".glb", ".stl", ".obj", ".ply", ".peau"][k]; soit m = o.m; soit w = o.w;
+    si k == 4 { si !o.peau.prete { pe.mesurer(m, w, o.peau); } soit nb = pe.ecrire(w, o.peau, f); dire(o, si nb > 0 { 2 } sinon { 1 }, si nb > 0 { f"{f} écrit : {nb / 1024 + 1} Ko, le tissu et sa peau" } sinon { "ce fichier ne peut pas s'écrire : " + f }); retour; }
     soit nb = selon k { 0 { ex.glb(m, w, f, materiau_(o).nom, o.r.metal, o.r.brillance) } 1 { ex.stl(m, w, f) } 2 { ex.obj(m, w, f) } autre { ex.ply(m, w, f) } };
     dire(o, si nb > 0 { 2 } sinon { 1 }, si nb > 0 { f"{f} écrit : {nb} faces" } sinon { "ce fichier ne peut pas s'écrire : " + f });
 }
 fonction panneau_vannerie(o: Atelier, d: su.Case) {
-    soit u = o.u; soit w = o.w; titre_(o, d, "Les polygones", f"{w.nf} faces");
+    soit u = o.u; soit w = o.w; titre_(o, d, "Les polygones", f"{si o.peau.depliee { o.peau.nf } sinon { w.nf }} faces");
     soit qc = min(500, o.quota / 100); soit qn = su.curseur(u, su.haut(d, 40), "Voulus (en centaines)", qc, 2, 500); si qn != qc { o.quota = qn * 100; } su.haut(d, 4);
     soit r = su.haut(d, 30); su.haut(d, 6); soit r2 = su.haut(d, 30); su.haut(d, 12); pour k, n dans [500, 2000, 6000, 15000, 40000, 1000000] { si su.bouton_de(u, su.colonne(si k < 3 { r } sinon { r2 }, k % 3, 3, 6), ["500", "2 000", "6 000", "15 000", "40 000", "Tout"][k], n == o.quota) { o.quota = n; } }
-    soit q = su.haut(d, 32); su.haut(d, 12);
-    si su.bouton_de(u, su.colonne(q, 0, 2, 8), "Adaptés", !w.regle) && w.regle { w.regle = 0; w.faite = 0; } si su.bouton_de(u, su.colonne(q, 1, 2, 8), "Réguliers", w.regle) && !w.regle { w.regle = 1; w.faite = 0; }
+    soit q = su.haut(d, 32); su.haut(d, 6); soit q2 = su.haut(d, 32); su.haut(d, 12);
+    pour k, n dans ["Suivre les formes", "Adaptés", "Réguliers"] { soit x = [2, 0, 1][k]; si su.bouton_de(u, si k == 0 { q } sinon { su.colonne(q2, k - 1, 2, 8) }, n, w.maniere == x) && w.maniere != x { w.maniere = x; w.faite = 0; } }
+    soit h = su.interrupteur(u, su.haut(d, 28), "La peau Hex, le détail", o.detail); si h != o.detail { o.detail = h; o.tout = 2; } su.haut(d, 4);
+    si w.maniere == 2 && !o.detail { soit p = su.interrupteur(u, su.haut(d, 28), f"Montrer les pôles ({w.trois} et {w.cinq})", w.poles); si p != w.poles { w.poles = p; o.m.a_voir = 1; } su.haut(d, 4); }
     soit f = su.interrupteur(u, su.haut(d, 28), "Montrer le fil", o.fil); si f != o.fil { o.fil = f; o.m.a_voir = 1; } su.haut(d, 4);
     soit c = su.interrupteur(u, su.haut(d, 28), "Sans les creux (la coque)", w.coque); si c != w.coque { w.coque = c; w.faite = 0; } su.haut(d, 16);
     titre_(o, d, "Les fichiers", si o.nom == "" { "modele" } sinon { nom_court(o.nom) });
-    pour k, t dans ["GLB : Blender, 3DCoat, Godot, Unity", "STL : l'impression 3D", "OBJ : partout, avec les couleurs", "PLY : les couleurs des sommets"] { si su.bouton(u, su.haut(d, 34), t) { exporter(o, k); } su.haut(d, 8); }
+    pour k, t dans ["GLB : Blender, 3DCoat, Godot, Unity", "STL : l'impression 3D", "OBJ : partout, avec les couleurs", "PLY : les couleurs des sommets", "PEAU : la peau Hex, pour notre moteur"] { si su.bouton(u, su.haut(d, 34), t) { exporter(o, k); } su.haut(d, 8); }
     su.haut(d, 8); pour t dans su.plier("Le fichier se pose à côté du modèle. Une unité vaut un point d'un cube de 256.", d.l) { su.etiquette(u, su.haut(d, 20), t, u.liv.brume, 0, 0); }
 }
 fonction mettre_(i, c) { @vu.image[i] = c; retour 0; }
@@ -743,7 +777,7 @@ fonction a_refaire(o: Atelier, c: su.Case) { retour o.tout > 0 || su.dedans(c, o
 
 fonction neuf(u: su.Su): Atelier {
     soit v = vu.neuve();
-    soit o = Atelier { u: u, m: ma.neuve(), v: v, r: ge.Reglages { coup: ma.Coup.poser, rayon: 14, force: 150, pointe: ge.Pointe.boule, brillance: 70 }, t: ge.Trait {}, s: se.neuve(), gob: fi.Gob { mati: [], vuec: [], dit: "" }, ch: cd.Chaudron {}, d: dr.neuve(), b: ta.neuve(), w: va.neuve(), de: [], vers: [], po_: po.neuve(), souhait: "", reponse: "", verdict: [], fil: 1, quota: 6000,
+    soit o = Atelier { u: u, m: ma.neuve(), v: v, r: ge.Reglages { coup: ma.Coup.poser, rayon: 14, force: 150, pointe: ge.Pointe.boule, brillance: 70 }, t: ge.Trait {}, s: se.neuve(), gob: fi.Gob { mati: [], vuec: [], dit: "" }, ch: cd.Chaudron {}, d: dr.neuve(), b: ta.neuve(), w: va.neuve(), peau: pe.neuve(), de: [], vers: [], po_: po.neuve(), souhait: "", reponse: "", verdict: [], fil: 1, quota: 6000,
                        salle: Salle.forge, forge: ol.de_la_forge(), atelier: ol.de_l_atelier(), tailles: [], place: su.case_(0, 0, 0, 0), tenue: Tenue.rien, feu: 1900, nom: "", dossier: "", dit: "", demande: Demande.rien, saisie: "", fichiers: [], choisi: -1, apres: Demande.rien };
     ol.preparer(0, o.forge); ol.preparer(longueur(o.forge), o.atelier); ol.preparer_marques(longueur(o.forge) + longueur(o.atelier), o.b.marques); cd.preparer(v.mats);
     modele_neuf(o, ma.Sorte.boule); choisir_couleur(o, 0xC9A27C); v.o.lacet = 566; v.o.tangage = -58; v.o.dist = 330;
@@ -814,11 +848,26 @@ fonction jouer_une_potion(f: texte, sortie_: texte) {
     vu.rendre(v, m, 1); im.png(sortie_ + ".png", vu_point, v.l, v.h); si p.erreurs > 0 { quitter(1); }
 }
 
+// gobatix --tisser MODELE.gob|RECETTE.potion NOMBRE SORTIE : le tissu qui suit les formes (SORTIE.glb), sa peau Hex (SORTIE.peau), et ce que tout cela pèse
+fonction tisser_un_modele(f: texte, nombre_, sortie_: texte) {
+    mt.preparer(); soit m = ma.neuve();
+    si finit_par(f, ".potion") { soit t = lire_fichier(f); si t == "" { afficher("gobatix : pas de recette « " + f + " »"); quitter(1); } soit p = po.neuve(); po.jouer(p, m, t); pour x dans p.dits { afficher("druide : " + x); } }
+    sinon { soit g = fi.Gob { mati: [], vuec: [], dit: "" }; si !fi.ouvrir(m, g, f) { afficher("gobatix : " + g.dit); quitter(1); } }
+    soit w = va.neuve(); w.quota = nombre_; soit h = horloge_us(); so.tresser(m, w); h = (horloge_us() - h) / 1000; si w.nf == 0 { afficher("gobatix : il n'y a rien à tisser"); quitter(1); }
+    soit o = so.ouverts(w); afficher(f"tissu : {w.nf} faces, {w.ns} sommets, {w.trois + w.cinq} pôles, {si o == 0 { "fermé" } sinon { f"{o} côtés ouverts" }}, en {h} ms");
+    soit p = pe.neuve(); h = horloge_us(); pe.mesurer(m, w, p); h = (horloge_us() - h) / 1000; soit a = pe.somme_du_tissu(w); soit leger = ex.glb(m, w, sortie_ + ".glb", "gobatix", 0, 128);
+    soit octets = pe.ecrire(w, p, sortie_ + ".peau"); si octets == 0 || leger == 0 { afficher("gobatix : ces fichiers ne peuvent pas s'écrire : " + sortie_); quitter(1); }
+    afficher(f"peau : {octets / 1024 + 1} Ko, un chiffre par point, {p.vides} cases vides sur cent, {p.variables} points « variable » pour mille ; mesurée en {h} ms");
+    si pe.deplier(w, p) { soit b = pe.somme_du_tissu(w); soit nf = w.nf; soit lourd = ex.glb(m, w, sortie_ + "-tout.glb", "gobatix", 0, 128); soit t2 = va.neuve(); soit p2 = pe.neuve(); soit lue = pe.lire(t2, p2, sortie_ + ".peau") && pe.somme_du_tissu(t2) == a; soit q = pe.deplier(t2, p2) && pe.somme_du_tissu(t2) == b;
+        afficher(f"dépliée : {nf} petits carrés ({lourd} triangles dans {sortie_}-tout.glb) ; relue du fichier : {si lue && q { "la même, au bit près" } sinon { "ELLE A CHANGÉ" }}"); si !(lue && q) || o != 0 { quitter(1); } }
+}
+
 fonction principal() {
+    si nombre_arguments() == 4 && argument(0) == "--tisser" { tisser_un_modele(argument(1), nombre(argument(2)) sinon 6000, argument(3)); retour; }
     si nombre_arguments() > 2 && argument(0) == "--potion" { jouer_une_potion(argument(1), argument(2)); retour; }
     si nombre_arguments() == 3 && argument(0) == "--comparer" { comparer(argument(1), argument(2)); }
     si nombre_arguments() > 0 && commence_par(argument(0), "--") {
-        afficher("gobatix : je ne connais pas « " + argument(0) + " ». Sans rien : la fenêtre ; FICHIER.gob : l'ouvrir ; --potion RECETTE.potion SORTIE ; FICHIER.gob --mesurer ; --comparer A.ppm B.ppm"); quitter(1);
+        afficher("gobatix : je ne connais pas « " + argument(0) + " ». Sans rien : la fenêtre ; FICHIER.gob : l'ouvrir ; --potion RECETTE.potion SORTIE ; --tisser MODELE NOMBRE SORTIE ; FICHIER.gob --mesurer ; --comparer A.ppm B.ppm"); quitter(1);
     }
     soit petit = nombre_arguments() > 2 && (argument(1) == "--mesurer" || nombre_arguments() > 3); soit moyen = nombre_arguments() > 5; soit u = su.ouvrir("Gobatix", si moyen { 1180 } sinon si petit { 900 } sinon { 1360 }, si moyen { 780 } sinon si petit { 600 } sinon { 860 }); soit o = neuf(u);
     si nombre_arguments() > 0 && argument(0) != "" && argument(0) != "-" { ouvrir(o, argument(0)); }

@@ -1,0 +1,370 @@
+// Le tissu fin : la grille que les croix dessinent. Chaque côté de la peau fine avance de quelques pas dans la grille ; il faut que tout se referme. Les défauts glissent et s'annulent, par vagues.
+dunon;
+importer "matiere.vtx" comme ma;
+importer "vue.vtx" comme vu;
+importer "vannerie.vtx" comme va;
+importer "croix.vtx" comme cr;
+
+// ---- le tissu fin : des triangles, leurs côtés, et sur chaque côté deux petits nombres : de combien de pas la grille avance d'un bout à l'autre
+cube trios @2 frequence 120;                   // par triangle, TR mots : ses nœuds, ses côtés (deux fois le numéro, plus un si pris à l'envers), son défaut, s'il tient un pôle
+cube cotes_ @2 frequence 121;                  // par côté, CO mots : ses deux nœuds, les quarts de l'un à l'autre, les pas (u, v), ses deux triangles
+cube bouts @2 frequence 122;                   // du plus petit nœud, 16 places : ses côtés
+cube vagues @2 frequence 123;                  // la recherche : par triangle, d'où l'on vient
+cube file_ @2 frequence 124;
+constante TR = 16; constante COTE = 3; constante DU = 6; constante DV = 7; constante POLE = 8;
+constante CO = 16; constante QU = 2; constante PU = 3; constante PV = 4; constante GAUCHE = 5; constante BOUGE = 7; constante VU_ = 8; constante CLOS = 10;
+constante VA_ = 8;
+structure Tissu { nt, nc, changes, restent, trop, croises, places, tours, couples: entier[] }
+
+fonction tourner(u, v, k): (entier, entier) { retour selon k & 3 { 0 { (u, v) } 1 { (0 - v, u) } 2 { (0 - u, 0 - v) } autre { (v, 0 - u) } }; }
+fonction cote_entre(w: Tissu, a, b, r) {                                                // rend 2 × côté + (1 : pris de b vers a)
+    soit i = min(a, b); soit j = max(a, b); soit n = @bouts[16 * i]; pour k dans 1..n + 1 { soit c = @bouts[16 * i + k]; si @cotes_[CO * c + 1] == j && @cotes_[CO * c + GAUCHE + (a > b)] == 0 { retour 2 * c + (a > b); } }                 // (deux peaux qui se touchent : un côté pour chacune)
+    soit c = w.nc; w.nc += 1; soit o = CO * c; (soit u, soit v, soit q) = cr.chemin(0, i, 0, j, r); @cotes_[o] = i; @cotes_[o + 1] = j; @cotes_[o + QU] = q; @cotes_[o + VU_] = u; @cotes_[o + VU_ + 1] = v;
+    si n < 15 { @bouts[16 * i + n + 1] = c; @bouts[16 * i] = n + 1; } retour 2 * c + (a > b);
+}
+// les pas d'un côté, dans le sens pris, dans la croix de son départ
+fonction pas_de(d): (entier, entier) { soit o = CO * (d >> 1); soit u = @cotes_[o + PU]; soit v = @cotes_[o + PV]; si d & 1 == 0 { retour (u, v); } (u, v) = tourner(u, v, @cotes_[o + QU]); retour (0 - u, 0 - v); }
+fonction pas_(d) {                                                                       // les mêmes, dans un seul nombre : (u + 128) * 256 + v + 128
+    soit o = CO * (d >> 1); soit u = @cotes_[o + PU]; soit v = @cotes_[o + PV]; si d & 1 == 0 { retour ((u + 128) << 8) | (v + 128); } soit k = @cotes_[o + QU];
+    si k == 0 { retour ((128 - u) << 8) | (128 - v); } si k == 1 { retour ((128 + v) << 8) | (128 - u); } si k == 2 { retour ((128 + u) << 8) | (128 + v); } retour ((128 - v) << 8) | (128 + u);
+}
+fonction quarts_de(d) { soit k = @cotes_[CO * (d >> 1) + QU]; retour si d & 1 == 0 { k } sinon { (4 - k) & 3 }; }
+fonction avancer(d, u, v) { soit o = CO * (d >> 1); si d & 1 == 1 { (u, v) = tourner(0 - u, 0 - v, 4 - @cotes_[o + QU]); } @cotes_[o + PU] = @cotes_[o + PU] + u; @cotes_[o + PV] = @cotes_[o + PV] + v; @cotes_[o + BOUGE] = @cotes_[o + BOUGE] + 1; }
+// de la croix de son premier nœud à celle de son nœud k
+fonction vers_le_coin(t, k) { si k == 0 { retour 0; } soit o = TR * t + COTE; si k == 1 { retour quarts_de(@trios[o]); } retour quarts_de(@trios[o]) + quarts_de(@trios[o + 1]); }
+fonction relever(x) {                                                                    // le défaut du triangle x, dans la croix de son premier nœud
+    soit o = TR * x; soit a = quarts_de(@trios[o + COTE]); soit b = a + quarts_de(@trios[o + COTE + 1]); @trios[o + POLE] = (b + quarts_de(@trios[o + COTE + 2])) & 3;
+    soit p = pas_(@trios[o + COTE]); soit u = (p >> 8) - 128; soit v = (p & 255) - 128;
+    pour k dans 1..3 { p = pas_(@trios[o + COTE + k]); soit e = (p >> 8) - 128; soit f = (p & 255) - 128; soit r = si k == 1 { a & 3 } sinon { b & 3 }; si r == 0 { u += e; v += f; } sinon si r == 1 { u += f; v -= e; } sinon si r == 2 { u -= e; v -= f; } sinon { u -= f; v += e; } }
+    @trios[o + DU] = u; @trios[o + DV] = v;
+}
+cube etoiles @2 frequence 125;                 // par nœud, 24 places : combien, puis ses côtés, pris en partant de lui
+fonction etoiler(c: cr.Croix, w: Tissu) {
+    jeter_cube(2, 125); pour i dans 0..w.nc { pour k dans 0..2 { soit o = 24 * @cotes_[CO * i + k]; soit n = @etoiles[o]; si n < 23 { @etoiles[o + n + 1] = 2 * i + k; @etoiles[o] = n + 1; } } }
+}
+// ---- la tension : entre un nœud et le point de la grille qu'il tient, il y a un écart, PHI (deux nombres, en 1/256 de pas, dans sa croix). Si tout allait bien, d'un bout à l'autre d'un
+// côté : pas = vraie distance + écart du bout - écart du départ. Ce qui manque est la tension du côté. Chaque nœud glisse vers l'écart qui la partage au mieux entre ses côtés
+fonction tension(d): (entier, entier) {                                                  // dans la croix du départ de d
+    soit o = CO * (d >> 1); soit i = cr.ND * @cotes_[o]; soit j = cr.ND * @cotes_[o + 1]; (soit a, soit b) = tourner(@cr.noeuds(0)[j + cr.PHI], @cr.noeuds(0)[j + cr.PHI + 1], 4 - @cotes_[o + QU]);
+    soit u = 256 * @cotes_[o + PU] - @cotes_[o + VU_] - a + @cr.noeuds(0)[i + cr.PHI]; soit v = 256 * @cotes_[o + PV] - @cotes_[o + VU_ + 1] - b + @cr.noeuds(0)[i + cr.PHI + 1];
+    si d & 1 == 0 { retour (u, v); } (u, v) = tourner(u, v, @cotes_[o + QU]); retour (0 - u, 0 - v);
+}
+// Pour aller vite, tout ce que la détente lit tient en peu de place, dans l'ordre où elle le lit : par nœud, un mot par côté (le nœud d'en face, les quarts, la vraie distance), et un seul
+// mot pour l'écart
+cube liens_ @2 frequence 114;                  // par nœud, 24 places : combien (et plus haut : s'il est tenu), puis un mot par côté
+cube ecarts_ @2 frequence 113;                 // par nœud : son écart, en deux moitiés de mot
+// vers où une ligne vive tire l'écart : 0, nulle part ; 1, en travers ; 2, le long ; 3, les deux (un coin). La ligne va le long d'un des quatre sens de la croix : celui-là reste libre
+fonction tire(l, q) {
+    soit g = @cr.noeuds(l)[q + cr.LIGNE]; si g != 1 || l > 1 { retour si g == 2 && l == 0 { 3 } sinon { 0 }; }
+    soit d = @cr.noeuds(l)[q + cr.SE] * @cr.noeuds(l)[q + cr.AXE] + @cr.noeuds(l)[q + cr.SE + 1] * @cr.noeuds(l)[q + cr.AXE + 1] + @cr.noeuds(l)[q + cr.SE + 2] * @cr.noeuds(l)[q + cr.AXE + 2]; retour si abs(d) > cr.UN * 11585 { 1 } sinon { 2 };
+}
+fonction lier_noeud(i) {
+    soit o = 24 * i; soit n = @etoiles[o]; soit m = 0; @ecarts_[i] = (@cr.noeuds(0)[cr.ND * i + cr.PHI] << 32) | (@cr.noeuds(0)[cr.ND * i + cr.PHI + 1] & 0xFFFFFFFF);
+    pour k dans o + 1..o + 1 + n {
+        soit d = @etoiles[k]; soit c = CO * (d >> 1); soit r = @cotes_[c + QU]; soit u = 256 * @cotes_[c + PU] - @cotes_[c + VU_]; soit v = 256 * @cotes_[c + PV] - @cotes_[c + VU_ + 1];
+        si d & 1 == 1 { soit a = u; soit b = v; si r == 0 { u = 0 - a; v = 0 - b; } sinon si r == 1 { u = b; v = 0 - a; } sinon si r == 3 { u = 0 - b; v = a; } r = (4 - r) & 3; }            // vu de l'autre bout
+        m += 1; @liens_[o + m] = (@cotes_[c + 1 - (d & 1)] << 40) | (r << 38) | ((u + (1 << 18)) << 19) | (v + (1 << 18));
+    }
+    @liens_[o] = n | (tire(0, cr.ND * i) << 8);
+}
+fonction glisser_noeud(i) {
+    soit o = 24 * i; soit n = @liens_[o]; soit g = n >> 8; n = n & 255; si n == 0 { retour; } soit p = @ecarts_[i]; soit pu = p .>> 32; soit pv = (p << 32) .>> 32; soit x = 0; soit y = 0;
+    pour k dans o + 1..o + 1 + n {
+        soit w = @liens_[k]; soit r = (w >> 38) & 3; soit u = ((w >> 19) & 0x7FFFF) - (1 << 18); soit v = (w & 0x7FFFF) - (1 << 18); soit e = @ecarts_[w >> 40]; soit a = e .>> 32; soit b = (e << 32) .>> 32;
+        si r == 0 { u -= a; v -= b; } sinon si r == 1 { u -= b; v += a; } sinon si r == 2 { u += a; v += b; } sinon { u += b; v -= a; }
+        x += u; y += v;
+    }
+    pu -= si g & 2 == 0 { cr.arrondi(x + n * pu, n) } sinon { cr.arrondi(x + (n + cr.CONSEIL) * pu, n + cr.CONSEIL) }; pv -= si g & 1 == 0 { cr.arrondi(y + n * pv, n) } sinon { cr.arrondi(y + (n + cr.CONSEIL) * pv, n + cr.CONSEIL) }; @ecarts_[i] = (pu << 32) | (pv & 0xFFFFFFFF);
+}
+fonction glisser_lot(a, b) { pour i dans a..b { glisser_noeud(@cr.teintes(0)[i]); } }
+fonction detendre(tours) {
+    soit n = @cr.teintes(0)[cr.BORNES + cr.TEINTES]; pour lot dans 0..(n + 1023) >> 10 en bandes { pour i dans lot << 10..min(n, (lot + 1) << 10) { lier_noeud(i); } }
+    pour t dans 0..tours { pour k dans 0..cr.TEINTES { soit a = @cr.teintes(0)[cr.BORNES + k]; soit b = @cr.teintes(0)[cr.BORNES + k + 1]; si a == b { continuer; } si b - a < 384 { glisser_lot(a, b); continuer; } pour lot dans 0..(b - a + 127) >> 7 en bandes { glisser_lot(a + (lot << 7), min(b, a + ((lot + 1) << 7))); } } }
+    pour lot dans 0..(n + 1023) >> 10 en bandes { pour i dans lot << 10..min(n, (lot + 1) << 10) { soit e = @ecarts_[i]; @cr.noeuds(0)[cr.ND * i + cr.PHI] = e .>> 32; @cr.noeuds(0)[cr.ND * i + cr.PHI + 1] = (e << 32) .>> 32; } }
+}
+fonction trio(w: Tissu, a, b, c, r) {
+    si a == b || b == c || a == c { retour; } soit t = w.nt; soit o = TR * t; w.nt += 1; @trios[o] = a; @trios[o + 1] = b; @trios[o + 2] = c; @trios[o + POLE] = 0;
+    pour k dans 0..3 { soit d = cote_entre(w, @trios[o + k], @trios[o + (k + 1) % 3], r); @trios[o + COTE + k] = d; soit g = CO * (d >> 1) + GAUCHE + (d & 1); si @cotes_[g] != 0 { w.croises += 1; } @cotes_[g] = t + 1; }
+}
+fonction tisser_fin(c: cr.Croix, t: va.Tresse): Tissu {
+    soit w = Tissu { couples: [] }; pour f dans 120..125 { jeter_cube(2, f); }
+    pour f dans 0..t.nf { soit o = va.FAC * f; soit a = @va.faces[o]; soit b = @va.faces[o + 1]; soit e = @va.faces[o + 2]; soit d = @va.faces[o + 3]; trio(w, a, b, e, c.maille); si d != e { trio(w, a, e, d, c.maille); } }
+    pour x dans 0..w.nt { relever(x); } retour w;
+}
+
+// ---- les défauts : un triangle dont les pas ne se referment pas. Comme les dislocations d'un cristal, ils glissent de triangle en triangle (un côté gagne ou perd un pas), et deux
+// défauts contraires s'annulent quand ils se rencontrent. Un pôle peut en avaler un.
+fonction voisin_par(x, k) { soit d = @trios[TR * x + COTE + k]; retour @cotes_[CO * (d >> 1) + GAUCHE + (1 - (d & 1))] - 1; }
+// ce que devient le défaut (u, v) du triangle x, passé par son côté k : les pas ajoutés au côté, puis le défaut dans le triangle d'en face
+fonction passer(x, k, u, v): (entier, entier, entier, entier) {
+    (soit a, soit b) = tourner(0 - u, 0 - v, vers_le_coin(x, k)); soit d = @trios[TR * x + COTE + k]; (soit e, soit f) = tourner(0 - a, 0 - b, quarts_de(d)); soit y = voisin_par(x, k); soit o = TR * y + COTE; soit q = 0; tantque q < 2 && @trios[o + q] != d ^ 1 { q += 1; }
+    (e, f) = tourner(e, f, 4 - (vers_le_coin(y, q) & 3)); retour (a, b, e, f);
+}
+constante TETES = 1 << 23; constante LOIN = 1 << 16; constante MAITRES = 3 << 22;
+constante FACE_ = 9; constante VIRE = 12;                                                // par triangle et par côté : le triangle d'en face (-1 : aucun, ou un pôle) ; de combien un pas y tourne
+cube prix_ @2 frequence 116;                   // par côté : ce que coûte un pas de plus, dans chacun des quatre sens
+fonction ranger_etat(w: Tissu, s, n) { soit k = w.places; w.places = k + 1; @file_[2 * k] = s; @file_[2 * k + 1] = @file_[TETES + n]; @file_[TETES + n] = k + 1; }
+// un pas de défaut, de sens q dans le triangle x, passe par le côté k : le côté gagne un pas de sens q + (VIRE & 3), dans la croix de son premier nœud ; en face, le pas a le sens q + (VIRE >> 2)
+fonction border(x) {
+    soit o = TR * x;
+    pour k dans 0..3 {
+        soit d = @trios[o + COTE + k]; soit y = voisin_par(x, k); si y < 0 || @cotes_[CO * (d >> 1) + CLOS] != 0 || @trios[TR * y + POLE] != 0 || @trios[o + POLE] != 0 { @trios[o + FACE_ + k] = -1; continuer; }
+        soit q = 0; tantque q < 2 && @trios[TR * y + COTE + q] != d ^ 1 { q += 1; } soit e = 2 + vers_le_coin(x, k); soit g = si d & 1 == 1 { e + 6 - @cotes_[CO * (d >> 1) + QU] } sinon { e };
+        @trios[o + FACE_ + k] = y; @trios[o + VIRE + k] = (g & 3) | (((e + 6 + quarts_de(d) - (vers_le_coin(y, q) & 3)) & 3) << 2);
+    }
+}
+fonction chiffrer(i) {
+    soit c = CO * i; soit u = @cotes_[c + PU]; soit v = @cotes_[c + PV]; soit n = cr.ND * @cotes_[c]; soit m_ = cr.ND * @cotes_[c + 1]; soit r = @cotes_[c + QU];
+    soit a = 256 * u - @cotes_[c + VU_] + @cr.noeuds(0)[n + cr.PHI]; soit b = 256 * v - @cotes_[c + VU_ + 1] + @cr.noeuds(0)[n + cr.PHI + 1]; soit x = @cr.noeuds(0)[m_ + cr.PHI]; soit y = @cr.noeuds(0)[m_ + cr.PHI + 1];
+    si r == 0 { a -= x; b -= y; } sinon si r == 1 { a -= y; b += x; } sinon si r == 2 { a += x; b += y; } sinon { a += y; b -= x; }
+    pour q dans 0..4 {
+        soit e = 256 + si q == 0 { 2 * a } sinon si q == 1 { 2 * b } sinon si q == 2 { 0 - 2 * a } sinon { 0 - 2 * b }; soit m = max(abs(u + (q == 0) - (q == 2)), abs(v + (q == 1) - (q == 3)));
+        @prix_[4 * i + q] = max(1, 8 + (e .>> 3)) + si m > 1 { 3000 } sinon { 0 };
+    }
+}
+// une vague : chaque pas de défaut s'étend autour de lui, tous à la fois, du plus près au plus loin. Deux pas contraires qui se rencontrent dans un triangle s'annulent : chacun suit
+// sa route jusque-là. Un état : un triangle, et le sens du pas (un quit) ; en tournant autour d'un pôle, un pas change de sens. Rend le nombre de rencontres
+fonction vague(w: Tissu, marque, loin, neuf_) {
+    jeter_cube(2, 124); w.places = 0; soit n = 0; soit paires: entier[] = []; soit reste = 0; si neuf_ { pour lot dans 0..(w.nc + 1023) >> 10 en bandes { pour i dans lot << 10..min(w.nc, (lot + 1) << 10) { chiffrer(i); } } }
+    pour x dans 0..w.nt { si !fautif(x) { continuer; } soit o = TR * x; pour q dans 0..4 { (soit u, soit v) = tourner(1, 0, q); si @trios[o + DU] * u + @trios[o + DV] * v > 0 { soit s = 4 * x + q; soit g = VA_ * s; n += 1; @vagues[g] = marque; @vagues[g + 3] = -1; @vagues[g + 5] = 0; @vagues[g + 6] = n; ranger_etat(w, s, 0); reste += 1; } } }
+    pour l dans 0..loin {
+        si reste < 2 { arrêter; }
+        tantque @file_[TETES + l] != 0 {
+            soit k = @file_[TETES + l] - 1; @file_[TETES + l] = @file_[2 * k + 1]; soit s = @file_[2 * k]; soit gs = VA_ * s; soit moi = @vagues[gs + 6]; si @vagues[gs + 5] != l || @file_[MAITRES + moi] != 0 { continuer; }
+            soit o = TR * (s >> 2); soit r = VA_ * (s ^ 2); soit lui = @vagues[r + 6];
+            si @vagues[r] == marque && lui != moi && @file_[MAITRES + lui] == 0 { @file_[MAITRES + moi] = 1; @file_[MAITRES + lui] = 1; ajouter(paires, s); reste -= 2; si reste < 2 { arrêter; } continuer; }
+            pour k2 dans 0..3 {
+                soit y = @trios[o + FACE_ + k2]; si y == -1 { continuer; } soit vire = @trios[o + VIRE + k2]; soit t = l + @prix_[4 * (@trios[o + COTE + k2] >> 1) + ((s + vire) & 3)]; soit h = 4 * y + ((s + (vire >> 2)) & 3); soit g = VA_ * h;
+                si t >= loin || (@vagues[g] == marque && @vagues[g + 5] <= t) { continuer; }
+                @vagues[g] = marque; @vagues[g + 3] = s; @vagues[g + 4] = k2; @vagues[g + 5] = t; @vagues[g + 6] = moi; ranger_etat(w, h, t);
+            }
+        }
+    }
+    pour s dans paires { remonter(w, s); remonter(w, s ^ 2); }
+    retour longueur(paires);
+}
+fonction remonter(w: Tissu, s) {
+    soit y = s; tantque @vagues[VA_ * y + 3] != -1 { soit p = @vagues[VA_ * y + 3]; soit o = TR * (p >> 2); soit k = @vagues[VA_ * y + 4]; soit c = CO * (@trios[o + COTE + k] >> 1); (soit a, soit b) = tourner(1, 0, p + @trios[o + VIRE + k]); @cotes_[c + PU] = @cotes_[c + PU] + a; @cotes_[c + PV] = @cotes_[c + PV] + b; pour g dans 0..2 { soit z = @cotes_[c + GAUCHE + g] - 1; si z >= 0 { relever(z); } } w.changes += 1; y = p; }
+}
+// ---- redresser : les vraies distances des côtés d'un triangle, dites chacune dans sa croix, ne se referment pas tout à fait : la peau est courbe, et les croix tournent. On cherche les distances
+// les plus proches des vraies qui se referment partout : la plus douce des cartes. Triangle après triangle, ce qui manque est partagé entre ses côtés, un peu plus qu'il ne faudrait (cela
+// va bien plus vite) ; les trois côtés d'un pôle, eux, valent zéro
+cube vrais_ @2 frequence 130;                  // par côté : ses deux distances, en 1/65536 de pas, puis s'il est tenu ; en TROIS : par triangle, ses côtés et leurs quarts
+constante TROIS = 1 << 23;
+fonction redresser(w: Tissu, tours) {
+    jeter_cube(2, 103); pour i dans 0..w.nc { soit o = CO * i; soit f = @cotes_[o + CLOS]; @vrais_[4 * i + 2] = f; @vrais_[4 * i] = si f { 0 } sinon { @cotes_[o + VU_] << 8 }; @vrais_[4 * i + 1] = si f { 0 } sinon { @cotes_[o + VU_ + 1] << 8 }; }
+    soit n = 0;
+    pour x dans 0..w.nt {
+        si @trios[TR * x + POLE] != 0 { continuer; } soit o = TROIS + 4 * n; soit libres = 0;
+        pour k dans 0..3 { soit d = @trios[TR * x + COTE + k]; soit r = 4 - (vers_le_coin(x, k) & 3) + si d & 1 == 1 { 2 + @cotes_[CO * (d >> 1) + QU] } sinon { 0 }; libres += @cotes_[CO * (d >> 1) + CLOS] == 0; @vrais_[o + k] = ((d >> 1) << 2) | (r & 3); }
+        si libres > 0 { @vrais_[o + 3] = libres; n += 1; }
+    }
+    soit pire = 0;
+    pour tour dans 0..tours {
+        pire = 0;
+        pour x dans 0..n {
+            soit o = TROIS + 4 * x; soit u = 0; soit v = 0;
+            pour k dans o..o + 3 { soit e = @vrais_[k]; soit r = e & 3; e = e & ~3; soit a = @vrais_[e]; soit b = @vrais_[e + 1]; si r == 0 { u += a; v += b; } sinon si r == 1 { u -= b; v += a; } sinon si r == 2 { u -= a; v -= b; } sinon { u += b; v -= a; } }
+            pire = max(pire, max(abs(u), abs(v))); soit l = @vrais_[o + 3]; soit p = si l == 3 { 39000 } sinon si l == 2 { 58000 } sinon { 65536 }; u = u * p .>> 16; v = v * p .>> 16;
+            pour k dans o..o + 3 { soit e = @vrais_[k]; soit r = e & 3; e = e & ~3; si @vrais_[e + 2] != 0 { continuer; } si r == 0 { @vrais_[e] = @vrais_[e] - u; @vrais_[e + 1] = @vrais_[e + 1] - v; } sinon si r == 1 { @vrais_[e] = @vrais_[e] - v; @vrais_[e + 1] = @vrais_[e + 1] + u; } sinon si r == 2 { @vrais_[e] = @vrais_[e] + u; @vrais_[e + 1] = @vrais_[e + 1] + v; } sinon { @vrais_[e] = @vrais_[e] + v; @vrais_[e + 1] = @vrais_[e + 1] - u; } }
+        }
+        si pire < 4096 { arrêter; }
+    }
+   
+    pour i dans 0..w.nc { @cotes_[CO * i + VU_] = (@vrais_[4 * i] + 128) .>> 8; @cotes_[CO * i + VU_ + 1] = (@vrais_[4 * i + 1] + 128) .>> 8; }
+}
+// ---- accorder : la grille n'est pas encore posée ; chaque nœud ne sait que son écart au point le plus proche. Il l'accorde à ceux de ses voisins, à un nombre entier de pas près
+fonction accorder_noeud(i) {
+    soit o = 24 * i; soit n = @liens_[o]; soit g = n >> 8; n = n & 255; si n == 0 { retour; } soit p = @ecarts_[i]; soit pu = p .>> 32; soit pv = (p << 32) .>> 32; soit x = 0; soit y = 0;
+    pour k dans o + 1..o + 1 + n {
+        soit w = @liens_[k]; soit r = (w >> 38) & 3; soit u = ((w >> 19) & 0x7FFFF) - (1 << 18); soit v = (w & 0x7FFFF) - (1 << 18); soit e = @ecarts_[w >> 40]; soit a = e .>> 32; soit b = (e << 32) .>> 32;
+        si r == 0 { u -= a; v -= b; } sinon si r == 1 { u -= b; v += a; } sinon si r == 2 { u += a; v += b; } sinon { u += b; v -= a; }
+        u += pu; v += pv; x += ((u + 128) & 255) - 128; y += ((v + 128) & 255) - 128;
+    }
+    pu -= si g & 2 == 0 { cr.arrondi(x, n) } sinon { cr.arrondi(x + cr.CONSEIL * pu, n + cr.CONSEIL) }; pv -= si g & 1 == 0 { cr.arrondi(y, n) } sinon { cr.arrondi(y + cr.CONSEIL * pv, n + cr.CONSEIL) }; pu = ((pu + 128) & 255) - 128; pv = ((pv + 128) & 255) - 128; @ecarts_[i] = (pu << 32) | (pv & 0xFFFFFFFF);
+}
+// d'étage en étage : les plus hauts accordent de loin, chacun donne à ses enfants l'écart qu'il a trouvé
+constante LI = 28;                             // en haut : par nœud, combien de voisins, puis un mot pour chacun
+fonction debut(l) { retour @cr.teintes(l)[cr.BORNES + 200]; }                                   // où commencent les nœuds d'un étage, quand tous les étages sont rangés à la suite
+fonction lier_etage(l, s, r) {
+    soit g = debut(l) + s; soit n = @cr.noeuds(l)[cr.ND * s + cr.NV]; @liens_[24 * g] = min(23, n) | (tire(l, cr.ND * s) << 8);
+    pour k dans 0..min(23, n) { soit j = @cr.voisins(l)[cr.VO * s + k]; (soit u, soit v, soit q) = cr.chemin(l, s, l, j, r); @liens_[24 * g + 1 + k] = ((debut(l) + j) << 40) | (q << 38) | (((1 << 18) - u) << 19) | ((1 << 18) - v); }
+}
+fonction descendre_ecart(l, s, r) {
+    soit p = @cr.noeuds(l)[cr.ND * s + cr.PERE]; (soit u, soit v, soit q) = cr.chemin(l, s, l + 1, p, r); soit e = @ecarts_[debut(l + 1) + p]; (soit a, soit b) = tourner(e .>> 32, (e << 32) .>> 32, 4 - q);
+    u = ((u + a + 128) & 255) - 128; v = ((v + b + 128) & 255) - 128; @ecarts_[debut(l) + s] = (u << 32) | (v & 0xFFFFFFFF);
+}
+fonction accorder(c: cr.Croix, w: Tissu, tours) {
+    soit l = c.etages - 1; pour i dans 0..c.nb[l] { @ecarts_[debut(l) + i] = 0; }
+    pour i dans 0..w.nc { @cotes_[CO * i + PU] = 0; @cotes_[CO * i + PV] = 0; }
+    tantque l >= 0 {
+        si l < c.etages - 1 { cr.partout(c, cr.Tache.descendre_ecart, l); }
+        si l > 0 { cr.partout(c, cr.Tache.lier, l); } sinon { pour i dans 0..c.nb[0] { soit e = @ecarts_[i]; lier_noeud(i); @ecarts_[i] = e; } }
+        pour t dans 0..tours { cr.par_parite(c, cr.Tache.accorder, l); } l -= 1;
+    }
+    pour i dans 0..c.nb[0] { soit e = @ecarts_[i]; @cr.noeuds(0)[cr.ND * i + cr.PHI] = e .>> 32; @cr.noeuds(0)[cr.ND * i + cr.PHI + 1] = (e << 32) .>> 32; }
+    pour i dans 0..w.nc { soit o = CO * i; si @cotes_[o + CLOS] != 0 { continuer; } (soit a, soit b) = tension(2 * i); @cotes_[o + PU] = 0 - cr.arrondi(a, 256); @cotes_[o + PV] = 0 - cr.arrondi(b, 256); }
+    pour x dans 0..w.nt { relever(x); }
+}
+
+// ---- marier les pôles : un pôle à trois faces et un pôle à cinq, tout près l'un de l'autre, ne servent à rien. On change d'un quart de tour les côtés qui les séparent, et il n'y a plus de pôle
+// du tout ; puis les croix d'autour se remettent d'accord, chacune gardant ses quarts
+cube pres_ @2 frequence 111;                   // la recherche, par triangle : la marque, et d'où l'on vient (le triangle, puis son côté)
+fonction chercher(w: Tissu, x0, portee, marque, but, file: entier[], loins_: entier[]) {                         // les pôles « but » à portée de x0 (but < 0 : tous ceux du signe contraire) ; rend le triangle trouvé
+    file[0] = x0; loins_[0] = 0; soit n = 1; soit i = 0; @pres_[3 * x0] = marque; @pres_[3 * x0 + 1] = -1; soit signe = @trios[TR * x0 + POLE];
+    tantque i < n {
+        soit x = file[i]; soit l = loins_[i]; i += 1; si x == but { retour x; } si but < 0 && @trios[TR * x + POLE] == 4 - signe { ajouter_couple(w, l, x0, x); } si l >= portee { continuer; }
+        pour k dans 0..3 { soit y = voisin_par(x, k); si y < 0 || @pres_[3 * y] == marque || n >= longueur(file) { continuer; } @pres_[3 * y] = marque; @pres_[3 * y + 1] = x; @pres_[3 * y + 2] = k; file[n] = y; loins_[n] = l + 1; n += 1; }
+    }
+    retour -1;
+}
+fonction ajouter_couple(w: Tissu, l, a, b) { ajouter(w.couples, (l << 48) | (a << 24) | b); }
+fonction marier(c: cr.Croix, w: Tissu, portee) {
+    jeter_cube(2, 111); soit file = tableau(4096); soit loins_ = tableau(4096); soit marque = 0; soit n = 0;
+    pour x dans 0..w.nt { si @trios[TR * x + POLE] == 1 { marque += 1; chercher(w, x, portee, marque, -1, file, loins_); } } trier(w.couples);
+    pour q dans w.couples {
+        soit a = (q >> 24) & 0xFFFFFF; soit b = q & 0xFFFFFF; si @trios[TR * a + POLE] != 1 || @trios[TR * b + POLE] != 3 { continuer; } marque += 1; si chercher(w, a, portee, marque, b, file, loins_) != b { continuer; }
+        // de b vers a : chaque côté du chemin prend le quart de trop de son triangle, et le passe au suivant
+        soit x = b; tantque x != a {
+            soit y = @pres_[3 * x + 1]; soit d = @trios[TR * y + COTE + @pres_[3 * x + 2]]; soit r = @trios[TR * x + POLE]; soit o = CO * (d >> 1) + QU;
+            // vu de x, le côté est pris dans l'autre sens
+            @cotes_[o] = (@cotes_[o] + si (d ^ 1) & 1 == 0 { 4 - r } sinon { r }) & 3; relever(x); relever(y); x = y;
+        }
+        n += 1;
+    }
+    // les croix se remettent d'accord, sans changer de quarts
+    si n > 0 {
+        pour i dans 0..c.nb[0] {
+            soit e = 24 * i; soit o = cr.LV * i; soit m = @etoiles[e]; @cr.decides_[o] = m;
+            pour k dans 1..m + 1 { soit d = @etoiles[e + k]; soit j = @cotes_[CO * (d >> 1) + 1 - (d & 1)]; (soit a, soit b) = cr.porter(0, cr.ND * i, cr.ND * j, cr.REF); (a, b) = tourner(a, b, quarts_de(d)); @cr.decides_[o + k] = cr.virage(j, a, b); }
+        }
+        pour i dans 0..24 { cr.par_parite(c, cr.Tache.tenir, 0); } cr.partout(c, cr.Tache.montrer, 0);
+        pour i dans 0..w.nc { soit o = CO * i; (soit u, soit v, soit q) = cr.chemin(0, @cotes_[o], 0, @cotes_[o + 1], c.maille); @cotes_[o + VU_] = u; @cotes_[o + VU_ + 1] = v; } }
+    retour n;
+}
+fonction fautif(x) { soit o = TR * x; retour @trios[o + POLE] == 0 && (@trios[o + DU] != 0 || @trios[o + DV] != 0); }
+fonction apaiser(c: cr.Croix, w: Tissu) {
+    
+    // les pôles d'abord : leurs trois nœuds sur un même point (un sommet à trois faces, ou à cinq) ; ce qu'il en coûte passe aux triangles d'à côté
+    pour x dans 0..w.nt { soit o = TR * x; si @trios[o + POLE] != 0 { pour k dans 0..3 { soit d = @trios[o + COTE + k]; @cotes_[CO * (d >> 1) + CLOS] = 1; } } }
+    redresser(w, 600); accorder(c, w, 8);
+    pour x dans 0..w.nt { relever(x); border(x); }
+    soit loin = 64; soit tour = 0; soit neuf_ = 1; tantque loin < LOIN { tour += 1; si neuf_ { detendre(6); } soit v = vague(w, tour, loin, neuf_); neuf_ = v != 0; si v < 8 || tour > 300 { si v == 0 && w.places == 0 { arrêter; } loin = loin * 4; } } w.tours = tour;
+    pour x dans 0..w.nt { w.restent += fautif(x); } pour i dans 0..w.nc { w.trop += max(abs(@cotes_[CO * i + PU]), abs(@cotes_[CO * i + PV])) > 1; }
+}
+
+// ---- détordre : un nœud peut changer de point dans la grille (tous ses côtés avancent ou reculent ensemble : aucun triangle ne s'ouvre). Il le fait si le tissu s'en porte mieux :
+// pas de côté de plus d'un pas, pas de triangle à l'envers
+fonction aire(x) {                                                                       // du triangle, dans la grille : 1 (la moitié d'un carré), 0 (rien), -1 (à l'envers) ; un pôle : 0
+    soit o = TR * x; si @trios[o + POLE] != 0 { retour 0; } soit p = pas_(@trios[o + COTE]); soit q = pas_(@trios[o + COTE + 2] ^ 1); retour ((p >> 8) - 128) * ((q & 255) - 128) - ((p & 255) - 128) * ((q >> 8) - 128);
+}
+// ce qui ne va pas autour des nœuds de la liste : en deux nombres dans un seul, les fautes, puis l'écart aux vraies distances
+cube bande @2 frequence 118;                   // les nœuds que l'on bouge ensemble
+cube dedans_ @2 frequence 119;                 // par nœud : la marque de ceux-là
+fonction fautes(n, marque) {
+    soit r = 0;
+    pour q dans 0..n {
+        soit o = 24 * @bande[q];
+        pour k dans o + 1..o + 1 + @etoiles[o] {
+            soit d = @etoiles[k]; soit c = CO * (d >> 1); soit u = @cotes_[c + PU]; soit v = @cotes_[c + PV]; soit m = max(abs(u), abs(v)); si m > 1 { r += (60 * m) << 20; }
+            soit x = @cotes_[c + GAUCHE + (d & 1)] - 1; si x >= 0 && @trios[TR * x + POLE] != 0 { r += (15 * (abs(u) + abs(v))) << 20; } sinon si x >= 0 { soit s = aire(x); si s < 0 { r += 20 << 20; } sinon si s > 1 { r += 10 << 20; } }
+            si @dedans_[@cotes_[c + (1 - (d & 1))]] == marque { continuer; } (soit a, soit b) = tension(d); r += (a * a + b * b) >> 6;
+        }
+    }
+    retour r;
+}
+fonction bouger(n, marque, u, v) {
+    soit i0 = @bande[0];
+    pour q dans 0..n { soit o = 24 * @bande[q]; (soit a, soit b) = tourner(u, v, @bande[(1 << 16) + q]); soit f = cr.ND * @bande[q] + cr.PHI; @cr.noeuds(0)[f] = @cr.noeuds(0)[f] + 256 * a; @cr.noeuds(0)[f + 1] = @cr.noeuds(0)[f + 1] + 256 * b; pour k dans o + 1..o + 1 + @etoiles[o] { soit d = @etoiles[k]; si @dedans_[@cotes_[CO * (d >> 1) + (1 - (d & 1))]] == marque { continuer; } avancer(d, 0 - a, 0 - b); } }
+}
+// le nœud i, et tous ceux qui sont sur son point ; 0 : un pôle est parmi eux, et un pôle ne se déplace pas d'un bloc (en en faisant le tour, un pas change de sens) (avec, pour chacun, les quarts de la croix de i à la sienne)
+fonction bande_de(i, marque, seul) {
+    @bande[0] = i; @bande[1 << 16] = 0; @dedans_[i] = marque; soit n = 1; si seul { retour 1; } soit q = 0;
+    tantque q < n && n < 200 {
+        soit a = @bande[q]; soit o = 24 * a;
+        pour k dans o + 1..o + 1 + @etoiles[o] { soit d = @etoiles[k]; soit c = CO * (d >> 1); si @cotes_[c + PU] != 0 || @cotes_[c + PV] != 0 { continuer; } soit b = @cotes_[c + (1 - (d & 1))]; si @dedans_[b] == marque { continuer; } si cloue(b) { retour 0; } @dedans_[b] = marque; @bande[n] = b; @bande[(1 << 16) + n] = (@bande[(1 << 16) + q] + quarts_de(d)) & 3; n += 1; }
+        q += 1;
+    }
+    retour n;
+}
+// un pôle pair : ses trois nœuds ramenés sur un même point (un sommet à trois faces, ou à cinq)
+fonction un_seul(i, u, v) { @bande[0] = i; @bande[1 << 16] = 0; @dedans_[i] = 1 << 40; bouger(1, 1 << 40, u, v); @dedans_[i] = 0; }
+fonction fermer_pole(x) {
+    soit o = TR * x + COTE; soit a = @trios[o]; soit b = @trios[o + 1]; soit c = @trios[o + 2]; soit na = @trios[TR * x]; soit nb = @trios[TR * x + 1]; soit nc = @trios[TR * x + 2];
+    (soit u, soit v) = pas_de(a); (u, v) = tourner(0 - u, 0 - v, quarts_de(a)); un_seul(nb, u, v); (u, v) = pas_de(b); (u, v) = tourner(0 - u, 0 - v, quarts_de(b)); un_seul(nc, u, v);
+    (u, v) = pas_de(c); si u == 0 && v == 0 { retour 1; }
+    pour i dans -3..4 { pour j dans -3..4 {
+        un_seul(na, i, j); (soit e, soit f) = tourner(i, j, quarts_de(a)); un_seul(nb, e, f); (soit g, soit h) = tourner(e, f, quarts_de(b)); un_seul(nc, g, h);
+        (u, v) = pas_de(c); si u == 0 && v == 0 { retour 1; } un_seul(na, 0 - i, 0 - j); un_seul(nb, 0 - e, 0 - f); un_seul(nc, 0 - g, 0 - h);
+    } }
+    retour 0;
+}
+fonction fermer_les_poles(w: Tissu) { soit n = 0; pour x dans 0..w.nt { si @trios[TR * x + POLE] != 0 { n += fermer_pole(x); } } retour n; }
+fonction cloue(i) { pour k dans 24 * i + 1..24 * i + 1 + @etoiles[24 * i] { si @cotes_[CO * (@etoiles[k] >> 1) + CLOS] != 0 { retour 1; } } retour 0; }
+cube a_revoir @2 frequence 115;                // les nœuds à regarder, à la file ; en ATTEND : ceux qui y sont déjà
+constante ATTEND = 1 << 23;
+fonction abime(i) {                                                                      // un côté de plus d'un pas, un triangle à l'envers ou trop grand
+    soit o = 24 * i; pour k dans o + 1..o + 1 + @etoiles[o] { soit d = @etoiles[k]; soit c = CO * (d >> 1); si max(abs(@cotes_[c + PU]), abs(@cotes_[c + PV])) > 1 { retour 1; } soit x = @cotes_[c + GAUCHE + (d & 1)] - 1; si x >= 0 { soit s = aire(x); si s < 0 || s > 1 { retour 1; } } }
+    retour 0;
+}
+fonction detordre(c: cr.Croix, w: Tissu) {
+    detendre(30); jeter_cube(2, 118); jeter_cube(2, 119); jeter_cube(2, 115); soit marque = 0; soit nb = c.nb[0]; soit fin_ = 0; soit i0 = 0;
+    pour lot dans 0..(nb + 255) >> 8 en bandes { pour i dans lot << 8..min(nb, (lot + 1) << 8) { @a_revoir[ATTEND + i] = abime(i); } } pour i dans 0..nb { si @a_revoir[ATTEND + i] == 1 { @a_revoir[fin_] = i; fin_ += 1; } }
+    tantque i0 < fin_ && i0 < 40 * nb {
+        soit i = @a_revoir[i0 % ATTEND]; i0 += 1; @a_revoir[ATTEND + i] = 0; si !abime(i) || cloue(i) { continuer; }
+        pour seul dans 0..2 {
+            marque += 1; soit m = bande_de(i, marque, seul == 0); si m == 0 { continuer; } soit f = fautes(m, marque); soit mieux = f; soit mu = 0; soit mv = 0;
+            pour k dans 0..4 { (soit u, soit v) = tourner(1, 0, k); bouger(m, marque, u, v); soit g = fautes(m, marque); bouger(m, marque, 0 - u, 0 - v); si g < mieux { mieux = g; mu = u; mv = v; } }
+            si mu == 0 && mv == 0 { continuer; } bouger(m, marque, mu, mv);
+            pour q dans 0..m { soit o = 24 * @bande[q]; pour k dans o + 1..o + 1 + @etoiles[o] { soit d = @etoiles[k]; soit j = @cotes_[CO * (d >> 1) + 1 - (d & 1)]; si @a_revoir[ATTEND + j] == 0 { @a_revoir[ATTEND + j] = 1; @a_revoir[fin_ % ATTEND] = j; fin_ += 1; } } }
+            si @a_revoir[ATTEND + i] == 0 { @a_revoir[ATTEND + i] = 1; @a_revoir[fin_ % ATTEND] = i; fin_ += 1; } arrêter;
+        }
+    }
+    soit reste = 0; pour i dans 0..nb { reste += abime(i); } retour reste;
+}
+
+// ---- les pointes (l'idée du créateur : des rayons, ou des vagues). Une vague part du point de la peau le plus proche du centre du cube, #808080, et avance partout à la même vitesse. Elle s'éteint au
+// bout de chaque bras, de chaque corne : là où aucun voisin n'est plus loin qu'ici. Une seconde part du point le plus lointain, et trouve ce que la première cachait. Puis un rayon, lancé de
+// l'intérieur vers le bout, dit où l'objet finit
+cube loins_ @2 frequence 138;                  // par nœud : le temps où la vague y passe, plus un
+constante MAREE = 1 << 20;                     // dans file_ : où commencent les temps
+fonction longueur_de(c) { soit u = @cotes_[CO * c + VU_]; soit v = @cotes_[CO * c + VU_ + 1]; retour max(1, ma.racine_e(u * u + v * v) >> 3); }                                 // en 1/32 de pas
+fonction maree(depart, jusqu): entier {                                                      // rend le nœud le plus lointain ; les nœuds, dans l'ordre où la vague les touche, dans file_ à partir de 3 * MAREE
+    jeter_cube(2, 124); jeter_cube(2, 138); soit places = 1; soit rang = 0; @loins_[depart] = 1; @file_[MAREE] = 1; @file_[2] = depart; soit dernier = depart; soit vides = 0; soit t = 0;
+    tantque vides < 600 && t < MAREE - 1 && t <= jusqu {
+        vides += 1;
+        tantque @file_[MAREE + t] != 0 {
+            soit k = @file_[MAREE + t]; @file_[MAREE + t] = @file_[2 * k + 1]; soit i = @file_[2 * k]; si @loins_[i] != t + 1 { continuer; } vides = 0; dernier = i; @file_[3 * MAREE + rang] = i; rang += 1;
+            pour e dans 24 * i + 1..24 * i + 1 + @etoiles[24 * i] {
+                soit d = @etoiles[e]; soit j = @cotes_[CO * (d >> 1) + 1 - (d & 1)]; soit h = t + longueur_de(d >> 1); si h >= MAREE || (@loins_[j] != 0 && @loins_[j] <= h + 1) || 2 * places + 3 >= MAREE { continuer; }
+                @loins_[j] = h + 1; places += 1; @file_[2 * places] = j; @file_[2 * places + 1] = @file_[MAREE + h]; @file_[MAREE + h] = places;
+            }
+        }
+        t += 1;
+    }
+    @file_[3 * MAREE - 1] = rang; retour dernier;
+}
+fonction chercher_les_pointes(m: ma.Matiere, c: cr.Croix, w: Tissu) {
+    c.pointes = []; soit n = c.nb[0]; soit o = m.n << 15; soit pres = 1 << 60; soit depart = 0;
+    pour i dans 0..n { soit q = cr.ND * i; soit d = cr.norme((@cr.noeuds(0)[q] - o) .>> 8, (@cr.noeuds(0)[q + 1] - o) .>> 8, (@cr.noeuds(0)[q + 2] - o) .>> 8); si @etoiles[24 * i] > 0 && d < pres { pres = d; depart = i; } }
+    soit bouts_: entier[] = [];
+    pour tour dans 0..2 {
+        depart = maree(depart, MAREE);
+        pour i dans 0..n {
+            soit a = @loins_[i]; si a < 48 { continuer; } soit haut = 1; pour e dans 24 * i + 1..24 * i + 1 + @etoiles[24 * i] { soit d = @etoiles[e]; soit b = @loins_[@cotes_[CO * (d >> 1) + 1 - (d & 1)]]; si b > a || (b == a && @cotes_[CO * (d >> 1) + 1 - (d & 1)] < i) { haut = 0; arrêter; } }
+            si haut { ajouter(bouts_, i); }
+        }
+    }
+    // les six points extrêmes du cube : en haut, en bas, à droite, à gauche, devant, derrière
+    pour k dans 0..6 { soit mieux = -(1 << 60); soit b = 0; pour i dans 0..n { soit x = @cr.noeuds(0)[cr.ND * i + (k >> 1)]; si k & 1 == 1 { x = 0 - x; } si x > mieux { mieux = x; b = i; } } ajouter(bouts_, b); }
+    pour i dans bouts_ {
+        // autour du bout, à un pas et demi : le milieu de cette peau est en arrière de la pointe, et d'autant plus qu'elle est aiguë
+        maree(i, 48); soit nb = @file_[3 * MAREE - 1]; soit x = 0; soit y = 0; soit z = 0; pour k dans 0..nb { soit q = cr.ND * @file_[3 * MAREE + k]; x += @cr.noeuds(0)[q]; y += @cr.noeuds(0)[q + 1]; z += @cr.noeuds(0)[q + 2]; } x = x / nb; y = y / nb; z = z / nb;
+        soit q = cr.ND * i; soit dx = @cr.noeuds(0)[q] - x; soit dy = @cr.noeuds(0)[q + 1] - y; soit dz = @cr.noeuds(0)[q + 2] - z; soit d = cr.norme(dx, dy, dz); si d < c.maille * 45 / 100 || (d < c.maille / 2 && nb > 50) || nb > 80 { continuer; }
+        soit loin = 1; pour k dans 0..longueur(c.pointes) / 6 { si cr.norme(c.pointes[6 * k] - @cr.noeuds(0)[q], c.pointes[6 * k + 1] - @cr.noeuds(0)[q + 1], c.pointes[6 * k + 2] - @cr.noeuds(0)[q + 2]) < c.maille { loin = 0; } } si !loin { continuer; }
+        // le rayon, de l'intérieur vers la pointe
+        dx = dx * 1024 / d; dy = dy * 1024 / d; dz = dz * 1024 / d; soit u = 0; pour k dans 1..65 { soit h = k * c.maille / 24; si va.plein(m, x + ((dx * h) .>> 10), y + ((dy * h) .>> 10), z + ((dz * h) .>> 10)) { u = h; } sinon si u > 0 { arrêter; } }
+        si u == 0 { u = d; } pour v dans [x + ((dx * u) .>> 10), y + ((dy * u) .>> 10), z + ((dz * u) .>> 10), dx, dy, dz] { ajouter(c.pointes, v); }
+    }
+}
+

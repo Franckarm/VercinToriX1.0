@@ -15,7 +15,7 @@ structure Oeil { lacet, tangage, dist, cx, cy, cz,                              
 structure Zone { x0, y0, x1, y1 }
 structure Vue {
     l, h, foy, mode: Mode, relief,                                                          // sa taille ; la distance de l'image ; relief : la profondeur du dessin à l'œil, 0 à 255
-    carte, images, places, temoin, ecran_l, ecran_h,                                                                  // la carte graphique dessine (carte.vtx) ; la quantième image d'une vue immobile (8 : lisse) ; les points retenus
+    carte, images, places, temoin, vue_jugee, ecran_l, ecran_h,                                                                  // la carte graphique dessine (carte.vtx) ; la quantième image d'une vue immobile (8 : lisse) ; les points retenus
     decor, sol,                                                                             // avec la carte : 1 les ombres, 2 le plateau, 4 les reflets ; la hauteur du plateau, en points
     pas, pasf, pasg, fin, debit, brut,                                                         // un point sur « pas » ; celui des profondeurs, et au début du geste ; fine jusqu'à cette rangée ; points par milliseconde
     o: Oeil, neuf: Zone, mats: mt.Materiau[]                                                 // neuf : le morceau à reposer dans la fenêtre

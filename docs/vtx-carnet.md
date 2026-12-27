@@ -1701,6 +1701,14 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    0.958 (27 décembre) : le nouveau Gobatix, sur Sucellos. Cinq salles : la Forge, l'Atelier, la Toile, le Chaudron, la Vannerie. La vue vient de la carte
    (Taranis) : un plateau à entrelacs, les ombres, la lueur de la forge ; quand rien ne bouge, l'image se lisse. Dans le langage : `carte_ouverte`, `carte_lit`,
    `carte_ecrit`, `carte_change`, la carte dans une application ; un texte dans l'accolade d'un texte f.*
+   *Le créateur (27 décembre) : révolutionner la retopologie, avec des quadrilatères qui se courbent, les quits −1, 0, +1 et variable, l'anticube, les Hex, la science et le
+   vivant ; pour les pointes, un axe et des rayons partis du centre #808080, ou des vagues ; « un truc innovant à faire avec les Hex, pas se contenter de petites adaptations » ;
+   « 16 pour 16, et en quaternaire ».
+   0.959 (27 décembre) : la retopologie vivante, dans la Vannerie. Un tissu de quadrilatères qui suit les formes (des croix qui s'accordent de proche en proche, des vagues qui
+   mènent les défauts jusqu'aux pôles, une vague partie du centre pour les pointes), fermé par construction. Et la **peau Hex** : le détail en chiffres, un par point ; coupée
+   en seize, une surface a seize fois moins de relief, donc un chiffre hex pour la place et un pour le relief. Mesuré face à QuadriFlow, à nombre de faces égal, sur sept
+   objets : moins de pôles, des coins plus droits, aucune arête mal cousue. Et la pièce noire de la 0.958, réparée : sur la carte du créateur, le pilote se
+   trompait dans une petite soustraction ; vtx l'écrit autrement, toujours en 64 bits (« Pas de 32 bits. Du 64 »), et Gobatix relit lui-même quelques points de sa carte.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

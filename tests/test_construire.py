@@ -37,6 +37,14 @@ sys.path.insert(0, os.path.join(racine, "tests"))
 from outil import outil  # noqa: E402
 shutil.copy(outil(), vtx)
 dire(os.path.exists(vtx), "vtx, forgé par Lugus")
+# (0.959) un programme qui ne peut pas s'écrire se dit : l'outil qui tourne ne se remplace pas lui-même, et un dossier absent ne s'invente pas
+p = os.path.join(T, "petit.vtx")
+open(p, "w", encoding="utf-8").write('fonction principal() { afficher("bonjour"); }\n')
+avant = open(vtx, "rb").read()
+c, s = jouer(vtx, "forger", p, "-o", vtx)
+dire(c == 1 and "ne peut pas s'écrire" in s and "tourne encore" in s and open(vtx, "rb").read() == avant, "forger par-dessus un programme qui tourne : refusé, et dit", s)
+c, s = jouer(vtx, "forger", p, "-o", os.path.join(T, "pas_la", "x" + EXT))
+dire(c == 1 and "son dossier existe-t-il" in s, "forger dans un dossier absent : refusé, et dit", s)
 
 if shutil.which("as") and shutil.which("objcopy"):
     p = os.path.join(T, "as.vtx")

@@ -1,0 +1,387 @@
+// Les soins du tissu : les faces, les trous refermés, les sommets mal tenus, les arêtes vives, les pointes ; puis le modèle entier, au nombre de faces voulu.
+dunon;
+importer "matiere.vtx" comme ma;
+importer "vue.vtx" comme vu;
+importer "vannerie.vtx" comme va;
+importer "croix.vtx" comme cr;
+importer "tissu.vtx" comme ti;
+
+// ---- les sommets, les faces : les nœuds du même point n'en font qu'un ; deux moitiés de part et d'autre d'une diagonale font un quadrilatère
+cube racines_ @2 frequence 126;                // par nœud : celui qui le représente ; en GROUPES : son sommet
+constante GROUPES = 1 << 22;
+constante VIVE = 15;                           // par sommet de la Vannerie : 1 : sur une arête vive ; 3 : à un coin
+structure Tissage { ns, quads, triangles, seules, doubles, envers }
+fonction racine_de(i) { tantque @racines_[i] != i { @racines_[i] = @racines_[@racines_[i]]; i = @racines_[i]; } retour i; }
+fonction sommet_de(i) { retour @racines_[GROUPES + racine_de(i)]; }
+fonction diagonale(x, sauf) {                                                           // le côté du triangle x qui va en travers d'un carré (un autre que « sauf ») ; -1 : aucun
+    pour k dans 0..3 { si k == sauf { continuer; } (soit u, soit v) = ti.pas_de(@ti.trios[ti.TR * x + ti.COTE + k]); si abs(u) == 1 && abs(v) == 1 { retour k; } } retour -1;
+}
+fonction lieu_du_point(i, r): (entier, entier, entier) {
+    soit q = cr.ND * i; soit nx = @cr.noeuds(0)[q + cr.NO]; soit ny = @cr.noeuds(0)[q + cr.NO + 1]; soit nz = @cr.noeuds(0)[q + cr.NO + 2]; soit ox = @cr.noeuds(0)[q + cr.SE]; soit oy = @cr.noeuds(0)[q + cr.SE + 1]; soit oz = @cr.noeuds(0)[q + cr.SE + 2]; soit a = @cr.noeuds(0)[q + cr.PHI] * r .>> 8; soit b = @cr.noeuds(0)[q + cr.PHI + 1] * r .>> 8;
+    retour (@cr.noeuds(0)[q] + ((a * ox + b * ((ny * oz - nz * oy) .>> 14)) .>> 14), @cr.noeuds(0)[q + 1] + ((a * oy + b * ((nz * ox - nx * oz) .>> 14)) .>> 14), @cr.noeuds(0)[q + 2] + ((a * oz + b * ((nx * oy - ny * ox) .>> 14)) .>> 14));
+}
+fonction assembler(c: cr.Croix, w: ti.Tissu, t: va.Tresse): Tissage {
+    soit n = c.nb[0]; soit r = Tissage { }; jeter_cube(2, 126); jeter_cube(2, 198); pour i dans 0..n { @racines_[i] = i; }
+    pour i dans 0..w.nc { soit o = ti.CO * i; si @ti.cotes_[o + ti.PU] == 0 && @ti.cotes_[o + ti.PV] == 0 { soit u = racine_de(@ti.cotes_[o]); soit v = racine_de(@ti.cotes_[o + 1]); si u != v { @racines_[max(u, v)] = min(u, v); } } }
+    pour i dans 0..n { si racine_de(i) == i { @racines_[GROUPES + i] = r.ns; r.ns += 1; } }
+    // la place d'un sommet : le milieu de ses nœuds
+    pour i dans 0..n { soit o = va.SOM * sommet_de(i); soit p = va.SOM * i; (soit x, soit y, soit z) = lieu_du_point(i, c.maille); @va.apres[o] = @va.apres[o] + x; @va.apres[o + 1] = @va.apres[o + 1] + y; @va.apres[o + 2] = @va.apres[o + 2] + z; pour k dans 0..3 { @va.apres[o + 3 + k] = @va.apres[o + 3 + k] + @va.sommets[p + va.PENTE + k]; } @va.apres[o + 6] = @va.apres[o + 6] + 1; @va.apres[o + 7] = @va.sommets[p + va.COUL]; }
+    // deux moitiés de part et d'autre d'une diagonale ; entre elles, des triangles aplatis (deux nœuds sur le même point), que l'on traverse
+    pour x dans 0..w.nt {
+        soit a = ti.aire(x); si a == 0 { continuer; } si a < 0 { r.envers += 1; continuer; } soit o = ti.TR * x; soit k = diagonale(x, -1); si k < 0 { continuer; }
+        soit y = x; soit q = k; soit pas = 0;
+        tantque pas < 400 { soit d = @ti.trios[ti.TR * y + ti.COTE + q]; soit z = ti.voisin_par(y, q); pas += 1; y = z; si z < 0 { arrêter; } q = 0; tantque q < 2 && @ti.trios[ti.TR * z + ti.COTE + q] != d ^ 1 { q += 1; } si ti.aire(z) != 0 { arrêter; } q = diagonale(z, q); si q < 0 { y = -1; arrêter; } }
+        soit e = sommet_de(@ti.trios[o + k]); soit f = sommet_de(@ti.trios[o + (k + 1) % 3]); soit h = sommet_de(@ti.trios[o + (k + 2) % 3]);
+        si y < 0 || ti.aire(y) < 0 { r.seules += 1; continuer; } soit g = sommet_de(@ti.trios[ti.TR * y + (q + 2) % 3]); si g == h || g == e || g == f || e == h || f == h { r.seules += 1; continuer; }
+        si y > x { nouvelle_face(r, e, g, f, h); r.quads += 1; }
+    }
+    t.nf = r.quads; t.ns = r.ns;
+    pour s dans 0..r.ns {
+        soit o = va.SOM * s; soit m = @va.apres[o + 6]; pour k dans 0..3 { @va.sommets[o + k] = @va.apres[o + k] / m; } (soit x, soit y, soit z) = va.unite(@va.apres[o + 3], @va.apres[o + 4], @va.apres[o + 5]); @va.sommets[o + va.PENTE] = x; @va.sommets[o + va.PENTE + 1] = y; @va.sommets[o + va.PENTE + 2] = z; @va.sommets[o + va.COUL] = @va.apres[o + 7]; @va.sommets[o + VIVE] = 0;
+    }
+    retour r;
+}
+fonction nouvelle_face(r: Tissage, a, b, c, d) { soit o = va.FAC * r.quads; @va.faces[o] = a; @va.faces[o + 1] = b; @va.faces[o + 2] = c; @va.faces[o + 3] = d; }
+
+// ---- la peau cicatrise : là où le tissu s'est replié, il manque des faces. On suit le bord de chaque trou, et on le referme de quadrilatères, le plus court d'abord
+cube aretes_ @2 frequence 127;                 // par arête prise dans un sens : ses deux sommets, plus un ; combien de faces
+cube bords @2 frequence 117;                   // par sommet, BORD places : combien, puis où mènent les bords de trou qui en partent
+constante ARS = 1 << 21; constante BORD = 32;
+fonction arete(a, b, creer) {
+    soit h = ((a * 73856093) ^ (b * 19349663)) & (ARS - 1);
+    tantque 1 { soit o = 4 * h; si @aretes_[o] == 0 { si creer { @aretes_[o] = a + 1; @aretes_[o + 1] = b + 1; retour o + 2; } retour -1; } si @aretes_[o] == a + 1 && @aretes_[o + 1] == b + 1 { retour o + 2; } h = (h + 1) & (ARS - 1); }
+    retour -1;
+}
+structure Plaies { trous, faces, impairs, larges }
+fonction loin_de(a, b) { soit x = (@va.sommets[va.SOM * a] - @va.sommets[va.SOM * b]) .>> 8; soit y = (@va.sommets[va.SOM * a + 1] - @va.sommets[va.SOM * b + 1]) .>> 8; soit z = (@va.sommets[va.SOM * a + 2] - @va.sommets[va.SOM * b + 2]) .>> 8; retour x * x + y * y + z * z; }
+fonction cicatriser(t: va.Tresse): Plaies {
+    soit p = Plaies { }; jeter_cube(2, 127); jeter_cube(2, 117);
+    pour f dans 0..t.nf { pour k dans 0..4 { soit o = arete(@va.faces[va.FAC * f + k], @va.faces[va.FAC * f + ((k + 1) & 3)], 1); @aretes_[o] = @aretes_[o] + 1; } }
+    // (autant de fois qu'il lui manque de faces en face : ainsi les bords font toujours des boucles)
+    pour h dans 0..ARS {
+        soit o = 4 * h; si @aretes_[o] == 0 { continuer; } soit a = @aretes_[o] - 1; soit b = @aretes_[o + 1] - 1; soit e = arete(b, a, 0); si a == b { continuer; }
+        pour i dans si e < 0 { 0 } sinon { @aretes_[e] }..@aretes_[o + 2] { soit n = @bords[BORD * b]; si n < BORD - 1 { @bords[BORD * b + n + 1] = a + 1; @bords[BORD * b] = n + 1; } }
+    }
+    pour s dans 0..t.ns {
+        tantque @bords[BORD * s] > 0 {
+            soit l: entier[] = [s]; soit a = s; soit ferme = 0;
+            tantque longueur(l) < 4000 {
+                soit n = @bords[BORD * a]; si n == 0 { arrêter; } soit b = @bords[BORD * a + n] - 1; @bords[BORD * a] = n - 1;
+                // une boucle dans la boucle : un petit trou, refermé tout de suite
+                soit la = -1; pour i, x dans l { si x == b { la = i; } }
+                si la < 0 { ajouter(l, b); a = b; continuer; }
+                soit petit: entier[] = []; pour i dans la..longueur(l) { ajouter(petit, l[i]); } refermer(p, t, petit); tantque longueur(l) > la + 1 { retirer(l); } a = b; si la == 0 { ferme = 1; arrêter; }
+            }
+            si !ferme && longueur(l) < 2 { arrêter; }
+        }
+    }
+    retour p;
+}
+fonction refermer(p: Plaies, t: va.Tresse, l: entier[]) {
+    soit n = longueur(l); si n < 3 { retour; } p.trous += 1; p.larges = max(p.larges, n); p.impairs += n & 1;
+    tantque n > 4 {
+        soit mieux = -1; soit court = 1 << 60;
+        pour i dans 0..n { soit a = l[i]; soit b = l[(i + 3) % n]; si arete(a, b, 0) >= 0 || arete(b, a, 0) >= 0 { continuer; } soit d = loin_de(a, b); si d < court { court = d; mieux = i; } }
+        si mieux < 0 { mieux = 0; } poser_face(p, t, l[mieux], l[(mieux + 1) % n], l[(mieux + 2) % n], l[(mieux + 3) % n]);
+        soit reste: entier[] = []; pour i dans 0..n { si i != (mieux + 1) % n && i != (mieux + 2) % n { ajouter(reste, l[i]); } } l = reste; n -= 2;
+    }
+    si n == 4 { poser_face(p, t, l[0], l[1], l[2], l[3]); } sinon si n == 3 { poser_face(p, t, l[0], l[1], l[2], l[2]); }
+}
+fonction poser_face(p: Plaies, t: va.Tresse, a, b, c, d) {
+    soit o = va.FAC * t.nf; t.nf += 1; p.faces += 1; @va.faces[o] = a; @va.faces[o + 1] = b; @va.faces[o + 2] = c; @va.faces[o + 3] = d; pour k dans 0..4 { soit x = @va.faces[o + k]; soit y = @va.faces[o + ((k + 1) & 3)]; si x != y { soit e = arete(x, y, 1); @aretes_[e] = @aretes_[e] + 1; } }
+}
+// une peau de moins de six faces ne ferme plus rien : une miette
+fonction oter_les_miettes(t: va.Tresse) {
+    pour s dans 0..t.ns { @racines_[s] = s; @racines_[GROUPES + s] = 0; } pour f dans 0..t.nf { pour k dans 1..4 { soit a = racine_de(@va.faces[va.FAC * f]); soit b = racine_de(@va.faces[va.FAC * f + k]); si a != b { @racines_[max(a, b)] = min(a, b); } } }
+    pour f dans 0..t.nf { soit o = GROUPES + racine_de(@va.faces[va.FAC * f]); @racines_[o] = @racines_[o] + 1; }
+    soit n = 0; pour f dans 0..t.nf { si @racines_[GROUPES + racine_de(@va.faces[va.FAC * f])] < 6 { continuer; } si n != f { pour k dans 0..va.FAC { @va.faces[va.FAC * n + k] = @va.faces[va.FAC * f + k]; } } n += 1; } t.nf = n;
+}
+// les sommets que nulle face ne tient s'en vont
+fonction serrer(t: va.Tresse) {
+    jeter_cube(2, 117); pour f dans 0..t.nf { pour k dans 0..4 { @bords[@va.faces[va.FAC * f + k]] = 1; } } soit n = 0;
+    pour s dans 0..t.ns { si @bords[s] == 0 { continuer; } n += 1; @bords[s] = n; si n - 1 != s { pour k dans 0..va.SOM { @va.sommets[va.SOM * (n - 1) + k] = @va.sommets[va.SOM * s + k]; } } }
+    pour f dans 0..t.nf { pour k dans 0..4 { soit o = va.FAC * f + k; @va.faces[o] = @bords[@va.faces[o]] - 1; } } t.ns = n;
+}
+
+// ---- chaque côté d'une face a son jumeau, de l'autre côté de l'arête. Là où le tissu passe deux fois par la même arête, on choisit une fois pour toutes qui va avec qui (les deux faces qui
+// regardent le plus dans le même sens) ; puis chaque sommet se dédouble, un par ronde de faces : le tissu ne peut plus être ouvert
+cube jumeaux_ @2 frequence 110;                // par côté : le suivant de la même arête ; en JUMEAU : son jumeau, plus un ; en VUE : déjà dans une ronde ; en TENU : ce sommet a déjà la sienne
+constante JUMEAU = 1 << 22; constante VUE = 2 << 22; constante TENU = 3 << 22;
+fonction accord_(f, g) { soit a = normale_(f); soit b = normale_(g); retour a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+fonction normale_(f): entier[] {
+    soit a = coin_(f, 0); soit b = coin_(f, 1); soit c = coin_(f, 2); soit d = coin_(f, 3); soit x = place_(c, 0) - place_(a, 0); soit y = place_(c, 1) - place_(a, 1); soit w = place_(c, 2) - place_(a, 2); soit u = place_(d, 0) - place_(b, 0); soit v = place_(d, 1) - place_(b, 1); soit t = place_(d, 2) - place_(b, 2);
+    (soit nx, soit ny, soit nz) = va.unite(y * t - w * v, w * u - x * t, x * v - y * u); retour [nx, ny, nz];
+}
+fonction jumeler(z: Soins) {
+    jeter_cube(2, 127); jeter_cube(2, 110); soit seuls = 0;
+    pour f dans 0..z.nf { si @va.faces[va.FAC * f + OTEE] { continuer; } soit n = va.cotes(f); pour k dans 0..n { soit o = arete(coin_(f, k), coin_(f, (k + 1) % n), 1); @jumeaux_[4 * f + k] = @aretes_[o]; @aretes_[o] = 4 * f + k + 1; } }
+    pour h dans 0..ARS {
+        soit o = 4 * h; si @aretes_[o] == 0 || @aretes_[o] > @aretes_[o + 1] { continuer; } soit e = arete(@aretes_[o + 1] - 1, @aretes_[o] - 1, 0); si e < 0 { seuls += 1; continuer; } soit i = @aretes_[o + 2];
+        tantque i > 0 {
+            soit mieux = 0; soit bon = -4000000; soit j = @aretes_[e]; soit seul = @jumeaux_[j - 1] == 0;
+            tantque j > 0 { si @jumeaux_[JUMEAU + j - 1] == 0 { soit d = si seul { 0 } sinon { accord_((i - 1) / 4, (j - 1) / 4) }; si d > bon { bon = d; mieux = j; } } j = @jumeaux_[j - 1]; }
+            si mieux == 0 { seuls += 1; arrêter; } @jumeaux_[JUMEAU + i - 1] = mieux; @jumeaux_[JUMEAU + mieux - 1] = i; i = @jumeaux_[i - 1];
+        }
+    }
+    retour seuls;
+}
+fonction dedoubler(z: Soins) {
+    soit nf = z.nf; pour f dans 0..nf { si @va.faces[va.FAC * f + OTEE] { continuer; } pour k0 dans 0..va.cotes(f) {
+        si @jumeaux_[VUE + 4 * f + k0] { continuer; } soit s = coin_(f, k0); soit r = s; si @jumeaux_[TENU + s] { r = copier_sommet(z, s); z.fendus += 1; } @jumeaux_[TENU + s] = 1; soit h = 4 * f + k0; soit garde = 0;
+        tantque @jumeaux_[VUE + h] == 0 && garde < 4000 {                                    // le coin d'après, dans la face d'à côté
+            garde += 1; @jumeaux_[VUE + h] = 1; soit g = h / 4; soit k = h & 3; soit trois = triangle_(g); si r != s { @va.faces[va.FAC * g + k] = r; si k == 2 && trois { @va.faces[va.FAC * g + 3] = r; } }
+            soit j = @jumeaux_[JUMEAU + h]; si j == 0 { arrêter; } g = (j - 1) / 4; h = 4 * g + ((j - 1) & 3) + 1; si h - 4 * g == va.cotes(g) { h = 4 * g; }
+        }
+    } }
+}
+
+// ---- soigner : les sommets mal tenus. Quatre faces, c'est la paix ; trois ou cinq, un pôle ; deux, ou six et plus, une faute. Quatre gestes, tant que l'un d'eux rend le tissu plus calme :
+// fondre un carré le long de sa diagonale, tourner une arête d'un cran, fendre un sommet en deux, ôter un sommet tenu par deux faces seulement
+cube tenue @2 frequence 131;                   // par sommet, 32 places : combien de faces le tiennent, puis lesquelles
+constante OTEE = 7;                            // par face : 1 si elle n'est plus là
+structure Soins { seuls, fendus, otes, fondus, tournes, ns, nf, ronde: entier[] }
+fonction peine(n) { retour si n < 3 { 14 } sinon si n < 6 { [1, 0, 1][n - 3] } sinon si n == 6 { 5 } sinon { 12 + 8 * (n - 7) }; }
+fonction tenir_(s, f) { soit n = @tenue[32 * s]; si n < 31 { @tenue[32 * s + n + 1] = f; @tenue[32 * s] = n + 1; }  }
+fonction lacher_(s, f) { soit n = @tenue[32 * s]; pour k dans 32 * s + 1..32 * s + 1 + n { si @tenue[k] == f { @tenue[k] = @tenue[32 * s + n]; @tenue[32 * s] = n - 1; retour; } } }
+fonction rang_(f, s) { soit o = va.FAC * f; pour k dans 0..4 { si @va.faces[o + k] == s { retour k; } } retour 0; }
+fonction coin_(f, k) { retour @va.faces[va.FAC * f + (k & 3)]; }
+fonction triangle_(f) { retour coin_(f, 2) == coin_(f, 3); }
+fonction apres_(f, s) { soit k = rang_(f, s); retour si k == 2 && triangle_(f) { coin_(f, 0) } sinon { coin_(f, k + 1) }; }            // le coin qui suit s ; celui qui le précède
+fonction avant_(f, s) { retour coin_(f, rang_(f, s) + 3); }
+fonction changer_(f, a, b) { soit o = va.FAC * f; pour k dans 0..4 { si @va.faces[o + k] == a { @va.faces[o + k] = b; } } }
+fonction poser_(f, a, b, c, d) { soit o = va.FAC * f; @va.faces[o] = a; @va.faces[o + 1] = b; @va.faces[o + 2] = c; @va.faces[o + 3] = d; @va.faces[o + OTEE] = 0; tenir_(a, f); tenir_(b, f); tenir_(c, f); tenir_(d, f); }
+fonction oter_(f) { pour k dans 0..4 { lacher_(coin_(f, k), f); } @va.faces[va.FAC * f + OTEE] = 1; }
+// les faces autour de s, dans l'ordre où l'on tourne ; rend combien d'une seule ronde (la première)
+fonction tourner_autour(z: Soins, s) {
+    soit n = @tenue[32 * s]; si n == 0 || n > 30 { retour 0; } soit r = z.ronde; pour i dans 0..n { r[i] = @tenue[32 * s + 1 + i]; }
+    pour i dans 0..n - 1 { soit bout = avant_(r[i], s); soit j = i + 1; tantque j < n && apres_(r[j], s) != bout { j += 1; } si j == n { retour i + 1; } soit w = r[i + 1]; r[i + 1] = r[j]; r[j] = w; si apres_(r[0], s) == avant_(r[i + 1], s) { retour i + 2; } }
+    retour n;
+}
+fonction copier_sommet(z: Soins, s) { soit n = z.ns; z.ns += 1; pour k dans 0..va.SOM { @va.sommets[va.SOM * n + k] = @va.sommets[va.SOM * s + k]; } @tenue[32 * n] = 0; retour n; }
+fonction voisines_(s, b) { pour i dans 1..@tenue[32 * s] + 1 { soit f = @tenue[32 * s + i]; si apres_(f, s) == b || avant_(f, s) == b { retour 1; } } retour 0; }
+// la face (a, b, c, d) regarderait-elle toujours dehors ?
+fonction droite_(a, b, c, d) {
+    soit x = place_(c, 0) - place_(a, 0); soit y = place_(c, 1) - place_(a, 1); soit w = place_(c, 2) - place_(a, 2); soit u = place_(d, 0) - place_(b, 0); soit v = place_(d, 1) - place_(b, 1); soit t = place_(d, 2) - place_(b, 2); soit g = 0; soit nx = y * t - w * v; soit ny = w * u - x * t; soit nz = x * v - y * u;
+    pour s dans [a, b, c, d] { soit p = va.SOM * s + va.PENTE; g += (nx * @va.sommets[p] + ny * @va.sommets[p + 1] + nz * @va.sommets[p + 2]) .>> 10; } retour g > 0;
+}
+fonction place_(s, k) { retour @va.sommets[va.SOM * s + k] .>> 8; }
+fonction vive_(s) { retour @va.sommets[va.SOM * s + VIVE]; }
+fonction soigner(t: va.Tresse): Soins {
+    soit z = Soins { ns: t.ns, nf: t.nf, ronde: tableau(32) }; jeter_cube(2, 131);
+    pour f dans 0..t.nf { @va.faces[va.FAC * f + OTEE] = coin_(f, 0) == coin_(f, 2) || coin_(f, 1) == coin_(f, 3); }      // (un carré replié sur lui-même ne couvre rien)
+    z.seuls = jumeler(z); dedoubler(z); pour f dans 0..t.nf { si @va.faces[va.FAC * f + OTEE] == 0 { pour k dans 0..va.cotes(f) { tenir_(coin_(f, k), f); } } }
+    pour tour dans 0..12 {
+        soit n = 0; pour s dans 0..z.ns { si @tenue[32 * s] == 2 { n += oter_sommet(z, s); } } soit nf = z.nf;
+        pour f dans 0..nf { si @va.faces[va.FAC * f + OTEE] == 0 { n += fondre_(z, f, 0) || fondre_(z, f, 1); } }
+        pour f dans 0..nf { pour k dans 0..4 { si @va.faces[va.FAC * f + OTEE] == 0 { n += tourner_arete(z, f, k); } } }
+        soit ns = z.ns; pour s dans 0..ns { soit h = @tenue[32 * s]; si h > 5 && h < 30 { n += fendre_(z, s); } }
+        si n == 0 { arrêter; }
+    }
+    soit n = 0; pour f dans 0..z.nf { si @va.faces[va.FAC * f + OTEE] == 0 { si n != f { pour k dans 0..va.FAC { @va.faces[va.FAC * n + k] = @va.faces[va.FAC * f + k]; } } n += 1; } } t.nf = n; t.ns = z.ns; retour z;
+}
+fonction oter_sommet(z: Soins, s) {
+    soit f = @tenue[32 * s + 1]; soit g = @tenue[32 * s + 2]; si triangle_(f) || triangle_(g) { retour 0; } soit k = rang_(f, s); soit l = rang_(g, s); soit a = coin_(f, k + 1); soit b = coin_(f, k + 2); soit c = coin_(f, k + 3); soit d = coin_(g, l + 2);
+    si coin_(g, l + 1) != c || coin_(g, l + 3) != a { retour 0; } oter_(g); oter_(f); z.otes += 1; si b != d { poser_(f, a, b, c, d); } retour 1;
+}
+// le carré f, fondu : son coin k et celui d'en face n'en font plus qu'un
+fonction fondre_(z: Soins, f, k) {
+    soit a = coin_(f, k); soit b = coin_(f, k + 1); soit c = coin_(f, k + 2); soit d = coin_(f, k + 3); soit na = @tenue[32 * a]; soit nb = @tenue[32 * b]; soit nc = @tenue[32 * c]; soit nd = @tenue[32 * d];
+    si triangle_(f) || a == c || b == d || na + nc - 2 > 24 || peine(na + nc - 2) + peine(nb - 1) + peine(nd - 1) >= peine(na) + peine(nb) + peine(nc) + peine(nd) { retour 0; }
+    si vive_(a) != 0 && vive_(c) != 0 { retour 0; }                                      // (deux arêtes vives ne se rejoignent pas)
+    pour i dans 1..na + 1 { soit g = @tenue[32 * a + i]; pour v dans [apres_(g, a), avant_(g, a)] { si v == c || (v != b && v != d && voisines_(c, v)) { retour 0; } } }
+    soit reste = a; soit part = c; si vive_(c) != 0 { reste = c; part = a; } sinon si vive_(a) == 0 { pour i dans 0..3 { @va.sommets[va.SOM * a + i] = (@va.sommets[va.SOM * a + i] + @va.sommets[va.SOM * c + i]) / 2; } }
+    oter_(f); tantque @tenue[32 * part] > 0 { soit g = @tenue[32 * part + 1]; lacher_(part, g); changer_(g, part, reste); tenir_(reste, g); } z.fondus += 1; retour 1;
+}
+// l'arête du coin k de f au suivant : ses deux carrés font un hexagone, qui se coupe aussi de deux autres façons
+fonction tourner_arete(z: Soins, f, k) {
+    soit p = coin_(f, k); soit q = coin_(f, k + 1); si triangle_(f) || (vive_(p) != 0 && vive_(q) != 0) { retour 0; } soit g = -1; soit l = 0;
+    pour i dans 1..@tenue[32 * p] + 1 { soit h = @tenue[32 * p + i]; soit r = rang_(h, p); si h != f && coin_(h, r + 3) == q { si g >= 0 || triangle_(h) { retour 0; } g = h; l = r; } } si g < 0 { retour 0; }
+    soit x1 = coin_(f, k + 2); soit x2 = coin_(f, k + 3); soit y1 = coin_(g, l + 1); soit y2 = coin_(g, l + 2); si x1 == y2 || x2 == y1 || x1 == y1 || x2 == y2 { retour 0; }
+    soit avant = peine(@tenue[32 * p]) + peine(@tenue[32 * q]) - peine(@tenue[32 * p] - 1) - peine(@tenue[32 * q] - 1);
+    soit g1 = avant + peine(@tenue[32 * x1]) + peine(@tenue[32 * y1]) - peine(@tenue[32 * x1] + 1) - peine(@tenue[32 * y1] + 1); soit g2 = avant + peine(@tenue[32 * x2]) + peine(@tenue[32 * y2]) - peine(@tenue[32 * x2] + 1) - peine(@tenue[32 * y2] + 1);
+    pour essai_ dans 0..2 {
+        soit premier = (essai_ == 0) == (g1 >= g2);
+        si premier && g1 > 0 && !voisines_(x1, y1) && droite_(x1, x2, p, y1) && droite_(y1, y2, q, x1) { oter_(f); oter_(g); poser_(f, x1, x2, p, y1); poser_(g, y1, y2, q, x1); z.tournes += 1; retour 1; }
+        si !premier && g2 > 0 && !voisines_(x2, y2) && droite_(x2, p, y1, y2) && droite_(y2, q, x1, x2) { oter_(f); oter_(g); poser_(f, x2, p, y1, y2); poser_(g, y2, q, x1, x2); z.tournes += 1; retour 1; }
+    }
+    retour 0;
+}
+// un sommet trop tenu se fend le long de deux de ses arêtes : un carré neuf s'ouvre entre les deux moitiés
+fonction fendre_(z: Soins, s) {
+    soit n = tourner_autour(z, s); si n != @tenue[32 * s] || n < 6 { retour 0; } soit r = z.ronde; soit mieux = 0; soit bi = -1; soit bh = 0;
+    pour i dans 0..n { pour h dans 2..n - 1 {
+        soit x = apres_(r[i], s); soit y = apres_(r[(i + h) % n], s);
+        soit e = peine(n) + peine(@tenue[32 * x]) + peine(@tenue[32 * y]) - peine(h + 1) - peine(n - h + 1) - peine(@tenue[32 * x] + 1) - peine(@tenue[32 * y] + 1); si vive_(s) != 0 && (vive_(x) == 0 || vive_(y) == 0) { e -= 2; } si e > mieux && x != y { mieux = e; bi = i; bh = h; }
+    } }
+    si bi < 0 { retour 0; } soit x = apres_(r[bi], s); soit y = apres_(r[(bi + bh) % n], s); soit b = copier_sommet(z, s); soit prises = tableau(32); pour i dans 0..bh { prises[i] = r[(bi + i) % n]; }
+    // la moitié neuve va vers ses faces
+    soit m = [0, 0, 0]; pour i dans 0..bh { soit c = coin_(prises[i], rang_(prises[i], s) + 2); pour e dans 0..3 { m[e] = m[e] + @va.sommets[va.SOM * c + e] - @va.sommets[va.SOM * s + e]; } } pour e dans 0..3 { @va.sommets[va.SOM * b + e] = @va.sommets[va.SOM * b + e] + m[e] / (4 * bh); }
+    pour i dans 0..bh { soit f = prises[i]; lacher_(s, f); changer_(f, s, b); tenir_(b, f); }
+    poser_(z.nf, s, x, b, y); z.nf += 1; z.fendus += 1; retour 1;
+}
+
+// ---- reposer : chaque sommet revient sur la peau, le long de sa pente ; puis le tissu se détend, sans quitter la peau ni les arêtes vives
+fonction reposer(m: ma.Matiere, s, r) {
+    soit p = va.SOM * s; soit nx = @va.sommets[p + va.PENTE]; soit ny = @va.sommets[p + va.PENTE + 1]; soit nz = @va.sommets[p + va.PENTE + 2]; soit x = @va.sommets[p]; soit y = @va.sommets[p + 1]; soit z = @va.sommets[p + 2];
+    soit h = r / 8; soit d0 = va.plein(m, x, y, z); soit u = 0; soit trouve = 0;
+    pour k dans 1..13 { soit e = si d0 { k * h } sinon { 0 - k * h }; si va.plein(m, x + ((nx * e) .>> 10), y + ((ny * e) .>> 10), z + ((nz * e) .>> 10)) != d0 { trouve = 1; soit a = e - si d0 { h } sinon { 0 - h }; soit b = e; pour i dans 0..12 { soit c = (a + b) .>> 1; si va.plein(m, x + ((nx * c) .>> 10), y + ((ny * c) .>> 10), z + ((nz * c) .>> 10)) == d0 { a = c; } sinon { b = c; } } u = a; arrêter; } }
+    si !trouve || (m.coque && abs(u) > r / 3) { retour 0; } x += (nx * u) .>> 10; y += (ny * u) .>> 10; z += (nz * u) .>> 10; @va.sommets[p] = x; @va.sommets[p + 1] = y; @va.sommets[p + 2] = z; (nx, ny, nz) = va.pente(m, x, y, z); si nx != 0 || ny != 0 || nz != 0 { @va.sommets[p + va.PENTE] = nx; @va.sommets[p + va.PENTE + 1] = ny; @va.sommets[p + va.PENTE + 2] = nz; } retour 1;
+}
+// Une arête vive passe entre deux rangées de sommets, comme entre les deux montants d'une échelle. On suit l'échelle, barreau après barreau, et c'est tout un montant qui va sur l'arête : le plus
+// proche. (Sommet par sommet, le plus proche changeait de côté en chemin, et l'arête était crantée.) Un sommet retient les plans qu'il doit toucher : deux, il est sur l'arête ; trois, au coin
+cube plans_ @2 frequence 132;                  // par sommet, 32 places : combien de plans, puis (un point, une pente) pour chacun
+cube faites_ @2 frequence 136;                 // par côté de face, 1 si son échelle est faite
+cube anciens_ @2 frequence 137;                // par sommet déplacé : où il était, et la laideur permise
+constante PLIEE = 629000;                                       // deux pentes qui font plus de 53 degrés
+fonction pliee_(a, b) { soit p = va.SOM * a + va.PENTE; soit q = va.SOM * b + va.PENTE; soit d = @va.sommets[p] * @va.sommets[q] + @va.sommets[p + 1] * @va.sommets[q + 1] + @va.sommets[p + 2] * @va.sommets[q + 2]; retour d < PLIEE; }
+fonction dos_a_dos(a, b) { soit p = va.SOM * a + va.PENTE; soit q = va.SOM * b + va.PENTE; retour @va.sommets[p] * @va.sommets[q] + @va.sommets[p + 1] * @va.sommets[q + 1] + @va.sommets[p + 2] * @va.sommets[q + 2] < 0 - 700000; }
+fonction poser_plan(s, d) {                                                              // s doit toucher le plan de d
+    soit o = 32 * s; soit n = @plans_[o]; soit p = va.SOM * d; si n >= 4 { retour; }
+    pour i dans 0..n { soit e = o + 1 + 6 * i; si @plans_[e + 3] * @va.sommets[p + va.PENTE] + @plans_[e + 4] * @va.sommets[p + va.PENTE + 1] + @plans_[e + 5] * @va.sommets[p + va.PENTE + 2] > 900000 { retour; } }
+    pour k dans 0..3 { @plans_[o + 1 + 6 * n + k] = @va.sommets[p + k]; @plans_[o + 4 + 6 * n + k] = @va.sommets[p + va.PENTE + k]; } @plans_[o] = n + 1;
+}
+fonction loin_du_pli(a, b): (entier, entier) {                                           // de a, et de b, jusqu'à l'arête qui passe entre eux
+    soit p = va.SOM * a; soit q = va.SOM * b; soit x = (@va.sommets[p] + @va.sommets[q]) / 2; soit y = (@va.sommets[p + 1] + @va.sommets[q + 1]) / 2; soit z = (@va.sommets[p + 2] + @va.sommets[q + 2]) / 2;
+    pour tour dans 0..24 { soit w = si tour & 1 == 0 { p } sinon { q }; soit nx = @va.sommets[w + va.PENTE]; soit ny = @va.sommets[w + va.PENTE + 1]; soit nz = @va.sommets[w + va.PENTE + 2]; soit e = ((x - @va.sommets[w]) * nx + (y - @va.sommets[w + 1]) * ny + (z - @va.sommets[w + 2]) * nz) .>> 10; x -= (e * nx) .>> 10; y -= (e * ny) .>> 10; z -= (e * nz) .>> 10; }
+    retour (cr.norme(x - @va.sommets[p], y - @va.sommets[p + 1], z - @va.sommets[p + 2]), cr.norme(x - @va.sommets[q], y - @va.sommets[q + 1], z - @va.sommets[q + 2]));
+}
+// une lame : les deux montants sont dos à dos, et le fil de la lame est entre les deux, plus loin. On y va en marchant dans la matière, en travers de l'échelle. Rend un sommet de rien, posé sur le
+// fil avec la pente du fil ; -1 s'il n'y en a pas
+constante FAUX = va.GRANDS - 1;
+fonction recompter(t: va.Tresse) { jeter_cube(2, 131); pour f dans 0..t.nf { @va.faces[va.FAC * f + OTEE] = 0; pour k dans 0..va.cotes(f) { tenir_(coin_(f, k), f); } } }               // qui tient quoi, d'après les faces
+fonction fil(m: ma.Matiere, g: entier[], d: entier[], i, r) {
+    soit a = va.SOM * g[i]; soit b = va.SOM * d[i]; soit u = va.SOM * g[max(0, i - 1)]; soit v = va.SOM * g[min(longueur(g) - 1, i + 1)]; soit nx = @va.sommets[a + va.PENTE] - @va.sommets[b + va.PENTE]; soit ny = @va.sommets[a + va.PENTE + 1] - @va.sommets[b + va.PENTE + 1]; soit nz = @va.sommets[a + va.PENTE + 2] - @va.sommets[b + va.PENTE + 2];
+    soit lx = (@va.sommets[v] - @va.sommets[u]) .>> 8; soit ly = (@va.sommets[v + 1] - @va.sommets[u + 1]) .>> 8; soit lz = (@va.sommets[v + 2] - @va.sommets[u + 2]) .>> 8; soit ox = ny * lz - nz * ly; soit oy = nz * lx - nx * lz; soit oz = nx * ly - ny * lx; (ox, oy, oz) = va.unite(ox, oy, oz);
+    soit x = (@va.sommets[a] + @va.sommets[b]) / 2; soit y = (@va.sommets[a + 1] + @va.sommets[b + 1]) / 2; soit z = (@va.sommets[a + 2] + @va.sommets[b + 2]) / 2; si (ox == 0 && oy == 0 && oz == 0) || !va.plein(m, x, y, z) { retour -1; }
+    pour k dans 1..25 { pour sens dans 0..2 {
+        soit e = si sens { 0 - k * r / 16 } sinon { k * r / 16 }; si va.plein(m, x + ((ox * e) .>> 10), y + ((oy * e) .>> 10), z + ((oz * e) .>> 10)) { continuer; }
+        soit c = e - si sens { 0 - r / 16 } sinon { r / 16 }; pour q dans 0..8 { soit h = (c + e) .>> 1; si va.plein(m, x + ((ox * h) .>> 10), y + ((oy * h) .>> 10), z + ((oz * h) .>> 10)) { c = h; } sinon { e = h; } }
+        soit p = va.SOM * FAUX; @va.sommets[p] = x + ((ox * c) .>> 10); @va.sommets[p + 1] = y + ((oy * c) .>> 10); @va.sommets[p + 2] = z + ((oz * c) .>> 10); si sens { ox = 0 - ox; oy = 0 - oy; oz = 0 - oz; } @va.sommets[p + va.PENTE] = ox; @va.sommets[p + va.PENTE + 1] = oy; @va.sommets[p + va.PENTE + 2] = oz; retour FAUX;
+    } }
+    retour -1;
+}
+fonction loin_du_fil(a, e) { soit p = va.SOM * a; soit q = va.SOM * e; retour abs((@va.sommets[p] - @va.sommets[q]) * @va.sommets[q + va.PENTE] + (@va.sommets[p + 1] - @va.sommets[q + 1]) * @va.sommets[q + va.PENTE + 1] + (@va.sommets[p + 2] - @va.sommets[q + 2]) * @va.sommets[q + va.PENTE + 2]) .>> 10; }
+fonction accrocher(m: ma.Matiere, t: va.Tresse, r, mini) {                                // mini : les barreaux d'une échelle, au moins
+    jeter_cube(2, 132); jeter_cube(2, 136); jeter_cube(2, 137); recompter(t); soit n = 0;
+    pour s dans 0..t.ns { soit p = va.SOM * s; soit lg = cr.norme(@va.sommets[p + va.PENTE], @va.sommets[p + va.PENTE + 1], @va.sommets[p + va.PENTE + 2]); si lg > 0 { pour k dans 0..3 { @va.sommets[p + va.PENTE + k] = @va.sommets[p + va.PENTE + k] * 1024 / lg; } } }
+    pour f0 dans 0..t.nf { si triangle_(f0) { continuer; } pour k0 dans 0..4 {
+        si @faites_[4 * f0 + k0] != 0 || !pliee_(coin_(f0, k0), coin_(f0, k0 + 1)) { continuer; }
+        // l'échelle : d'un barreau au suivant, dans un sens, puis dans l'autre
+        soit g: entier[] = [coin_(f0, k0)]; soit d: entier[] = [coin_(f0, k0 + 1)]; soit bg = 0; soit bd = 0;                      // (bg, bd : ce montant continue-t-il une arête déjà tenue ?)
+        pour sens dans 0..2 {
+            soit f = f0; soit k = k0; soit a = coin_(f0, k0); soit b = coin_(f0, k0 + 1); si sens == 1 { f = en_face(f0, a, b); si f < 0 { arrêter; } }
+            tantque longueur(g) < 4000 {
+                si triangle_(f) { arrêter; } k = 0; tantque k < 4 && !((coin_(f, k) == a && coin_(f, k + 1) == b) || (coin_(f, k) == b && coin_(f, k + 1) == a)) { k += 1; } si k == 4 || @faites_[4 * f + k] != 0 { arrêter; }
+                @faites_[4 * f + k] = 1; soit droit = coin_(f, k) == a; soit c = coin_(f, k + 3); soit e = coin_(f, k + 2); si !droit { (c, e) = (e, c); }
+                si !pliee_(c, e) { bg += vive_(c) != 0; bd += vive_(e) != 0; arrêter; } @faites_[4 * f + ((k + 2) & 3)] = 1; ajouter(g, c); ajouter(d, e); a = c; b = e; f = en_face(f, a, b); si f < 0 { arrêter; }
+            }
+        }
+        si longueur(g) < mini && bg == bd { continuer; } soit sg = 0; soit sd = 0; pour i, a dans g { si dos_a_dos(a, d[i]) { soit e = fil(m, g, d, i, r); si e >= 0 { sg += loin_du_fil(a, e); sd += loin_du_fil(d[i], e); } continuer; } (soit x, soit y) = loin_du_pli(a, d[i]); sg += x; sd += y; }
+        soit gauche = si bg != bd { bg > bd } sinon { sg <= sd }; pour i, a dans g { soit x = si gauche { a } sinon { d[i] }; soit y = si gauche { d[i] } sinon { a }; si dos_a_dos(x, y) { soit e = fil(m, g, d, i, r); si e >= 0 && loin_du_fil(x, e) <= r { poser_plan(x, x); poser_plan(x, e); } continuer; } (soit u, soit v) = loin_du_pli(x, y); si u > r { continuer; } poser_plan(x, x); poser_plan(x, y); }
+    } }
+    pour s dans 0..t.ns {
+        soit o = 32 * s; soit np = @plans_[o]; si np < 2 { continuer; } soit p = va.SOM * s; soit x = @va.sommets[p]; soit y = @va.sommets[p + 1]; soit z = @va.sommets[p + 2];
+        pour tour dans 0..24 { pour i dans 0..np { soit q = o + 1 + 6 * i; soit nx = @plans_[q + 3]; soit ny = @plans_[q + 4]; soit nz = @plans_[q + 5]; soit e = ((x - @plans_[q]) * nx + (y - @plans_[q + 1]) * ny + (z - @plans_[q + 2]) * nz) .>> 10; x -= (e * nx) .>> 10; y -= (e * ny) .>> 10; z -= (e * nz) .>> 10; } }
+        soit nx = 0; soit ny = 0; soit nz = 0; pour i dans 0..np { soit q = o + 4 + 6 * i; nx += @plans_[q]; ny += @plans_[q + 1]; nz += @plans_[q + 2]; } (nx, ny, nz) = va.unite(nx, ny, nz);
+        // l'arête est-elle vraiment là ? un peu en deçà, la matière ; un peu au-delà, rien
+        si !va.plein(m, x - (nx * r .>> 13), y - (ny * r .>> 13), z - (nz * r .>> 13)) || va.plein(m, x + (nx * r .>> 13), y + (ny * r .>> 13), z + (nz * r .>> 13)) { continuer; }
+        si cr.norme(x - @va.sommets[p], y - @va.sommets[p + 1], z - @va.sommets[p + 2]) > r * 5 / 4 { continuer; } soit x0 = @va.sommets[p]; soit y0 = @va.sommets[p + 1]; soit z0 = @va.sommets[p + 2]; soit avant = laideur(s); @va.sommets[p] = x; @va.sommets[p + 1] = y; @va.sommets[p + 2] = z;
+        @anciens_[4 * s] = x0; @anciens_[4 * s + 1] = y0; @anciens_[4 * s + 2] = z0; @anciens_[4 * s + 3] = 1 + max(avant, 11000); @va.sommets[p + va.PENTE] = nx; @va.sommets[p + va.PENTE + 1] = ny; @va.sommets[p + va.PENTE + 2] = nz;
+        @va.sommets[p + VIVE] = si np == 2 { 1 } sinon { 3 }; n += 1;
+    }
+    // un carré s'aplatirait : son sommet le plus laid renonce, et l'on regarde encore
+    pour tour dans 0..8 { soit k = 0; pour s dans 0..t.ns { soit a = @anciens_[4 * s + 3]; si a == 0 || laideur(s) < a { continuer; } soit p = va.SOM * s; pour i dans 0..3 { @va.sommets[p + i] = @anciens_[4 * s + i]; } @va.sommets[p + VIVE] = 0; @anciens_[4 * s + 3] = 0; k += 1; } n -= k; si k == 0 { arrêter; } }
+    retour n;
+}
+// le pire coin des faces autour de s : 0, un angle droit ; 16384, un angle plat ou nul
+fonction laideur(s) {
+    soit pire = 0;
+    pour i dans 1..@tenue[32 * s] + 1 { soit f = @tenue[32 * s + i]; si triangle_(f) { continuer; } pour k dans 0..4 {
+        soit a = coin_(f, k); soit b = coin_(f, k + 1); soit c = coin_(f, k + 3); soit x = place_(b, 0) - place_(a, 0); soit y = place_(b, 1) - place_(a, 1); soit z = place_(b, 2) - place_(a, 2); soit u = place_(c, 0) - place_(a, 0); soit v = place_(c, 1) - place_(a, 1); soit w = place_(c, 2) - place_(a, 2);
+        soit d = abs(x * u + y * v + z * w) * cr.UN / max(1, cr.norme(x, y, z) * cr.norme(u, v, w)); soit p = va.SOM * a + va.PENTE; si (y * w - z * v) * @va.sommets[p] + (z * u - x * w) * @va.sommets[p + 1] + (x * v - y * u) * @va.sommets[p + 2] < 0 { d = 2 * cr.UN - d; } pire = max(pire, d);
+    } }
+    retour pire;
+}
+fonction en_face(f, a, b) { pour i dans 1..@tenue[32 * a] + 1 { soit g = @tenue[32 * a + i]; si g != f && (apres_(g, a) == b || avant_(g, a) == b) { retour g; } } retour -1; }            // l'autre face du côté (a, b)
+fonction assouplir(m: ma.Matiere, c: cr.Croix, t: va.Tresse, r, tours) {
+    soit ns = t.ns; pour lot dans 0..(ns + 63) >> 6 en bandes { pour s dans lot << 6..min(ns, (lot + 1) << 6) { si @va.sommets[va.SOM * s + VIVE] == 0 { reposer(m, s, r); } } }
+    recompter(t); clouer_les_pointes(c, t, r);
+    pour tour dans 0..tours {
+        si tour == tours - 1 { accrocher(m, t, r, 4); accrocher(m, t, r, 2); clouer_les_pointes(c, t, r); }
+        jeter_cube(2, 198);
+        pour f dans 0..t.nf { pour k dans 0..4 { soit a = @va.faces[va.FAC * f + k]; pour e dans [1, 3] { soit b = @va.faces[va.FAC * f + ((k + e) & 3)]; soit v = va.SOM * a; si a == b || (@va.sommets[v + VIVE] == 1 && @va.sommets[va.SOM * b + VIVE] == 0) { continuer; } pour q dans 0..3 { @va.apres[v + q] = @va.apres[v + q] + @va.sommets[va.SOM * b + q]; } @va.apres[v + 3] = @va.apres[v + 3] + 1; } } }
+        pour lot dans 0..(ns + 63) >> 6 en bandes { pour s dans lot << 6..min(ns, (lot + 1) << 6) { couler(m, s, r); } }
+    }
+}
+fonction couler(m: ma.Matiere, s, r) {                                                       // vers le milieu de ses voisins, dans le plan de la peau
+    soit p = va.SOM * s; soit n = @va.apres[p + 3]; soit vive = @va.sommets[p + VIVE]; si n == 0 || vive == 3 || (vive == 1 && n != 4) { retour; }             // (sur une arête vive : deux voisins, comptés deux fois)
+    soit x = (@va.apres[p] / n - @va.sommets[p]) .>> 1; soit y = (@va.apres[p + 1] / n - @va.sommets[p + 1]) .>> 1; soit z = (@va.apres[p + 2] / n - @va.sommets[p + 2]) .>> 1; soit nx = @va.sommets[p + va.PENTE]; soit ny = @va.sommets[p + va.PENTE + 1]; soit nz = @va.sommets[p + va.PENTE + 2];
+    si vive == 0 { soit d = (x * nx + y * ny + z * nz) .>> 10; x -= (d * nx) .>> 10; y -= (d * ny) .>> 10; z -= (d * nz) .>> 10; }
+    @va.sommets[p] = @va.sommets[p] + x; @va.sommets[p + 1] = @va.sommets[p + 1] + y; @va.sommets[p + 2] = @va.sommets[p + 2] + z; si vive == 0 { reposer(m, s, r); }
+}
+
+// un sommet du tissu va sur chaque pointe : le plus avancé vers elle, s'il n'en est pas trop loin
+fonction clouer_les_pointes(c: cr.Croix, t: va.Tresse, r) {
+    soit n = 0;
+    pour k dans 0..longueur(c.pointes) / 6 {
+        soit x = c.pointes[6 * k]; soit y = c.pointes[6 * k + 1]; soit z = c.pointes[6 * k + 2]; soit pres = 4 * r; soit s = -1;
+        pour i dans 0..t.ns { soit p = va.SOM * i; si abs(@va.sommets[p] - x) > 4 * r || abs(@va.sommets[p + 1] - y) > 4 * r || @tenue[32 * i] == 0 { continuer; } soit d = cr.norme(@va.sommets[p] - x, @va.sommets[p + 1] - y, @va.sommets[p + 2] - z); si d < pres { pres = d; s = i; } }
+        si s < 0 { continuer; } soit p = va.SOM * s; soit a = @va.sommets[p]; soit b = @va.sommets[p + 1]; soit e = @va.sommets[p + 2]; soit avant = laideur(s); @va.sommets[p] = x; @va.sommets[p + 1] = y; @va.sommets[p + 2] = z;
+        si laideur(s) > max(avant, 16300) { @va.sommets[p] = a; @va.sommets[p + 1] = b; @va.sommets[p + 2] = e; continuer; } @va.sommets[p + VIVE] = 3; pour i dans 0..3 { @va.sommets[p + va.PENTE + i] = c.pointes[6 * k + 3 + i]; } n += 1;
+    }
+    retour n;
+}
+
+// ---- diviser : chaque face en quatre (un quit dit laquelle). Au-delà de ce que la grille sait voir, on tisse quatre fois moins gros, puis on divise ; chaque sommet neuf va sur la peau
+fonction diviser(m: ma.Matiere, t: va.Tresse, r) {
+    jeter_cube(2, 127); soit nf = t.nf; soit ns = t.ns; soit n = ns;
+    si 4 * nf > va.GRANDS || ns + 3 * nf > va.GRANDS - 2 { retour; }
+    soit fin_ = 0; pour f dans 0..nf { fin_ += va.cotes(f); }                             // (un triangle donne trois carrés : il n'en reste plus)
+    soit total = fin_; pour f dans 0..nf { pour k dans 0..va.cotes(f) { soit a = coin_(f, k); soit b = coin_(f, (k + 1) % va.cotes(f)); soit o = arete(min(a, b), max(a, b), 1); si @aretes_[o] == 0 { @aretes_[o] = n + 1; entre_deux(n, [a, b]); n += 1; } } }
+    pour f dans 0..nf { entre_deux(n + f, si triangle_(f) { [coin_(f, 0), coin_(f, 1), coin_(f, 2)] } sinon { [coin_(f, 0), coin_(f, 1), coin_(f, 2), coin_(f, 3)] }); @va.sommets[va.SOM * (n + f) + VIVE] = 0; }
+    soit f = nf; tantque f > 0 {
+        f -= 1; soit q = va.cotes(f); fin_ -= q; soit c = [coin_(f, 0), coin_(f, 1), coin_(f, 2), coin_(f, 3)]; soit e = [0, 0, 0, 0]; pour k dans 0..q { soit a = c[k]; soit b = c[(k + 1) % q]; e[k] = @aretes_[arete(min(a, b), max(a, b), 0)] - 1; }
+        pour k dans 0..q { soit o = va.FAC * (fin_ + k); @va.faces[o] = c[k]; @va.faces[o + 1] = e[k]; @va.faces[o + 2] = n + f; @va.faces[o + 3] = e[(k + q - 1) % q]; @va.faces[o + OTEE] = 0; }
+    }
+    t.nf = total; t.ns = n + nf; pour lot dans 0..(t.ns - ns + 63) >> 6 en bandes { pour s dans ns + (lot << 6)..min(t.ns, ns + ((lot + 1) << 6)) { si vive_(s) == 0 { reposer(m, s, r); } } }
+}
+fonction entre_deux(s, de: entier[]) {
+    soit o = va.SOM * s; soit x = 0; soit y = 0; soit z = 0; soit u = 0; soit v = 0; soit w = 0; soit vif = 1; pour a dans de { soit p = va.SOM * a; x += @va.sommets[p]; y += @va.sommets[p + 1]; z += @va.sommets[p + 2]; u += @va.sommets[p + va.PENTE]; v += @va.sommets[p + va.PENTE + 1]; w += @va.sommets[p + va.PENTE + 2]; vif = min(vif, vive_(a)); }
+    soit n = longueur(de); @va.sommets[o] = x / n; @va.sommets[o + 1] = y / n; @va.sommets[o + 2] = z / n; (u, v, w) = va.unite(u, v, w); @va.sommets[o + va.PENTE] = u; @va.sommets[o + va.PENTE + 1] = v; @va.sommets[o + va.PENTE + 2] = w; @va.sommets[o + VIVE] = vif; @va.sommets[o + va.COUL] = @va.sommets[va.SOM * de[0] + va.COUL];
+}
+
+// les côtés qui n'ont pas autant de faces d'un bord que de l'autre : 0, le tissu est fermé
+fonction ouverts(t: va.Tresse) {
+    jeter_cube(2, 127); pour f dans 0..t.nf { pour k dans 0..4 { soit x = @va.faces[va.FAC * f + k]; soit y = @va.faces[va.FAC * f + ((k + 1) & 3)]; si x != y { soit o = arete(x, y, 1); @aretes_[o] = @aretes_[o] + 1; } } }
+    soit b = 0; pour h dans 0..ARS { soit o = 4 * h; si @aretes_[o] == 0 { continuer; } soit e = arete(@aretes_[o + 1] - 1, @aretes_[o] - 1, 0); b += @aretes_[o + 2] != si e < 0 { 0 } sinon { @aretes_[e] }; } retour b;
+}
+
+// ---- le tout : le modèle en quadrilatères qui suivent ses formes, au nombre voulu ; rend le nombre de faces
+constante PAR_FACE = 14;                       // les cases que la peau traverse, pour une face de trois cases de côté
+constante FINE = 240;                          // la grille la plus fine
+// l'aire de la peau fine, en 1/256 de point
+fonction aire_fine(t: va.Tresse) {
+    soit n = 0; pour f dans 0..t.nf {
+        soit o = va.FAC * f; soit a = @va.faces[o]; soit b = @va.faces[o + 1]; soit c = @va.faces[o + 2]; soit d = @va.faces[o + 3]; soit x = place_(c, 0) - place_(a, 0); soit y = place_(c, 1) - place_(a, 1); soit z = place_(c, 2) - place_(a, 2); soit u = place_(d, 0) - place_(b, 0); soit v = place_(d, 1) - place_(b, 1); soit w = place_(d, 2) - place_(b, 2);
+        si c == d { u = place_(b, 0) - place_(a, 0); v = place_(b, 1) - place_(a, 1); w = place_(b, 2) - place_(a, 2); } n += cr.norme(y * w - z * v, z * u - x * w, x * v - y * u) / 2;
+    }
+    retour n;
+}
+fonction suivre_grille(m: ma.Matiere, t: va.Tresse, g, voulues) {                           // voulues : 0, une maille de trois cases ; sinon la maille qui en donne autant
+    si va.couper(m, t, g) == 0 { retour 0; } va.poser_et_tisser(m, t); soit c = cr.neuve(); cr.nouer(c, t);
+    c.maille = si voulues == 0 { 3 * t.gp } sinon { ma.entre(ma.racine_e(aire_fine(t) * 16 / (17 * voulues)) << 8, t.gp * 5 / 2, t.gp * 15 / 4) };
+    cr.croiser(c, t, 8); soit w = ti.tisser_fin(c, t); ti.etoiler(c, w); ti.chercher_les_pointes(m, c, w); ti.marier(c, w, 12); ti.apaiser(c, w); ti.detordre(c, w); ti.detendre(40);
+    assembler(c, w, t); cicatriser(t); soigner(t); oter_les_miettes(t); serrer(t); assouplir(m, c, t, c.maille, 8); retour t.nf;
+}
+fonction suivre(m: ma.Matiere, t: va.Tresse) {
+    soit voulues = min(t.quota, 120000); soit fois = 0;                                      // (« Tout »)
+    pour essai dans 0..6 {
+        soit g = 64; soit n = 0; pour k dans 0..3 { n = va.couper(m, t, g); si n == 0 { retour 0; } g = ma.entre(g * ma.racine_e(voulues * PAR_FACE * 65536 / n) / 256, 16, 2 * FINE) & ~1; si g > FINE { arrêter; } }
+        si g <= FINE { suivre_grille(m, t, g, voulues); arrêter; } voulues = voulues / 4; fois += 1;
+    }
+    pour k dans 0..fois { diviser(m, t, 3 * t.gp); } retour t.nf;
+}
+fonction tresser(m: ma.Matiere, t: va.Tresse) {
+    si t.maniere != 2 { retour va.tresser(m, t); } si t.faite && m.maille { retour t.nf; }
+    t.faite = 1; m.maille = 1; t.ns = 0; t.nf = 0; m.coque = t.coque; suivre(m, t); m.coque = 0; va.compter_poles(t); retour t.nf;
+}

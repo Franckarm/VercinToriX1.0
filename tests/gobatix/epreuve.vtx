@@ -69,7 +69,7 @@ fonction tresses(d: texte) {
     soit m = ma.neuve(); soit v = vu.neuve(); soit t = ge.Trait {}; soit g = ge.Reglages { coup: ma.Coup.creuser, rayon: 20, force: 255, pointe: ge.Pointe.cube, couleur: 0xC9A27C }; boule(m, 512); trait_(m, v, t, g, 500, 368, 540, 368, 6); soit w = va.neuve();
     w.quota = 3000; soit n = va.tresser(m, w); dire(n > 1500 && n < 4200, f"adaptés : {n} polygones pour 3000"); ex.obj(m, w, d + "adapte.obj"); soit x = ex.glb(m, w, d + "a.glb", "Uni", 0, 70); soit y = ex.stl(m, w, d + "a.stl"); soit z = ex.ply(m, w, d + "a.ply"); dire(x > n && x == y && z == n, "les fichiers .glb, .stl, .ply");
     va.dessiner(v, m, w, 1); soit vus = 0; pour i dans 0..v.l * v.h { vus += @va.profonds[i] < 1 << 40; } dire(vus > 100000, f"dessinés : {vus} points");
-    w.regle = 1; w.faite = 0; n = va.tresser(m, w); dire(n > 1500 && n < 4800, f"réguliers : {n} polygones pour 3000"); ex.obj(m, w, d + "regulier.obj"); w.regle = 0; w.coque = 1; w.faite = 0; va.tresser(m, w); ex.obj(m, w, d + "coque.obj");
+    w.maniere = 1; w.faite = 0; n = va.tresser(m, w); dire(n > 1500 && n < 4800, f"réguliers : {n} polygones pour 3000"); ex.obj(m, w, d + "regulier.obj"); w.maniere = 0; w.coque = 1; w.faite = 0; va.tresser(m, w); ex.obj(m, w, d + "coque.obj");
 }
 fonction lu(p) { retour @vu.image[p]; }
 fonction images(d: texte) { soit m = ma.neuve(); soit v = vu.neuve(); boule(m, 256); vu.tailler(v, 200, 150); vu.rendre(v, m, 1); dire(im.png(d + "v.png", lu, v.l, v.h) && ex.jpeg(d + "v.jpg", lu, v.l, v.h, 92), "la vue en .png et en .jpg"); }

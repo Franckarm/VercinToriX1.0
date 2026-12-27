@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""0.958 : le nouveau Gobatix, sans fenêtre. Ses modules (tests/gobatix/epreuve.vtx), ses maillages fermés, ses recettes, son scénario (la
+"""Le nouveau Gobatix (0.958), sans fenêtre. Ses modules (tests/gobatix/epreuve.vtx), ses maillages fermés, le tissu et la peau Hex (0.959 :
+tests/gobatix/tissu.vtx), ses recettes, son scénario (la
 souris et les touches rejouées), et l'image de la carte graphique, pareille à celle du processeur quand une carte est là.
 
     python3 tests/test_gobatix.py"""
@@ -62,6 +63,15 @@ for fichier, quoi in (("adapte.obj", "les polygones adaptés"), ("regulier.obj",
     dire(mauvais == 0 and som > 800, "%s : %d sommets, chaque face les a" % (quoi, som), mauvais)
     dire(bool(aretes) and ouvertes == 0, quoi + " : fermé, ses faces tournées du même côté", ouvertes)
 
+# le tissu qui suit les formes, et sa peau Hex (0.959)
+tissu = os.path.join(T, "tissu" + EXT)
+forger(("tests", "gobatix", "tissu.vtx"), tissu)
+r = jouer(tissu, T + os.sep)
+lignes = [l for l in r.stdout.splitlines() if l[:2] in ("0 ", "1 ")]
+for l in lignes:
+    dire(l[0] == "1", l[2:])
+dire(r.returncode == 0 and len(lignes) == 41, "l'épreuve du tissu est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
+
 # 3. le Druide : chaque recette se joue sans faute ; une recette fausse est dite, à sa ligne
 exe = os.path.join(T, "gobatix" + EXT)
 forger(("gobatix", "gobatix.vtx"), exe)
@@ -116,6 +126,20 @@ a, b = (jouer(exe, "--comparer", "un.ppm", x) for x in ("deux.ppm", "trois.ppm")
 dire(a.returncode == 1 and "points" in a.stdout, "un coup de pinceau, à la souris, change la vue", a.stdout + a.stderr)
 haut = [open(os.path.join(T, x), "rb").read()[15:15 + 900 * 560 * 3] for x in ("un.ppm", "trois.ppm")]      # sans le pied : il dit ce qu'on vient de faire
 dire(len(haut[0]) == 900 * 560 * 3 and haut[0] == haut[1], "Ctrl+Z rend la vue d'avant, au point près", b.stdout + b.stderr)
+
+# 5. la Vannerie, à la souris : la peau Hex montrée, écrite, puis rouverte sans la matière (0.959)
+def clic(x, y):
+    return "".join("souris %d %d %d\n" % (x, y, k) for k in (0, 1, 0))
+
+
+open(g, "w", encoding="utf-8").write("druide un menhir\n" + clic(759, 24) + clic(938, 153) + "dire\n" + clic(1144, 312) + "souris 500 400 0\ndire\nphoto peau1.ppm\n" + clic(1030, 623) + "dire\n" + clic(1030, 455)
+                                     + "dire\nsouris 500 400 0\nouvrir modele.peau\nsouris 500 400 0\ndire\n")
+r = jouer(exe, "-", "--scenario", g, "brut", "large", "plein")
+dites = [l for l in r.stdout.splitlines() if "; gestes" in l]
+for k, t in enumerate(("polygones", "la peau Hex : ", "modele.peau écrit", "modele.glb écrit", "la peau Hex : ")):
+    dire(len(dites) == 5 and t in dites[k], "la Vannerie, %d : « %s »" % (k + 1, t), r.stdout + r.stderr)
+petit, gros = (os.path.getsize(os.path.join(T, "modele" + e)) if os.path.exists(os.path.join(T, "modele" + e)) else 0 for e in (".peau", ".glb"))
+dire(0 < petit * 20 < gros, "la peau pèse vingt fois moins que le même détail en triangles (%d octets, %d)" % (petit, gros))
 
 r = jouer(exe, "--essai", "ailleurs")
 dire(r.returncode == 1 and "je ne connais pas" in r.stdout, "une option inconnue se dit, et la fenêtre ne s'ouvre pas", r.stdout + r.stderr)

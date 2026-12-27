@@ -20,34 +20,67 @@ cube coupes[4] @2 frequence 199;               // où la peau coupe les arêtes 
 cube profonds @2 frequence 203;                // la profondeur de chaque point de la vue
 constante SOM = 16; constante PLACE = 0; constante COUL = 3; constante ECRAN = 4; constante PROF = 6; constante CASE = 7; constante PENTE = 8; constante VERS = 11;      // VERS : le sommet qui le remplace
 constante FAC = 8; constante TEINTE = 4; constante HAUT = 5; constante BAS = 6;
+constante PART = 13; constante COINS = 14;     // par sommet : laquelle des peaux de sa case il porte (deux peaux qui se frôlent dans une case ont chacune leur sommet) ; ses coins pleins
 constante FON = 8; constante NB = 3; constante RESTE = 4; constante FAUTE = 5; constante NUM = 6; constante FONDUE = 7;                                              // et ses mots 0 à 2 : sa pente
 constante A_NB = 6; constante A_COUL = 7; constante A_FORCE = 8; constante A_TAILLE = 11; constante A_DEPART = 12;                                                       // dans « apres » (0 : la place, 3 : la pente)
 constante GRANDS = 500000;                     // les sommets au plus
 
-structure Tresse { quota, regle, coque, g, gp, ns, nf, faite }                                                       // g : les cases d'un côté ; gp : leur pas, en 1/65536 de point
-fonction neuve(): Tresse { retour Tresse { quota: 6000 }; }
+// maniere : 0, adaptée ; 1, régulière ; 2, elle suit les formes (croix.vtx). g : les cases d'un côté ; gp : leur pas, en 1/65536 de point. trois, cinq : les pôles, à trois faces, à cinq ou plus
+structure Tresse { quota, maniere, coque, g, gp, ns, nf, faite, poles, trois, cinq }
+fonction neuve(): Tresse { retour Tresse { quota: 6000, maniere: 2 }; }
+constante AUTOUR = 12;                         // par sommet : combien de faces le tiennent
+fonction compter_poles(t: Tresse) {
+    pour s dans 0..t.ns { @sommets[SOM * s + AUTOUR] = 0; } pour f dans 0..t.nf { pour k dans 0..cotes(f) { soit o = SOM * @faces[FAC * f + k] + AUTOUR; @sommets[o] = @sommets[o] + 1; } }
+    t.trois = 0; t.cinq = 0; pour s dans 0..t.ns { soit n = @sommets[SOM * s + AUTOUR]; t.trois += n < 4; t.cinq += n > 4; }
+}
 
 fonction lieu(m: ma.Matiere, t: Tresse, i) { retour (m.n << 15) + (i - (t.g >> 1)) * t.gp; }
-fonction grille(m: ma.Matiere, t: Tresse, g) { t.g = g; t.gp = ((m.n - 8) << 16) / g; }
-fonction plein(m: ma.Matiere, x, y, z) { retour ma.champ(m, x, y, z) >= 8192; }
+// Au bord du cube, l'objet est coupé net, et refermé : la peau n'a jamais de trou
+cube murs @2 frequence 109;                    // d'où à où va la matière ; en PEAUX : les peaux d'une case, selon ses coins
+constante PEAUX = 1024;
+fonction grille(m: ma.Matiere, t: Tresse, g) { t.g = g; t.gp = ((m.n - 8) << 16) / g; @murs[0] = lieu(m, t, 1); @murs[1] = lieu(m, t, g - 1); @murs[3] = t.gp >> 5; si @murs[2] == 0 { separer(); @murs[2] = 1; } }
+// Pour chacune des 256 façons dont une case peut être pleine : quelles arêtes traversées sont de la même peau. On va d'arête en arête par les six faces de la case ; quand deux coins pleins
+// se font face en diagonale, la matière y passe d'un seul tenant, et les deux vides sont séparés (la case d'à côté, qui voit la même face, décide pareil)
+fonction separer() {
+    pour k dans 0..256 {
+        soit chef = tableau(24); pour i dans 0..24 { chef[i] = i; }
+        pour axe dans 0..3 { pour cote dans 0..2 {
+            soit u = 1 << ((axe + 1) % 3); soit v = 1 << ((axe + 2) % 3); soit b = cote << axe; soit c = [b, b | u, b | u | v, b | v]; soit pl = [0, 0, 0, 0]; soit n = 0; pour i dans 0..4 { pl[i] = (k >> c[i]) & 1; } pour i dans 0..4 { n += pl[i] != pl[(i + 1) & 3]; }
+            si n == 4 { pour i dans 0..4 { si pl[i] == 0 { unir(chef, arete_(c[(i + 3) & 3], c[i]), arete_(c[i], c[(i + 1) & 3])); } } }
+            si n == 2 { soit un = -1; pour i dans 0..4 { si pl[i] != pl[(i + 1) & 3] { soit e = arete_(c[i], c[(i + 1) & 3]); si un < 0 { un = e; } sinon { unir(chef, un, e); } } } }
+        } }
+        soit n = 0; soit nom = tableau(24); pour e dans 0..24 { nom[e] = -1; }
+        pour a dans 0..8 { pour q dans 0..3 { soit b = a | (1 << q); si b == a || (k >> a) & 1 == (k >> b) & 1 { continuer; } soit r = 3 * a + q; tantque chef[r] != r { r = chef[r]; } si nom[r] < 0 { nom[r] = n; n += 1; } @murs[PEAUX + 32 * k + 3 * a + q] = nom[r]; } }
+        @murs[PEAUX + 32 * k + 31] = n;
+    }
+}
+fonction arete_(a, b) { soit d = a ^ b; retour 3 * min(a, b) + si d == 1 { 0 } sinon si d == 2 { 1 } sinon { 2 }; }
+fonction unir(chef: entier[], a, b) { tantque chef[a] != a { a = chef[a]; } tantque chef[b] != b { b = chef[b]; } chef[max(a, b)] = min(a, b); }
+fonction plein(m: ma.Matiere, x, y, z) { soit b = @murs[0]; soit h = @murs[1]; si x <= b || y <= b || z <= b || x >= h || y >= h || z >= h { retour 0; } retour ma.champ(m, x, y, z) >= 8192; }
 fonction coins(m: ma.Matiere, x, y, z, h) { soit r = 0; pour k dans 0..8 { si plein(m, x + (k >> 2) * h, y + ((k >> 1) & 1) * h, z + (k & 1) * h) { r = r | (1 << k); } } retour r; }
 fonction pente(m: ma.Matiere, x, y, z): (entier, entier, entier) {                                                     // vers dehors, 1024 pour 1
+    soit b = @murs[0] + @murs[3]; soit h = @murs[1] - @murs[3];                                  // sur le bord du cube, la peau est le bord
+    si x <= b { retour (0 - 1024, 0, 0); } si y <= b { retour (0, 0 - 1024, 0); } si z <= b { retour (0, 0, 0 - 1024); } si x >= h { retour (1024, 0, 0); } si y >= h { retour (0, 1024, 0); } si z >= h { retour (0, 0, 1024); }
     soit e = 70000; retour unite(ma.champ(m, x - e, y, z) - ma.champ(m, x + e, y, z), ma.champ(m, x, y - e, z) - ma.champ(m, x, y + e, z), ma.champ(m, x, y, z - e) - ma.champ(m, x, y, z + e));
 }
 fonction unite(x, y, z): (entier, entier, entier) { soit n = ma.racine_e(x * x + y * y + z * z); si n == 0 { retour (x, y, z); } retour (x * 1024 / n, y * 1024 / n, z * 1024 / n); }
+// la pente là où l'arête coupe la peau. Une fente bouchée n'a pas de peau à elle : en travers de l'arête
+fonction pente_la(m: ma.Matiere, q, f, dedans, ax, ay, az, lx, ly, lz): (entier, entier, entier) {
+    si m.coque && !plein(m, ax + f * (q == 2), ay + f * (q == 1), az + f * (q == 0)) { soit u = si dedans { 1024 } sinon { -1024 }; retour (u * (q == 2), u * (q == 1), u * (q == 0)); } retour pente(m, lx, ly, lz);
+}
 // le sommet s de sa case : là où se croisent les plans de la peau
 fonction poser_le_sommet(m: ma.Matiere, t: Tresse, s) {
     soit p = SOM * s; soit c = @sommets[p + CASE]; soit h = t.gp; soit x = lieu(m, t, c >> 16); soit y = lieu(m, t, (c >> 8) & 255); soit z = lieu(m, t, c & 255);
-    soit k = coins(m, x, y, z, h); soit o = 128 * s; soit n = 0; soit mx = 0; soit my = 0; soit mz = 0; soit sx = 0; soit sy = 0; soit sz = 0;
+    soit k = @sommets[p + COINS]; soit moi = @sommets[p + PART]; soit o = 128 * s; soit n = 0; soit mx = 0; soit my = 0; soit mz = 0; soit sx = 0; soit sy = 0; soit sz = 0;
     pour a dans 0..8 { pour q dans 0..3 {
-        soit b = a | (1 << q); si b == a || (k >> a) & 1 == (k >> b) & 1 { continuer; }
+        soit b = a | (1 << q); si b == a || (k >> a) & 1 == (k >> b) & 1 || @murs[PEAUX + 32 * k + 3 * a + q] != moi { continuer; }
         soit ax = x + (a >> 2) * h; soit ay = y + ((a >> 1) & 1) * h; soit az = z + (a & 1) * h; soit dedans = (k >> a) & 1; soit u = 0; soit v = 256;
         pour d dans 0..7 { soit e = ((u + v) >> 1) * h >> 8; si plein(m, ax + e * (q == 2), ay + e * (q == 1), az + e * (q == 0)) == dedans { u = (u + v) >> 1; } sinon { v = (u + v) >> 1; } }
-        soit e = u * h >> 8; soit lx = ax + e * (q == 2); soit ly = ay + e * (q == 1); soit lz = az + e * (q == 0); (soit nx, soit ny, soit nz) = pente(m, lx, ly, lz);
+        soit e = (si dedans { u } sinon { v }) * h >> 8; soit lx = ax + e * (q == 2); soit ly = ay + e * (q == 1); soit lz = az + e * (q == 0); (soit nx, soit ny, soit nz) = pente_la(m, q, si dedans { 0 } sinon { h }, dedans, ax, ay, az, lx, ly, lz);
         soit w = o + 6 * n; @coupes(0)[w] = lx; @coupes(0)[w + 1] = ly; @coupes(0)[w + 2] = lz; @coupes(0)[w + 3] = nx; @coupes(0)[w + 4] = ny; @coupes(0)[w + 5] = nz;
         mx += lx; my += ly; mz += lz; sx += nx; sy += ny; sz += nz; n += 1;
     } }
-    si n == 0 { retour; }
+    @coupes(0)[o + 127] = n; si n == 0 { retour; }
     soit px = mx / n; soit py = my / n; soit pz = mz / n;
     pour tour dans 0..10 {
         soit fx = 0; soit fy = 0; soit fz = 0;
@@ -76,8 +109,8 @@ fonction couper_tranche(m: ma.Matiere, t: Tresse, x) {
         soit z = 1; soit ly = lieu(m, t, y);
         tantque z < g - 1 {
             soit d = @ma.loins[ma.bloc_de((lx >> 16) + h / 2, (ly >> 16) + h / 2, (lieu(m, t, z) >> 16) + h / 2)];
-            si d >= 2 && (d - 1) * 8 > h { z += max(1, ((d - 1) * 8 - h / 2) / (h + 1)); continuer; }
-            soit k = coins(m, lx, ly, lieu(m, t, z), t.gp); si k != 0 && k != 255 && n < 65535 { @tranches[(x << 16) + n] = (x << 16) | (y << 8) | z; n += 1; }
+            si d >= 2 && (d - 1) * 8 > h && ((x > 1 && y > 1 && x < g - 2 && y < g - 2) || !plein(m, lx + t.gp * (x == 1), ly + t.gp * (y == 1), lieu(m, t, z) + 256)) && z > 1 { z += max(1, ((d - 1) * 8 - h / 2) / (h + 1)); continuer; }
+            soit k = coins(m, lx, ly, lieu(m, t, z), t.gp); si k != 0 && k != 255 && n < 65535 { @tranches[(x << 16) + n] = (k << 24) | (x << 16) | (y << 8) | z; n += 1; }
             z += 1;
         }
     }
@@ -85,24 +118,83 @@ fonction couper_tranche(m: ma.Matiere, t: Tresse, x) {
 }
 fonction poser_les_sommets(m: ma.Matiere, t: Tresse) {
     soit s = 0;
-    pour x dans 1..t.g - 1 { pour k dans (x << 16)..(x << 16) + @tranches[(x << 16) + 65535] { si s >= GRANDS { arrêter; } soit c = @tranches[k]; @sommets[SOM * s + CASE] = c; @sommets[SOM * s + VERS] = s; s += 1; @rangs[c] = s; } }
+    pour x dans 1..t.g - 1 { pour k dans (x << 16)..(x << 16) + @tranches[(x << 16) + 65535] { si s >= GRANDS { arrêter; } soit c = @tranches[k] & 0xFFFFFF; soit w = @tranches[k] >> 24; @rangs[c] = s + 1;
+        pour i dans 0..@murs[PEAUX + 32 * w + 31] { soit p = SOM * s; @sommets[p + CASE] = c; @sommets[p + VERS] = s; @sommets[p + PART] = i; @sommets[p + COINS] = w; s += 1; } } }
     t.ns = s; pour lot dans 0..(s + 255) >> 8 en bandes { pour i dans lot << 8..min(s, (lot + 1) << 8) { poser_le_sommet(m, t, i); } }
 }
+// Les poussières : un grain plus petit qu'un cube de six faces ne peut pas devenir une peau ; il s'en va. Dans la coque, les creux enfermés aussi. Les points de la grille qu'ils tenaient changent
+// de côté, de proche en proche, et les cases se refont. Rend le nombre de peaux ôtées ; au retour, les sommets sont posés et les faces tissées
+constante GRAIN = 54;
+constante SOMMES = 1 << 23;     // dans « apres », par peau : ses faces, et six fois son volume
+cube grains @2 frequence 139;                  // les points de la grille qui changent de côté ; leur file : fondues(1)
+fonction chef_de(s) { tantque @apres[s] != s { @apres[s] = @apres[@apres[s]]; s = @apres[s]; } retour s; }
+fonction poser_et_tisser(m: ma.Matiere, t: Tresse) {
+    poser_les_sommets(m, t); tisser(m, t); si t.nf == 0 { retour 0; } jeter_cube(2, 198); pour s dans 0..t.ns { @apres[s] = s; }
+    pour f dans 0..t.nf { soit a = chef_de(@faces[FAC * f]); pour k dans 1..4 { soit b = chef_de(@faces[FAC * f + k]); si a != b { @apres[max(a, b)] = min(a, b); a = min(a, b); } } }
+    pour f dans 0..t.nf {
+        soit o = SOMMES + 2 * chef_de(@faces[FAC * f]); @apres[o] = @apres[o] + 1; soit a = SOM * @faces[FAC * f]; soit x = @sommets[a] >> 12; soit y = @sommets[a + 1] >> 12; soit z = @sommets[a + 2] >> 12;
+        pour k dans 1..3 { soit b = SOM * @faces[FAC * f + k]; soit c = SOM * @faces[FAC * f + k + 1]; soit bx = @sommets[b] >> 12; soit by = @sommets[b + 1] >> 12; soit bz = @sommets[b + 2] >> 12; soit cx = @sommets[c] >> 12; soit cy = @sommets[c + 1] >> 12; soit cz = @sommets[c + 2] >> 12;
+            @apres[o + 1] = @apres[o + 1] + x * (by * cz - bz * cy) + y * (bz * cx - bx * cz) + z * (bx * cy - by * cx); }
+    }
+    soit otees = 0; pour s dans 0..t.ns { si @apres[s] == s { soit o = SOMMES + 2 * s; si @apres[o] < GRAIN || (m.coque && @apres[o + 1] < 0) { otees += 1; @apres[o] = -1; } } }
+    si otees == 0 && !m.coque { retour 0; } jeter_cube(2, 139); soit n = 0;
+    // les points que tient une peau ôtée : ceux de dehors pour un creux, ceux de dedans pour un grain
+    si otees > 0 { pour s dans 0..t.ns {
+        soit o = SOMMES + 2 * chef_de(s); si @apres[o] != -1 { continuer; } soit creux = @apres[o + 1] < 0; soit k = @sommets[SOM * s + COINS]; soit c = @sommets[SOM * s + CASE];
+        pour a dans 0..8 { si (k >> a) & 1 == creux { continuer; } pour q dans 0..3 { si (k >> (a ^ (1 << q))) & 1 != (k >> a) & 1 && @murs[PEAUX + 32 * k + 3 * min(a, a ^ (1 << q)) + q] == @sommets[SOM * s + PART] { n = changer(coin_de(c, a), n); arrêter; } } }
+    } }
+    soit i = 0; tantque i < n {                                                               // de proche en proche, sans traverser de peau
+        soit c = @fondues(1)[i]; i += 1; pour q dans 0..3 { soit u = [1, 256, 65536][q]; si !traversee(c, q) { n = changer(c + u, n); } si !traversee(c - u, q) { n = changer(c - u, n); } }
+    }
+    soit bouches = n; si m.coque { n = boucher(m, t, n); }
+    pour x dans 1..t.g - 1 {
+        soit nb = 0; soit d = x << 16; pour e dans d..d + @tranches[d + 65535] { soit w = @tranches[e]; soit c = w & 0xFFFFFF; soit k = w >> 24; pour a dans 0..8 { k = k ^ (@grains[coin_de(c, a)] << a); } si k != 0 && k != 255 { @tranches[d + nb] = (k << 24) | c; nb += 1; } }
+        @tranches[d + 65535] = nb;
+    }
+    // une fente bouchée fait des cases neuves, là où la peau ne passait pas
+    jeter_cube(2, 198); pour e dans bouches..n {
+        soit f = @fondues(1)[e]; pour a dans 0..8 {
+            soit c = f - coin_de(0, a); si @rangs[c] != 0 || @apres[c] != 0 { continuer; } @apres[c] = 1; soit k = 0; pour b dans 0..8 { k = k | (etat_de(m, t, coin_de(c, b)) << b); }
+            soit d = c & 0xFF0000; si k != 0 && k != 255 { soit nb = @tranches[d + 65535]; @tranches[d + nb] = (k << 24) | c; @tranches[d + 65535] = nb + 1; }
+        }
+    }
+    jeter_cube(2, 190); jeter_cube(2, 191); poser_les_sommets(m, t); tisser(m, t); retour otees;
+}
+// La coque bouche aussi les fentes de moins de quatre points : là où deux peaux se font face de si près, nulle face ne passerait
+constante FENTE = 4;
+fonction plein_en(m: ma.Matiere, t: Tresse, c) { retour plein(m, lieu(m, t, c >> 16), lieu(m, t, (c >> 8) & 255), lieu(m, t, c & 255)); }
+fonction etat_de(m: ma.Matiere, t: Tresse, c) { retour plein_en(m, t, c) ^ @grains[c]; }
+fonction boucher(m: ma.Matiere, t: Tresse, n) {
+    pour s dans 0..t.ns {
+        si @sommets[SOM * s + PART] != 0 { continuer; } soit c = @sommets[SOM * s + CASE]; soit k = @sommets[SOM * s + COINS];
+        pour a dans 0..8 { pour q dans 0..3 {                                                 // d'un point plein vers le vide, jusqu'au plein d'en face
+            soit b = a ^ (1 << q); si (k >> a) & 1 == 0 || (k >> b) & 1 != 0 { continuer; } soit u = coin_de(0, 1 << q) * si b > a { 1 } sinon { -1 }; soit p = coin_de(c, a); si !etat_de(m, t, p) { continuer; } soit l = 0;
+            pour e dans 1..FENTE + 1 { soit w = p + u * e; soit v = [w >> 16, (w >> 8) & 255, w & 255][2 - q]; si v < 2 || v > t.g - 2 { arrêter; } si etat_de(m, t, w) { l = e; arrêter; } }
+            pour e dans 1..l { n = changer(p + u * e, n); }
+        } }
+    }
+    retour n;
+}
+fonction coin_de(c, a) { retour c + ((a >> 2) << 16) + (((a >> 1) & 1) << 8) + (a & 1); }
+fonction changer(c, n) { si @grains[c] || n >= 1 << 22 { retour n; } @grains[c] = 1; @fondues(1)[n] = c; retour n + 1; }
+// la peau passe-t-elle entre le point c de la grille et son voisin du sens q ?
+fonction traversee(c, q) { soit r = @rangs[c]; si r == 0 { retour 0; } soit k = @sommets[SOM * (r - 1) + COINS]; retour (k ^ (k >> (1 << q))) & 1; }
 // les faces : une par arête du bas de chaque case que la peau traverse ; les sommets fondus ensemble en font un triangle, ou rien
 fonction tisser(m: ma.Matiere, t: Tresse) {
-    soit nf = 0; soit h = t.gp;
+    soit nf = 0; soit du_ = [256, 65536, 1]; soit dv_ = [65536, 1, 256]; soit pas = [2, 4, 1];      // les deux cases d'à côté ; le coin où l'arête s'y trouve
     pour s dans 0..t.ns {
-        soit c = @sommets[SOM * s + CASE]; soit x = lieu(m, t, c >> 16); soit y = lieu(m, t, (c >> 8) & 255); soit z = lieu(m, t, c & 255); soit a = plein(m, x, y, z);
+        soit p = SOM * s; si @sommets[p + PART] != 0 { continuer; } soit c = @sommets[p + CASE]; soit k = @sommets[p + COINS]; soit a = k & 1;
         pour q dans 0..3 {
-            si plein(m, x + h * (q == 2), y + h * (q == 1), z + h * (q == 0)) == a { continuer; }
-            soit du = [256, 65536, 1][q]; soit dv = [65536, 1, 256][q]; soit u = @rangs[c - du]; soit v = @rangs[c - dv]; soit w = @rangs[c - du - dv];
-            si u == 0 || v == 0 || w == 0 { continuer; }
+            si (k >> (1 << q)) & 1 == a { continuer; }
+            soit u = sommet_en(c - du_[q], pas[q], q); soit v = sommet_en(c - dv_[q], pas[(q + 1) % 3], q); soit w = sommet_en(c - du_[q] - dv_[q], pas[q] | pas[(q + 1) % 3], q); si u < 0 || v < 0 || w < 0 { continuer; }
             si !a { (u, v) = (v, u); }
-            nf += face(nf, @sommets[SOM * s + VERS], @sommets[SOM * (v - 1) + VERS], @sommets[SOM * (w - 1) + VERS], @sommets[SOM * (u - 1) + VERS]);
+            nf += face(nf, @sommets[SOM * (s + @murs[PEAUX + 32 * k + q]) + VERS], v, w, u);
         }
     }
     t.nf = nf;
 }
+// le sommet que la case c donne à l'arête q de son coin a
+fonction sommet_en(c, a, q) { soit r = @rangs[c]; si r == 0 { retour -1; } r = r - 1 + @murs[PEAUX + 32 * @sommets[SOM * (r - 1) + COINS] + 3 * a + q]; retour @sommets[SOM * r + VERS]; }
 fonction face(nf, a, b, c, d) {
     si a == c || b == d { retour 0; }
     si a == b { b = c; c = d; } sinon si b == c { c = d; } sinon si d == a { d = c; }                                 // un triangle : le dernier sommet deux fois
@@ -205,18 +297,18 @@ fonction glisser(m: ma.Matiere, t: Tresse, s) {
 // le maillage du modèle, au nombre de polygones voulu ; rend le nombre de faces
 fonction tresser(m: ma.Matiere, t: Tresse) {
     si t.faite && m.maille { retour t.nf; }
-    t.faite = 1; m.maille = 1; t.ns = 0; t.nf = 0; m.coque = t.coque; tresser_(m, t); m.coque = 0; retour t.nf;
+    t.faite = 1; m.maille = 1; t.ns = 0; t.nf = 0; m.coque = t.coque; tresser_(m, t); m.coque = 0; compter_poles(t); retour t.nf;
 }
 fonction tresser_(m: ma.Matiere, t: Tresse) {
-    si t.regle {
+    si t.maniere == 1 {
         soit g = 32; pour k dans 0..3 { soit n = couper(m, t, g); si n == 0 { retour; } g = ma.entre(g * ma.racine_e(t.quota * 65536 / n) / 256, 8, 248) & ~1; }
-        couper(m, t, g); poser_les_sommets(m, t); tisser(m, t); detendre(m, t); retour;
+        couper(m, t, g); poser_et_tisser(m, t); detendre(m, t); retour;
     }
     soit g = si t.quota > 12000 { 248 } sinon { 128 };
     pour k dans 0..4 {
         soit n = couper(m, t, g); si n == 0 { retour; }
         si n < t.quota && g == 128 { g = 248; couper(m, t, g); }                                                      // un petit objet : d'une grille plus fine
-        poser_les_sommets(m, t); adapter(m, t, t.quota);
+        poser_et_tisser(m, t); adapter(m, t, t.quota);
         si t.nf * 4 <= t.quota * 5 || g <= 40 { retour; }                                                             // trop de détails pour si peu de polygones : d'une grille plus large
         g = (g * 3 / 4) & ~1;
     }
@@ -233,12 +325,18 @@ fonction lumiere(v: vu.Vue, f) {
     soit cle = max(0, (ah * 5 + ac * 6 - ad * 5) / 9); soit lum = min(1150, (cle * 660 >> 10) + ((ah + 1100) .>> 2) + 150);
     retour (min(255, (w >> 16) * lum >> 10) << 16) | (min(255, ((w >> 8) & 255) * lum >> 10) << 8) | min(255, (w & 255) * lum >> 10);
 }
+// une face qui touche un pôle : en or, trois faces autour ; en bleu, cinq ou plus
+fonction marquer(f, c) {
+    soit n = 4; pour k dans 0..4 { soit a = @sommets[SOM * @faces[f + k] + AUTOUR]; si a != 4 { n = a; } } si n == 4 { retour c; }
+    soit p = si n < 4 { 0xF0B040 } sinon { 0x40A0F0 }; soit l = 160 + ((((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255)) >> 3);
+    retour (min(255, (p >> 16) * l >> 8) << 16) | (min(255, ((p >> 8) & 255) * l >> 8) << 8) | min(255, (p & 255) * l >> 8);
+}
 fonction dessiner(v: vu.Vue, m: ma.Matiere, t: Tresse, fil) {
     vu.viser(v, m); soit ns = t.ns; soit nf = t.nf; soit nb = (v.h + 15) / 16;
     pour lot dans 0..(ns + 1023) >> 10 en bandes { pour s dans lot << 10..min(ns, (lot + 1) << 10) { projeter(v, SOM * s); } }
     pour lot dans 0..(nf + 1023) >> 10 en bandes { pour k dans lot << 10..min(nf, (lot + 1) << 10) {
         soit f = FAC * k; soit a = @sommets[SOM * @faces[f] + ECRAN + 1]; soit b = @sommets[SOM * @faces[f + 1] + ECRAN + 1]; soit c = @sommets[SOM * @faces[f + 2] + ECRAN + 1]; soit d = @sommets[SOM * @faces[f + 3] + ECRAN + 1];
-        @faces[f + HAUT] = min(min(a, b), min(c, d)) .>> 4; @faces[f + BAS] = max(max(a, b), max(c, d)) .>> 4; @faces[f + TEINTE] = lumiere(v, f);
+        @faces[f + HAUT] = min(min(a, b), min(c, d)) .>> 4; @faces[f + BAS] = max(max(a, b), max(c, d)) .>> 4; @faces[f + TEINTE] = si t.poles { marquer(f, lumiere(v, f)) } sinon { lumiere(v, f) };
     } }
     pour bande dans 0..nb en bandes { dessiner_bande(v, nf, bande * 16, min(v.h, bande * 16 + 16), fil); }
 }
@@ -251,7 +349,8 @@ fonction dessiner_bande(v: vu.Vue, nf, y0, y1, fil) {
     pour k dans 0..nf {
         soit f = FAC * k; si @faces[f + HAUT] >= y1 || @faces[f + BAS] < y0 { continuer; }
         soit a = SOM * @faces[f]; soit b = SOM * @faces[f + 1]; soit c = SOM * @faces[f + 2]; soit d = SOM * @faces[f + 3]; soit t = @faces[f + TEINTE];
-        si c == d { triangle(v, a, b, c, 7 * fil, t, y0, y1); } sinon { triangle(v, a, b, c, 5 * fil, t, y0, y1); triangle(v, a, c, d, 3 * fil, t, y0, y1); }                  // les bords de la face : pas la diagonale
+        soit b1 = 5 * (fil == 1); soit b2 = 3 * (fil == 1); si fil == 2 { soit i = (k >> 2) & 3; soit j = k & 3; b1 = (i == 3) | ((j == 0) << 2); b2 = (j == 3) | ((i == 0) << 1); }         // (la peau dépliée, seize par face : le fil du tissu)
+        si c == d { triangle(v, a, b, c, b1 | b2, t, y0, y1); } sinon { triangle(v, a, b, c, b1, t, y0, y1); triangle(v, a, c, d, b2, t, y0, y1); }                  // les bords de la face : pas la diagonale
     }
 }
 fonction triangle(v: vu.Vue, a, b, c, bords, teinte, y0, y1) {

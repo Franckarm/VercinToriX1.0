@@ -1,0 +1,219 @@
+// Les croix du tissu (la retopologie vivante). En chaque point de la peau, une croix : le sens des lignes. Elles se mettent d'accord de voisine en voisine ; là où elles n'y arrivent pas, un pôle.
+// Un quart de tour ne change pas une croix : entre deux voisines, il ne reste qu'un quit.
+dunon;
+importer "matiere.vtx" comme ma;
+importer "vue.vtx" comme vu;
+importer "vannerie.vtx" comme va;
+
+cube noeuds[8] @2 frequence 208;               // par étage, ND mots par nœud
+cube rangs_[8] @2 frequence 216;               // par étage : la case, son nœud plus un
+cube voisins[8] @2 frequence 224;              // par étage, VO places par nœud
+cube teintes[8] @2 frequence 232;              // par étage : les nœuds rangés par parité ; en BORNES : où chacune commence
+constante ND = 28; constante REF = 24; constante PL = 0; constante NO = 3; constante SE = 6; constante LIGNE = 9; constante POIDS = 12; constante CASE = 13; constante PERE = 14; constante NV = 15; constante FIXE = 16; constante AXE = 17; constante PHI = 20;
+constante VO = 26; constante BORNES = 1 << 23;
+constante UN = 16384;                          // un vecteur d'un pas
+
+structure Croix { pointes: entier[], maries, etages, nb: entier[], maille, depart, essais: entier[] }
+fonction neuve(): Croix { retour Croix { nb: [], essais: [], pointes: [] }; }
+
+fonction norme(x, y, z) { retour ma.racine_e(x * x + y * y + z * z); }
+
+// ---- les nœuds : ceux de la Vannerie (un sommet par case), puis les étages au-dessus
+fonction nouer(c: Croix, t: va.Tresse) {
+    pour f dans 208..240 { jeter_cube(2, f); }
+    c.nb = [t.ns]; c.etages = 1;
+    pour s dans 0..t.ns {
+        soit p = va.SOM * s; soit q = ND * s; soit k = @va.sommets[p + va.CASE] | (@va.sommets[p + va.PART] << 24);
+        pour i dans 0..3 { @noeuds(0)[q + PL + i] = @va.sommets[p + i]; @noeuds(0)[q + NO + i] = @va.sommets[p + va.PENTE + i] << 4; }
+        @noeuds(0)[q + POIDS] = 1; @noeuds(0)[q + CASE] = k; @rangs_(0)[k] = s + 1;
+    }
+    pour lot dans 0..(t.ns + 255) >> 8 en bandes { pour s dans lot << 8..min(t.ns, (lot + 1) << 8) { aviver(s); } }
+    tantque c.etages < 8 && c.nb[c.etages - 1] > 12 { monter(c, c.etages); c.etages += 1; }
+    pour l dans 0..c.etages { relier(c, l); }
+}
+// une ligne vive : dans sa case, la peau a deux pentes bien différentes (LIGNE : 1, et AXE, son sens) ; un coin : trois pentes (LIGNE : 2). Elle conseille la grille, sans jamais l'obliger : clouée,
+// elle lui coûtait des rangées
+constante VIF = 750000;                        // le produit de deux pentes (1024 pour 1) : en deçà, elles font plus de 44 degrés
+fonction aviver(s) {
+    soit o = 128 * s; soit n = @va.coupes(0)[o + 127]; soit pire = VIF; soit ia = -1; soit ib = -1;
+    pour i dans 0..n { pour j dans i + 1..n { soit a = o + 6 * i + 3; soit b = o + 6 * j + 3; soit d = @va.coupes(0)[a] * @va.coupes(0)[b] + @va.coupes(0)[a + 1] * @va.coupes(0)[b + 1] + @va.coupes(0)[a + 2] * @va.coupes(0)[b + 2]; si d < pire { pire = d; ia = a; ib = b; } } }
+    si ia < 0 || pire < -800000 { retour; }                                              // dos à dos : une lame plus mince que la case, on n'y touche pas
+    soit ax = @va.coupes(0)[ia]; soit ay = @va.coupes(0)[ia + 1]; soit az = @va.coupes(0)[ia + 2]; soit bx = @va.coupes(0)[ib]; soit by = @va.coupes(0)[ib + 1]; soit bz = @va.coupes(0)[ib + 2];
+    soit x = ay * bz - az * by; soit y = az * bx - ax * bz; soit z = ax * by - ay * bx; soit m = norme(x, y, z); si m < 1000 { retour; } x = x * UN / m; y = y * UN / m; z = z * UN / m;
+    soit q = ND * s; soit coin = 0; pour i dans 0..n { soit a = o + 6 * i + 3; soit d = (@va.coupes(0)[a] * x + @va.coupes(0)[a + 1] * y + @va.coupes(0)[a + 2] * z) .>> 10; si abs(d) > 8000 { coin = 1; } }
+    // couchée dans le plan de la peau
+    soit nx = @noeuds(0)[q + NO]; soit ny = @noeuds(0)[q + NO + 1]; soit nz = @noeuds(0)[q + NO + 2]; soit h = (x * nx + y * ny + z * nz) .>> 14; x -= (h * nx) .>> 14; y -= (h * ny) .>> 14; z -= (h * nz) .>> 14; m = max(1, norme(x, y, z));
+    @noeuds(0)[q + AXE] = x * UN / m; @noeuds(0)[q + AXE + 1] = y * UN / m; @noeuds(0)[q + AXE + 2] = z * UN / m; @noeuds(0)[q + LIGNE] = 1 + coin;
+}
+// de quelle face du cube la pente est la plus proche : 0 à 5
+fonction face_de(x, y, z) { soit a = abs(x); soit b = abs(y); soit e = abs(z); si a >= b && a >= e { retour x < 0; } si b >= e { retour 2 + (y < 0); } retour 4 + (z < 0); }
+// l'étage du dessus : les nœuds d'une case deux fois plus grande n'en font qu'un, s'ils regardent la même face du cube. (Sans quoi le dessus et le dessous d'une planche, ou les quatre côtés
+// d'un pied de table, se mélangeaient en un seul nœud, qui ne regardait plus nulle part)
+fonction monter(c: Croix, l) {
+    soit n = 0;
+    pour s dans 0..c.nb[l - 1] {
+        soit p = ND * s; soit k = @noeuds(l - 1)[p + CASE] & 0xFFFFFF; soit h = ((k >> 17) << 16) | ((((k >> 8) & 255) >> 1) << 8) | ((k & 255) >> 1); h = h | (face_de(@noeuds(l - 1)[p + NO], @noeuds(l - 1)[p + NO + 1], @noeuds(l - 1)[p + NO + 2]) << 24); soit r = @rangs_(l)[h];
+        si r == 0 { n += 1; r = n; @rangs_(l)[h] = r; @noeuds(l)[ND * (r - 1) + CASE] = h; }
+        soit q = ND * (r - 1); soit w = @noeuds(l - 1)[p + POIDS]; @noeuds(l - 1)[p + PERE] = r - 1; si @noeuds(l - 1)[p + LIGNE] == 1 && @noeuds(l)[q + LIGNE] == 0 { @noeuds(l)[q + LIGNE] = 1; pour i dans 0..3 { @noeuds(l)[q + AXE + i] = @noeuds(l - 1)[p + AXE + i]; } }
+        @noeuds(l)[q + POIDS] = @noeuds(l)[q + POIDS] + w;
+        pour i dans 0..6 { @noeuds(l)[q + i] = @noeuds(l)[q + i] + w * @noeuds(l - 1)[p + i]; }
+    }
+    pour s dans 0..n {
+        soit q = ND * s; soit w = @noeuds(l)[q + POIDS]; pour i dans 0..3 { @noeuds(l)[q + i] = @noeuds(l)[q + i] / w; }
+        soit x = @noeuds(l)[q + NO]; soit y = @noeuds(l)[q + NO + 1]; soit z = @noeuds(l)[q + NO + 2]; soit m = max(1, norme(x, y, z));
+        @noeuds(l)[q + NO] = x * UN / m; @noeuds(l)[q + NO + 1] = y * UN / m; @noeuds(l)[q + NO + 2] = z * UN / m;
+    }
+    ajouter(c.nb, n);
+}
+constante TEINTES = 48;                        // deux nœuds de la même teinte ne se touchent jamais : on peut les lisser à plusieurs. Une teinte : la parité de la case, et la face que l'on regarde
+fonction relier(c: Croix, l) {
+    soit n = c.nb[l];
+    si l == 0 { pour lot dans 0..(n + 255) >> 8 en bandes { pour s dans lot << 8..min(n, (lot + 1) << 8) { voisiner(l, s); } } }
+    sinon {                                                                              // deux nœuds sont voisins si deux de leurs enfants le sont
+        pour s dans 0..c.nb[l - 1] {
+            soit p = @noeuds(l - 1)[ND * s + PERE];
+            pour k dans VO * s..VO * s + @noeuds(l - 1)[ND * s + NV] {
+                soit r = @noeuds(l - 1)[ND * @voisins(l - 1)[k] + PERE]; soit m = @noeuds(l)[ND * p + NV]; si r == p || m >= VO { continuer; } soit deja = 0; pour i dans VO * p..VO * p + m { si @voisins(l)[i] == r { deja = 1; arrêter; } }
+                si deja || @noeuds(l)[ND * p + NO] * @noeuds(l)[ND * r + NO] + @noeuds(l)[ND * p + NO + 1] * @noeuds(l)[ND * r + NO + 1] + @noeuds(l)[ND * p + NO + 2] * @noeuds(l)[ND * r + NO + 2] < 0 - UN * UN / 2 { continuer; }
+                @voisins(l)[VO * p + m] = r; @noeuds(l)[ND * p + NV] = m + 1;
+            }
+        }
+    }
+    @teintes(l)[BORNES + 200] = si l == 0 { 0 } sinon { @teintes(l - 1)[BORNES + 200] + c.nb[l - 1] };
+    pour k dans 0..TEINTES + 1 { @teintes(l)[BORNES + k] = 0; } pour s dans 0..n { soit k = BORNES + 1 + teinte_de(@noeuds(l)[ND * s + CASE]); @teintes(l)[k] = @teintes(l)[k] + 1; }
+    pour k dans 0..TEINTES { @teintes(l)[BORNES + k + 1] = @teintes(l)[BORNES + k + 1] + @teintes(l)[BORNES + k]; @teintes(l)[BORNES + 100 + k] = @teintes(l)[BORNES + k]; }
+    pour s dans 0..n { soit k = BORNES + 100 + teinte_de(@noeuds(l)[ND * s + CASE]); @teintes(l)[@teintes(l)[k]] = s; @teintes(l)[k] = @teintes(l)[k] + 1; }
+}
+fonction teinte_de(u) { retour ((u >> 16) & 1) | (((u >> 8) & 1) << 1) | ((u & 1) << 2) | ((u >> 24) << 3); }
+fonction voisiner(l, s) {
+    soit q = ND * s; soit k = @noeuds(l)[q + CASE] & 0xFFFFFF; soit x = k >> 16; soit y = (k >> 8) & 255; soit z = k & 255; soit n = 0;
+    soit nx = @noeuds(l)[q + NO]; soit ny = @noeuds(l)[q + NO + 1]; soit nz = @noeuds(l)[q + NO + 2];
+    pour i dans max(0, x - 1)..min(256, x + 2) { pour j dans max(0, y - 1)..min(256, y + 2) { pour o dans max(0, z - 1)..min(256, z + 2) {
+        soit r = @va.rangs[(i << 16) | (j << 8) | o]; si r == 0 { continuer; }
+        pour e dans r..r + @va.murs[va.PEAUX + 32 * @va.sommets[va.SOM * (r - 1) + va.COINS] + 31] {
+            si e == s + 1 || n >= VO { continuer; }
+            soit p = ND * (e - 1); si nx * @noeuds(l)[p + NO] + ny * @noeuds(l)[p + NO + 1] + nz * @noeuds(l)[p + NO + 2] < UN * UN / 8 { continuer; }
+            @voisins(l)[VO * s + n] = e - 1; n += 1;
+        }
+    } } }
+    @noeuds(l)[q + NV] = n;
+}
+
+// ---- les croix
+// une première croix, n'importe laquelle dans le plan
+fonction poser_croix(l, s) {
+    // la croix du cube : la peau regarde surtout vers une de ses six faces ; les deux autres axes, couchés dans le plan de la peau (leur milieu, pour que l'un vaille l'autre)
+    soit q = ND * s; soit nx = @noeuds(l)[q + NO]; soit ny = @noeuds(l)[q + NO + 1]; soit nz = @noeuds(l)[q + NO + 2]; soit x = 0; soit y = 0; soit z = 0;
+    soit ax = 0; soit ay = 0; soit az = 0; soit bx = 0; soit by = 0; soit bz = 0; si abs(nx) >= abs(ny) && abs(nx) >= abs(nz) { ay = UN; bz = UN; } sinon si abs(ny) >= abs(nz) { ax = UN; bz = UN; } sinon { ax = UN; by = UN; }
+    soit d = (ax * nx + ay * ny + az * nz) .>> 14; ax -= (d * nx) .>> 14; ay -= (d * ny) .>> 14; az -= (d * nz) .>> 14; soit g = max(1, norme(ax, ay, az)); ax = ax * UN / g; ay = ay * UN / g; az = az * UN / g;
+    d = (bx * nx + by * ny + bz * nz) .>> 14; bx -= (d * nx) .>> 14; by -= (d * ny) .>> 14; bz -= (d * nz) .>> 14; g = max(1, norme(bx, by, bz)); bx = bx * UN / g; by = by * UN / g; bz = bz * UN / g;
+    // la diagonale des deux, puis un huitième de tour en arrière
+    x = ax + bx; y = ay + by; z = az + bz; g = max(1, norme(x, y, z)); x = x * UN / g; y = y * UN / g; z = z * UN / g; soit tx = (ny * z - nz * y) .>> 14; soit ty = (nz * x - nx * z) .>> 14; soit tz = (nx * y - ny * x) .>> 14; x = x + tx; y = y + ty; z = z + tz;
+    soit m = max(1, norme(x, y, z)); @noeuds(l)[q + SE] = x * UN / m; @noeuds(l)[q + SE + 1] = y * UN / m; @noeuds(l)[q + SE + 2] = z * UN / m;
+}
+fonction descendre_croix(l, s) {                                                         // celle de l'étage au-dessus, couchée sur la peau
+    soit q = ND * s; soit p = ND * @noeuds(l)[q + PERE]; soit nx = @noeuds(l)[q + NO]; soit ny = @noeuds(l)[q + NO + 1]; soit nz = @noeuds(l)[q + NO + 2];
+    soit x = @noeuds(l + 1)[p + SE]; soit y = @noeuds(l + 1)[p + SE + 1]; soit z = @noeuds(l + 1)[p + SE + 2]; soit d = (x * nx + y * ny + z * nz) .>> 14;
+    x -= (d * nx) .>> 14; y -= (d * ny) .>> 14; z -= (d * nz) .>> 14; soit m = norme(x, y, z);
+    si m < 1000 { poser_croix(l, s); } sinon { @noeuds(l)[q + SE] = x * UN / m; @noeuds(l)[q + SE + 1] = y * UN / m; @noeuds(l)[q + SE + 2] = z * UN / m; }
+}
+// ce que devient la croix de la voisine quand on la fait glisser d'une peau à l'autre, comme une feuille qui passe une arête : (le long de la croix du nœud, en travers). Comparer les deux
+// croix sans ce pliage trompait le tissu à toutes les arêtes : autour d'une planche mince, on ne savait plus dans quel sens elles allaient
+fonction porter(l, q, p, SE_): (entier, entier) {
+    soit nx = @noeuds(l)[q + NO]; soit ny = @noeuds(l)[q + NO + 1]; soit nz = @noeuds(l)[q + NO + 2]; soit mx = @noeuds(l)[p + NO]; soit my = @noeuds(l)[p + NO + 1]; soit mz = @noeuds(l)[p + NO + 2];
+    soit bx = @noeuds(l)[p + SE_]; soit by = @noeuds(l)[p + SE_ + 1]; soit bz = @noeuds(l)[p + SE_ + 2]; soit f = (bx * nx + by * ny + bz * nz) / max(UN / 8, UN + ((nx * mx + ny * my + nz * mz) .>> 14));
+    bx -= (f * (nx + mx)) .>> 14; by -= (f * (ny + my)) .>> 14; bz -= (f * (nz + mz)) .>> 14;
+    soit x = @noeuds(l)[q + SE_]; soit y = @noeuds(l)[q + SE_ + 1]; soit z = @noeuds(l)[q + SE_ + 2];
+    retour ((x * bx + y * by + z * bz) .>> 14, (bx * ((ny * z - nz * y) .>> 14) + by * ((nz * x - nx * z) .>> 14) + bz * ((nx * y - ny * x) .>> 14)) .>> 14);
+}
+// Pour aller vite : chaque nœud a une croix de repère, qui ne bouge plus, et sa croix n'est qu'une aiguille (deux nombres) posée sur ce repère. D'un voisin à lui, le repère tourne toujours du même
+// virage : on le calcule une fois, et tout ce qu'un nœud lit pour se lisser tient en un mot par voisin
+cube virages_ @2 frequence 133;                // par nœud, 28 places : combien de voisins, puis un mot chacun (lequel, et son virage)
+cube decides_ @2 frequence 135;                // les mêmes, les quarts décidés (au premier étage)
+cube aiguilles_ @2 frequence 134;              // par nœud, sa croix sur son repère ; en AXES : la ligne vive qui y passe
+constante LV = 28; constante AXES = 1 << 23; constante CONSEIL = 4;                                          // CONSEIL : une ligne vive compte pour quatre voisins
+fonction plier(x, y) { retour (x << 32) | (y & 0xFFFFFFFF); }
+fonction virage(j, x, y) { retour (j << 32) | ((ma.entre(x, 0 - 32767, 32767) + 32768) << 16) | (ma.entre(y, 0 - 32767, 32767) + 32768); }
+fonction reperer(l, s) { soit q = ND * s; poser_croix(l, s); pour k dans 0..3 { @noeuds(l)[q + REF + k] = @noeuds(l)[q + SE + k]; } @aiguilles_[ti.debut(l) + s] = plier(UN, 0); }
+fonction virer(l, s) {
+    soit q = ND * s; soit g = ti.debut(l); soit n = min(LV - 1, @noeuds(l)[q + NV]); @virages_[LV * (g + s)] = n;
+    pour k dans 0..n { soit j = @voisins(l)[VO * s + k]; (soit d, soit e) = porter(l, q, ND * j, REF); @virages_[LV * (g + s) + 1 + k] = virage(g + j, d, e); }
+    si @noeuds(l)[q + LIGNE] == 1 { (soit d, soit e) = sur_repere(l, q, AXE); @aiguilles_[AXES + g + s] = plier(d, e); } sinon { @aiguilles_[AXES + g + s] = 0; }
+}
+fonction sur_repere(l, q, quoi): (entier, entier) {
+    soit nx = @noeuds(l)[q + NO]; soit ny = @noeuds(l)[q + NO + 1]; soit nz = @noeuds(l)[q + NO + 2]; soit x = @noeuds(l)[q + REF]; soit y = @noeuds(l)[q + REF + 1]; soit z = @noeuds(l)[q + REF + 2]; soit a = @noeuds(l)[q + quoi]; soit b = @noeuds(l)[q + quoi + 1]; soit c = @noeuds(l)[q + quoi + 2];
+    retour ((a * x + b * y + c * z) .>> 14, (a * ((ny * z - nz * y) .>> 14) + b * ((nz * x - nx * z) .>> 14) + c * ((nx * y - ny * x) .>> 14)) .>> 14);
+}
+// la croix du nœud, d'après son aiguille
+fonction montrer(l, s) {
+    soit q = ND * s; soit w = @aiguilles_[ti.debut(l) + s]; soit u = w .>> 32; soit v = (w << 32) .>> 32; soit nx = @noeuds(l)[q + NO]; soit ny = @noeuds(l)[q + NO + 1]; soit nz = @noeuds(l)[q + NO + 2]; soit x = @noeuds(l)[q + REF]; soit y = @noeuds(l)[q + REF + 1]; soit z = @noeuds(l)[q + REF + 2];
+    @noeuds(l)[q + SE] = (x * u + ((ny * z - nz * y) .>> 14) * v) .>> 14; @noeuds(l)[q + SE + 1] = (y * u + ((nz * x - nx * z) .>> 14) * v) .>> 14; @noeuds(l)[q + SE + 2] = (z * u + ((nx * y - ny * x) .>> 14) * v) .>> 14;
+}
+// chaque voisine est prise dans celui de ses quatre sens qui est le plus près de la croix du nœud, telle qu'elle est ; puis la moyenne. (Comparer à la moyenne en cours donnait plus de poids aux
+// premières voisines : un vent soufflait vers les x croissants, et tous les pôles d'une boule finissaient du même côté). Quand les quarts sont décidés, il n'y a rien à choisir
+fonction lisser_croix(o, i, decide) {
+    soit w = @aiguilles_[i]; soit x = w .>> 32; soit y = (w << 32) .>> 32; soit su = 0; soit sv = 0;
+    soit nv = si decide { @decides_[o] } sinon { @virages_[o] };
+    pour k dans o + 1..o + 1 + nv {
+        soit r = si decide { @decides_[k] } sinon { @virages_[k] }; soit z = @aiguilles_[r >> 32]; soit a = z .>> 32; soit b = (z << 32) .>> 32; soit c = ((r >> 16) & 0xFFFF) - 32768; soit s = (r & 0xFFFF) - 32768; soit u = (a * c - b * s) .>> 14; soit v = (a * s + b * c) .>> 14;
+        si !decide { soit d = u * x + v * y; soit e = v * x - u * y; si abs(d) >= abs(e) { si d < 0 { u = 0 - u; v = 0 - v; } } sinon { soit t = u; si e > 0 { u = v; v = 0 - t; } sinon { u = 0 - v; v = t; } } }
+        su += u; sv += v;
+    }
+    soit t = @aiguilles_[AXES + i];
+    si t != 0 { soit u = t .>> 32; soit v = (t << 32) .>> 32; soit d = u * x + v * y; soit e = v * x - u * y; si abs(d) >= abs(e) { si d < 0 { u = 0 - u; v = 0 - v; } } sinon { soit h = u; si e > 0 { u = v; v = 0 - h; } sinon { u = 0 - v; v = h; } } su += CONSEIL * u; sv += CONSEIL * v; }
+    soit m = ma.racine_e(su * su + sv * sv); si m >= 2000 { @aiguilles_[i] = plier(su * UN / m, sv * UN / m); }
+}
+
+// ---- ce que disent deux voisines
+// de combien de quarts de tour la croix de j a tourné, vue de i : un quit
+fonction quarts(i, j) { (soit d, soit e) = porter(0, ND * i, ND * j, SE); retour si abs(d) >= abs(e) { si d >= 0 { 0 } sinon { 2 } } sinon { si e < 0 { 1 } sinon { 3 } }; }
+// le chemin d'un nœud à un autre, dans la croix du premier, en 1/256 de pas : la peau dépliée entre les deux (le milieu de ce que chacun en voit, à sa vraie longueur). (les pas le long de la
+// croix, en travers, les quarts)
+fonction chemin(l, i, l2, j, r): (entier, entier, entier) {
+    soit q = ND * i; soit p = ND * j; soit cx = @noeuds(l2)[p] - @noeuds(l)[q]; soit cy = @noeuds(l2)[p + 1] - @noeuds(l)[q + 1]; soit cz = @noeuds(l2)[p + 2] - @noeuds(l)[q + 2];
+    soit nx = @noeuds(l)[q + NO]; soit ny = @noeuds(l)[q + NO + 1]; soit nz = @noeuds(l)[q + NO + 2]; soit mx = @noeuds(l2)[p + NO]; soit my = @noeuds(l2)[p + NO + 1]; soit mz = @noeuds(l2)[p + NO + 2];
+    soit x = @noeuds(l)[q + SE]; soit y = @noeuds(l)[q + SE + 1]; soit z = @noeuds(l)[q + SE + 2]; soit bx = @noeuds(l2)[p + SE]; soit by = @noeuds(l2)[p + SE + 1]; soit bz = @noeuds(l2)[p + SE + 2];
+    soit ax = (ny * z - nz * y) .>> 14; soit ay = (nz * x - nx * z) .>> 14; soit az = (nx * y - ny * x) .>> 14;
+    soit u = (cx * x + cy * y + cz * z) .>> 14; soit v = (cx * ax + cy * ay + cz * az) .>> 14;
+    soit f = (cx * bx + cy * by + cz * bz) .>> 14; soit g = (cx * ((my * bz - mz * by) .>> 14) + cy * ((mz * bx - mx * bz) .>> 14) + cz * ((mx * by - my * bx) .>> 14)) .>> 14;
+    soit h = (bx * nx + by * ny + bz * nz) / max(UN / 8, UN + ((nx * mx + ny * my + nz * mz) .>> 14)); bx -= (h * (nx + mx)) .>> 14; by -= (h * (ny + my)) .>> 14; bz -= (h * (nz + mz)) .>> 14;
+    soit d = (x * bx + y * by + z * bz) .>> 14; soit e = (ax * bx + ay * by + az * bz) .>> 14; u += (f * d - g * e) .>> 14; v += (f * e + g * d) .>> 14;
+    soit m = ma.racine_e(u * u + v * v); soit c = ma.racine_e(cx * cx + cy * cy + cz * cz); si m > c / 8 { u = u * c / m; v = v * c / m; } sinon { u = u / 2; v = v / 2; }
+    retour (u * 256 / r, v * 256 / r, si abs(d) >= abs(e) { si d >= 0 { 0 } sinon { 2 } } sinon { si e < 0 { 1 } sinon { 3 } });
+}
+
+fonction arrondi(a, b) { retour si a >= 0 { (a + b / 2) / b } sinon { 0 - (b / 2 - a) / b }; }
+
+enumeration Tache { reperer, virer, pointer, descendre, lisser, montrer, tenir, lier, descendre_ecart, accorder }
+fonction faire(quoi: Tache, l, s, r) {
+    selon quoi {
+        reperer { reperer(l, s); } virer { virer(l, s); } pointer { @aiguilles_[ti.debut(l) + s] = plier(UN, 0); } descendre { descendre_croix(l, s); (soit d, soit e) = sur_repere(l, ND * s, SE); @aiguilles_[ti.debut(l) + s] = plier(d, e); }
+        lisser { lisser_croix(LV * (ti.debut(l) + s), ti.debut(l) + s, 0); } montrer { montrer(l, s); } tenir { lisser_croix(LV * s, s, 1); } lier { ti.lier_etage(l, s, r); } descendre_ecart { ti.descendre_ecart(l, s, r); } accorder { ti.accorder_noeud(ti.debut(l) + s); } inconnu { }
+    }
+}
+fonction partout(c: Croix, quoi: Tache, l) { soit n = c.nb[l]; pour lot dans 0..(n + 127) >> 7 en bandes { pour s dans lot << 7..min(n, (lot + 1) << 7) { faire(quoi, l, s, c.maille); } } }
+fonction par_parite(c: Croix, quoi: Tache, l) {
+    pour k dans 0..TEINTES { soit a = @teintes(l)[BORNES + k]; soit b = @teintes(l)[BORNES + k + 1]; si a == b { continuer; } pour lot dans 0..(b - a + 127) >> 7 en bandes { pour i dans a + (lot << 7)..min(b, a + ((lot + 1) << 7)) { faire(quoi, l, @teintes(l)[i], c.maille); } } }
+}
+fonction croiser_depuis(c: Croix, l, tours, en_bas) {
+    partout(c, Tache.pointer, l);
+    tantque l >= 0 { si l != c.depart { partout(c, Tache.descendre, l); } pour i dans 0..si l == 0 { en_bas } sinon { tours } { par_parite(c, Tache.lisser, l); } partout(c, Tache.montrer, l); l -= 1; }
+}
+// la croix du cube posée à un étage, puis lissée jusqu'en bas. De haut, elle s'accorde de loin ; de plus bas, elle garde mieux les axes du cube. On essaie, et l'on garde l'étage qui donne le
+// moins de pôles
+fonction croiser(c: Croix, t: va.Tresse, tours) {
+    pour l dans 0..c.etages { partout(c, Tache.reperer, l); partout(c, Tache.virer, l); }
+    soit moins = 1 << 60; soit bon = c.etages - 1; soit l = c.etages - 1; c.essais = [];
+    tantque l >= 0 && l > c.etages - 6 { c.depart = l; croiser_depuis(c, l, 4, 1); (soit a, soit b, soit d) = poles(t); ajouter(c.essais, a + b + d); si a + b + d <= moins { moins = a + b + d; bon = l; } l -= 1; }
+    c.depart = bon; croiser_depuis(c, bon, tours, tours);
+}
+// les pôles : le tour d'une petite face, quart par quart ; un reste qui n'est pas un multiple de quatre. Rend (ceux de 1, ceux de 3, les autres)
+fonction poles(t: va.Tresse): (entier, entier, entier) {
+    soit a = 0; soit b = 0; soit c = 0;
+    pour f dans 0..t.nf {
+        soit o = va.FAC * f; soit s = 0; pour k dans 0..va.cotes(f) { s += quarts(@va.faces[o + k], @va.faces[o + (si k + 1 == va.cotes(f) { 0 } sinon { k + 1 })]); }
+        selon s & 3 { 0 { } 1 { a += 1; } 3 { b += 1; } autre { c += 1; } }
+    }
+    retour (a, b, c);
+}
+

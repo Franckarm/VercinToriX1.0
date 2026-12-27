@@ -34,7 +34,16 @@ gobatix casque.gob           un modèle
 | `D` | Déplacer ce qui est choisi (avec `Maj` : le doubler) | `Suppr` | effacer ce qui est choisi |
 
 **L'Atelier** peint la pièce. **La Toile** dessine, sur seize calques. **Le Chaudron** fait un matériau, puis le pose à la Forge ou à l'Atelier. **La Vannerie** tresse la
-pièce en polygones, au nombre voulu, et écrit ses fichiers : `.glb` (jeux, Blender), `.obj`, `.stl` (imprimante 3D), `.ply`.
+pièce en polygones, au nombre voulu, et écrit ses fichiers : `.glb` (jeux, Blender), `.obj`, `.stl` (imprimante 3D), `.ply`, `.peau`.
+
+## La Vannerie : le tissu et sa peau
+
+- **Suivre les formes** : des quadrilatères rangés le long des formes et des arêtes vives. C'est la retopologie, celle que l'on veut pour animer ou pour texturer. « Adaptés » met plus
+  de polygones là où il y a du détail ; « Réguliers », partout les mêmes.
+- **La peau Hex** : le tissu porte la forme, le détail se dit en chiffres, un par point. Avec 6 000 faces, on voit 96 000 petits carrés, et le fichier `.peau` pèse une centaine de Ko. Il se
+  rouvre dans Gobatix. Allumée, les autres fichiers (`.glb`, `.obj`…) s'écrivent avec tout ce détail ; éteinte, avec le tissu seul.
+- **Montrer les pôles** : les sommets où se rejoignent trois faces (en or), ou cinq (en bleu). Moins il y en a, plus le tissu est calme.
+- **Sans les creux** : la pièce comme si rien n'avait été creusé, ses fentes bouchées.
 
 ## Le Druide
 
@@ -65,4 +74,5 @@ gobatix - --mesurer                                combien d'images par seconde,
 gobatix casque.gob --mesurer                       la même chose, sur un modèle
 gobatix - --scenario gestes.txt carte              la souris et les touches rejouées (« brut » : par le processeur)
 gobatix --comparer a.ppm b.ppm                     deux photos comparées
+gobatix --tisser casque.gob 6000 casque            le tissu (casque.glb), sa peau (casque.peau), et ce que cela pèse
 ```

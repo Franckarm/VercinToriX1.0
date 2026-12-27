@@ -315,6 +315,16 @@ fonction image(v: vu.Vue, m: ma.Matiere, k) {
     pour i dans 0..n en segments { @2[a + i] = toucher(i % lp * pas + d, i / lp * pas + d); }
     pour j dans 0..n en segments { soit c = en_voies(voir(j % lp * pas + d, j / lp * pas + d, @2[a + j])); si neuve == 0 { c += @2[s + j]; } @2[s + j] = c; }
 }
+// la carte dit-elle juste ? quatre cents points de l'image que l'on vient de faire, refaits par le processeur avec les mêmes boucles : combien diffèrent. Un pilote de
+// carte peut se tromper dans un calcul (0.959 : une pièce toute noire) ; le programme s'en aperçoit seul, et dessine alors sans elle
+fonction fautes_de_la_carte(v: vu.Vue) {
+    soit pas = v.pas; soit lp = (v.l + pas - 1) / pas; soit n = lp * ((v.h + pas - 1) / pas); soit d = pas / 2; soit r = 0;
+    pour k dans 0..400 {
+        soit i = k * 99991 % n; soit x = i % lp * pas + d; soit y = i / lp * pas + d; soit t = toucher(x, y);
+        si @vu.touches[i] != t || @somme_[i] != en_voies(voir(x, y, t)) { r += 1; }
+    }
+    retour r;
+}
 // la vue sous l'habillage, sur l'écran : partout où su_image laisse voir (CLAIR), la moyenne des images ; et la fenêtre la montre. Rend 1 si elle a été fermée
 fonction montrer(u: su.Su, v: vu.Vue, c: su.Case) { composer(u, v, c); retour presenter(); }
 fonction composer(u: su.Su, v: vu.Vue, c: su.Case) {

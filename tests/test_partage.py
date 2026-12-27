@@ -89,6 +89,22 @@ for corps, oui, dit in CAS:
         faux.append((corps, r.stdout[:400] + r.stderr[:300]))
 dire(not faux, f"{len(CAS)} boucles : partagée, ou seule, et pourquoi (vtx druide)", faux[:3])
 
+# (0.959) les boucles « en bandes » aussi : sur tous les cœurs, ou dans un seul fil, et ce qui l'y garde
+BANDES = """cube grille @2 frequence 61;
+fonction carre(x) { retour x * x; }
+fonction deux(i) { soit t = [i, i + 1]; retour t[0] + t[1]; }
+fonction par(i) { retour deux(i) * 2; }
+fonction principal() {
+    pour i dans 0..400 en bandes { @grille[i] = carre(i); }
+    pour i dans 0..400 en bandes { @grille[400 + i] = par(i); }
+    afficher(@grille[20], @grille[420]);
+}
+"""
+open(os.path.join(D, "b.vtx"), "w", encoding="utf-8").write(BANDES)
+r = subprocess.run([V, "druide", "b.vtx"], capture_output=True, text=True, encoding="utf-8", env=E, cwd=D)
+dire("ligne 6 : « en bandes », sur tous les cœurs" in r.stdout and "ligne 7 : « en bandes », mais dans un seul fil : deux prend dans la mémoire" in r.stdout
+     and "(ligne 3)" in r.stdout, "une boucle « en bandes » : sur tous les cœurs, ou dans un seul fil, et pourquoi", r.stdout[:600] + r.stderr[:300])
+
 # 3. la première erreur
 SRC = """fonction lourd(n) { soit k = 0; pour j dans 0..n { k = (k * 7 + j) % 1000003; } retour k; }
 fonction principal() {

@@ -4348,6 +4348,14 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     soit npc = 0;
     soit nmots = 0;
     soit t_c0 = horloge_us();
+    si range == 1 {
+        // 0.959 : la place 0 : une lecture hors du monde y tombe ; elle doit rendre zéro, et la mémoire d'une carte garde ce qu'un autre y a laissé
+        __natif(46, mir, 524288);
+        __natif(24, reg, 0);
+        __natif(24, reg + 8, 0);
+        __natif(24, reg + 16, 524288);
+        nm = 1;
+    }
     pour kh dans 0..512 {
         soit partage = 0;                            // 0.958 : un cube du processeur, que la carte lit : jamais caché
         si appli == 1 && kh < 256 {
