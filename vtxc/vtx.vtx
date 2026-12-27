@@ -16,10 +16,11 @@ importer "../chimie/adn_lecteur.vtx" comme adn;
 importer "../lugus/lugus.vtx";
 importer "../vtxc/pourquoi.vtx";     // (ce chemin : le pont d'un père d'avant la 0.939 le lit depuis forge/)
 importer "../vtxc/epreuves.vtx";
+importer "../druide/voir.vtx" comme yeux;      // 0.954 : vtx druide
 
 // la signature des mots de vtxc128 (vtxc/vtxc128.mots) : l'intron « compilateur » des ADN rangés par cet outil. Écrite par
 // vtxc/signature_vtx.py, ou par « vtx construire » (vtx signer) ; elle ne sert à rien d'autre.
-constante SIGNATURE_COMPILATEUR = 4392778717789938725;
+constante SIGNATURE_COMPILATEUR = 4346112858905009113;
 
 // ce que l'outil retient (l'étage 2, le cube 2500)
 constante O_DOSSIER = 41943040000;      // le dossier où se cherchent les modules d'un texte gardé (l'adresse d'un texte)
@@ -437,6 +438,71 @@ fonction forger(c: vtxc.Ctx, exe: texte, cible) {
         lancer("chmod +x " + guillemets(exe));
     }
     retour 1;
+}
+
+// 0.954 : vtx druide PROG.vtx : le programme forgé, puis ce que le Druide en voit : chaque boucle « pour », partagée entre les cœurs ou non, et pourquoi ;
+// puis les conseils du conseiller (druide/conseiller_yeux.vtx)
+fonction druide_dit(prog: texte) {
+    si juger(prog) == 0 {
+        ecrire("vtx : compilation arrêtée\n");
+        quitter(1);
+    }
+    soit c = charger(prog, 0);
+    soit exe: texte = sous_texte(prog, 0, longueur(prog) - 4);
+    si !finit_par(prog, ".vtx") { exe = prog + "_vtx"; }
+    si systeme() == 2 { exe = exe + ".exe"; }
+    si forger(c, exe, 0) == 0 {
+        quitter(1);
+    }
+    soit l = c.x_part_l;
+    soit parts = 0;
+    ecrire("les boucles :\n");
+    si l.n == 0 { ecrire("    aucune boucle « pour »\n"); }
+    pour k dans 0..l.n / 5 {
+        soit raison = vtxc.elem(l, 5 * k + 2);
+        soit t: texte = "    ligne " + texte(vtxc.elem(l, 5 * k + 1));
+        soit f: texte = vtxc.lisible(vtxc.elem(l, 5 * k));
+        si f != "principal" { t = t + ", dans " + f; }
+        soit nom: texte = "";
+        si vtxc.elem(l, 5 * k + 3) != 0 { nom = vtxc.lisible(vtxc.elem(l, 5 * k + 3)); }
+        soit lieu: texte = " (ligne " + texte(vtxc.elem(l, 5 * k + 4)) + ")";
+        si raison == 0 {
+            parts += 1;
+            t = t + " : partagée entre les cœurs, quand elle en vaut la peine";
+        } sinon si raison == 1 {
+            t = t + " : seule : son pas n'est pas 1, ou ses bornes changent en route";
+        } sinon si raison == 2 && nom != "" {
+            t = t + " : seule : elle appelle " + nom + ", qui écrit, montre ou prend dans la mémoire" + lieu;
+        } sinon si raison == 2 {
+            t = t + " : seule : elle écrit ailleurs que dans une case de tableau, ou en sort au milieu" + lieu;
+        } sinon si raison == 6 {
+            t = t + " : seule : elle joue des accords" + lieu;
+        } sinon si raison == 3 {
+            t = t + " : seule : " + nom + " garde sa valeur d'un tour à l'autre";
+        } sinon si raison == 4 && nom != "" {
+            t = t + " : seule : deux tours pourraient toucher la même case de " + nom;
+        } sinon si raison == 4 {
+            t = t + " : seule : elle écrit dans un tableau qui n'a pas de nom ici" + lieu;
+        } sinon {
+            t = t + " : seule : " + nom + " est une somme à virgule : l'ordre des tours change son arrondi";
+        }
+        ecrire(t + "\n");
+    }
+    soit dits: texte = yeux.conseils_de(prog);
+    si longueur(dits) == 0 {
+        ecrire("les conseils : rien à dire\n");
+        retour;
+    }
+    ecrire("les conseils :\n");
+    pour li dans decouper(dits, "\n") {
+        soit m = decouper(li, "|");
+        si longueur(m) >= 4 {
+            soit etat: texte = m[1];
+            si etat == "vrai" { etat = "sûr"; } sinon si etat == "inconnu" { etat = "à vérifier"; } sinon si etat == "variable" { etat = "selon le cas"; }
+            ecrire("    ligne " + m[2] + " (" + etat + ") : " + m[3] + "\n");
+            si longueur(m) >= 5 && longueur(m[4]) > 0 { ecrire("        la potion : " + m[4] + "\n"); }
+        }
+    }
 }
 
 // un fichier : jugé, puis forgé
@@ -2096,6 +2162,7 @@ constante VERBES = [
     "hex BRIN [PROG.hex]|chaque mot à sa place du cube",
     "cube BRIN [FRÉQUENCE]|le brin dans le cube : le cube, l'anti-cube et l'ombre de chaque étage",
     "carte PROG [--tout]|ce qu'est chaque fonction, ce qu'elle touche, qui l'appelle",
+    "druide PROG.vtx|ce que le Druide y voit : les boucles sur tous les cœurs, ses conseils",
     "pourquoi PROG [NOM] [ENTRÉES…]|d'où vient ce qu'il montre (ou la variable NOM, f.NOM), de ligne en ligne",
     "# les modules",
     "cataloguer DOSSIER|ses modules, leurs empreintes, leurs molécules",
@@ -2278,6 +2345,10 @@ fonction principal() {
     }
     si cmd == "oublier" && n >= 2 {
         oublier();
+        retour;
+    }
+    si cmd == "druide" && n >= 2 {
+        druide_dit(mot_nu(1));
         retour;
     }
     si cmd == "pourquoi" && n >= 2 {

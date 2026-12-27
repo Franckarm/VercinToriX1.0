@@ -30,7 +30,7 @@ def jouer(*a, **k):
 
 
 d = os.path.join(T, "vtx")
-for x in ("forge", "vtxc", "ogmios", "lugus", "chimie"):
+for x in ("forge", "vtxc", "ogmios", "lugus", "chimie", "druide"):
     shutil.copytree(os.path.join(racine, x), os.path.join(d, x), ignore=shutil.ignore_patterns("*.mots", "__pycache__", "*.py"))
 vtx = os.path.join(T, "vtx" + EXT if os.name == "nt" else "vtx0")
 sys.path.insert(0, os.path.join(racine, "tests"))

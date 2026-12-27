@@ -2490,3 +2490,44 @@ au même résultat.
 
 Tests : `tests/test_virgule.py`, `tests/test_vues.py`.
 
+## 43. Le Druide partage le travail (0.954)
+
+Rien à écrire. Une boucle `pour` dont les tours ne se gênent pas se joue sur tous les cœurs du processeur, et rend exactement la même chose :
+
+```
+fonction collatz(n) { soit k = 0; tantque n != 1 { si n % 2 == 0 { n = n / 2; } sinon { n = 3 * n + 1; } k += 1; } retour k; }
+pour i dans 1..n { t[i] = collatz(i); }            // chaque tour n'écrit que sa case : partagée
+pour i dans 0..n { somme += t[i]; }                // une somme d'entiers : partagée
+pour i dans 0..n { si t[i] > haut { haut = t[i]; } }   // le plus grand : partagée
+pour y dans 0..h { pour x dans 0..l { @image[y * l + x] = couleur(x, y); } }   // une image, ligne par ligne : partagée
+```
+
+| Chez Claude (deux cœurs, qui en valent parfois un et demi) | un seul fil (0.953) | 0.954 |
+|---|---|---|
+| mandelbrot, 4000 × 4000 | 7,7 s | 4,0 à 5,6 s |
+| spectral-norm, 2000 | 1,8 s | 0,9 à 1,6 s |
+| la suite de Collatz, trois millions de départs | 1,3 s | 0,7 à 0,9 s |
+
+**Qui prouve, qui décide.** vtx prouve, en compilant, que les tours ne se gênent pas : chacun n'écrit que ses cases à lui, ne laisse rien au suivant, ou ne fait
+qu'ajouter à une somme d'entiers, garder le plus grand ou le plus petit. S'il a un doute, la boucle reste seule. Le Druide décide, en marche, boucle par boucle :
+il joue les premiers tours seul, les mesure, et n'appelle les autres cœurs que si ce qui reste en vaut la peine (un tiers de milliseconde) ; puis il regarde s'il
+y a gagné. Ce qu'il sait de chaque boucle est une des quatre valeurs : **inconnu** (pas encore mesurée), **vrai** (l'équipe gagne), **faux** (seule, elle va aussi
+vite), **variable** (les deux se sont vus : il remesure).
+
+**`vtx druide PROG.vtx`** forge le programme et dit chaque boucle, partagée ou non, et pourquoi, puis les conseils du Druide :
+
+```
+    ligne 6 : partagée entre les cœurs, quand elle en vaut la peine
+    ligne 9 : seule : deux tours pourraient toucher la même case de t
+    ligne 12 : seule : f est une somme à virgule : l'ordre des tours change son arrondi
+```
+
+**Une erreur reste la même.** Si un tour lit hors d'un tableau ou divise par zéro, c'est l'erreur du premier tour fautif qui se dit, avec sa ligne et son indice, comme
+si les tours s'étaient joués l'un après l'autre, même si un tour plus loin est tombé avant.
+
+À savoir : une boucle seule l'est souvent à cause d'une variable qui passe d'un tour à l'autre, ou d'une fonction qui écrit ; `soit` dans la boucle, et rendre une
+valeur au lieu de l'écrire, suffisent souvent. Une boucle `en bandes` garde son sens : là, c'est vous qui promettez. Un gène de l'ARN du Druide (`druide.arn`, une
+ligne) décide à sa place : `partager * 0` (jamais), `partager MOLÉCULE 0`, `partager * 2` (toujours).
+
+Tests : `tests/test_partage.py`.
+

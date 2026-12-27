@@ -2736,3 +2736,23 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   le corps de la fonction qui appelle est changé juste avant d'écrire son code machine ; les mots, eux, ne bougent pas.
 - Tests : `tests/test_virgule.py` (contre les fractions exactes de `spu64/qflot.py`, puis la machine Rust), `tests/test_vues.py`.
 - Version 953.
+
+## 0.954 : le Druide partage le travail (les boucles sur tous les cœurs)
+- **La preuve** (`x_part`, vtxc128.vtx) : une boucle `pour` de pas 1, bornes fixes (`x_part_fixe`), calme (`x_calme_un`) ; son corps relu (`x_part_corps`) : des
+  écritures dans des cases de tableaux nommés, des étages 1 et 2 (`@1`, `@2`) ou des régions (`@zN`) ; ses fonctions ne font que lire (`x_part_lecteur`,
+  `Fonction.x_lecteur`, `x_lit_et`). Un tableau écrit : toutes ses lectures et écritures ont la même **forme** (`x_part_forme`) : i, i + fixe, (…) * k + r avec
+  r < k (`x_part_reste`), un nombre de plus. Ses variables : posées avant d'être lues, et mortes après la boucle (`x_part_avant`) ; sinon une somme
+  (`x_part_cumuls`) ou un extrême (`x_part_extremes`). La raison d'un refus : `x_part_non`, `c.x_part_l` (cinq nombres par boucle : `vtx druide`).
+- **En marche** (`x_part_ecrire`) : deux variables cachées, `__x_d` et `__x_f` (le début et la fin d'un lot) ; le corps n'est écrit qu'une fois, un sous-programme
+  (« lot »). Regardé d'abord : les bornes sous 2^31, assez de tours, pas déjà dans un fil (XB_FILS), chaque k entre 1 et 2^31, chaque tableau écrit différent des
+  autres (la même poignée : tout seul). Puis R_AVIS (rend combien de tours jouer seul ; 0 : l'équipe), la fiche de la boucle (X_PART_LIEUX : tours, cycles, état,
+  compte), R_JUGE. Les sommes des fils : X_PART_SOMMES (`lock xadd`) ; leurs extrêmes : X_PART_EXT, repris par le fil principal avec le même « si ».
+- **L'équipe** : io_compagnons (fichiers.s) : un fil par cœur moins un ; le fil principal joue des lots aussi. R_PAGE : `x_si_principal` (il garde sa
+  dernière page à lui, pas au haut d'une pile de fil).
+- **L'erreur du premier lot** : io_part note le lot de chaque fil (la zone des fils + 33280) ; io_tour, au début de chaque message d'erreur : plus de lots, on
+  attend ceux d'avant, et le plus petit lot fautif parle. (Les boucles « en bandes » coupées en lots aussi.)
+- **L'ARN** : `partager NOM|* 0|2`, `dire` (le relevé code.xd, même par l'outil).
+- Pas partagées : une somme à virgule, une boucle qui prend dans le tas, un étage relu du disque ou de la carte (x_disque, x_taranis), `est_le_compilateur`.
+- `vtx druide` : vtx.vtx (`druide_dit`), druide/voir.vtx (les yeux du conseiller).
+- Tests : `tests/test_partage.py`.
+- Version 954.

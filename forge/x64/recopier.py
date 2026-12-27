@@ -80,7 +80,7 @@ consts += ["constante %s = %d;" % (nom, k) for k, (nom, _) in enumerate(MORCEAUX
 
 # 0.859k : les fichiers (fichiers.s : la variante l de Linux, w de Windows) ; leurs entrées et les deux mots posés par
 # vtxc128 (l'adresse du bloc, celle de l'IAT)
-IO = ["ouvrir", "lire", "ecrire", "fermer", "fin", "nombre", "horloge", "cadence", "lister", "page", "lire_page", "argument", "lancer", "connecter", "fenetre", "fil", "attendre", "fil_fin", "equipe", "part", "dormir", "natif"]
+IO = ["ouvrir", "lire", "ecrire", "fermer", "fin", "nombre", "horloge", "cadence", "lister", "page", "lire_page", "argument", "lancer", "connecter", "fenetre", "fil", "attendre", "fil_fin", "equipe", "part", "dormir", "natif", "compagnons", "tour"]
 with tempfile.TemporaryDirectory() as d:
     o = os.path.join(d, "f.o")
     b = os.path.join(d, "f.bin")

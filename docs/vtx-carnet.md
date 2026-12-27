@@ -1684,6 +1684,9 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    *0.953 (27 décembre) : les flottants de 64 bits. L'arrondi sur la grille des quits se fait avec un nombre témoin, la puissance de 4 qui suit le
    résultat : deux opérations au lieu de trente instructions, au même dernier quit. Une variable à virgule reste dans son registre tant qu'elle ne
    sert qu'à calculer. Un tableau regardé dans une boucle calme se lit par une vue. Une petite fonction se recopie à la place de son appel.*
+   *0.954 (27 décembre) : le Druide partage le travail. Une boucle dont les tours ne se gênent pas se joue sur tous les cœurs, sans rien écrire : vtx le
+   prouve, le Druide mesure et décide, boucle par boucle, dans les quatre valeurs (inconnu, seule, l'équipe, variable). Les sommes d'entiers, le plus grand,
+   le plus petit, les images aussi. L'erreur dite est celle du premier tour fautif. `vtx druide PROG.vtx` : chaque boucle, partagée ou non, et pourquoi.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

@@ -87,7 +87,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s, io_equipe_\s, io_part_\s, io_dormir_\s, io_natif_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s, io_equipe_\s, io_part_\s, io_dormir_\s, io_natif_\s, io_compagnons_\s, io_tour_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -4480,18 +4480,13 @@ io_fil_fin_\s:
 
 # 0.862 : l'équipe : un fil par cœur de la machine, tous au même morceau (rax) ; tous les registres gardés sauf rax. Le
 # compteur des lots : la zone des fils + 768 (loin de + 0, que le fil principal regarde).
-io_equipe_\s:
-        push rax
-        push rax                        # la place du compte
-        push rcx
+# (le nombre de processeurs, 1 au moins, dans rcx ; le reste gardé)
+io_coeurs_\s:
         .if \WIN
-        mov rcx, gs:[0x60]              # le PEB : le nombre de processeurs
+        mov rcx, gs:[0x60]              # le PEB
         mov ecx, [rcx + 0xB8]
-        cmp ecx, 2
-        jbe 1f
-        dec ecx                         # le fil principal attend en tournant : son cœur
-1:
         .else
+        push rax
         push rdx
         push rsi
         push rdi
@@ -4520,10 +4515,24 @@ io_equipe_\s:
         pop rdi
         pop rsi
         pop rdx
+        pop rax
         .endif
         cmp ecx, 1
-        jge 5f
+        jge 1f
         mov ecx, 1
+1:      ret
+io_equipe_\s:
+        push rax
+        push rax                        # la place du compte
+        push rcx
+        mov rax, [rip + io_bloc_\s]
+        mov qword ptr [rax + 81912], 1  # 0.954 : des lots ; le fil principal n'en prend pas
+        call io_coeurs_\s
+        .if \WIN
+        cmp ecx, 2
+        jbe 5f
+        dec ecx                         # le fil principal attend en tournant : son cœur
+        .endif
 5:      cmp ecx, 60
         jle 6f
         mov ecx, 60
@@ -4535,6 +4544,36 @@ io_equipe_\s:
         jnz 7b
         pop rax
         pop rax
+        ret
+
+# 0.954 : les compagnons : un fil par cœur, moins celui du fil principal, qui travaille aussi ; tous au même morceau (rax) -> rax : leur nombre
+# (0 : un seul cœur) ; tous les autres registres gardés
+io_compagnons_\s:
+        push rcx
+        push rax
+        mov rax, [rip + io_bloc_\s]
+        mov qword ptr [rax + 81912], 2  # des lots ; le fil principal en prend aussi (62 : sa place dans la table des lots ; 0 : pas encore)
+        mov rax, [rax + 81896]
+        test rax, rax
+        jz 1f
+        mov qword ptr [rax + 33280 + 8 * 62], 0
+1:      call io_coeurs_\s
+        dec ecx
+        cmp ecx, 59
+        jle 2f
+        mov ecx, 59
+2:      push rcx                        # leur nombre ; ceux qui restent à lancer (les autres registres intacts : chaque fil en reçoit la copie)
+        push rcx
+        test ecx, ecx
+        jz 4f
+3:      mov rax, [rsp + 16]
+        call io_fil_ici_\s
+        dec qword ptr [rsp]
+        jnz 3b
+4:      pop rcx
+        pop rax
+        pop rcx
+        pop rcx
         ret
 
 # 0.880 : dormir(ms) : le fil s'endort rax millisecondes (60 000 au plus) sans prendre le processeur (Sleep ; sous Linux
@@ -5169,13 +5208,91 @@ natif_zone_\s:
         ret
 
 # le lot suivant : son numéro dans rax, tous les autres registres gardés
+# 0.954 : chaque fil note le lot qu'il joue (la zone des fils + 33280 + 8 k ; le fil principal : k = 62) ; 0 d'abord, le temps de le prendre
 io_part_\s:
         push rcx
+        push rdx
         mov rax, [rip + io_bloc_\s]
         mov rcx, [rax + 81896]
+        call io_moi_\s
+        lea rdx, [rcx + 33280 + 8 * rax]
+        mov qword ptr [rdx], 0
         mov eax, 1
         lock xadd [rcx + 768], rax
+        mov [rdx], rax
+        pop rdx
         pop rcx
+        ret
+
+# rcx : la zone des fils -> rax : le fil d'ici (62 : le principal), à sa pile : moins de 4 Mo sous le haut de l'une d'elles ; rdx changé
+io_moi_\s:
+        xor eax, eax
+1:      mov rdx, [rcx + 64 + 8 * rax]
+        test rdx, rdx
+        jz 2f
+        sub rdx, rsp
+        jb 2f
+        cmp rdx, 4 * 1024 * 1024
+        jb 3f
+2:      inc eax
+        cmp eax, 62
+        jb 1b
+3:      ret
+
+# 0.954 : une erreur dans un lot : c'est celle du premier lot fautif qui se dit, comme si les tours s'étaient joués l'un après l'autre. Plus aucun lot
+# ne se donne ; on attend que les fils qui ont un lot d'avant l'aient fini ; si l'un d'eux tombe aussi, c'est son tour, pas le nôtre. Tous les
+# registres gardés
+io_tour_\s:
+        push rax
+        push rcx
+        push rdx
+        push rbx
+        push rsi
+        push rdi
+        mov rax, [rip + io_bloc_\s]
+        mov rdi, [rax + 81912]
+        test rdi, rdi
+        jz 7f
+        mov rcx, [rax + 81896]
+        test rcx, rcx
+        jz 7f
+        call io_moi_\s
+        mov esi, eax
+        mov rbx, [rcx + 33280 + 8 * rsi]
+        mov edx, 1000000
+        sub rdx, rbx
+1:      mov rax, [rcx + 776]
+        cmp rax, rdx
+        jae 2f
+        lock cmpxchg [rcx + 776], rdx
+        jne 1b
+2:      mov qword ptr [rcx + 768], 1000000
+3:      pause
+        cmp [rcx + 776], rdx
+        ja 3b                           # (un lot d'avant est fautif : son fil finit le programme)
+        xor eax, eax
+4:      cmp eax, esi
+        je 6f
+        cmp eax, 62
+        jne 5f
+        cmp edi, 2
+        jne 6f
+        cmp [rcx + 33280 + 8 * rax], rbx
+        jb 3b
+        jmp 6f
+5:      cmp rax, [rcx + 8]
+        jae 6f
+        cmp [rcx + 33280 + 8 * rax], rbx
+        jb 3b
+6:      inc eax
+        cmp eax, 62
+        jbe 4b
+7:      pop rdi
+        pop rsi
+        pop rbx
+        pop rdx
+        pop rcx
+        pop rax
         ret
 
 # attendre que tous les fils de l'accord aient fini ; tous les registres gardés sauf rax
@@ -5202,6 +5319,8 @@ io_attendre_\s:
         jmp 1b
 3:      mov qword ptr [rcx + 8], 0
         mov qword ptr [rcx + 768], 0    # 0.862 : le prochain accord reprend au lot 0
+        mov qword ptr [rcx + 776], 0
+        mov qword ptr [rax + 81912], 0
 2:      sub rax, FILS_DEPUIS_IO
         mov qword ptr [rax], 0
         pop rcx

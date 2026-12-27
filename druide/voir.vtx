@@ -1,0 +1,42 @@
+// machine : lugus
+// 0.954 : les yeux du Druide pour l'outil (vtx druide PROG.vtx) : les conseils sur un programme, une ligne chacun : « conseil|ÉTAT|LIGNE|LE TEXTE|LA
+// POTION » (druide/conseiller_yeux.vtx) ; le conseiller d'Ogmios (druide/conseiller.vtx) dit les mêmes
+hex;
+fonction lire_fichier(nom: texte): texte {
+    soit canal = ouvrir_lecture(nom);
+    si canal == (0 - 1) {
+        retour "";
+    }
+    soit cs = tableau(0);
+    soit ch = lire_car(canal);
+    tantque ch != (0 - 1) {
+        si ch != 13 {
+            ajouter(cs, ch);
+        }
+        ch = lire_car(canal);
+    }
+    fermer(canal);
+    soit r = texte_neuf(longueur(cs));
+    pour i dans 0..longueur(cs) {
+        changer_car(r, i, cs[i]);
+    }
+    retour r;
+}
+
+importer "conseiller_yeux.vtx";
+
+fonction conseils_de(chemin: texte): texte {
+    soit src = lire_fichier(chemin);
+    soit cs = Conseils { n: 0, dits: "", noms: tableau(0) };
+    ajouter(cs.noms, chemin);
+    soit j = decouper_jetons(src);
+    suivre_imports(j, cs);
+    voir_constantes(j, cs);
+    voir_selon(j, cs);
+    voir_adresses(j, cs);
+    voir_regions(j, cs);
+    voir_bases(j, cs);
+    voir_comparaisons(j, cs);
+    voir_mortes(j, cs);
+    retour cs.dits;
+}
