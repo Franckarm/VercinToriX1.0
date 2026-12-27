@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""0.945 : écrire un programme, comme quelqu'un qui commence. Dans Ogmios (la toile, sans écran) : la page neuve n'écrase aucun
+"""0.945 : écrire un programme, comme quelqu'un qui commence. Dans Ogmios (joué sans fenêtre, 0.956) : la page neuve n'écrase aucun
 fichier, les signes vont par deux, Tab finit le mot proposé, chaque tournure du menu « Phrases » donne un programme qui tourne. Avec
 l'outil : « vtx corriger » remet les signes oubliés, un « ; » de trop ne dit rien, « Bonjour » et “Bonjour” sont des textes, un
 programme que rien ne lance le dit ; la question est écrite avant que la réponse soit lue ; « vtx souffler » porte les réponses.
@@ -15,15 +15,11 @@ import time
 ici = os.path.dirname(os.path.abspath(__file__))
 racine = os.path.dirname(ici)
 sys.path[:0] = [racine, ici]
-import outil  # noqa: E402
+from atelier import FIN, SAUVER, Atelier, frappe  # noqa: E402
 
-EXE = os.path.join(racine, "vtx-rs", "target", "release", "vtx" + (".exe" if os.name == "nt" else ""))
-VTX = outil.outil()
 D = tempfile.mkdtemp(prefix="ecrire-")
-for d in ("ogmios", "lugus"):                    # (Ogmios écrit à côté de lui : une copie)
-    shutil.copytree(os.path.join(racine, d), os.path.join(D, d))
-OGMIOS = os.path.join(D, "ogmios", "ogmios.vtx")
-ENV = dict(os.environ, VTX_DRUIDE="non")
+A = Atelier(D)
+VTX, ENV = A.vtx, A.env
 echecs = []
 
 
@@ -48,52 +44,33 @@ def vtx(*a, entree=""):
 
 
 # ---- Ogmios
-def jouer(fichier, gestes):
-    """des touches (nombres ou lettres) et des clics ((x, y)), puis Ctrl+S"""
-    sc, k = os.path.join(D, "g.scenario"), 1
-    with open(sc, "w", encoding="utf-8") as f:
-        for g in list(gestes) + [19]:
-            if isinstance(g, tuple):
-                for b in (0, 1, 0):
-                    f.write(f"{k} souris {g[0]} {g[1]} {b}\n")
-                    k += 1
-            else:
-                f.write(f"{k} touche {ord(g) if isinstance(g, str) else g}\n")
-                k += 1
-    im = os.path.join(D, "im")
-    shutil.rmtree(im, ignore_errors=True)
-    r = subprocess.run([EXE, "toile128", OGMIOS, "--fichier", fichier, "--images", im, "--max", str(k + 2), "--pas", str(k + 2),
-                        "--scenario", sc], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=D)
-    return r.stderr[-300:]
-
-
-FIN = 65571
+dire(A.la, "Ogmios, forgé par vtx", A.dit)
 ecrire("p.vtx", "\n")
-e = jouer("p.vtx", list('nom est demander("Ton nom ? ') + [FIN, 13] + list("affi") + [9] + list(' "Salut,", nom') + [13]
-          + list("pour i de 1 à 3 :") + [13] + list("afficher(i") + [FIN])
+e = A.jouer("p.vtx", frappe('nom est demander("Ton nom ? ') + ["touche %d" % FIN, "touche 13"] + frappe("affi") + ["touche 9"] + frappe(' "Salut,", nom') + ["touche 13"]
+            + frappe("pour i de 1 à 3 :\nafficher(i") + ["touche %d" % FIN] + SAUVER + ["dire"])
 t = lire("p.vtx")
 dire(t.rstrip("\n") == 'nom est demander("Ton nom ? ")\nafficher "Salut,", nom\npour i de 1 à 3 :\n    afficher(i)',
-     "les guillemets et les parenthèses vont par deux, Tab finit « afficher », « : » ouvre le bloc", repr(t) + e)
+     "les guillemets et les parenthèses vont par deux, Tab finit « afficher », « : » ouvre le bloc", repr(t) + str(e)[-300:])
 c, s = vtx("p.vtx", entree="Ana\n")
 dire(c == 0 and s == "Ton nom ? Salut, Ana\n1\n2\n3\n", "et ce programme tourne", repr(s))
 ecrire("q.vtx", 'afficher\n')
-e = jouer("q.vtx", [FIN, " ", "(", 8, '"', "a", "b", '"', " "])
-dire(lire("q.vtx") == 'afficher "ab" \n', "Retour arrière efface les deux d'un coup ; un guillemet déjà là est passé", repr(lire("q.vtx")) + e)
+A.jouer("q.vtx", ["touche %d" % FIN] + frappe(' (\b"ab" ') + SAUVER)
+dire(lire("q.vtx") == 'afficher "ab" \n', "Retour arrière efface les deux d'un coup ; un guillemet déjà là est passé", repr(lire("q.vtx")))
 
-# une seule séance : « Nouveau » donne une page par tournure du menu « Phrases »
+# une seule séance : « Nouveau » donne une page par tournure du menu « Phrases », sous un nom que personne n'a
 NPHR = 14
-ecrire("ogmios/programme.vtx", "ne pas toucher\n")
+ecrire("mon_programme.vtx", "ne pas toucher\n")
 ecrire("r.vtx", "afficher 1\n")
 AVANT = 'x est 4\nfruits est ["pomme", "poire"]\n'
 g = []
 for k in range(NPHR):
-    g += [14] + ([] if k in (9, 13) else list(AVANT[:-1]) + [13]) + [(190, 12), (200, 28 + 24 * k + 10)]
-e = jouer("r.vtx", [13 if x == "\n" else x for x in g])
-dire(lire("ogmios/programme.vtx") == "ne pas toucher\n" and lire("r.vtx") == "afficher 1\n" and lire(f"ogmios/programme{NPHR + 1}.vtx") is not None
-     and lire(f"ogmios/programme{NPHR + 2}.vtx") is None, "« Nouveau » : une page neuve, sous un nom que personne n'a", str(os.listdir(os.path.join(D, "ogmios"))) + e)
+    g += ["menu 101"] + ([] if k in (9, 13) else frappe(AVANT)) + ["menu %d" % (501 + k), "menu 103", "attendre"]
+A.jouer("r.vtx", g)
+dire(lire("mon_programme.vtx") == "ne pas toucher\n" and lire("r.vtx") == "afficher 1\n" and lire(f"mon_programme_{NPHR + 1}.vtx") is not None
+     and lire(f"mon_programme_{NPHR + 2}.vtx") is None, "« Nouveau » : une page neuve, sous un nom que personne n'a", str(os.listdir(D)))
 rates = []
 for k in range(NPHR):
-    t = lire(f"ogmios/programme{k + 2}.vtx") or ""
+    t = lire(f"mon_programme_{k + 2}.vtx") or ""
     neuf = t[len(AVANT):] if t.startswith(AVANT) else t
     ecrire("ph.vtx", t + {9: "\nafficher fruits\n", 13: '\nsaluer "Ana"\n'}.get(k, ""))
     c, s = vtx("ph.vtx", entree="7\n8\n")

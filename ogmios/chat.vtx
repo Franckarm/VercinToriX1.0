@@ -1,0 +1,120 @@
+// machine : lugus
+// Le Druide dans Ogmios : le chat machine. On lui écrit une demande ; il répond, et sa réponse porte une des quatre valeurs (sa couleur). Le parloir est une boîte
+// aux lettres de son nemeton (~/.vercintorix/nemeton/parloir/) : q-NNNN.txt la question, r-NNNN.txt la réponse, chacune signée par sa somme. Ce qui écrit chez lui
+// (savoir, enseignement, decision, question, retirer, refaire) porte la preuve de la phrase du créateur ; la phrase n'est gardée nulle part.
+importer "../sucellos/su.vtx" comme su;
+importer "marche.vtx" comme ma;
+
+structure Dit { de, etat, t: texte, plis: texte[], l }                 // de : 0 toi, 1 le Druide, 2 Ogmios
+structure Chat { dits: Dit[], saisie: texte, attend, depuis, vu, cle, nemeton: texte, haut, fin_ }
+
+fonction neuf(): Chat {
+    soit c = Chat { dits: [], saisie: "", nemeton: "", fin_: 1 };
+    dire(c, 1, 2, "Je lis ton programme et ce qu'il laisse. Demande-moi « aide », « conseils », « sante », « rythmes »… ou prends un des boutons.");
+    retour c;
+}
+fonction dire(c: Chat, de, etat, t: texte) { ajouter(c.dits, Dit { de: de, etat: etat, t: t, plis: [] }); c.fin_ = 1; }
+
+fonction somme64(t: texte) { soit h = 14695981039346656037; pour x dans t { h = ((h ^ x) * 1099511628211) & 18446744073709551615; } retour h; }
+fonction somme32(t: texte) { soit h = 2166136261; pour x dans t { h = ((h ^ x) * 16777619) & 4294967295; } retour h; }
+fonction numero(n): texte { soit t = texte(n); tantque longueur(t) < 4 { t = "0" + t; } retour t; }
+
+fonction le_nemeton(c: Chat, s: ma.Systeme): texte {
+    si c.nemeton != "" { retour c.nemeton; }
+    soit d = environnement(si s.windows { "USERPROFILE" } sinon { "HOME" });
+    si d == "" { retour ""; }
+    d = d + "/.vercintorix/nemeton/";
+    si s.windows { lancer("if not exist " + ma.entre(d + "parloir") + " mkdir " + ma.entre(d + "parloir")); } sinon { lancer("mkdir -p " + ma.entre(d + "parloir")); }
+    c.nemeton = d;
+    retour d;
+}
+fonction cachee(t: texte): texte { si commence_par(t, "phrase ") { retour "phrase " + repeter("•", longueur(t) - 7); } retour t; }
+fonction envoyer(c: Chat, s: ma.Systeme, t: texte) {
+    dire(c, 0, 2, cachee(t));
+    soit d = le_nemeton(c, s);
+    si d == "" { dire(c, 2, 0, "Je ne trouve pas ton dossier : pas de nemeton."); retour; }
+    si c.attend != 0 { dire(c, 2, 0, "Une question attend encore sa réponse."); retour; }
+    soit dem: texte = t;
+    si commence_par(t, "phrase ") { c.cle = somme64(sous_texte(t, 7, longueur(t))); dem = "cle " + texte(c.cle); }
+    // le numéro suivant : après ceux qui sont déjà dans la boîte
+    soit n = 1;
+    pour f: texte dans lister_dossier(d + "parloir/") { si commence_par(f, "q-") && longueur(f) >= 10 { n = max(n, 1 + (nombre(sous_texte(f, 2, 6)) sinon 0)); } }
+    soit corps = f"parloir 1\nde createur\nnumero {n}\ndemande {dem}\n";
+    si c.cle != 0 { corps += "preuve " + texte(somme64(texte(c.cle) + "|" + texte(n) + "|" + dem)) + "\n"; }
+    ecrire_fichier(d + "parloir/q-" + numero(n) + ".txt", corps + "somme " + texte(somme32(corps)) + "\n");
+    c.attend = n; c.depuis = maintenant();
+}
+// la réponse est-elle arrivée ? rend 1 s'il faut redessiner
+fonction regarder(c: Chat) {
+    si c.attend == 0 || horloge() - c.vu < 400 { retour 0; }
+    c.vu = horloge();
+    soit r = remplacer(lire_fichier(c.nemeton + "parloir/r-" + numero(c.attend) + ".txt") sinon "", "\r", "");
+    si r == "" {
+        si maintenant() - c.depuis > 8 { c.attend = 0; dire(c, 2, 0, "Pas de réponse : le Druide n'est pas en service (druide-chat.bat le réveille)."); retour 1; }
+        retour 0;
+    }
+    soit etat = 2; soit m: texte[] = [];
+    pour l dans decouper(r, "\n") {
+        si commence_par(l, "etat ") {
+            si contient_texte(l, "faux") { etat = 1; }
+            si contient_texte(l, "inconnu") { etat = 0; }
+            si contient_texte(l, "variable") { etat = 3; }
+        } sinon si l != "" && !commence_par(l, "parloir ") && !commence_par(l, "de ") && !commence_par(l, "numero ") && !commence_par(l, "somme ") && !commence_par(l, "nombre ") { ajouter(m, l); }
+    }
+    dire(c, 1, etat, assembler(m, "\n"));
+    c.attend = 0;
+    retour 1;
+}
+// le panneau : les boutons, ce qui s'est dit, la case. Rend 1 : « que vois-tu ? », 2 : « corrige », 3 : on lui a écrit (c.saisie)
+fonction montrer(u: su.Su, place: su.Case, c: Chat) {
+    soit v = u.liv; soit r = 0;
+    su.remplir(u, place.x, place.y, place.l, place.h, v.panneau); su.remplir(u, place.x, place.y, 1, place.h, v.ligne);
+    soit d = su.bords(place, 14, 10);
+    soit t = su.haut(d, 26);
+    su.losange(u, t.x + 6, t.y + 10, 5, v.accent);
+    su.ecrit(u, t.x + 20, t.y, "Le Druide", v.lin, 1);
+    su.haut(d, 6);
+    soit b = su.haut(d, 32);
+    si su.bouton(u, su.colonne(b, 0, 2, 8), "Que vois-tu ?") { r = 1; }
+    su.aide(u, su.colonne(b, 0, 2, 8), "Les boucles qu'il partage entre les cœurs, et ses conseils");
+    si su.bouton(u, su.colonne(b, 1, 2, 8), "Corrige") { r = 2; }
+    su.aide(u, su.colonne(b, 1, 2, 8), "Il relit les mots mal écrits et les signes oubliés");
+    su.haut(d, 10);
+    soit saisie_ = su.bas(d, 36); su.bas(d, 10);
+    soit foyer_ = u.foyer == su.id_(saisie_); soit entree = 0;
+    si foyer_ { pour w dans u.frappes { si w == 13 { entree = 1; } } }
+    c.saisie = su.champ(u, saisie_, c.saisie, "Lui demander…");
+    si entree && c.saisie != "" { r = 3; u.foyer = su.id_(saisie_); u.clignote = su.temps(u); }
+    // ce qui s'est dit, le plus récent en bas
+    soit garde = u.coupe; u.coupe = su.commun(garde, d);
+    soit total = 0;
+    pour q dans c.dits {
+        si q.l != d.l { q.l = d.l; q.plis = su.plier(q.t, d.l - 34); }
+        total += 20 * longueur(q.plis) + 24;
+    }
+    si su.dedans(d, u.sx, u.sy) && u.roue != 0 && !u.voile { c.haut -= u.roue * 60; c.fin_ = 0; }
+    soit max_ = max(0, total - d.h);
+    si c.fin_ || c.haut >= max_ { c.haut = max_; c.fin_ = 1; }
+    c.haut = max(0, c.haut);
+    soit y = d.y - c.haut;
+    pour q dans c.dits {
+        soit h = 20 * longueur(q.plis) + 14;
+        si y + h > d.y && y < d.y + d.h {
+            si q.de == 0 {
+                soit lg = 0; pour z dans q.plis { lg = max(lg, su.largeur(z, 0)); }
+                soit k = su.case_(d.x + d.l - lg - 28, y, lg + 28, h);
+                su.carton(u, k, 10, v.survol, 255);
+                pour i, z dans q.plis { su.ecrit(u, k.x + 14, y + 7 + 20 * i, z, v.lin, 0); }
+            } sinon {
+                soit co = si q.de == 1 { su.couleur_de(u, q.etat) } sinon { v.ligne };
+                su.carton(u, su.case_(d.x, y, d.l - 10, h), 10, v.nuit, 255);
+                su.carton(u, su.case_(d.x, y + 8, 3, h - 16), 1, co, 255);
+                pour i, z dans q.plis { su.ecrit(u, d.x + 14, y + 7 + 20 * i, z, si q.de == 1 { v.lin } sinon { v.brume }, 0); }
+            }
+        }
+        y += h + 10;
+    }
+    u.coupe = garde;
+    si c.attend != 0 { su.animer(u); su.avancement(u, su.case_(saisie_.x + 8, saisie_.y - 9, saisie_.l - 16, 8), 0, 100, 0); }
+    retour r;
+}

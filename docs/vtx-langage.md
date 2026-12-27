@@ -2567,3 +2567,110 @@ fonction meler(a, b, k) {                       // deux couleurs, voie par voie
 fenêtre telle qu'on l'a tirée (la largeur, et la hauteur au-dessus de 32 bits ; 0 : pas encore de fenêtre).
 
 Tests : `tests/test_calme.py`.
+
+## 45. Sucellos 1.0, Ogmios 1.0, les modules partagés (0.956)
+
+### Un module importé deux fois sous le même nom est le même
+
+Avant, `page.vtx` et `ogmios.vtx` qui importaient tous deux `su.vtx` en avaient chacun un : deux fenêtres, deux images. Maintenant, un module que le programme
+(ou un module autour) a **déjà importé plus haut sous le même nom** est partagé :
+
+```
+importer "sucellos/su.vtx" comme su;
+importer "sucellos/page.vtx" comme pg;          // page.vtx écrit aussi « importer "su.vtx" comme su; » : c'est le même
+```
+
+L'ordre compte : la boîte à outils d'abord, ce qui s'en sert ensuite. Sous un autre nom, c'est une autre copie, avec ses variables à elle.
+
+**Le nom d'un module ne vaut que dans le fichier qui le donne.** Avant, `importer "atomes.vtx" comme at;`, écrit dans un module, changeait aussi les `at.sorties` des
+autres fichiers, même quand `at` y était une variable. Un fichier importé sans nom (`importer "x.vtx";`) reste comme écrit à la place de l'import : il partage les noms
+de celui qui l'importe.
+
+### Dans un texte : `\r`
+
+`\r` est le retour chariot (13). Un signe inconnu après `\` est maintenant une erreur, la même dans les deux compilateurs (vtxc128 rendait -1 sans rien dire).
+
+### Sucellos : dessiner une fenêtre
+
+Tout est dans `sucellos/su.vtx`. On ne construit pas la fenêtre pièce par pièce : à chaque image, on redit ce qu'on veut voir, et **chaque pièce rend ce qu'on en a
+fait**. Rien n'est redessiné tant que rien ne bouge.
+
+```
+importer "sucellos/su.vtx" comme su;
+fonction principal() {
+    soit u = su.ouvrir("Le compteur", 600, 300);
+    soit n = 0;
+    tantque su.vivre(u) {
+        soit p = su.marge(su.page(u), 24);
+        su.ecrit(u, p.x, p.y, "Compté : " + texte(n), u.liv.lin, 1);
+        su.haut(p, 50);
+        si su.bouton_fort(u, su.gauche(su.haut(p, 40), 140), "Un de plus") { n += 1; }
+        su.montrer(u);
+    }
+}
+```
+
+Une **place** est un rectangle dont on prend des morceaux : `su.haut(c, 40)` en rend le haut, et `c` devient ce qui reste ; `su.bas`, `su.gauche`, `su.droite` de
+même ; `su.colonne(c, i, n, e)` : la i-ème de n colonnes ; `su.marge`, `su.bords`.
+
+| Pièce | Ce qu'elle rend |
+|---|---|
+| `bouton(u, c, "…")`, `bouton_fort` | 1 quand on clique |
+| `onglets(u, c, noms, choisi)` | l'onglet choisi |
+| `menus(u, c, ["Fichier\|Ouvrir\|-\|Quitter", …])` | 100 × le menu + la ligne, une fois |
+| `cocher(u, c, "…", etat)` | l'état, dans les quatre valeurs |
+| `interrupteur(u, c, "…", oui)` | oui ou non |
+| `curseur(u, c, "…", v, a, b)` | la valeur, de a à b |
+| `champ(u, c, t, "indice")` | le texte écrit |
+| `liste(u, c, lignes, choisi)` | la ligne choisie |
+| `question(u, titre, dit, réponses)` | la réponse, de 1 ; 0 tant qu'on n'a pas répondu |
+| `ouvrir_menu(u, n, x, y, lignes)` puis `choix_menu(u, n)` | un menu là où on veut (n : de 90 à 99) |
+| `panneau`, `avancement`, `barre_etat`, `aide` (la bulle) | rien, ou la place qui reste |
+
+`u.liv` est la livrée : la nuit, le bronze, le lin, et une couleur pour chacune des quatre valeurs (`su.couleur_de(u, etat)`). `su.copier(u, t)` et `su.coller(u)`
+parlent au presse-papiers de Windows. `sucellos/page.vtx` est un éditeur de texte à plusieurs lignes (les couleurs du code, défaire, refaire, les marques) ;
+`sucellos/orfevre.vtx` dessine l'or et l'émail (`bille`, `brin`, `corde`, `halo`).
+
+`sucellos/gravure.vtx` grave des titres au burin, à toute taille : `soit b = gr.burin(1);` puis `gr.graver(u, b, x, y, "Ogmios", 40)` (40 points de haut ; rend où elle
+finit) ; `gr.largeur_gravee(u, b, t, h)` la mesure ; `b.teinte = 0x6FB59F` l'émaille (0 : l'or). Quatre alphabets : 1 *celtique* (nos lettres, anguleuses comme taillées
+dans le bois, avec leurs accents : elles se lisent), 2 *gaulois* (l'alphabet de Lugano, dit lépontique : p pour b et p, t pour d et t, k pour c, g et k), 3 *ogham*
+(Irlande), 4 *runes* (le futhark ancien, germanique). Les lettres 2 à 4 sont tracées simplement, d'après la forme courante de chaque signe.
+
+La vitrine montre tout : `vtx sucellos/vitrine.vtx`. (L'ancienne boîte,
+`sucellos/sucellos.vtx`, reste pour le Gobatix d'avant.)
+
+**Pour l'essayer sans fenêtre** : `su.jouer(u, x, y, boutons, touches, avec)` joue une image dont les gestes sont écrits d'avance, `su.photo(u, "image.ppm")` l'écrit.
+
+Les services de fenêtre, pour qui écrit sa propre boîte : `__service(46, 1)` (Maj 1, Ctrl 2, Alt 4 : ce qui accompagnait la dernière touche lue),
+`__service(46, 2)` (la croix a été cliquée, mais la fenêtre reste), `__service(59, k)` (le k-ième caractère du presse-papiers ; 0 le relit), `__service(60, x)`
+(-2 commence, un caractère, -1 finit : copier).
+
+### Ogmios 1.0
+
+L'atelier est refait sur Sucellos. **F5** lance, **F7** avance d'une ligne, **F8** passe par-dessus, **F9** continue.
+
+- **Des feuilles** ; le losange en bas dit l'état du programme, dans les quatre valeurs : inconnu (pas relu depuis son dernier changement), faux (une faute), vrai (il
+  se compile), variable (il se compile, mais s'est arrêté en marche). Une faute est écrite au bout de sa ligne. Les fins de ligne d'un fichier sont gardées.
+- **La paillasse** est ouverte d'office : le paragraphe où l'on écrit, en cases. **Une case est une instruction.** Elle lit des valeurs à gauche, en donne à droite.
+  Tirer un fil relie, tirer une case la déplace (ses lignes suivent), un double clic la change, Suppr la retire, un clic droit en pose une neuve : le texte se
+  réécrit tout de suite, et ce qu'on tape redessine les cases. Une ligne qui en porte plusieurs est d'abord dépliée. « Tous les paragraphes » montre le programme
+  entier ; un paragraphe s'y déplace aussi, avec ses commentaires.
+- **Le texte porte les mêmes atomes** (idée du créateur, 27 décembre) : dans la marge, l'atome de chaque ligne ; à la première ligne d'un paragraphe, celui de son rôle,
+  et un ruban de sa couleur jusqu'à la dernière. Un clic sur un atome choisit sa case ; une case choisie éclaire son instruction. (Voir, « Les atomes dans le texte ».)
+- **Un écran très fin** (4K sur un portable) : Voir, « Tout en plus grand ». Le choix est gardé d'une fois sur l'autre (`.vercintorix/ogmios.txt`, dans le dossier de
+  l'utilisateur). Dans ses propres fenêtres : `u.e = 2`, et tout est deux fois plus grand ; rien d'autre à changer.
+- **L'atome d'une case dit son rôle** : H ouvre un paragraphe, He le ferme, C calcule, Si demande, Mg répète, Ne affiche, O lit, Fe garde, Na range, N appelle…
+  Ce que la case fait en plus s'accroche à côté : `Si·C`, une condition qui calcule. Le rôle est aussi écrit en toutes lettres. (`ogmios/atomes.vtx` : un mot à
+  changer.)
+- **Le cube**, à droite, est rangé comme Fischer. La masse des atomes d'un paragraphe dit sa colonne, sa signature (ce qu'il fait, sans les noms) dit sa place, et
+  ses atomes se suivent sur le fil d'or. Trois vues : *Fischer* (tous les paragraphes), *Molécule* (celui où l'on est ; un clic sur un atome choisit sa case, et
+  l'inverse), *Mots* (l'ADN, et la mémoire pendant le pas à pas). Deux paragraphes qui font la même chose : « existe déjà : … ». Cette place est celle
+  qu'Ogmios calcule ; le compilateur, lui, ne range encore ainsi que les réactions.
+- **Le pas à pas** montre la pile des appels et les variables par leur nom ; un clic dans la marge pose un arrêt.
+- **Le Druide** : « Que vois-tu ? », « Corrige », et le chat du parloir. **Fichier, Exemples…** : dix programmes, ouverts en copie.
+
+`vtx installer` écrit maintenant Ogmios, Sucellos et les exemples à côté de vtx, chacun dans son dossier : un programme à soi peut importer `sucellos/su.vtx`.
+
+`vtx pas PROG DOSSIER` et `vtx mots PROG DOSSIER` écrivent leurs fichiers (code.pas, code.sym ; code.mots, code.carte) dans ce dossier, plus à côté du programme.
+
+Tests : `tests/test_ogmios.py`, `tests/test_sucellos.py`, `tests/test_ecrire.py`.

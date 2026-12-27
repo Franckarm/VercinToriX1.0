@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.955)
+# Commencer avec Vercintorix (0.956)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -20,11 +20,14 @@ afficher "Bonjour, Vercintorix !"
 
 - **F5** enregistre, compile et lance ; ce que le programme écrit vient en bas, à mesure. S'il pose une question (`demander`), une case
   s'ouvre pour la réponse.
+- À droite du texte, **la paillasse** : votre programme en cases, une par instruction. Tirez une case pour la déplacer, un fil pour relier, double-cliquez pour changer ;
+  le texte suit. Et quand vous tapez, les cases suivent.
 - Le menu **Phrases** écrit une tournure à votre place (dire, demander, compter, une fonction…) ; ce qu'il faut changer est déjà choisi.
 - **Tab** finit le mot proposé. Entrée après `:` ouvre un bloc, Retour arrière le referme.
-- Une erreur se lit au bout de sa ligne. **Corriger** fait relire le programme par le Druide : les mots mal écrits, le guillemet, la
-  parenthèse ou le crochet oublié. Il dit ce qu'il change ; **Annuler** le remet.
-- **Fichier, Exemples…** : dix programmes entiers à ouvrir et à changer.
+- Une erreur se lit au bout de sa ligne. **Corriger (le Druide)**, dans le menu Programme, relit les mots mal écrits, le guillemet, la parenthèse ou le crochet
+  oublié ; Ctrl+Z le remet comme avant.
+- **F7** joue le programme ligne après ligne : la pile des appels, les variables par leur nom.
+- **Fichier, Exemples…** : dix programmes entiers, ouverts en copie.
 
 ## 2 bis. Le premier programme
 
@@ -123,11 +126,12 @@ Faux : on sait qu'il n'y en a pas. Inconnu : personne n'a rien dit. Variable : d
 
 ## 3. Ogmios
 
-`ogmios.exe` ouvre une vraie fenêtre : le texte à gauche, **la paillasse au centre** (les réactions en cases et en
-liaisons, dans les deux sens avec le texte ; le clic droit pose ou édite une case), le cube à droite, et en bas la
-Sortie, le Terminal, le Pas à pas, l'Arbre et la fenêtre des explications. F5 compile, range l'ADN et lance ; F7 et F8
-avancent pas à pas (les variables par leur nom) ; Ctrl+P montre la provenance d'une valeur ; le menu **Cases** explique
-chaque case. Un programme qui dessine (`presenter()`) ouvre sa propre fenêtre.
+Le texte à gauche, **la paillasse** au milieu, **le cube** à droite, et en bas ce que le programme dit. Le losange de la barre du bas dit l'état du programme, dans les
+quatre valeurs de vtx : inconnu (pas relu), faux (une faute), vrai (il se compile), variable (il se compile mais s'est arrêté en marche).
+
+Chaque case porte **un atome, qui dit son rôle** : H ouvre un paragraphe, He le ferme, C calcule, Si demande, Mg répète, Ne affiche… Le rôle est aussi écrit en toutes
+lettres. Le cube range les paragraphes d'après ces atomes ; s'il écrit « existe déjà », un autre paragraphe fait la même chose.
+Tout est dans `docs\vtx-langage.md`, section 45. Un programme qui dessine (`presenter()`) ouvre sa propre fenêtre.
 
 L'extension pour VS Code (`editeur\vscode-vtx`) donne aussi les couleurs du langage et Ctrl+Maj+B pour lancer.
 

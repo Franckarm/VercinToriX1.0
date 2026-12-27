@@ -1,0 +1,450 @@
+// machine : lugus
+// La page de Sucellos (1.0) : un éditeur de texte à plusieurs lignes, en lettres à chasse fixe. Le code s'y colore ; les mots des quatre valeurs y ont leur couleur.
+//
+//     soit p = pg.neuve(texte_du_fichier);
+//     …
+//     pg.montrer(u, sa_case, p);          // les touches, la souris, le dessin
+//     si p.version != version_enregistree { … }
+//
+// Une position est une ligne et une colonne, à partir de 0. Tout changement passe par « changer » : c'est lui qui se défait et se refait.
+importer "su.vtx" comme su;
+
+structure Ligne { t: texte, k: entier[], vue }                          // k : la couleur de chaque caractère (vue : à jour)
+structure Marque { l, t: texte, etat }                                  // un mot dit au bout d'une ligne : une erreur (faux), un conseil (inconnu)…
+structure Geste { l, avant: texte[], apres: texte[], l0, c0, l1, c1, sorte, quand }
+structure Ruban { l0, l1, teinte, signe: texte, dit: texte }             // un paragraphe : ses lignes, sa couleur, le signe de sa première ligne, ce que dit la bulle
+structure Signe { l, t: texte, teinte, plus: entier[], dit: texte }      // le signe d'une ligne, et de petites couleurs à côté
+structure Page {
+    rubans: Ruban[], signes: Signe[], signe_de: entier[], clic_signe, ruban_ici,        // dans la marge (poser_signes) ; clic_signe : la ligne dont on a cliqué le signe, plus un
+    ecl_l, ecl_d, ecl_f, ecl_c,                                         // une part de ligne éclairée (ecl_c : sa couleur ; 0 : aucune)
+    lignes: Ligne[], l, c, al, ac, voulue,                              // le curseur, l'ancre de ce qui est choisi, la colonne qu'il garde en montant
+    haut, gauche, version, bas_vu,                                              // ce qu'on voit (en points), et combien de fois elle a changé
+    faits: Geste[], defaits: Geste[], marques: Marque[],
+    clic_t, clic_l, clic_c, tire, mots, propose: texte, nue, lecture, arret, points: entier[], clic_marge       // nue : sans couleurs ni numéros (un texte ordinaire) ; lecture : on n'y écrit pas ; arret : la ligne où un programme est arrêté (à partir de 1), points : ses points d'arrêt, clic_marge : le numéro que l'on vient de cliquer ; tire : la souris choisit
+}
+constante LG = 20;          // une ligne
+constante LC = 8;           // un caractère
+constante MARGE = 58;       // les numéros
+
+// ---- les signes de la marge : ce que chaque ligne est (Ogmios y met les atomes de la paillasse)
+fonction poser_signes(p: Page, rubans: Ruban[], signes: Signe[]) {
+    p.rubans = rubans; p.signes = signes; p.signe_de = tableau(longueur(p.lignes));
+    pour i, x dans signes { si x.l >= 0 && x.l < longueur(p.signe_de) && p.signe_de[x.l] == 0 { p.signe_de[x.l] = i + 1; } }
+}
+fonction la_marge(p: Page) { retour si p.nue { 10 } sinon si longueur(p.signes) > 0 { MARGE + 30 } sinon { MARGE }; }
+// une pastille : le signe dans sa couleur ; vif : le paragraphe où l'on est ; plein : la première ligne d'un paragraphe
+fonction pastille(u: su.Su, x, y, t: texte, c, vif, plein) {
+    soit f = si vif { 255 } sinon { 150 };
+    si plein { su.carton(u, su.case_(x, y + 1, 24, 18), 6, su.meler(u.liv.nuit, c, f), 255); }
+    sinon si vif { su.carton(u, su.case_(x, y + 1, 24, 18), 6, su.meler(u.liv.nuit, c, 46), 255); }
+    su.ecrit(u, x + 12 - su.largeur(t, 1) / 2, y, t, si plein { 0x14161B } sinon { su.meler(u.liv.nuit, c, f) }, 1);
+}
+// ---- ouvrir, relire
+fonction ligne_(t: texte): Ligne { retour Ligne { t: t, k: [], vue: 0 }; }
+fonction neuve(t: texte): Page {
+    soit p = Page { rubans: [], signes: [], signe_de: [], lignes: [], faits: [], defaits: [], marques: [], mots: vocabulaire(), propose: "", points: [] };
+    pour q dans decouper(t, "\n") {
+        soit q2: texte = q;
+        si finit_par(q2, "\r") { q2 = sous_texte(q2, 0, longueur(q2) - 1); }
+        ajouter(p.lignes, ligne_(remplacer(q2, "\t", "    ")));
+    }
+    si longueur(p.lignes) == 0 { ajouter(p.lignes, ligne_("")); }
+    retour p;
+}
+// une page que l'on ne fait que lire (ce qu'un programme dit) : son texte remplacé ; elle suit la fin si on y était
+fonction dire(p: Page, t: texte) {
+    soit fin_ = p.haut >= p.bas_vu - LG;
+    soit m = decouper(t, "\n"); soit k = longueur(p.lignes);
+    pour i, q dans m { si i < k { si p.lignes[i].t != q { p.lignes[i] = ligne_(q); } } sinon { ajouter(p.lignes, ligne_(q)); } }
+    tantque longueur(p.lignes) > longueur(m) { retirer(p.lignes); }
+    poser_curseur(p, p.l, p.c, 0);
+    si fin_ { p.haut = longueur(p.lignes) * LG; }
+}
+fonction le_texte(p: Page): texte {
+    soit t: texte[] = [];
+    pour q dans p.lignes { ajouter(t, q.t); }
+    retour assembler(t, "\n");
+}
+
+// ---- les couleurs du code
+constante K_NOM = 0; constante K_MOT = 1; constante K_TYPE = 2; constante K_ORDRE = 3; constante K_TEXTE = 4; constante K_NOMBRE = 5; constante K_NOTE = 6;
+constante K_INCONNU = 7; constante K_FAUX = 8; constante K_VRAI = 9; constante K_VARIABLE = 10; constante K_SIGNE = 11;
+fonction vocabulaire() {
+    soit d = dico();
+    pour m dans decouper("fonction soit si sinon tantque pour dans retour constante tableau reaction exige garantit exemple alors selon arrêter continuer hypothèse annuler valider importer structure nouveau apres chaque pont vers donnees region cube est devient rend pourquoi autre supposons parmi retenir noter enumeration répéter fois tant que et ou non comme de adn arn", " ") { ranger(d, m, K_MOT); }
+    pour m dans decouper("entier flottant logique texte point relatif dico entier_64 flottant_64 petuar entier_petuar flottant_petuar", " ") { ranger(d, m, K_TYPE); }
+    pour m dans decouper("afficher ecrire demander nombre longueur ajouter retirer inserer enlever vider trier hasard racine arrondi majuscules minuscules decouper assembler contient contient_texte remplacer sous_texte car car_texte min max abs copie tranche inverser somme premier dernier lire_fichier ecrire_fichier lire_ligne ranger trouver existe horloge ecran pixel presenter souris touche", " ") { ranger(d, m, K_ORDRE); }
+    ranger(d, "inconnu", K_INCONNU); ranger(d, "faux", K_FAUX); ranger(d, "vrai", K_VRAI); ranger(d, "variable", K_VARIABLE);
+    retour d;
+}
+fonction couper(t: texte) { soit h = 7; pour x dans t { h = (h * 0x100000001B3 ^ x) & 0xFFFFFFFFFFFFFFFF; } retour h; }                    // une empreinte
+fonction de_nom(x) { retour (x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || (x >= '0' && x <= '9') || x == '_' || (x >= 192 && x < 8192); }
+fonction teindre(p: Page, q: Ligne) {
+    soit t = q.t; soit n = longueur(t); soit k: entier[] = tableau(n); soit i = 0;
+    si p.nue {
+        // un texte ordinaire : la ligne qui dit une faute en rouge, celle que l'on a tapée en bronze
+        soit s = K_NOM;
+        si commence_par(t, "erreur") || commence_par(t, "vtx : ") || commence_par(t, "  ligne ") || commence_par(t, "  indice ") { s = K_FAUX; }
+        si commence_par(t, "> ") { s = K_MOT; }
+        si commence_par(t, "    | ") || commence_par(t, "— ") { s = K_NOTE; }
+        pour z dans 0..n { k[z] = s; }
+        q.k = k; q.vue = 1;
+        retour;
+    }
+    tantque i < n {
+        soit x = car(t, i); soit j = i + 1; soit s = K_SIGNE;
+        si x == '/' && j < n && car(t, j) == '/' { j = n; s = K_NOTE; }
+        sinon si x == '"' || x == 171 {
+            soit f = si x == 171 { 187 } sinon { '"' };
+            tantque j < n && car(t, j) != f { si car(t, j) == 92 { j += 1; } j += 1; }
+            j = min(n, j + 1); s = K_TEXTE;
+        } sinon si x == 39 && i + 2 < n && car(t, i + 2) == 39 { j = i + 3; s = K_TEXTE; }
+        sinon si x == 39 && i + 3 < n && car(t, i + 1) == 92 && car(t, i + 3) == 39 { j = i + 4; s = K_TEXTE; }
+        sinon si x >= '0' && x <= '9' {
+            tantque j < n && (de_nom(car(t, j)) || (car(t, j) == '.' && j + 1 < n && car(t, j + 1) >= '0' && car(t, j + 1) <= '9')) { j += 1; }
+            s = K_NOMBRE;
+        } sinon si de_nom(x) {
+            tantque j < n && de_nom(car(t, j)) { j += 1; }
+            soit m = sous_texte(t, i, j);
+            s = K_NOM;
+            si existe(p.mots, m) { s = trouver(p.mots, m); } sinon si j < n && car(t, j) == '(' { s = K_ORDRE; }
+        } sinon si x == ' ' { s = K_NOM; }
+        pour z dans i..j { k[z] = s; }
+        i = j;
+    }
+    q.k = k; q.vue = 1;
+}
+fonction couleur(u: su.Su, k) {
+    soit v = u.liv;
+    selon k {
+        K_MOT { retour 0xE3B565; }
+        K_TYPE { retour 0x7CC4AE; }
+        K_ORDRE { retour 0x9CC3E6; }
+        K_TEXTE { retour 0xBFCB82; }
+        K_NOMBRE { retour 0xE09A80; }
+        K_NOTE { retour 0x6F7A89; }
+        K_INCONNU { retour v.inconnu_; }
+        K_FAUX { retour v.faux_; }
+        K_VRAI { retour v.vrai_; }
+        K_VARIABLE { retour v.variable_; }
+        K_SIGNE { retour 0xA9B2BE; }
+        autre { retour v.lin; }
+    }
+}
+
+// ---- changer le texte
+fonction choisi(p: Page) { retour p.al != p.l || p.ac != p.c; }
+fonction avant(l1, c1, l2, c2) { retour l1 < l2 || (l1 == l2 && c1 < c2); }
+fonction poser_curseur(p: Page, l, c, garder) {
+    p.l = borne(l, 0, longueur(p.lignes) - 1);
+    p.c = borne(c, 0, longueur(p.lignes[p.l].t));
+    si !garder { p.al = p.l; p.ac = p.c; }
+}
+// de (l1, c1) à (l2, c2), le texte devient t ; le curseur va à la fin. sorte : deux gestes de la même sorte (1 : écrire, 2 : effacer), qui se suivent, n'en font qu'un
+fonction changer(p: Page, l1, c1, l2, c2, t: texte, sorte) {
+    soit av: texte[] = [];
+    pour i dans l1..l2 + 1 { ajouter(av, p.lignes[i].t); }
+    soit m = decouper(t, "\n"); soit n = longueur(m);
+    soit tete = sous_texte(av[0], 0, c1); soit dernier_ = av[l2 - l1]; soit queue = sous_texte(dernier_, c2, longueur(dernier_));
+    soit ap: texte[] = [];
+    pour i, q dans m {
+        soit z: texte = q;
+        si i == 0 { z = tete + z; }
+        si i == n - 1 { z = z + queue; }
+        ajouter(ap, z);
+    }
+    soit nl = l1 + n - 1; soit nc = longueur(m[n - 1]); si n == 1 { nc += c1; }
+    soit g = Geste { l: l1, avant: av, apres: ap, l0: p.l, c0: p.c, l1: nl, c1: nc, sorte: sorte, quand: horloge() };
+    soit nf = longueur(p.faits);
+    soit joint = 0;
+    si sorte != 0 && nf > 0 && l1 == l2 && n == 1 {
+        soit d = p.faits[nf - 1];
+        si d.sorte == sorte && d.l == l1 && longueur(d.apres) == 1 && horloge() - d.quand < 1500 { d.apres = ap; d.l1 = nl; d.c1 = nc; d.quand = horloge(); joint = 1; }
+    }
+    si !joint { ajouter(p.faits, g); }
+    vider(p.defaits);
+    mettre(p, l1, l2 - l1 + 1, ap);
+    poser_curseur(p, nl, nc, 0);
+}
+// les n lignes à partir de l deviennent t
+fonction mettre(p: Page, l, n, t: texte[]) {
+    soit m = longueur(t); soit k = min(n, m);
+    pour i dans 0..k { si p.lignes[l + i].t != t[i] { p.lignes[l + i] = ligne_(t[i]); } }
+    si m > n {
+        soit fin_ = tranche(p.lignes, l + n, longueur(p.lignes));
+        tantque longueur(p.lignes) > l + n { retirer(p.lignes); }
+        pour i dans n..m { ajouter(p.lignes, ligne_(t[i])); }
+        pour q dans fin_ { ajouter(p.lignes, q); }
+    } sinon si m < n {
+        soit fin_ = tranche(p.lignes, l + n, longueur(p.lignes));
+        tantque longueur(p.lignes) > l + m { retirer(p.lignes); }
+        pour q dans fin_ { ajouter(p.lignes, q); }
+    }
+    // les marques suivent leurs lignes
+    si m != n { pour q dans p.marques { si q.l >= l + n { q.l += m - n; } } }
+    p.version += 1;
+}
+fonction defaire(p: Page) {
+    si longueur(p.faits) == 0 { retour; }
+    soit g = p.faits[longueur(p.faits) - 1]; retirer(p.faits); ajouter(p.defaits, g);
+    mettre(p, g.l, longueur(g.apres), g.avant);
+    poser_curseur(p, g.l0, g.c0, 0);
+}
+fonction refaire(p: Page) {
+    si longueur(p.defaits) == 0 { retour; }
+    soit g = p.defaits[longueur(p.defaits) - 1]; retirer(p.defaits); ajouter(p.faits, g);
+    mettre(p, g.l, longueur(g.avant), g.apres);
+    poser_curseur(p, g.l1, g.c1, 0);
+}
+fonction texte_choisi(p: Page): texte {
+    soit l1 = p.al; soit c1 = p.ac; soit l2 = p.l; soit c2 = p.c;
+    si avant(l2, c2, l1, c1) { l1 = p.l; c1 = p.c; l2 = p.al; c2 = p.ac; }
+    si l1 == l2 { retour sous_texte(p.lignes[l1].t, c1, c2); }
+    soit m = [sous_texte(p.lignes[l1].t, c1, longueur(p.lignes[l1].t))];
+    pour i dans l1 + 1..l2 { ajouter(m, p.lignes[i].t); }
+    ajouter(m, sous_texte(p.lignes[l2].t, 0, c2));
+    retour assembler(m, "\n");
+}
+// ce qui est choisi (ou rien, à la place du curseur) devient t
+fonction ecrire_ici(p: Page, t: texte, sorte) {
+    si avant(p.al, p.ac, p.l, p.c) { changer(p, p.al, p.ac, p.l, p.c, t, sorte); } sinon { changer(p, p.l, p.c, p.al, p.ac, t, sorte); }
+}
+
+// ---- les touches
+fonction ferme_de(k) { si k == '(' { retour ')'; } si k == '[' { retour ']'; } si k == '{' { retour '}'; } si k == '"' { retour '"'; } si k == 171 { retour 187; } retour 0; }
+fonction car_ici(p: Page, d) { soit t = p.lignes[p.l].t; soit i = p.c + d; si i < 0 || i >= longueur(t) { retour 0; } retour car(t, i); }
+fonction retrait(t: texte) { soit n = 0; tantque n < longueur(t) && car(t, n) == ' ' { n += 1; } retour n; }
+// avec : Maj 1, Ctrl 2, Alt 4
+fonction taper(u: su.Su, p: Page, k, avec, vues) {
+    si p.lecture && !(k == 1 || k == 3 || (k >= 65569 && k <= 65576)) { retour 0; }
+    soit maj_ = avec & 1; soit ctrl = avec & 2; soit t = p.lignes[p.l].t; soit n = longueur(p.lignes);
+    si k == 26 { defaire(p); } sinon si k == 25 { refaire(p); }
+    sinon si k == 1 { p.al = 0; p.ac = 0; p.l = n - 1; p.c = longueur(p.lignes[n - 1].t); }
+    sinon si k == 3 || k == 24 {
+        si choisi(p) { su.copier(u, texte_choisi(p)); si k == 24 { ecrire_ici(p, "", 0); } }
+        sinon { su.copier(u, t + "\n"); si k == 24 { si p.l + 1 < n { changer(p, p.l, 0, p.l + 1, 0, "", 0); } sinon { changer(p, p.l, 0, p.l, longueur(t), "", 0); } } }
+    } sinon si k == 22 { ecrire_ici(p, su.coller(u), 0); }
+    sinon si k == 65573 {
+        si choisi(p) && !maj_ { si avant(p.al, p.ac, p.l, p.c) { poser_curseur(p, p.al, p.ac, 0); } sinon { poser_curseur(p, p.l, p.c, 0); } }
+        sinon si ctrl { soit c = p.c; tantque c > 0 && !de_nom(car(t, c - 1)) { c -= 1; } tantque c > 0 && de_nom(car(t, c - 1)) { c -= 1; } poser_curseur(p, p.l, c, maj_); }
+        sinon si p.c > 0 { poser_curseur(p, p.l, p.c - 1, maj_); } sinon si p.l > 0 { poser_curseur(p, p.l - 1, 1000000, maj_); }
+    } sinon si k == 65575 {
+        si choisi(p) && !maj_ { si avant(p.al, p.ac, p.l, p.c) { poser_curseur(p, p.l, p.c, 0); } sinon { poser_curseur(p, p.al, p.ac, 0); } }
+        sinon si ctrl { soit c = p.c; soit m = longueur(t); tantque c < m && de_nom(car(t, c)) { c += 1; } tantque c < m && !de_nom(car(t, c)) { c += 1; } poser_curseur(p, p.l, c, maj_); }
+        sinon si p.c < longueur(t) { poser_curseur(p, p.l, p.c + 1, maj_); } sinon si p.l + 1 < n { poser_curseur(p, p.l + 1, 0, maj_); }
+    } sinon si k == 65574 { si p.l > 0 { poser_curseur(p, p.l - 1, p.voulue, maj_); } sinon { poser_curseur(p, 0, 0, maj_); } retour 1; }
+    sinon si k == 65576 { si p.l + 1 < n { poser_curseur(p, p.l + 1, p.voulue, maj_); } sinon { poser_curseur(p, p.l, 1000000, maj_); } retour 1; }
+    sinon si k == 65569 { poser_curseur(p, p.l - vues, p.voulue, maj_); p.haut = max(0, p.haut - vues * LG); retour 1; }
+    sinon si k == 65570 { poser_curseur(p, p.l + vues, p.voulue, maj_); p.haut += vues * LG; retour 1; }
+    sinon si k == 65572 { si ctrl { poser_curseur(p, 0, 0, maj_); } sinon { soit r = retrait(t); poser_curseur(p, p.l, si p.c == r { 0 } sinon { r }, maj_); } }
+    sinon si k == 65571 { si ctrl { poser_curseur(p, n - 1, 1000000, maj_); } sinon { poser_curseur(p, p.l, 1000000, maj_); } }
+    sinon si k == 8 {
+        si choisi(p) { ecrire_ici(p, "", 0); }
+        sinon si p.c > 0 && ferme_de(car_ici(p, -1)) != 0 && ferme_de(car_ici(p, -1)) == car_ici(p, 0) { changer(p, p.l, p.c - 1, p.l, p.c + 1, "", 0); }
+        sinon si p.c > 0 {
+            soit pas = 1; si retrait(t) >= p.c && p.c % 4 == 0 { pas = 4; }       // dans le retrait : d'un cran
+            changer(p, p.l, p.c - pas, p.l, p.c, "", 2);
+        } sinon si p.l > 0 { changer(p, p.l - 1, longueur(p.lignes[p.l - 1].t), p.l, 0, "", 0); }
+    } sinon si k == 65582 {
+        si choisi(p) { ecrire_ici(p, "", 0); } sinon si p.c < longueur(t) { changer(p, p.l, p.c, p.l, p.c + 1, "", 2); } sinon si p.l + 1 < n { changer(p, p.l, p.c, p.l + 1, 0, "", 0); }
+    } sinon si k == 13 {
+        soit r = min(retrait(t), p.c); soit a = car_ici(p, -1); soit b = car_ici(p, 0);
+        si a == '{' || a == ':' || a == '?' || a == '[' || a == '(' { r += 4; }
+        si a == '{' && b == '}' { ecrire_ici(p, "\n" + repeter(" ", r) + "\n" + repeter(" ", r - 4), 0); poser_curseur(p, p.l - 1, r, 0); }
+        sinon { ecrire_ici(p, "\n" + repeter(" ", r), 0); }
+    } sinon si k == 9 {
+        si p.propose != "" { ecrire_ici(p, p.propose, 0); }
+        sinon si p.al != p.l { decaler(p, maj_); retour 1; }
+        sinon si maj_ { soit r = min(4, retrait(t)); soit c = p.c; changer(p, p.l, 0, p.l, r, "", 0); poser_curseur(p, p.l, max(0, c - r), 0); }
+        sinon { ecrire_ici(p, repeter(" ", 4 - p.c % 4), 0); }
+    } sinon si k >= 32 && k < 65536 {
+        soit b = car_ici(p, 0); soit f = ferme_de(k);
+        si !choisi(p) && b == k && (k == ')' || k == ']' || k == '}' || k == '"' || k == 187) { poser_curseur(p, p.l, p.c + 1, 0); }
+        sinon si f != 0 && choisi(p) { soit m = texte_choisi(p); ecrire_ici(p, car_texte(k) + m + car_texte(f), 0); }
+        sinon si f != 0 && !de_nom(b) && b != '"' && !p.nue && !dans_un_mot(p, k) { ecrire_ici(p, car_texte(k) + car_texte(f), 1); poser_curseur(p, p.l, p.c - 1, 0); }
+        sinon si k == '}' && retrait(t) == longueur(t) && p.c >= 4 && !choisi(p) { changer(p, p.l, p.c - 4, p.l, p.c, "}", 0); }
+        sinon { ecrire_ici(p, car_texte(k), 1); }
+    } sinon { retour 0; }
+    p.voulue = p.c;
+    retour 1;
+}
+// un guillemet après une lettre, ou dans un texte déjà ouvert : il ferme, il n'ouvre pas
+fonction dans_un_mot(p: Page, k) {
+    si k != '"' { retour 0; }
+    soit t = p.lignes[p.l].t; soit n = 0;
+    pour i dans 0..min(p.c, longueur(t)) { si car(t, i) == '"' { n += 1; } }
+    retour n % 2 == 1 || de_nom(car_ici(p, -1));
+}
+// Tab, plusieurs lignes choisies : toutes d'un cran (en arrière avec Maj)
+fonction decaler(p: Page, arriere) {
+    soit a = min(p.l, p.al); soit b = max(p.l, p.al); soit ap: texte[] = [];
+    pour i dans a..b + 1 {
+        soit t = p.lignes[i].t;
+        si arriere { t = sous_texte(t, min(4, retrait(t)), longueur(t)); } sinon si t != "" { t = "    " + t; }
+        ajouter(ap, t);
+    }
+    changer(p, a, 0, b, longueur(p.lignes[b].t), assembler(ap, "\n"), 0);
+    p.al = a; p.ac = 0;
+}
+// le mot que l'on commence, fini d'après ceux de la page, puis ceux de vtx
+fonction proposer(p: Page): texte {
+    soit t = p.lignes[p.l].t; soit d = p.c;
+    si choisi(p) || p.nue || (p.c < longueur(t) && de_nom(car(t, p.c))) { retour ""; }
+    tantque d > 0 && de_nom(car(t, d - 1)) { d -= 1; }
+    si p.c - d < 3 || (car(t, d) >= '0' && car(t, d) <= '9') { retour ""; }
+    soit m = sous_texte(t, d, p.c); soit r: texte = "";
+    pour ecart dans 0..400 {
+        pour sens dans 0..2 {
+            soit i = si sens == 0 { p.l - ecart } sinon { p.l + ecart + 1 };
+            si i >= 0 && i < longueur(p.lignes) {
+                pour x dans mots_de(p.lignes[i].t) { si longueur(x) > longueur(m) && commence_par(x, m) && (r == "" || longueur(x) < longueur(r)) { r = x; } }
+            }
+        }
+        si r != "" { retour sous_texte(r, longueur(m), longueur(r)); }
+    }
+    pour x dans cles(p.mots) { si longueur(x) > longueur(m) && commence_par(x, m) && (r == "" || longueur(x) < longueur(r)) { r = x; } }
+    si r != "" { retour sous_texte(r, longueur(m), longueur(r)); }
+    retour "";
+}
+fonction mots_de(t: texte): texte[] { retour mots_longs(t, 3); }
+fonction mots_courts(t: texte): texte[] { retour mots_longs(t, 0); }
+fonction mots_longs(t: texte, plus_que): texte[] {
+    soit r: texte[] = []; soit i = 0; soit n = longueur(t);
+    tantque i < n {
+        si de_nom(car(t, i)) { soit j = i; tantque j < n && de_nom(car(t, j)) { j += 1; } si j - i > plus_que { ajouter(r, sous_texte(t, i, j)); } i = j; } sinon { i += 1; }
+    }
+    retour r;
+}
+
+// ---- montrer : les touches et la souris de cette image, puis le dessin. Rend 1 si le texte a changé
+fonction montrer(u: su.Su, c: su.Case, p: Page) {
+    soit v = u.liv; soit id = su.id_(c); soit av_ = p.version; soit mg = la_marge(p); soit ms = mg - MARGE;          // ms : la place des signes
+    soit dedans_ = su.case_(c.x + mg, c.y + 4, c.l - mg - 12, c.h - 8);
+    soit vues = max(1, dedans_.h / LG); soit n = longueur(p.lignes);
+    soit piste = su.case_(c.x + c.l - 10, c.y + 2, 8, c.h - 4);
+    soit apres_ = si p.nue { 0 } sinon { 3 * LG };                 // de quoi écrire plus bas que la dernière ligne
+    soit max_ = max(0, n * LG - dedans_.h + apres_);
+    // la barre qui défile
+    soit kp = 0;
+    si max_ > 0 {
+        kp = su.toucher(u, piste);
+        soit hp = max(24, piste.h * dedans_.h / (n * LG + apres_));
+        si kp == 2 { p.haut = (u.sy - piste.y - hp / 2) * max_ / max(1, piste.h - hp); }
+    }
+    // la souris
+    p.clic_marge = 0; p.clic_signe = 0;
+    si !p.nue && su.toucher(u, su.case_(c.x, c.y, MARGE - 14, c.h)) == 3 { p.clic_marge = (u.sy - dedans_.y + p.haut) / LG + 1; }
+    si !p.nue && ms > 0 {
+        soit ks = su.toucher(u, su.case_(c.x + MARGE - 14, c.y, ms, c.h)); soit ls = (u.sy - dedans_.y + p.haut) / LG;
+        si ks == 3 && ls < n { p.clic_signe = ls + 1; }
+        si ks != 0 {
+            pour z dans p.rubans { si z.l0 == ls { u.sur = 70001 + ls; si u.bulle_id == u.sur { u.bulle = z.dit; } } }
+            si u.sur < 70001 && ls < longueur(p.signe_de) && p.signe_de[ls] > 0 { u.sur = 70001 + ls; si u.bulle_id == u.sur { u.bulle = p.signes[p.signe_de[ls] - 1].dit; } }
+        }
+    }
+    soit gx = 0; si !p.nue { gx = mg - 10; }
+    soit k = su.toucher(u, su.case_(c.x + gx, c.y, c.l - 12 - gx, c.h));
+    si k != 0 && u.roue != 0 { p.haut = p.haut - u.roue * 3 * LG; }
+    soit bouge = 0;
+    si k == 2 {
+        soit l = borne((u.sy - dedans_.y + p.haut) / LG, 0, n - 1); si u.sy < dedans_.y { l = max(0, p.haut / LG - 1); }
+        soit cc = borne((u.sx - dedans_.x + p.gauche + LC / 2) / LC, 0, longueur(p.lignes[l].t)); si u.sx < dedans_.x { cc = 0; }
+        si u.clic {
+            u.foyer = id; u.clignote = su.temps(u);
+            si horloge() - p.clic_t < 400 && p.clic_l == l && abs(p.clic_c - cc) <= 1 {
+                // deux clics : le mot
+                soit t = p.lignes[l].t; soit a = cc; soit b = cc;
+                tantque a > 0 && de_nom(car(t, a - 1)) { a -= 1; }
+                tantque b < longueur(t) && de_nom(car(t, b)) { b += 1; }
+                p.l = l; p.c = b; p.al = l; p.ac = a; p.tire = 0;
+            } sinon { poser_curseur(p, l, cc, appuyee(65552)); p.tire = 1; }
+            p.clic_t = horloge(); p.clic_l = l; p.clic_c = cc; p.voulue = p.c;
+        } sinon si p.tire && (l != p.l || cc != p.c) { poser_curseur(p, l, cc, 1); p.voulue = p.c; bouge = 1; }
+    }
+    si k == 0 && u.clic && !u.voile && u.foyer == id { u.foyer = 0; }
+    soit a_moi = u.foyer == id && !u.voile;
+    // les touches
+    si a_moi && longueur(u.frappes) != 0 {
+        soit reste: entier[] = [];
+        pour i, w dans u.frappes { si taper(u, p, w, u.avec[i], vues) { bouge = 1; u.clignote = su.temps(u); } sinon { ajouter(reste, w); } }
+        u.frappes = reste; si longueur(reste) == 0 { u.touche_ = 0; }
+        n = longueur(p.lignes); max_ = max(0, n * LG - dedans_.h + apres_);
+        p.propose = proposer(p);
+    } sinon si u.clic { p.propose = ""; }
+    // le curseur reste en vue
+    si bouge {
+        si p.l * LG < p.haut { p.haut = p.l * LG; }
+        si (p.l + 1) * LG > p.haut + dedans_.h { p.haut = (p.l + 1) * LG - dedans_.h; }
+        si p.c * LC < p.gauche { p.gauche = max(0, p.c * LC - 80); }
+        si p.c * LC > p.gauche + dedans_.l - 16 { p.gauche = p.c * LC - dedans_.l + 80; }
+    }
+    p.haut = borne(p.haut, 0, max_); p.bas_vu = max_;
+    // le dessin
+    soit garde = u.coupe; u.coupe = su.commun(garde, c);
+    su.remplir(u, c.x, c.y, c.l, c.h, v.nuit);
+    si !p.nue && ms == 0 { su.remplir(u, c.x + MARGE - 8, c.y, 1, c.h, 0x1C2128); }
+    // les rubans : chaque paragraphe a sa couleur, du haut en bas
+    p.ruban_ici = -1;
+    si ms > 0 {
+        pour i, z dans p.rubans { si z.l0 <= p.l && p.l <= z.l1 { p.ruban_ici = i; } }
+        pour i, z dans p.rubans {
+            soit y0 = dedans_.y + z.l0 * LG - p.haut; soit y1 = dedans_.y + (z.l1 + 1) * LG - p.haut;
+            si y1 > c.y && y0 < c.y + c.h { su.carton(u, su.case_(c.x + mg - 13, y0 + 2, 4, y1 - y0 - 4), 2, su.meler(v.nuit, z.teinte, si i == p.ruban_ici { 255 } sinon { 110 }), 255); }
+        }
+    }
+    soit l1 = p.al; soit c1 = p.ac; soit l2 = p.l; soit c2 = p.c;
+    si avant(l2, c2, l1, c1) { l1 = p.l; c1 = p.c; l2 = p.al; c2 = p.ac; }
+    pour i dans p.haut / LG..min(n, (p.haut + dedans_.h) / LG + 1) {
+        soit q = p.lignes[i]; soit y = dedans_.y + i * LG - p.haut;
+        si q.vue == 0 { teindre(p, q); }
+        si i == p.l && a_moi && !p.nue { su.remplir(u, c.x + mg - 7, y, c.l - mg - 5, LG, 0x151A20); }
+        si p.arret == i + 1 { su.remplir(u, c.x + mg - 7, y, c.l - mg - 5, LG, 0x3A2F17); }
+        si !p.nue {
+            soit s = texte(i + 1);
+            u.coupe = su.commun(garde, c);
+            fixe(u, c.x + MARGE - 18 - LC * longueur(s), y, s, si i == p.l { v.brume } sinon { 0x4A5461 });
+            si ms > 0 && i < longueur(p.signe_de) {
+                soit r = -1; pour z, w dans p.rubans { si w.l0 <= i && i <= w.l1 { r = z; } }
+                soit vif = r == p.ruban_ici;
+                si r >= 0 && p.rubans[r].l0 == i { pastille(u, c.x + MARGE - 13, y, p.rubans[r].signe, p.rubans[r].teinte, vif, 1); }
+                sinon si p.signe_de[i] > 0 {
+                    soit g = p.signes[p.signe_de[i] - 1]; pastille(u, c.x + MARGE - 13, y, g.t, g.teinte, vif, 0);
+                    pour z, w dans g.plus { si z < 2 { su.disque(u, c.x + MARGE + 13, y + 6 + 7 * z, 2, su.meler(v.nuit, w, si vif { 255 } sinon { 130 })); } }
+                }
+            }
+            si contient(p.points, i + 1) { su.disque(u, c.x + 10, y + 10, 4, v.faux_); }
+            si p.arret == i + 1 { pour z dans 0..6 { su.remplir(u, c.x + 4 + z, y + 4 + z, 2, 13 - 2 * z, v.accent); } }
+        }
+        u.coupe = su.commun(garde, su.commun(c, dedans_));
+        soit x = dedans_.x - p.gauche;
+        si p.ecl_c != 0 && p.ecl_l == i { su.carton(u, su.case_(x + p.ecl_d * LC - 3, y, (p.ecl_f - p.ecl_d) * LC + 6, LG), 5, su.meler(v.nuit, p.ecl_c, 70), 255); }
+        si choisi(p) && i >= l1 && i <= l2 {
+            soit a = si i == l1 { c1 } sinon { 0 }; soit b = si i == l2 { c2 } sinon { longueur(q.t) + 1 };
+            su.remplir(u, x + a * LC, y, (b - a) * LC, LG, si a_moi { 0x34414F } sinon { v.survol });
+        }
+        soit fant = 0; si i == p.l && a_moi { fant = longueur(p.propose); }         // le mot proposé pousse ce qui le suit
+        pour j dans p.gauche / LC..min(longueur(q.t), (p.gauche + dedans_.l) / LC + 1) {
+            lettre_fixe(u, x + (j + si j >= p.c { fant } sinon { 0 }) * LC, y, car(q.t, j), couleur(u, q.k[j]));
+        }
+        pour m dans p.marques { si m.l == i { marquer(u, dedans_, x, y, q.t, m); } }
+        si i == p.l && a_moi {
+            si p.propose != "" { fixe(u, x + p.c * LC, y, p.propose, 0x59636F); }
+            si !p.lecture && ((su.temps(u) - u.clignote) / 500) % 2 == 0 { su.remplir(u, x + p.c * LC, y + 1, 2, LG - 2, v.accent); }
+        }
+    }
+    u.coupe = garde;
+    si max_ > 0 {
+        soit hp = max(24, piste.h * dedans_.h / (n * LG + apres_));
+        su.carton(u, su.case_(piste.x, piste.y + (piste.h - hp) * p.haut / max_, 8, hp), 4, si kp != 0 { v.accent } sinon { v.survol }, 255);
+    }
+    retour p.version != av_;
+}
+fonction marquer(u: su.Su, d: su.Case, x, y, t: texte, m: Marque) {
+    soit co = su.couleur_de(u, m.etat); soit r = retrait(t); soit n = max(1, longueur(t) - r);
+    pour i dans 0..n * LC { soit h = i % 4; su.point_(u, x + r * LC + i, y + LG - 3 + si h == 3 { 1 } sinon { h % 3 }, co, 220); }
+    soit xm = max(x + (longueur(t) + 3) * LC, d.x + 8);
+    su.losange(u, xm + 5, y + 10, 4, co);
+    su.ecrit(u, xm + 16, y, m.t, co, 0);
+}
+fonction lettre_fixe(u: su.Su, x, y, ch, c) { si ch != 32 { su.lettre(u, x, y, ch, c, 2); } }
+fonction fixe(u: su.Su, x, y, t: texte, c) { soit i = x; pour ch dans t { lettre_fixe(u, i, y, ch, c); i += LC; } }

@@ -1,0 +1,144 @@
+// machine : lugus
+// La vitrine de Sucellos : chaque pièce, dans ses états. C'est la page qu'on regarde pour juger le design.
+//     vtx sucellos/vitrine.vtx                    la fenêtre
+//     vtx sucellos/vitrine.vtx photo NOM.ppm N    sans fenêtre : la planche N (1 à 6) dans une image
+importer "su.vtx" comme su;
+importer "orfevre.vtx" comme orf;
+importer "gravure.vtx" comme gr;
+structure Vue { onglet, nom: texte, cherche: texte, choisi, taille, force, grille, etats: entier[], demande, dernier: texte, modeles: texte[] }
+
+fonction neuve(): Vue {
+    retour Vue { nom: "Vercingétorix", cherche: "", choisi: 2, taille: 40, force: 72, grille: 1, etats: [0, 1, 2, 3], dernier: "Sucellos est prêt",
+                 modeles: ["epee.gob", "casque.gob", "bouclier.gob", "torque.gob", "char.gob", "enseigne_au_sanglier.gob", "fibule.gob", "chaudron.gob", "carnyx.gob",
+                           "druide.gob", "menhir.gob", "oppidum.gob", "alesia.gob", "gergovie.gob", "bibracte.gob", "foret_des_carnutes.gob", "puits.gob", "roue.gob"] };
+}
+fonction dessiner(u: su.Su, e: Vue) {
+    soit p = su.page(u); soit v = u.liv;
+    // la tête : le signe, les menus, ce qui compte le plus
+    soit tete = su.haut(p, 52);
+    su.remplir(u, 0, 0, u.l, 52, v.panneau); su.remplir(u, 0, 51, u.l, 1, v.ligne);
+    su.losange(u, 28, 26, 9, v.accent); su.losange(u, 28, 26, 4, v.panneau);
+    su.ecrit(u, 46, 16, "Sucellos", v.lin, 1);
+    soit m = su.menus(u, su.case_(130, 6, 500, 40), ["Fichier|Nouveau|Ouvrir...|Enregistrer|-|Quitter", "Édition|Annuler|Refaire", "Affichage|Agrandir|Réduire", "Aide|La vitrine"]);
+    si m != 0 { e.dernier = f"menu {m / 100}, ligne {m % 100}"; }
+    si m == 105 { u.ferme = 1; }
+    si su.bouton_fort(u, su.bords(su.droite(tete, 146), 16, 9), "Forger") { e.demande = 1; }
+    soit pied = su.bas(p, 34);
+    soit d = su.marge(p, 18);
+    e.onglet = su.onglets(u, su.haut(d, 40), ["Les pièces", "Les couleurs", "Les lettres"], e.onglet);
+    su.haut(d, 14);
+    si e.onglet == 0 { pieces(u, e, d); }
+    si e.onglet == 1 { couleurs(u, d); }
+    si e.onglet == 2 { lettres(u, d); }
+    su.barre_etat(u, pied, 2, e.dernier, f"{u.l} × {u.h}");
+    si e.demande {
+        soit q = su.question(u, "Forger ce modèle ?", "Le maillage se refait ; cela prend quelques secondes.", ["Pas encore", "Forger"]);
+        si q != 0 { e.demande = 0; si q == 2 { e.dernier = "forgé"; } }
+    }
+}
+fonction pieces(u: su.Su, e: Vue, d: su.Case) {
+    soit v = u.liv;
+    // 1. les boutons et les réglages
+    soit a = su.panneau(u, su.colonne(d, 0, 3, 18), "Les réglages");
+    soit r = su.haut(a, 38);
+    si su.bouton(u, su.colonne(r, 0, 3, 10), "Annuler") { e.dernier = "annulé"; }
+    si su.bouton(u, su.colonne(r, 1, 3, 10), "Refaire") { e.dernier = "refait"; }
+    si su.bouton_fort(u, su.colonne(r, 2, 3, 10), "Poser") { e.dernier = "posé"; }
+    su.aide(u, su.colonne(r, 2, 3, 10), "Pose la matière à la place du pointeur");
+    su.haut(a, 22);
+    e.taille = su.curseur(u, su.haut(a, 44), "La taille du pinceau", e.taille, 1, 200);
+    su.haut(a, 14);
+    e.force = su.curseur(u, su.haut(a, 44), "La force", e.force, 0, 100);
+    su.haut(a, 16);
+    e.grille = su.interrupteur(u, su.haut(a, 32), "Montrer la grille", e.grille);
+    su.haut(a, 10); su.trait(u, su.haut(a, 12)); su.haut(a, 6);
+    soit mots = ["Inconnu : personne n'a choisi", "Faux : non", "Vrai : oui", "Variable : les deux à la fois"];
+    pour i dans 0..4 { e.etats[i] = su.cocher(u, su.haut(a, 32), mots[i], e.etats[i]); }
+    su.haut(a, 16);
+    su.avancement(u, su.haut(a, 18), e.force, 100, 2); su.haut(a, 8);
+    su.avancement(u, su.haut(a, 18), 0, 100, 0);
+    // 2. les textes, la liste
+    soit b = su.panneau(u, su.colonne(d, 1, 3, 18), "Les modèles");
+    e.cherche = su.champ(u, su.haut(b, 38), e.cherche, "Chercher un modèle");
+    su.haut(b, 12);
+    soit vus: texte[] = [];
+    pour x dans e.modeles { si e.cherche == "" || contient_texte(x, e.cherche) { ajouter(vus, x); } }
+    soit bb = su.bas(b, 38); su.bas(b, 12);
+    e.choisi = su.liste(u, b, vus, e.choisi);
+    e.nom = su.champ(u, su.gauche(bb, bb.l - 110), e.nom, "Un nom"); su.gauche(bb, 10);
+    si su.bouton(u, bb, "Renommer") { e.dernier = "renommé : " + e.nom; }
+    // 3. les quatre valeurs
+    soit g = su.panneau(u, su.colonne(d, 2, 3, 18), "Les quatre valeurs");
+    soit dits = ["inconnu", "faux", "vrai", "variable"]; soit sens = ["personne n'a rien dit", "on sait que non", "on sait que oui", "deux réponses se contredisent"];
+    pour i dans 0..4 {
+        soit q = su.haut(g, 46);
+        su.losange(u, q.x + 12, q.y + 16, 9, su.couleur_de(u, i));
+        su.ecrit(u, q.x + 34, q.y - 1, dits[i], v.lin, 1); su.ecrit(u, q.x + 34, q.y + 17, sens[i], v.brume, 0);
+    }
+    su.haut(g, 8); su.trait(u, su.haut(g, 12)); su.haut(g, 10);
+    su.ecrit(u, g.x, g.y, "La livrée", v.lin, 1); su.haut(g, 30);
+    soit teintes = [v.nuit, v.panneau, v.carte, v.survol, v.ligne, v.brume, v.lin, v.accent, v.accent_haut, v.faux_, v.vrai_, v.variable_];
+    pour i, k dans teintes { su.cadre(u, su.case_(g.x + (i % 6) * 58, g.y + (i / 6) * 58, 50, 50), 8, v.ligne, k); }
+}
+fonction couleurs(u: su.Su, d: su.Case) {
+    soit v = u.liv;
+    soit a = su.panneau(u, d, "Les couleurs de la livrée");
+    soit noms = ["la nuit : le fond", "le panneau", "la carte : ce qui se clique", "le survol", "la ligne", "la brume : ce qui se tait", "le lin : ce qui se lit", "le bronze : ce qui compte", "le bronze clair", "la braise : faux", "le gui : vrai", "la bruyère : variable"];
+    soit teintes = [v.nuit, v.panneau, v.carte, v.survol, v.ligne, v.brume, v.lin, v.accent, v.accent_haut, v.faux_, v.vrai_, v.variable_];
+    pour i, k dans teintes {
+        soit q = su.case_(a.x + (i % 4) * 300, a.y + (i / 4) * 180, 280, 160);
+        su.cadre(u, su.haut(q, 110), 10, v.ligne, k);
+        su.ecrit(u, q.x + 2, q.y + 8, noms[i], v.lin, 0);
+        su.ecrit(u, q.x + 2, q.y + 28, "#" + su.hexa(k, 6), v.brume, 0);
+    }
+}
+fonction lettres(u: su.Su, d: su.Case) {
+    soit v = u.liv;
+    soit a = su.panneau(u, d, "Les lettres");
+    soit y = a.y;
+    pour t dans ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "ÀÂÇÉÈÊËÎÏÔÙÛÜ àâçéèêëîïôùûü æ œ", "0123456789 , . ; : ! ? ( ) [ ] { } + - * / = < > % & # @", "« Toute la Gaule est divisée en trois parties. »"] {
+        su.ecrit(u, a.x, y, t, v.lin, 0); su.ecrit(u, a.x + a.l / 2, y, t, v.lin, 1);
+        y += 44;
+    }
+    // la gravure : quatre alphabets, le même mot
+    y += 6; su.trait(u, su.case_(a.x, y, a.l, 8)); y += 28;
+    soit noms = ["celtique, pour les titres", "gaulois, l'alphabet de Lugano", "ogham, d'Irlande", "runes, le futhark ancien"];
+    pour i dans 0..4 {
+        soit x = a.x + (i % 2) * (a.l / 2); soit z = y + (i / 2) * 104; soit b = gr.burin(i + 1);
+        gr.graver(u, b, x + 2, z, "Vercintorix", 48); su.ecrit(u, x, z + 62, noms[i], v.brume, 0);
+    }
+}
+fonction photo(u: su.Su, nom: texte) {
+    soit f = ouvrir_ecriture("octets:" + nom);
+    ecrire_texte(f, f"P6\n{u.l} {u.h}\n255\n");
+    pour i dans 0..u.l * u.h { soit c = @2[(240 << 24) + i]; ecrire_car(f, (c >> 16) & 255); ecrire_car(f, (c >> 8) & 255); ecrire_car(f, c & 255); }
+    fermer(f);
+}
+// une image dont les évènements sont posés à la main
+fonction geste(u: su.Su, e: Vue, x, y, tenu, touche_) {
+    u.sx = x; u.sy = y; u.clic = tenu && !u.tenu; u.lache = !tenu && u.tenu; u.tenu = tenu; u.roue = 0; u.touche_ = touche_; vider(u.frappes); vider(u.avec); si touche_ != 0 { ajouter(u.frappes, touche_); ajouter(u.avec, 0); }
+    su.commencer(u); dessiner(u, e); su.montrer(u);
+}
+fonction principal() {
+    soit u = su.ouvrir("Sucellos : la vitrine", 1280, 800);
+    soit e = neuve();
+    si nombre_arguments() == 2 && argument(0) == "mesure" {
+        soit t = horloge_us();
+        pour i dans 0..nombre(argument(1)) { u.image += 1; su.commencer(u); dessiner(u, e); }
+        afficher((horloge_us() - t) / nombre(argument(1)), " microsecondes par image");
+        retour;
+    }
+    si nombre_arguments() >= 3 {
+        soit n = nombre(argument(2)); u.muette = 1;
+        geste(u, e, 700, 340, 0, 0);
+        si n == 2 { geste(u, e, 160, 26, 0, 0); geste(u, e, 160, 26, 1, 0); geste(u, e, 180, 120, 0, 0); }
+        si n == 3 { geste(u, e, 1200, 26, 1, 0); geste(u, e, 1200, 26, 0, 0); geste(u, e, 700, 470, 0, 0); }
+        si n == 4 { geste(u, e, 600, 197, 1, 0); geste(u, e, 600, 197, 0, 0); pour c dans "gob" { geste(u, e, 344, 197, 0, c); } u.bulle_t = -5000; geste(u, e, 344, 197, 0, 0); }
+        si n == 5 { e.onglet = 1; geste(u, e, 0, 0, 0, 0); }
+        si n == 6 { e.onglet = 2; geste(u, e, 0, 0, 0, 0); }
+        photo(u, argument(1));
+        retour;
+    }
+    cadence(16);
+    tantque su.vivre(u) { dessiner(u, e); su.montrer(u); }
+}

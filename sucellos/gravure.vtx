@@ -1,0 +1,120 @@
+// machine : lugus
+// La gravure de Sucellos : des lettres taillées au burin et dorées, pour les titres. Quatre alphabets, tracés au trait (brouillon : gravure.py) :
+//   1 celtique  nos lettres, anguleuses comme taillées dans le bois : elles se lisent
+//   2 gaulois   l'alphabet de Lugano (dit lépontique) : p pour b et p, t pour d et t, k pour c, g et k, comme il l'écrivait
+//   3 ogham     l'écriture d'Irlande : des coups le long d'une arête
+//   4 runes     le futhark ancien
+//
+//     soit b = gr.burin(1);
+//     gr.graver(u, b, x, y, "Ogmios", 40);        // 40 points de haut ; rend où elle finit
+importer "su.vtx" comme su;
+importer "orfevre.vtx" comme orf;
+
+structure Burin { alphabet, traits, teinte }                             // teinte : 0, l'or ; sinon une couleur
+fonction burin(alphabet): Burin {
+    soit d = dico();
+    pour m dans decouper(table_(alphabet), "|") { soit k = position(m, "="); si k > 0 { ranger(d, sous_texte(m, 0, k), sous_texte(m, k + 1, longueur(m))); } }
+    retour Burin { alphabet: alphabet, traits: d };
+}
+// x, y en demi-cases (une lettre : 9 cases de haut), un signe de « 0 » à « z » chacun ; un trait par mot
+fonction table_(alphabet): texte {
+    selon alphabet {
+        1 { retour "a=0i50ai 2d8a|b=000i 0074098e0i|c=81098h|d=000i 00890i|e=000i 0072 086a 0g7i|f=000i 0680 0c76|g=81098h 8h8a48|h=000i 808i 078b|i=101i|j=606e3i0e|k=000i 80098i|l=000i 0i7e|m=0i0068b0bi|n=0i009i90|o=50a95i0950|p=000i 00850a|q=50a95i0950 5bai|r=000i 00850a8i|s=70067c0i|t=505i 0550a5|u=000d4i9d90|v=005ia0|w=003i67aid0|x=009i 900i|y=0059a0 595i|z=02800i8g|0=40868c4i0c0640|1=05404i|2=0440840i8g|3=0270288c0i|4=6i600c9a|5=8002098c0i|6=700c4i8d480c|7=02802i|8=40840e4i8e0440|9=1i8640054a86|.=0h1i|,=1g0j|:=0617 0f1g|-=0a59|!=000c 0h1i|?=044084494d 4h4i|·=081a|+=0a68 363c"; }
+        2 { retour "a=0i00868i 086c|e=000i 0064 066a 0d6h|v=000i 0064 076b|z=404i 0285 0d8g|i=101i|k=000i 73097f|l=000i 0i6c|m=0i003660969i|n=0i007c70|o=44894e0944|p=0i0065|r=0i00750a|s=60066c0i|t=028g 820g|u=0i409i|x=505i 0058a0"; }
+        4 { retour "f=000i 0880 0e86|u=0i00868i|þ=000i 04690e|a=000i 0076 067c|r=000i 0074097i|k=63096f|g=009i 900i|w=000i 006409|h=000i 808i 068c|n=404i 068c|i=101i|j=60056a 389d3i|p=000i 004480 0i4e8i|z=505i 0059a0|s=60066c0i|t=505i 0650a6|b=000i 0064096e0i|e=0i0046909i|m=0i009a 9i900a|l=0i0066|ŋ=44894e0944|d=000i909i00|o=0i9740079i"; }
+        autre { retour ""; }
+    }
+}
+fonction chiffre_(x) { retour si x >= 'a' { x - 'a' + 10 } sinon { x - '0' }; }
+
+// un texte, dans les lettres de l'alphabet : les accents tombent (1 : ils se gravent au-dessus)
+fonction sans_accent(x) {
+    pour l dans ["aàâä", "eéèêë", "iîïí", "oôöó", "uùûü", "cç", "nñ", "yÿ"] { pour k dans 1..longueur(l) { si car(l, k) == x { retour car(l, 0); } } }
+    retour x;
+}
+fonction accent(x) {
+    pour k, l dans ["éíó", "àèù", "âêîôû", "äëïöüÿ", "ç", "ñ"] { pour c dans l { si c == x { retour k + 1; } } }
+    retour 0;
+}
+fonction en_lettres(b: Burin, t0: texte): texte {
+    soit t = remplacer(remplacer(minuscules(t0), "œ", "oe"), "æ", "ae");
+    si b.alphabet == 1 { retour t; }
+    soit r = ""; pour x dans t { r += car_texte(sans_accent(x)); }
+    si b.alphabet == 2 { pour q dans ["bp", "dt", "gk", "ck", "qk", "fv", "h", "ji", "yi", "wu"] { r = remplacer(r, sous_texte(q, 0, 1), sous_texte(q, 1, longueur(q))); } }
+    si b.alphabet == 3 { pour q dans ["pb", "kc", "vf", "wu", "xcs", "yi", "ji"] { r = remplacer(r, sous_texte(q, 0, 1), sous_texte(q, 1, longueur(q))); } }
+    si b.alphabet == 4 { r = remplacer(remplacer(remplacer(r, "th", "þ"), "ng", "ŋ"), "x", "ks"); pour q dans ["ck", "qk", "vw", "yi"] { r = remplacer(r, sous_texte(q, 0, 1), sous_texte(q, 1, longueur(q))); } }
+    retour r;
+}
+
+// un coup de burin : le côté tourné vers la lumière est clair, l'autre sombre ; il s'élargit un peu à ses bouts. Tout en seizièmes de point
+fonction entaille(u: su.Su, x0, y0, x1, y1, r, c) {
+    soit t = r + r / 2 + 16; soit xa = max(orf.pt(min(x0, x1) - t), u.coupe.x); soit xb = min(orf.pt(max(x0, x1) + t) + 1, u.coupe.x + u.coupe.l);
+    soit ya = max(orf.pt(min(y0, y1) - t), u.coupe.y); soit yb = min(orf.pt(max(y0, y1) + t) + 1, u.coupe.y + u.coupe.h);
+    soit ax = flottant_64(x1 - x0); soit ay = flottant_64(y1 - y0); soit lon = racine(ax * ax + ay * ay);
+    si lon < 1.0D || xa >= xb || ya >= yb { retour; }
+    ax = ax / lon; ay = ay / lon; soit rr = flottant_64(r); soit lg = u.l;
+    soit lum = (ay * -0.64D + ax * 0.77D) * -1.0D;                       // la normale (ay, -ax), vue de la lumière (en haut, à gauche)
+    pour y dans ya..yb {
+        soit py = flottant_64(16 * y + 8 - y0);
+        pour x dans xa..xb {
+            soit px = flottant_64(16 * x + 8 - x0); soit l = px * ax + py * ay; soit s = px * ay - py * ax;
+            soit bout = si l < lon - l { l } sinon { lon - l };                                  // la distance au bout le plus proche
+            soit w = rr; si bout < rr * 2.0D { w = rr * (1.16D - 0.08D * max(0.0D, bout) / rr); }
+            soit d = abs(s); si bout < 0.0D { d = racine(s * s + bout * bout); }
+            soit k = entier((w - d) * 16.0D) + 128;
+            si k <= 0 { continuer; }
+            soit e = borne(entier(150.0D + 100.0D * lum * s / w - 40.0D * d / w), 0, 255);
+            soit q = si c == 0 { orf.or_(e) } sinon si e < 150 { su.meler(0x0D1014, c, 90 + e) } sinon { su.meler(c, 0xFFFFFF, (e - 150) * 3 / 2) };
+            soit p = y * lg + x; @su.su_image[p] = si k >= 255 { q } sinon { su.meler(@su.su_image[p], q, k) };
+        }
+    }
+}
+// graver t, h points de haut, le haut des lettres en y ; seulement mesurer si voir est 0. Rend où elle finit
+fonction graver(u: su.Su, b: Burin, x, y, t: texte, h) { retour poser_(u, b, x, y, t, h, 1); }
+fonction largeur_gravee(u: su.Su, b: Burin, t: texte, h) { retour poser_(u, b, 0, 0, t, h, 0); }
+fonction poser_(u: su.Su, b: Burin, x, y, t: texte, h, voir) {
+    soit r = max(13, h * 16 / 19); soit px = 16 * x; soit py = 16 * y;
+    si b.alphabet == 3 { retour ogham(u, b, x, y, t, h, voir); }
+    pour c0 dans en_lettres(b, t) {
+        soit c = si b.alphabet == 1 { sans_accent(c0) } sinon { c0 }; soit m = car_texte(c); soit larg = 0;
+        si !existe(b.traits, m) { px += 16 * h * 45 / 100; continuer; }
+        pour z: texte dans decouper(trouver(b.traits, m), " ") {
+            soit ax = 0; soit ay = 0;
+            pour i dans 0..longueur(z) / 2 {
+                soit gx = chiffre_(car(z, 2 * i)); soit bx = px + gx * h * 16 / 18; soit by = py + chiffre_(car(z, 2 * i + 1)) * h * 16 / 18; larg = max(larg, gx);
+                si i > 0 && voir { entaille(u, ax, ay, bx, by, r, b.teinte); }
+                ax = bx; ay = by;
+            }
+        }
+        si b.alphabet == 1 && voir {
+            soit a = accent(c0); soit mx = px + larg * h * 16 / 36; soit e = h * 16 / 10;
+            si a == 1 { entaille(u, mx - e / 2, py - e, mx + e, py - 2 * e, r * 3 / 4, b.teinte); }
+            si a == 2 { entaille(u, mx + e / 2, py - e, mx - e, py - 2 * e, r * 3 / 4, b.teinte); }
+            si a == 3 { entaille(u, mx - e, py - e, mx, py - 2 * e, r * 3 / 4, b.teinte); entaille(u, mx, py - 2 * e, mx + e, py - e, r * 3 / 4, b.teinte); }
+            si a == 4 { entaille(u, mx - e, py - e * 3 / 2, mx - e + 16, py - e * 3 / 2, r * 3 / 4, b.teinte); entaille(u, mx + e, py - e * 3 / 2, mx + e + 16, py - e * 3 / 2, r * 3 / 4, b.teinte); }
+            si a == 5 { entaille(u, mx, py + 16 * h, mx - e / 2, py + 16 * h + e, r * 3 / 4, b.teinte); }
+            si a == 6 { entaille(u, mx - e, py - e, mx + e, py - e * 3 / 2, r * 3 / 4, b.teinte); }
+        }
+        px += larg * h * 16 / 18 + h * 16 * 30 / 100;
+    }
+    retour px / 16;
+}
+// l'ogham : une arête, et de un à cinq coups par lettre : dessous (b l f s n), dessus (h d t c q), en travers (m g ŋ z r), et courts, sur l'arête (a o u e i)
+fonction ogham(u: su.Su, b: Burin, x, y, t: texte, h, voir) {
+    soit r = max(13, h * 16 / 22); soit pas = 16 * h * 15 / 100; soit px = 16 * x + pas; soit my = 16 * y + 8 * h; soit d = 16 * h * 40 / 100;
+    pour c dans en_lettres(b, t) {
+        soit g = -1; soit n = 0;
+        pour k, l dans ["blfsn", "hdtcq", "mgŋzr", "aouei"] { pour i, z dans l { si z == c { g = k; n = i + 1; } } }
+        si g < 0 { px += 4 * pas; continuer; }
+        pour i dans 0..n {
+            si voir {
+                si g == 0 { entaille(u, px, my, px, my + d, r, b.teinte); } si g == 1 { entaille(u, px, my, px, my - d, r, b.teinte); }
+                si g == 2 { entaille(u, px - d / 3, my + d, px + d / 3, my - d, r, b.teinte); } si g == 3 { entaille(u, px, my - d / 3, px, my + d / 3, r, b.teinte); }
+            }
+            px += pas;
+        }
+        px += pas + pas / 2;
+    }
+    si voir { entaille(u, 16 * x, my, px, my, r * 4 / 5, b.teinte); }
+    retour px / 16;
+}

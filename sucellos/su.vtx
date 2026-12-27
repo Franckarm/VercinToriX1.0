@@ -1,0 +1,673 @@
+// machine : lugus
+// Sucellos 1.0 : la boîte à outils d'interface de vtx. On redessine ce qu'on veut voir ; chaque pièce rend ce qu'on en a fait.
+//
+//     importer "../sucellos/su.vtx" comme su;
+//     fonction principal() {
+//         soit u = su.ouvrir("Ma fenêtre", 1280, 800);
+//         tantque su.vivre(u) {
+//             soit page = su.page(u);
+//             soit tete = su.haut(page, 56);
+//             si su.bouton(u, su.gauche(tete, 120), "Ouvrir") { … }
+//             su.montrer(u);
+//         }
+//     }
+importer "lettres.vtx";
+importer "chasse.vtx";
+
+cube su_image @2 frequence 240;          // l'image de la fenêtre : le point (x, y) à y * la largeur + x, 0xRRVVBB
+region su_carac @2[30400000..30610000];  // où est chaque caractère (gras : 70000 plus loin ; à chasse fixe : 140000)
+
+structure Case { x, y, l, h }
+// la livrée d'un programme : ses couleurs, ses rayons, ses marges
+structure Livree { nuit, panneau, carte, survol, ligne, lin, brume, accent, accent_haut, encre, inconnu_, faux_, vrai_, variable_, rayon, marge }
+structure Su {
+    l, h, e, titre: texte, liv: Livree,
+    sx, sy, tenu, clic, lache, clic_droit, tenu_droit, clics, clic_t, clic_x, clic_y, roue, touche_, frappes: entier[], avec: entier[],  // la souris, la molette, les touches de cette image (touche_ : la première)
+    actif, foyer, curseur_, ancre, image, clignote, ferme,
+    memo, coupe: Case, bulle: texte, bulle_id, bulle_t, sur,
+    menu, menu_id, menu_c: Case, menu_l: texte[], menu_choisi, voile,
+    souris_, encore, anime, dessine, muette, seconde, presse: texte                               // de quoi ne redessiner que si quelque chose a changé
+}
+
+// ---- les places : un rectangle dont on prend des morceaux
+fonction case_(x, y, l, h): Case { retour Case { x: x, y: y, l: l, h: h }; }
+fonction haut(c: Case, n): Case { soit r = case_(c.x, c.y, c.l, n); c.y += n; c.h -= n; retour r; }
+fonction bas(c: Case, n): Case { c.h -= n; retour case_(c.x, c.y + c.h, c.l, n); }
+fonction gauche(c: Case, n): Case { soit r = case_(c.x, c.y, n, c.h); c.x += n; c.l -= n; retour r; }
+fonction droite(c: Case, n): Case { c.l -= n; retour case_(c.x + c.l, c.y, n, c.h); }
+fonction marge(c: Case, m): Case { retour case_(c.x + m, c.y + m, c.l - 2 * m, c.h - 2 * m); }
+fonction bords(c: Case, mx, my): Case { retour case_(c.x + mx, c.y + my, c.l - 2 * mx, c.h - 2 * my); }
+// la i-ème de n colonnes, séparées de e points
+fonction colonne(c: Case, i, n, e): Case { soit w = (c.l - (n - 1) * e) / n; retour case_(c.x + i * (w + e), c.y, w, c.h); }
+fonction dedans(c: Case, x, y) { retour x >= c.x && y >= c.y && x < c.x + c.l && y < c.y + c.h; }
+fonction milieu(c: Case, l, h): Case { retour case_(c.x + (c.l - l) / 2, c.y + (c.h - h) / 2, l, h); }
+
+fonction livree_gauloise(): Livree {
+    retour Livree { nuit: 0x0F1216, panneau: 0x171B21, carte: 0x20252D, survol: 0x2A313B, ligne: 0x323A46, lin: 0xEAE6DA, brume: 0x8D97A5,
+                    accent: 0xD9A441, accent_haut: 0xEFBF66, encre: 0x14110A, inconnu_: 0x7B8696, faux_: 0xD0604A, vrai_: 0x6FB59F, variable_: 0xB080E0, rayon: 8, marge: 16 };
+}
+
+fonction ouvrir(titre: texte, l, h): Su {
+    ecran(l, h);
+    titre_fenetre(titre);
+    pour g dans 0..3 {
+        soit p = 30000000 + 100000 * g;
+        tantque @2[p] != 0 { @su_carac[70000 * g + @2[p]] = p + 1; p += 22; }
+    }
+    soit u = Su { l: l, h: h, e: 1, titre: titre, liv: livree_gauloise(), frappes: [], avec: [], encore: 2, presse: "", memo: dico_nombres(), coupe: case_(0, 0, l, h), bulle: "", menu_l: [], menu_c: case_(0, 0, 0, 0) };
+    retour u;
+}
+fonction page(u: Su): Case { retour case_(0, 0, u.l, u.h); }
+
+// attend qu'il se passe quelque chose, et rend 1 : une image à dessiner ; 0 : la fenêtre a été fermée. Au repos, rien ne se redessine
+fonction vivre(u: Su) {
+    tantque !u.ferme { si regarder(u) { retour 1; } }
+    retour 0;
+}
+// la même chose, mais rend la main au bout de ms millisecondes (un programme qui surveille autre chose) ; u.dessine : une image à dessiner ?
+fonction vivre_un_peu(u: Su, ms) {
+    soit t = horloge() + ms;
+    tantque !u.ferme { si regarder(u) || horloge() >= t { retour 1; } }
+    retour 0;
+}
+// la fermeture demandée, refusée : la fenêtre reste
+fonction rester(u: Su) { u.ferme = 0; __service(46, 2); }
+fonction nommer_fenetre(u: Su, t: texte) { si t != u.titre { u.titre = t; titre_fenetre(t); } }
+// pour les essais, sans fenêtre : une image dont les gestes sont écrits d'avance (m : les boutons, 1 gauche, 2 droit)
+fonction jouer(u: Su, x, y, m, touches: entier[], avec) {
+    u.muette = 1; u.sx = x; u.sy = y;
+    u.clic = (m & 1) == 1 && u.tenu == 0; u.lache = (m & 1) == 0 && u.tenu == 1; u.tenu = m & 1;
+    u.clic_droit = (m & 2) != 0 && !u.tenu_droit; u.tenu_droit = (m & 2) != 0;
+    si u.clic { u.clics = si horloge() - u.clic_t < 400 && abs(u.sx - u.clic_x) < 5 && abs(u.sy - u.clic_y) < 5 && u.clics == 1 { 2 } sinon { 1 }; u.clic_t = horloge(); u.clic_x = x; u.clic_y = y; }
+    u.roue = 0; u.frappes = copie(touches); u.avec = []; pour w dans touches { ajouter(u.avec, avec); }
+    u.touche_ = 0; si longueur(touches) > 0 { u.touche_ = touches[0]; }
+    commencer(u);
+}
+// l'image, dans un fichier .ppm
+fonction photo(u: Su, nom: texte) {
+    soit f = ouvrir_ecriture("octets:" + nom);
+    ecrire_texte(f, f"P6\n{u.l} {u.h}\n255\n");
+    pour i dans 0..u.l * u.h { soit c = @su_image[i]; ecrire_car(f, (c >> 16) & 255); ecrire_car(f, (c >> 8) & 255); ecrire_car(f, c & 255); }
+    fermer(f);
+}
+fonction regarder(u: Su) {
+    // la fenêtre qu'on a tirée : l'image prend sa taille (0 : pas encore de fenêtre)
+    soit t = __service(46, 0);
+    soit nl = u.l; soit nh = u.h;
+    si t != 0 { nl = max(640, min(4096, (t & 0xFFFFFFFF) / u.e)); nh = max(400, min(4096, (t >> 32) / u.e)); }        // u.e : l'échelle (2 : tout en deux fois plus grand, pour un écran très fin)
+    soit m = souris();
+    soit bouton_ = souris_boutons(m) & 1;
+    u.roue = molette();
+    soit w = touche();
+    u.touche_ = w;
+    vider(u.frappes); vider(u.avec);
+    tantque w != 0 && longueur(u.frappes) < 64 { ajouter(u.frappes, w); ajouter(u.avec, __service(46, 1)); w = touche(); }
+    soit sec = horloge() / 500;
+    si m != u.souris_ || u.roue != 0 || u.touche_ != 0 || nl != u.l || nh != u.h { u.encore = 2; }
+    si u.encore == 0 && sec != u.seconde && (u.foyer != 0 || u.sur != 0) { u.encore = 1; }       // le curseur qui clignote, la bulle qui vient
+    u.dessine = u.encore > 0 || u.anime;
+    si u.dessine {
+        si u.encore > 0 { u.encore -= 1; }
+        u.anime = 0; u.seconde = sec; u.souris_ = m; u.l = nl; u.h = nh;
+        u.sx = souris_x(m) / u.e;
+        u.sy = souris_y(m) / u.e;
+        u.clic = bouton_ == 1 && u.tenu == 0;
+        u.lache = bouton_ == 0 && u.tenu == 1;
+        u.tenu = bouton_;
+        soit droit_ = (souris_boutons(m) >> 1) & 1;
+        u.clic_droit = droit_ == 1 && u.tenu_droit == 0; u.tenu_droit = droit_;
+        si u.clic {
+            // deux clics de suite au même endroit : clics vaut 2
+            u.clics = si horloge() - u.clic_t < 400 && abs(u.sx - u.clic_x) < 5 && abs(u.sy - u.clic_y) < 5 && u.clics == 1 { 2 } sinon { 1 };
+            u.clic_t = horloge(); u.clic_x = u.sx; u.clic_y = u.sy;
+        }
+        commencer(u);
+        retour 1;
+    }
+    si __service(12, 0) { u.ferme = 1; }
+    retour 0;
+}
+// ---- copier, coller : le presse-papiers du système (sous Linux : celui du programme seulement)
+fonction copier(u: Su, t: texte) {
+    u.presse = t;
+    __service(60, 0 - 2);
+    pour ch dans t {
+        si ch == 10 { __service(60, 13); }
+        si ch > 65535 { __service(60, 55296 + ((ch - 65536) >> 10)); __service(60, 56320 + ((ch - 65536) & 1023)); } sinon { __service(60, ch); }
+    }
+    __service(60, 0 - 1);
+}
+fonction coller(u: Su): texte {
+    soit n = __service(59, 0);
+    si n <= 0 { retour u.presse; }
+    soit m: texte[] = []; soit k = 1;
+    tantque k <= n {
+        soit ch = __service(59, k);
+        si ch >= 55296 && ch < 56320 && k < n { k += 1; ch = 65536 + ((ch - 55296) << 10) + (__service(59, k) & 1023); }
+        si ch != 13 { ajouter(m, car_texte(ch)); }
+        k += 1;
+    }
+    retour assembler(m, "");
+}
+// l'image suivante se dessinera sans attendre (quelque chose bouge)
+// le temps de l'image (ce qui bouge, ce qui clignote) : l'horloge, ou, dans un essai, le numéro de l'image
+fonction temps(u: Su) { retour si u.muette { u.image * 16 } sinon { horloge() }; }
+fonction animer(u: Su) { u.anime = 1; }
+// une image de plus (le programme a changé quelque chose de lui-même)
+fonction rafraichir_(u: Su) { u.encore = max(u.encore, 1); }
+// (à part, pour les essais : les évènements posés à la main)
+fonction commencer(u: Su) {
+    u.image += 1;
+    u.coupe = case_(0, 0, u.l, u.h);
+    u.sur = 0;
+    si u.menu_id != 0 {
+        // un menu ouvert prend la souris : ce qui est dessous ne la voit pas
+        u.voile = 1;
+        si u.clic {
+            soit k = 0;
+            si dedans(u.menu_c, u.sx, u.sy) { k = (u.sy - u.menu_c.y - 6) / 30 + 1; }
+            si k >= 1 && k <= longueur(u.menu_l) && u.menu_l[k - 1] != "-" { u.menu_choisi = u.menu * 100 + k; }
+            si !dedans(u.menu_c, u.sx, u.sy) || u.menu_choisi != 0 { u.menu_id = 0; }
+            u.clic = 0;
+        }
+        si u.touche_ == touche_echap() { u.menu_id = 0; u.touche_ = 0; }
+    } sinon { u.voile = 0; }
+    remplir(u, 0, 0, u.l, u.h, u.liv.nuit);
+}
+fonction montrer(u: Su) {
+    si u.menu_id != 0 { dessiner_menu(u); }
+    si u.bulle != "" && u.sur != 0 && u.sur == u.bulle_id && temps(u) - u.bulle_t > 500 { dessiner_bulle(u); }
+    si u.sur != u.bulle_id { u.bulle_id = u.sur; u.bulle_t = temps(u); u.bulle = ""; }
+    si !u.tenu { u.actif = 0; }
+    si envoyer(u) { u.ferme = 1; }
+}
+
+// ---- vers la fenêtre : chaque rangée, partagée entre les cœurs (services 45, 46, 12, comme presenter) ; 1 : la fenêtre a été fermée
+fonction rangee(a, b) { pour i dans a..b { __service(45, (i << 32) | @su_image[i]); } }
+// à l'échelle 2 : chaque point en fait quatre
+fonction rangee_2(j, l) {
+    pour i dans 0..l { soit c = @su_image[j * l + i]; soit p = 4 * j * l + 2 * i; __service(45, (p << 32) | c); __service(45, ((p + 1) << 32) | c); __service(45, ((p + 2 * l) << 32) | c); __service(45, ((p + 2 * l + 1) << 32) | c); }
+}
+fonction envoyer(u: Su) {
+    si u.muette { retour 0; }                    // (un essai : l'image se dessine, aucune fenêtre ne s'ouvre)
+    si __service(46, u.l * u.e | (u.h * u.e << 32)) == 0 { retour 0; }
+    si u.e == 2 { pour j dans 0..u.h en bandes { rangee_2(j, u.l); } } sinon { pour j dans 0..u.h en bandes { rangee(j * u.l, j * u.l + u.l); } }
+    retour __service(12, 0);
+}
+
+// ---- les formes : tout reste dans u.coupe
+fonction remplir(u: Su, x, y, l, h, c) {
+    soit x0 = max(x, u.coupe.x); soit y0 = max(y, u.coupe.y);
+    soit x1 = min(x + l, u.coupe.x + u.coupe.l); soit y1 = min(y + h, u.coupe.y + u.coupe.h);
+    soit lg = u.l;
+    pour j dans y0..y1 { pour i dans x0..x1 { @su_image[j * lg + i] = c; } }
+}
+// a mêlé à b, k sur 255
+fonction meler(a, b, k) {
+    soit q = 255 - k;
+    soit rb = (((a & 0xFF00FF) * q + (b & 0xFF00FF) * k + 0x800080) >> 8) & 0xFF00FF;
+    retour rb | ((((a & 0xFF00) * q + (b & 0xFF00) * k + 0x8000) >> 8) & 0xFF00);
+}
+fonction voile_(u: Su, x, y, l, h, c, k) {
+    soit x0 = max(x, u.coupe.x); soit y0 = max(y, u.coupe.y);
+    soit x1 = min(x + l, u.coupe.x + u.coupe.l); soit y1 = min(y + h, u.coupe.y + u.coupe.h);
+    soit lg = u.l;
+    pour j dans y0..y1 { pour i dans x0..x1 { @su_image[j * lg + i] = meler(@su_image[j * lg + i], c, k); } }
+}
+fonction point_(u: Su, x, y, c, k) {
+    si k > 0 && dedans(u.coupe, x, y) {
+        soit p = y * u.l + x;
+        si k >= 255 { @su_image[p] = c; } sinon { @su_image[p] = meler(@su_image[p], c, k); }
+    }
+}
+// la part (0 à 255) d'un point au bord d'un rond : d² et r en seizièmes de point
+fonction part(d2, r) {
+    soit d = entier(racine(flottant_64(d2)));
+    si d + 8 <= r { retour 255; }
+    si d >= r + 8 { retour 0; }
+    retour (r + 8 - d) * 255 / 16;
+}
+// un rectangle aux coins ronds ; k : son opacité
+fonction carton(u: Su, c: Case, r, coul, k) {
+    si c.l <= 0 || c.h <= 0 { retour; }
+    si 2 * r > c.h { r = c.h / 2; }
+    si 2 * r > c.l { r = c.l / 2; }
+    si k >= 255 {
+        remplir(u, c.x, c.y + r, c.l, c.h - 2 * r, coul);
+        remplir(u, c.x + r, c.y, c.l - 2 * r, r, coul);
+        remplir(u, c.x + r, c.y + c.h - r, c.l - 2 * r, r, coul);
+    } sinon {
+        voile_(u, c.x, c.y + r, c.l, c.h - 2 * r, coul, k);
+        voile_(u, c.x + r, c.y, c.l - 2 * r, r, coul, k);
+        voile_(u, c.x + r, c.y + c.h - r, c.l - 2 * r, r, coul, k);
+    }
+    pour j dans 0..r {
+        pour i dans 0..r {
+            soit dx = 16 * (r - i) - 8; soit dy = 16 * (r - j) - 8;
+            soit q = part(dx * dx + dy * dy, 16 * r) * k / 255;
+            point_(u, c.x + i, c.y + j, coul, q);
+            point_(u, c.x + c.l - 1 - i, c.y + j, coul, q);
+            point_(u, c.x + i, c.y + c.h - 1 - j, coul, q);
+            point_(u, c.x + c.l - 1 - i, c.y + c.h - 1 - j, coul, q);
+        }
+    }
+}
+// un carton et son filet d'un point
+fonction cadre(u: Su, c: Case, r, bord, fond) {
+    si c.l <= 2 || c.h <= 2 { retour; }
+    r = min(r, min(c.l, c.h) / 2);
+    remplir(u, c.x + 1, c.y + r, c.l - 2, c.h - 2 * r, fond);
+    remplir(u, c.x + r, c.y + 1, c.l - 2 * r, r - 1, fond);
+    remplir(u, c.x + r, c.y + c.h - r, c.l - 2 * r, r - 1, fond);
+    remplir(u, c.x + r, c.y, c.l - 2 * r, 1, bord); remplir(u, c.x + r, c.y + c.h - 1, c.l - 2 * r, 1, bord);
+    remplir(u, c.x, c.y + r, 1, c.h - 2 * r, bord); remplir(u, c.x + c.l - 1, c.y + r, 1, c.h - 2 * r, bord);
+    pour j dans 0..r {
+        pour i dans 0..r {
+            soit dx = 16 * (r - i) - 8; soit dy = 16 * (r - j) - 8; soit d2 = dx * dx + dy * dy;
+            soit q = part(d2, 16 * r); soit e = meler(bord, fond, part(d2, 16 * r - 16));
+            point_(u, c.x + i, c.y + j, e, q); point_(u, c.x + c.l - 1 - i, c.y + j, e, q);
+            point_(u, c.x + i, c.y + c.h - 1 - j, e, q); point_(u, c.x + c.l - 1 - i, c.y + c.h - 1 - j, e, q);
+        }
+    }
+}
+// l'ombre portée d'un carton, autour de lui seulement (n points, plus basse que lui) : son noir baisse avec le carré de la distance
+fonction ombre(u: Su, c: Case, r, n) {
+    soit y = c.y + n / 3; soit fort = 100;
+    pour k dans 0..n {
+        soit q = fort * (n - k) * (n - k) / (n * n);
+        voile_(u, c.x + r, y + c.h + k, c.l - 2 * r, 1, 0, q);
+        si c.y - 1 - k >= y - n { voile_(u, c.x + r, y - 1 - k, c.l - 2 * r, 1, 0, q); }
+        voile_(u, c.x - 1 - k, y + r, 1, c.h - 2 * r, 0, q);
+        voile_(u, c.x + c.l + k, y + r, 1, c.h - 2 * r, 0, q);
+    }
+    soit m = r + n;
+    pour j dans 0..m {
+        pour i dans 0..m {
+            soit dx = 16 * (m - i) - 8; soit dy = 16 * (m - j) - 8;
+            soit t = entier(racine(flottant_64(dx * dx + dy * dy))) - 16 * r;       // la distance au bord, en seizièmes
+            si t < 0 { t = 0; }
+            si t < 16 * n {
+                soit q = fort * (16 * n - t) * (16 * n - t) / (256 * n * n);
+                point_(u, c.x - n + i, y - n + j, 0, q); point_(u, c.x + c.l + n - 1 - i, y - n + j, 0, q);
+                point_(u, c.x - n + i, y + c.h + n - 1 - j, 0, q); point_(u, c.x + c.l + n - 1 - i, y + c.h + n - 1 - j, 0, q);
+            }
+        }
+    }
+    voile_(u, c.x + r, c.y + c.h, c.l - 2 * r, n / 3, 0, fort);
+}
+fonction disque(u: Su, cx, cy, r, c) {
+    pour j dans cy - r - 1..cy + r + 2 { pour i dans cx - r - 1..cx + r + 2 {
+        soit dx = 16 * (i - cx); soit dy = 16 * (j - cy);
+        point_(u, i, j, c, part(dx * dx + dy * dy, 16 * r));
+    } }
+}
+fonction losange(u: Su, cx, cy, r, c) {
+    pour j dans 0 - r..r + 1 { soit d = r - abs(j); remplir(u, cx - d, cy + j, 2 * d + 1, 1, c); }
+}
+// un fil, de (x0, y0) à (x1, y1), qui part et arrive à plat ; 2 points d'épaisseur
+fonction fil(u: Su, x0, y0, x1, y1, c) {
+    soit k0 = u.coupe; si max(y0, y1) + 2 < k0.y || min(y0, y1) - 2 > k0.y + k0.h || max(x0, x1) + 2 < k0.x || min(x0, x1) - 2 > k0.x + k0.l { retour; }
+    soit n = max(1, abs(x1 - x0)); soit m = max(n, 2 * abs(y1 - y0) + 1); soit px = x0; soit py = 256 * y0;
+    // la part que l'on voit seulement
+    soit a0 = 1; soit a1 = m;
+    si x1 > x0 { a0 = borne((k0.x - 2 - x0) * m / n, 1, m); a1 = borne((k0.x + k0.l + 2 - x0) * m / n + 1, 1, m); }
+    si a0 > 1 { a0 -= 1; soit t = 1024 * a0 / m; px = x0 + (x1 - x0) * a0 / m; py = 256 * y0 + (y1 - y0) * (t * t / 1024 * (3072 - 2 * t) / 1024) / 4; a0 += 1; }
+    pour k dans a0..a1 + 1 {
+        soit t = 1024 * k / m; soit f = t * t / 1024 * (3072 - 2 * t) / 1024;               // 3 t² - 2 t³
+        soit x = x0 + (x1 - x0) * k / m; soit y = 256 * y0 + (y1 - y0) * f / 4;
+        si x == px && abs(y - py) < 128 && k != m { continuer; }
+        soit a = min(y, py) - 256; soit b = max(y, py) + 256;
+        si x >= k0.x && x < k0.x + k0.l && b >= 256 * k0.y && a < 256 * (k0.y + k0.h) {
+            pour j dans max(k0.y, a / 256)..min(k0.y + k0.h, b / 256 + 1) {
+                soit q = min(256 * j + 256, b) - max(256 * j, a);
+                si q > 0 { point_(u, x, j, c, min(255, q)); }
+            }
+        }
+        px = x; py = y;
+    }
+}
+// un chevron : 0 vers la droite, 1 vers le bas
+fonction chevron(u: Su, x, y, vers, c) {
+    pour k dans 0..5 { si vers == 1 { remplir(u, x + k, y + k, 2, 2, c); remplir(u, x + 9 - k, y + k, 2, 2, c); } sinon { remplir(u, x + k, y + k, 2, 2, c); remplir(u, x + k, y + 9 - k, 2, 2, c); } }
+}
+// la tresse : le filet de bronze des Gaulois, sous un titre
+fonction tresse(u: Su, x, y, l, c) {
+    pour i dans 0..l {
+        soit a = i % 24;
+        soit h = a; si a >= 12 { h = 24 - a; }
+        soit k = 255 - 150 * i / l;
+        point_(u, x + i, y + h / 2, c, k); point_(u, x + i, y + h / 2 + 1, c, k / 2);
+        point_(u, x + i, y + 6 - h / 2, c, k * 2 / 3); point_(u, x + i, y + 7 - h / 2, c, k / 3);
+    }
+}
+
+// ---- les lettres (proportionnelles, 20 points de haut)
+fonction lettre(u: Su, x, y, ch, c, gras) {
+    si ch == 32 || ch == 160 { retour 4; }
+    soit g = @su_carac[70000 * gras + ch];
+    si g == 0 { g = @su_carac[63]; }
+    pour r dans 0..20 {
+        soit w = @2[g + 1 + r];
+        soit i = x - 1;
+        tantque w != 0 {
+            si (w & 15) != 0 { point_(u, i, y + r, c, (w & 15) * 17); }
+            w = w >> 4;
+            i += 1;
+        }
+    }
+    retour @2[g];
+}
+fonction largeur(t: texte, gras) {
+    soit n = 0;
+    pour ch dans t { si ch == 32 || ch == 160 { n += 4; } sinon { soit g = @su_carac[70000 * gras + ch]; si g == 0 { g = @su_carac[63]; } n += @2[g]; } }
+    retour n;
+}
+fonction ecrit(u: Su, x, y, t: texte, c, gras) {
+    soit p = x;
+    pour ch dans t { p += lettre(u, p, y, ch, c, gras); }
+    retour p;
+}
+// dans une case : place 0 à gauche, 1 au milieu, 2 à droite ; coupé par des points s'il est trop long
+fonction etiquette(u: Su, c: Case, t: texte, coul, gras, place) {
+    soit d: texte = t;
+    si largeur(d, gras) > c.l {
+        soit n = longueur(d);
+        tantque n > 0 && largeur(sous_texte(d, 0, n), gras) > c.l - 12 { n -= 1; }
+        d = sous_texte(t, 0, n) + "...";
+    }
+    soit x = c.x;
+    si place == 1 { x = c.x + (c.l - largeur(d, gras)) / 2; }
+    si place == 2 { x = c.x + c.l - largeur(d, gras); }
+    ecrit(u, x, c.y + (c.h - 20) / 2, d, coul, gras);
+}
+
+// ---- ce qui se clique : une pièce se reconnaît à sa place ; 0 rien, 1 la souris dessus, 2 tenue, 3 cliquée (lâchée sur elle)
+fonction id_(c: Case) { retour (c.x * 4099 + c.y) * 8209 + c.l * 131 + c.h + 1; }
+fonction toucher(u: Su, c: Case) {
+    soit id = id_(c);
+    soit dessus = dedans(c, u.sx, u.sy) && dedans(u.coupe, u.sx, u.sy) && !u.voile;
+    si dessus { u.sur = id; }
+    si dessus && u.clic { u.actif = id; }
+    si u.actif == id && u.lache && dessus { retour 3; }
+    si u.actif == id && u.tenu { retour 2; }
+    si dessus && !u.tenu { retour 1; }
+    retour 0;
+}
+fonction aide(u: Su, c: Case, t: texte) { si u.sur == id_(c) && u.bulle_id == u.sur { u.bulle = t; } }
+
+fonction bouton(u: Su, c: Case, t: texte) { retour bouton_de(u, c, t, 0); }
+fonction bouton_fort(u: Su, c: Case, t: texte) { retour bouton_de(u, c, t, 1); }
+fonction bouton_de(u: Su, c: Case, t: texte, fort) {
+    soit v = u.liv; soit k = toucher(u, c);
+    soit fond = v.carte; soit bord = v.ligne; soit e = v.lin;
+    si fort { fond = v.accent; bord = v.accent_haut; e = v.encre; }
+    si k == 1 { si fort { fond = v.accent_haut; } sinon { fond = v.survol; } }
+    si k == 2 { si fort { fond = meler(v.accent, 0, 40); } sinon { fond = v.panneau; bord = v.accent; } }
+    cadre(u, c, v.rayon, bord, fond);
+    etiquette(u, bords(c, 8, 0), t, e, fort, 1);
+    retour k == 3;
+}
+// des onglets : rend celui qui est choisi
+fonction onglets(u: Su, c: Case, noms: texte[], choisi) {
+    soit v = u.liv; soit x = c.x; soit r = choisi;
+    pour i, n dans noms {
+        soit o = case_(x, c.y, largeur(n, 1) + 36, c.h);
+        soit k = toucher(u, o);
+        si k == 3 { r = i; }
+        soit e = v.brume;
+        si i == choisi { e = v.lin; } sinon si k != 0 { e = v.accent_haut; }
+        etiquette(u, o, n, e, 1, 1);
+        si i == choisi { carton(u, case_(o.x + 14, o.y + o.h - 3, o.l - 28, 3), 1, v.accent, 255); }
+        x += o.l;
+    }
+    retour r;
+}
+fonction couleur_de(u: Su, etat) {
+    si etat == 1 { retour u.liv.faux_; }
+    si etat == 2 { retour u.liv.vrai_; }
+    si etat == 3 { retour u.liv.variable_; }
+    retour u.liv.inconnu_;
+}
+// une case à cocher, dans les quatre valeurs : inconnu (vide, en pointillé), faux (vide), vrai (cochée), variable (un trait) ; un clic : vrai, puis faux
+fonction cocher(u: Su, c: Case, t: texte, etat) {
+    soit v = u.liv; soit k = toucher(u, c);
+    soit b = case_(c.x, c.y + (c.h - 20) / 2, 20, 20);
+    soit bord = v.ligne; si k != 0 { bord = v.accent; }
+    si etat == 2 { cadre(u, b, 5, v.accent_haut, v.accent); } sinon { cadre(u, b, 5, bord, v.nuit); }
+    si etat == 2 {
+        pour i dans 0..5 { remplir(u, b.x + 5 + i, b.y + 9 + i, 2, 3, v.encre); }
+        pour i dans 0..7 { remplir(u, b.x + 9 + i, b.y + 13 - i, 2, 3, v.encre); }
+    }
+    si etat == 3 { carton(u, case_(b.x + 5, b.y + 9, 10, 3), 1, v.variable_, 255); }
+    si etat == 0 { pour i dans 0..4 { remplir(u, b.x + 4 + 4 * i, b.y + 10, 2, 2, v.inconnu_); } }
+    etiquette(u, case_(b.x + 30, c.y, c.l - 30, c.h), t, v.lin, 0, 0);
+    si k == 3 { retour si etat == 2 { 1 } sinon { 2 }; }
+    retour etat;
+}
+// un interrupteur
+fonction interrupteur(u: Su, c: Case, t: texte, oui) {
+    soit v = u.liv; soit k = toucher(u, c);
+    soit b = case_(c.x + c.l - 40, c.y + (c.h - 22) / 2, 40, 22);
+    si oui { carton(u, b, 11, v.accent, 255); } sinon { cadre(u, b, 11, v.ligne, v.carte); }
+    disque(u, b.x + 11 + 18 * (oui != 0), b.y + 11, 8 - (k == 2), v.lin);
+    etiquette(u, case_(c.x, c.y, c.l - 52, c.h), t, v.lin, 0, 0);
+    si k == 3 { retour !oui; }
+    retour oui;
+}
+// un curseur : rend la valeur, entre a et b
+fonction curseur(u: Su, c: Case, nom: texte, valeur, a, b) {
+    soit v = u.liv; soit k = toucher(u, c); soit r = valeur;
+    soit px = c.x + 8; soit lg = c.l - 16;
+    si k >= 2 { r = max(a, min(b, a + ((u.sx - px) * (b - a) + lg / 2) / lg)); }
+    si k == 1 && u.roue != 0 { r = max(a, min(b, r + u.roue * max(1, (b - a) / 50))); }
+    etiquette(u, case_(c.x, c.y, c.l, 20), nom, v.brume, 0, 0);
+    etiquette(u, case_(c.x, c.y, c.l, 20), texte(r), v.lin, 1, 2);
+    soit y = c.y + 28; soit p = (r - a) * lg / max(1, b - a);
+    carton(u, case_(c.x, y, c.l, 6), 3, v.carte, 255);
+    carton(u, case_(c.x, y, p + 8, 6), 3, v.accent, 255);
+    si k != 0 { voile_rond(u, px + p, y + 3, 14, v.accent, 60); }
+    disque(u, px + p, y + 3, 8, v.lin);
+    disque(u, px + p, y + 3, 3, v.accent);
+    retour r;
+}
+fonction voile_rond(u: Su, cx, cy, r, c, k) {
+    pour j dans cy - r - 1..cy + r + 2 { pour i dans cx - r - 1..cx + r + 2 { soit dx = 16 * (i - cx); soit dy = 16 * (j - cy); point_(u, i, j, c, part(dx * dx + dy * dy, 16 * r) * k / 255); } }
+}
+// ce qui avance ; etat : la couleur (vrai : en marche ; faux : arrêté ; inconnu : on ne sait pas où l'on en est, une vague)
+fonction avancement(u: Su, c: Case, fait, tout, etat) {
+    soit v = u.liv; soit b = case_(c.x, c.y + (c.h - 8) / 2, c.l, 8);
+    carton(u, b, 4, v.carte, 255);
+    si etat == 0 {
+        soit p = (temps(u) * 3 / 10) % (c.l + 120) - 120;
+        animer(u);
+        soit x0 = max(c.x, c.x + p); soit x1 = min(c.x + c.l, c.x + p + 120);
+        si x1 > x0 + 8 { carton(u, case_(x0, b.y, x1 - x0, 8), 4, v.inconnu_, 255); }
+    } sinon si fait > 0 { carton(u, case_(b.x, b.y, max(8, b.l * fait / max(1, tout)), 8), 4, couleur_de(u, etat), 255); }
+}
+// un panneau : son titre, sa tresse ; rend la place du dedans
+fonction panneau(u: Su, c: Case, titre: texte): Case {
+    soit v = u.liv;
+    ombre(u, c, v.rayon + 4, 8);
+    cadre(u, c, v.rayon + 4, v.ligne, v.panneau);
+    soit d = marge(c, v.marge);
+    si titre != "" {
+        ecrit(u, d.x, d.y - 2, titre, v.lin, 1);
+        tresse(u, d.x, d.y + 21, min(d.l, 190), v.accent);
+        d.y += 38; d.h -= 38;
+    }
+    retour d;
+}
+fonction trait(u: Su, c: Case) { remplir(u, c.x, c.y + c.h / 2, c.l, 1, u.liv.ligne); }
+
+// ---- un champ de texte : rend le texte
+fonction champ(u: Su, c: Case, t: texte, indice: texte) {
+    soit v = u.liv; soit k = toucher(u, c); soit id = id_(c); soit r: texte = t;
+    si u.clic && !u.voile { si k == 2 { u.foyer = id; u.curseur_ = longueur(t); u.clignote = temps(u); } sinon si u.foyer == id { u.foyer = 0; } }
+    soit a_moi = u.foyer == id;
+    si a_moi && longueur(u.frappes) != 0 {
+        soit q = min(u.curseur_, longueur(r));
+        pour w dans u.frappes {
+            si w == touche_gauche() { q = max(0, q - 1); }
+            sinon si w == touche_droite() { q = min(longueur(r), q + 1); }
+            sinon si w == touche_haut() || w == 65536 + 36 { q = 0; }
+            sinon si w == touche_bas() || w == 65536 + 35 { q = longueur(r); }
+            sinon si w == 8 { si q > 0 { r = sous_texte(r, 0, q - 1) + sous_texte(r, q, longueur(r)); q -= 1; } }
+            sinon si w == 65536 + 46 { si q < longueur(r) { r = sous_texte(r, 0, q) + sous_texte(r, q + 1, longueur(r)); } }
+            sinon si w == 13 || w == 27 { u.foyer = 0; }
+            sinon si w >= 32 && w < 65536 { r = sous_texte(r, 0, q) + car_texte(w) + sous_texte(r, q, longueur(r)); q += 1; }
+        }
+        u.curseur_ = q; u.clignote = temps(u); vider(u.frappes); u.touche_ = 0;
+    }
+    soit bord = v.ligne; si a_moi { bord = v.accent; } sinon si k != 0 { bord = v.brume; }
+    cadre(u, c, v.rayon, bord, v.nuit);
+    soit d = bords(c, 12, 0);
+    si r == "" && !a_moi { etiquette(u, d, indice, v.brume, 0, 0); }
+    sinon {
+        soit garde = u.coupe; u.coupe = commun(garde, d);
+        soit avant = largeur(sous_texte(r, 0, min(u.curseur_, longueur(r))), 0);
+        soit dx = 0; si a_moi && avant > d.l - 4 { dx = avant - d.l + 4; }
+        ecrit(u, d.x - dx, c.y + (c.h - 20) / 2, r, v.lin, 0);
+        si a_moi && ((temps(u) - u.clignote) / 500) % 2 == 0 { remplir(u, d.x - dx + avant, c.y + (c.h - 18) / 2, 2, 18, v.accent); }
+        u.coupe = garde;
+    }
+    retour r;
+}
+fonction commun(a: Case, b: Case): Case {
+    soit x = max(a.x, b.x); soit y = max(a.y, b.y);
+    retour case_(x, y, max(0, min(a.x + a.l, b.x + b.l) - x), max(0, min(a.y + a.h, b.y + b.h) - y));
+}
+
+// ---- une liste qui défile : rend la ligne choisie (-1 : aucune)
+fonction liste(u: Su, c: Case, lignes: texte[], choisi) {
+    soit v = u.liv; soit id = id_(c); soit r = choisi; soit n = longueur(lignes); soit h = 30;
+    cadre(u, c, v.rayon, v.ligne, v.nuit);
+    soit d = marge(c, 4);
+    soit haut_ = trouver(u.memo, id);
+    soit max_ = max(0, n * h - d.h);
+    si dedans(c, u.sx, u.sy) && !u.voile && u.roue != 0 { haut_ = haut_ - u.roue * 3 * h; }
+    soit lb = 0; si max_ > 0 { lb = 12; }
+    si max_ > 0 {
+        soit piste = case_(d.x + d.l - 8, d.y, 8, d.h);
+        soit hp = max(24, d.h * d.h / (n * h));
+        soit k = toucher(u, piste);
+        si k == 2 { haut_ = (u.sy - d.y - hp / 2) * max_ / max(1, d.h - hp); }
+        haut_ = max(0, min(max_, haut_));
+        carton(u, piste, 4, v.panneau, 255);
+        carton(u, case_(piste.x, d.y + (d.h - hp) * haut_ / max_, 8, hp), 4, si k != 0 { v.accent } sinon { v.survol }, 255);
+    } sinon { haut_ = 0; }
+    ranger(u.memo, id, haut_);
+    soit garde = u.coupe; u.coupe = commun(garde, case_(d.x, d.y, d.l - lb, d.h));
+    pour i dans haut_ / h..min(n, (haut_ + d.h) / h + 1) {
+        soit q = case_(d.x, d.y + i * h - haut_, d.l - lb, h);
+        soit k = toucher(u, q);
+        si k == 3 { r = i; }
+        si i == choisi { carton(u, q, 6, v.carte, 255); carton(u, case_(q.x, q.y + 6, 3, h - 12), 1, v.accent, 255); } sinon si k != 0 { carton(u, q, 6, v.panneau, 255); }
+        etiquette(u, bords(q, 12, 0), lignes[i], si i == choisi { v.lin } sinon { v.brume }, i == choisi, 0);
+    }
+    u.coupe = garde;
+    retour r;
+}
+
+// ---- les menus : « Fichier|Nouveau|Ouvrir...|-|Quitter » ; rend 0, ou 100 fois le menu (à partir de 1) plus la ligne choisie
+fonction menus(u: Su, c: Case, m: texte[]) {
+    soit v = u.liv; soit x = c.x;
+    pour i, t dans m {
+        soit p = decouper(t, "|");
+        soit o = case_(x, c.y, largeur(p[0], 0) + 24, c.h);
+        soit id = id_(o);
+        soit dessus = dedans(o, u.sx, u.sy);
+        soit k = toucher(u, o);
+        si (k == 2 && u.clic) || (dessus && u.menu_id != 0 && u.menu_id != id && u.menu < 90) {
+            soit lignes: texte[] = [];
+            pour j dans 1..longueur(p) { ajouter(lignes, p[j]); }
+            soit lm = 160; pour q dans lignes { lm = max(lm, largeur(q, 0) + 56); }
+            u.menu = i + 1; u.menu_id = id; u.menu_l = lignes; u.menu_c = case_(o.x, o.y + o.h + 4, lm, 30 * longueur(lignes) + 12);
+        }
+        si u.menu_id == id || k != 0 { carton(u, bords(o, 2, 4), 6, v.carte, 255); }
+        etiquette(u, o, p[0], si u.menu_id == id { v.accent_haut } sinon { v.lin }, 0, 1);
+        x += o.l;
+    }
+    si u.menu_choisi >= 9000 { retour 0; }
+    soit r = u.menu_choisi;
+    u.menu_choisi = 0;
+    retour r;
+}
+// un menu ouvert n'importe où (n : de 90 à 99) ; choix_menu(u, n) : 0, ou la ligne choisie (à partir de 1)
+fonction ouvrir_menu(u: Su, n, x, y, lignes: texte[]) {
+    soit lm = 160; pour q dans lignes { lm = max(lm, largeur(q, 0) + 56); }
+    soit h = 30 * longueur(lignes) + 12;
+    u.menu = n; u.menu_id = n + 1; u.menu_l = lignes; u.menu_c = case_(min(x, u.l - lm - 6), max(4, min(y, u.h - h - 6)), lm, h);
+    rafraichir_(u);
+}
+fonction choix_menu(u: Su, n) {
+    si u.menu_choisi / 100 != n { retour 0; }
+    soit r = u.menu_choisi % 100;
+    u.menu_choisi = 0;
+    retour r;
+}
+fonction dessiner_menu(u: Su) {
+    soit v = u.liv; soit c = u.menu_c;
+    ombre(u, c, v.rayon, 10);
+    cadre(u, c, v.rayon, v.ligne, v.panneau);
+    pour i, t dans u.menu_l {
+        soit q = case_(c.x + 6, c.y + 6 + 30 * i, c.l - 12, 30);
+        si t == "-" { trait(u, bords(q, 8, 0)); } sinon {
+            soit e = v.lin;
+            si dedans(q, u.sx, u.sy) { carton(u, q, 6, v.accent, 255); e = v.encre; }
+            etiquette(u, bords(q, 14, 0), t, e, 0, 0);
+        }
+    }
+}
+fonction dessiner_bulle(u: Su) {
+    soit v = u.liv; soit l = largeur(u.bulle, 0) + 24;
+    soit c = case_(max(8, min(u.l - l - 8, u.sx + 14)), min(u.h - 40, u.sy + 20), l, 32);
+    ombre(u, c, 6, 6);
+    cadre(u, c, 6, v.accent, v.panneau);
+    etiquette(u, c, u.bulle, v.lin, 0, 1);
+}
+// ---- une question, au-dessus du reste : rend 0 tant qu'on n'a pas répondu, puis le numéro de la réponse (à partir de 1). À appeler en dernier
+fonction question(u: Su, titre: texte, dit: texte, reponses: texte[]) {
+    soit v = u.liv; soit r = 0;
+    voile_(u, 0, 0, u.l, u.h, v.nuit, 150);
+    soit c = milieu(page(u), 460, 190);
+    u.voile = 0;
+    soit d = panneau(u, c, titre);
+    ecrit(u, d.x, d.y, dit, v.brume, 0);
+    soit b = bas(d, 38); soit n = longueur(reponses);
+    pour i dans 0..n {
+        soit k = droite(b, 124); droite(b, 10);
+        si bouton_de(u, k, reponses[n - 1 - i], i == 0) { r = n - i; }
+    }
+    si u.touche_ == touche_echap() { r = 1; }
+    si u.touche_ == 13 { r = n; }                    // Entrée : la réponse mise en avant, la dernière
+    retour r;
+}
+// la barre d'état, en bas : ce que dit le programme, un état dans les quatre valeurs, un mot à droite
+fonction barre_etat(u: Su, c: Case, etat, dit: texte, a_droite: texte) {
+    soit v = u.liv;
+    remplir(u, c.x, c.y, c.l, c.h, v.panneau); remplir(u, c.x, c.y, c.l, 1, v.ligne);
+    losange(u, c.x + 20, c.y + c.h / 2, 5, couleur_de(u, etat));
+    etiquette(u, case_(c.x + 36, c.y, c.l - 300, c.h), dit, v.brume, 0, 0);
+    etiquette(u, case_(c.x + c.l - 260, c.y, 244, c.h), a_droite, v.brume, 0, 2);
+}
+fonction hexa(v, n): texte {
+    soit t = "";
+    pour i dans 0..n { soit q = (v >> (4 * (n - 1 - i))) & 15; t += car_texte(si q < 10 { 48 + q } sinon { 55 + q }); }
+    retour t;
+}
+// un texte coupé aux mots pour tenir dans l points
+fonction plier(t: texte, l): texte[] {
+    soit r: texte[] = []; soit dur = car_texte(160);                       // (l'espace d'un guillemet ou d'un point d'interrogation ne se coupe pas)
+    t = remplacer(remplacer(t, "« ", "«" + dur), " »", dur + "»");
+    pour q dans ["?", "!", ":", ";"] { t = remplacer(t, " " + q, dur + q); }
+    pour x dans decouper(t, "\n") {
+        soit ligne: texte = ""; soit w = 0;
+        pour m dans decouper(x, " ") {
+            soit lm = largeur(m, 0);
+            si ligne != "" && w + 4 + lm > l { ajouter(r, ligne); ligne = m; w = lm; }
+            sinon si ligne == "" { ligne = m; w = lm; } sinon { ligne = ligne + " " + m; w += 4 + lm; }
+        }
+        ajouter(r, ligne);
+    }
+    retour r;
+}

@@ -1,0 +1,117 @@
+// machine : lugus
+// Les atomes de la paillasse : l'atome dit le rôle d'une case (claude/ogmios-atomes.md, 27 décembre 2026). Un paragraphe est une molécule : H l'ouvre, He la ferme.
+// Pour changer un rôle : le mot dans « de », sa ligne dans « dit » et « teinte ».
+importer "../sucellos/page.vtx" comme pg;
+
+// un texte (« "…" », « … ») ou un caractère ('{') qui commence à i : la place juste après lui ; i sinon. Ce qui est dedans n'est pas du code
+fonction apres(t: texte, i) {
+    soit x = car(t, i); soit n = longueur(t);
+    si x == '"' || x == 171 {
+        soit f = si x == 171 { 187 } sinon { '"' }; soit j = i + 1;
+        tantque j < n && car(t, j) != f { si car(t, j) == 92 { j += 1; } j += 1; }
+        retour min(n, j + 1);
+    }
+    si x == 39 && i + 2 < n && car(t, i + 2) == 39 { retour i + 3; }
+    si x == 39 && i + 3 < n && car(t, i + 1) == 92 && car(t, i + 3) == 39 { retour i + 4; }
+    retour i;
+}
+// les mots qui disent un rôle ; le plus proche de l'extérieur d'abord
+fonction roles(): texte[] {
+    retour ["Ga accord taranis charger_shader presenter_cube_carte", "Cu souris souris_x souris_y souris_boutons souris_glisse touche appuyee molette connecter lancer systeme curseur_souris __service",
+        "Ag ecran pixel trait presenter presenter_cube cercle rectangle disque remplir_rectangle toile image cadence titre_fenetre", "Ne afficher ecrire ecrire_texte ecrire_ligne ecrire_entier ecrire_car sortie montrer",
+        "O demander lire_ligne lire_car argument nombre_arguments entree", "Fe lire_fichier ecrire_fichier ouvrir_lecture ouvrir_ecriture fermer lister_dossier ranger_cube charger_cube sauver_bloc charger_bloc",
+        "Cs horloge horloge_us maintenant date_texte heure_texte", "Ra hasard bruit graine piocher brasser tirage", "S fusion et4 ou4 anti affirmer nier savoir temoins est_vrai est_faux est_inconnu est_variable",
+        "K dormir rendez_vous attendre", "Cl liberer vider retirer enlever ramasser effacer", "P racine sinus cosinus tangente arc_tangente logarithme exponentielle puissance abs arrondi plancher plafond pi",
+        "F entier entier_64 flottant flottant_64 flottant_petuar entier_petuar texte nombre bits comme_flottant comme_flottant_64 car_texte",
+        "Te decouper assembler remplacer majuscules minuscules sous_texte nettoyer contient_texte commence_par finit_par position repeter car", "Na tableau ajouter inserer trier copie tranche inverser somme premier dernier maximum minimum indice contient longueur dico dico_ouvert ranger trouver existe cles matrice",
+        "Al nouveau"];
+}
+fonction table() {
+    soit d = dico();
+    pour l dans roles() { soit m = decouper(l, " "); pour i dans 1..longueur(m) { ranger(d, m[i], m[0]); } }
+    retour d;
+}
+// le rang d'un rôle : le plus petit l'emporte quand une case en a plusieurs
+fonction ordre_(): texte[] { retour ["Ga", "Cu", "Ag", "Ne", "O", "Fe", "Cs", "Ra", "S", "K", "Cl", "P", "F", "Te", "Al", "Na", "Zn", "N", "Au", "Li", "C"]; }
+fonction rang(a: texte) { pour i, x dans ordre_() { si x == a { retour i; } } retour 99; }
+
+// les atomes d'une case : son rôle d'abord, puis ce qu'elle fait en plus (deux au plus) ; « SiC » : une condition qui calcule. C'est un composé, pas un atome de plus à retenir.
+// quoi : son texte ; sorte : 1 condition, 2 boucle, 4 fin, 5 l'ouverture d'un paragraphe
+fonction tous(t, quoi: texte, sorte): texte[] {
+    si sorte == 5 { retour ["H"]; }
+    soit vus = 0; soit n = longueur(quoi); soit i = 0; soit noms = 0; soit calcul = 0; 
+    si commence_par(quoi, "constante ") || commence_par(quoi, "adn ") { vus = 1 << rang("Au"); }
+    si commence_par(quoi, "[") { vus = vus | (1 << rang("Na")); }
+    si commence_par(quoi, "\"") || commence_par(quoi, "«") || commence_par(quoi, "f\"") { vus = vus | (1 << rang("Te")); }
+    tantque i < n {
+        soit x = car(quoi, i);
+        soit ap = apres(quoi, i); si ap != i { i = ap; continuer; }
+        si x == '@' { vus = vus | (1 << rang("Fe")); }
+        si contient_texte("+-*/%×÷<>&|^≤≥≠", car_texte(x)) || (x == '=' && i + 1 < n && car(quoi, i + 1) == '=') { calcul = 1; }
+        si !pg.de_nom(x) { i += 1; continuer; }
+        soit j = i; tantque j < n && pg.de_nom(car(quoi, j)) { j += 1; }
+        soit m = sous_texte(quoi, i, j); noms += 1;
+        soit suite = 0; si j < n { suite = car(quoi, j); }
+        soit a: texte = "";
+        si m == "vrai" || m == "faux" || m == "inconnu" || m == "variable" { a = "S"; }
+        si suite == '(' { a = "N"; si existe(t, m) { a = trouver(t, m); } si m == "si" || m == "pour" || m == "tantque" || m == "retour" || m == "dans" || m == "selon" { a = ""; } }
+        sinon si suite == ' ' && j + 1 < n && car(quoi, j + 1) == '{' && x >= 'A' && x <= 'Z' { a = "Al"; }
+        sinon si (m == "afficher" || m == "ecrire") && i == 0 { a = "Ne"; }
+        sinon si m == "demander" && i == 0 { a = "O"; }
+        sinon si m == "reparer" || (m == "sinon" && i > 0) { a = "Zn"; }
+        sinon si m == "nouveau" { a = "Al"; }
+        si a != "" { vus = vus | (1 << rang(a)); }
+        i = j;
+    }
+    si calcul { vus = vus | (1 << rang("C")); }
+    soit r: texte[] = [];
+    si sorte == 4 { ajouter(r, "He"); } si sorte == 1 { ajouter(r, "Si"); } si sorte == 2 { ajouter(r, "Mg"); }
+    si vus == 0 && longueur(r) == 0 { ajouter(r, si noms <= 1 && n > 0 { "Li" } sinon { "C" }); }
+    pour k, a dans ordre_() { si ((vus >> k) & 1) == 1 && longueur(r) < 3 { ajouter(r, a); } }
+    retour r;
+}
+fonction dit(a: texte): texte {
+    selon a {
+        "H" { retour "hydrogène : l'ouverture d'un paragraphe, ce qu'il reçoit"; } "He" { retour "hélium : la fin, ce que le paragraphe rend"; } "Li" { retour "lithium : une valeur posée"; }
+        "C" { retour "carbone : un calcul"; } "N" { retour "azote : l'appel d'une autre fonction"; } "Si" { retour "silicium : une condition"; } "Mg" { retour "magnésium : une boucle"; }
+        "O" { retour "oxygène : ce qui entre (on demande, on lit)"; } "Ne" { retour "néon : l'affichage"; } "Ag" { retour "argent : l'image, l'écran"; } "Cu" { retour "cuivre : le matériel (souris, clavier, réseau, système)"; }
+        "Ga" { retour "gallium : la carte graphique (Taranis)"; } "Fe" { retour "fer : la mémoire, le cube ou un fichier"; } "Na" { retour "sodium : un tableau, une liste"; } "Al" { retour "aluminium : une structure, un objet"; }
+        "Te" { retour "tellure : un texte"; } "S" { retour "soufre : les quatre valeurs"; } "P" { retour "phosphore : une fonction mathématique"; } "F" { retour "fluor : un nombre ou un texte change de sorte"; }
+        "Cs" { retour "césium : le temps"; } "Ra" { retour "radium : le hasard"; } "K" { retour "potassium : attendre"; } "Zn" { retour "zinc : réparer, ou prendre autre chose si ça manque"; }
+        "Pb" { retour "plomb : une promesse vérifiée"; } "Cl" { retour "chlore : nettoyer"; } "Au" { retour "or : ce qui ne change jamais"; }
+        autre { retour ""; }
+    }
+}
+// le rôle, en deux mots : le titre d'une case sans nom
+fonction role(a: texte): texte {
+    selon a {
+        "H" { retour "l'ouverture"; } "He" { retour "la fin"; } "Li" { retour "une valeur"; } "C" { retour "un calcul"; } "N" { retour "un appel"; } "Si" { retour "une condition"; } "Mg" { retour "une boucle"; }
+        "O" { retour "ce qui entre"; } "Ne" { retour "l'affichage"; } "Ag" { retour "l'image"; } "Cu" { retour "le matériel"; } "Ga" { retour "la carte graphique"; } "Fe" { retour "la mémoire"; } "Na" { retour "un tableau"; }
+        "Al" { retour "une structure"; } "Te" { retour "un texte"; } "S" { retour "les quatre valeurs"; } "P" { retour "une fonction de maths"; } "F" { retour "une conversion"; } "Cs" { retour "le temps"; } "Ra" { retour "le hasard"; }
+        "K" { retour "une attente"; } "Zn" { retour "une réparation"; } "Pb" { retour "une promesse"; } "Cl" { retour "un nettoyage"; } "Au" { retour "ce qui ne change pas"; }
+        autre { retour ""; }
+    }
+}
+fonction teinte(a: texte) {
+    selon a {
+        "H" { retour 0xE8E8E8; } "He" { retour 0xF2B8D2; } "Li" { retour 0xC58CF0; } "C" { retour 0x98A2AF; } "N" { retour 0x6A93F5; } "O" { retour 0xF06A60; } "Ne" { retour 0xFF8A5C; }
+        "Si" { retour 0xE3C074; } "Mg" { retour 0x7ED08E; } "Ag" { retour 0xCBD5E0; } "Cu" { retour 0xD98A55; } "Ga" { retour 0xE07FB0; } "Fe" { retour 0xC96F4A; } "Na" { retour 0xB48CF5; } "Al" { retour 0xA9B8C9; }
+        "Te" { retour 0xBFCB82; } "S" { retour 0xF0DA55; } "P" { retour 0xF09A4A; } "F" { retour 0x9BE07A; } "Cs" { retour 0x6FC7D8; } "Ra" { retour 0x5FE0A8; } "K" { retour 0x9A7BE0; }
+        "Zn" { retour 0x8C9BD8; } "Pb" { retour 0x7C879A; } "Cl" { retour 0x74D8A0; } "Au" { retour 0xFFD24A; }
+        autre { retour 0x98A2AF; }
+    }
+}
+fonction indice_(n): texte { si n == 1 { retour ""; } soit r = ""; pour x dans texte(n) { r += car_texte(0x2080 + x - '0'); } retour r; }
+// la formule : les atomes, dans l'ordre où ils paraissent, comptés
+fonction formule(l: texte[]): texte[] {
+    soit vus: texte[] = []; soit n: entier[] = [];
+    pour a dans l { soit k = -1; pour i, v dans vus { si v == a { k = i; } } si k < 0 { ajouter(vus, a); ajouter(n, 1); } sinon { n[k] += 1; } }
+    soit r: texte[] = [];
+    pour i, v dans vus { ajouter(r, v + indice_(n[i])); }
+    retour r;
+}
+// le rôle d'un paragraphe : son atome le plus proche de l'extérieur, hors de l'ouverture et de la fin
+fonction role_de(l: texte[]): texte { soit r = "C"; pour m dans l { pour a dans decouper(m, "·") { si rang(a) < rang(r) { r = a; } } } retour r; }
+// un morceau de formule (« Ne·C₂ ») : ses atomes, et son compte
+fonction sans_compte(m: texte): texte { soit x: texte = m; tantque longueur(x) > 0 && car(x, longueur(x) - 1) >= 0x2080 { x = sous_texte(x, 0, longueur(x) - 1); } retour x; }
+fonction parties(m: texte): texte[] { retour decouper(sans_compte(m), "·"); }

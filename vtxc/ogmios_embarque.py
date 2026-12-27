@@ -1,36 +1,53 @@
 #!/usr/bin/env python3
-"""0.860 : recopie ogmios/ogmios.vtx dans vtxc/vtx.vtx, l'outil (la fonction texte_ogmios ; 0.939, avant dans vtxc128.vtx) : la graine (vtx seul) porte Ogmios et
-l'écrit à l'installation (vtx installer).
+"""0.956 : les fichiers d'Ogmios, de Sucellos et de Lugus (LIVRES), recopiés dans vtxc/vtx.vtx, l'outil : la graine (vtx seul) les porte et les écrit à
+l'installation (vtx installer), puis forge Ogmios. forge/construire.vtx fait le même travail en vtx : la liste est la même dans les deux.
 
     python3 vtxc/ogmios_embarque.py"""
 import os
 
+LIVRES = ["ogmios/ogmios.vtx",
+          "ogmios/marche.vtx",
+          "ogmios/pas.vtx",
+          "ogmios/paillasse.vtx",
+          "ogmios/atomes.vtx",
+          "ogmios/fischer.vtx",
+          "ogmios/cube.vtx",
+          "ogmios/chat.vtx",
+          "sucellos/su.vtx",
+          "sucellos/page.vtx",
+          "sucellos/orfevre.vtx",
+          "sucellos/gravure.vtx",
+          "sucellos/chasse.vtx",
+          "sucellos/lettres.vtx",
+          "lugus/lugus.vtx",
+          "exemples128/phrases/composer.vtx",
+          "exemples128/phrases/conseil.vtx",
+          "exemples128/phrases/enumerations.vtx",
+          "exemples128/phrases/freinage.vtx",
+          "exemples128/phrases/guet.vtx",
+          "exemples128/phrases/quatre_verites.vtx",
+          "exemples128/phrases/remise.vtx",
+          "exemples128/phrases/supposons.vtx",
+          "exemples128/phrases/valeurs.vtx",
+          "exemples128/phrases/village.vtx"]      # (les exemples : dans exemples/)
+MARQUE = "// 0.956 : les livres : Ogmios, Sucellos, Lugus, portés par la graine (vtxc/ogmios_embarque.py et forge/construire.vtx écrivent ce qui suit)\n"
+FIN = "// ---- fin des livres\n"
 ici = os.path.dirname(os.path.abspath(__file__))
 chemin = os.path.join(ici, "vtx.vtx")
 src = open(chemin, encoding="utf-8").read()
-og = open(os.path.join(os.path.dirname(ici), "ogmios", "ogmios.vtx"), encoding="utf-8").read()
-# 0.861 : Lugus écrit en vtx (le pas à pas) est recopié à la place de son importer : l'Ogmios de la graine est d'un seul
-# fichier
-imp = 'importer "../lugus/lugus.vtx";'
-if imp in og:
-    lg = open(os.path.join(os.path.dirname(ici), "lugus", "lugus.vtx"), encoding="utf-8").read()
-    og = og.replace(imp, "// lugus/lugus.vtx, recopié :\n" + lg)
-imp2 = 'importer "police.vtx";'
-if imp2 in og:
-    og = og.replace(imp2, open(os.path.join(os.path.dirname(ici), "ogmios", "police.vtx"), encoding="utf-8").read())
-# 0.949 : un seul « hex; », celui d'Ogmios, en tête : ceux des modules recopiés s'en vont
-tete, reste_ = og.split("\nhex;", 1)
-og = tete + "\nhex;" + "\n".join(l for l in reste_.split("\n") if not l.startswith("hex;"))
-lit = og.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
-nouveau = 'fonction texte_ogmios() {\n    retour "' + lit + '";\n}\n'
-if "fonction texte_ogmios() {" in src:
-    debut = src.index("fonction texte_ogmios() {")
-    fin = src.index("\n}\n", debut) + 3
+neuf = MARQUE + "fonction livre(k): texte {\n"
+for k, nom in enumerate(LIVRES):
+    t = open(os.path.join(os.path.dirname(ici), *nom.split("/")), encoding="utf-8").read()
+    t = t.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
+    neuf += f'    si k == {k} {{ retour "{t}"; }}\n'
+neuf += '    retour "";\n}\nfonction livre_nom(k): texte {\n'
+for k, nom in enumerate(LIVRES):
+    neuf += f'    si k == {k} {{ retour "{nom.replace("exemples128/phrases/", "exemples/")}"; }}\n'
+neuf += '    retour "";\n}\n' + FIN
+debut = src.index(MARQUE)
+fin = src.index(FIN, debut) + len(FIN)
+if src[debut:fin] != neuf:
+    open(chemin, "w", encoding="utf-8").write(src[:debut] + neuf + src[fin:])
+    print("vtx.vtx : les livres recopiés")
 else:
-    debut = fin = len(src)
-    nouveau = "// 0.860 : Ogmios, porté par la graine (ogmios/ogmios.vtx, recopié par vtxc/ogmios_embarque.py)\n" + nouveau
-if src[debut:fin] != nouveau:
-    open(chemin, "w", encoding="utf-8").write(src[:debut] + nouveau + src[fin:])
-    print("vtx.vtx : Ogmios recopié")
-else:
-    print("vtx.vtx : Ogmios déjà à jour")
+    print("vtx.vtx : les livres déjà à jour")

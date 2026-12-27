@@ -1,0 +1,378 @@
+// machine : lugus
+// Le cube d'Ogmios : la signature de Vercintorix. Ses arêtes sont un torque, ses coins les huit couleurs du cube chromatique ; au sol, un triskèle, un bras par axe.
+// Trois vues :
+//   Fischer   chaque paragraphe est une perle, enfilée sur le fil d'or qui passe par toutes les places du cube ; sa masse dit où, sa couleur dit son rôle ;
+//   Molécule  le paragraphe du curseur, atome après atome, à sa vraie place sur le fil : une case de la paillasse est un atome d'ici ;
+//   Mots      les mots de l'ADN à leur adresse (l'étage 0) ; pendant le pas à pas, la mémoire prise (les étages 1 à 3).
+// On le tourne à la souris ; un clic mène au paragraphe, à la case, à la fonction du mot.
+importer "../sucellos/su.vtx" comme su;
+importer "../sucellos/orfevre.vtx" comme orf;
+importer "../sucellos/gravure.vtx" comme gr;
+importer "../sucellos/page.vtx" comme pg;
+importer "atomes.vtx" comme at;
+importer "paillasse.vtx" comme pl;
+importer "fischer.vtx" comme fi;
+importer "marche.vtx" comme ma;
+importer "../lugus/lugus.vtx" comme lg;
+
+structure Mots { v: entier[], noms: texte[], debuts: entier[], fins: entier[] }          // les mots de l'ADN, la carte de ses fonctions
+structure Mol { nom: texte, l, l1, atomes: texte[], rangs: entier[], lignes: entier[], sig, masse, col, rang, role: texte, jumeau: texte }
+structure Vu { x, y, z }                                                                 // un point vu : à l'écran en seizièmes, sa distance (plus grand : plus près)
+structure Oeil { cl: flottant_64, sl: flottant_64, ct: flottant_64, st: flottant_64, ech: flottant_64, ox, oy }
+structure Cube_ {
+    m: Mots, vue, voulue, etage, lacet, tangage, tire, tx, ty, l0, t0, sur_, choix, ordre: entier[], ord_l, pris: entier[], pris_v: entier[], pas_vu,
+    mols: Mol[], mols_v, mols_t, connues: entier[], fil: entier[], vx: entier[], vy: entier[], vr: entier[], cle, tampon: entier[], neuve, burin: gr.Burin, fond_: entier[], fond_l
+}
+fonction neuf(): Cube_ {
+    soit f: entier[] = []; pour k dans 0..64 { ajouter(f, fi.case_du_fil(k, 2)); }
+    retour Cube_ { m: Mots { v: [], noms: [], debuts: [], fins: [] }, lacet: 290, tangage: 430, ordre: [], pris: [], pris_v: [], choix: -1, sur_: -1, mols: [], mols_v: -1, connues: fi.masses_connues(), fil: f,
+                   vx: [], vy: [], vr: [], tampon: [], fond_: [], burin: gr.burin(1), voulue: -1 };
+}
+
+// « vtx mots » a écrit code.mots (les mots, en décimal) et code.carte (« nom|premier mot »)
+fonction lire_mots(q: Cube_, s: ma.Systeme) {
+    soit t = lire_fichier(s.t + "code.mots") sinon "";
+    soit m = Mots { v: [], noms: [], debuts: [], fins: [] };
+    pour x dans decouper(decouper(t + ";", ";")[0], ",") { si x != "" { ajouter(m.v, nombre(x) sinon 0); } }
+    pour x dans decouper(remplacer(lire_fichier(s.t + "code.carte") sinon "", "\r", ""), "\n") {
+        soit z = decouper(x, "|");
+        si longueur(z) >= 2 { ajouter(m.noms, z[0]); ajouter(m.debuts, nombre(z[1]) sinon 0); }
+    }
+    pour a dans m.debuts { soit f = longueur(m.v); pour b dans m.debuts { si b > a && b < f { f = b; } } ajouter(m.fins, f); }
+    si longueur(m.v) > 0 { q.m = m; q.neuve += 1; }
+}
+// les molécules du programme : une par paragraphe, à la place que Fischer lui donne
+// rend 1 si elles ont changé
+fonction relever(q: Cube_, k: pl.Paillasse, p: pg.Page) {
+    si q.mols_v == p.version { retour 0; }
+    si longueur(q.mols) > 60 && horloge() - q.mols_t < 600 && q.mols_v >= 0 { retour 0; }                 // un gros programme : pas à chaque lettre
+    si k.version != p.version { pl.relire(k, p); }
+    q.mols_v = p.version; q.mols_t = horloge(); q.mols = []; q.neuve += 1;
+    soit l = copie(k.blocs); si pl.il_y_a_un_programme(k, p) { ajouter(l, pl.le_programme()); }
+    soit vus = dico_nombres(); soit garde = k.rangs;
+    pour i, b dans l {
+        soit a = pl.atomes_de(k, p, b); soit t: texte[] = [];
+        si b.l0 >= 0 { ajouter(t, fi.ouverte(p.lignes[b.l0].t, b.l1 == b.l0 && !b.nu)); }
+        pour z dans pl.lignes_du_bloc(k, p, b) { ajouter(t, p.lignes[z].t); }
+        soit g = fi.signature(t, b.nom); soit w = fi.masse(a); soit c = fi.colonne(q.connues, w, g);
+        soit m = Mol { nom: b.nom, l: b.l0, l1: b.l1, atomes: a, rangs: k.rangs, lignes: k.lignes_at, sig: g, masse: w, col: c, rang: fi.rang_du_fil(c, g, longueur(a)), role: at.role_de(a), jumeau: "" };
+        si existe(vus, g) { m.jumeau = q.mols[trouver(vus, g)].nom; } sinon { ranger(vus, g, i); }
+        ajouter(q.mols, m);
+    }
+    k.rangs = garde;
+    retour 1;
+}
+// la molécule du paragraphe que montre la paillasse, ou -1
+fonction la_mienne(q: Cube_, k: pl.Paillasse) {
+    si k.bloc >= 0 && k.bloc < longueur(q.mols) { retour k.bloc; }
+    si k.bloc == -2 && longueur(q.mols) > 0 { retour longueur(q.mols) - 1; }
+    retour -1;
+}
+// la couleur d'un mot : ses trois voies, éclaircies ce qu'il faut pour se voir sur la nuit
+fonction couleur_mot(v) {
+    soit r = 0; soit g = 0; soit b = 0;
+    si (v >> 64) != 0 { r = (v >> 120) & 255; g = (v >> 88) & 255; b = (v >> 56) & 255; }
+    sinon si v < 4294967296 { r = (v >> 24) & 255; g = (v >> 16) & 255; b = (v >> 8) & 255; si r + g + b == 0 { r = v & 255; g = r; b = r; } }
+    sinon { r = (v >> 56) & 255; g = (v >> 40) & 255; b = (v >> 24) & 255; }
+    soit h = max(r, max(g, b));
+    si h == 0 { retour 0x56616F; }
+    // la même teinte, sa plus forte voie entre 150 et 235, un peu de gris
+    soit k = 150 + h / 3;
+    r = 28 + r * k / h * 7 / 8; g = 28 + g * k / h * 7 / 8; b = 28 + b * k / h * 7 / 8;
+    retour (min(255, r) << 16) | (min(255, g) << 8) | min(255, b);
+}
+// la mémoire prise par le programme que l'on joue pas à pas : les adresses de l'étage e, et leurs mots (une page de 2^18 au plus : le premier cube touché)
+fonction lire_memoire(q: Cube_, e) {
+    q.pris = []; q.pris_v = [];
+    soit n = @2[lg.LG_R + lg.LG_NMOTS]; soit cube_ = -1;
+    pour j dans 0..n {
+        soit p = @2[lg.LG_PRISES + j]; soit cle = @2[p];
+        si (cle >> 125) == 0 && ((cle - 1) >> 120) == e {
+            soit a = (cle - 1) & 0xFFFFFFFFFFFF;
+            si cube_ < 0 { cube_ = a >> 18; }
+            si (a >> 18) == cube_ && longueur(q.pris) < 60000 { ajouter(q.pris, a & 0x3FFFF); ajouter(q.pris_v, @2[p + 1]); }
+        }
+    }
+    retour cube_;
+}
+
+// ---- voir : le cube va de -0,5 à 0,5 sur ses trois axes
+fonction voir(o: Oeil, x: flottant_64, y: flottant_64, z: flottant_64): Vu {
+    soit pr = x * o.sl + y * o.cl; soit d = pr * o.ct + z * o.st;
+    soit f = 3.6D / (3.6D - d) * o.ech;
+    retour Vu { x: o.ox + entier((x * o.cl - y * o.sl) * f), y: o.oy + entier((pr * o.st - z * o.ct) * f), z: entier(d * 4096.0D) };
+}
+// plus loin, plus près de la nuit (0 : tout près ; au plus 170)
+fonction loin(z) { retour borne(70 - z * 100 / 3000, 0, 170); }
+fonction signe(b): flottant_64 { retour si b { 0.5D } sinon { -0.5D }; }
+fonction coin(o: Oeil, k): Vu { retour voir(o, signe(k & 1), signe(k & 2), signe(k & 4)); }
+
+// le fond : une nuit qui s'éclaire au milieu
+fonction fond(u: su.Su, c: su.Case, q: Cube_) {
+    soit n = c.l * c.h; soit lg_ = u.l;
+    si q.fond_l != c.l || longueur(q.fond_) != n {
+        su.remplir(u, c.x, c.y, c.l, c.h, 0x0D1014);
+        orf.halo(u, c.x + c.l / 2, c.y + c.h * 48 / 100, max(c.l, c.h) * 62 / 100, 0x20303E, 230);
+        q.fond_ = tableau(n); q.fond_l = c.l;
+        pour j dans 0..c.h { pour i dans 0..c.l { q.fond_[j * c.l + i] = @su.su_image[(c.y + j) * lg_ + c.x + i]; } }
+        retour;
+    }
+    pour j dans 0..c.h { soit a = (c.y + j) * lg_ + c.x; soit b = j * c.l; pour i dans 0..c.l { @su.su_image[a + i] = q.fond_[b + i]; } }
+}
+// au sol : l'anneau gradué (64 traits, un pour 64 colonnes) et le triskèle, un bras pour le rouge, un pour le vert, un pour le bleu
+fonction sol(u: su.Su, o: Oeil, tour: flottant_64) {
+    soit z = -0.62D; soit nuit = 0x12181F;
+    pour a2 dans 0..2 {
+        soit r = si a2 { 0.70D } sinon { 0.75D }; soit av = voir(o, r, 0.0D, z);
+        pour k dans 1..97 { soit a = flottant_64(k) * 0.0654498469D; soit b = voir(o, r * cosinus(a), r * sinus(a), z); orf.brin(u, av.x, av.y, b.x, b.y, 9, su.meler(nuit, orf.OR_, si a2 { 60 } sinon { 110 })); av = b; }
+    }
+    pour k dans 0..64 {
+        soit a = flottant_64(k) * 0.0981747704D; soit g = k % 16 == 0; soit r = si g { 0.82D } sinon { 0.79D };
+        soit p1 = voir(o, 0.75D * cosinus(a), 0.75D * sinus(a), z); soit p2 = voir(o, r * cosinus(a), r * sinus(a), z);
+        orf.brin(u, p1.x, p1.y, p2.x, p2.y, 9, su.meler(nuit, orf.OR_, si g { 190 } sinon { 90 }));
+    }
+    pour b dans 0..3 {
+        // une spirale autour de son centre, qui s'ouvre et rejoint le milieu
+        soit t0 = flottant_64(b) * 2.0943951D + tour; soit cx = 0.345D * cosinus(t0); soit cy = 0.345D * sinus(t0); soit av = voir(o, 0.0D, 0.0D, z);
+        soit co = su.meler([0xE0503C, 0x4FC07A, 0x4C8CF0][b], orf.OR_, [70, 80, 20][b]);
+        pour k dans 0..73 {
+            soit t = flottant_64(k) / 72.0D; soit a = t0 + 3.14159265D + t * 11.4D; soit r = 0.345D * (1.0D - t * 0.93D);
+            soit p = voir(o, cx + r * cosinus(a), cy + r * sinus(a), z);
+            orf.brin(u, av.x, av.y, p.x, p.y, 30 - k / 5, su.meler(nuit, co, 150 - k / 2)); av = p;
+        }
+    }
+    soit m = voir(o, 0.0D, 0.0D, z); orf.brin(u, m.x - 1, m.y, m.x + 1, m.y, 44, su.meler(nuit, orf.OR_, 170));
+}
+// les arêtes et les coins : devant = 0, ceux du fond ; 1, les autres
+fonction torque(u: su.Su, o: Oeil, devant) {
+    pour k dans 0..12 {
+        soit axe = k / 4; soit w = k & 3; soit a = 0; soit b = 0;
+        si axe == 0 { a = w << 1; b = a | 1; } si axe == 1 { a = (w & 1) | ((w & 2) << 1); b = a | 2; } si axe == 2 { a = w; b = a | 4; }
+        soit p = coin(o, a); soit q = coin(o, b);
+        si (p.z + q.z > 0) == devant { orf.corde(u, p.x, p.y, q.x, q.y, si devant { 34 } sinon { 26 }, borne(150 + (p.z + q.z) * 90 / 5000, 70, 235)); }
+    }
+    pour k dans 0..8 {
+        soit p = coin(o, k);
+        si (p.z > 0) == devant { orf.bille(u, p.x, p.y, 88 + p.z * 24 / 4096, [0x2A2F38, 0xE0402E, 0x3FB56A, 0xF0C534, 0x3A78E0, 0xC24FC0, 0x3EC0CC, 0xF2EFE6][k], 26, 0x12181F, loin(p.z) * 2 / 3); }
+    }
+}
+// le point k du fil (64 points, un par bloc de 64 colonnes), entre -0,5 et 0,5 ; axe : 0, 1, 2
+fonction place_fil(q: Cube_, k, axe): flottant_64 { retour (flottant_64((q.fil[k] >> (8 * axe)) & 255) + 0.5D) / 4.0D - 0.5D; }
+// là où est la part t (0 à 1) du coin k : le fil tourne en rond d'un milieu à l'autre
+fonction courbe(q: Cube_, k, t: flottant_64, axe): flottant_64 {
+    soit b = place_fil(q, k, axe); soit a = si k > 0 { (place_fil(q, k - 1, axe) + b) / 2.0D } sinon { b }; soit c = si k < 63 { (b + place_fil(q, k + 1, axe)) / 2.0D } sinon { b };
+    soit v = 1.0D - t; retour a * v * v + b * 2.0D * t * v + c * t * t;
+}
+
+// montrer ; rend 0, ou ce que l'on a cliqué : 1000000 + une case de la paillasse, 2000000 + une ligne du texte, 1 + un mot
+fonction montrer(u: su.Su, place: su.Case, q: Cube_, k: pl.Paillasse, page: pg.Page, courante: texte, pas_, pas_n, tourne) {
+    soit v = u.liv; soit r = 0;
+    su.remplir(u, place.x, place.y, place.l, place.h, v.panneau); su.remplir(u, place.x, place.y, 1, place.h, v.ligne);
+    soit c = su.case_(place.x + 1, place.y, place.l - 1, place.h);
+    soit haut_ = su.haut(c, 34); soit mienne = la_mienne(q, k);
+    // la vue suit la paillasse (tous les paragraphes : Fischer ; un seul : sa molécule) tant que l'on n'en choisit pas une autre
+    si q.voulue != 2 && mienne + 2 != q.pas_vu >> 32 { q.voulue = -1; }
+    soit suivie = si q.voulue >= 0 { q.voulue } sinon si mienne >= 0 { 1 } sinon { 0 };
+    q.vue = su.onglets(u, su.case_(haut_.x, haut_.y, haut_.l, 34), ["Fischer", "Molécule", "Mots"], suivie);
+    si q.vue != suivie { q.voulue = q.vue; q.choix = -1; q.sur_ = -1; }
+    si q.vue == 1 && mienne < 0 { q.vue = 0; }
+    q.pas_vu = (q.pas_vu & 0xFFFFFFFF) | ((mienne + 2) << 32);
+    soit pied = su.bas(c, 50); su.remplir(u, pied.x, pied.y, pied.l, 1, v.ligne);
+    // tourner
+    si su.dedans(c, u.sx, u.sy) && u.clic && !u.voile { q.tire = 1; q.tx = u.sx; q.ty = u.sy; q.l0 = q.lacet; q.t0 = q.tangage; }
+    si q.tire && u.tenu { q.lacet = q.l0 + (u.sx - q.tx) * 7; q.tangage = borne(q.t0 + (u.sy - q.ty) * 5, 60, 1500); }
+    soit clic = 0;
+    si q.tire && !u.tenu { q.tire = 0; clic = abs(u.sx - q.tx) + abs(u.sy - q.ty) < 4; }
+    si tourne { q.lacet += 10; su.animer(u); }
+    // la perle sous la souris, d'après la dernière image
+    soit sur2 = -1; soit pres = 1000000;
+    si su.dedans(c, u.sx, u.sy) && !u.voile && !q.tire { pour i, x dans q.vx { soit d = (x - u.sx) * (x - u.sx) + (q.vy[i] - u.sy) * (q.vy[i] - u.sy); soit z = max(6, q.vr[i] + 3); si d <= z * z && d < pres { pres = d; sur2 = i; } } }
+    q.sur_ = sur2;
+    si clic && sur2 >= 0 {
+        q.choix = sur2;
+        si q.vue == 0 { r = 2000000 + max(0, q.mols[sur2].l); si q.mols[sur2].l < 0 { r = 2000000 + premiere_ligne(k, page); } }
+        si q.vue == 1 { soit g = q.mols[mienne].rangs[sur2]; si g >= 0 { r = 1000000 + g; } }
+        si q.vue == 2 { r = 1 + sur2; }
+    }
+    // l'image ne se refait que si quelque chose a bougé
+    si q.vue == 2 && q.etage != 0 && pas_ && (q.pas_vu & 0xFFFFFFFF) != pas_n + 1 { lire_memoire(q, q.etage); q.pas_vu = (q.pas_vu & (0xFFFFFFFF << 32)) | (pas_n + 1); q.neuve += 1; }
+    soit choisi = si q.vue == 1 { k.choix } sinon { q.choix };
+    soit mc = 0; si q.vue == 2 { mc = pg.couper(courante); }
+    soit cle = q.vue; pour x dans [q.lacet, q.tangage, c.x, c.y, c.l, c.h, q.sur_ + 1, choisi + 1, q.etage, mienne + 1, q.neuve, pas_, mc] { cle = (cle * 0x100000001B3 ^ x) & 0xFFFFFFFFFFFFFFFF; }
+    soit n = c.l * c.h; soit lg_ = u.l;
+    si c.l < 80 || c.h < 80 { retour r; }
+    si cle == q.cle && longueur(q.tampon) >= n {
+        pour j dans 0..c.h { soit a = (c.y + j) * lg_ + c.x; soit b = j * c.l; pour i dans 0..c.l { @su.su_image[a + i] = q.tampon[b + i]; } }
+    } sinon {
+        dessiner(u, c, q, k, mienne, choisi, courante, pas_);
+        si longueur(q.tampon) < n { q.tampon = tableau(n); }
+        pour j dans 0..c.h { soit a = (c.y + j) * lg_ + c.x; soit b = j * c.l; pour i dans 0..c.l { q.tampon[b + i] = @su.su_image[a + i]; } }
+        q.cle = cle;
+    }
+    si q.vue == 2 {
+        pour i dans 0..4 {
+            soit b = su.case_(c.x + 12 + 32 * i, c.y + c.h - 36, 28, 26); soit t = su.toucher(u, b);
+            si t == 3 { q.etage = i; q.choix = -1; q.pas_vu = q.pas_vu & (0xFFFFFFFF << 32); }
+            su.cadre(u, b, 6, si q.etage == i { v.accent } sinon si t != 0 { v.brume } sinon { v.ligne }, si q.etage == i { 0x3A2F17 } sinon { v.carte });
+            su.etiquette(u, b, texte(i), si q.etage == i { v.accent_haut } sinon { v.brume }, q.etage == i, 1);
+            su.aide(u, b, ["l'étage 0 : l'ADN du programme", "l'étage 1 : l'image, les grands volumes", "l'étage 2 : la mémoire à la main", "l'étage 3 : les objets, les tableaux, les textes"][i]);
+        }
+    }
+    dire(u, pied, q, k, mienne, courante, pas_);
+    retour r;
+}
+fonction premiere_ligne(k: pl.Paillasse, p: pg.Page) { pour l dans pl.lignes_du_bloc(k, p, pl.le_programme()) { si pl.fin_code(p.lignes[l].t) > 0 { retour l; } } retour 0; }
+
+// ce que l'on voit, en une ou deux lignes
+fonction dire(u: su.Su, pied: su.Case, q: Cube_, k: pl.Paillasse, mienne, courante: texte, pas_) {
+    soit v = u.liv; soit t1 = ""; soit t2 = ""; soit x = pied.x + 14; soit w = pied.l - 28;
+    si q.vue == 0 {
+        soit i = si q.sur_ >= 0 { q.sur_ } sinon { mienne };
+        si longueur(q.mols) == 0 { t1 = "Pas encore de paragraphe."; }
+        sinon si i >= 0 && i < longueur(q.mols) {
+            soit m = q.mols[i]; t1 = m.nom + " : masse " + texte(m.masse) + ", colonne " + texte(m.col);
+            t2 = si m.jumeau != "" { "fait la même chose que " + m.jumeau } sinon { at.role(m.role) + ", " + texte(longueur(m.atomes)) + " atomes" };
+        } sinon { t1 = texte(longueur(q.mols)) + " paragraphes, du plus léger au plus lourd"; soit d = 0; pour m dans q.mols { d += m.jumeau != ""; } t2 = si d > 0 { texte(d) + si d > 1 { " font la même chose qu'un autre" } sinon { " fait la même chose qu'un autre" } } sinon { "un clic mène au paragraphe" }; }
+    }
+    si q.vue == 1 {
+        soit m = q.mols[mienne];
+        si q.sur_ >= 0 && q.sur_ < longueur(m.atomes) {
+            soit g = m.rangs[q.sur_]; soit a = decouper(m.atomes[q.sur_], "·"); t1 = remplacer(m.atomes[q.sur_], "·", "") + " : " + at.role(a[0]); pour i dans 1..longueur(a) { t1 += " + " + at.role(a[i]); }
+            t2 = si g >= 0 && g < longueur(k.cases) { k.cases[g].quoi } sinon { "" };
+        } sinon { t1 = m.nom + " : masse " + texte(m.masse) + ", colonne " + texte(m.col) + " du cube"; t2 = si m.jumeau != "" { "fait la même chose que " + m.jumeau } sinon { "#" + su.hexa(m.sig, 16) }; }
+    }
+    si q.vue == 2 {
+        soit n = longueur(q.m.v);
+        si q.etage == 0 {
+            si n == 0 { t1 = "Enregistre ou lance : le programme"; t2 = "prend sa place dans le cube."; }
+            sinon si q.sur_ >= 0 && q.sur_ < n { t1 = "mot " + texte(q.sur_) + ", dans " + fonction_du_mot(q, q.sur_); t2 = "#" + su.hexa(q.m.v[q.sur_], 32); }
+            sinon { t1 = texte(n) + " mots dans l'ADN"; pour i, z dans q.m.noms { si z == courante { t2 = "en or : " + courante + ", " + texte(q.m.fins[i] - q.m.debuts[i]) + " mots"; } } }
+        } sinon si !pas_ { t1 = "La mémoire se voit pendant"; t2 = "le pas à pas (F7)."; }
+        sinon { n = longueur(q.pris); t1 = si n == 0 { "rien de pris à cet étage" } sinon { texte(n) + " mots pris" }; si q.sur_ >= 0 && q.sur_ < n { t2 = "#" + su.hexa(q.pris_v[q.sur_], 32); } }
+    }
+    su.etiquette(u, su.case_(x, pied.y + 5, w, 20), t1, v.lin, 0, 0);
+    si t2 != "" { su.etiquette(u, su.case_(x, pied.y + 25, w, 20), t2, si contient_texte(t2, "même chose") { v.accent_haut } sinon { v.brume }, 0, 0); }
+}
+fonction fonction_du_mot(q: Cube_, k): texte { pour i, a dans q.m.debuts { si k >= a && k < q.m.fins[i] { retour q.m.noms[i]; } } retour "le départ"; }
+
+// ---- l'image entière
+fonction dessiner(u: su.Su, c: su.Case, q: Cube_, k: pl.Paillasse, mienne, choisi, courante: texte, pas_) {
+    soit garde = u.coupe; u.coupe = su.commun(garde, c);
+    soit la = flottant_64(q.lacet) / 1000.0D; soit ta = flottant_64(q.tangage) / 1000.0D;
+    soit o = Oeil { cl: cosinus(la), sl: sinus(la), ct: cosinus(ta), st: sinus(ta), ech: flottant_64(min(c.l, c.h) * 16) * 0.555D, ox: 16 * (c.x + c.l / 2), oy: 16 * (c.y + c.h * 45 / 100) };
+    q.vx = []; q.vy = []; q.vr = [];
+    fond(u, c, q); sol(u, o, la * 0.5D); torque(u, o, 0);
+    si q.vue == 0 { collier(u, o, q, mienne); }
+    si q.vue == 1 { molecule(u, o, q, k, mienne, choisi); }
+    si q.vue == 2 { points(u, o, q, c, courante, pas_, choisi); }
+    torque(u, o, 1);
+    si q.vue == 0 { noms_(u, q, mienne); }
+    // le nom du paragraphe, gravé, dans la couleur de son rôle
+    si q.vue == 1 { q.burin.teinte = at.teinte(q.mols[mienne].role); soit h = 20; tantque h > 9 && gr.largeur_gravee(u, q.burin, q.mols[mienne].nom, h) > c.l - 28 { h -= 1; } gr.graver(u, q.burin, c.x + 14, c.y + 14, q.mols[mienne].nom, h); }
+    u.coupe = garde;
+}
+// ce qui se dessine dans le cube, du plus loin au plus près : la clé porte la distance, puis le numéro
+fonction rang_(z, n) { retour ((z + 100000) << 32) | n; }
+
+// Fischer : le fil d'or, et ses perles
+fonction collier(u: su.Su, o: Oeil, q: Cube_, mienne) {
+    soit px: entier[] = []; soit py: entier[] = []; soit pz: entier[] = []; soit cles: entier[] = [];
+    pour k dans 0..64 {
+        pour t dans 0..5 + (k == 63) {
+            soit f = flottant_64(t) / 5.0D; soit a = voir(o, courbe(q, k, f, 0), courbe(q, k, f, 1), courbe(q, k, f, 2));
+            ajouter(px, a.x); ajouter(py, a.y); ajouter(pz, a.z);
+        }
+    }
+    pour i dans 0..longueur(px) - 1 { ajouter(cles, rang_((pz[i] + pz[i + 1]) / 2, i)); ajouter(cles, rang_((pz[i] + pz[i + 1]) / 2 - 420, 50000 + i)); }
+    soit bz: entier[] = [];
+    pour i, m dans q.mols {
+        soit k = m.col >> 6; soit f = flottant_64(m.col & 63) / 64.0D; soit a = voir(o, courbe(q, k, f, 0), courbe(q, k, f, 1), courbe(q, k, f, 2));
+        soit n = longueur(m.atomes); soit g = 0; tantque n > 1 { g += 1; n = n >> 1; }
+        ajouter(q.vx, a.x >> 4); ajouter(q.vy, a.y >> 4); ajouter(q.vr, 4 + g * 9 / 10); ajouter(bz, a.z);
+        ajouter(cles, rang_(a.z + 40, 100000 + i));
+    }
+    trier(cles);
+    pour x dans cles {
+        soit i = x & 0xFFFFFFFF;
+        si i < 100000 { 
+            // un liseré de nuit sous le fil : là où il se croise, celui de devant passe par-dessus, comme dans un entrelacs
+            soit lis = i >= 50000; si lis { i -= 50000; }
+            soit g = 24 + pz[i] * 8 / 3000;
+            si lis { orf.brin(u, px[i], py[i], px[i + 1], py[i + 1], g + 22, 0x141B23); continuer; }
+            orf.brin(u, px[i], py[i], px[i + 1], py[i + 1], g, su.meler(orf.or_(165), 0x12181F, 20 + loin(pz[i]) * 4 / 5)); continuer;
+        }
+        i -= 100000; soit m = q.mols[i]; soit vive = i == mienne || i == q.sur_;
+        si vive { orf.halo(u, q.vx[i], q.vy[i], 26 + q.vr[i], at.teinte(m.role), 190); }
+        orf.bille(u, 16 * q.vx[i] + 8, 16 * q.vy[i] + 8, 16 * q.vr[i] + 24 * vive, at.teinte(m.role), 20 + 10 * vive, 0x12181F, si vive { 0 } sinon { loin(bz[i]) * 3 / 5 });
+    }
+}
+// le nom des perles : toutes si elles sont peu, sinon celle du curseur et celle de la souris
+fonction noms_(u: su.Su, q: Cube_, mienne) {
+    soit peu = longueur(q.mols) <= 12;
+    pour tour dans 0..2 {
+        pour i, m dans q.mols {
+            soit vive = i == mienne || i == q.sur_;
+            si vive != tour || (!vive && !peu) { continuer; }
+            soit w = su.largeur(m.nom, 0) + 14; soit b = su.case_(q.vx[i] - w / 2, q.vy[i] - q.vr[i] - 26, w, 20);
+            su.carton(u, b, 6, 0x0D1014, si vive { 220 } sinon { 120 }); su.ecrit(u, b.x + 7, b.y, m.nom, si vive { u.liv.accent_haut } sinon { 0xB9C0CA }, 0);
+        }
+    }
+}
+// Molécule : les atomes du paragraphe, à la suite sur le fil ; ce qu'une case fait en plus est accroché à côté (les bras de la croix de Fischer)
+fonction molecule(u: su.Su, o: Oeil, q: Cube_, k: pl.Paillasse, mienne, choisi) {
+    soit m = q.mols[mienne]; soit n = min(longueur(m.atomes), 600);
+    soit bas_: entier[] = [255, 255, 255]; soit hauts: entier[] = [0, 0, 0]; soit pl_: entier[] = []; soit pris = dico_nombres();
+    pour i dans 0..n { soit p = fi.case_du_fil(m.rang + i, 8); ajouter(pl_, p); ranger(pris, p, 1); pour a dans 0..3 { soit w = (p >> (8 * a)) & 255; bas_[a] = min(bas_[a], w); hauts[a] = max(hauts[a], w); } }
+    soit cote = 1; pour a dans 0..3 { cote = max(cote, hauts[a] - bas_[a]); }
+    soit pas = 0.80D / flottant_64(max(2, cote)); soit rayon = borne(entier(pas * o.ech * 0.30D), 40, 256);
+    soit vus: Vu[] = []; soit cles: entier[] = []; soit ax: entier[] = []; soit ay: entier[] = []; soit az: entier[] = []; soit at_: texte[] = []; soit am: entier[] = [];
+    soit mi: flottant_64[] = [0.0D, 0.0D, 0.0D]; pour a dans 0..3 { mi[a] = flottant_64(bas_[a] + hauts[a]) / 2.0D; }
+    pour i, p dans pl_ {
+        soit x = (flottant_64(p & 255) - mi[0]) * pas; soit y = (flottant_64((p >> 8) & 255) - mi[1]) * pas; soit z = (flottant_64(p >> 16) - mi[2]) * pas;
+        soit w = voir(o, x, y, z); ajouter(vus, w); ajouter(cles, rang_(w.z, i)); ajouter(q.vx, w.x >> 4); ajouter(q.vy, w.y >> 4); ajouter(q.vr, rayon >> 4);
+        // les atomes en plus : dans une case voisine libre
+        soit l = decouper(m.atomes[i], "·"); soit d = 0;
+        pour e dans 1..longueur(l) {
+            tantque d < 6 { soit v = p + [1, 256, 65536, -1, -256, -65536][d]; d += 1; si !existe(pris, v) { ranger(pris, v, 1); arrêter; } }
+            soit s = si d > 3 { -0.52D } sinon { 0.52D }; soit g = (d + 2) % 3;
+            soit s2 = voir(o, x + si g == 0 { s * pas } sinon { 0.0D }, y + si g == 1 { s * pas } sinon { 0.0D }, z + si g == 2 { s * pas } sinon { 0.0D });
+            ajouter(ax, s2.x); ajouter(ay, s2.y); ajouter(az, s2.z); ajouter(at_, l[e]); ajouter(am, i); ajouter(cles, rang_(s2.z, 200000 + longueur(ax) - 1)); ajouter(cles, rang_((s2.z + w.z) / 2 - 30, 300000 + longueur(ax) - 1));
+        }
+        si i > 0 { ajouter(cles, rang_((w.z + vus[i - 1].z) / 2 - 20, 100000 + i)); }
+    }
+    trier(cles);
+    pour x dans cles {
+        soit i = x & 0xFFFFFFFF;
+        si i >= 300000 { i -= 300000; soit w = vus[am[i]]; orf.brin(u, ax[i], ay[i], w.x, w.y, max(14, rayon / 6), su.meler(0xB8BEC8, 0x12181F, 60 + loin(az[i]))); continuer; }
+        si i >= 200000 { i -= 200000; orf.bille(u, ax[i], ay[i], max(36, rayon * 58 / 100), at.teinte(at_[i]), 10, 0x12181F, loin(az[i]) / 2); si rayon >= 230 { lettre_(u, ax[i], ay[i], at_[i], 0); } continuer; }
+        si i >= 100000 { i -= 100000; soit a = vus[i - 1]; soit b = vus[i]; orf.corde(u, a.x, a.y, b.x, b.y, max(20, rayon / 5), borne(200 + a.z / 40, 110, 240)); continuer; }
+        soit w = vus[i]; soit l = decouper(m.atomes[i], "·"); soit g = m.rangs[i]; soit vive = i == q.sur_ || (choisi > 0 && g == choisi - 1);
+        si vive { orf.halo(u, w.x >> 4, w.y >> 4, (rayon >> 4) + 30, at.teinte(l[0]), 220); }
+        orf.bille(u, w.x, w.y, rayon + 16 * vive, at.teinte(l[0]), 18 + 14 * vive, 0x12181F, si vive { 0 } sinon { loin(w.z) / 2 });
+        si rayon >= 140 { lettre_(u, w.x, w.y, l[0], 1); }
+    }
+}
+fonction lettre_(u: su.Su, x16, y16, a: texte, gras) { su.ecrit(u, (x16 >> 4) - su.largeur(a, gras) / 2, (y16 >> 4) - 10, a, 0x14161B, gras); }
+
+// Mots : chacun à son adresse, coupée en trois (bleu, vert, rouge) ; la loupe montre le plus petit cube qui les contient tous
+fonction points(u: su.Su, o: Oeil, q: Cube_, c: su.Case, courante: texte, pas_, choisi) {
+    soit e = q.etage; soit n = si e == 0 { longueur(q.m.v) } sinon si pas_ { longueur(q.pris) } sinon { 0 };
+    soit d1 = -1; soit d2 = -1;
+    si e == 0 { pour i, z dans q.m.noms { si z == courante { d1 = q.m.debuts[i]; d2 = q.m.fins[i]; } } }
+    soit b = 3; soit plus = n;
+    si e != 0 { plus = 0; pour a dans q.pris { plus = max(plus, a + 1); } }
+    tantque (1 << (3 * b)) < plus && b < 6 { b += 1; }
+    soit cote = 1 << b; soit w = cote - 1; soit cles: entier[] = []; soit z_: entier[] = []; soit pas = 1.0D / flottant_64(cote); soit ray = max(18, entier(o.ech * pas) * 30 / 100);
+    pour i dans 0..n {
+        soit a = si e == 0 { i } sinon { q.pris[i] }; a = a & ((1 << (3 * b)) - 1);
+        soit p = voir(o, (flottant_64((a >> (2 * b)) & w) + 0.5D) * pas - 0.5D, (flottant_64((a >> b) & w) + 0.5D) * pas - 0.5D, (flottant_64(a & w) + 0.5D) * pas - 0.5D);
+        ajouter(q.vx, p.x >> 4); ajouter(q.vy, p.y >> 4); ajouter(q.vr, ray >> 4); ajouter(z_, p.z); ajouter(cles, rang_(p.z, i));
+        si i == d1 || i == choisi { orf.halo(u, p.x >> 4, p.y >> 4, 30, orf.OR_, 90); }
+    }
+    trier(cles);
+    pour x dans cles {
+        soit i = x & 0xFFFFFFFF; soit m = si e == 0 { q.m.v[i] } sinon { q.pris_v[i] }; soit sien = d1 >= 0 && i >= d1 && i < d2; soit vive = i == q.sur_ || i == choisi;
+        soit co = si sien { 0xFFCB52 } sinon { couleur_mot(m) };
+        orf.bille(u, 16 * q.vx[i] + 8, 16 * q.vy[i] + 8, ray + 24 * vive, co, si vive { 20 } sinon { 0 }, 0x12181F, si vive { 0 } sinon { loin(z_[i]) });
+    }
+}

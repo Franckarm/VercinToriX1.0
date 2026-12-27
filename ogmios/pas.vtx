@@ -1,0 +1,204 @@
+// machine : lugus
+// Le pas à pas d'Ogmios : le programme joué ligne après ligne par la machine Lugus écrite en vtx (lugus/lugus.vtx), dans Ogmios même. « vtx pas » donne ses mots,
+// la place de ses lignes (code.pas), ses fonctions et leurs variables (code.sym). Le cadre d'une fonction (r13) garde l'ancien cadre, puis l'adresse de retour ; ses
+// variables sont dessous, ses paramètres dessus. Une valeur s'écrit comme le programme l'entend.
+importer "../sucellos/su.vtx" comme su;
+importer "../sucellos/page.vtx" comme pg;
+importer "marche.vtx" comme ma;
+importer "../lugus/lugus.vtx" comme lg;
+
+structure Var_ { nom: texte, place, sorte: texte }
+structure Fonc { nom: texte, debut, ligne, prelude, vars: Var_[] }
+structure Vue { nom: texte, v: texte, titre, change }                                 // une ligne du panneau : un titre (une fonction), ou une variable
+structure Pas {
+    etat, nom: texte, ligne, lignes: entier[], foncs: Fonc[], points: entier[], dit: texte, vues: Vue[], haut, console: pg.Page, version, joues      // etat : 0 rien, 1 arrêté à une ligne, 2 fini, 3 une erreur
+}
+fonction neuf(): Pas {
+    soit p = Pas { nom: "", lignes: [], foncs: [], points: [], dit: "", vues: [], console: pg.neuve("") };
+    p.console.nue = 1; p.console.lecture = 1;
+    retour p;
+}
+
+// ---- charger : rend 1, ou 0 (ce que vtx en a dit : p.dit)
+fonction charger(p: Pas, s: ma.Systeme, nom: texte, entrees: texte, version) {
+    ecrire_fichier(s.t + "code.pas", ""); ecrire_fichier(s.t + "code.sym", "");
+    lancer(si s.windows { "chcp 65001 >nul & " } sinon { "" } + ma.entre(s.vtx) + " pas " + ma.entre(nom) + " " + ma.entre(s.t) + " > " + ma.entre(s.t + "pas.dit") + " 2>&1");
+    soit t = lire_fichier(s.t + "code.pas") sinon "";
+    p.dit = remplacer(lire_fichier(s.t + "pas.dit") sinon "", "\r", "");
+    p.etat = 0; p.vues = [];
+    si t == "" { retour 0; }
+    soit d = decouper(t, ";");
+    soit mots: entier[] = [];
+    pour x dans decouper(d[0], ",") { ajouter(mots, nombre(x) sinon 0); }
+    // la place des lignes : une adresse (en demi-mots), sa ligne ; 0 : pas le début d'une ligne
+    p.lignes = tableau(2 * longueur(mots) + 2);
+    soit q = decouper(d[1], ","); soit i = 0;
+    tantque i + 1 < longueur(q) {
+        soit a = nombre(q[i]) sinon 0; soit l = nombre(q[i + 1]) sinon 0;
+        si a < longueur(p.lignes) && p.lignes[a] == 0 { p.lignes[a] = l; }
+        i += 2;
+    }
+    p.foncs = [];
+    pour x dans decouper(lire_fichier(s.t + "code.sym") sinon "", "\n") {
+        soit m = decouper(x, "|");
+        si longueur(m) >= 5 && m[0] == "F" { ajouter(p.foncs, Fonc { nom: m[1], debut: nombre(m[2]) sinon 0, ligne: nombre(m[3]) sinon 0, prelude: m[4] == "p", vars: [] }); }
+        si longueur(m) >= 4 && m[0] == "V" && longueur(p.foncs) > 0 {
+            soit pl = si commence_par(m[2], "-") { 0 - (nombre(sous_texte(m[2], 1, longueur(m[2]))) sinon 0) } sinon { nombre(m[2]) sinon 0 };
+            // les paramètres d'abord, puis les variables dans l'ordre du texte
+            soit vs = p.foncs[longueur(p.foncs) - 1].vars; soit k = 0;
+            tantque k < longueur(vs) && rang(vs[k].place) < rang(pl) { k += 1; }
+            inserer(vs, k, Var_ { nom: m[1], place: pl, sorte: m[3] });
+        }
+    }
+    soit ent: entier[] = [];
+    pour x dans decouper(entrees, " ") { si x != "" { ajouter(ent, nombre(x) sinon 0); } }
+    lg.lg_charger(mots, ent);
+    p.etat = 1; p.ligne = 0; p.nom = nom; p.version = version; p.joues = 0; p.haut = 0;
+    pg.dire(p.console, "");
+    avancer(p, 0);
+    retour 1;
+}
+fonction rang(place) { retour si place > 0 { 0 - place } sinon { 1000000 - place }; }
+
+// jouer jusqu'à une autre ligne (0), sans entrer dans les fonctions (1), jusqu'à la sortie de celle-ci (2), jusqu'à un point d'arrêt ou au bout (3)
+fonction avancer(p: Pas, mode) {
+    si p.etat != 1 { retour; }
+    // un point d'arrêt sur une ligne sans rien à jouer (vide, une accolade) vaut pour la première qui suit
+    soit arrets: entier[] = [];
+    pour x dans p.points { soit l = 0; pour q dans p.lignes { si q >= x && (l == 0 || q < l) { l = q; } } si l != 0 { ajouter(arrets, l); } }
+    soit sp0 = lg.lg_reg(14); soit pc0 = @2[lg.LG_R + lg.LG_PC]; soit l0 = p.ligne; soit n = 0; soit fin_ = 0; soit m = longueur(p.lignes); soit limite = horloge() + 4000;
+    tantque fin_ == 0 {
+        si lg.lg_pas() == 0 { fin_ = 2; arrêter; }
+        n += 1;
+        soit pc = @2[lg.LG_R + lg.LG_PC];
+        si pc < m && p.lignes[pc] != 0 {
+            soit l = p.lignes[pc]; soit sp = lg.lg_reg(14);
+            si l != l0 || pc == pc0 || sp != sp0 {
+                si mode == 0 || (mode == 1 && sp >= sp0) || (mode == 2 && sp > sp0) || contient(arrets, l) { p.ligne = l; fin_ = 1; }
+            }
+        }
+        si n % 65536 == 0 && horloge() > limite { fin_ = 3; }
+    }
+    p.joues += n;
+    si fin_ == 2 {
+        p.etat = si @2[lg.LG_R + lg.LG_ARRET] == 2 { 3 } sinon { 2 };
+        p.dit = si p.etat == 3 { "arrêté : " + erreur_dite() } sinon { "fini" };
+        si p.etat == 2 { p.ligne = 0; }
+    } sinon si fin_ == 3 { p.dit = "il tourne toujours : F9 pour continuer"; } sinon { p.dit = "arrêté avant la ligne " + texte(p.ligne); }
+    regarder(p);
+    si p.etat == 2 { p.vues = []; }
+}
+fonction erreur_dite(): texte { soit t: texte = @2[lg.LG_R + lg.LG_ERR]; retour t; }
+
+// ---- les valeurs
+constante MONTRES = 12;
+fonction signe(v): texte { retour texte(v); }
+fonction belnap(v): texte { si v >= 0 && v <= 3 { retour ["inconnu", "faux", "vrai", "variable"][v]; } retour texte(v); }
+fonction le_texte(a): texte {
+    si a == 0 { retour "(pas encore)"; }
+    soit n = lg.lg_lire(a);
+    si n < 0 || n > 1000000 { retour "?"; }
+    soit m: texte[] = ["\""];
+    pour i dans 0..min(n, 60) { ajouter(m, car_texte(lg.lg_lire(a + 1 + i) & 0x1FFFFF)); }
+    ajouter(m, "\"");
+    si n > 60 { ajouter(m, "… (" + texte(n) + " caractères)"); }
+    retour assembler(m, "");
+}
+constante E3 = 13835058055282163712;                    // le début de l'étage 3
+// les cases d'un tableau : sa poignée garde sa longueur, sa capacité, la place de ses cases ; -1 : ce n'en est pas un
+fonction taille_de(h) {
+    si h < E3 || h >= E3 + 4611686018427387904 { retour -1; }
+    soit p = E3 | (h & 0xFFFFFFFFFFFF); soit n = lg.lg_lire(p); soit cap = lg.lg_lire(p + 1); soit d = lg.lg_lire(p + 2);
+    si n < 0 || n > cap || cap > 1073741824 || d < 0 || d > 0xFFFFFFFFFFFF { retour -1; }
+    retour n;
+}
+fonction case_de(h, i) { retour lg.lg_lire(E3 | (lg.lg_lire((E3 | (h & 0xFFFFFFFFFFFF)) + 2) + i)); }
+fonction est_un_texte(a) {
+    si a <= 0 || (a >= 4611686018427387904 && a < E3) || a >= E3 + 4611686018427387904 { retour 0; }
+    soit n = lg.lg_lire(a);
+    si n < 0 || n >= 100000 { retour 0; }
+    pour i dans 0..min(n, 8) { soit x = lg.lg_lire(a + 1 + i); si x <= 0 || x >= 1114112 { retour 0; } }
+    retour 1;
+}
+fonction valeur(sorte: texte, v): texte {
+    si sorte == "t" { retour le_texte(v); }
+    si sorte == "q" { retour belnap(v); }
+    si sorte == "f" { retour texte(comme_flottant_64(v)); }
+    si sorte == "p" { retour "#" + su.hexa(v >> 96, 8) + "_" + su.hexa((v >> 64) & 0xFFFFFFFF, 8) + "_" + su.hexa((v >> 32) & 0xFFFFFFFF, 8) + "_" + su.hexa(v & 0xFFFFFFFF, 8); }
+    si sorte == "x" { retour texte(comme_flottant(v)); }
+    si commence_par(sorte, "r") { retour si v == 0 { "nul" } sinon { "une structure" }; }
+    soit n = taille_de(v);
+    si n < 0 { retour texte(v); }
+    // un tableau (le texte du programme ne dit pas toujours de quoi : on regarde)
+    soit s2 = "e"; si sorte == "tt" { s2 = "t"; } si sorte == "tf" { s2 = "f"; }
+    si s2 == "e" && n > 0 {
+        soit textes = 1;
+        pour i dans 0..min(n, MONTRES) { si !est_un_texte(case_de(v, i)) { textes = 0; } }
+        si textes { s2 = "t"; }
+    }
+    soit m: texte[] = [];
+    pour i dans 0..min(n, MONTRES) { ajouter(m, valeur_simple(s2, case_de(v, i))); }
+    retour "[" + assembler(m, ", ") + si n > MONTRES { ", … (" + texte(n) + " cases)]" } sinon { "]" };
+}
+fonction valeur_simple(sorte: texte, v): texte { si sorte == "t" { retour le_texte(v); } si sorte == "f" { retour texte(comme_flottant_64(v)); } si taille_de(v) >= 0 { retour "[…]"; } retour texte(v); }
+
+// la pile des appels, de la fonction en cours au programme, et leurs variables
+fonction fonction_en(p: Pas, pc) { soit r = -1; soit d = -1; pour i, f dans p.foncs { si f.debut <= pc && f.debut > d { r = i; d = f.debut; } } retour r; }
+fonction ligne_en(p: Pas, pc) { soit k = min(pc, longueur(p.lignes) - 1); tantque k >= 0 { si p.lignes[k] != 0 { retour p.lignes[k]; } k -= 1; } retour 0; }
+fonction regarder(p: Pas) {
+    soit avant: Vue[] = p.vues; p.vues = [];
+    soit cadre = lg.lg_reg(13); soit pc = @2[lg.LG_R + lg.LG_PC]; soit niveau = 0;
+    // au tout début d'une fonction, le cadre est encore celui de l'appelant : ses variables n'y sont pas encore
+    tantque niveau < 40 {
+        soit k = fonction_en(p, pc);
+        si k < 0 { arrêter; }
+        soit f = p.foncs[k]; soit entree = niveau == 0 && pc < f.debut + 2;
+        si !f.prelude {
+            ajouter(p.vues, Vue { nom: f.nom, v: si niveau == 0 { si p.ligne == 0 { "" } sinon { "ligne " + texte(p.ligne) } } sinon { "appelée ligne " + texte(ligne_en(p, pc)) }, titre: 1 });
+            si !entree { pour v dans f.vars { ajouter(p.vues, Vue { nom: v.nom, v: valeur(v.sorte, lg.lg_lire(cadre + v.place)) }); } }
+        }
+        si !entree {
+            si cadre == 0 { arrêter; }
+            soit ancien = lg.lg_lire(cadre); soit retour_ = lg.lg_lire(cadre + 1);
+            si ancien <= cadre || retour_ == 0 { arrêter; }
+            cadre = ancien; pc = retour_;
+        } sinon { soit r2 = lg.lg_lire(lg.lg_reg(14) + pc - f.debut); si r2 == 0 { arrêter; } pc = r2; }
+        niveau += 1;
+    }
+    // ce qui a changé depuis l'arrêt d'avant se voit
+    pour i, q dans p.vues { si !q.titre { q.change = 1; si i < longueur(avant) && avant[i].nom == q.nom && avant[i].v == q.v { q.change = 0; } } }
+    soit n = @2[lg.LG_R + lg.LG_NTXT]; soit m: texte[] = [];
+    pour i dans max(0, n - 20000)..n { ajouter(m, car_texte(@2[lg.LG_TXT + i])); }
+    pg.dire(p.console, assembler(m, ""));
+}
+fonction arreter_(p: Pas) { p.etat = 0; p.ligne = 0; p.vues = []; p.dit = ""; }
+fonction point(p: Pas, l) { soit i = indice(p.points, l); si i >= 0 { enlever(p.points, i); } sinon { ajouter(p.points, l); } }
+
+// le panneau : les boutons, les variables, ce que le programme écrit
+fonction montrer(u: su.Su, c: su.Case, p: Pas) {
+    soit v = u.liv; soit r = -1;
+    soit h = su.bords(su.haut(c, 40), 12, 5);
+    pour i, t dans ["Une ligne", "Par-dessus", "Sortir", "Continuer", "Arrêter"] {
+        soit q = su.gauche(h, 104); su.gauche(h, 8);
+        si su.bouton(u, q, t) { r = i; }
+        su.aide(u, q, ["F7 : jusqu'à la ligne suivante, en entrant dans les fonctions", "F8 : sans entrer dans les fonctions", "Maj+F8 : jusqu'au retour de cette fonction", "F9 : jusqu'à un point d'arrêt (un clic sur un numéro de ligne), ou au bout", "F6"][i]);
+    }
+    su.etiquette(u, su.bords(h, 8, 0), p.dit, si p.etat == 3 { v.faux_ } sinon { v.brume }, 0, 0);
+    soit d = su.bords(c, 12, 6); soit g = su.gauche(d, d.l * 3 / 5); su.gauche(d, 12);
+    // les variables
+    soit garde = u.coupe; u.coupe = su.commun(garde, g);
+    si su.dedans(g, u.sx, u.sy) && u.roue != 0 { p.haut -= u.roue * 60; }
+    p.haut = borne(p.haut, 0, max(0, longueur(p.vues) * 20 - g.h));
+    soit y = g.y - p.haut; soit col = 60;
+    pour q dans p.vues { si !q.titre { col = max(col, min(220, 8 * longueur(q.nom) + 40)); } }
+    pour q dans p.vues {
+        si y + 20 > g.y && y < g.y + g.h {
+            si q.titre { su.losange(u, g.x + 6, y + 10, 4, v.accent); su.ecrit(u, g.x + 18, y, q.nom, v.lin, 1); su.ecrit(u, g.x + 30 + su.largeur(q.nom, 1), y, q.v, v.brume, 0); }
+            sinon { pg.fixe(u, g.x + 18, y, q.nom, 0x9CC3E6); pg.fixe(u, g.x + col, y, q.v, si q.change { v.accent_haut } sinon { v.lin }); }
+        }
+        y += 20;
+    }
+    u.coupe = garde;
+    pg.montrer(u, d, p.console);
+    retour r;
+}

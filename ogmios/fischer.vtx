@@ -1,0 +1,95 @@
+// machine : lugus
+// Le rangement de Fischer dans Ogmios (chimie/fischer.py, docs/vtx-chimie.md) : un paragraphe est une molécule, une case est un atome. La masse de la molécule
+// choisit sa colonne, sa signature choisit sa place dans la colonne, ses atomes se suivent sur le fil, un par point du cube : l'ouverture d'abord.
+importer "../sucellos/page.vtx" comme pg;
+importer "atomes.vtx" comme at;
+
+constante FI_COLONNES = 4096;                                                          // le cube de 256 de côté : 4096 colonnes, de 4096 points chacune (16 de côté)
+
+// ---- le fil de Hilbert : le rang h, dans un cube de 2^b de côté, donne sa case (x, y, z rangés dans un mot : x | y << 8 | z << 16)
+fonction case_du_fil(h, b) {
+    soit x: entier[] = [0, 0, 0];
+    pour k dans 0..3 * b { x[k % 3] = x[k % 3] | (((h >> (3 * b - 1 - k)) & 1) << (b - 1 - k / 3)); }
+    soit t = x[2] >> 1;
+    x[2] = x[2] ^ x[1]; x[1] = x[1] ^ x[0]; x[0] = x[0] ^ t;
+    soit q = 2;
+    tantque q != 1 << b {
+        soit p = q - 1; soit i = 2;
+        tantque i >= 0 {
+            si (x[i] & q) != 0 { x[0] = x[0] ^ p; } sinon { soit w = (x[0] ^ x[i]) & p; x[0] = x[0] ^ w; x[i] = x[i] ^ w; }
+            i -= 1;
+        }
+        q = q << 1;
+    }
+    retour x[0] | (x[1] << 8) | (x[2] << 16);
+}
+
+// ---- la masse : celle des vrais atomes, arrondie
+fonction masse_de(a: texte) {
+    selon a {
+        "H" { retour 1; } "He" { retour 4; } "Li" { retour 7; } "C" { retour 12; } "N" { retour 14; } "O" { retour 16; } "F" { retour 19; } "Ne" { retour 20; } "Na" { retour 23; } "Mg" { retour 24; }
+        "Al" { retour 27; } "Si" { retour 28; } "P" { retour 31; } "S" { retour 32; } "Cl" { retour 35; } "K" { retour 39; } "Fe" { retour 56; } "Cu" { retour 64; } "Zn" { retour 65; } "Ga" { retour 70; }
+        "Ag" { retour 108; } "Te" { retour 128; } "Cs" { retour 133; } "Au" { retour 197; } "Pb" { retour 207; } "Ra" { retour 226; }
+        autre { retour 12; }
+    }
+}
+fonction masse(l: texte[]) { soit m = 0; pour a dans l { pour x dans decouper(a, "·") { m += masse_de(x); } } retour m; }
+
+// ---- la signature : ce que fait le paragraphe, sans les noms qu'il se donne (deux paragraphes qui font la même chose ont la même), sans les blancs ni les commentaires
+fonction signature(lignes: texte[], nom: texte) {
+    soit noms = dico(); soit n = 0; soit h = 0xCBF29CE484222325; soit attend = 0; soit par_ = 0; soit der = ';';
+    pour i, l dans lignes {
+        soit k = 0; soit f = longueur(l); soit clos = 0; soit vu = 0; soit m0: texte = "";                        // m0 : le mot d'avant
+        si i == 0 { attend = 1; }                                                                      // la première ligne : ce que le paragraphe reçoit
+        tantque k < f {
+            soit x = car(l, k);
+            si k >= clos { clos = max(k, at.apres(l, k)); }                                              // dans un texte, ou un caractère : jusqu'à « clos »
+            soit dans_ = k < clos;
+            si !dans_ && x == '/' && k + 1 < f && car(l, k + 1) == '/' { k = f; continuer; }
+            si x == ' ' && !dans_ { k += 1; continuer; }
+            vu = 1;
+            si dans_ || !pg.de_nom(x) {
+                h = meler_(h, x); der = x;
+                si i == 0 && par_ == 0 { attend = x == '(' || x == ','; si x == ')' { par_ = 1; attend = 0; } }
+                m0 = ""; k += 1; continuer;
+            }
+            soit j = k; tantque j < f && pg.de_nom(car(l, j)) { j += 1; }
+            soit m = sous_texte(l, k, j); soit suite = 0; si j < f { suite = car(l, j); }
+            si (i == 0 && attend && suite != '(') || m0 == "soit" || m0 == "pour" { si !existe(noms, m) && m != "chaque" { ranger(noms, m, n); n += 1; } }
+            si m == nom { h = meler_(h, 7001); }
+            sinon si existe(noms, m) && (k == 0 || car(l, k - 1) != '.') { h = meler_(h, 8000 + trouver(noms, m)); }
+            sinon { pour y dans m { h = meler_(h, y); } h = meler_(h, 7000); }
+            attend = 0; m0 = m; k = j; der = 0;
+        }
+        si vu && der != ';' && der != '{' && der != '}' { h = meler_(h, ';'); der = ';'; }                  // la fin d'une ligne vaut « ; » ; une ligne vide ne compte pas
+    }
+    h = h ^ (h >> 29); h = (h * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF; retour h ^ (h >> 32);
+}
+// un paragraphe écrit sur une seule ligne : sans l'accolade qui le finit (celle d'un paragraphe de plusieurs lignes n'est pas comptée non plus)
+fonction ouverte(t: texte, seule): texte {
+    si !seule { retour t; }
+    soit i = 0; soit n = longueur(t); soit der = -1;
+    tantque i < n {
+        soit ap = at.apres(t, i); si ap != i { i = ap; continuer; }
+        si car(t, i) == '/' && i + 1 < n && car(t, i + 1) == '/' { arrêter; }
+        si car(t, i) == '}' { der = i; }
+        i += 1;
+    }
+    retour si der < 0 { t } sinon { sous_texte(t, 0, der) };
+}
+fonction meler_(h, x) { retour ((h ^ x) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF; }
+
+// ---- la place. Les 4096 colonnes sont partagées selon la fréquence des masses, mesurée une fois pour toutes sur 2 781 paragraphes (le dépôt de Vercintorix, décembre 2026) :
+//      une masse courante a beaucoup de colonnes, une masse rare en a peu ; l'ordre des masses est gardé, et la place d'un paragraphe ne dépend que de lui.
+fonction masses_connues(): entier[] {
+    retour [5, 5, 5, 5, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 19, 19, 19, 19, 19, 19, 19, 19, 25, 25, 28, 29, 31, 31, 31, 31, 31, 31, 32, 33, 33, 37, 38, 39, 40, 41, 41, 43, 45, 47, 47, 48, 49, 49, 49, 51, 53, 55, 58, 60, 61, 61, 62, 63, 64, 67, 71, 73, 73, 73, 73, 73, 73, 74, 75, 75, 75, 76, 79, 82, 83, 85, 85, 87, 87, 88, 89, 92, 93, 93, 95, 97, 98, 99, 102, 104, 105, 107, 109, 111, 115, 117, 119, 121, 124, 127, 130, 133, 137, 137, 138, 141, 145, 147, 150, 154, 156, 158, 161, 165, 169, 172, 175, 178, 182, 185, 186, 192, 195, 199, 200,
+            204, 205, 209, 210, 213, 215, 220, 223, 225, 229, 234, 237, 240, 242, 248, 249, 252, 254, 257, 259, 264, 267, 269, 273, 280, 286, 289, 294, 297, 304, 308, 313, 316, 319, 325, 332, 337, 341, 345, 350, 355, 361, 365, 372, 377, 386, 391, 401, 409, 418, 424, 430, 441, 451, 457, 464, 469, 480, 488, 497, 503, 510, 518, 526, 537, 548, 551, 559, 570, 582, 590, 599, 611, 620, 639, 650, 663, 678, 691, 702, 724, 730, 744, 764, 788, 800, 811, 828, 843, 867, 895, 916, 933, 961, 982, 1007, 1042, 1082, 1097, 1121, 1151, 1202, 1241, 1285, 1309, 1329, 1368, 1411, 1436, 1525, 1558, 1629, 1691, 1738, 1817, 1900, 1982, 2069, 2159, 2276, 2464, 2630, 2753, 3127, 3640, 4069, 5329, 8312];
+}
+fonction colonne(connues: entier[], m, sig) {
+    soit avant = 0; soit pareil = 0;
+    pour x dans connues { si x < m { avant += 1; } sinon si x == m { pareil += 1; } }
+    si pareil == 0 { avant = max(0, avant - 1); pareil = 1; }
+    retour avant * 16 + (sig >> 20) % (pareil * 16);
+}
+// le rang du premier atome sur le fil : dans sa colonne, là où dit la signature, sans en sortir
+fonction rang_du_fil(col, sig, atomes) { retour col * 4096 + sig % max(1, 4096 - atomes); }

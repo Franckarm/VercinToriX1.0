@@ -1689,6 +1689,11 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    le plus petit, les images aussi. L'erreur dite est celle du premier tour fautif. `vtx druide PROG.vtx` : chaque boucle, partagée ou non, et pourquoi.*
    *0.955 (27 décembre) : le cube va plus vite. Ce qui ne change pas sort de la boucle ; chaque cube nommé garde sa page ouverte dans une boucle calme ;
    un calcul qui finit par un masque hexadécimal se fait dans un seul registre. vtx se forge avec un tiers de mémoire en moins. Un clic bref ne se perd plus.*
+   *0.956 (27 décembre) : Sucellos 1.0 (la boîte à outils des fenêtres) et Ogmios 1.0, refait dessus. La paillasse au premier plan : une case est une
+   instruction, chaque geste réécrit le texte. L'atome d'une case dit son rôle ; les combinaisons (idée du créateur) font le rangement : à masse égale, 18
+   paragraphes au lieu de 60. Le cube est rangé comme Fischer : arêtes en torque, fil d'or en entrelacs, triskèle ; « existe déjà » quand deux paragraphes font
+   la même chose. Le texte porte les mêmes atomes dans sa marge. Des titres gravés, en lettres celtiques, gauloises, en ogham ou en runes. À faire ensuite : la
+   même règle de Fischer dans les deux compilateurs.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

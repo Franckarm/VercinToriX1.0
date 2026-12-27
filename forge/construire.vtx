@@ -332,51 +332,50 @@ fonction manque(nom: texte) {
     afficher("construire : il manque " + nom);
     quitter(1);
 }
-// 0.949 : un module recopié (k caractères en z) perd sa ligne « hex; » : Ogmios a la sienne, en tête (vtxc/ogmios_embarque.py)
-fonction sans_hex(z, k) {
-    soit j = 0;
-    soit saute = 0;
-    pour i dans 0..k {
-        si i == 0 || @2[z + i - 1] == 10 {
-            saute = i + 4 <= k && @2[z + i] == 'h' && @2[z + i + 1] == 'e' && @2[z + i + 2] == 'x' && @2[z + i + 3] == ';';
-        }
-        si saute == 0 {
-            @2[z + j] = @2[z + i];
-            j = j + 1;
-        }
-    }
-    retour j;
+// 0.956 : les livres (Ogmios, Sucellos, Lugus) : chacun dans une branche de livre(k) ; la même liste que vtxc/ogmios_embarque.py
+fonction livres(): texte[] {
+    retour ["ogmios/ogmios.vtx",
+            "ogmios/marche.vtx",
+            "ogmios/pas.vtx",
+            "ogmios/paillasse.vtx",
+            "ogmios/atomes.vtx",
+            "ogmios/fischer.vtx",
+            "ogmios/cube.vtx",
+            "ogmios/chat.vtx",
+            "sucellos/su.vtx",
+            "sucellos/page.vtx",
+            "sucellos/orfevre.vtx",
+            "sucellos/gravure.vtx",
+            "sucellos/chasse.vtx",
+            "sucellos/lettres.vtx",
+            "lugus/lugus.vtx",
+            "exemples128/phrases/composer.vtx",
+            "exemples128/phrases/conseil.vtx",
+            "exemples128/phrases/enumerations.vtx",
+            "exemples128/phrases/freinage.vtx",
+            "exemples128/phrases/guet.vtx",
+            "exemples128/phrases/quatre_verites.vtx",
+            "exemples128/phrases/remise.vtx",
+            "exemples128/phrases/supposons.vtx",
+            "exemples128/phrases/valeurs.vtx",
+            "exemples128/phrases/village.vtx"];
 }
-// Ogmios d'un seul tenant : ses deux importer remplacés par leurs fichiers
-fonction plus_ogmios(s: Suite, d: texte) {
-    soit n = charger(d + "ogmios/ogmios.vtx", AUX);
-    si n == 0 - 1 { manque(d + "ogmios/ogmios.vtx"); }
-    soit imp = "importer \"../lugus/lugus.vtx\";";
-    soit imp2 = "importer \"police.vtx\";";
-    soit p = 0;
-    tantque p < n {
-        soit i1 = chercher_en(AUX, n, p, imp);
-        soit i2 = chercher_en(AUX, n, p, imp2);
-        soit q = min(i1, i2);            // (-1 : le plus grand des nombres)
-        si q == 0 - 1 {
-            plus_cite(s, AUX + p, n - p);
-            p = n;
-        } sinon {
-            plus_cite(s, AUX + p, q - p);
-            soit z = AUX + 4194304;
-            soit k = 0;
-            si q == i1 {
-                plus(s, "// lugus/lugus.vtx, recopié :\\n");
-                k = charger(d + "lugus/lugus.vtx", z);
-                p = q + longueur(imp);
-            } sinon {
-                k = charger(d + "ogmios/police.vtx", z);
-                p = q + longueur(imp2);
-            }
-            si k == 0 - 1 { manque("lugus/lugus.vtx ou ogmios/police.vtx"); }
-            plus_cite(s, z, sans_hex(z, k));
-        }
+fonction plus_livres(s: Suite, d: texte) {
+    plus(s, "fonction livre(k): texte {\n");
+    pour k dans 0..longueur(livres()) {
+        soit nom: texte = livres()[k];
+        soit n = charger(d + nom, AUX);
+        si n == 0 - 1 { manque(d + nom); }
+        plus(s, "    si k == " + texte(k) + " { retour \"");
+        plus_cite(s, AUX, n);
+        plus(s, "\"; }\n");
     }
+    plus(s, "    retour \"\";\n}\nfonction livre_nom(k): texte {\n");
+    pour k2 dans 0..longueur(livres()) {
+        soit nom2: texte = remplacer(livres()[k2], "exemples128/phrases/", "exemples/");
+        plus(s, "    si k == " + texte(k2) + " { retour \"" + nom2 + "\"; }\n");
+    }
+    plus(s, "    retour \"\";\n}\n");
 }
 
 // ---- vtxc128.vtx et vtx.vtx refaits : rend 1 si l'un des deux a changé
@@ -413,17 +412,17 @@ fonction ranger_refait(d: texte, nom: texte, s: Suite, n, verifier) {
     }
     retour 1;
 }
-// 0.939 : l'outil : Ogmios, d'un seul tenant
+// 0.939 : l'outil ; 0.956 : ses livres
 fonction refaire_outil(d: texte, verifier) {
     soit nom = d + "vtxc/vtx.vtx";
     soit n = charger(nom, SRC);
     si n == 0 - 1 { manque(nom); }
     soit s = Suite { n: 0 };
-    soit tete = "fonction texte_ogmios() {\n    retour \"";
+    soit tete = "// 0.956 : les livres : Ogmios, Sucellos, Lugus, portés par la graine (vtxc/ogmios_embarque.py et forge/construire.vtx écrivent ce qui suit)\n";
     soit e = borne_de(n, 0, tete) + longueur(tete);
     plus_zone(s, SRC, e);
-    plus_ogmios(s, d);
-    soit p = borne_de(n, e, "\";\n}\n");
+    plus_livres(s, d);
+    soit p = borne_de(n, e, "// ---- fin des livres\n");
     plus_zone(s, SRC + p, n - p);
     retour ranger_refait(d, "vtx.vtx", s, n, verifier);
 }

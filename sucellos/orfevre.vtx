@@ -1,0 +1,108 @@
+// machine : lugus
+// L'orfèvre de Sucellos : l'or, l'émail et la lumière. Des formes rondes, dessinées point par point, au seizième de point : une bille d'émail cerclée d'or, un fil d'or,
+// une corde torsadée (le torque des Gaulois), un halo. Il sert au cube d'Ogmios ; une page peut l'appeler pour ses propres bijoux.
+importer "su.vtx" comme su;
+
+constante OR_CLAIR = 0xFFE3A0;
+constante OR_ = 0xE0A83E;
+constante OR_SOMBRE = 0x5A3C12;
+
+// un seizième de point : le point où il tombe (même à gauche de l'écran)
+fonction pt(v) { retour ((v + 1048576) >> 4) - 65536; }
+// l'or, du plus sombre (0) au plus clair (255)
+fonction or_(k) { retour si k < 128 { su.meler(OR_SOMBRE, OR_, borne(2 * k, 0, 255)) } sinon { su.meler(OR_, OR_CLAIR, borne(2 * k - 256, 0, 255)) }; }
+
+// une bille d'émail, de rayon r (en seizièmes), éclairée d'en haut à gauche ; cercle : l'épaisseur de son cercle d'or, en seizièmes (0 : sans) ; loin : sa part de nuit (0 à 255)
+fonction bille(u: su.Su, x16, y16, r, c, cercle, nuit, loin) {
+    soit t = r + cercle + 16; soit xa = max(pt(x16 - t), u.coupe.x); soit xb = min(pt(x16 + t) + 1, u.coupe.x + u.coupe.l);
+    soit ya = max(pt(y16 - t), u.coupe.y); soit yb = min(pt(y16 + t) + 1, u.coupe.y + u.coupe.h);
+    si xa >= xb || ya >= yb || r <= 0 { retour; }
+    soit cr = (c >> 16) & 255; soit cv = (c >> 8) & 255; soit cb = c & 255; soit lg = u.l; soit r2 = r * r; soit tout_ = r + cercle;
+    soit bord = (tout_ + 24) * (tout_ + 24);
+    pour y dans ya..yb {
+        pour x dans xa..xb {
+            soit dx = 16 * x + 8 - x16; soit dy = 16 * y + 8 - y16; soit d2 = dx * dx + dy * dy;
+            si d2 > bord { continuer; }
+            soit d = entier(racine(flottant_64(d2)));
+            soit k = borne((tout_ + 8 - d) * 16, 0, 255);
+            si k == 0 { continuer; }
+            soit q = 0;
+            si d <= r {
+                soit z = entier(racine(flottant_64(r2 - d2)));
+                // la lumière vient de (-5, -6, 6) : ce qu'elle éclaire, et son reflet
+                soit e = max(0, (z * 6 - dx * 5 - dy * 6) * 26 / r);                             // 0 à 256
+                soit f = 84 + e * 200 / 256;
+                soit rr = cr * f / 256; soit vv = cv * f / 256; soit bb = cb * f / 256;
+                soit s = max(0, e - 206) * 5; s = s * s / 256;                                   // le reflet de l'émail
+                soit fond = max(0, (dx * 5 + dy * 6 - z * 2) * 20 / r);                           // la lueur du bord opposé
+                rr = min(255, rr + s + fond * cr / 700); vv = min(255, vv + s + fond * cv / 700); bb = min(255, bb + s + fond * cb / 700);
+                q = (rr << 16) | (vv << 8) | bb;
+                si cercle > 0 && r - d < 16 { q = su.meler(or_(128 - (dx * 5 + dy * 6) * 16 / r), q, borne((r - d) * 16, 0, 255)); }
+            } sinon { q = or_(borne(128 - (dx * 5 + dy * 6) * 16 / r, 0, 255)); }
+            si loin > 0 { q = su.meler(q, nuit, loin); }
+            soit p = y * lg + x;
+            @su.su_image[p] = si k >= 255 { q } sinon { su.meler(@su.su_image[p], q, k) };
+        }
+    }
+}
+// un fil, de (x0, y0) à (x1, y1), r de rayon (tout en seizièmes) ; clair au milieu, sombre au bord
+fonction brin(u: su.Su, x0, y0, x1, y1, r, c) {
+    soit t = r + 16; soit xa = max(pt(min(x0, x1) - t), u.coupe.x); soit xb = min(pt(max(x0, x1) + t) + 1, u.coupe.x + u.coupe.l);
+    soit ya = max(pt(min(y0, y1) - t), u.coupe.y); soit yb = min(pt(max(y0, y1) + t) + 1, u.coupe.y + u.coupe.h);
+    si xa >= xb || ya >= yb { retour; }
+    soit ax = x1 - x0; soit ay = y1 - y0; soit n2 = max(1, ax * ax + ay * ay); soit inv = 17592186044416 / n2; soit lg = u.l;       // 4096 << 32
+    soit bord = (r + 8) * (r + 8); soit noir = su.meler(c, 0, 90); soit ombre = 51200 / max(1, r);
+    pour y dans ya..yb {
+        soit py = 16 * y + 8 - y0; soit px = 16 * xa - 8 - x0;
+        pour x dans xa..xb {
+            px += 16;
+            soit m = px * ax + py * ay; si m <= 0 { m = 0; } sinon si m >= n2 { m = 4096; } sinon { m = (m * inv) >> 32; }
+            soit dx = px + 262144 - ((ax * m + 1073741824) >> 12); soit dy = py + 262144 - ((ay * m + 1073741824) >> 12); soit d2 = dx * dx + dy * dy;
+            si d2 >= bord { continuer; }
+            soit d = entier(racine(flottant_64(d2))); soit k = (r + 8 - d) * 16;
+            soit q = su.meler(c, noir, min(255, (d * ombre) >> 8)); soit p = y * lg + x;
+            @su.su_image[p] = si k >= 255 { q } sinon { su.meler(@su.su_image[p], q, k) };
+        }
+    }
+}
+// la corde d'un torque : deux brins d'or tournés l'un sur l'autre ; r : son rayon ; clarte : de 0 à 255. Un seul passage : la place d'un point le long de la corde et
+// en travers dit sur quel brin il est, et s'il en est au creux ou sur la bosse
+fonction corde(u: su.Su, x0, y0, x1, y1, r, clarte) {
+    soit t = r + 16; soit xa = max(pt(min(x0, x1) - t), u.coupe.x); soit xb = min(pt(max(x0, x1) + t) + 1, u.coupe.x + u.coupe.l);
+    soit ya = max(pt(min(y0, y1) - t), u.coupe.y); soit yb = min(pt(max(y0, y1) + t) + 1, u.coupe.y + u.coupe.h);
+    soit ax = flottant_64(x1 - x0); soit ay = flottant_64(y1 - y0); soit lon = racine(ax * ax + ay * ay);
+    si lon < 1.0D || xa >= xb || ya >= yb { retour; }
+    ax = ax / lon; ay = ay / lon; soit lg = u.l; soit rr = flottant_64(r); soit pas = 1.0D / (rr * 2.1D); soit ir = 1.0D / rr; soit cl = flottant_64(clarte); soit marge = rr + 24.0D;
+    soit creux: entier[] = []; pour i dans 0..256 { ajouter(creux, or_(i)); }
+    // le long de son plus grand côté, ne lire que les points qu'elle couvre
+    soit couche = abs(x1 - x0) > abs(y1 - y0); soit ga = si couche { xa } sinon { ya }; soit gb = si couche { xb } sinon { yb }; soit ma = si couche { ya } sinon { xa }; soit mb = si couche { yb } sinon { xb };
+    soit pente = si couche { ay / ax } sinon { ax / ay }; soit larg = entier(marge * racine(1.0D + pente * pente)); soit g0 = si couche { x0 } sinon { y0 }; soit m0 = si couche { y0 } sinon { x0 };
+    pour g dans ga..gb {
+        soit mil = m0 + entier(flottant_64(16 * g + 8 - g0) * pente); soit h0 = max(ma, pt(mil - larg)); soit h1 = min(mb, pt(mil + larg) + 1);
+        pour w dans h0..h1 {
+            soit x = si couche { g } sinon { w }; soit y = si couche { w } sinon { g };
+            soit px = flottant_64(16 * x + 8 - x0); soit py = flottant_64(16 * y + 8 - y0); soit l = px * ax + py * ay; soit s = (px * ay - py * ax) * ir;
+            si l < 0.0D - rr || l > lon + rr || s > 1.7D || s < -1.7D { continuer; }
+            soit v = l * pas + s * 0.55D + 1000.0D; v = v - plancher(v);                      // le brin, et où l'on en est de sa largeur
+            soit h = 4.0D * v * (1.0D - v);                                                    // 0 au creux, 1 sur la bosse
+            soit b = 0.80D + 0.24D * h - abs(s);                                               // le bord suit les bosses
+            soit k = entier(b * rr * 14.0D) + 128;
+            si k <= 0 { continuer; }
+            soit e = borne(entier((0.16D + 0.84D * h * (1.0D - 0.45D * s * s) - 0.18D * s) * cl), 0, 255); soit p = y * lg + x; soit q = creux[e];
+            @su.su_image[p] = si k >= 255 { q } sinon { su.meler(@su.su_image[p], q, k) };
+        }
+    }
+}
+// un halo de lumière, de rayon r (en points) ; fort : de 0 à 255 au milieu
+fonction halo(u: su.Su, x, y, r, c, fort) {
+    soit xa = max(x - r, u.coupe.x); soit xb = min(x + r + 1, u.coupe.x + u.coupe.l); soit ya = max(y - r, u.coupe.y); soit yb = min(y + r + 1, u.coupe.y + u.coupe.h);
+    soit r2 = max(1, r * r); soit lg = u.l; soit cr = (c >> 16) & 255; soit cv = (c >> 8) & 255; soit cb = c & 255;
+    pour j dans ya..yb {
+        pour i dans xa..xb {
+            soit d2 = (i - x) * (i - x) + (j - y) * (j - y);
+            si d2 >= r2 { continuer; }
+            soit k = 256 - 256 * d2 / r2; k = k * k / 256 * fort / 256; soit p = j * lg + i; soit a = @su.su_image[p];
+            @su.su_image[p] = (min(255, ((a >> 16) & 255) + cr * k / 256) << 16) | (min(255, ((a >> 8) & 255) + cv * k / 256) << 8) | min(255, (a & 255) + cb * k / 256);
+        }
+    }
+}

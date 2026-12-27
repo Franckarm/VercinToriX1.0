@@ -40,6 +40,9 @@
         .set W_VK, 416                  # 0.891 : la fenêtre est montrée par la chaîne d'images de la carte (plus de dessin)
         .set W_BREF, 424                # 0.955 : les boutons appuyés que le programme n'a pas encore vus (un clic bref ne se perd pas)
         .set W_LU, 432                  # ceux qu'il a vus depuis l'image montrée
+        .set W_PRESSE, 440              # 0.956 : le presse-papiers : 1 048 576 caractères de 16 bits, et combien y sont
+        .set W_PRN, 448
+        .set W_MODS, 456                # la dernière touche lue : Maj 1, Ctrl 2, Alt 4 au moment où elle a été appuyée
         .set W_FILE, 512
         .set W_BAS, 1536
         .set W_MSG, 2048
@@ -2465,6 +2468,10 @@ io_fenetre_\s:
         jz 90f
         cmp qword ptr [r13 + W_HWND], 0
         je 90f
+        cmp rbx, 59
+        je 65f
+        cmp rbx, 60
+        je 67f
         call io_wpompe_\s
         cmp rbx, 12
         je 20f
@@ -2479,6 +2486,105 @@ io_fenetre_\s:
         cmp rbx, 23
         je 34f
         jmp 90f
+# 0.956 : le presse-papiers. 59 : 0 : le lire (rend combien de caractères de 16 bits), k : le k-ième ; 60 : -2 : en commencer un, un caractère, -1 : le poser
+65:     test r14, r14
+        jnz 66f
+        cmp qword ptr [r13 + W_PRESSE], 0
+        jne 55f
+        mov ecx, 2097152
+        call io_allouer_\s
+        test rax, rax
+        jz 90f
+        mov [r13 + W_PRESSE], rax
+55:
+        mov rcx, [r13 + W_HWND]
+        call [r15 + 8 * 99]             # OpenClipboard
+        test eax, eax
+        jz 90f
+        mov qword ptr [r13 + W_PRN], 0
+        mov ecx, 13                     # CF_UNICODETEXT
+        call [r15 + 8 * 102]            # GetClipboardData
+        test rax, rax
+        jz 54f
+        mov rsi, rax
+        mov rcx, rax
+        call [r15 + 8 * 106]            # GlobalLock
+        test rax, rax
+        jz 54f
+        mov rdi, [r13 + W_PRESSE]
+        xor ecx, ecx
+52:     movzx edx, word ptr [rax + 2 * rcx]
+        test edx, edx
+        jz 53f
+        mov [rdi + 2 * rcx], dx
+        inc ecx
+        cmp ecx, 1048575
+        jb 52b
+53:     mov [r13 + W_PRN], rcx
+        mov rcx, rsi
+        call [r15 + 8 * 107]            # GlobalUnlock
+54:     call [r15 + 8 * 103]            # CloseClipboard
+        mov rax, [r13 + W_PRN]
+        jmp 91f
+66:     cmp r14, [r13 + W_PRN]
+        ja 90f
+        mov rcx, [r13 + W_PRESSE]
+        movzx eax, word ptr [rcx + 2 * r14 - 2]
+        jmp 91f
+67:     cmp qword ptr [r13 + W_PRESSE], 0
+        jne 56f
+        mov ecx, 2097152
+        call io_allouer_\s
+        test rax, rax
+        jz 90f
+        mov [r13 + W_PRESSE], rax
+56:     cmp r14, -1
+        je 57f
+        cmp r14, -2
+        jne 58f
+        mov qword ptr [r13 + W_PRN], 0
+        jmp 18f
+58:     mov rcx, [r13 + W_PRN]
+        cmp rcx, 1048575
+        jae 90f
+        mov rdx, [r13 + W_PRESSE]
+        mov word ptr [rdx + 2 * rcx], r14w
+        inc qword ptr [r13 + W_PRN]
+        jmp 18f
+57:
+        mov ecx, 2                      # GMEM_MOVEABLE
+        mov rdx, [r13 + W_PRN]
+        lea rdx, [2 * rdx + 2]
+        call [r15 + 8 * 105]            # GlobalAlloc
+        test rax, rax
+        jz 90f
+        mov rsi, rax
+        mov rcx, rax
+        call [r15 + 8 * 106]            # GlobalLock
+        test rax, rax
+        jz 90f
+        mov rdi, [r13 + W_PRESSE]
+        mov r8, [r13 + W_PRN]
+        xor ecx, ecx
+51:     cmp rcx, r8
+        jae 50f
+        movzx edx, word ptr [rdi + 2 * rcx]
+        mov [rax + 2 * rcx], dx
+        inc rcx
+        jmp 51b
+50:     mov word ptr [rax + 2 * rcx], 0
+        mov rcx, rsi
+        call [r15 + 8 * 107]            # GlobalUnlock
+        mov rcx, [r13 + W_HWND]
+        call [r15 + 8 * 99]             # OpenClipboard
+        test eax, eax
+        jz 90f
+        call [r15 + 8 * 100]            # EmptyClipboard
+        mov ecx, 13
+        mov rdx, rsi
+        call [r15 + 8 * 101]            # SetClipboardData
+        call [r15 + 8 * 103]            # CloseClipboard
+        jmp 18f
 # ouvrir : la première fois, les bibliothèques et la classe
 10:     test r13, r13
         jnz 76f
@@ -2607,7 +2713,15 @@ io_fenetre_\s:
 11:     mov eax, r14d
         mov rdx, r14
         shr rdx, 32
-        test eax, eax
+        cmp r14, 2
+        jne 61f
+        mov qword ptr [r13 + W_FERME], 0        # 2 : la fermeture demandée est refusée, la fenêtre reste
+        jmp 90f
+61:     cmp r14, 1
+        jne 79f
+        mov rax, [r13 + W_MODS]         # 0.956 : 1 : les touches Maj, Ctrl, Alt de la dernière touche lue
+        jmp 91f
+79:     test eax, eax
         jnz 77f
         mov eax, [r13 + W_CW]           # 0.955 : 0 : la taille de la fenêtre, telle qu'on l'a tirée (la largeur, la hauteur au-dessus de 32 bits)
         mov edx, [r13 + W_CH]           # (pas encore de fenêtre : 0)
@@ -2746,7 +2860,9 @@ io_fenetre_\s:
         mov rdx, [r13 + W_FILE + 8 * rcx]
         inc rax
         mov [r13 + W_QH], rax
-        mov rax, rdx
+        mov eax, edx
+        shr rdx, 32
+        mov [r13 + W_MODS], rdx
         jmp 91f
 32:     mov rax, [r13 + W_MOL]          # les crans (120 par cran) ; le reste attend
         cqo
@@ -3145,6 +3261,16 @@ io_wproc_\s:
         sub rdx, [rbx + W_QH]
         cmp rdx, 64
         jae 51f
+        mov edx, eax
+        movzx eax, byte ptr [rbx + W_BAS + 18]
+        shl eax, 1
+        movzx r8d, byte ptr [rbx + W_BAS + 17]
+        or eax, r8d
+        shl eax, 1
+        movzx r8d, byte ptr [rbx + W_BAS + 16]
+        or eax, r8d
+        shl rax, 32
+        or rax, rdx
         mov rdx, rcx
         and edx, 63
         mov [rbx + W_FILE + 8 * rdx], rax
@@ -3221,6 +3347,10 @@ io_wproc_\s:
         jz 90f
         cmp qword ptr [r13 + W_HWND], 0
         je 90f
+        cmp rbx, 59
+        je 65f
+        cmp rbx, 60
+        je 67f
         call io_xpompe_\s
         cmp rbx, 12
         je 20f
@@ -3235,6 +3365,46 @@ io_wproc_\s:
         cmp rbx, 23
         je 34f
         jmp 90f
+# 0.956 : le presse-papiers. 59 : 0 : le lire (rend combien de caractères de 16 bits), k : le k-ième ; 60 : -2 : en commencer un, un caractère, -1 : le poser
+65:     test r14, r14
+        jnz 66f
+        cmp qword ptr [r13 + W_PRESSE], 0
+        jne 55f
+        mov ecx, 2097152
+        call io_allouer_\s
+        test rax, rax
+        jz 90f
+        mov [r13 + W_PRESSE], rax
+55:
+        mov rax, [r13 + W_PRN]
+        jmp 91f
+66:     cmp r14, [r13 + W_PRN]
+        ja 90f
+        mov rcx, [r13 + W_PRESSE]
+        movzx eax, word ptr [rcx + 2 * r14 - 2]
+        jmp 91f
+67:     cmp qword ptr [r13 + W_PRESSE], 0
+        jne 56f
+        mov ecx, 2097152
+        call io_allouer_\s
+        test rax, rax
+        jz 90f
+        mov [r13 + W_PRESSE], rax
+56:     cmp r14, -1
+        je 57f
+        cmp r14, -2
+        jne 58f
+        mov qword ptr [r13 + W_PRN], 0
+        jmp 18f
+58:     mov rcx, [r13 + W_PRN]
+        cmp rcx, 1048575
+        jae 90f
+        mov rdx, [r13 + W_PRESSE]
+        mov word ptr [rdx + 2 * rcx], r14w
+        inc qword ptr [r13 + W_PRN]
+        jmp 18f
+57:
+        jmp 18f
 # la première fois : la connexion au serveur X
 10:     test r13, r13
         jnz 76f
@@ -3282,7 +3452,15 @@ io_wproc_\s:
 11:     mov eax, r14d
         mov rdx, r14
         shr rdx, 32
-        test eax, eax
+        cmp r14, 2
+        jne 61f
+        mov qword ptr [r13 + W_FERME], 0        # 2 : la fermeture demandée est refusée, la fenêtre reste
+        jmp 90f
+61:     cmp r14, 1
+        jne 79f
+        mov rax, [r13 + W_MODS]         # 0.956 : 1 : les touches Maj, Ctrl, Alt de la dernière touche lue
+        jmp 91f
+79:     test eax, eax
         jnz 77f
         mov eax, [r13 + W_CW]           # 0.955 : 0 : la taille de la fenêtre, telle qu'on l'a tirée (la largeur, la hauteur au-dessus de 32 bits)
         mov edx, [r13 + W_CH]           # (pas encore de fenêtre : 0)
@@ -3305,13 +3483,21 @@ io_wproc_\s:
 78:     imul rax, rdx
         cmp rax, [r13 + W_BUFN]
         jbe 13f
-        mov rsi, rax
         lea rcx, [rax * 4]
-        call io_allouer_\s
+        call io_allouer_\s              # (rsi n'y survit pas : la taille se recompte. Avant la 0.956, elle était dite quatre fois trop grande)
         test rax, rax
         jz 90f
+        mov rdi, [r13 + W_BUF]
+        mov rsi, [r13 + W_BUFN]
         mov [r13 + W_BUF], rax
-        mov [r13 + W_BUFN], rsi
+        mov rax, [r13 + W_L]
+        imul rax, [r13 + W_H]
+        mov [r13 + W_BUFN], rax
+        test rdi, rdi
+        jz 13f
+        shl rsi, 2
+        mov eax, 11                     # munmap : l'ancien tampon
+        syscall
 13:     cmp qword ptr [r13 + W_HWND], 0
         jne 18f
         mov qword ptr [r12 + 81880], 6
@@ -3369,7 +3555,9 @@ io_wproc_\s:
         mov rdx, [r13 + W_FILE + 8 * rcx]
         inc rax
         mov [r13 + W_QH], rax
-        mov rax, rdx
+        mov eax, edx
+        shr rdx, 32
+        mov [r13 + W_MODS], rdx
         jmp 91f
 32:     mov rax, [r13 + W_MOL]
         cqo
@@ -4064,6 +4252,16 @@ io_xevenement_\s:
         sub rdx, [r13 + W_QH]
         cmp rdx, 64
         jae 99f
+        mov edx, eax
+        movzx eax, byte ptr [r13 + W_BAS + 18]
+        shl eax, 1
+        movzx r8d, byte ptr [r13 + W_BAS + 17]
+        or eax, r8d
+        shl eax, 1
+        movzx r8d, byte ptr [r13 + W_BAS + 16]
+        or eax, r8d
+        shl rax, 32
+        or rax, rdx
         mov rdx, rcx
         and edx, 63
         mov [r13 + W_FILE + 8 * rdx], rax

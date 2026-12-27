@@ -134,6 +134,23 @@ verifier("Lugus : les espaces de noms (comme NOM, un module dans un module, deux
 verifier("Lugus : les espaces de noms : le programme tourne", jouer("lugus", NS) == "300 9 1001 3\n11 2 42 8 10",
          jouer("lugus", NS))
 
+# 0.956 : un module que l'on a déjà, sous le même nom, est partagé ; le nom qu'un fichier donne à un module ne vaut que dans ce fichier
+ecrire("p_compte.vtx", "region cases @2[100..110];\nfonction un_de_plus() { @cases[0] = @cases[0] + 1; retour @cases[0]; }\n")
+ecrire("p_b.vtx", 'importer "p_compte.vtx" comme at;\nfonction f() { retour at.un_de_plus(); }\n')
+ecrire("p_c.vtx", "structure P { x, sorties }\nfonction g() { soit at = P { x: 3, sorties: 4 }; retour at.sorties + at.x; }\n")
+for nom, src, attendu in (
+        ("un module partagé garde une seule mémoire", 'importer "p_compte.vtx" comme at;\nimporter "p_b.vtx" comme b;\nafficher(b.f(), at.un_de_plus(), b.f());\n', "1 2 3"),
+        ("le nom d'un module ne déborde pas dans le module d'à côté (importé avant, ou après)",
+         'importer "p_c.vtx" comme c;\nimporter "p_b.vtx" comme b;\nimporter "p_c.vtx" comme c2;\nafficher(b.f(), c.g(), c2.g());\n', "1 7 7"),
+        ("ni dans le programme", 'importer "p_b.vtx" comme b;\nstructure P { x }\nsoit at = P { x: 5 };\nafficher(b.f(), at.x);\n', "1 5")):
+    fic = ecrire("p_a.vtx", src)
+    try:
+        mref = list(vtx128.assembler(vtx128.compiler(open(fic, encoding="utf-8").read(), dossier=d)))
+    except Exception as ex:
+        mref = "refus : " + str(ex)
+    _, mlu = compiler("lugus", fic)
+    verifier("Lugus : " + nom + " ; les mêmes mots", isinstance(mlu, list) and mref == mlu and jouer("lugus", fic) == attendu, f"{str(mref)[:200]} / {str(mlu)[:200]} {jouer('lugus', fic)[:200]}")
+
 # 0.859n : le point 8 : lancer une commande (Lugus et le code machine de Linux), le réseau (Lugus)
 LANCE = ecrire("lance.vtx", 'fonction principal() {\n    afficher("avant");\n    afficher(lancer("echo dedans"));\n'
                             '    afficher(lancer("exit 3"));\n}\n')

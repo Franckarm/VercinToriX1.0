@@ -108,7 +108,8 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_paillasse.py")]))
     etapes.append(("la carte du programme sur la paillasse : une case par fonction, une liaison par appel",
                    [sys.executable, os.path.join("tests", "test_carte.py")]))
-    etapes.append(("Ogmios écrit en vtx : Ogmios sur Lugus (édition rejouée, Ctrl+S, F5 sur une machine fille)",
+    etapes.append(("Sucellos 1.0 : la vitrine, les pièces, l'éditeur (0.956)", [sys.executable, os.path.join("tests", "test_sucellos.py")]))
+    etapes.append(("Ogmios 1.0, joué sans fenêtre : écrire, lancer, le pas à pas, la paillasse, les atomes, le cube rangé comme Fischer, le chat (0.956)",
                    [sys.executable, os.path.join("tests", "test_ogmios.py")]))
     etapes.append(("Écrire un programme : Ogmios, corriger, les réponses",
                    [sys.executable, os.path.join("tests", "test_ecrire.py")]))

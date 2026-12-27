@@ -2769,3 +2769,43 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
 - **La fenêtre** (fichiers.s) : W_BREF (les boutons appuyés pas encore vus), W_LU (vus depuis l'image montrée) ; service 46 avec 0 ; ConfigureNotify sous Linux.
 - Tests : `tests/test_calme.py` ; `tests/test_vues.py` et `tests/test_partage.py` y passent aussi.
 - Version 955.
+
+## 0.956 : Sucellos 1.0, Ogmios 1.0, les modules partagés
+- **Les modules** : `resoudre_carte` (vtx128.py) et la suite des `importer` (vtxc128.vtx) : un module dont (fichier, chaîne de noms) est déjà vu dans un module autour
+  est partagé. Limite : il faut l'avoir importé plus haut, sous le même nom ; sinon deux copies (et deux `region` au même endroit : refusé).
+- **`\r`**, et l'erreur « signe inconnu après « \ » » (`echappe_en`).
+- **La fenêtre** (fichiers.s) : service 46 avec 1 (les touches qui accompagnent), 46 avec 2 (rester), 59 et 60 (le presse-papiers ; user32 et kernel32, groupes 8 et
+  9 de l'IAT, X_NIAT 109). Sous Linux : pas de presse-papiers (-1).
+- **Les livres** : vtx.vtx porte Ogmios, Sucellos, Lugus et les dix exemples (`livre(k)`, `livre_nom(k)`) ; écrits par `vtxc/ogmios_embarque.py` et par
+  forge/construire.vtx (`livres()`) : la même liste dans les deux. `texte_ogmios` n'est plus.
+- **Ogmios** (`ogmios/`) : ogmios.vtx (l'atelier), marche.vtx (ce qui se fait à côté : chaque travail a ses fichiers dans un dossier temporaire à lui), pas.vtx,
+  paillasse.vtx (`pieces_de` : les instructions d'une ligne ; `deplier`), atomes.vtx (`tous`), fischer.vtx (le fil, la masse, la signature, la colonne : les masses
+  partagées par `masses_connues`, mesurées sur le dépôt), cube.vtx, chat.vtx. L'ancien Ogmios (0.6, un seul fichier et police.vtx) est retiré.
+- **La marge** (page.vtx : `poser_signes`, Ruban, Signe) : Ogmios y met les atomes (`signer`), et éclaire l'instruction de la case choisie (`eclairer`, p.ecl_*).
+- **La gravure** (`sucellos/gravure.vtx`, écrite par un brouillon Python : les traits de chaque lettre en demi-cases, deux signes par point) : `poser_`, `ogham`, `entaille`.
+- **Un champ nommé `q`** : `v.q` est le champ ; `v.q(k)` reste le quit k (les deux compilateurs).
+- **`vtx mots`** montre les vrais mots de l'ADN (la partition comprise : avant, un programme à accords en montrait d'autres).
+- **Jouer sans fenêtre** : `ogmios_vtx FICHIER VTX --gestes SCENARIO` ; `tests/atelier.py` s'en sert.
+- Ce que cet essai a trouvé : « echo fini %errorlevel%> f » sous Windows écrit dans le canal 0 (la redirection vient maintenant devant) ; une feuille enregistrée
+  pendant un travail n'était jamais relue ; la page perdait le clavier quand la fenêtre changeait de taille.
+- **À surveiller** : le 27 décembre à 5 h 11, un Ogmios joué sans fenêtre ne s'est pas fini (200 s), une fois ; jamais revu en 525 tours, chargés ou non, ni l'équipe de
+  fils mise à l'épreuve seule (135 tours).
+- **Lacunes du langage vues en écrivant** : `si … { } sinon { }` comme valeur dans l'en-tête d'un `pour` ou au milieu d'un calcul (« expression attendue ») ;
+  `x sinon 0 == y` se lit `x sinon (0 == y)` ; un module partagé seulement s'il a été importé plus haut.
+- Tests : `tests/test_ogmios.py`, `tests/test_sucellos.py`, `tests/test_ecrire.py`, `tests/atelier.py`.
+- Version 956.
+
+**La fenêtre agrandie sous Linux** (corrigé en 0.956, là depuis la 0.860) : `io_allouer` défait rsi sous Linux (pas sous Windows) ; le tampon de l'image était donc dit
+quatre fois plus grand qu'il n'est. Agrandie, la fenêtre écrivait au-delà, dans une page du cube qu'un autre fil lisait encore : des points faux, une image sur cent. Trouvé
+en notant tout ce qui part vers le serveur X (un relais de sockets en Python) et en comparant une image à la suivante ; 1 119 images depuis, aucune différence. L'ancien tampon
+est maintenant rendu (munmap).
+
+**Le nom d'un module débordait** (depuis la 0.859n, corrigé en 0.956) : « geo.NOM » devenait geo__NOM dans tout le programme assemblé, même dans un fichier où geo est une
+variable. `modules` (les deux compilateurs) compte maintenant les niveaux ; un module partagé laisse à sa place un module vide, qui dit que ce fichier-là connaît aussi ce
+nom. Trouvé en important `ogmios/molecules.vtx` (qui importe `atomes.vtx` comme at) dans l'outil : `vtxc128.vtx` a une variable at.
+
+**Le pas à pas** : `vtx pas` ne recopie plus les petites fonctions (`el_prof` à 3), on y entre. La pile des appels lisait un cadre de trop (l'entrée d'une fonction fait deux
+demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui l'appelle.
+
+**La lecture d'Ogmios** : « '{' », « '"' » entre deux apostrophes comptaient comme du code ; `at.apres` saute maintenant les textes et les caractères, à un seul endroit.
+547 programmes du dépôt relus : aucun paragraphe perdu.

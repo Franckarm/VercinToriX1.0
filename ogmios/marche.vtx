@@ -1,0 +1,124 @@
+// machine : lugus
+// Ce qu'Ogmios fait faire à côté, sans se figer : lancer un programme, relire sa grammaire, le faire corriger, une ligne du terminal. Chaque travail a ses
+// fichiers dans le dossier temporaire : ce qu'il dit (.dit), sa fin et son code (.fin), ce qu'on lui répond (.rep).
+structure Systeme { windows, vtx: texte, t: texte, n }                          // t : le dossier temporaire ; n : le prochain travail
+structure Travail { b: texte, quoi, nom: texte, tourne, code, depart, duree, vu, dit: texte, parle, reponses: texte, places: entier[], dites: texte[] }
+
+fonction ici(nom: texte) { soit c = ouvrir_lecture(nom); si c == -1 { retour 0; } fermer(c); retour 1; }
+fonction dossier_de(nom: texte): texte {
+    soit k = 0;
+    pour i dans 0..longueur(nom) { si car(nom, i) == '/' || car(nom, i) == 92 { k = i + 1; } }
+    retour sous_texte(nom, 0, k);
+}
+fonction nom_seul(nom: texte): texte { retour sous_texte(nom, longueur(dossier_de(nom)), longueur(nom)); }
+// le chemin de cet exécutable
+fonction moi(): texte {
+    soit m: texte[] = []; soit k = 0; soit x = __service(38, 4294967295 << 32);
+    tantque x != -1 && k < 4096 { ajouter(m, car_texte(x)); k += 1; x = __service(38, (4294967295 << 32) | k); }
+    retour assembler(m, "");
+}
+fonction preparer(): Systeme {
+    soit s = Systeme { windows: systeme() == 2, vtx: "vtx", t: "" };
+    soit d = dossier_de(moi());
+    pour q dans ["vtx_neuf", "vtx"] {
+        soit x: texte = d + q; si s.windows { x = x + ".exe"; }
+        si s.vtx == "vtx" && ici(x) { s.vtx = x; }
+    }
+    si nombre_arguments() > 1 { s.vtx = argument(1); }
+    // un dossier à lui, dans le dossier temporaire du système : jamais celui d'un autre Ogmios lancé au même moment
+    s.t = environnement(si s.windows { "TEMP" } sinon { "TMPDIR" });
+    si s.t == "" { s.t = si s.windows { "." } sinon { "/tmp" }; }
+    s.t = s.t + "/ogmios-" + texte(maintenant() % 10000000) + "-" + texte((horloge_us() ^ (bruit() & 0xFFFFFF)) % 1000000000) + "/";
+    si s.windows { s.t = remplacer(s.t, "/", "\\"); lancer("mkdir \"" + s.t + "\""); } sinon { lancer("mkdir -p '" + s.t + "'"); }
+    retour s;
+}
+fonction finir(s: Systeme, w: Travail) {
+    si w.tourne && w.quoi == 1 { arreter_(s, w); }                                  // le programme lancé ne reste pas derrière
+    si s.windows { lancer("rmdir /s /q \"" + s.t + "\""); } sinon { lancer("rm -rf '" + s.t + "'"); }
+}
+fonction entre(t: texte): texte { retour "\"" + t + "\""; }
+
+// quoi : 1 lancer, 2 relire, 3 corriger, 4 le terminal, 5 ce que voit le Druide ; parle : il pose des questions
+fonction partir(s: Systeme, quoi, nom: texte, cmd: texte, parle): Travail {
+    s.n += 1;
+    soit w = Travail { b: s.t + texte(s.n), quoi: quoi, nom: nom, tourne: 1, depart: horloge(), dit: "", parle: parle, reponses: "", places: [], dites: [] };
+    ecrire_fichier(w.b + ".dit", ""); ecrire_fichier(w.b + ".fin", ""); ecrire_fichier(w.b + ".rep", "");
+    soit dit_ = entre(w.b + ".dit"); soit fin_ = entre(w.b + ".fin");
+    soit souffle = entre(s.vtx) + " souffler " + entre(w.b + ".rep") + " " + fin_ + " | ";
+    si s.windows {
+        soit r = "\r\n"; soit c2 = "@echo off" + r + "chcp 65001 >nul" + r;
+        soit c = cmd + " > " + dit_ + " 2>&1" + r + ">" + fin_ + " echo fini %errorlevel%" + r;
+        si parle {
+            ecrire_fichier(w.b + "_.cmd", "@echo off" + r + c);
+            ecrire_fichier(w.b + ".cmd", c2 + souffle + "cmd /c " + entre(w.b + "_.cmd") + r);
+        } sinon { ecrire_fichier(w.b + ".cmd", c2 + c); }
+        lancer("start \"\" /b cmd /c " + entre(w.b + ".cmd"));
+    } sinon {
+        si !parle { souffle = ""; }
+        lancer("( " + souffle + "( " + cmd + " > " + dit_ + " 2>&1 ; echo fini $? > " + fin_ + " ) ) </dev/null >/dev/null 2>&1 &");
+    }
+    retour w;
+}
+// où en est-il ? rend 1 si quelque chose a changé
+fonction regarder(w: Travail) {
+    si !w.tourne || horloge() - w.vu < 120 { retour 0; }
+    w.vu = horloge();
+    soit f = lire_fichier(w.b + ".fin") sinon "";
+    soit d = remplacer(lire_fichier(w.b + ".dit") sinon "", "\r", "");
+    soit change = 0;
+    si d != w.dit { w.dit = d; change = 1; }
+    si commence_par(f, "fini") {
+        w.tourne = 0; w.duree = horloge() - w.depart;
+        w.code = nombre(nettoyer(remplacer(sous_texte(f, 4, longueur(f)), "\n", ""))) sinon 0;
+        change = 1;
+    }
+    retour change;
+}
+// ce qu'il a dit, nos réponses à leur place
+fonction tout_dit(w: Travail): texte {
+    soit t = ""; soit k = 0;
+    pour i, p dans w.places { soit q = min(p, longueur(w.dit)); t += sous_texte(w.dit, k, q) + w.dites[i] + "\n"; k = q; }
+    retour t + sous_texte(w.dit, k, longueur(w.dit));
+}
+fonction repondre(w: Travail, t: texte) {
+    ajouter(w.places, longueur(w.dit)); ajouter(w.dites, t);
+    w.reponses += t + "\n";
+    ecrire_fichier(w.b + ".rep", w.reponses);
+}
+fonction arreter_(s: Systeme, w: Travail) {
+    si !w.tourne { retour; }
+    // l'exécutable porte le nom du programme, à côté de lui : celui-là seulement (par son chemin entier), jamais un autre du même nom
+    soit n = w.nom; si finit_par(n, ".vtx") { n = sous_texte(n, 0, longueur(n) - 4); }
+    si s.windows {
+        soit x = remplacer(remplacer(n, "/", "\\"), "'", "''");
+        lancer("powershell -NoProfile -Command \"$x = (Resolve-Path -LiteralPath '" + x + ".exe').Path; Get-Process | Where-Object { $_.Path -eq $x } | Stop-Process -Force\" >nul 2>&1");
+    } sinon {
+        lancer("x=$(realpath -- '" + remplacer(n, "'", "'\\''") + "'); for p in /proc/[0-9]*; do [ \"$(readlink $p/exe 2>/dev/null)\" = \"$x\" ] && kill ${p#/proc/}; done");
+    }
+}
+
+// ---- ce que vtx dit d'une faute : « erreur ligne 3 : … », « erreur c3.vtx, ligne 2 : … », et, en marche, « erreur : … » puis « ligne 2 de c2.vtx »
+structure Faute { fichier: texte, l, t: texte }
+fonction fautes(t: texte): Faute[] {
+    soit r: Faute[] = []; soit dernier_ = ""; soit detail = "";
+    pour x dans decouper(t, "\n") {
+        si commence_par(x, "erreur ligne ") || (commence_par(x, "erreur ") && contient_texte(x, ", ligne ")) {
+            soit p = position(x, "ligne "); soit f = "";
+            si p > 7 { f = sous_texte(x, 7, p - 2); }
+            soit n = 0; soit i = p + 6;
+            tantque i < longueur(x) && car(x, i) >= '0' && car(x, i) <= '9' { n = n * 10 + car(x, i) - '0'; i += 1; }
+            ajouter(r, Faute { fichier: f, l: n, t: sous_texte(x, min(longueur(x), i + 3), longueur(x)) });
+        } sinon si commence_par(x, "erreur : ") || commence_par(x, "vtx : un ") { dernier_ = x; }
+        sinon si commence_par(x, "  indice ") && dernier_ != "" { detail = " (" + nettoyer(x) + ")"; }
+        sinon si commence_par(x, "  ligne ") && dernier_ != "" {
+            soit n = 0; soit i = 8;
+            tantque i < longueur(x) && car(x, i) >= '0' && car(x, i) <= '9' { n = n * 10 + car(x, i) - '0'; i += 1; }
+            soit f = ""; si i + 4 <= longueur(x) { f = sous_texte(x, i + 4, longueur(x)); }
+            soit p = position(dernier_, " : "); soit m = sous_texte(dernier_, p + 3, longueur(dernier_));
+            soit z = position(m, " ; "); si z > 0 { m = sous_texte(m, 0, z); }
+            ajouter(r, Faute { fichier: f, l: n, t: m + detail });
+            dernier_ = ""; detail = "";
+        }
+    }
+    retour r;
+}

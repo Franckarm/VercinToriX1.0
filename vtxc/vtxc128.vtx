@@ -428,7 +428,7 @@ structure Ctx {
     x_rcase, x_rbrins, x_rjete, x_rlire_p, x_recrit_p,  // 0.947 : t[i] par le long chemin ; les brins d'une page
     x_disque,           // 0.864 : 1 : des cubes sur le disque (le programme nomme ranger_cube, cube_mere, etat_disque)
     x_msg_borne, x_lieu: Liste, x_lieu_l, x_prel, x_rlieu, x_froid_l: Liste,   // 0.866 : la table des lignes (x_noter_lieu), R_LIEU
-    x_imp_fen, x_imp_net, x_imp_vk, x_taranis, x_dans_taranis,   // 0.882 : « taranis; », et l'accord en train d'être écrit pour le processeur ; 0.881 : x_imp_vk : vulkan-1.dll ; 0.865 : 1 : le programme ouvre une fenêtre, une liaison (les bibliothèques de sa table d'import)
+    x_imp_presse, x_imp_fen, x_imp_net, x_imp_vk, x_taranis, x_dans_taranis,   // 0.882 : « taranis; », et l'accord en train d'être écrit pour le processeur ; 0.881 : x_imp_vk : vulkan-1.dll ; 0.865 : 1 : le programme ouvre une fenêtre, une liaison (les bibliothèques de sa table d'import)
     x_fenetre,          // 0.863 : 1 : un programme à fenêtre (il nomme titre_fenetre) : Windows ne lui ouvre pas de console
     x_pbas, x_rprofond, x_rec_fait,   // 0.940 : la pile du processeur : ses bornes (dans les données), et trop d'appels
     x_ronde: Liste, x_rrelire, x_rabime, x_rabime_fin, x_iso, x_iso_lab,   // 0.940 : les témoins du code machine (x_temoin)
@@ -1843,6 +1843,7 @@ fonction nouveau_jeton(c: Ctx, dernier: Jeton, genre, val, texte, ligne): Jeton 
 fonction echappe(x) {
     si x == 'n' { retour 10; }
     si x == 't' { retour 9; }
+    si x == 'r' { retour 13; }                    // 0.956
     si x == '0' { retour 0; }
     si x == '\\' || x == '\'' || x == '"' { retour x; }
     retour 4294967295;
@@ -2127,6 +2128,12 @@ fonction echappe_en(c: Ctx, i, ligne) {
     soit s = c.src;
     c.lex_val = echappe(car_en(s, i));
     si car_en(s, i) != 'u' {
+        si c.lex_val == 4294967295 && c.erreur == 0 {
+            // 0.956 : dit (avant : le caractère -1, sans un mot)
+            soit x1 = liste();
+            ajouter(x1, car_en(s, i));
+            erreur_nom(c, ligne, "signe inconnu après « \\ » dans un texte (connus : \\n, \\t, \\r, \\0, \\\\, \\', \\\", \\u{e9})", texte_de(x1, 0, 1));
+        }
         retour i + 1;
     }
     soit j = i + 2;
@@ -3034,26 +3041,58 @@ fonction nom_ecrit(t) {
     retour t;
 }
 
+fonction dans_niveau(noms: Liste, niv: Liste, n, nom) {
+    pour i dans 0..noms.n {
+        si elem(niv, i) == n && egal(elem(noms, i), nom) {
+            retour 1;
+        }
+    }
+    retour 0;
+}
 // 0.859n : les espaces de noms (comme modules de vtx128.py) : « importer "geometrie.vtx" comme geo; » insère le fichier
 // entre « __module geo; » et « __fin_module; » ; ses noms du niveau du programme (fonction, constante, structure,
 // tableau, reaction) y sont renommés geo__NOM, et, partout, « geo.NOM » devient le jeton geo__NOM ; le plus profond d'abord
 fonction modules(c: Ctx) {
-    soit alias = liste();
+    // 0.956 : le nom qu'un fichier donne à un module ne vaut que dans ce fichier. noms : ceux que l'on donne, et (niv) dans quel module,
+    // compté dans l'ordre où ils s'ouvrent (0 : le programme) ; un fichier importé sans nom est au niveau de celui qui l'importe
+    soit noms = liste();
+    soit niv = liste();
+    soit ouverts = liste();
+    ajouter(ouverts, 0);
     soit j = c.jetons;
     tantque j != nul && j.genre != 6 {
         si j.genre == 1 && egal(j.texte, "__module") && j.suivant != nul {
-            ajouter(alias, j.suivant.texte);
+            ajouter(noms, j.suivant.texte);
+            ajouter(niv, elem(ouverts, ouverts.n - 1));
+            ajouter(ouverts, noms.n);
+        } sinon si j.genre == 1 && ouverts.n > 1 && egal(j.texte, "__fin_module") {
+            ouverts.n = ouverts.n - 1;
         }
         j = j.suivant;
     }
-    si alias.n == 0 {
+    si noms.n == 0 {
         retour;
     }
     // 1. « geo.NOM » : un seul jeton
     soit av: Jeton = nul;
+    soit ici = 0;
+    soit vus = 0;
+    ouverts.n = 1;
     j = c.jetons;
     tantque j != nul && j.genre != 6 {
-        si j.genre == 1 && dans_noms(alias, j.texte) && jeton_op(j.suivant, ".") && j.suivant.suivant.genre == 1
+        si j.genre == 1 && egal(j.texte, "__module") && j.suivant != nul {
+            vus = vus + 1;
+            ici = vus;
+            ajouter(ouverts, ici);
+            av = j.suivant.suivant;
+            j = av.suivant;
+            continuer;
+        }
+        si j.genre == 1 && ouverts.n > 1 && egal(j.texte, "__fin_module") {
+            ouverts.n = ouverts.n - 1;
+            ici = elem(ouverts, ouverts.n - 1);
+        }
+        si j.genre == 1 && dans_niveau(noms, niv, ici, j.texte) && jeton_op(j.suivant, ".") && j.suivant.suivant.genre == 1
            && !(av != nul && jeton_op(av, ".")) {
             j.texte = nom_module(j.texte, j.suivant.suivant.texte);
             j.suivant = j.suivant.suivant.suivant;
@@ -9979,7 +10018,7 @@ fonction unaire(c: Ctx): Noeud {
         }
         avancer(c);
         soit nom = identifiant(c);
-        si egal(nom, "q") {
+        si egal(nom, "q") && est_op(c, "(") {          // (0.956 : sans parenthèse, le champ « q » d'une structure)
             attendre(c, "(");
             e = Noeud { genre: N_QUIT, a: e, b: expr(c, 0), ligne: l };
             attendre(c, ")");
@@ -16689,8 +16728,8 @@ fonction contient_texte(l: Liste, nom) {
     retour 0;
 }
 
-fonction ecrire_symboles(c: Ctx) {
-    soit s = ouvrir_ecriture("code.sym");
+fonction ecrire_symboles(c: Ctx, nom) {
+    soit s = ouvrir_ecriture(nom);
     soit f = c.fonctions;
     tantque f != nul {
         si f.garde {
@@ -29178,7 +29217,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 955;         // 0.939 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 956;         // 0.939 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -29367,6 +29406,22 @@ fonction x_nom_import(i) {
         retour "SetEvent";
     } sinon si i == 97 {
         retour "GlobalMemoryStatusEx";         // 0.952 : la mémoire de la machine (KERNEL32, une troisième fois)
+    } sinon si i == 99 {
+        retour "OpenClipboard";              // 0.956 : le presse-papiers (USER32, une seconde fois)
+    } sinon si i == 100 {
+        retour "EmptyClipboard";
+    } sinon si i == 101 {
+        retour "SetClipboardData";
+    } sinon si i == 102 {
+        retour "GetClipboardData";
+    } sinon si i == 103 {
+        retour "CloseClipboard";
+    } sinon si i == 105 {
+        retour "GlobalAlloc";
+    } sinon si i == 106 {
+        retour "GlobalLock";
+    } sinon si i == 107 {
+        retour "GlobalUnlock";
     } sinon si i >= 57 && i < 57 + 39 {
         retour x_nom_vk(i - 57);             // 0.881 : vulkan-1.dll (la carte graphique sans Rust)
     }
@@ -37020,7 +37075,7 @@ fonction x_service(c: Ctx, e: Noeud) {
             && code != 25 && code != 22 && code != 35 && code != 36 && code != 6 && code != 7 && code != 28
             && code != 12 && code != 16 && code != 17 && code != 20 && code != 21 && code != 23 && code != 34
             && code != 41 && code != 27 && code != 30 && code != 31 && code != 37 && code != 38 && code != 40
-            && code != 42 && code != 43 && code != 44 && code != 45 && code != 46 && code != 47 && code != 24 && code != 48 && code != 49
+            && code != 42 && code != 43 && code != 44 && code != 45 && code != 46 && code != 47 && code != 24 && code != 48 && code != 49 && code != 59 && code != 60
             && code != 50 && code != 51 && code != 52 && code != 53 && code != 61 && code != 62 && !(code >= 54 && code <= 56) {
         retour 0;
     }
@@ -37203,7 +37258,8 @@ fonction x_service(c: Ctx, e: Noeud) {
         retour 1;
     }
     si code == 12 || code == 16 || code == 17 || code == 20 || code == 21 || code == 23 || code == 45 || code == 46
-            || code == 47 {
+            || code == 47 || code == 59 || code == 60 {
+        si code >= 59 { c.x_imp_presse = 1; }               // 0.956 : le presse-papiers
         // 0.859x : la fenêtre (io_fenetre : rax l'opération, rcx l'argument). Windows l'ouvre à la première image
         // (presenter, écrit en vtx dans le runtime : 46 ouvrir, 45 un point, 12 montrer) ; Linux : rien n'est arrivé
         // (0), comme Lugus lu par un tube
@@ -40513,7 +40569,7 @@ fonction x_en_ligne(c: Ctx, k) {
 // 0.859k : les fichiers (forge/x64/fichiers.s) : w = 1 pour Windows ; les entrées dans c.x_rio
 fonction x_io_routines(c: Ctx, w) {
     si w == 0 {
-        x_hex(c, "4C 8B 25 51 37 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06 4D 8D 6C 04 40 C3 48");
+        x_hex(c, "4C 8B 25 B9 38 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06 4D 8D 6C 04 40 C3 48");
         x_hex(c, "89 CE B8 09 00 00 00 31 FF BA 03 00 00 00 41 BA 22 00 00 00 49 C7 C0 FF FF FF FF 45 31 C9 0F 05");
         x_hex(c, "48 3D 00 F0 FF FF 72 02 31 C0 C3 49 8B 45 08 48 85 C0 74 0E 48 89 C7 49 8B 75 20 B8 0B 00 00 00");
         x_hex(c, "0F 05 C3");
@@ -40735,156 +40791,168 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "FF CA 75 E9 4C 39 D1 74 05 48 FF C1 EB A2 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41");
         x_hex(c, "58 5D 5F 5E 5A 59 5B C3");
         x_ici(c, elem(c.x_rio, 14));   // io_fenetre
-        x_hex(c, "83 F8 02 75 34 52 51 48 8B 15 6C 1E 00 00 48 8B 92 C8 3F 01 00 48 85 D2 74 1A 48 89 C8 48 C1 E8");
+        x_hex(c, "83 F8 02 75 34 52 51 48 8B 15 D4 1F 00 00 48 8B 92 C8 3F 01 00 48 85 D2 74 1A 48 89 C8 48 C1 E8");
         x_hex(c, "20 48 3B 82 20 01 00 00 73 0A 48 8B 92 18 01 00 00 89 0C 82 59 5A 31 C0 C3 53 51 52 56 57 55 41");
         x_hex(c, "50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC 60 48 89 C3 49 89 CE");
-        x_hex(c, "E8 BD E6 FF FF 4D 8B AC 24 C8 3F 01 00 49 89 9C 24 E0 3F 01 00 48 83 FB 01 74 76 48 83 FB 04 74");
-        x_hex(c, "70 48 83 FB 03 75 0D 49 8B 84 24 D0 3F 01 00 E9 C7 03 00 00 4D 85 ED 0F 84 BC 03 00 00 49 83 BD");
-        x_hex(c, "00 01 00 00 00 0F 84 AE 03 00 00 E8 17 0C 00 00 48 83 FB 0C 0F 84 F0 01 00 00 48 83 FB 10 0F 84");
-        x_hex(c, "8A 02 00 00 48 83 FB 11 0F 84 9A 02 00 00 48 83 FB 14 0F 84 C4 02 00 00 48 83 FB 15 0F 84 D7 02");
-        x_hex(c, "00 00 48 83 FB 17 0F 84 1A 03 00 00 E9 68 03 00 00 4D 85 ED 75 6B 49 83 BC 24 D0 3F 01 00 00 0F");
-        x_hex(c, "85 54 03 00 00 49 C7 84 24 D8 3F 01 00 01 00 00 00 B9 00 00 01 00 E8 26 E6 FF FF 48 85 C0 74 4E");
-        x_hex(c, "49 89 C5 49 89 84 24 C8 3F 01 00 49 C7 84 24 D8 3F 01 00 02 00 00 00 E8 62 04 00 00 85 C0 74 2E");
-        x_hex(c, "41 C7 85 40 0C 00 00 56 65 72 63 41 C7 85 44 0C 00 00 69 6E 74 6F 41 C7 85 48 0C 00 00 72 69 78");
-        x_hex(c, "00 49 83 BC 24 E0 3F 01 00 04 74 23 EB 62 49 8B 84 24 D8 3F 01 00 49 89 84 24 D0 3F 01 00 49 C7");
-        x_hex(c, "84 24 C8 3F 01 00 00 00 00 00 E9 CA 02 00 00 49 8D B4 24 40 04 00 00 49 8D BD 40 0C 00 00 B9 F4");
-        x_hex(c, "01 00 00 8A 06 88 07 84 C0 74 0D 48 FF C6 48 FF C7 FF C9 75 EE C6 07 00 49 83 BD 00 01 00 00 00");
-        x_hex(c, "0F 84 DA 00 00 00 E8 81 09 00 00 E9 D0 00 00 00 44 89 F0 4C 89 F2 48 C1 EA 20 85 C0 75 1A 41 8B");
-        x_hex(c, "85 28 01 00 00 41 8B 95 30 01 00 00 48 C1 E2 20 48 09 D0 E9 63 02 00 00 85 D2 0F 84 59 02 00 00");
-        x_hex(c, "3D 00 10 00 00 0F 87 4E 02 00 00 81 FA 00 10 00 00 0F 87 42 02 00 00 49 89 85 08 01 00 00 49 89");
-        x_hex(c, "95 10 01 00 00 49 83 BD 00 01 00 00 00 75 0E 49 89 85 28 01 00 00 49 89 95 30 01 00 00 48 0F AF");
-        x_hex(c, "C2 49 3B 85 20 01 00 00 76 27 48 89 C6 48 8D 0C 85 00 00 00 00 E8 E7 E4 FF FF 48 85 C0 0F 84 F6");
-        x_hex(c, "01 00 00 49 89 85 18 01 00 00 49 89 B5 20 01 00 00 49 83 BD 00 01 00 00 00 75 25 49 C7 84 24 D8");
-        x_hex(c, "3F 01 00 06 00 00 00 E8 B7 07 00 00 85 C0 0F 84 DA FE FF FF 49 C7 84 24 D0 3F 01 00 64 00 00 00");
-        x_hex(c, "B8 01 00 00 00 E9 B1 01 00 00 E8 C6 01 00 00 49 8B 8D 88 01 00 00 48 85 C9 74 5F 48 89 C2 48 29");
-        x_hex(c, "CA 4D 8B 44 24 38 4D 85 C0 75 06 41 B8 11 00 00 00 49 FF C8 4D 69 C0 E8 03 00 00 4C 39 C2 73 3A");
-        x_hex(c, "49 29 D0 4C 89 C0 31 D2 B9 40 42 0F 00 48 F7 F1 49 89 85 70 10 00 00 48 69 D2 E8 03 00 00 49 89");
-        x_hex(c, "95 78 10 00 00 B8 23 00 00 00 49 8D BD 70 10 00 00 31 F6 0F 05 E8 5B 01 00 00 49 89 85 88 01 00");
-        x_hex(c, "00 E8 9D 08 00 00 49 8B 85 B0 01 00 00 48 F7 D0 49 21 85 A8 01 00 00 49 C7 85 B0 01 00 00 00 00");
-        x_hex(c, "00 00 49 8B 85 70 01 00 00 E9 0D 01 00 00 49 8B 85 A8 01 00 00 49 09 85 B0 01 00 00 49 0B 85 38");
-        x_hex(c, "01 00 00 E9 F3 00 00 00 49 8B 85 78 01 00 00 49 3B 85 80 01 00 00 0F 84 DD 00 00 00 48 89 C1 83");
-        x_hex(c, "E1 3F 49 8B 94 CD 00 02 00 00 48 FF C0 49 89 85 78 01 00 00 48 89 D0 E9 BF 00 00 00 49 8B 85 68");
-        x_hex(c, "01 00 00 48 99 B9 78 00 00 00 48 F7 F9 49 89 95 68 01 00 00 E9 A2 00 00 00 4C 89 F0 48 3D 00 00");
-        x_hex(c, "01 00 72 14 48 2D 00 00 01 00 48 3D 00 01 00 00 0F 83 83 00 00 00 EB 23 48 83 F8 61 72 0B 48 83");
-        x_hex(c, "F8 7A 77 75 83 E8 20 EB 12 48 3D 00 01 00 00 73 68 83 F8 0A 75 05 B8 0D 00 00 00 41 0F B6 84 05");
-        x_hex(c, "00 06 00 00 EB 55 49 8B 85 40 01 00 00 49 8B 95 48 01 00 00 31 C9 49 89 8D 40 01 00 00 49 89 8D");
-        x_hex(c, "48 01 00 00 48 C7 C1 00 80 FF FF 48 39 C8 48 0F 4C C1 48 39 CA 48 0F 4C D1 B9 FF 7F 00 00 48 39");
-        x_hex(c, "C8 48 0F 4F C1 48 39 CA 48 0F 4F D1 0F B7 C0 0F B7 D2 C1 E2 10 09 D0 EB 02 31 C0 48 89 EC 41 5F");
-        x_hex(c, "41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3 51 52 56 57 41 53 B8 E4 00 00 00");
-        x_hex(c, "BF 01 00 00 00 49 8D B5 60 10 00 00 0F 05 49 8B 85 60 10 00 00 48 69 C0 40 42 0F 00 48 89 C1 49");
-        x_hex(c, "8B 85 68 10 00 00 31 D2 BE E8 03 00 00 48 F7 F6 48 01 C8 41 5B 5F 5E 5A 59 C3 48 85 D2 74 1F 41");
-        x_hex(c, "8B BD 00 10 00 00 B8 01 00 00 00 52 56 0F 05 5E 5A 48 85 C0 7E 0E 48 01 C6 48 29 C2 EB DC B8 01");
-        x_hex(c, "00 00 00 C3 31 C0 C3 48 85 D2 74 1C 41 8B BD 00 10 00 00 31 C0 52 56 0F 05 5E 5A 48 85 C0 7E 0E");
-        x_hex(c, "48 01 C6 48 29 C2 EB DF B8 01 00 00 00 C3 31 C0 C3 49 8D B5 80 10 00 00 BA 20 00 00 00 E8 C5 FF");
-        x_hex(c, "FF FF 85 C0 74 39 41 0F B6 85 80 10 00 00 83 F8 01 74 0B 85 C0 74 28 E8 09 08 00 00 EB D3 41 8B");
-        x_hex(c, "95 84 10 00 00 48 C1 E2 02 48 81 FA 00 20 00 00 77 0D 49 8D B5 00 20 00 00 E8 89 FF FF FF C3 31");
-        x_hex(c, "C0 C3 49 8B 44 24 08 48 85 C0 74 2F 48 8B 08 48 8D 44 C8 10 48 8B 38 48 85 FF 74 1F 48 89 F2 8A");
-        x_hex(c, "0A 84 C9 74 0C 3A 0F 75 0C 48 FF C2 48 FF C7 EB EE 48 89 F8 C3 48 83 C0 08 EB D9 31 C0 C3 55 53");
-        x_hex(c, "41 56 41 57 45 31 F6 48 8D 35 2C 04 00 00 E8 AF FF FF FF 48 85 C0 74 25 8A 08 84 C9 74 1F 48 FF");
-        x_hex(c, "C0 80 F9 3A 75 F2 0F B6 08 83 E9 30 83 F9 09 77 0C 4D 6B F6 0A 49 01 CE 48 FF C0 EB E9 49 8D BD");
-        x_hex(c, "00 20 00 00 66 C7 07 01 00 48 8D 7F 02 48 8D 35 EF 03 00 00 8A 06 88 07 48 FF C6 48 FF C7 84 C0");
-        x_hex(c, "75 F2 48 FF CF 4C 89 F0 4D 8D 85 9F 10 00 00 41 C6 00 00 B9 0A 00 00 00 31 D2 48 F7 F1 80 C2 30");
-        x_hex(c, "49 FF C8 41 88 10 48 85 C0 75 ED 4D 89 C7 41 8A 00 88 07 49 FF C0 48 FF C7 84 C0 75 F1 B8 29 00");
-        x_hex(c, "00 00 BF 01 00 00 00 BE 01 00 00 00 31 D2 0F 05 48 85 C0 0F 88 22 03 00 00 49 89 85 00 10 00 00");
-        x_hex(c, "89 C7 B8 2A 00 00 00 49 8D B5 00 20 00 00 BA 6E 00 00 00 0F 05 48 85 C0 0F 85 FD 02 00 00 31 DB");
-        x_hex(c, "48 8D 35 6D 03 00 00 E8 D6 FE FF FF 49 8D BD 00 24 00 00 48 85 C0 75 33 48 8D 35 61 03 00 00 E8");
-        x_hex(c, "BE FE FF FF 48 85 C0 0F 84 F7 00 00 00 49 8D BD 00 24 00 00 8A 08 84 C9 74 0A 88 0F 48 FF C0 48");
-        x_hex(c, "FF C7 EB F0 48 8D 05 3B 03 00 00 8A 08 88 0F 48 FF C0 48 FF C7 84 C9 75 F2 B8 02 00 00 00 49 8D");
-        x_hex(c, "BD 00 24 00 00 31 F6 31 D2 0F 05 48 85 C0 0F 88 B0 00 00 00 48 89 C5 45 31 C9 B8 00 00 00 00 48");
-        x_hex(c, "89 EF 4B 8D B4 0D 00 40 00 00 BA 00 80 00 00 4C 29 CA 74 0C 0F 05 48 85 C0 7E 05 49 01 C1 EB DA");
-        x_hex(c, "B8 03 00 00 00 48 89 EF 0F 05 49 8D B5 00 40 00 00 4E 8D 14 0E 48 8D 46 02 4C 39 D0 77 66 48 83");
-        x_hex(c, "C6 02 E8 88 02 00 00 49 89 F0 E8 80 02 00 00 49 89 F1 E8 78 02 00 00 49 89 F3 E8 70 02 00 00 4C");
-        x_hex(c, "39 D6 77 40 41 0F B7 01 86 E0 83 F8 12 75 C6 41 0F B7 03 86 E0 83 F8 10 75 BB 41 0F B7 08 86 E9");
-        x_hex(c, "85 C9 74 1C 49 8D 78 02 4C 89 FA 8A 07 3A 02 75 A4 48 FF C7 48 FF C2 FF C9 75 F0 80 3A 00 75 95");
-        x_hex(c, "49 8D 5B 02 49 8D BD 00 20 00 00 C7 07 6C 00 0B 00 C7 47 04 00 00 00 00 C7 47 08 00 00 00 00 BA");
-        x_hex(c, "0C 00 00 00 48 85 DB 74 2D 66 C7 47 06 12 00 66 C7 47 08 10 00 48 8D 35 37 02 00 00 B9 14 00 00");
-        x_hex(c, "00 48 8D 7F 0C F3 A4 48 89 DE B9 10 00 00 00 F3 A4 BA 30 00 00 00 49 8D B5 00 20 00 00 E8 B8 FC");
-        x_hex(c, "FF FF 85 C0 0F 84 71 01 00 00 49 8D B5 80 10 00 00 BA 08 00 00 00 E8 CC FC FF FF 85 C0 0F 84 58");
-        x_hex(c, "01 00 00 41 80 BD 80 10 00 00 01 0F 85 4A 01 00 00 41 0F B7 95 86 10 00 00 48 C1 E2 02 48 81 FA");
-        x_hex(c, "00 80 00 00 0F 87 31 01 00 00 49 8D B5 00 40 00 00 E8 91 FC FF FF 85 C0 0F 84 1D 01 00 00 49 8D");
-        x_hex(c, "B5 F8 3F 00 00 8B 46 0C 49 89 85 08 10 00 00 0F B7 46 1A 49 89 85 58 10 00 00 0F B6 46 22 49 89");
-        x_hex(c, "85 40 10 00 00 0F B6 46 23 49 89 85 50 10 00 00 0F B7 46 18 83 C0 03 83 E0 FC 0F B6 4E 1D 48 8D");
-        x_hex(c, "44 C8 28 48 01 C6 8B 06 49 89 85 10 10 00 00 0F B6 46 26 49 89 85 18 10 00 00 49 8D BD 00 20 00");
-        x_hex(c, "00 C7 07 65 00 02 00 41 8B 85 40 10 00 00 88 47 04 41 8B 8D 50 10 00 00 29 C1 FF C1 88 4F 05 66");
-        x_hex(c, "C7 47 06 00 00 49 8D B5 00 20 00 00 BA 08 00 00 00 E8 C4 FB FF FF E8 16 FC FF FF 85 C0 74 7C 41");
-        x_hex(c, "0F B6 85 81 10 00 00 49 89 85 48 10 00 00 41 8B 95 84 10 00 00 48 C1 E2 02 48 81 FA 00 20 00 00");
-        x_hex(c, "76 07 49 8D B5 00 20 00 00 49 8D B5 00 20 00 00 49 8D BD 00 40 00 00 48 89 D1 F3 A4 48 8D 35 E4");
-        x_hex(c, "00 00 00 B9 0C 00 00 00 E8 37 00 00 00 85 C0 74 2A 49 89 85 38 10 00 00 48 8D 35 D4 00 00 00 B9");
-        x_hex(c, "10 00 00 00 E8 1B 00 00 00 85 C0 74 0E 49 89 85 30 10 00 00 B8 01 00 00 00 EB 02 31 C0 41 5F 41");
-        x_hex(c, "5E 5B 5D C3 49 8D BD 00 20 00 00 C6 07 10 C6 47 01 00 89 C8 C1 E8 02 83 C0 02 66 89 47 02 66 89");
-        x_hex(c, "4F 04 66 C7 47 06 00 00 48 8D 51 08 48 8D 7F 08 F3 A4 49 8D B5 00 20 00 00 E8 FC FA FF FF E8 4E");
-        x_hex(c, "FB FF FF 85 C0 74 07 41 8B 85 88 10 00 00 C3 0F B7 06 86 E0 48 8D 74 06 02 C3 44 49 53 50 4C 41");
-        x_hex(c, "59 3D 00 2F 74 6D 70 2F 2E 58 31 31 2D 75 6E 69 78 2F 58 00 58 41 55 54 48 4F 52 49 54 59 3D 00");
-        x_hex(c, "48 4F 4D 45 3D 00 2F 2E 58 61 75 74 68 6F 72 69 74 79 00 4D 49 54 2D 4D 41 47 49 43 2D 43 4F 4F");
-        x_hex(c, "4B 49 45 2D 31 00 00 57 4D 5F 50 52 4F 54 4F 43 4F 4C 53 57 4D 5F 44 45 4C 45 54 45 5F 57 49 4E");
-        x_hex(c, "44 4F 57 41 8B 85 08 10 00 00 8D 48 01 49 89 8D 00 01 00 00 8D 48 02 49 89 8D 28 10 00 00 49 8D");
-        x_hex(c, "BD 00 20 00 00 C7 07 01 00 0A 00 41 8B 85 00 01 00 00 89 47 04 41 8B 85 10 10 00 00 89 47 08 C7");
-        x_hex(c, "47 0C 00 00 00 00 41 8B 85 08 01 00 00 66 89 47 10 41 8B 85 10 01 00 00 66 89 47 12 66 C7 47 14");
-        x_hex(c, "00 00 66 C7 47 16 01 00 C7 47 18 00 00 00 00 C7 47 1C 02 08 00 00 C7 47 20 00 00 00 00 C7 47 24");
-        x_hex(c, "4F 80 02 00 C7 47 28 37 00 04 00 41 8B 85 28 10 00 00 89 47 2C 41 8B 85 00 01 00 00 89 47 30 C7");
-        x_hex(c, "47 34 00 00 00 00 C7 47 38 12 00 07 00 41 8B 85 00 01 00 00 89 47 3C 41 8B 85 38 10 00 00 89 47");
-        x_hex(c, "40 C7 47 44 04 00 00 00 C7 47 48 20 00 00 00 C7 47 4C 01 00 00 00 41 8B 85 30 10 00 00 89 47 50");
-        x_hex(c, "C7 47 54 08 00 02 00 41 8B 85 00 01 00 00 89 47 58 49 8D B5 00 20 00 00 BA 5C 00 00 00 E8 78 F9");
-        x_hex(c, "FF FF 85 C0 74 05 E8 01 00 00 00 C3 49 8D B5 40 0C 00 00 31 C9 80 3C 0E 00 74 0A FF C1 81 F9 F4");
-        x_hex(c, "01 00 00 72 F0 49 8D BD 00 20 00 00 C6 07 12 C6 47 01 00 8D 41 03 C1 E8 02 83 C0 06 66 89 47 02");
-        x_hex(c, "41 8B 95 00 01 00 00 89 57 04 C7 47 08 27 00 00 00 C7 47 0C 1F 00 00 00 C7 47 10 08 00 00 00 89");
-        x_hex(c, "4F 14 48 8D 7F 18 89 CA F3 A4 C7 07 00 00 00 00 8D 52 1B 83 E2 FC 49 8D B5 00 20 00 00 E8 F8 F8");
-        x_hex(c, "FF FF C3 53 41 56 41 57 49 8B 85 58 10 00 00 48 C1 E0 02 48 83 E8 20 49 8B 8D 08 01 00 00 48 C1");
-        x_hex(c, "E1 02 31 D2 48 F7 F1 48 85 C0 0F 84 D1 00 00 00 49 89 C7 31 DB 49 3B 9D 10 01 00 00 0F 83 BF 00");
-        x_hex(c, "00 00 4D 8B B5 10 01 00 00 49 29 DE 4D 39 FE 4D 0F 4F F7 49 8D BD 00 20 00 00 C6 07 48 C6 47 01");
-        x_hex(c, "02 49 8B 85 08 01 00 00 49 0F AF C6 48 8D 50 06 66 89 57 02 41 8B 85 00 01 00 00 89 47 04 41 8B");
-        x_hex(c, "85 28 10 00 00 89 47 08 41 8B 85 08 01 00 00 66 89 47 0C 66 44 89 77 0E 66 C7 47 10 00 00 66 89");
-        x_hex(c, "5F 12 41 8B 85 18 10 00 00 C6 47 14 00 88 47 15 66 C7 47 16 00 00 49 8D B5 00 20 00 00 BA 18 00");
-        x_hex(c, "00 00 E8 33 F8 FF FF 85 C0 74 36 49 8B 85 08 01 00 00 48 0F AF C3 49 8B B5 18 01 00 00 48 8D 34");
-        x_hex(c, "86 49 8B 95 08 01 00 00 49 0F AF D6 48 C1 E2 02 E8 05 F8 FF FF 85 C0 74 08 4C 01 F3 E9 34 FF FF");
-        x_hex(c, "FF 41 5F 41 5E 5B C3 B8 2D 00 00 00 41 8B BD 00 10 00 00 49 8D B5 80 10 00 00 BA 20 00 00 00 41");
-        x_hex(c, "BA 40 00 00 00 45 31 C0 45 31 C9 0F 05 48 85 C0 7E 52 48 83 F8 20 74 19 49 8D B4 05 80 10 00 00");
-        x_hex(c, "BA 20 00 00 00 48 29 C2 E8 DA F7 FF FF 85 C0 74 33 41 80 BD 80 10 00 00 01 75 22 41 8B 95 84 10");
-        x_hex(c, "00 00 48 C1 E2 02 48 81 FA 00 20 00 00 77 15 49 8D B5 00 20 00 00 E8 AC F7 FF FF EB 8A E8 03 00");
-        x_hex(c, "00 00 EB 83 C3 53 41 0F B6 85 80 10 00 00 83 E0 7F 83 F8 02 74 7E 83 F8 03 0F 84 CB 00 00 00 83");
-        x_hex(c, "F8 04 0F 84 E1 00 00 00 83 F8 05 0F 84 D8 00 00 00 83 F8 06 0F 84 CF 00 00 00 83 F8 21 74 31 83");
-        x_hex(c, "F8 11 74 40 83 F8 16 0F 85 39 02 00 00 41 0F B7 85 94 10 00 00 41 0F B7 95 96 10 00 00 49 89 85");
-        x_hex(c, "28 01 00 00 49 89 95 30 01 00 00 E9 16 02 00 00 41 8B 85 8C 10 00 00 41 3B 85 30 10 00 00 0F 85");
-        x_hex(c, "02 02 00 00 49 C7 85 70 01 00 00 01 00 00 00 E9 F2 01 00 00 E8 EF 01 00 00 81 FB 00 01 00 00 73");
-        x_hex(c, "09 41 C6 84 1D 00 06 00 00 01 85 C0 0F 84 D4 01 00 00 49 8B 8D 80 01 00 00 48 89 CA 49 2B 95 78");
-        x_hex(c, "01 00 00 48 83 FA 40 0F 83 B9 01 00 00 48 89 CA 83 E2 3F 49 89 84 D5 00 02 00 00 48 FF C1 49 89");
-        x_hex(c, "8D 80 01 00 00 E9 9C 01 00 00 E8 99 01 00 00 81 FB 00 01 00 00 0F 83 8B 01 00 00 41 C6 84 1D 00");
-        x_hex(c, "06 00 00 00 E9 7D 01 00 00 49 0F BF 85 98 10 00 00 49 0F BF 95 9A 10 00 00 49 83 BD 60 01 00 00");
-        x_hex(c, "00 74 22 48 89 C1 49 2B 8D 50 01 00 00 49 01 8D 40 01 00 00 48 89 D1 49 2B 8D 58 01 00 00 49 01");
-        x_hex(c, "8D 48 01 00 00 49 89 85 50 01 00 00 49 89 95 58 01 00 00 49 C7 85 60 01 00 00 01 00 00 00 41 0F");
-        x_hex(c, "B7 8D 9C 10 00 00 45 31 C0 F7 C1 00 01 00 00 74 04 41 83 C8 01 F7 C1 00 04 00 00 74 04 41 83 C8");
-        x_hex(c, "02 F7 C1 00 02 00 00 74 04 41 83 C8 04 41 0F B6 8D 80 10 00 00 83 E1 7F 45 0F B6 8D 81 10 00 00");
-        x_hex(c, "83 F9 06 74 71 41 83 F9 04 75 16 83 F9 04 0F 85 D2 00 00 00 49 83 85 68 01 00 00 78 E9 C5 00 00");
-        x_hex(c, "00 41 83 F9 05 75 16 83 F9 04 0F 85 B6 00 00 00 49 83 AD 68 01 00 00 78 E9 A9 00 00 00 41 BA 01");
-        x_hex(c, "00 00 00 41 83 F9 02 75 06 41 BA 04 00 00 00 41 83 F9 03 75 06 41 BA 02 00 00 00 83 F9 04 75 10");
-        x_hex(c, "45 09 D0 49 C1 E2 18 4D 09 95 A8 01 00 00 EB 06 41 F7 D2 45 21 D0 31 C9 48 85 C0 78 1C 48 85 D2");
-        x_hex(c, "78 17 49 3B 85 08 01 00 00 7D 0E 49 3B 95 10 01 00 00 7D 05 B9 01 00 00 00 45 31 C9 48 85 C0 49");
-        x_hex(c, "0F 48 C1 48 85 D2 49 0F 48 D1 4D 8B 8D 08 01 00 00 49 FF C9 4C 39 C8 49 0F 4F C1 4D 8B 8D 10 01");
-        x_hex(c, "00 00 49 FF C9 4C 39 CA 49 0F 4F D1 41 C1 E0 18 C1 E1 1B 41 09 C8 C1 E2 0C 41 09 D0 41 09 C0 4D");
-        x_hex(c, "89 85 38 01 00 00 5B C3 41 0F B6 8D 81 10 00 00 41 2B 8D 40 10 00 00 0F 82 9E 00 00 00 41 0F AF");
-        x_hex(c, "8D 48 10 00 00 41 0F B7 95 9C 10 00 00 41 89 D0 83 E2 01 4D 8B 8D 48 10 00 00 49 83 F9 02 72 02");
-        x_hex(c, "01 D1 81 F9 00 20 00 00 73 71 41 8B 84 8D 00 40 00 00 85 C0 75 0A 29 D1 41 8B 84 8D 00 40 00 00");
-        x_hex(c, "3D 00 00 00 01 72 07 2D 00 00 00 01 EB 07 3D 00 FF 00 00 73 28 89 C3 83 FB 61 72 14 83 FB 7A 77");
-        x_hex(c, "0F 83 EB 20 41 F7 C0 04 00 00 00 74 03 8D 43 C0 3D 00 01 00 00 72 05 BB 00 01 00 00 C3 48 8D 15");
-        x_hex(c, "22 00 00 00 8B 0A 85 C9 74 11 39 C1 74 06 48 83 C2 0C EB F0 8B 42 04 8B 5A 08 C3 31 C0 BB 00 01");
-        x_hex(c, "00 00 C3 0F 1F 00 0D FF 00 00 0D 00 00 00 0D 00 00 00 8D FF 00 00 0D 00 00 00 0D 00 00 00 1B FF");
-        x_hex(c, "00 00 1B 00 00 00 1B 00 00 00 08 FF 00 00 08 00 00 00 08 00 00 00 09 FF 00 00 09 00 00 00 09 00");
-        x_hex(c, "00 00 FF FF 00 00 2E 00 01 00 2E 00 00 00 51 FF 00 00 25 00 01 00 25 00 00 00 52 FF 00 00 26 00");
-        x_hex(c, "01 00 26 00 00 00 53 FF 00 00 27 00 01 00 27 00 00 00 54 FF 00 00 28 00 01 00 28 00 00 00 50 FF");
-        x_hex(c, "00 00 24 00 01 00 24 00 00 00 57 FF 00 00 23 00 01 00 23 00 00 00 55 FF 00 00 21 00 01 00 21 00");
-        x_hex(c, "00 00 56 FF 00 00 22 00 01 00 22 00 00 00 63 FF 00 00 2D 00 01 00 2D 00 00 00 BE FF 00 00 70 00");
-        x_hex(c, "01 00 70 00 00 00 BF FF 00 00 71 00 01 00 71 00 00 00 C0 FF 00 00 72 00 01 00 72 00 00 00 C1 FF");
-        x_hex(c, "00 00 73 00 01 00 73 00 00 00 C2 FF 00 00 74 00 01 00 74 00 00 00 C3 FF 00 00 75 00 01 00 75 00");
-        x_hex(c, "00 00 C4 FF 00 00 76 00 01 00 76 00 00 00 C5 FF 00 00 77 00 01 00 77 00 00 00 C6 FF 00 00 78 00");
-        x_hex(c, "01 00 78 00 00 00 C7 FF 00 00 79 00 01 00 79 00 00 00 C8 FF 00 00 7A 00 01 00 7A 00 00 00 C9 FF");
-        x_hex(c, "00 00 7B 00 01 00 7B 00 00 00 E1 FF 00 00 00 00 00 00 10 00 00 00 E2 FF 00 00 00 00 00 00 10 00");
-        x_hex(c, "00 00 E3 FF 00 00 00 00 00 00 11 00 00 00 E4 FF 00 00 00 00 00 00 11 00 00 00 00 00 00 00");
+        x_hex(c, "E8 BD E6 FF FF 4D 8B AC 24 C8 3F 01 00 49 89 9C 24 E0 3F 01 00 48 83 FB 01 0F 84 4F 01 00 00 48");
+        x_hex(c, "83 FB 04 0F 84 45 01 00 00 48 83 FB 03 75 0D 49 8B 84 24 D0 3F 01 00 E9 F8 04 00 00 4D 85 ED 0F");
+        x_hex(c, "84 ED 04 00 00 49 83 BD 00 01 00 00 00 0F 84 DF 04 00 00 48 83 FB 3B 74 50 48 83 FB 3C 0F 84 9A");
+        x_hex(c, "00 00 00 E8 38 0D 00 00 48 83 FB 0C 0F 84 07 03 00 00 48 83 FB 10 0F 84 A1 03 00 00 48 83 FB 11");
+        x_hex(c, "0F 84 B1 03 00 00 48 83 FB 14 0F 84 E5 03 00 00 48 83 FB 15 0F 84 F8 03 00 00 48 83 FB 17 0F 84");
+        x_hex(c, "3B 04 00 00 E9 89 04 00 00 4D 85 F6 75 30 49 83 BD B8 01 00 00 00 75 1A B9 00 00 20 00 E8 1F E6");
+        x_hex(c, "FF FF 48 85 C0 0F 84 67 04 00 00 49 89 85 B8 01 00 00 49 8B 85 C0 01 00 00 E9 56 04 00 00 4D 3B");
+        x_hex(c, "B5 C0 01 00 00 0F 87 47 04 00 00 49 8B 8D B8 01 00 00 42 0F B7 44 71 FE E9 37 04 00 00 49 83 BD");
+        x_hex(c, "B8 01 00 00 00 75 1A B9 00 00 20 00 E8 D0 E5 FF FF 48 85 C0 0F 84 18 04 00 00 49 89 85 B8 01 00");
+        x_hex(c, "00 49 83 FE FF 74 42 49 83 FE FE 75 10 49 C7 85 C0 01 00 00 00 00 00 00 E9 32 02 00 00 49 8B 8D");
+        x_hex(c, "C0 01 00 00 48 81 F9 FF FF 0F 00 0F 83 E1 03 00 00 49 8B 95 B8 01 00 00 66 44 89 34 4A 49 FF 85");
+        x_hex(c, "C0 01 00 00 E9 06 02 00 00 E9 01 02 00 00 4D 85 ED 75 6B 49 83 BC 24 D0 3F 01 00 00 0F 85 B0 03");
+        x_hex(c, "00 00 49 C7 84 24 D8 3F 01 00 01 00 00 00 B9 00 00 01 00 E8 49 E5 FF FF 48 85 C0 74 4E 49 89 C5");
+        x_hex(c, "49 89 84 24 C8 3F 01 00 49 C7 84 24 D8 3F 01 00 02 00 00 00 E8 BE 04 00 00 85 C0 74 2E 41 C7 85");
+        x_hex(c, "40 0C 00 00 56 65 72 63 41 C7 85 44 0C 00 00 69 6E 74 6F 41 C7 85 48 0C 00 00 72 69 78 00 49 83");
+        x_hex(c, "BC 24 E0 3F 01 00 04 74 23 EB 62 49 8B 84 24 D8 3F 01 00 49 89 84 24 D0 3F 01 00 49 C7 84 24 C8");
+        x_hex(c, "3F 01 00 00 00 00 00 E9 26 03 00 00 49 8D B4 24 40 04 00 00 49 8D BD 40 0C 00 00 B9 F4 01 00 00");
+        x_hex(c, "8A 06 88 07 84 C0 74 0D 48 FF C6 48 FF C7 FF C9 75 EE C6 07 00 49 83 BD 00 01 00 00 00 0F 84 2C");
+        x_hex(c, "01 00 00 E8 DD 09 00 00 E9 22 01 00 00 44 89 F0 4C 89 F2 48 C1 EA 20 49 83 FE 02 75 10 49 C7 85");
+        x_hex(c, "70 01 00 00 00 00 00 00 E9 C5 02 00 00 49 83 FE 01 75 0C 49 8B 85 C8 01 00 00 E9 B5 02 00 00 85");
+        x_hex(c, "C0 75 1A 41 8B 85 28 01 00 00 41 8B 95 30 01 00 00 48 C1 E2 20 48 09 D0 E9 97 02 00 00 85 D2 0F");
+        x_hex(c, "84 8D 02 00 00 3D 00 10 00 00 0F 87 82 02 00 00 81 FA 00 10 00 00 0F 87 76 02 00 00 49 89 85 08");
+        x_hex(c, "01 00 00 49 89 95 10 01 00 00 49 83 BD 00 01 00 00 00 75 0E 49 89 85 28 01 00 00 49 89 95 30 01");
+        x_hex(c, "00 00 48 0F AF C2 49 3B 85 20 01 00 00 76 51 48 8D 0C 85 00 00 00 00 E8 E5 E3 FF FF 48 85 C0 0F");
+        x_hex(c, "84 2D 02 00 00 49 8B BD 18 01 00 00 49 8B B5 20 01 00 00 49 89 85 18 01 00 00 49 8B 85 08 01 00");
+        x_hex(c, "00 49 0F AF 85 10 01 00 00 49 89 85 20 01 00 00 48 85 FF 74 0B 48 C1 E6 02 B8 0B 00 00 00 0F 05");
+        x_hex(c, "49 83 BD 00 01 00 00 00 75 25 49 C7 84 24 D8 3F 01 00 06 00 00 00 E8 C1 07 00 00 85 C0 0F 84 88");
+        x_hex(c, "FE FF FF 49 C7 84 24 D0 3F 01 00 64 00 00 00 B8 01 00 00 00 E9 BB 01 00 00 E8 D0 01 00 00 49 8B");
+        x_hex(c, "8D 88 01 00 00 48 85 C9 74 5F 48 89 C2 48 29 CA 4D 8B 44 24 38 4D 85 C0 75 06 41 B8 11 00 00 00");
+        x_hex(c, "49 FF C8 4D 69 C0 E8 03 00 00 4C 39 C2 73 3A 49 29 D0 4C 89 C0 31 D2 B9 40 42 0F 00 48 F7 F1 49");
+        x_hex(c, "89 85 70 10 00 00 48 69 D2 E8 03 00 00 49 89 95 78 10 00 00 B8 23 00 00 00 49 8D BD 70 10 00 00");
+        x_hex(c, "31 F6 0F 05 E8 65 01 00 00 49 89 85 88 01 00 00 E8 A7 08 00 00 49 8B 85 B0 01 00 00 48 F7 D0 49");
+        x_hex(c, "21 85 A8 01 00 00 49 C7 85 B0 01 00 00 00 00 00 00 49 8B 85 70 01 00 00 E9 17 01 00 00 49 8B 85");
+        x_hex(c, "A8 01 00 00 49 09 85 B0 01 00 00 49 0B 85 38 01 00 00 E9 FD 00 00 00 49 8B 85 78 01 00 00 49 3B");
+        x_hex(c, "85 80 01 00 00 0F 84 E7 00 00 00 48 89 C1 83 E1 3F 49 8B 94 CD 00 02 00 00 48 FF C0 49 89 85 78");
+        x_hex(c, "01 00 00 89 D0 48 C1 EA 20 49 89 95 C8 01 00 00 E9 BF 00 00 00 49 8B 85 68 01 00 00 48 99 B9 78");
+        x_hex(c, "00 00 00 48 F7 F9 49 89 95 68 01 00 00 E9 A2 00 00 00 4C 89 F0 48 3D 00 00 01 00 72 14 48 2D 00");
+        x_hex(c, "00 01 00 48 3D 00 01 00 00 0F 83 83 00 00 00 EB 23 48 83 F8 61 72 0B 48 83 F8 7A 77 75 83 E8 20");
+        x_hex(c, "EB 12 48 3D 00 01 00 00 73 68 83 F8 0A 75 05 B8 0D 00 00 00 41 0F B6 84 05 00 06 00 00 EB 55 49");
+        x_hex(c, "8B 85 40 01 00 00 49 8B 95 48 01 00 00 31 C9 49 89 8D 40 01 00 00 49 89 8D 48 01 00 00 48 C7 C1");
+        x_hex(c, "00 80 FF FF 48 39 C8 48 0F 4C C1 48 39 CA 48 0F 4C D1 B9 FF 7F 00 00 48 39 C8 48 0F 4F C1 48 39");
+        x_hex(c, "CA 48 0F 4F D1 0F B7 C0 0F B7 D2 C1 E2 10 09 D0 EB 02 31 C0 48 89 EC 41 5F 41 5E 41 5D 41 5C 41");
+        x_hex(c, "5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3 51 52 56 57 41 53 B8 E4 00 00 00 BF 01 00 00 00 49 8D");
+        x_hex(c, "B5 60 10 00 00 0F 05 49 8B 85 60 10 00 00 48 69 C0 40 42 0F 00 48 89 C1 49 8B 85 68 10 00 00 31");
+        x_hex(c, "D2 BE E8 03 00 00 48 F7 F6 48 01 C8 41 5B 5F 5E 5A 59 C3 48 85 D2 74 1F 41 8B BD 00 10 00 00 B8");
+        x_hex(c, "01 00 00 00 52 56 0F 05 5E 5A 48 85 C0 7E 0E 48 01 C6 48 29 C2 EB DC B8 01 00 00 00 C3 31 C0 C3");
+        x_hex(c, "48 85 D2 74 1C 41 8B BD 00 10 00 00 31 C0 52 56 0F 05 5E 5A 48 85 C0 7E 0E 48 01 C6 48 29 C2 EB");
+        x_hex(c, "DF B8 01 00 00 00 C3 31 C0 C3 49 8D B5 80 10 00 00 BA 20 00 00 00 E8 C5 FF FF FF 85 C0 74 39 41");
+        x_hex(c, "0F B6 85 80 10 00 00 83 F8 01 74 0B 85 C0 74 28 E8 09 08 00 00 EB D3 41 8B 95 84 10 00 00 48 C1");
+        x_hex(c, "E2 02 48 81 FA 00 20 00 00 77 0D 49 8D B5 00 20 00 00 E8 89 FF FF FF C3 31 C0 C3 49 8B 44 24 08");
+        x_hex(c, "48 85 C0 74 2F 48 8B 08 48 8D 44 C8 10 48 8B 38 48 85 FF 74 1F 48 89 F2 8A 0A 84 C9 74 0C 3A 0F");
+        x_hex(c, "75 0C 48 FF C2 48 FF C7 EB EE 48 89 F8 C3 48 83 C0 08 EB D9 31 C0 C3 55 53 41 56 41 57 45 31 F6");
+        x_hex(c, "48 8D 35 2C 04 00 00 E8 AF FF FF FF 48 85 C0 74 25 8A 08 84 C9 74 1F 48 FF C0 80 F9 3A 75 F2 0F");
+        x_hex(c, "B6 08 83 E9 30 83 F9 09 77 0C 4D 6B F6 0A 49 01 CE 48 FF C0 EB E9 49 8D BD 00 20 00 00 66 C7 07");
+        x_hex(c, "01 00 48 8D 7F 02 48 8D 35 EF 03 00 00 8A 06 88 07 48 FF C6 48 FF C7 84 C0 75 F2 48 FF CF 4C 89");
+        x_hex(c, "F0 4D 8D 85 9F 10 00 00 41 C6 00 00 B9 0A 00 00 00 31 D2 48 F7 F1 80 C2 30 49 FF C8 41 88 10 48");
+        x_hex(c, "85 C0 75 ED 4D 89 C7 41 8A 00 88 07 49 FF C0 48 FF C7 84 C0 75 F1 B8 29 00 00 00 BF 01 00 00 00");
+        x_hex(c, "BE 01 00 00 00 31 D2 0F 05 48 85 C0 0F 88 22 03 00 00 49 89 85 00 10 00 00 89 C7 B8 2A 00 00 00");
+        x_hex(c, "49 8D B5 00 20 00 00 BA 6E 00 00 00 0F 05 48 85 C0 0F 85 FD 02 00 00 31 DB 48 8D 35 6D 03 00 00");
+        x_hex(c, "E8 D6 FE FF FF 49 8D BD 00 24 00 00 48 85 C0 75 33 48 8D 35 61 03 00 00 E8 BE FE FF FF 48 85 C0");
+        x_hex(c, "0F 84 F7 00 00 00 49 8D BD 00 24 00 00 8A 08 84 C9 74 0A 88 0F 48 FF C0 48 FF C7 EB F0 48 8D 05");
+        x_hex(c, "3B 03 00 00 8A 08 88 0F 48 FF C0 48 FF C7 84 C9 75 F2 B8 02 00 00 00 49 8D BD 00 24 00 00 31 F6");
+        x_hex(c, "31 D2 0F 05 48 85 C0 0F 88 B0 00 00 00 48 89 C5 45 31 C9 B8 00 00 00 00 48 89 EF 4B 8D B4 0D 00");
+        x_hex(c, "40 00 00 BA 00 80 00 00 4C 29 CA 74 0C 0F 05 48 85 C0 7E 05 49 01 C1 EB DA B8 03 00 00 00 48 89");
+        x_hex(c, "EF 0F 05 49 8D B5 00 40 00 00 4E 8D 14 0E 48 8D 46 02 4C 39 D0 77 66 48 83 C6 02 E8 88 02 00 00");
+        x_hex(c, "49 89 F0 E8 80 02 00 00 49 89 F1 E8 78 02 00 00 49 89 F3 E8 70 02 00 00 4C 39 D6 77 40 41 0F B7");
+        x_hex(c, "01 86 E0 83 F8 12 75 C6 41 0F B7 03 86 E0 83 F8 10 75 BB 41 0F B7 08 86 E9 85 C9 74 1C 49 8D 78");
+        x_hex(c, "02 4C 89 FA 8A 07 3A 02 75 A4 48 FF C7 48 FF C2 FF C9 75 F0 80 3A 00 75 95 49 8D 5B 02 49 8D BD");
+        x_hex(c, "00 20 00 00 C7 07 6C 00 0B 00 C7 47 04 00 00 00 00 C7 47 08 00 00 00 00 BA 0C 00 00 00 48 85 DB");
+        x_hex(c, "74 2D 66 C7 47 06 12 00 66 C7 47 08 10 00 48 8D 35 37 02 00 00 B9 14 00 00 00 48 8D 7F 0C F3 A4");
+        x_hex(c, "48 89 DE B9 10 00 00 00 F3 A4 BA 30 00 00 00 49 8D B5 00 20 00 00 E8 B8 FC FF FF 85 C0 0F 84 71");
+        x_hex(c, "01 00 00 49 8D B5 80 10 00 00 BA 08 00 00 00 E8 CC FC FF FF 85 C0 0F 84 58 01 00 00 41 80 BD 80");
+        x_hex(c, "10 00 00 01 0F 85 4A 01 00 00 41 0F B7 95 86 10 00 00 48 C1 E2 02 48 81 FA 00 80 00 00 0F 87 31");
+        x_hex(c, "01 00 00 49 8D B5 00 40 00 00 E8 91 FC FF FF 85 C0 0F 84 1D 01 00 00 49 8D B5 F8 3F 00 00 8B 46");
+        x_hex(c, "0C 49 89 85 08 10 00 00 0F B7 46 1A 49 89 85 58 10 00 00 0F B6 46 22 49 89 85 40 10 00 00 0F B6");
+        x_hex(c, "46 23 49 89 85 50 10 00 00 0F B7 46 18 83 C0 03 83 E0 FC 0F B6 4E 1D 48 8D 44 C8 28 48 01 C6 8B");
+        x_hex(c, "06 49 89 85 10 10 00 00 0F B6 46 26 49 89 85 18 10 00 00 49 8D BD 00 20 00 00 C7 07 65 00 02 00");
+        x_hex(c, "41 8B 85 40 10 00 00 88 47 04 41 8B 8D 50 10 00 00 29 C1 FF C1 88 4F 05 66 C7 47 06 00 00 49 8D");
+        x_hex(c, "B5 00 20 00 00 BA 08 00 00 00 E8 C4 FB FF FF E8 16 FC FF FF 85 C0 74 7C 41 0F B6 85 81 10 00 00");
+        x_hex(c, "49 89 85 48 10 00 00 41 8B 95 84 10 00 00 48 C1 E2 02 48 81 FA 00 20 00 00 76 07 49 8D B5 00 20");
+        x_hex(c, "00 00 49 8D B5 00 20 00 00 49 8D BD 00 40 00 00 48 89 D1 F3 A4 48 8D 35 E4 00 00 00 B9 0C 00 00");
+        x_hex(c, "00 E8 37 00 00 00 85 C0 74 2A 49 89 85 38 10 00 00 48 8D 35 D4 00 00 00 B9 10 00 00 00 E8 1B 00");
+        x_hex(c, "00 00 85 C0 74 0E 49 89 85 30 10 00 00 B8 01 00 00 00 EB 02 31 C0 41 5F 41 5E 5B 5D C3 49 8D BD");
+        x_hex(c, "00 20 00 00 C6 07 10 C6 47 01 00 89 C8 C1 E8 02 83 C0 02 66 89 47 02 66 89 4F 04 66 C7 47 06 00");
+        x_hex(c, "00 48 8D 51 08 48 8D 7F 08 F3 A4 49 8D B5 00 20 00 00 E8 FC FA FF FF E8 4E FB FF FF 85 C0 74 07");
+        x_hex(c, "41 8B 85 88 10 00 00 C3 0F B7 06 86 E0 48 8D 74 06 02 C3 44 49 53 50 4C 41 59 3D 00 2F 74 6D 70");
+        x_hex(c, "2F 2E 58 31 31 2D 75 6E 69 78 2F 58 00 58 41 55 54 48 4F 52 49 54 59 3D 00 48 4F 4D 45 3D 00 2F");
+        x_hex(c, "2E 58 61 75 74 68 6F 72 69 74 79 00 4D 49 54 2D 4D 41 47 49 43 2D 43 4F 4F 4B 49 45 2D 31 00 00");
+        x_hex(c, "57 4D 5F 50 52 4F 54 4F 43 4F 4C 53 57 4D 5F 44 45 4C 45 54 45 5F 57 49 4E 44 4F 57 41 8B 85 08");
+        x_hex(c, "10 00 00 8D 48 01 49 89 8D 00 01 00 00 8D 48 02 49 89 8D 28 10 00 00 49 8D BD 00 20 00 00 C7 07");
+        x_hex(c, "01 00 0A 00 41 8B 85 00 01 00 00 89 47 04 41 8B 85 10 10 00 00 89 47 08 C7 47 0C 00 00 00 00 41");
+        x_hex(c, "8B 85 08 01 00 00 66 89 47 10 41 8B 85 10 01 00 00 66 89 47 12 66 C7 47 14 00 00 66 C7 47 16 01");
+        x_hex(c, "00 C7 47 18 00 00 00 00 C7 47 1C 02 08 00 00 C7 47 20 00 00 00 00 C7 47 24 4F 80 02 00 C7 47 28");
+        x_hex(c, "37 00 04 00 41 8B 85 28 10 00 00 89 47 2C 41 8B 85 00 01 00 00 89 47 30 C7 47 34 00 00 00 00 C7");
+        x_hex(c, "47 38 12 00 07 00 41 8B 85 00 01 00 00 89 47 3C 41 8B 85 38 10 00 00 89 47 40 C7 47 44 04 00 00");
+        x_hex(c, "00 C7 47 48 20 00 00 00 C7 47 4C 01 00 00 00 41 8B 85 30 10 00 00 89 47 50 C7 47 54 08 00 02 00");
+        x_hex(c, "41 8B 85 00 01 00 00 89 47 58 49 8D B5 00 20 00 00 BA 5C 00 00 00 E8 78 F9 FF FF 85 C0 74 05 E8");
+        x_hex(c, "01 00 00 00 C3 49 8D B5 40 0C 00 00 31 C9 80 3C 0E 00 74 0A FF C1 81 F9 F4 01 00 00 72 F0 49 8D");
+        x_hex(c, "BD 00 20 00 00 C6 07 12 C6 47 01 00 8D 41 03 C1 E8 02 83 C0 06 66 89 47 02 41 8B 95 00 01 00 00");
+        x_hex(c, "89 57 04 C7 47 08 27 00 00 00 C7 47 0C 1F 00 00 00 C7 47 10 08 00 00 00 89 4F 14 48 8D 7F 18 89");
+        x_hex(c, "CA F3 A4 C7 07 00 00 00 00 8D 52 1B 83 E2 FC 49 8D B5 00 20 00 00 E8 F8 F8 FF FF C3 53 41 56 41");
+        x_hex(c, "57 49 8B 85 58 10 00 00 48 C1 E0 02 48 83 E8 20 49 8B 8D 08 01 00 00 48 C1 E1 02 31 D2 48 F7 F1");
+        x_hex(c, "48 85 C0 0F 84 D1 00 00 00 49 89 C7 31 DB 49 3B 9D 10 01 00 00 0F 83 BF 00 00 00 4D 8B B5 10 01");
+        x_hex(c, "00 00 49 29 DE 4D 39 FE 4D 0F 4F F7 49 8D BD 00 20 00 00 C6 07 48 C6 47 01 02 49 8B 85 08 01 00");
+        x_hex(c, "00 49 0F AF C6 48 8D 50 06 66 89 57 02 41 8B 85 00 01 00 00 89 47 04 41 8B 85 28 10 00 00 89 47");
+        x_hex(c, "08 41 8B 85 08 01 00 00 66 89 47 0C 66 44 89 77 0E 66 C7 47 10 00 00 66 89 5F 12 41 8B 85 18 10");
+        x_hex(c, "00 00 C6 47 14 00 88 47 15 66 C7 47 16 00 00 49 8D B5 00 20 00 00 BA 18 00 00 00 E8 33 F8 FF FF");
+        x_hex(c, "85 C0 74 36 49 8B 85 08 01 00 00 48 0F AF C3 49 8B B5 18 01 00 00 48 8D 34 86 49 8B 95 08 01 00");
+        x_hex(c, "00 49 0F AF D6 48 C1 E2 02 E8 05 F8 FF FF 85 C0 74 08 4C 01 F3 E9 34 FF FF FF 41 5F 41 5E 5B C3");
+        x_hex(c, "B8 2D 00 00 00 41 8B BD 00 10 00 00 49 8D B5 80 10 00 00 BA 20 00 00 00 41 BA 40 00 00 00 45 31");
+        x_hex(c, "C0 45 31 C9 0F 05 48 85 C0 7E 52 48 83 F8 20 74 19 49 8D B4 05 80 10 00 00 BA 20 00 00 00 48 29");
+        x_hex(c, "C2 E8 DA F7 FF FF 85 C0 74 33 41 80 BD 80 10 00 00 01 75 22 41 8B 95 84 10 00 00 48 C1 E2 02 48");
+        x_hex(c, "81 FA 00 20 00 00 77 15 49 8D B5 00 20 00 00 E8 AC F7 FF FF EB 8A E8 03 00 00 00 EB 83 C3 53 41");
+        x_hex(c, "0F B6 85 80 10 00 00 83 E0 7F 83 F8 02 74 7E 83 F8 03 0F 84 F6 00 00 00 83 F8 04 0F 84 0C 01 00");
+        x_hex(c, "00 83 F8 05 0F 84 03 01 00 00 83 F8 06 0F 84 FA 00 00 00 83 F8 21 74 31 83 F8 11 74 40 83 F8 16");
+        x_hex(c, "0F 85 64 02 00 00 41 0F B7 85 94 10 00 00 41 0F B7 95 96 10 00 00 49 89 85 28 01 00 00 49 89 95");
+        x_hex(c, "30 01 00 00 E9 41 02 00 00 41 8B 85 8C 10 00 00 41 3B 85 30 10 00 00 0F 85 2D 02 00 00 49 C7 85");
+        x_hex(c, "70 01 00 00 01 00 00 00 E9 1D 02 00 00 E8 1A 02 00 00 81 FB 00 01 00 00 73 09 41 C6 84 1D 00 06");
+        x_hex(c, "00 00 01 85 C0 0F 84 FF 01 00 00 49 8B 8D 80 01 00 00 48 89 CA 49 2B 95 78 01 00 00 48 83 FA 40");
+        x_hex(c, "0F 83 E4 01 00 00 89 C2 41 0F B6 85 12 06 00 00 D1 E0 45 0F B6 85 11 06 00 00 44 09 C0 D1 E0 45");
+        x_hex(c, "0F B6 85 10 06 00 00 44 09 C0 48 C1 E0 20 48 09 D0 48 89 CA 83 E2 3F 49 89 84 D5 00 02 00 00 48");
+        x_hex(c, "FF C1 49 89 8D 80 01 00 00 E9 9C 01 00 00 E8 99 01 00 00 81 FB 00 01 00 00 0F 83 8B 01 00 00 41");
+        x_hex(c, "C6 84 1D 00 06 00 00 00 E9 7D 01 00 00 49 0F BF 85 98 10 00 00 49 0F BF 95 9A 10 00 00 49 83 BD");
+        x_hex(c, "60 01 00 00 00 74 22 48 89 C1 49 2B 8D 50 01 00 00 49 01 8D 40 01 00 00 48 89 D1 49 2B 8D 58 01");
+        x_hex(c, "00 00 49 01 8D 48 01 00 00 49 89 85 50 01 00 00 49 89 95 58 01 00 00 49 C7 85 60 01 00 00 01 00");
+        x_hex(c, "00 00 41 0F B7 8D 9C 10 00 00 45 31 C0 F7 C1 00 01 00 00 74 04 41 83 C8 01 F7 C1 00 04 00 00 74");
+        x_hex(c, "04 41 83 C8 02 F7 C1 00 02 00 00 74 04 41 83 C8 04 41 0F B6 8D 80 10 00 00 83 E1 7F 45 0F B6 8D");
+        x_hex(c, "81 10 00 00 83 F9 06 74 71 41 83 F9 04 75 16 83 F9 04 0F 85 D2 00 00 00 49 83 85 68 01 00 00 78");
+        x_hex(c, "E9 C5 00 00 00 41 83 F9 05 75 16 83 F9 04 0F 85 B6 00 00 00 49 83 AD 68 01 00 00 78 E9 A9 00 00");
+        x_hex(c, "00 41 BA 01 00 00 00 41 83 F9 02 75 06 41 BA 04 00 00 00 41 83 F9 03 75 06 41 BA 02 00 00 00 83");
+        x_hex(c, "F9 04 75 10 45 09 D0 49 C1 E2 18 4D 09 95 A8 01 00 00 EB 06 41 F7 D2 45 21 D0 31 C9 48 85 C0 78");
+        x_hex(c, "1C 48 85 D2 78 17 49 3B 85 08 01 00 00 7D 0E 49 3B 95 10 01 00 00 7D 05 B9 01 00 00 00 45 31 C9");
+        x_hex(c, "48 85 C0 49 0F 48 C1 48 85 D2 49 0F 48 D1 4D 8B 8D 08 01 00 00 49 FF C9 4C 39 C8 49 0F 4F C1 4D");
+        x_hex(c, "8B 8D 10 01 00 00 49 FF C9 4C 39 CA 49 0F 4F D1 41 C1 E0 18 C1 E1 1B 41 09 C8 C1 E2 0C 41 09 D0");
+        x_hex(c, "41 09 C0 4D 89 85 38 01 00 00 5B C3 41 0F B6 8D 81 10 00 00 41 2B 8D 40 10 00 00 0F 82 9E 00 00");
+        x_hex(c, "00 41 0F AF 8D 48 10 00 00 41 0F B7 95 9C 10 00 00 41 89 D0 83 E2 01 4D 8B 8D 48 10 00 00 49 83");
+        x_hex(c, "F9 02 72 02 01 D1 81 F9 00 20 00 00 73 71 41 8B 84 8D 00 40 00 00 85 C0 75 0A 29 D1 41 8B 84 8D");
+        x_hex(c, "00 40 00 00 3D 00 00 00 01 72 07 2D 00 00 00 01 EB 07 3D 00 FF 00 00 73 28 89 C3 83 FB 61 72 14");
+        x_hex(c, "83 FB 7A 77 0F 83 EB 20 41 F7 C0 04 00 00 00 74 03 8D 43 C0 3D 00 01 00 00 72 05 BB 00 01 00 00");
+        x_hex(c, "C3 48 8D 15 22 00 00 00 8B 0A 85 C9 74 11 39 C1 74 06 48 83 C2 0C EB F0 8B 42 04 8B 5A 08 C3 31");
+        x_hex(c, "C0 BB 00 01 00 00 C3 0F 1F 00 0D FF 00 00 0D 00 00 00 0D 00 00 00 8D FF 00 00 0D 00 00 00 0D 00");
+        x_hex(c, "00 00 1B FF 00 00 1B 00 00 00 1B 00 00 00 08 FF 00 00 08 00 00 00 08 00 00 00 09 FF 00 00 09 00");
+        x_hex(c, "00 00 09 00 00 00 FF FF 00 00 2E 00 01 00 2E 00 00 00 51 FF 00 00 25 00 01 00 25 00 00 00 52 FF");
+        x_hex(c, "00 00 26 00 01 00 26 00 00 00 53 FF 00 00 27 00 01 00 27 00 00 00 54 FF 00 00 28 00 01 00 28 00");
+        x_hex(c, "00 00 50 FF 00 00 24 00 01 00 24 00 00 00 57 FF 00 00 23 00 01 00 23 00 00 00 55 FF 00 00 21 00");
+        x_hex(c, "01 00 21 00 00 00 56 FF 00 00 22 00 01 00 22 00 00 00 63 FF 00 00 2D 00 01 00 2D 00 00 00 BE FF");
+        x_hex(c, "00 00 70 00 01 00 70 00 00 00 BF FF 00 00 71 00 01 00 71 00 00 00 C0 FF 00 00 72 00 01 00 72 00");
+        x_hex(c, "00 00 C1 FF 00 00 73 00 01 00 73 00 00 00 C2 FF 00 00 74 00 01 00 74 00 00 00 C3 FF 00 00 75 00");
+        x_hex(c, "01 00 75 00 00 00 C4 FF 00 00 76 00 01 00 76 00 00 00 C5 FF 00 00 77 00 01 00 77 00 00 00 C6 FF");
+        x_hex(c, "00 00 78 00 01 00 78 00 00 00 C7 FF 00 00 79 00 01 00 79 00 00 00 C8 FF 00 00 7A 00 01 00 7A 00");
+        x_hex(c, "00 00 C9 FF 00 00 7B 00 01 00 7B 00 00 00 E1 FF 00 00 00 00 00 00 10 00 00 00 E2 FF 00 00 00 00");
+        x_hex(c, "00 00 10 00 00 00 E3 FF 00 00 00 00 00 00 11 00 00 00 E4 FF 00 00 00 00 00 00 11 00 00 00 00 00");
+        x_hex(c, "00 00");
         x_ici(c, elem(c.x_rio, 15));   // io_fil
         x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
-        x_hex(c, "60 49 89 C6 E8 FB D4 FF FF 4D 8B AC 24 E8 3F 01 00 4D 85 ED 75 1E B9 00 00 01 00 E8 03 D5 FF FF");
+        x_hex(c, "60 49 89 C6 E8 97 D3 FF FF 4D 8B AC 24 E8 3F 01 00 4D 85 ED 75 1E B9 00 00 01 00 E8 9F D3 FF FF");
         x_hex(c, "48 85 C0 0F 84 C4 01 00 00 49 89 C5 49 89 84 24 E8 3F 01 00 49 8B 5D 08 48 83 FB 3E 0F 83 C5 01");
         x_hex(c, "00 00 48 8D 43 01 49 89 45 08 4C 89 E0 48 2D 40 00 01 01 48 C7 00 01 00 00 00 49 8B 44 DD 40 48");
-        x_hex(c, "85 C0 75 24 B9 00 00 80 00 E8 B5 D4 FF FF 48 85 C0 0F 84 90 01 00 00 48 05 00 00 80 00 48 25 00");
+        x_hex(c, "85 C0 75 24 B9 00 00 80 00 E8 51 D3 FF FF 48 85 C0 0F 84 90 01 00 00 48 05 00 00 80 00 48 25 00");
         x_hex(c, "00 C0 FF 49 89 44 DD 40 49 89 C1 49 C7 41 E0 00 00 00 00 48 89 DF 48 C1 E7 09 49 8D BC 3D 00 04");
         x_hex(c, "00 00 49 89 79 F0 31 C9 48 8B 44 CD 00 48 89 04 CF FF C1 83 F9 0E 72 F0 4C 89 77 70 F3 0F 7F B7");
         x_hex(c, "A0 00 00 00 F3 0F 7F BF B0 00 00 00 F3 44 0F 7F 87 C0 00 00 00 F3 44 0F 7F 8F D0 00 00 00 F3 44");
@@ -40906,26 +40974,26 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "18 4C 8B 58 20 4C 8B 50 28 4C 8B 48 30 4C 8B 40 38 48 8B 68 40 48 8B 78 48 48 8B 70 50 48 8B 50");
         x_hex(c, "58 48 8B 48 60 48 8B 58 68 C3");
         x_ici(c, elem(c.x_rio, 17));   // io_fil_fin
-        x_hex(c, "48 8B 05 6B 09 00 00 48 8B 80 E8 3F 01 00 48 89 E1 48 81 C9 FF FF 3F 00 48 8B 49 F1 48 8B A1 90");
+        x_hex(c, "48 8B 05 6F 09 00 00 48 8B 80 E8 3F 01 00 48 89 E1 48 81 C9 FF FF 3F 00 48 8B 49 F1 48 8B A1 90");
         x_hex(c, "00 00 00 F0 48 FF 08 E9 FF FE FF FF 50 52 56 57 41 53 48 81 EC 00 04 00 00 B8 CC 00 00 00 31 FF");
         x_hex(c, "BE 00 04 00 00 48 89 E2 0F 05 31 C9 48 85 C0 7E 19 31 FF 0F B6 34 3C 89 F2 83 E2 01 01 D1 D1 EE");
         x_hex(c, "75 F5 48 FF C7 48 39 C7 72 E9 48 81 C4 00 04 00 00 41 5B 5F 5E 5A 58 83 F9 01 7D 05 B9 01 00 00");
         x_hex(c, "00 C3");
         x_ici(c, elem(c.x_rio, 18));   // io_equipe
-        x_hex(c, "50 50 51 48 8B 05 E6 08 00 00 48 C7 80 F8 3F 01 00 01 00 00 00 E8 90 FF FF FF 83 F9 3C 7E 05 B9");
+        x_hex(c, "50 50 51 48 8B 05 EA 08 00 00 48 C7 80 F8 3F 01 00 01 00 00 00 E8 90 FF FF FF 83 F9 3C 7E 05 B9");
         x_hex(c, "3C 00 00 00 48 89 4C 24 08 59 48 8B 44 24 08 E8 40 FC FF FF 48 FF 0C 24 75 F0 58 58 C3");
         x_ici(c, elem(c.x_rio, 22));   // io_compagnons
-        x_hex(c, "51 50 48 8B 05 AA 08 00 00 48 C7 80 F8 3F 01 00 02 00 00 00 48 8B 80 E8 3F 01 00 48 85 C0 74 0B");
+        x_hex(c, "51 50 48 8B 05 AE 08 00 00 48 C7 80 F8 3F 01 00 02 00 00 00 48 8B 80 E8 3F 01 00 48 85 C0 74 0B");
         x_hex(c, "48 C7 80 F0 83 00 00 00 00 00 00 E8 3D FF FF FF FF C9 83 F9 3B 7E 05 B9 3B 00 00 00 51 51 85 C9");
         x_hex(c, "74 10 48 8B 44 24 10 E8 EB FB FF FF 48 FF 0C 24 75 F0 59 58 59 59 C3");
         x_ici(c, elem(c.x_rio, 20));   // io_dormir
         x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
-        x_hex(c, "60 48 89 C3 E8 DB D0 FF FF 48 81 FB 60 EA 00 00 76 05 BB 60 EA 00 00 48 89 D8 31 D2 B9 E8 03 00");
+        x_hex(c, "60 48 89 C3 E8 77 CF FF FF 48 81 FB 60 EA 00 00 76 05 BB 60 EA 00 00 48 89 D8 31 D2 B9 E8 03 00");
         x_hex(c, "00 48 F7 F1 48 69 D2 40 42 0F 00 48 89 44 24 20 48 89 54 24 28 48 8D 7C 24 20 31 F6 B8 23 00 00");
         x_hex(c, "00 0F 05 31 C0 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3");
         x_ici(c, elem(c.x_rio, 21));   // io_natif
         x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
-        x_hex(c, "60 48 89 C7 E8 5C D0 FF FF 49 8B 9C 24 10 60 01 00 49 8B B4 24 18 60 01 00 48 85 FF 0F 84 02 01");
+        x_hex(c, "60 48 89 C7 E8 F8 CE FF FF 49 8B 9C 24 10 60 01 00 49 8B B4 24 18 60 01 00 48 85 FF 0F 84 02 01");
         x_hex(c, "00 00 48 83 FF 0F 0F 84 4F 01 00 00 48 83 FF 20 0F 84 FF 01 00 00 48 83 FF 21 0F 84 1A 02 00 00");
         x_hex(c, "48 83 FF 22 0F 84 D0 01 00 00 48 83 FF 23 0F 84 34 01 00 00 48 83 FF 24 0F 84 2A 01 00 00 48 83");
         x_hex(c, "FF 25 0F 84 4F 01 00 00 48 83 FF 26 0F 84 7F 01 00 00 48 83 FF 27 0F 84 5A 01 00 00 48 83 FF 28");
@@ -40935,7 +41003,7 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "07 8B 03 E9 7D 04 00 00 48 8B 03 E9 75 04 00 00 48 83 FF 20 0F 83 64 04 00 00 49 83 F8 01 75 05");
         x_hex(c, "40 88 33 EB 18 49 83 F8 02 75 05 66 89 33 EB 0D 49 83 F8 04 75 04 89 33 EB 03 48 89 33 31 C0 E9");
         x_hex(c, "41 04 00 00 48 85 DB 0F 84 31 04 00 00 48 81 FB 00 00 00 10 0F 87 24 04 00 00 49 83 BC 24 28 60");
-        x_hex(c, "01 00 20 0F 83 15 04 00 00 48 89 D9 48 81 C1 FF 0F 00 00 48 81 E1 00 F0 FF FF E8 25 CF FF FF 48");
+        x_hex(c, "01 00 20 0F 83 15 04 00 00 48 89 D9 48 81 C1 FF 0F 00 00 48 81 E1 00 F0 FF FF E8 C1 CD FF FF 48");
         x_hex(c, "85 C0 0F 84 FD 03 00 00 49 89 C1 49 89 DA E8 AF 04 00 00 4C 89 C8 E9 EA 03 00 00 49 8B 84 24 20");
         x_hex(c, "60 01 00 E9 DD 03 00 00 49 8B 84 24 C8 3F 01 00 48 85 C0 0F 84 CC 03 00 00 48 83 FF 23 75 0C 48");
         x_hex(c, "8B 80 00 01 00 00 E9 BA 03 00 00 48 8B 80 90 01 00 00 E9 AE 03 00 00 49 8B 84 24 C8 3F 01 00 48");
@@ -40977,26 +41045,26 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "59 C3 51 52 49 8B 8C 24 28 60 01 00 48 83 F9 20 73 22 48 89 CA 48 C1 E2 04 4D 89 8C 14 30 60 01");
         x_hex(c, "00 4D 89 94 14 38 60 01 00 48 FF C1 49 89 8C 24 28 60 01 00 5A 59 C3");
         x_ici(c, elem(c.x_rio, 19));   // io_part
-        x_hex(c, "51 52 48 8B 05 5D 01 00 00 48 8B 88 E8 3F 01 00 E8 23 00 00 00 48 8D 94 C1 00 82 00 00 48 C7 02");
+        x_hex(c, "51 52 48 8B 05 61 01 00 00 48 8B 88 E8 3F 01 00 E8 23 00 00 00 48 8D 94 C1 00 82 00 00 48 C7 02");
         x_hex(c, "00 00 00 00 B8 01 00 00 00 F0 48 0F C1 81 00 03 00 00 48 89 02 5A 59 C3 31 C0 48 8B 54 C1 40 48");
         x_hex(c, "85 D2 74 0E 48 29 E2 72 09 48 81 FA 00 00 40 00 72 07 FF C0 83 F8 3E 72 E1 C3");
         x_ici(c, elem(c.x_rio, 23));   // io_tour
-        x_hex(c, "50 51 52 53 56 57 48 8B 05 FF 00 00 00 48 8B B8 F8 3F 01 00 48 85 FF 0F 84 83 00 00 00 48 8B 88");
+        x_hex(c, "50 51 52 53 56 57 48 8B 05 03 01 00 00 48 8B B8 F8 3F 01 00 48 85 FF 0F 84 83 00 00 00 48 8B 88");
         x_hex(c, "E8 3F 01 00 48 85 C9 74 77 E8 B0 FF FF FF 89 C6 48 8B 9C F1 00 82 00 00 BA 40 42 0F 00 48 29 DA");
         x_hex(c, "48 8B 81 08 03 00 00 48 39 D0 73 0B F0 48 0F B1 91 08 03 00 00 75 E9 48 C7 81 00 03 00 00 40 42");
         x_hex(c, "0F 00 F3 90 48 39 91 08 03 00 00 77 F5 31 C0 39 F0 74 26 83 F8 3E 75 11 83 FF 02 75 1C 48 39 9C");
         x_hex(c, "C1 00 82 00 00 72 DB EB 10 48 3B 41 08 73 0A 48 39 9C C1 00 82 00 00 72 C9 FF C0 83 F8 3E 76 CF");
         x_hex(c, "5F 5E 5B 5A 59 58 C3");
         x_ici(c, elem(c.x_rio, 16));   // io_attendre
-        x_hex(c, "51 48 8B 05 5D 00 00 00 48 8B 88 E8 3F 01 00 48 85 C9 74 40 48 83 39 00 74 11 50 51 41 53 B8 18");
+        x_hex(c, "51 48 8B 05 61 00 00 00 48 8B 88 E8 3F 01 00 48 85 C9 74 40 48 83 39 00 74 11 50 51 41 53 B8 18");
         x_hex(c, "00 00 00 0F 05 41 5B 59 58 EB E9 48 C7 41 08 00 00 00 00 48 C7 81 00 03 00 00 00 00 00 00 48 C7");
         x_hex(c, "81 08 03 00 00 00 00 00 00 48 C7 80 F8 3F 01 00 00 00 00 00 48 2D 40 00 01 01 48 C7 00 00 00 00");
-        x_hex(c, "00 59 C3 66 90");
+        x_hex(c, "00 59 C3 66 0F 1F 44 00 00");
         x_abs(c, 5, XB_IO);
         x_hex(c, "00 00 00 00");
     }
     si w == 1 {
-        x_hex(c, "4C 8B 25 01 35 00 00 4C 8B 3D 02 35 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06");
+        x_hex(c, "4C 8B 25 61 37 00 00 4C 8B 3D 62 37 00 00 C3 45 31 ED 48 83 E8 02 48 83 F8 10 73 09 48 C1 E0 06");
         x_hex(c, "4D 8D 6C 04 40 C3 48 89 CA 31 C9 41 B8 00 30 00 00 41 B9 04 00 00 00 48 83 EC 28 41 FF 57 18 48");
         x_hex(c, "83 C4 28 C3 49 8B 45 08 48 85 C0 74 17 48 89 C1 31 D2 41 B8 00 80 00 00 48 83 EC 28 41 FF 57 40");
         x_hex(c, "48 83 C4 28 C3 49 8D B4 24 40 04 00 00 49 8D BC 24 40 14 00 00 0F B6 06 85 C0 74 7E 48 FF C6 3D");
@@ -41223,118 +41291,137 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "1E 31 C9 48 C7 C0 FF FF FF FF 48 39 FB 73 10 0F B6 03 48 FF C3 4C 39 D1 74 05 48 FF C1 EB E4 48");
         x_hex(c, "89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3");
         x_ici(c, elem(c.x_rio, 14));   // io_fenetre
-        x_hex(c, "83 F8 02 75 34 52 51 48 8B 15 74 1B 00 00 48 8B 92 C8 3F 01 00 48 85 D2 74 1A 48 89 C8 48 C1 E8");
+        x_hex(c, "83 F8 02 75 34 52 51 48 8B 15 D4 1D 00 00 48 8B 92 C8 3F 01 00 48 85 D2 74 1A 48 89 C8 48 C1 E8");
         x_hex(c, "20 48 3B 82 20 01 00 00 73 0A 48 8B 92 18 01 00 00 89 0C 82 59 5A 31 C0 C3 53 51 52 56 57 55 41");
         x_hex(c, "50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC 60 48 89 C3 49 89 CE");
-        x_hex(c, "E8 15 E6 FF FF 4D 8B AC 24 C8 3F 01 00 49 89 9C 24 E0 3F 01 00 48 83 FB 01 74 76 48 83 FB 04 74");
-        x_hex(c, "70 48 83 FB 03 75 0D 49 8B 84 24 D0 3F 01 00 E9 AA 06 00 00 4D 85 ED 0F 84 9F 06 00 00 49 83 BD");
-        x_hex(c, "00 01 00 00 00 0F 84 91 06 00 00 E8 3F 07 00 00 48 83 FB 0C 0F 84 BA 04 00 00 48 83 FB 10 0F 84");
-        x_hex(c, "36 05 00 00 48 83 FB 11 0F 84 46 05 00 00 48 83 FB 14 0F 84 70 05 00 00 48 83 FB 15 0F 84 83 05");
-        x_hex(c, "00 00 48 83 FB 17 0F 84 FD 05 00 00 E9 4B 06 00 00 4D 85 ED 0F 85 BC 01 00 00 49 83 BC 24 D0 3F");
-        x_hex(c, "01 00 00 0F 85 33 06 00 00 49 C7 84 24 D8 3F 01 00 01 00 00 00 B9 00 10 00 00 E8 81 E5 FF FF 48");
-        x_hex(c, "85 C0 0F 84 0F 02 00 00 49 89 C5 49 89 84 24 C8 3F 01 00 BE 19 00 00 00 49 C7 84 24 D8 3F 01 00");
-        x_hex(c, "02 00 00 00 31 FF BB 0D 00 00 00 E8 36 06 00 00 85 C0 0F 84 DF 01 00 00 BE 28 00 00 00 49 C7 84");
-        x_hex(c, "24 D8 3F 01 00 03 00 00 00 BF 0D 00 00 00 BB 01 00 00 00 E8 0E 06 00 00 85 C0 0F 84 B7 01 00 00");
-        x_hex(c, "BE 14 00 00 00 49 C7 84 24 D8 3F 01 00 04 00 00 00 BF 0E 00 00 00 BB 03 00 00 00 E8 E6 05 00 00");
-        x_hex(c, "85 C0 0F 84 8F 01 00 00 BE 2B 00 00 00 BF 11 00 00 00 BB 01 00 00 00 E8 CA 05 00 00 85 C0 74 0C");
-        x_hex(c, "B9 01 00 00 00 41 FF 95 88 00 00 00 BE 26 00 00 00 BF 12 00 00 00 BB 01 00 00 00 E8 A6 05 00 00");
-        x_hex(c, "BE 29 00 00 00 BF 13 00 00 00 BB 01 00 00 00 E8 92 05 00 00 48 8D 35 5D 05 00 00 49 8D BD 00 0C");
-        x_hex(c, "00 00 B9 20 00 00 00 E8 09 01 00 00 48 8D 35 5B 05 00 00 49 8D BD 40 0C 00 00 B9 00 01 00 00 E8");
-        x_hex(c, "F1 00 00 00 31 C9 41 FF 55 70 49 89 85 90 01 00 00 41 C7 85 80 08 00 00 03 00 00 00 48 8D 05 C9");
-        x_hex(c, "06 00 00 49 89 85 88 08 00 00 49 8B 85 90 01 00 00 49 89 85 98 08 00 00 31 C9 BA 00 7F 00 00 41");
-        x_hex(c, "FF 55 48 49 89 85 A8 08 00 00 49 8D 85 00 0C 00 00 49 89 85 C0 08 00 00 49 C7 84 24 D8 3F 01 00");
-        x_hex(c, "05 00 00 00 49 8D 8D 80 08 00 00 41 FF 55 00 85 C0 0F 84 A0 00 00 00 41 C7 85 40 08 00 00 28 00");
-        x_hex(c, "00 00 66 41 C7 85 4C 08 00 00 01 00 66 41 C7 85 4E 08 00 00 20 00 49 83 BC 24 E0 3F 01 00 04 74");
-        x_hex(c, "05 E9 B6 00 00 00 E8 14 E4 FF FF 49 8D B4 24 40 14 00 00 49 8D BD 40 0C 00 00 B9 00 01 00 00 E8");
-        x_hex(c, "31 00 00 00 49 8B 8D 00 01 00 00 48 85 C9 0F 84 76 02 00 00 49 83 BD 90 00 00 00 00 0F 84 68 02");
-        x_hex(c, "00 00 49 8D 95 40 0C 00 00 41 FF 95 90 00 00 00 E9 55 02 00 00 FF C9 85 C9 74 16 0F B7 06 85 C0");
-        x_hex(c, "74 0F 66 89 07 48 83 C6 02 48 83 C7 02 FF C9 EB E6 66 C7 07 00 00 C3 49 8B 84 24 D8 3F 01 00 4D");
-        x_hex(c, "85 ED 74 1F 49 8B 8D 80 00 00 00 48 85 C9 74 13 FF D1 89 C1 49 8B 84 24 D8 3F 01 00 48 C1 E1 08");
-        x_hex(c, "48 09 C8 49 89 84 24 D0 3F 01 00 49 C7 84 24 C8 3F 01 00 00 00 00 00 E9 C0 03 00 00 44 89 F0 4C");
-        x_hex(c, "89 F2 48 C1 EA 20 85 C0 75 1A 41 8B 85 28 01 00 00 41 8B 95 30 01 00 00 48 C1 E2 20 48 09 D0 E9");
-        x_hex(c, "9A 03 00 00 85 D2 0F 84 90 03 00 00 3D 00 10 00 00 0F 87 85 03 00 00 81 FA 00 10 00 00 0F 87 79");
-        x_hex(c, "03 00 00 49 89 85 08 01 00 00 49 89 95 10 01 00 00 41 89 85 44 08 00 00 F7 DA 41 89 95 48 08 00");
-        x_hex(c, "00 F7 DA 48 0F AF C2 49 3B 85 20 01 00 00 76 42 48 89 C6 48 8D 0C 85 00 00 00 00 E8 A0 E2 FF FF");
-        x_hex(c, "48 85 C0 0F 84 33 03 00 00 48 89 C7 49 8B 8D 18 01 00 00 48 85 C9 74 0C 31 D2 41 B8 00 80 00 00");
-        x_hex(c, "41 FF 57 40 49 89 BD 18 01 00 00 49 89 B5 20 01 00 00 49 83 BD 00 01 00 00 00 0F 85 2A 01 00 00");
-        x_hex(c, "49 8B 85 08 01 00 00 49 8B 95 10 01 00 00 B9 01 00 00 00 4C 8D 41 01 49 83 F8 08 77 25 49 89 C1");
-        x_hex(c, "4D 0F AF C8 49 81 F9 00 05 00 00 77 15 49 89 D1 4D 0F AF C8 49 81 F9 20 03 00 00 77 05 4C 89 C1");
-        x_hex(c, "EB D1 48 0F AF C1 48 0F AF D1 49 89 85 28 01 00 00 49 89 95 30 01 00 00 41 C7 85 D0 08 00 00 00");
-        x_hex(c, "00 00 00 41 C7 85 D4 08 00 00 00 00 00 00 41 89 85 D8 08 00 00 41 89 95 DC 08 00 00 49 8D 8D D0");
-        x_hex(c, "08 00 00 BA 00 00 CF 00 45 31 C0 41 FF 55 40 41 8B 85 D8 08 00 00 41 2B 85 D0 08 00 00 48 89 44");
-        x_hex(c, "24 30 41 8B 85 DC 08 00 00 41 2B 85 D4 08 00 00 48 89 44 24 38 B8 00 00 00 80 48 89 44 24 20 48");
-        x_hex(c, "89 44 24 28 31 C0 48 89 44 24 40 48 89 44 24 48 48 89 44 24 58 49 8B 85 90 01 00 00 48 89 44 24");
-        x_hex(c, "50 31 C9 49 8D 95 00 0C 00 00 4D 8D 85 40 0C 00 00 41 B9 00 00 CF 10 49 C7 84 24 D8 3F 01 00 06");
-        x_hex(c, "00 00 00 41 FF 55 08 48 85 C0 0F 84 E7 FD FF FF 49 89 85 00 01 00 00 49 C7 84 24 D0 3F 01 00 64");
-        x_hex(c, "00 00 00 48 89 C1 41 FF 55 60 B8 01 00 00 00 E9 CA 01 00 00 E8 2C 02 00 00 49 8B 8D 88 01 00 00");
-        x_hex(c, "48 85 C9 74 41 48 89 C2 48 29 CA 4D 8B 44 24 38 4D 85 C0 75 06 41 B8 11 00 00 00 49 FF C8 4D 69");
-        x_hex(c, "C0 E8 03 00 00 4C 39 C2 73 1C 49 29 D0 4C 89 C0 31 D2 B9 E8 03 00 00 48 F7 F1 48 89 C1 41 FF 55");
-        x_hex(c, "78 E8 DF 01 00 00 49 89 85 88 01 00 00 E8 5E 02 00 00 49 8B 85 B0 01 00 00 48 F7 D0 49 21 85 A8");
-        x_hex(c, "01 00 00 49 C7 85 B0 01 00 00 00 00 00 00 49 8B 85 70 01 00 00 E9 44 01 00 00 49 8B 85 A8 01 00");
-        x_hex(c, "00 49 09 85 B0 01 00 00 49 0B 85 38 01 00 00 E9 2A 01 00 00 49 8B 85 78 01 00 00 49 3B 85 80 01");
-        x_hex(c, "00 00 0F 84 14 01 00 00 48 89 C1 83 E1 3F 49 8B 94 CD 00 02 00 00 48 FF C0 49 89 85 78 01 00 00");
-        x_hex(c, "48 89 D0 E9 F6 00 00 00 49 8B 85 68 01 00 00 48 99 B9 78 00 00 00 48 F7 F9 49 89 95 68 01 00 00");
-        x_hex(c, "E9 D9 00 00 00 4C 89 F0 48 3D 00 00 01 00 72 14 48 2D 00 00 01 00 48 3D 00 01 00 00 0F 83 BA 00");
-        x_hex(c, "00 00 EB 5A 48 83 F8 61 72 0F 48 83 F8 7A 0F 87 A8 00 00 00 83 E8 20 EB 45 48 83 F8 41 72 0B 48");
-        x_hex(c, "83 F8 5A 76 39 E9 92 00 00 00 48 83 F8 30 72 0B 48 83 F8 39 76 28 E9 81 00 00 00 83 F8 20 74 1E");
-        x_hex(c, "83 F8 1B 74 19 83 F8 09 74 14 83 F8 08 74 0F 83 F8 0D 74 0A 83 F8 0A 75 63 B8 0D 00 00 00 41 0F");
-        x_hex(c, "B6 84 05 00 06 00 00 EB 55 49 8B 85 40 01 00 00 49 8B 95 48 01 00 00 31 C9 49 89 8D 40 01 00 00");
-        x_hex(c, "49 89 8D 48 01 00 00 48 C7 C1 00 80 FF FF 48 39 C8 48 0F 4C C1 48 39 CA 48 0F 4C D1 B9 FF 7F 00");
-        x_hex(c, "00 48 39 C8 48 0F 4F C1 48 39 CA 48 0F 4F D1 0F B7 C0 0F B7 D2 C1 E2 10 09 D0 EB 02 31 C0 48 89");
-        x_hex(c, "EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3 56 00 74 00 78 00 46 00");
-        x_hex(c, "65 00 6E 00 65 00 74 00 72 00 65 00 00 00 56 00 65 00 72 00 63 00 69 00 6E 00 74 00 6F 00 72 00");
-        x_hex(c, "69 00 78 00 00 00 49 8B 04 F7 48 85 C0 74 13 49 89 44 FD 00 FF C6 FF C7 FF CB 75 EA B8 01 00 00");
-        x_hex(c, "00 C3 31 C0 C3 48 83 EC 28 49 83 BD 98 01 00 00 00 75 0B 49 8D 8D 98 01 00 00 41 FF 57 58 48 8D");
-        x_hex(c, "4C 24 20 41 FF 57 50 48 8B 44 24 20 48 C7 C1 40 42 0F 00 48 F7 E1 49 8B 8D 98 01 00 00 48 85 C9");
-        x_hex(c, "74 08 48 39 CA 73 03 48 F7 F1 48 83 C4 28 C3 48 83 EC 38 49 8D 8D 00 08 00 00 31 D2 45 31 C0 45");
-        x_hex(c, "31 C9 48 C7 44 24 20 01 00 00 00 41 FF 55 18 85 C0 74 18 49 8D 8D 00 08 00 00 41 FF 55 20 49 8D");
-        x_hex(c, "8D 00 08 00 00 41 FF 55 28 EB C8 48 83 C4 38 C3 53 48 83 EC 70 49 83 BD A0 01 00 00 00 0F 85 C3");
-        x_hex(c, "00 00 00 49 83 BD 18 01 00 00 00 0F 84 B5 00 00 00 49 8B 8D 00 01 00 00 41 FF 55 30 48 85 C0 0F");
-        x_hex(c, "84 A1 00 00 00 48 89 C3 49 8B 85 98 00 00 00 48 85 C0 74 1A 49 8B 8D 28 01 00 00 49 3B 8D 08 01");
-        x_hex(c, "00 00 74 0A 48 89 D9 BA 04 00 00 00 FF D0 48 89 D9 31 D2 45 31 C0 4D 8B 8D 28 01 00 00 49 8B 85");
-        x_hex(c, "30 01 00 00 48 89 44 24 20 31 C0 48 89 44 24 28 48 89 44 24 30 48 89 44 24 58 49 8B 85 08 01 00");
-        x_hex(c, "00 48 89 44 24 38 49 8B 85 10 01 00 00 48 89 44 24 40 49 8B 85 18 01 00 00 48 89 44 24 48 49 8D");
-        x_hex(c, "85 40 08 00 00 48 89 44 24 50 B8 20 00 CC 00 48 89 44 24 60 41 FF 55 68 49 8B 8D 00 01 00 00 48");
-        x_hex(c, "89 DA 41 FF 55 38 48 83 C4 70 5B C3 53 56 57 41 54 41 55 48 83 EC 20 48 8B 1D 64 12 00 00 48 8B");
-        x_hex(c, "9B C8 3F 01 00 48 89 CE 89 D7 48 85 DB 0F 84 A5 03 00 00 83 FF 10 0F 84 92 00 00 00 83 FF 02 0F");
-        x_hex(c, "84 89 00 00 00 83 FF 05 0F 84 90 00 00 00 83 FF 14 0F 84 A7 00 00 00 83 FF 0F 0F 84 A8 00 00 00");
-        x_hex(c, "83 FF 08 0F 84 B4 00 00 00 81 FF 00 01 00 00 0F 84 CB 00 00 00 81 FF 04 01 00 00 0F 84 BF 00 00");
-        x_hex(c, "00 81 FF 01 01 00 00 0F 84 07 01 00 00 81 FF 05 01 00 00 0F 84 FB 00 00 00 81 FF 02 01 00 00 0F");
-        x_hex(c, "84 0F 01 00 00 81 FF 0A 02 00 00 0F 84 3E 01 00 00 81 FF 00 02 00 00 0F 82 11 03 00 00 81 FF 09");
-        x_hex(c, "02 00 00 0F 86 3D 01 00 00 E9 00 03 00 00 48 C7 83 70 01 00 00 01 00 00 00 E9 FA 02 00 00 41 0F");
-        x_hex(c, "B7 C1 48 89 83 28 01 00 00 4C 89 C8 C1 E8 10 0F B7 C0 48 89 83 30 01 00 00 E9 D0 02 00 00 B8 01");
-        x_hex(c, "00 00 00 E9 D2 02 00 00 48 89 F1 89 FA FF 53 10 49 89 DD E8 18 FE FF FF E9 BB 02 00 00 31 C0 31");
-        x_hex(c, "C9 48 89 84 CB 00 06 00 00 FF C1 83 F9 20 72 F1 48 81 A3 38 01 00 00 FF FF FF F8 E9 8E 02 00 00");
-        x_hex(c, "44 89 C0 25 FF FF 00 00 3D 00 01 00 00 0F 83 7B 02 00 00 C6 84 03 00 06 00 00 01 83 F8 21 0F 82");
-        x_hex(c, "6A 02 00 00 83 F8 28 76 1C 83 F8 2D 74 17 83 F8 2E 74 12 83 F8 70 0F 82 52 02 00 00 83 F8 7B 0F");
-        x_hex(c, "87 49 02 00 00 05 00 00 01 00 E8 0F 02 00 00 E9 3A 02 00 00 44 89 C0 25 FF FF 00 00 3D 00 01 00");
-        x_hex(c, "00 0F 83 27 02 00 00 C6 84 03 00 06 00 00 00 E9 1A 02 00 00 44 89 C0 25 FF FF 00 00 83 F8 20 73");
-        x_hex(c, "12 83 F8 01 0F 82 0E 02 00 00 83 F8 1B 0F 87 05 02 00 00 3D 00 D8 00 00 72 0B 3D FF DF 00 00 0F");
-        x_hex(c, "86 F3 01 00 00 E8 B4 01 00 00 E9 E9 01 00 00 4C 89 C0 48 C1 E8 10 48 0F BF C0 48 01 83 68 01 00");
-        x_hex(c, "00 E9 D2 01 00 00 49 0F BF C1 4C 89 CA 48 C1 EA 10 48 0F BF D2 48 83 BB 60 01 00 00 00 74 22 48");
-        x_hex(c, "89 C1 48 2B 8B 50 01 00 00 48 01 8B 40 01 00 00 48 89 D1 48 2B 8B 58 01 00 00 48 01 8B 48 01 00");
-        x_hex(c, "00 48 89 83 50 01 00 00 48 89 93 58 01 00 00 48 C7 83 60 01 00 00 01 00 00 00 49 89 C2 49 89 D3");
-        x_hex(c, "48 8B 8B 28 01 00 00 48 85 C9 0F 84 D6 00 00 00 48 83 BB 30 01 00 00 00 0F 84 C8 00 00 00 48 83");
-        x_hex(c, "BB 08 01 00 00 00 0F 84 BA 00 00 00 4C 89 D0 48 0F AF 83 08 01 00 00 48 99 48 F7 F9 48 85 D2 79");
-        x_hex(c, "03 48 FF C8 49 89 C2 4C 89 D8 48 0F AF 83 10 01 00 00 48 99 48 F7 BB 30 01 00 00 48 85 D2 79 03");
-        x_hex(c, "48 FF C8 49 89 C3 31 C9 4D 85 D2 78 1C 4D 85 DB 78 17 4C 3B 93 08 01 00 00 7D 0E 4C 3B 9B 10 01");
-        x_hex(c, "00 00 7D 05 B9 01 00 00 00 31 C0 4D 85 D2 4C 0F 48 D0 4D 85 DB 4C 0F 48 D8 48 8B 83 08 01 00 00");
-        x_hex(c, "48 FF C8 49 39 C2 4C 0F 4F D0 48 8B 83 10 01 00 00 48 FF C8 49 39 C3 4C 0F 4F D8 4C 89 C0 83 E0");
-        x_hex(c, "03 4C 89 C2 C1 EA 02 83 E2 04 09 D0 C1 E0 18 C1 E1 1B 09 C8 4C 89 DA C1 E2 0C 09 D0 44 09 D0 48");
-        x_hex(c, "89 83 38 01 00 00 B8 00 00 00 01 81 FF 01 02 00 00 74 2E 01 C0 81 FF 04 02 00 00 74 24 01 C0 81");
-        x_hex(c, "FF 07 02 00 00 74 1A 81 FF 02 02 00 00 74 21 81 FF 05 02 00 00 74 19 81 FF 08 02 00 00 74 11 EB");
-        x_hex(c, "57 48 09 83 A8 01 00 00 48 89 F1 FF 53 50 EB 48 41 F7 C0 13 00 00 00 75 3F FF 53 58 EB 3A 48 8B");
-        x_hex(c, "8B 80 01 00 00 48 89 CA 48 2B 93 78 01 00 00 48 83 FA 40 73 18 48 89 CA 83 E2 3F 48 89 84 D3 00");
-        x_hex(c, "02 00 00 48 FF C1 48 89 8B 80 01 00 00 C3 48 89 F1 89 FA FF 53 10 EB 02 31 C0 48 83 C4 20 41 5D");
-        x_hex(c, "41 5C 5F 5E 5B C3");
+        x_hex(c, "E8 15 E6 FF FF 4D 8B AC 24 C8 3F 01 00 49 89 9C 24 E0 3F 01 00 48 83 FB 01 0F 84 6D 02 00 00 48");
+        x_hex(c, "83 FB 04 0F 84 63 02 00 00 48 83 FB 03 75 0D 49 8B 84 24 D0 3F 01 00 E9 CF 08 00 00 4D 85 ED 0F");
+        x_hex(c, "84 C4 08 00 00 49 83 BD 00 01 00 00 00 0F 84 B6 08 00 00 48 83 FB 3B 74 50 48 83 FB 3C 0F 84 19");
+        x_hex(c, "01 00 00 E8 55 09 00 00 48 83 FB 0C 0F 84 C5 06 00 00 48 83 FB 10 0F 84 41 07 00 00 48 83 FB 11");
+        x_hex(c, "0F 84 51 07 00 00 48 83 FB 14 0F 84 85 07 00 00 48 83 FB 15 0F 84 98 07 00 00 48 83 FB 17 0F 84");
+        x_hex(c, "12 08 00 00 E9 60 08 00 00 4D 85 F6 0F 85 AB 00 00 00 49 83 BD B8 01 00 00 00 75 1A B9 00 00 20");
+        x_hex(c, "00 E8 7A E5 FF FF 48 85 C0 0F 84 3A 08 00 00 49 89 85 B8 01 00 00 49 8B 8D 00 01 00 00 41 FF 97");
+        x_hex(c, "18 03 00 00 85 C0 0F 84 1D 08 00 00 49 C7 85 C0 01 00 00 00 00 00 00 B9 0D 00 00 00 41 FF 97 30");
+        x_hex(c, "03 00 00 48 85 C0 74 42 48 89 C6 48 89 C1 41 FF 97 50 03 00 00 48 85 C0 74 30 49 8B BD B8 01 00");
+        x_hex(c, "00 31 C9 0F B7 14 48 85 D2 74 0E 66 89 14 4F FF C1 81 F9 FF FF 0F 00 72 EA 49 89 8D C0 01 00 00");
+        x_hex(c, "48 89 F1 41 FF 97 58 03 00 00 41 FF 97 38 03 00 00 49 8B 85 C0 01 00 00 E9 AE 07 00 00 4D 3B B5");
+        x_hex(c, "C0 01 00 00 0F 87 9F 07 00 00 49 8B 8D B8 01 00 00 42 0F B7 44 71 FE E9 8F 07 00 00 49 83 BD B8");
+        x_hex(c, "01 00 00 00 75 1A B9 00 00 20 00 E8 B0 E4 FF FF 48 85 C0 0F 84 70 07 00 00 49 89 85 B8 01 00 00");
+        x_hex(c, "49 83 FE FF 74 42 49 83 FE FE 75 10 49 C7 85 C0 01 00 00 00 00 00 00 E9 71 05 00 00 49 8B 8D C0");
+        x_hex(c, "01 00 00 48 81 F9 FF FF 0F 00 0F 83 39 07 00 00 49 8B 95 B8 01 00 00 66 44 89 34 4A 49 FF 85 C0");
+        x_hex(c, "01 00 00 E9 45 05 00 00 B9 02 00 00 00 49 8B 95 C0 01 00 00 48 8D 14 55 02 00 00 00 41 FF 97 48");
+        x_hex(c, "03 00 00 48 85 C0 0F 84 FD 06 00 00 48 89 C6 48 89 C1 41 FF 97 50 03 00 00 48 85 C0 0F 84 E7 06");
+        x_hex(c, "00 00 49 8B BD B8 01 00 00 4D 8B 85 C0 01 00 00 31 C9 4C 39 C1 73 0D 0F B7 14 4F 66 89 14 48 48");
+        x_hex(c, "FF C1 EB EE 66 C7 04 48 00 00 48 89 F1 41 FF 97 58 03 00 00 49 8B 8D 00 01 00 00 41 FF 97 18 03");
+        x_hex(c, "00 00 85 C0 0F 84 9F 06 00 00 41 FF 97 20 03 00 00 B9 0D 00 00 00 48 89 F2 41 FF 97 28 03 00 00");
+        x_hex(c, "41 FF 97 38 03 00 00 E9 A1 04 00 00 4D 85 ED 0F 85 BC 01 00 00 49 83 BC 24 D0 3F 01 00 00 0F 85");
+        x_hex(c, "65 06 00 00 49 C7 84 24 D8 3F 01 00 01 00 00 00 B9 00 10 00 00 E8 86 E3 FF FF 48 85 C0 0F 84 0F");
+        x_hex(c, "02 00 00 49 89 C5 49 89 84 24 C8 3F 01 00 BE 19 00 00 00 49 C7 84 24 D8 3F 01 00 02 00 00 00 31");
+        x_hex(c, "FF BB 0D 00 00 00 E8 69 06 00 00 85 C0 0F 84 DF 01 00 00 BE 28 00 00 00 49 C7 84 24 D8 3F 01 00");
+        x_hex(c, "03 00 00 00 BF 0D 00 00 00 BB 01 00 00 00 E8 41 06 00 00 85 C0 0F 84 B7 01 00 00 BE 14 00 00 00");
+        x_hex(c, "49 C7 84 24 D8 3F 01 00 04 00 00 00 BF 0E 00 00 00 BB 03 00 00 00 E8 19 06 00 00 85 C0 0F 84 8F");
+        x_hex(c, "01 00 00 BE 2B 00 00 00 BF 11 00 00 00 BB 01 00 00 00 E8 FD 05 00 00 85 C0 74 0C B9 01 00 00 00");
+        x_hex(c, "41 FF 95 88 00 00 00 BE 26 00 00 00 BF 12 00 00 00 BB 01 00 00 00 E8 D9 05 00 00 BE 29 00 00 00");
+        x_hex(c, "BF 13 00 00 00 BB 01 00 00 00 E8 C5 05 00 00 48 8D 35 90 05 00 00 49 8D BD 00 0C 00 00 B9 20 00");
+        x_hex(c, "00 00 E8 09 01 00 00 48 8D 35 8E 05 00 00 49 8D BD 40 0C 00 00 B9 00 01 00 00 E8 F1 00 00 00 31");
+        x_hex(c, "C9 41 FF 55 70 49 89 85 90 01 00 00 41 C7 85 80 08 00 00 03 00 00 00 48 8D 05 FC 06 00 00 49 89");
+        x_hex(c, "85 88 08 00 00 49 8B 85 90 01 00 00 49 89 85 98 08 00 00 31 C9 BA 00 7F 00 00 41 FF 55 48 49 89");
+        x_hex(c, "85 A8 08 00 00 49 8D 85 00 0C 00 00 49 89 85 C0 08 00 00 49 C7 84 24 D8 3F 01 00 05 00 00 00 49");
+        x_hex(c, "8D 8D 80 08 00 00 41 FF 55 00 85 C0 0F 84 A0 00 00 00 41 C7 85 40 08 00 00 28 00 00 00 66 41 C7");
+        x_hex(c, "85 4C 08 00 00 01 00 66 41 C7 85 4E 08 00 00 20 00 49 83 BC 24 E0 3F 01 00 04 74 05 E9 B6 00 00");
+        x_hex(c, "00 E8 19 E2 FF FF 49 8D B4 24 40 14 00 00 49 8D BD 40 0C 00 00 B9 00 01 00 00 E8 31 00 00 00 49");
+        x_hex(c, "8B 8D 00 01 00 00 48 85 C9 0F 84 9E 02 00 00 49 83 BD 90 00 00 00 00 0F 84 90 02 00 00 49 8D 95");
+        x_hex(c, "40 0C 00 00 41 FF 95 90 00 00 00 E9 7D 02 00 00 FF C9 85 C9 74 16 0F B7 06 85 C0 74 0F 66 89 07");
+        x_hex(c, "48 83 C6 02 48 83 C7 02 FF C9 EB E6 66 C7 07 00 00 C3 49 8B 84 24 D8 3F 01 00 4D 85 ED 74 1F 49");
+        x_hex(c, "8B 8D 80 00 00 00 48 85 C9 74 13 FF D1 89 C1 49 8B 84 24 D8 3F 01 00 48 C1 E1 08 48 09 C8 49 89");
+        x_hex(c, "84 24 D0 3F 01 00 49 C7 84 24 C8 3F 01 00 00 00 00 00 E9 F2 03 00 00 44 89 F0 4C 89 F2 48 C1 EA");
+        x_hex(c, "20 49 83 FE 02 75 10 49 C7 85 70 01 00 00 00 00 00 00 E9 D2 03 00 00 49 83 FE 01 75 0C 49 8B 85");
+        x_hex(c, "C8 01 00 00 E9 C2 03 00 00 85 C0 75 1A 41 8B 85 28 01 00 00 41 8B 95 30 01 00 00 48 C1 E2 20 48");
+        x_hex(c, "09 D0 E9 A4 03 00 00 85 D2 0F 84 9A 03 00 00 3D 00 10 00 00 0F 87 8F 03 00 00 81 FA 00 10 00 00");
+        x_hex(c, "0F 87 83 03 00 00 49 89 85 08 01 00 00 49 89 95 10 01 00 00 41 89 85 44 08 00 00 F7 DA 41 89 95");
+        x_hex(c, "48 08 00 00 F7 DA 48 0F AF C2 49 3B 85 20 01 00 00 76 42 48 89 C6 48 8D 0C 85 00 00 00 00 E8 7D");
+        x_hex(c, "E0 FF FF 48 85 C0 0F 84 3D 03 00 00 48 89 C7 49 8B 8D 18 01 00 00 48 85 C9 74 0C 31 D2 41 B8 00");
+        x_hex(c, "80 00 00 41 FF 57 40 49 89 BD 18 01 00 00 49 89 B5 20 01 00 00 49 83 BD 00 01 00 00 00 0F 85 2A");
+        x_hex(c, "01 00 00 49 8B 85 08 01 00 00 49 8B 95 10 01 00 00 B9 01 00 00 00 4C 8D 41 01 49 83 F8 08 77 25");
+        x_hex(c, "49 89 C1 4D 0F AF C8 49 81 F9 00 05 00 00 77 15 49 89 D1 4D 0F AF C8 49 81 F9 20 03 00 00 77 05");
+        x_hex(c, "4C 89 C1 EB D1 48 0F AF C1 48 0F AF D1 49 89 85 28 01 00 00 49 89 95 30 01 00 00 41 C7 85 D0 08");
+        x_hex(c, "00 00 00 00 00 00 41 C7 85 D4 08 00 00 00 00 00 00 41 89 85 D8 08 00 00 41 89 95 DC 08 00 00 49");
+        x_hex(c, "8D 8D D0 08 00 00 BA 00 00 CF 00 45 31 C0 41 FF 55 40 41 8B 85 D8 08 00 00 41 2B 85 D0 08 00 00");
+        x_hex(c, "48 89 44 24 30 41 8B 85 DC 08 00 00 41 2B 85 D4 08 00 00 48 89 44 24 38 B8 00 00 00 80 48 89 44");
+        x_hex(c, "24 20 48 89 44 24 28 31 C0 48 89 44 24 40 48 89 44 24 48 48 89 44 24 58 49 8B 85 90 01 00 00 48");
+        x_hex(c, "89 44 24 50 31 C9 49 8D 95 00 0C 00 00 4D 8D 85 40 0C 00 00 41 B9 00 00 CF 10 49 C7 84 24 D8 3F");
+        x_hex(c, "01 00 06 00 00 00 41 FF 55 08 48 85 C0 0F 84 BF FD FF FF 49 89 85 00 01 00 00 49 C7 84 24 D0 3F");
+        x_hex(c, "01 00 64 00 00 00 48 89 C1 41 FF 55 60 B8 01 00 00 00 E9 D4 01 00 00 E8 37 02 00 00 49 8B 8D 88");
+        x_hex(c, "01 00 00 48 85 C9 74 41 48 89 C2 48 29 CA 4D 8B 44 24 38 4D 85 C0 75 06 41 B8 11 00 00 00 49 FF");
+        x_hex(c, "C8 4D 69 C0 E8 03 00 00 4C 39 C2 73 1C 49 29 D0 4C 89 C0 31 D2 B9 E8 03 00 00 48 F7 F1 48 89 C1");
+        x_hex(c, "41 FF 55 78 E8 EA 01 00 00 49 89 85 88 01 00 00 E8 69 02 00 00 49 8B 85 B0 01 00 00 48 F7 D0 49");
+        x_hex(c, "21 85 A8 01 00 00 49 C7 85 B0 01 00 00 00 00 00 00 49 8B 85 70 01 00 00 E9 4E 01 00 00 49 8B 85");
+        x_hex(c, "A8 01 00 00 49 09 85 B0 01 00 00 49 0B 85 38 01 00 00 E9 34 01 00 00 49 8B 85 78 01 00 00 49 3B");
+        x_hex(c, "85 80 01 00 00 0F 84 1E 01 00 00 48 89 C1 83 E1 3F 49 8B 94 CD 00 02 00 00 48 FF C0 49 89 85 78");
+        x_hex(c, "01 00 00 89 D0 48 C1 EA 20 49 89 95 C8 01 00 00 E9 F6 00 00 00 49 8B 85 68 01 00 00 48 99 B9 78");
+        x_hex(c, "00 00 00 48 F7 F9 49 89 95 68 01 00 00 E9 D9 00 00 00 4C 89 F0 48 3D 00 00 01 00 72 14 48 2D 00");
+        x_hex(c, "00 01 00 48 3D 00 01 00 00 0F 83 BA 00 00 00 EB 5A 48 83 F8 61 72 0F 48 83 F8 7A 0F 87 A8 00 00");
+        x_hex(c, "00 83 E8 20 EB 45 48 83 F8 41 72 0B 48 83 F8 5A 76 39 E9 92 00 00 00 48 83 F8 30 72 0B 48 83 F8");
+        x_hex(c, "39 76 28 E9 81 00 00 00 83 F8 20 74 1E 83 F8 1B 74 19 83 F8 09 74 14 83 F8 08 74 0F 83 F8 0D 74");
+        x_hex(c, "0A 83 F8 0A 75 63 B8 0D 00 00 00 41 0F B6 84 05 00 06 00 00 EB 55 49 8B 85 40 01 00 00 49 8B 95");
+        x_hex(c, "48 01 00 00 31 C9 49 89 8D 40 01 00 00 49 89 8D 48 01 00 00 48 C7 C1 00 80 FF FF 48 39 C8 48 0F");
+        x_hex(c, "4C C1 48 39 CA 48 0F 4C D1 B9 FF 7F 00 00 48 39 C8 48 0F 4F C1 48 39 CA 48 0F 4F D1 0F B7 C0 0F");
+        x_hex(c, "B7 D2 C1 E2 10 09 D0 EB 02 31 C0 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F");
+        x_hex(c, "5E 5A 59 5B C3 90 56 00 74 00 78 00 46 00 65 00 6E 00 65 00 74 00 72 00 65 00 00 00 56 00 65 00");
+        x_hex(c, "72 00 63 00 69 00 6E 00 74 00 6F 00 72 00 69 00 78 00 00 00 49 8B 04 F7 48 85 C0 74 13 49 89 44");
+        x_hex(c, "FD 00 FF C6 FF C7 FF CB 75 EA B8 01 00 00 00 C3 31 C0 C3 48 83 EC 28 49 83 BD 98 01 00 00 00 75");
+        x_hex(c, "0B 49 8D 8D 98 01 00 00 41 FF 57 58 48 8D 4C 24 20 41 FF 57 50 48 8B 44 24 20 48 C7 C1 40 42 0F");
+        x_hex(c, "00 48 F7 E1 49 8B 8D 98 01 00 00 48 85 C9 74 08 48 39 CA 73 03 48 F7 F1 48 83 C4 28 C3 48 83 EC");
+        x_hex(c, "38 49 8D 8D 00 08 00 00 31 D2 45 31 C0 45 31 C9 48 C7 44 24 20 01 00 00 00 41 FF 55 18 85 C0 74");
+        x_hex(c, "18 49 8D 8D 00 08 00 00 41 FF 55 20 49 8D 8D 00 08 00 00 41 FF 55 28 EB C8 48 83 C4 38 C3 53 48");
+        x_hex(c, "83 EC 70 49 83 BD A0 01 00 00 00 0F 85 C3 00 00 00 49 83 BD 18 01 00 00 00 0F 84 B5 00 00 00 49");
+        x_hex(c, "8B 8D 00 01 00 00 41 FF 55 30 48 85 C0 0F 84 A1 00 00 00 48 89 C3 49 8B 85 98 00 00 00 48 85 C0");
+        x_hex(c, "74 1A 49 8B 8D 28 01 00 00 49 3B 8D 08 01 00 00 74 0A 48 89 D9 BA 04 00 00 00 FF D0 48 89 D9 31");
+        x_hex(c, "D2 45 31 C0 4D 8B 8D 28 01 00 00 49 8B 85 30 01 00 00 48 89 44 24 20 31 C0 48 89 44 24 28 48 89");
+        x_hex(c, "44 24 30 48 89 44 24 58 49 8B 85 08 01 00 00 48 89 44 24 38 49 8B 85 10 01 00 00 48 89 44 24 40");
+        x_hex(c, "49 8B 85 18 01 00 00 48 89 44 24 48 49 8D 85 40 08 00 00 48 89 44 24 50 B8 20 00 CC 00 48 89 44");
+        x_hex(c, "24 60 41 FF 55 68 49 8B 8D 00 01 00 00 48 89 DA 41 FF 55 38 48 83 C4 70 5B C3 53 56 57 41 54 41");
+        x_hex(c, "55 48 83 EC 20 48 8B 1D 96 12 00 00 48 8B 9B C8 3F 01 00 48 89 CE 89 D7 48 85 DB 0F 84 D2 03 00");
+        x_hex(c, "00 83 FF 10 0F 84 92 00 00 00 83 FF 02 0F 84 89 00 00 00 83 FF 05 0F 84 90 00 00 00 83 FF 14 0F");
+        x_hex(c, "84 A7 00 00 00 83 FF 0F 0F 84 A8 00 00 00 83 FF 08 0F 84 B4 00 00 00 81 FF 00 01 00 00 0F 84 CB");
+        x_hex(c, "00 00 00 81 FF 04 01 00 00 0F 84 BF 00 00 00 81 FF 01 01 00 00 0F 84 07 01 00 00 81 FF 05 01 00");
+        x_hex(c, "00 0F 84 FB 00 00 00 81 FF 02 01 00 00 0F 84 0F 01 00 00 81 FF 0A 02 00 00 0F 84 3E 01 00 00 81");
+        x_hex(c, "FF 00 02 00 00 0F 82 3E 03 00 00 81 FF 09 02 00 00 0F 86 3D 01 00 00 E9 2D 03 00 00 48 C7 83 70");
+        x_hex(c, "01 00 00 01 00 00 00 E9 27 03 00 00 41 0F B7 C1 48 89 83 28 01 00 00 4C 89 C8 C1 E8 10 0F B7 C0");
+        x_hex(c, "48 89 83 30 01 00 00 E9 FD 02 00 00 B8 01 00 00 00 E9 FF 02 00 00 48 89 F1 89 FA FF 53 10 49 89");
+        x_hex(c, "DD E8 18 FE FF FF E9 E8 02 00 00 31 C0 31 C9 48 89 84 CB 00 06 00 00 FF C1 83 F9 20 72 F1 48 81");
+        x_hex(c, "A3 38 01 00 00 FF FF FF F8 E9 BB 02 00 00 44 89 C0 25 FF FF 00 00 3D 00 01 00 00 0F 83 A8 02 00");
+        x_hex(c, "00 C6 84 03 00 06 00 00 01 83 F8 21 0F 82 97 02 00 00 83 F8 28 76 1C 83 F8 2D 74 17 83 F8 2E 74");
+        x_hex(c, "12 83 F8 70 0F 82 7F 02 00 00 83 F8 7B 0F 87 76 02 00 00 05 00 00 01 00 E8 12 02 00 00 E9 67 02");
+        x_hex(c, "00 00 44 89 C0 25 FF FF 00 00 3D 00 01 00 00 0F 83 54 02 00 00 C6 84 03 00 06 00 00 00 E9 47 02");
+        x_hex(c, "00 00 44 89 C0 25 FF FF 00 00 83 F8 20 73 12 83 F8 01 0F 82 3B 02 00 00 83 F8 1B 0F 87 32 02 00");
+        x_hex(c, "00 3D 00 D8 00 00 72 0B 3D FF DF 00 00 0F 86 20 02 00 00 E8 B7 01 00 00 E9 16 02 00 00 4C 89 C0");
+        x_hex(c, "48 C1 E8 10 48 0F BF C0 48 01 83 68 01 00 00 E9 FF 01 00 00 49 0F BF C1 4C 89 CA 48 C1 EA 10 48");
+        x_hex(c, "0F BF D2 48 83 BB 60 01 00 00 00 74 22 48 89 C1 48 2B 8B 50 01 00 00 48 01 8B 40 01 00 00 48 89");
+        x_hex(c, "D1 48 2B 8B 58 01 00 00 48 01 8B 48 01 00 00 48 89 83 50 01 00 00 48 89 93 58 01 00 00 48 C7 83");
+        x_hex(c, "60 01 00 00 01 00 00 00 49 89 C2 49 89 D3 48 8B 8B 28 01 00 00 48 85 C9 0F 84 D6 00 00 00 48 83");
+        x_hex(c, "BB 30 01 00 00 00 0F 84 C8 00 00 00 48 83 BB 08 01 00 00 00 0F 84 BA 00 00 00 4C 89 D0 48 0F AF");
+        x_hex(c, "83 08 01 00 00 48 99 48 F7 F9 48 85 D2 79 03 48 FF C8 49 89 C2 4C 89 D8 48 0F AF 83 10 01 00 00");
+        x_hex(c, "48 99 48 F7 BB 30 01 00 00 48 85 D2 79 03 48 FF C8 49 89 C3 31 C9 4D 85 D2 78 1C 4D 85 DB 78 17");
+        x_hex(c, "4C 3B 93 08 01 00 00 7D 0E 4C 3B 9B 10 01 00 00 7D 05 B9 01 00 00 00 31 C0 4D 85 D2 4C 0F 48 D0");
+        x_hex(c, "4D 85 DB 4C 0F 48 D8 48 8B 83 08 01 00 00 48 FF C8 49 39 C2 4C 0F 4F D0 48 8B 83 10 01 00 00 48");
+        x_hex(c, "FF C8 49 39 C3 4C 0F 4F D8 4C 89 C0 83 E0 03 4C 89 C2 C1 EA 02 83 E2 04 09 D0 C1 E0 18 C1 E1 1B");
+        x_hex(c, "09 C8 4C 89 DA C1 E2 0C 09 D0 44 09 D0 48 89 83 38 01 00 00 B8 00 00 00 01 81 FF 01 02 00 00 74");
+        x_hex(c, "31 01 C0 81 FF 04 02 00 00 74 27 01 C0 81 FF 07 02 00 00 74 1D 81 FF 02 02 00 00 74 24 81 FF 05");
+        x_hex(c, "02 00 00 74 1C 81 FF 08 02 00 00 74 14 E9 81 00 00 00 48 09 83 A8 01 00 00 48 89 F1 FF 53 50 EB");
+        x_hex(c, "72 41 F7 C0 13 00 00 00 75 69 FF 53 58 EB 64 48 8B 8B 80 01 00 00 48 89 CA 48 2B 93 78 01 00 00");
+        x_hex(c, "48 83 FA 40 73 42 89 C2 0F B6 83 12 06 00 00 D1 E0 44 0F B6 83 11 06 00 00 44 09 C0 D1 E0 44 0F");
+        x_hex(c, "B6 83 10 06 00 00 44 09 C0 48 C1 E0 20 48 09 D0 48 89 CA 83 E2 3F 48 89 84 D3 00 02 00 00 48 FF");
+        x_hex(c, "C1 48 89 8B 80 01 00 00 C3 48 89 F1 89 FA FF 53 10 EB 02 31 C0 48 83 C4 20 41 5D 41 5C 5F 5E 5B");
+        x_hex(c, "C3");
         x_ici(c, elem(c.x_rio, 15));   // io_fil
         x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
-        x_hex(c, "60 49 89 C6 E8 6B D9 FF FF 4D 8B AC 24 E8 3F 01 00 4D 85 ED 75 72 B9 00 00 01 00 E8 7A D9 FF FF");
+        x_hex(c, "60 49 89 C6 E8 10 D7 FF FF 4D 8B AC 24 E8 3F 01 00 4D 85 ED 75 72 B9 00 00 01 00 E8 1F D7 FF FF");
         x_hex(c, "48 85 C0 0F 84 3D 02 00 00 49 89 C5 49 89 84 24 E8 3F 01 00 BE 17 00 00 00 BF 02 00 00 00 BB 01");
-        x_hex(c, "00 00 00 E8 38 FA FF FF 85 C0 0F 84 30 02 00 00 BE 36 00 00 00 BF 03 00 00 00 BB 02 00 00 00 E8");
-        x_hex(c, "1C FA FF FF 85 C0 0F 84 14 02 00 00 BE 12 00 00 00 BF 05 00 00 00 BB 01 00 00 00 E8 00 FA FF FF");
+        x_hex(c, "00 00 00 E8 0B FA FF FF 85 C0 0F 84 30 02 00 00 BE 36 00 00 00 BF 03 00 00 00 BB 02 00 00 00 E8");
+        x_hex(c, "EF F9 FF FF 85 C0 0F 84 14 02 00 00 BE 12 00 00 00 BF 05 00 00 00 BB 01 00 00 00 E8 D3 F9 FF FF");
         x_hex(c, "85 C0 0F 84 F8 01 00 00 49 8B 5D 08 48 83 FB 3E 0F 83 F6 01 00 00 48 8D 43 01 49 89 45 08 4C 89");
-        x_hex(c, "E0 48 2D 40 00 01 01 48 C7 00 01 00 00 00 49 8B 44 DD 40 48 85 C0 75 24 B9 00 00 80 00 E8 D8 D8");
+        x_hex(c, "E0 48 2D 40 00 01 01 48 C7 00 01 00 00 00 49 8B 44 DD 40 48 85 C0 75 24 B9 00 00 80 00 E8 7D D6");
         x_hex(c, "FF FF 48 85 C0 0F 84 C1 01 00 00 48 05 00 00 80 00 48 25 00 00 C0 FF 49 89 44 DD 40 49 89 C1 49");
         x_hex(c, "C7 41 E0 00 00 00 00 48 89 DF 48 C1 E7 09 49 8D BC 3D 00 04 00 00 49 89 79 F0 31 C9 48 8B 44 CD");
         x_hex(c, "00 48 89 04 CF FF C1 83 F9 0E 72 F0 4C 89 77 70 F3 0F 7F B7 A0 00 00 00 F3 0F 7F BF B0 00 00 00");
@@ -41350,7 +41437,7 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "28 00 00 00 00 31 C9 BA 00 00 01 00 4C 8D 05 42 00 00 00 49 89 F9 41 FF 55 10 48 85 C0 74 2D 48");
         x_hex(c, "89 C1 41 FF 57 30 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3");
         x_hex(c, "49 C7 84 24 E8 3F 01 00 00 00 00 00 B9 03 00 00 00 41 FF 57 10 48 83 EC 38 48 89 4C 24 30 EB 37");
-        x_hex(c, "48 8B 4C 24 30 83 B9 98 01 00 00 00 75 1F 48 8B 89 A0 01 00 00 BA FF FF FF FF 48 8B 05 BB 0B 00");
+        x_hex(c, "48 8B 4C 24 30 83 B9 98 01 00 00 00 75 1F 48 8B 89 A0 01 00 00 BA FF FF FF FF 48 8B 05 C0 0B 00");
         x_hex(c, "00 48 8B 80 E8 3F 01 00 FF 50 28 EB D3 C7 81 98 01 00 00 00 00 00 00 48 8B 44 24 30 48 89 A0 90");
         x_hex(c, "00 00 00 48 8B 60 78 F3 0F 6F B0 A0 00 00 00 F3 0F 6F B8 B0 00 00 00 F3 44 0F 6F 80 C0 00 00 00");
         x_hex(c, "F3 44 0F 6F 88 D0 00 00 00 F3 44 0F 6F 90 E0 00 00 00 F3 44 0F 6F 98 F0 00 00 00 F3 44 0F 6F A0");
@@ -41358,24 +41445,24 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "70 70 4C 8B 38 4C 8B 70 08 4C 8B 68 10 4C 8B 60 18 4C 8B 58 20 4C 8B 50 28 4C 8B 48 30 4C 8B 40");
         x_hex(c, "38 48 8B 68 40 48 8B 78 48 48 8B 70 50 48 8B 50 58 48 8B 48 60 48 8B 58 68 C3");
         x_ici(c, elem(c.x_rio, 17));   // io_fil_fin
-        x_hex(c, "48 8B 05 FB 0A 00 00 48 8B 80 E8 3F 01 00 48 89 E1 48 81 C9 FF FF 3F 00 48 8B 49 F1 48 8B A1 90");
+        x_hex(c, "48 8B 05 00 0B 00 00 48 8B 80 E8 3F 01 00 48 89 E1 48 81 C9 FF FF 3F 00 48 8B 49 F1 48 8B A1 90");
         x_hex(c, "00 00 00 F0 48 FF 08 E9 FA FE FF FF 65 48 8B 0C 25 60 00 00 00 8B 89 B8 00 00 00 83 F9 01 7D 05");
         x_hex(c, "B9 01 00 00 00 C3");
         x_ici(c, elem(c.x_rio, 18));   // io_equipe
-        x_hex(c, "50 50 51 48 8B 05 B2 0A 00 00 48 C7 80 F8 3F 01 00 01 00 00 00 E8 CC FF FF FF 83 F9 02 76 02 FF");
+        x_hex(c, "50 50 51 48 8B 05 B7 0A 00 00 48 C7 80 F8 3F 01 00 01 00 00 00 E8 CC FF FF FF 83 F9 02 76 02 FF");
         x_hex(c, "C9 83 F9 3C 7E 05 B9 3C 00 00 00 48 89 4C 24 08 59 48 8B 44 24 08 E8 E5 FB FF FF 48 FF 0C 24 75");
         x_hex(c, "F0 58 58 C3");
         x_ici(c, elem(c.x_rio, 22));   // io_compagnons
-        x_hex(c, "51 50 48 8B 05 6F 0A 00 00 48 C7 80 F8 3F 01 00 02 00 00 00 48 8B 80 E8 3F 01 00 48 85 C0 74 0B");
+        x_hex(c, "51 50 48 8B 05 74 0A 00 00 48 C7 80 F8 3F 01 00 02 00 00 00 48 8B 80 E8 3F 01 00 48 85 C0 74 0B");
         x_hex(c, "48 C7 80 F0 83 00 00 00 00 00 00 E8 72 FF FF FF FF C9 83 F9 3B 7E 05 B9 3B 00 00 00 51 51 85 C9");
         x_hex(c, "74 10 48 8B 44 24 10 E8 90 FB FF FF 48 FF 0C 24 75 F0 59 58 59 59 C3");
         x_ici(c, elem(c.x_rio, 20));   // io_dormir
         x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
-        x_hex(c, "60 48 89 C3 E8 F0 D4 FF FF 48 81 FB 60 EA 00 00 76 05 BB 60 EA 00 00 48 89 D9 41 FF 97 A8 00 00");
+        x_hex(c, "60 48 89 C3 E8 95 D2 FF FF 48 81 FB 60 EA 00 00 76 05 BB 60 EA 00 00 48 89 D9 41 FF 97 A8 00 00");
         x_hex(c, "00 31 C0 48 89 EC 41 5F 41 5E 41 5D 41 5C 41 5B 41 5A 41 59 41 58 5D 5F 5E 5A 59 5B C3");
         x_ici(c, elem(c.x_rio, 21));   // io_natif
         x_hex(c, "53 51 52 56 57 55 41 50 41 51 41 52 41 53 41 54 41 55 41 56 41 57 48 89 E5 48 83 E4 F0 48 83 EC");
-        x_hex(c, "60 48 89 C7 E8 93 D4 FF FF 49 8B 9C 24 10 60 01 00 49 8B B4 24 18 60 01 00 48 85 FF 0F 84 02 01");
+        x_hex(c, "60 48 89 C7 E8 38 D2 FF FF 49 8B 9C 24 10 60 01 00 49 8B B4 24 18 60 01 00 48 85 FF 0F 84 02 01");
         x_hex(c, "00 00 48 83 FF 0F 0F 84 4F 01 00 00 48 83 FF 20 0F 84 14 03 00 00 48 83 FF 21 0F 84 DB 03 00 00");
         x_hex(c, "48 83 FF 22 0F 84 82 02 00 00 48 83 FF 23 0F 84 34 01 00 00 48 83 FF 24 0F 84 2A 01 00 00 48 83");
         x_hex(c, "FF 25 0F 84 4F 01 00 00 48 83 FF 26 0F 84 CF 01 00 00 48 83 FF 27 0F 84 5A 01 00 00 48 83 FF 28");
@@ -41385,7 +41472,7 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "07 8B 03 E9 49 06 00 00 48 8B 03 E9 41 06 00 00 48 83 FF 20 0F 83 30 06 00 00 49 83 F8 01 75 05");
         x_hex(c, "40 88 33 EB 18 49 83 F8 02 75 05 66 89 33 EB 0D 49 83 F8 04 75 04 89 33 EB 03 48 89 33 31 C0 E9");
         x_hex(c, "0D 06 00 00 48 85 DB 0F 84 FD 05 00 00 48 81 FB 00 00 00 10 0F 87 F0 05 00 00 49 83 BC 24 28 60");
-        x_hex(c, "01 00 20 0F 83 E1 05 00 00 48 89 D9 48 81 C1 FF 0F 00 00 48 81 E1 00 F0 FF FF E8 63 D3 FF FF 48");
+        x_hex(c, "01 00 20 0F 83 E1 05 00 00 48 89 D9 48 81 C1 FF 0F 00 00 48 81 E1 00 F0 FF FF E8 08 D1 FF FF 48");
         x_hex(c, "85 C0 0F 84 C9 05 00 00 49 89 C1 49 89 DA E8 A5 06 00 00 4C 89 C8 E9 B6 05 00 00 49 8B 84 24 20");
         x_hex(c, "60 01 00 E9 A9 05 00 00 49 8B 84 24 C8 3F 01 00 48 85 C0 0F 84 98 05 00 00 48 83 FF 23 75 0C 48");
         x_hex(c, "8B 80 00 01 00 00 E9 86 05 00 00 48 8B 80 90 01 00 00 E9 7A 05 00 00 49 8B 84 24 C8 3F 01 00 48");
@@ -41443,20 +41530,20 @@ fonction x_io_routines(c: Ctx, w) {
         x_hex(c, "01 00 48 83 F9 20 73 22 48 89 CA 48 C1 E2 04 4D 89 8C 14 30 60 01 00 4D 89 94 14 38 60 01 00 48");
         x_hex(c, "FF C1 49 89 8C 24 28 60 01 00 5A 59 C3");
         x_ici(c, elem(c.x_rio, 19));   // io_part
-        x_hex(c, "51 52 48 8B 05 4E 01 00 00 48 8B 88 E8 3F 01 00 E8 23 00 00 00 48 8D 94 C1 00 82 00 00 48 C7 02");
+        x_hex(c, "51 52 48 8B 05 53 01 00 00 48 8B 88 E8 3F 01 00 E8 23 00 00 00 48 8D 94 C1 00 82 00 00 48 C7 02");
         x_hex(c, "00 00 00 00 B8 01 00 00 00 F0 48 0F C1 81 00 03 00 00 48 89 02 5A 59 C3 31 C0 48 8B 54 C1 40 48");
         x_hex(c, "85 D2 74 0E 48 29 E2 72 09 48 81 FA 00 00 40 00 72 07 FF C0 83 F8 3E 72 E1 C3");
         x_ici(c, elem(c.x_rio, 23));   // io_tour
-        x_hex(c, "50 51 52 53 56 57 48 8B 05 F0 00 00 00 48 8B B8 F8 3F 01 00 48 85 FF 0F 84 83 00 00 00 48 8B 88");
+        x_hex(c, "50 51 52 53 56 57 48 8B 05 F5 00 00 00 48 8B B8 F8 3F 01 00 48 85 FF 0F 84 83 00 00 00 48 8B 88");
         x_hex(c, "E8 3F 01 00 48 85 C9 74 77 E8 B0 FF FF FF 89 C6 48 8B 9C F1 00 82 00 00 BA 40 42 0F 00 48 29 DA");
         x_hex(c, "48 8B 81 08 03 00 00 48 39 D0 73 0B F0 48 0F B1 91 08 03 00 00 75 E9 48 C7 81 00 03 00 00 40 42");
         x_hex(c, "0F 00 F3 90 48 39 91 08 03 00 00 77 F5 31 C0 39 F0 74 26 83 F8 3E 75 11 83 FF 02 75 1C 48 39 9C");
         x_hex(c, "C1 00 82 00 00 72 DB EB 10 48 3B 41 08 73 0A 48 39 9C C1 00 82 00 00 72 C9 FF C0 83 F8 3E 76 CF");
         x_hex(c, "5F 5E 5B 5A 59 58 C3");
         x_ici(c, elem(c.x_rio, 16));   // io_attendre
-        x_hex(c, "51 48 8B 05 4E 00 00 00 48 8B 88 E8 3F 01 00 48 85 C9 74 33 48 83 39 00 74 04 F3 90 EB F6 48 C7");
+        x_hex(c, "51 48 8B 05 53 00 00 00 48 8B 88 E8 3F 01 00 48 85 C9 74 33 48 83 39 00 74 04 F3 90 EB F6 48 C7");
         x_hex(c, "41 08 00 00 00 00 48 C7 81 00 03 00 00 00 00 00 00 48 C7 81 08 03 00 00 00 00 00 00 48 C7 80 F8");
-        x_hex(c, "3F 01 00 00 00 00 00 48 2D 40 00 01 01 48 C7 00 00 00 00 00 59 C3");
+        x_hex(c, "3F 01 00 00 00 00 00 48 2D 40 00 01 01 48 C7 00 00 00 00 00 59 C3 0F 1F 44 00 00");
         x_abs(c, 5, XB_IO);
         x_hex(c, "00 00 00 00");
         x_abs(c, 3, X_IAT_REF);
@@ -42016,11 +42103,11 @@ fonction x_poser32(t: Liste, p, v) {
 // 0.865 : la table d'import de Windows, au bout des données : tout ce que le programme demande au système y est écrit en
 // clair (avant : KERNEL32 seul, et le reste cherché en marche par LoadLibrary et GetProcAddress, comme le fait un virus).
 // Les places de l'IAT sont fixes (une bibliothèque qui ne sert pas laisse les siennes à zéro) ; rend la place de l'IAT
-constante X_NIAT = 99;          // 0.881 : 57 + les 39 de vulkan-1.dll (0.882 : + vkGetPhysicalDeviceFeatures) + la place qui la finit ; 0.952 : 97, 98
-constante X_NBIB = 8;
+constante X_NIAT = 109;         // 0.881 : 57 + les 39 de vulkan-1.dll (0.882 : + vkGetPhysicalDeviceFeatures) + la place qui la finit ; 0.952 : 97, 98
+constante X_NBIB = 10;
 fonction x_bib(g) {
-    si g == 0 || g == 5 || g == 7 { retour "KERNEL32.dll"; }
-    si g == 1 { retour "USER32.dll"; }
+    si g == 0 || g == 5 || g == 7 || g == 9 { retour "KERNEL32.dll"; }
+    si g == 1 || g == 8 { retour "USER32.dll"; }
     si g == 2 { retour "GDI32.dll"; }
     si g == 3 { retour "WINMM.dll"; }
     si g == 6 { retour "vulkan-1.dll"; }
@@ -42035,11 +42122,14 @@ fonction x_bib_debut(g) {
     si g == 5 { retour 54; }
     si g == 6 { retour 57; }
     si g == 7 { retour 97; }
+    si g == 8 { retour 99; }
+    si g == 9 { retour 105; }
     retour X_NIAT;
 }
 fonction x_bib_utile(c: Ctx, g) {
     si g == 0 || g == 5 { retour 1; }
     si g == 7 { retour c.x_tas; }
+    si g >= 8 { retour c.x_imp_presse; }
     si g == 4 { retour c.x_imp_net; }
     si g == 6 { retour c.x_imp_vk; }
     retour c.x_imp_fen;
@@ -44441,7 +44531,26 @@ fonction charger_lignes(c: Ctx, t: Liste, chemin, affiche, dossier) {
                 ajouter(cle, elem(nch, q));
             }
             soit ck = texte_de(cle, 0, cle.n);
-            si !deja_vu(c, ck) && c.erreur == 0 {
+            // 0.956 : un module que le programme (ou un module autour) a déjà importé sous ce nom est le même : on le partage
+            soit partage = 0;
+            si al != 0 && chaine != 0 {
+                pour q2 dans 0..longueur(chaine) {
+                    si car(chaine, q2) == 1 {
+                        soit cl2 = liste();
+                        ajouter_texte(cl2, ch);
+                        ajouter(cl2, 2);
+                        pour q3 dans 0..q2 {
+                            ajouter(cl2, car(chaine, q3));
+                        }
+                        ajouter(cl2, 1);
+                        ajouter_texte(cl2, al);
+                        si deja_vu(c, texte_de(cl2, 0, cl2.n)) {
+                            partage = 1;
+                        }
+                    }
+                }
+            }
+            si !partage && !deja_vu(c, ck) && c.erreur == 0 {
                 ajouter(c.vus, ck);
                 si al != 0 {
                     ajouter_texte(c.src, "__module ");
@@ -44456,7 +44565,12 @@ fonction charger_lignes(c: Ctx, t: Liste, chemin, affiche, dossier) {
                     ajouter_texte(c.src, "__fin_module; ");
                 }
             } sinon {
-                // (0.939 : déjà lu : une ligne vide à sa place, comme vtx128.py)
+                // (0.939 : déjà lu : une ligne vide à sa place, comme vtx128.py ; 0.956 : partagé : ce fichier-ci lui donne aussi ce nom, un module vide)
+                si al != 0 {
+                    ajouter_texte(c.src, "__module ");
+                    ajouter_texte(c.src, al);
+                    ajouter_texte(c.src, "; __fin_module; ");
+                }
                 ajouter(c.src, 10);
                 c.nlignes = c.nlignes + 1;
             }
@@ -52911,7 +53025,7 @@ fonction principal() {
         ecrire_carte(c);
     }
     si c.lignes_dbg == 1 {
-        ecrire_symboles(c);
+        ecrire_symboles(c, "code.sym");
     }
     si c.rust {
         ecrire_rust(c);

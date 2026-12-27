@@ -35,6 +35,8 @@ import spu128 as _spu128  # noqa: E402
 from qflot import Q64, Q128  # noqa: E402
 from fractions import Fraction  # noqa: E402
 
+sys.setrecursionlimit(20000)              # 0.956 : un tableau écrit de 256 nombres est une expression très imbriquée (vtxc128 n'a pas cette limite)
+
 # 0.833 : l'entier par défaut a 128 bits (ENTIER_LARGE, plus bas : lugus_asm) ; MASK est le masque de l'entier
 ENTIER_LARGE_DEFAUT = True
 MASK = (1 << 128) - 1 if ENTIER_LARGE_DEFAUT else (1 << 64) - 1
@@ -283,11 +285,11 @@ def _adn_valeur(m):
     return str(v) + ("LL" if len(m.group(1)) > 32 else "")       # plus de 32 bases : un entier_petuar (64 au plus)
 
 
-ECHAPPEMENTS = {"n": "\n", "t": "\t", "\\": "\\", "'": "'", '"': '"', "0": "\0"}
+ECHAPPEMENTS = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", "'": "'", '"': '"', "0": "\0"}
 
 
 def echappements(t, ligne):
-    """Texte entre guillemets ou apostrophes : \\n, \\t, \\\\, \\', \\", \\0."""
+    """Texte entre guillemets ou apostrophes : \\n, \\t, \\r (0.956), \\\\, \\', \\", \\0."""
     out, i = [], 0
     while i < len(t):
         if t[i] == "\\":
@@ -300,7 +302,7 @@ def echappements(t, ligne):
                 i += 2 + m.end()
                 continue
             if i + 1 >= len(t) or t[i + 1] not in ECHAPPEMENTS:
-                raise VtxError(f"ligne {ligne} : échappement inconnu dans « {t} »")
+                raise VtxError(f"ligne {ligne} : signe inconnu après « \\ » dans un texte (connus : \\n, \\t, \\r, \\0, \\\\, \\', \\\", \\u{{e9}}) « {t[i + 1:i + 2]} »")
             out.append(ECHAPPEMENTS[t[i + 1]])
             i += 2
         else:
@@ -3248,11 +3250,27 @@ def modules(jetons):
     if not any(k == "id" and v == MODULE_DEBUT for k, v, _ in t):
         return jetons
     bruts = list(getattr(jetons, "bruts", [str(x[1]) for x in t]))
-    alias = {t[i + 1][1] for i in range(len(t) - 1) if t[i][:2] == ("id", MODULE_DEBUT)}
+    # 0.956 : le nom qu'un fichier donne à un module ne vaut que dans ce fichier. niveaux : les noms que chaque module se donne, dans l'ordre où
+    # ils s'ouvrent (0 : le programme) ; un fichier importé sans nom est au niveau de celui qui l'importe
+    niveaux, pile = [set()], [0]
+    for i in range(len(t) - 1):
+        if t[i][:2] == ("id", MODULE_DEBUT):
+            niveaux[pile[-1]].add(t[i + 1][1])
+            pile.append(len(niveaux))
+            niveaux.append(set())
+        elif t[i][:2] == ("id", MODULE_FIN) and len(pile) > 1:
+            pile.pop()
     # 1. « geo.NOM » : un seul jeton
-    i = 0
+    i, vus, pile = 0, 1, [0]
     while i + 2 < len(t):
-        if (t[i][0] == "id" and t[i][1] in alias and t[i + 1][:2] == ("op", ".") and t[i + 2][0] == "id"
+        if t[i][:2] == ("id", MODULE_DEBUT):
+            pile.append(vus)
+            vus += 1
+            i += 3
+            continue
+        if t[i][:2] == ("id", MODULE_FIN) and len(pile) > 1:
+            pile.pop()
+        if (t[i][0] == "id" and t[i][1] in niveaux[pile[-1]] and t[i + 1][:2] == ("op", ".") and t[i + 2][0] == "id"
                 and not (i > 0 and t[i - 1][:2] == ("op", "."))):
             n = t[i][1] + "__" + t[i + 2][1]
             t[i:i + 3] = [("id", n, t[i][2])]
@@ -7935,7 +7953,7 @@ class Analyseur:
             k, v, l = self.suivant()
             if k != "id":
                 raise VtxError(f"ligne {l} : champ attendu après « . »")
-            if v == "q":
+            if v == "q" and self.est_op("("):          # (0.956 : sans parenthèse, le champ « q » d'une structure)
                 self.attendre("(")
                 i = self.expr()
                 self.attendre(")")
@@ -11385,9 +11403,12 @@ def resoudre_carte(src, dossier, nom="programme", vus=None, racine=None, chaine=
         # 0.859n : un fichier est lu une fois par chaîne de noms de modules (g1 et g2 : deux copies ; dans chacune, ses
         # propres modules)
         ch_mod = chaine + "\x01" + a if a else chaine
-        if (chemin, ch_mod) in vus:
+        # 0.956 : un module que le programme (ou un module autour) a déjà importé sous ce nom est le même : on le partage
+        au_dessus = chaine.split("\x01")
+        if (chemin, ch_mod) in vus or (a and any((chemin, "\x01".join(au_dessus[:q]) + "\x01" + a) in vus for q in range(1, len(au_dessus)))):
             # (0.939 : la fin d'un module d'avant s'écrit sur cette ligne vide, comme vtxc128)
-            lignes.append("".join(attente))
+            # 0.956 : partagé : ce fichier-ci lui donne aussi ce nom (un module vide)
+            lignes.append("".join(attente) + (f"{MODULE_DEBUT} {a}; {MODULE_FIN}; " if a else ""))
             attente.clear()
             carte.append((nom, i))
             continue
