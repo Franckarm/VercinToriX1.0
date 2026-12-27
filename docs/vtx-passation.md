@@ -2713,3 +2713,26 @@ instructions contre 28,05 G (−5 %), le C++ 19,33 G : l'écart passe de 1,45 à
   main : une première forge où `__service(57, but)` de `tas_grandir` est remplacé par 1.
 - Tests : `tests/test_grand_tas.py`.
 - Version 952.
+
+## 0.953 : les flottants de 64 bits dans les registres, les vues des tableaux
+- **x_quat_op** (vtxc128.vtx) remplace les morceaux de `enligne.s` et les routines `f_add_d`… de `qflot.s` (retirés). Une valeur est un double exact de la
+  grille. M = le signe et la puissance de 4 qui suit |s| : `(s + 1 cran) & 0xFFE0… | 1 cran` ; son dernier bit est le dernier quit du résultat.
+  Produit : `fma(a, b, M) - M` (un seul arrondi). Somme : s, son erreur exacte (Knuth), `M + s`, ce que M a coupé, plus l'erreur, moins M.
+  Division et racine : le reste exact (FMA), ramené à la taille d'une erreur par une puissance de 2 tirée du diviseur : il ne sert qu'à départager une
+  égalité. (La constante de la racine finit par un 1 : la racine de 4^k - 1 unité tombe à mi-chemin, et son reste était trop petit pour compter.)
+- **Un cumul** (`v = v + …`, `t[i] = t[i] + …`) : si a se pose sans reste sur la grille du résultat, `(M + a) + b - M` suffit ; sinon la somme ordinaire, à part.
+- **La zone** : exposant du double de 128 à 1919 (`x_quat_zone`, trois instructions). Dehors, et pour un zéro : `x_quat_froid` (sortes 21 à 25) ; NaN : le
+  calcul ordinaire refait l'expression, comme avant.
+- **x_fd(c, e, t, r)** : e dans le registre r ; xmm0 à xmm5 pour le calcul, les autres places gardées (`x_place`), pas plus qu'il n'en faut
+  (`x_places_max`) ; à défaut, la pile. `racine(…)` et `flottant_64(entier)` se déballent.
+- **Une feuille qui appelle** (`x_feuille_appel`) : calculée une fois, d'abord, gardée dans le cadre (`x_sortir`, `x_tmp_de` ; X_TMAX places) avec les
+  lectures de la mémoire qui la précèdent ; les deux chemins la relisent.
+- **Une ombre seule** (`x_ombre_seule`) : une variable qui ne se lit que dans des calculs déballés (`x_lue_seule`) ne se remballe plus ; ses bits ne valent
+  que si son double est un NaN ; le calcul ordinaire les refait d'abord (`x_ombres_rendre`).
+- **Les vues** (`x_vues_de`, `x_vue_case`, `x_vue_prendre`) : dans la boucle calme la plus large (`x_calme_un`), deux places du cadre par tableau : sa taille
+  (0 : pas encore vue) et l'adresse de sa première case. Une fonction est calme si elle n'écrit que des cases (`Fonction.x_repos`). Un programme
+  qui fixe de l'ADN garde l'ancien chemin pour ses écritures.
+- **Une petite fonction recopiée** (`xe_preparer`, `xe_recopier`) : comme `el_preparer` et `recopier` pour les mots de Lugus, avec les nombres à virgule ;
+  le corps de la fonction qui appelle est changé juste avant d'écrire son code machine ; les mots, eux, ne bougent pas.
+- Tests : `tests/test_virgule.py` (contre les fractions exactes de `spu64/qflot.py`, puis la machine Rust), `tests/test_vues.py`.
+- Version 953.

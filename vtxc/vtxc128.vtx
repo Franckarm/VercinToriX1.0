@@ -238,7 +238,7 @@ structure Noeud { genre, op: entier, val, nom: entier, a: Noeud, b: Noeud, c: No
 
 structure Champ { nom, type, suivant: Champ, ligne, ecrit, tabe, en, libre, libre_e, vt, vn, vm, va, vx, vl }   // 0.940, pour se montrer : ecrit : son type écrit ; tabe : combien de « [] » après « entier » ; en : son énumération
 structure Struct { nom, champs: Champ, nb, suivant: Struct, tas }      // tas : le nouveau où elle se loge (0 : pas encore cherché)
-structure Param { nom, type, suivant: Param, usages, libre, ecrit, vt, vn, vm, v0, vd, vv, rg, rgn, nbr }   // usages : dans un corps recopiable
+structure Param { nom, type, suivant: Param, xusages, usages, libre, ecrit, vt, vn, vm, v0, vd, vv, rg, rgn, nbr }   // usages : dans un corps recopiable
 // quoi : le calcul (ou la condition d'un si, le corps d'un pour chaque) ; x, y : les deux branches d'un si, la valeur
 // d'un pont, les bornes d'un pour chaque ; m : la case d'un pont ; args : les liaisons d'un rendez-vous ; cib : ce qu'il
 // touche hors de ses liaisons, quatre nombres par cible (genre, étage ou -1, adresse connue, adresse)
@@ -260,7 +260,7 @@ structure Molecule { nom, params: Param, atomes: Atome, contrats: Contrat, resul
 // l'instruction ; el_sans : son corps n'écrit rien (sans appel d'une fonction qui ne soit pas pure) ; el_pure : 1
 // fonction pure qui lit la mémoire, 2 pure qui ne fait que calculer ; el_actif : en cours de recopie
 structure Var { nom, off, type, genre, haut, reg, score, suivant: Var, vdeb, vfin }   // vdeb, vfin : sa période (les vibrations)
-structure Fonction { x_net, x_seul, x_alloue,      // 0.951 : (0 : pas encore cherché) 1 : rien de ce qu'elle prend dans le tas ne lui survit, sauf ce qu'elle rend ; 2 : on ne sait pas
+structure Fonction { xe, xe_corps: Noeud, xe_sans, xe_pure, xe_actif, x_repos, x_net, x_seul, x_alloue,      // 0.951 : (0 : pas encore cherché) 1 : rien de ce qu'elle prend dans le tas ne lui survit, sauf ce qu'elle rend ; 2 : on ne sait pas
                      libre, libre_r, etat, rend_t, rend_f, rend_l: Liste, rend_ts: Liste, rend_inc, rend_nul, rend_nb, prob_r: Liste, prob_v: Liste, nbr, cand, gr: Groupe, appelants: Liste, siens: Liste, r_ecrit, tr_ecrit, tabe_ecrits: Liste, biblio, base: Fonction, versions: Liste, vsig: Liste,  // 0.943 : deviner
                      nom, params: Param, nb, rtype, corps: Noeud, etiq, ligne, garde, suivant: Fonction, suite: Fonction,
                      er: Liste, ew: Liste, prelude, hexa, el, el_corps: Noeud, el_sans, el_pure, el_actif, mol: Molecule,
@@ -441,7 +441,7 @@ structure Ctx {
     x_flot, x_rf: Liste,           // 0.859g : les flottants (1 si une routine sert ; leurs étiquettes)
     x_rcar, x_rtrop,               // 0.859g : ecrire_car, le texte trop long
     x_rtout, x_sorties,            // 0.945 : ce qui est écrit part ; 1 si le programme a des « sortie »
-    x_sans_d, x_frais: Noeud, x_ombres: Liste, x_oreg: Liste, x_odisp: Liste,   // 0.859i : le déballage, les ombres
+    x_quat, xe_prof, x_vn: Liste, x_vb, x_vmax, x_sans_haut, x_cible, x_cumul, x_seule, x_tn: Liste, x_ts, x_tappel, x_opur: Liste, x_sans_d, x_frais: Noeud, x_ombres: Liste, x_oreg: Liste, x_odisp: Liste,   // 0.859i : le déballage, les ombres
     x_reserve, x_sreg: Liste, x_sdisp: Liste, x_slibre: Liste,   // 0.859i : r10 et r11 au déballage en ligne ; les places xmm
     x_arn_off: Liste, x_releve: Liste, x_mesure, x_arn_so: Liste, x_tout, x_rate, x_arn_sov: Liste,
     x_rpcube, x_rpcube_vu,   // 0.859l : presenter_cube en code machine
@@ -29098,10 +29098,6 @@ constante XF_X_VERS_F = 29;
 constante XF_UTF8 = 30;
 constante XF_F_D = 31;
 constante XF_F_PACK = 32;
-constante XF_F_ADD_D = 33;
-constante XF_F_SUB_D = 34;
-constante XF_F_MUL_D = 35;
-constante XF_F_DIV_D = 36;
 constante XO_ADD = 0;
 constante XO_SUB = 1;
 constante XO_MUL = 2;
@@ -29118,18 +29114,8 @@ constante XO_FTOI128 = 12;
 constante XO_ROUND128 = 13;
 constante XD_D = 0;
 constante XD_PACK = 1;
-constante XD_ADD_D = 2;
-constante XD_SUB_D = 3;
-constante XD_MUL_D = 4;
-constante XD_DIV_D = 5;
-constante XF_N = 37;
-constante XL_GRILLE = 0;
-constante XL_SOMME = 1;
-constante XL_SIGNE = 2;
-constante XL_FMA = 3;
-constante XL_DEKKER = 4;
-constante XL_PACK = 5;
-constante XL_CPUID = 6;
+constante XF_N = 33;
+constante XL_CPUID = 0;
 constante XIO_OUVRIR = 0;
 constante XIO_LIRE = 1;
 constante XIO_ECRIRE = 2;
@@ -29172,7 +29158,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 952;         // 0.939 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 953;         // 0.939 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent
@@ -29182,7 +29168,7 @@ constante XB_TXT = 65600;    // 0.859g : le texte écrit, montré à la fin apr�
 constante X_TXT_MAX = 16777216;
 // 0.859k : le bloc des fichiers (forge/x64/fichiers.s), puis les compteurs de la passe de mesure
 constante XB_IO = 65600 + 16777216 + 16;
-constante X_IO_TAILLE = 94976;   // 0.945 : + XB_TSC ; 0.937 : + l'erreur captée (XB_ERRC, XB_ERRN, XB_ERRT : 4096 octets)
+constante X_IO_TAILLE = 95104;   // 0.945 : + XB_TSC ; 0.937 : + l'erreur captée (XB_ERRC, XB_ERRN, XB_ERRT : 4096 octets)
 constante XB_ERRC = 65600 + 16777216 + 16 + 90840;   // 0.937 : 1 pendant qu'une erreur de la machine s'écrit
 constante XB_ERRN = 65600 + 16777216 + 16 + 90848;   // ses octets captés
 constante XB_ERRT = 65600 + 16777216 + 16 + 90856;   // le texte de l'erreur (la sortie des erreurs), 4096 octets au plus
@@ -29190,6 +29176,7 @@ constante XB_ERRT = 65600 + 16777216 + 16 + 90856;   // le texte de l'erreur (la
 constante XB_PAGES = 65600 + 16777216 + 16 + 94952;  // 0.943 : les pages de mémoire prises (la table en tient 4096)
 constante XB_TSC = 65600 + 16777216 + 16 + 94960;    // 0.945 : quand le texte est parti la dernière fois (rdtsc)
 constante XB_NLIG = 65600 + 16777216 + 16 + 94968;   // les lignes écrites
+constante XB_QK = 65600 + 16777216 + 16 + 94976;    // 0.953 : les seize constantes des flottants quaternaires (x_quat_constantes)
 constante XB_VUES = 65600 + 16777216 + 16 + 81920;   // 0.864 : 1024 clés de cubes
 constante X_OUT_MAX = 65000;
 constante X_TAS_OCTETS = 268435456;    // 0.947 : le tas d'un seul tenant : 16 777 216 mots de 16 octets, puis un octet de brin par mot
@@ -30382,6 +30369,14 @@ fonction x_expr(c: Ctx, e: Noeud) {
         xo(c, 0xC0);
         retour;
     }
+    si e.zhi == XE_ICI && e.zet == 0 {
+        xe_ligne(c, e);
+        retour;
+    }
+    si c.x_tn.n != 0 && x_tmp_de(c, e) != 0 {
+        x_tmp_rbp(c, x_tmp_de(c, e) - 1, 0);
+        retour;
+    }
     soit g = e.genre;
     si typ(c, e) == T_X || typ(c, e) == T_W || typ(c, e) == T_P {
         x_pas_encore(c, "un flottant_petuar, un entier_petuar ou un point avec « dunon; »", e.ligne);
@@ -30602,6 +30597,9 @@ fonction x_integre(c: Ctx, e: Noeud) {
     si na == 2 && egal(n, "__diviseur") {
         // 0.950 : le diviseur d'une division d'entiers : nul, l'erreur, à part (x_froid, 13)
         soit zero = x_froid(c, 13, 0, 0, 0);
+        si e.ligne != 0 {
+            poser(c.x_froid_l, c.x_froid_l.n - 1, e.ligne);     // 0.953 : (sa ligne à elle, dans une fonction recopiée)
+        }
         x_expr(c, e.premier);
         x_hex(c, "48 85 C0");
         x_jcc(c, 4, zero);
@@ -30692,6 +30690,20 @@ fonction x_ranger(c: Ctx, nom) {
 fonction x_instr(c: Ctx, s: Noeud) {
     x_noter_lieu(c, s.ligne);
     soit g = s.genre;
+    si (g == N_POUR || g == N_TANTQUE) && c.x_vmax != 0 && c.x_vn.n == 0 {
+        soit vues = x_vues_de(c, s);
+        si vues.n != 0 {
+            pour kv dans 0..vues.n {
+                x_hex(c, "48 C7 85");               // mov qword [sa taille], 0 : pas encore vue
+                xo32(c, c.x_vb - 16 * kv);
+                xo32(c, 0);
+            }
+            c.x_vn = vues;
+            x_instr(c, s);
+            c.x_vn = liste();
+            retour;
+        }
+    }
     si g == N_SOIT && nom_de_selon(s.nom) == 1 && typ(c, s.a) == 0 && rs_type_var(c, s.nom) == T_LOG {
         x_valeur_sue(c, s);
         retour;
@@ -30725,6 +30737,10 @@ fonction x_instr(c: Ctx, s: Noeud) {
             retour;
         }
         c.x_frais = nul;
+        c.x_cible = s.nom;
+        si x_seule_debut(c, s) {
+            retour;
+        }
         x_expr_v(c, s.a, v.type);
         x_ranger(c, s.nom);
         x_ombre_apres(c, s);
@@ -31451,6 +31467,13 @@ fonction x_fonction(c: Ctx, f: Fonction) {
         x_pas_encore(c, "une fonction qui ne rend pas un entier", f.ligne);
         retour;
     }
+    // 0.953 : les petites fonctions recopiées à la place de leur appel
+    si !f.prelude {
+        f.xe_actif = 1;
+        c.xe_prof = 0;
+        xe_recopier(c, f.corps);
+        f.xe_actif = 0;
+    }
     c.x_vnoms = liste();
     c.x_np = 0;
     soit p = f.params;
@@ -31504,6 +31527,7 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     }
     // 0.859i : le déballage en ligne prend r10 et r11
     // 0.946 : en 128 bits aussi (le chemin rapide du flottant_64 était fermé sans « dunon; ») : la paire r10:r11 lui est laissée
+    c.x_tappel = 0;
     c.x_reserve = x_cherche_d(c, f.corps);
     si c.x_reserve {
         // 0.859i : le relevé pour le Druide ; son ARN peut déconnecter le déballage de cette molécule
@@ -31583,6 +31607,25 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     c.x_ombres = liste();
     c.x_oreg = liste();
     c.x_odisp = liste();
+    c.x_opur = liste();
+    c.x_tn = liste();
+    c.x_ts = 0;
+    c.x_seule = 0;
+    c.x_cible = 0;
+    c.x_cumul = 0;
+    // les vues des tableaux : deux places chacune (la taille, où sont ses cases)
+    c.x_vn = liste();
+    c.x_vmax = 0;
+    si c.x_tas == 1 {
+        c.x_vmax = x_vues_max(c, f.corps);
+        c.x_vb = 0 - 8 * (ns + nm + 1);
+        nm = nm + 2 * c.x_vmax;
+    }
+    si c.x_reserve && c.x_tappel {
+        // 0.953 : les places des feuilles gardées
+        c.x_ts = 0 - 8 * (ns + nm + 1);
+        nm = nm + X_TMAX;
+    }
     c.x_sans_d = 0;
     si x_deballe_coupe(c, f.nom) {
         c.x_sans_d = 1;
@@ -31606,6 +31649,9 @@ fonction x_fonction(c: Ctx, f: Fonction) {
                 ajouter(c.x_oreg, 6 + r6);
                 nm = nm + 1;
                 ajouter(c.x_odisp, 0 - 8 * (ns + nm));
+                si !c.x_sans_d && x_lue_seule(c, f.corps, elem(c.x_vnoms, best)) {
+                    ajouter(c.x_opur, elem(c.x_vnoms, best));
+                }
             }
         }
     }
@@ -31632,7 +31678,12 @@ fonction x_fonction(c: Ctx, f: Fonction) {
     c.x_sdisp = liste();
     c.x_slibre = liste();
     si c.x_reserve {
-        pour rs6 dans (6 + c.x_ombres.n)..16 {
+        // (0.953 : pas plus qu'il n'en faut ; une de trop peu, et le calcul passe par la pile)
+        soit places = x_places_max(c, f.corps);
+        si places > 10 - c.x_ombres.n {
+            places = 10 - c.x_ombres.n;
+        }
+        pour rs6 dans (6 + c.x_ombres.n)..(6 + c.x_ombres.n + places) {
             ajouter(c.x_sreg, rs6);
             ajouter(c.x_slibre, 1);
             nm = nm + 1;
@@ -32550,6 +32601,15 @@ fonction x2_expr(c: Ctx, e: Noeud) {
         x_hex(c, "31 C0 31 D2");
         retour;
     }
+    si e.zhi == XE_ICI && e.zet == 0 {
+        xe_ligne(c, e);
+        retour;
+    }
+    si c.x_tn.n != 0 && x_tmp_de(c, e) != 0 {
+        x_tmp_rbp(c, x_tmp_de(c, e) - 1, 0);
+        x_hex(c, "31 D2");
+        retour;
+    }
     soit g = e.genre;
     si g == N_NONLOG || (g == N_BIN && (egal(e.op, "&&") || egal(e.op, "||") || x_cc(e.op) != 0)) {
         si g == N_BIN && x_cc(e.op) != 0 {
@@ -32729,6 +32789,9 @@ fonction x2_integre(c: Ctx, e: Noeud) {
     si na == 2 && egal(n, "__diviseur") {
         // 0.950 : le diviseur d'une division d'entiers : nul, l'erreur, à part (x_froid, 13)
         soit zero = x_froid(c, 13, 0, 0, 0);
+        si e.ligne != 0 {
+            poser(c.x_froid_l, c.x_froid_l.n - 1, e.ligne);     // 0.953 : (sa ligne à elle, dans une fonction recopiée)
+        }
         x2_expr(c, e.premier);
         x_hex(c, "48 85 C0 75 09 48 85 D2");
         x_jcc(c, 4, zero);
@@ -32846,6 +32909,10 @@ fonction x2_instr(c: Ctx, s: Noeud) {
             retour;
         }
         c.x_frais = nul;
+        c.x_cible = s.nom;
+        si x_seule_debut(c, s) {
+            retour;
+        }
         x_expr_v(c, s.a, v.type);
         x2_ranger(c, s.nom);
         x_ombre_apres(c, s);
@@ -34126,6 +34193,26 @@ fonction x_ecrire_memoire(c: Ctx, s: Noeud) {
         x_pas_encore(c, "une écriture d'une valeur qui n'est pas un entier", s.ligne);
         retour;
     }
+    si c.x_tas == 1 && s.a == nul && s.val == 3 && x_case(c, s.b) && x_vue(c, s.b) != 0 && !x_des_adn(c) {
+        soit vfin = x_lab(c);
+        soit gen = x_froid(c, 28, bits(s), 0, vfin);
+        x_expr(c, s.b.b.premier);
+        x_vue_case(c, s.b, x_vue(c, s.b) - 1, gen);
+        x_hex(c, "48 01 C1");
+        si c.x_large == 1 && x2_simple(c, s.c) != 0 {
+            x2_charger(c, s.c, 0, 2);
+        } sinon {
+            xo(c, 0x51);
+            x_expr(c, s.c);
+            si c.x_large != 1 {
+                x_hex(c, "31 D2");
+            }
+            xo(c, 0x59);
+        }
+        x_hex(c, "48 89 01 48 89 51 08");
+        x_ici(c, vfin);
+        retour;
+    }
     si c.x_tas == 1 && s.a == nul && s.val == 3 && x_case(c, s.b) {
         x_case_code(c, s.b, 1);
         si c.x_large == 1 && x2_simple(c, s.c) != 0 {
@@ -34228,6 +34315,218 @@ fonction x_refaisable(c: Ctx, e: Noeud) {
     retour 0;
 }
 
+// ---- 0.953 : en code machine, une petite fonction du programme (un seul « retour E ») recopiée à la place de son appel, ses paramètres remplacés par
+// les arguments : comme el_preparer et recopier (les mots de Lugus), qui ne prennent pas un corps à virgule. Un argument est une variable, un nombre, ou
+// un calcul que rien ne change, lu une fois au plus.
+constante XE_MAX = 60;       // les nœuds d'un corps recopié
+
+fonction xe_permis(g) {
+    retour el_permis(g) || g == N_FNOMBRE || g == N_XNOMBRE || g == N_WNOMBRE || g == N_BLIT;
+}
+
+// les mots intégrés qui ne font que calculer
+fonction xe_calcul(nom) {
+    retour h_dans(nom, "bits bas haut entier entier_64 flottant flottant_64 flottant_petuar comme_flottant comme_flottant_64 comme_flottant_petuar racine arrondi");
+}
+
+fonction xe_marquer(f: Fonction, n: Noeud) {
+    si n == nul {
+        retour 1;
+    }
+    f.xe = f.xe + 1;
+    si n.genre == N_VAR {
+        soit q = f.params;
+        soit k = 1;
+        tantque q != nul {
+            si egal(q.nom, n.nom) {
+                n.el = k;
+                q.xusages = q.xusages + 1;
+                retour 1;
+            }
+            q = q.suivant;
+            k = k + 1;
+        }
+        retour 0;
+    }
+    si n.genre == N_APPEL {
+        si n.nom == 0 || @[n.nom + 1] == '_' {
+            retour 0;                           // (un mot du langage, « __… »)
+        }
+        si !xe_calcul(n.nom) {
+            f.xe_sans = 0;
+        }
+    } sinon si !xe_permis(n.genre) {
+        retour 0;
+    }
+    si !xe_marquer(f, n.a) || !xe_marquer(f, n.b) || !xe_marquer(f, n.c) {
+        retour 0;
+    }
+    soit x = n.premier;
+    tantque x != nul {
+        si !xe_marquer(f, x) {
+            retour 0;
+        }
+        x = x.suivant;
+    }
+    x = n.deuxieme;
+    tantque x != nul {
+        si !xe_marquer(f, x) {
+            retour 0;
+        }
+        x = x.suivant;
+    }
+    retour 1;
+}
+
+// 2 : un calcul ; 1 : lit la mémoire, n'écrit rien ; 0 : autre chose, ou ce qui peut arrêter le programme (une division)
+fonction xe_classe(c: Ctx, n: Noeud) {
+    si n == nul {
+        retour 2;
+    }
+    si el_division(n) {
+        retour 0;
+    }
+    soit k = 2;
+    si n.genre == N_APPEL {
+        si !xe_calcul(n.nom) {
+            soit g = fonction_de(c, n.nom);
+            si g == nul || g.xe_pure == 0 {
+                retour 0;
+            }
+            k = g.xe_pure;
+        }
+    } sinon si n.genre == N_LIRE || n.genre == N_CHAMP {
+        k = 1;
+    } sinon si !xe_permis(n.genre) {
+        retour 0;
+    }
+    k = el_moins(el_moins(k, xe_classe(c, n.a)), el_moins(xe_classe(c, n.b), xe_classe(c, n.c)));
+    soit x = n.premier;
+    tantque x != nul && k != 0 {
+        k = el_moins(k, xe_classe(c, x));
+        x = x.suivant;
+    }
+    retour k;
+}
+
+// le corps d'une fonction recopiée : une erreur y dit sa ligne à lui, pas celle de l'appel
+constante XE_ICI = 953953953;
+fonction xe_ligne(c: Ctx, e: Noeud) {
+    soit avant = c.x_lieu_l;
+    e.zhi = 0;
+    x_noter_lieu(c, e.ligne);
+    x_expr(c, e);
+    e.zhi = XE_ICI;
+    x_noter_lieu(c, avant);
+}
+fonction xe_preparer(c: Ctx) {
+    soit f = c.fonctions;
+    tantque f != nul {
+        f.xe = 0;
+        f.xe_pure = 0;
+        soit s = f.corps;
+        si !f.prelude && s != nul && s.suivant == nul && s.genre == N_RETOUR && s.a != nul && f.promet == 0 && f.vref == 0 {
+            f.xe_sans = 1;
+            soit corps = copier_marque(s.a);
+            si xe_marquer(f, corps) && f.xe <= XE_MAX {
+                f.xe_corps = corps;
+                f.xe = 1;
+            } sinon {
+                f.xe = 0;
+            }
+        }
+        f = f.suivant;
+    }
+    f = c.fonctions;
+    tantque f != nul {
+        si f.xe == 1 && f.xe_sans {
+            f.xe_pure = xe_classe(c, f.xe_corps);
+        }
+        f = f.suivant;
+    }
+}
+
+// n et ce qui le suit : chaque appel qui peut l'être devient le corps de sa fonction
+fonction xe_recopier(c: Ctx, n: Noeud) {
+    tantque n != nul {
+        xe_recopier(c, n.a);
+        xe_recopier(c, n.b);
+        xe_recopier(c, n.c);
+        xe_recopier(c, n.premier);
+        xe_recopier(c, n.deuxieme);
+        si n.genre == N_APPEL && n.nom != 0 {
+            xe_ici(c, n);
+        }
+        n = n.suivant;
+    }
+}
+
+fonction xe_ici(c: Ctx, e: Noeud) {
+    soit f = fonction_de(c, e.nom);
+    si f == nul || f.xe != 1 || f.xe_actif || c.xe_prof >= 4 || nb_args(e.premier) != f.nb || nom_generique(c, e) != 0 || typ(c, e) != f.rtype {
+        retour;
+    }
+    soit x = e.premier;
+    soit q = f.params;
+    tantque x != nul {
+        si typ(c, x) != q.type {
+            retour;
+        }
+        si !(x.genre == N_VAR || x.genre == N_NOMBRE || x.genre == N_ETIQ || x.genre == N_FNOMBRE) {
+            soit k = 0;
+            si q.xusages <= 1 {
+                k = xe_classe(c, x);
+            }
+            si k == 0 || (k == 1 && !f.xe_sans) {
+                retour;
+            }
+        }
+        x = x.suivant;
+        q = q.suivant;
+    }
+    soit corps = el_copier(f, e.premier, f.xe_corps);
+    soit avant = c.diviseurs;
+    c.diviseurs = regarde_diviseurs(c, f);
+    rendre_corps(c, corps);
+    c.diviseurs = avant;
+    si typ(c, corps) != f.rtype {
+        retour;
+    }
+    e.genre = corps.genre;
+    e.op = corps.op;
+    e.val = corps.val;
+    e.nom = corps.nom;
+    e.a = corps.a;
+    e.b = corps.b;
+    e.c = corps.c;
+    e.premier = corps.premier;
+    e.deuxieme = corps.deuxieme;
+    e.ligne = corps.ligne;
+    e.zet = corps.zet;
+    e.zlo = corps.zlo;
+    e.zhi = corps.zhi;
+    si e.zet == 0 { e.zhi = XE_ICI; }
+    e.copie = corps.copie;
+    e.expl = corps.expl;
+    e.bn = corps.bn;
+    e.bx = corps.bx;
+    // ses appels à lui
+    f.xe_actif = 1;
+    c.xe_prof = c.xe_prof + 1;
+    si e.genre == N_APPEL && e.nom != 0 {
+        xe_recopier(c, e.premier);
+        xe_ici(c, e);
+    } sinon {
+        xe_recopier(c, e.a);
+        xe_recopier(c, e.b);
+        xe_recopier(c, e.c);
+        xe_recopier(c, e.premier);
+        xe_recopier(c, e.deuxieme);
+    }
+    c.xe_prof = c.xe_prof - 1;
+    f.xe_actif = 0;
+}
+
 // l'adresse d'une case d'un tableau du tas, @3[t + 2] + __borne(i, t, le lieu) (element_dyn) : t et i se calculent sans rien changer
 fonction x_case(c: Ctx, b: Noeud) {
     si adresse_poignee(b) == nul || b.b == nul || b.b.genre != N_APPEL || b.b.nom == 0 || !egal(b.b.nom, "__borne") {
@@ -34241,11 +34540,193 @@ fonction x_case(c: Ctx, b: Noeud) {
     retour x_refaisable(c, i) && x_refaisable(c, t);
 }
 
+// ---- 0.954 : les vues des tableaux. Dans une boucle calme (rien n'y change la taille d'un tableau ni la place de ses cases : ni appel qui écrit
+// la mémoire, ni écriture à une adresse calculée), la taille d'un tableau et la place de sa première case se lisent une fois, au premier accès ; les
+// suivants ne comparent plus que l'indice. Le tableau lui-même ne doit pas changer de nom dans la boucle.
+constante X_VMAX = 8;
+
+fonction x_calme_appel(c: Ctx, e: Noeud) {
+    si e.nom == 0 {
+        retour 0;
+    }
+    si egal(e.nom, "__borne") || egal(e.nom, "__borne_n") || egal(e.nom, "__diviseur") {
+        retour 1;
+    }
+    soit f = fonction_de(c, e.nom);
+    si f == nul || est_integre(e.nom) {
+        retour h_dans(e.nom, "bits bas haut entier entier_64 flottant flottant_64 flottant_signe flottant_petuar comme_flottant comme_flottant_64 comme_flottant_petuar racine arrondi abs min max");
+    }
+    si f.x_repos == 0 {
+        f.x_repos = 2;                      // (une fonction qui s'appelle : on ne sait pas)
+        si x_calme(c, f.corps, nul, nul) {
+            f.x_repos = 1;
+        }
+    }
+    retour f.x_repos == 1;
+}
+
+// n et ce qui le suit ; noms : les tableaux lus ou écrits par une case (nul : on ne les note pas) ; ecrites : les variables qui changent
+fonction x_calme(c: Ctx, n: Noeud, noms: Liste, ecrites: Liste) {
+    tantque n != nul {
+        si !x_calme_un(c, n, noms, ecrites) {
+            retour 0;
+        }
+        n = n.suivant;
+    }
+    retour 1;
+}
+
+fonction x_calme_un(c: Ctx, n: Noeud, noms: Liste, ecrites: Liste) {
+    soit g = n.genre;
+    si g == N_ACCORD || g == N_MESURE || g == N_ANNULER || g == N_VALIDER || g == N_DONNEES || g == N_APPELV || g == N_RECRIRE || g == N_EMASQUE
+            || g == N_BOITE || g == N_INFO || g == N_FREF {
+        retour 0;
+    }
+    si g == N_APPEL && !x_calme_appel(c, n) {
+        retour 0;
+    }
+    si g == N_ECRIRE && !(n.a == nul && (n.val == 1 || n.val == 2 || (n.val == 3 && x_case(c, n.b)))) {
+        retour 0;
+    }
+    si ecrites != nul && (g == N_SOIT || g == N_AFFECTER || g == N_POUR) {
+        ajouter(ecrites, n.nom);
+    }
+    si noms != nul && (g == N_LIRE || g == N_ECRIRE) && n.a == nul && n.val == 3 && x_case(c, n.b) {
+        soit t = adresse_poignee(n.b);
+        si t.genre == N_VAR && x_est_var(c, t.nom) && !x_dans(noms, t.nom) {
+            ajouter(noms, t.nom);
+        }
+    }
+    si (n.a != nul && !x_calme_un(c, n.a, noms, ecrites)) || (n.b != nul && !x_calme_un(c, n.b, noms, ecrites))
+            || (n.c != nul && !x_calme_un(c, n.c, noms, ecrites)) {
+        retour 0;
+    }
+    retour x_calme(c, n.premier, noms, ecrites) && x_calme(c, n.deuxieme, noms, ecrites);
+}
+
+// les tableaux que la boucle s peut voir (vide : aucun, ou la boucle n'est pas calme)
+fonction x_vues_de(c: Ctx, s: Noeud): Liste {
+    soit noms = liste();
+    soit ecrites = liste();
+    soit vues = liste();
+    si !x_calme_un(c, s, noms, ecrites) {
+        retour vues;
+    }
+    pour k dans 0..noms.n {
+        si vues.n < X_VMAX && !x_dans(ecrites, elem(noms, k)) {
+            ajouter(vues, elem(noms, k));
+        }
+    }
+    retour vues;
+}
+
+fonction x_vues_max(c: Ctx, n: Noeud) {
+    soit m = 0;
+    tantque n != nul {
+        soit k = 0;
+        si n.genre == N_POUR || n.genre == N_TANTQUE {
+            soit vues = x_vues_de(c, n);
+            k = vues.n;
+        }
+        si k == 0 {
+            k = x_vues_max(c, n.premier);
+            soit k2 = x_vues_max(c, n.deuxieme);
+            si k2 > k { k = k2; }
+        }
+        si k > m { m = k; }
+        n = n.suivant;
+    }
+    retour m;
+}
+
+// le numéro + 1 de la vue du tableau t[i] (l'adresse b), 0 sinon
+fonction x_vue(c: Ctx, b: Noeud) {
+    si c.x_vn.n == 0 {
+        retour 0;
+    }
+    soit t = adresse_poignee(b);
+    si t.genre != N_VAR {
+        retour 0;
+    }
+    pour k dans 0..c.x_vn.n {
+        si egal(elem(c.x_vn, k), t.nom) {
+            retour k + 1;
+        }
+    }
+    retour 0;
+}
+
+// l'indice (rax) contre la taille vue ; puis rcx : la première case, rax : 16 fois l'indice. gen : le chemin ordinaire
+fonction x_vue_case(c: Ctx, b: Noeud, k, gen) {
+    si c.x_large == 1 {
+        x_hex(c, "48 85 D2");
+        x_jcc(c, 5, gen);
+    }
+    soit chaud = x_lab(c);
+    x_ici(c, chaud);
+    x_hex(c, "48 3B 85");
+    xo32(c, c.x_vb - 16 * k);
+    x_jcc(c, 3, x_froid(c, 26, k + 256 * x_vidx(c, adresse_poignee(b).nom), gen, chaud));
+    x_hex(c, "48 8B 8D");
+    xo32(c, c.x_vb - 16 * k - 8);
+    x_hex(c, "48 C1 E0 04");
+}
+
+// 26 : la première fois (ou un indice hors du tableau) : la vue se prend ; si l'indice est bon, on recommence ; sinon, le chemin ordinaire
+fonction x_vue_prendre(c: Ctx, k, nom, gen, chaud) {
+    soit rate = x_lab(c);
+    xo(c, 0x50);
+    si c.x_large == 1 {
+        x2_vop(c, 0x8B, 1, nom, 0);
+    } sinon {
+        x_vop(c, 0x8B, 1, nom);
+    }
+    x_hex(c, "48 BA");
+    xo64(c, 13835058056355905536);
+    x_hex(c, "48 31 CA 48 3B 14 25");
+    x_abs(c, 6, X_TAS_LIM);
+    x_jcc(c, 3, rate);
+    x_hex(c, "48 89 CA 48 C1 E2 04 48 8B 02 48 8B 4A 20 48 85 C0");
+    x_jcc(c, 4, rate);
+    // la première et la dernière case dans le tas
+    x_hex(c, "48 8D 91 00 00 00 C0 48 3B 14 25");
+    x_abs(c, 6, X_TAS_LIM);
+    x_jcc(c, 3, rate);
+    x_hex(c, "48 8D 94 01 FF FF FF BF 48 3B 14 25");
+    x_abs(c, 6, X_TAS_LIM);
+    x_jcc(c, 3, rate);
+    x_hex(c, "48 89 85");
+    xo32(c, c.x_vb - 16 * k);
+    x_hex(c, "48 C1 E1 04 48 89 8D");
+    xo32(c, c.x_vb - 16 * k - 8);
+    x_hex(c, "58 48 3B 85");
+    xo32(c, c.x_vb - 16 * k);
+    x_jcc(c, 2, chaud);
+    x_jmp(c, gen);
+    x_ici(c, rate);
+    xo(c, 0x58);
+    x_jmp(c, gen);
+}
+
 // t[i] en code machine : adr 1 : son adresse dans rdx:rax ; 0 : le mot dans rdx:rax (en 64 bits : rax)
 fonction x_case_code(c: Ctx, b: Noeud, adr) {
     soit i = b.b.premier;
     soit t = adresse_poignee(b);
     soit lieu = i.suivant.suivant.val;
+    soit bas_seul = c.x_sans_haut;
+    c.x_sans_haut = 0;
+    si !adr && x_vue(c, b) != 0 {
+        soit vfin = x_lab(c);
+        soit gen = x_froid(c, 27, bits(b), bas_seul, vfin);
+        x_expr(c, i);
+        x_vue_case(c, b, x_vue(c, b) - 1, gen);
+        si c.x_large == 1 && !bas_seul {
+            x_hex(c, "48 8B 54 01 08");
+        }
+        x_hex(c, "48 8B 04 01");
+        x_ici(c, vfin);
+        retour;
+    }
     // i dans rdx:rax, la poignée (son bas) dans rcx
     si t.genre == N_VAR && x_est_var(c, t.nom) {
         x_expr(c, i);
@@ -34272,7 +34753,7 @@ fonction x_case_code(c: Ctx, b: Noeud, adr) {
         x_tas_case_adresse(c, 0, 0);
     } sinon {
         x_tas_case_mot(c, 0, 0);
-        si c.x_large == 1 {
+        si c.x_large == 1 && !bas_seul {
             x_tas_case_haut(c, 0, 0);
         }
     }
@@ -34337,6 +34818,31 @@ fonction x_froids(c: Ctx) {
         x_ici(c, l);
         si sorte == 13 {
             x_call(c, elem(c.x_rmanque, zk));    // (l'adresse poussée dit la ligne : R_LIEU)
+            k = k + 5;
+            continuer;
+        }
+        si sorte == 26 {
+            x_vue_prendre(c, zk & 255, elem(c.x_vnoms, (zk >> 8) - 1), ri, rt);
+            k = k + 5;
+            continuer;
+        }
+        si sorte == 27 {
+            soit cb: Noeud = zk;
+            c.x_sans_haut = ri;
+            x_case_code(c, cb, 0);
+            x_jmp(c, rt);
+            k = k + 5;
+            continuer;
+        }
+        si sorte == 28 {
+            soit cs: Noeud = zk;
+            x_ecrire_memoire(c, cs);
+            x_jmp(c, rt);
+            k = k + 5;
+            continuer;
+        }
+        si sorte >= 21 && sorte <= 25 {
+            x_quat_froid(c, sorte, zk, ri, rt);
             k = k + 5;
             continuer;
         }
@@ -35583,6 +36089,7 @@ fonction x_init_textes(c: Ctx) {
     x_ajouter64(c.x_data, 0);
     x_ajouter64(c.x_data, 0);
     x_ici(c, c.x_rinit);
+    x_quat_constantes(c);
     soit boucle = x_lab(c);
     soit dedans = x_lab(c);
     soit fin_ = x_lab(c);
@@ -36012,7 +36519,9 @@ fonction x_flottants(c: Ctx, e: Noeud) {
     }
     si t == 0 || t == T_L || t == T_W {
         si egal(n, "comme_flottant") && te == T_F {
+            c.x_sans_haut = a.genre == N_LIRE && a.a == nul && a.val == 3 && x_case(c, a.b);      // (le haut du mot ne sert pas)
             x_expr(c, a);
+            c.x_sans_haut = 0;
             x_haut_nul(c, T_F);
             retour 1;
         }
@@ -36086,6 +36595,9 @@ fonction x_flottants(c: Ctx, e: Noeud) {
         retour 1;
     }
     si egal(n, "racine") {
+        si te == T_F && x_deballe_bin(c, e) {
+            retour 1;
+        }
         x_expr(c, a);
         x_fop(c, t, XO_RACINE);
         retour 1;
@@ -36574,8 +37086,18 @@ fonction x_deballable(c: Ctx, e: Noeud, t, feuille_ok) {
     si e.genre == N_BIN && rs_op_d(e.op) && typ(c, e) == t {
         retour x_deballable(c, e.a, t, 1) && x_deballable(c, e.b, t, 1);
     }
+    si x_quat_racine(c, e, t) {
+        retour x_deballable(c, e.premier, t, 1);
+    }
     si !feuille_ok {
         retour 0;
+    }
+    si x_feuille_pure(c, e, t) {
+        retour 1;
+    }
+    si x_feuille_appel(c, e, t) {
+        c.x_tappel = 1;
+        retour 1;
     }
     si rs_feuille_d(c, e, t) {
         retour 1;
@@ -36586,6 +37108,246 @@ fonction x_deballable(c: Ctx, e: Noeud, t, feuille_ok) {
     }
     si e.genre == N_CHAMP && est_struct(typ(c, e.a)) && typ(c, e) == t {
         retour x_refaisable(c, e.a);
+    }
+    retour 0;
+}
+
+// 0.953 : une feuille qui appelle une fonction (ou qui lit par un chemin que l'on ne refait pas) : calculée une seule fois, avant le reste, et gardée
+// dans le cadre (X_TMAX places) ; ce qui lisait la mémoire avant elle aussi, dans l'ordre
+constante X_TMAX = 8;
+fonction x_feuille_appel(c: Ctx, e: Noeud, t) {
+    si typ(c, e) != t {
+        retour 0;
+    }
+    si e.genre == N_APPEL {
+        retour e.nom != 0 && !x_quat_racine(c, e, t);
+    }
+    retour e.genre == N_CHAMP || e.genre == N_APPELV;
+}
+
+fonction x_op_deballee(c: Ctx, e: Noeud, t) {
+    retour x_quat_racine(c, e, t) || (e.genre == N_BIN && rs_op_d(e.op) && typ(c, e) == t);
+}
+
+// la feuille e se refait-elle (sans la garder) ?
+fonction x_feuille_pure(c: Ctx, e: Noeud, t) {
+    si rs_feuille_d(c, e, t) {
+        retour 1;
+    }
+    si x_quat_conversion(c, e, t) {
+        retour x_refaisable(c, e.premier);
+    }
+    si e.genre == N_CHAMP {
+        retour x_refaisable(c, e.a);
+    }
+    si e.genre == N_APPEL && e.nom != 0 && commence(e.nom, "comme_flottant") {
+        retour x_refaisable(c, e.premier);
+    }
+    retour 0;
+}
+
+// lit-elle la mémoire (ce qu'un appel qui la suit peut changer) ?
+fonction x_feuille_memoire(c: Ctx, e: Noeud) {
+    si e == nul {
+        retour 0;
+    }
+    si e.genre == N_LIRE || e.genre == N_CHAMP || e.genre == N_RLIRE || (e.genre == N_APPEL && !egal(e.nom, "flottant") && !egal(e.nom, "flottant_64")) {
+        retour 1;
+    }
+    retour x_feuille_memoire(c, e.a) || x_feuille_memoire(c, e.b) || x_feuille_memoire(c, e.premier) || x_feuille_memoire(c, e.suivant);
+}
+
+fonction x_nb_appels(c: Ctx, e: Noeud, t) {
+    si x_op_deballee(c, e, t) {
+        si e.genre == N_BIN {
+            retour x_nb_appels(c, e.a, t) + x_nb_appels(c, e.b, t);
+        }
+        retour x_nb_appels(c, e.premier, t);
+    }
+    retour !x_feuille_pure(c, e, t);
+}
+
+fonction x_nb_memoire(c: Ctx, e: Noeud, t) {
+    si x_op_deballee(c, e, t) {
+        si e.genre == N_BIN {
+            retour x_nb_memoire(c, e.a, t) + x_nb_memoire(c, e.b, t);
+        }
+        retour x_nb_memoire(c, e.premier, t);
+    }
+    retour !x_feuille_pure(c, e, t) || x_feuille_memoire(c, e);
+}
+
+// la place k (depuis 0) dans le cadre
+fonction x_tmp_rbp(c: Ctx, k, ecrit) {
+    xo(c, 0x48);
+    si ecrit {
+        xo(c, 0x89);
+    } sinon {
+        xo(c, 0x8B);
+    }
+    xo(c, 0x85);
+    xo32(c, c.x_ts - 8 * k);
+}
+
+// les feuilles gardées, dans l'ordre ; reste : les appels qui restent à faire ; rend ce qu'il en reste
+fonction x_sortir(c: Ctx, e: Noeud, t, reste) {
+    si reste == 0 {
+        retour 0;
+    }
+    si x_op_deballee(c, e, t) {
+        si e.genre == N_BIN {
+            retour x_sortir(c, e.b, t, x_sortir(c, e.a, t, reste));
+        }
+        retour x_sortir(c, e.premier, t, reste);
+    }
+    soit appel = !x_feuille_pure(c, e, t);
+    si appel || x_feuille_memoire(c, e) {
+        x_fl_val(c, e, t);
+        x_tmp_rbp(c, c.x_tn.n, 1);
+        ajouter(c.x_tn, bits(e));
+        retour reste - appel;
+    }
+    retour reste;
+}
+
+// e et f (nul, ou l'autre côté d'une comparaison) prêtes à se déballer : 1, ou 0 si les places manquent
+fonction x_preparer(c: Ctx, e: Noeud, f: Noeud, t) {
+    soit n = x_nb_appels(c, e, t);
+    si f != nul {
+        n = n + x_nb_appels(c, f, t);
+    }
+    si n == 0 {
+        retour 1;
+    }
+    soit m = x_nb_memoire(c, e, t);
+    si f != nul {
+        m = m + x_nb_memoire(c, f, t);
+    }
+    si c.x_ts == 0 || c.x_tn.n + m > X_TMAX {
+        x_ombres_rendre(c, e, t);
+        si f != nul {
+            x_ombres_rendre(c, f, t);
+        }
+        retour 0;
+    }
+    n = x_sortir(c, e, t, n);
+    si f != nul {
+        x_sortir(c, f, t, n);
+    }
+    retour 1;
+}
+
+// la place d'une feuille gardée : son numéro + 1, 0 sinon
+fonction x_tmp_de(c: Ctx, e: Noeud) {
+    pour k dans 0..c.x_tn.n {
+        si elem(c.x_tn, k) == bits(e) {
+            retour k + 1;
+        }
+    }
+    retour 0;
+}
+
+// ---- les ombres seules : une variable flottante qui ne se lit que dans des calculs déballés ne se remballe pas à chaque affectation : son double
+// fait foi ; ses bits ne servent que si son ombre est un NaN (hors de la zone)
+fonction x_ombre_seule(c: Ctx, nom) {
+    pour k dans 0..c.x_opur.n {
+        si egal(elem(c.x_opur, k), nom) {
+            retour 1;
+        }
+    }
+    retour 0;
+}
+
+// les bits de chaque ombre seule de e, avant un calcul ordinaire
+fonction x_ombres_rendre(c: Ctx, e: Noeud, t) {
+    si x_op_deballee(c, e, t) {
+        si e.genre == N_BIN {
+            x_ombres_rendre(c, e.a, t);
+            x_ombres_rendre(c, e.b, t);
+        } sinon {
+            x_ombres_rendre(c, e.premier, t);
+        }
+        retour;
+    }
+    si e.genre == N_VAR && typ(c, e) == t && x_ombre(c, e.nom) != 0 && x_ombre_seule(c, e.nom) {
+        soit vide = x_lab(c);
+        x_movapd(c, 0, x_ombre(c, e.nom));
+        x_hex(c, "66 0F 2E C0");
+        x_jcc(c, 10, vide);
+        x_rf(c, XF_F_D + XD_PACK);
+        si c.x_large == 1 {
+            x_hex(c, "31 D2");
+            x2_ranger(c, e.nom);
+        } sinon {
+            x_ranger(c, e.nom);
+        }
+        x_ici(c, vide);
+    }
+}
+
+// nom n'est-il lu dans e que par des calculs déballés ? (e et ce qui le suit)
+fonction x_lue_seule(c: Ctx, e: Noeud, nom) {
+    tantque e != nul {
+        soit g = e.genre;
+        si g == N_ACCORD || g == N_MESURE || g == N_ANNULER || g == N_VALIDER || g == N_EMASQUE || g == N_BOITE {
+            retour 0;
+        }
+        si g == N_VAR && egal(e.nom, nom) {
+            retour 0;
+        }
+        si !x_lue_seule_un(c, e, nom) {
+            retour 0;
+        }
+        e = e.suivant;
+    }
+    retour 1;
+}
+
+fonction x_lue_seule_un(c: Ctx, e: Noeud, nom) {
+    soit g = e.genre;
+    si (g == N_BIN && rs_op_d(e.op) || g == N_APPEL) && typ(c, e) == T_F && x_deballable(c, e, T_F, 0)
+            && !(g == N_BIN && egal(e.op, "-") && (e.a.genre == N_NOMBRE || e.a.genre == N_FNOMBRE) && e.a.val == 0
+                 && !(e.b.genre == N_BIN && rs_op_d(e.b.op))) {
+        retour x_lue_feuilles(c, e, nom);
+    }
+    si g == N_BIN && x_cc(e.op) != 0 && car(e.op, 0) != '.' && e.a != nul && e.b != nul {
+        soit ta = typ(c, e.a);
+        soit tb = typ(c, e.b);
+        si (ta == T_F || tb == T_F) && rs_joint(ta, tb) == T_F && x_deballable(c, e.a, T_F, 1) && x_deballable(c, e.b, T_F, 1) {
+            retour x_lue_feuilles(c, e.a, nom) && x_lue_feuilles(c, e.b, nom);
+        }
+    }
+    retour x_lue_seule(c, e.a, nom) && x_lue_seule(c, e.b, nom) && x_lue_seule(c, e.c, nom) && x_lue_seule(c, e.premier, nom)
+        && x_lue_seule(c, e.deuxieme, nom);
+}
+
+fonction x_lue_feuilles(c: Ctx, e: Noeud, nom) {
+    si x_op_deballee(c, e, T_F) {
+        si e.genre == N_BIN {
+            retour x_lue_feuilles(c, e.a, nom) && x_lue_feuilles(c, e.b, nom);
+        }
+        retour x_lue_feuilles(c, e.premier, nom);
+    }
+    si e.genre == N_VAR && typ(c, e) == T_F {
+        retour 1;
+    }
+    si e.genre == N_VAR && egal(e.nom, nom) {
+        retour 0;
+    }
+    si x_feuille_pure(c, e, T_F) {
+        retour !x_nomme(e, nom);            // (relue telle quelle par le calcul ordinaire)
+    }
+    retour x_lue_seule_un(c, e, nom);
+}
+
+// nom apparaît-il dans e ?
+fonction x_nomme(e: Noeud, nom) {
+    tantque e != nul {
+        si (e.genre == N_VAR && egal(e.nom, nom)) || x_nomme(e.a, nom) || x_nomme(e.b, nom) || x_nomme(e.c, nom) || x_nomme(e.premier, nom)
+                || x_nomme(e.deuxieme, nom) {
+            retour 1;
+        }
+        e = e.suivant;
     }
     retour 0;
 }
@@ -36683,19 +37445,72 @@ fonction x_fd_simple(c: Ctx, e: Noeud, t) {
     retour 0;
 }
 
-// une feuille simple dans xmm r (0 ou 1)
+// une feuille simple dans xmm r
 fonction x_fd_charger(c: Ctx, e: Noeud, t, r) {
     si e.genre == N_VAR {
         x_movapd(c, r, x_ombre(c, e.nom));
         retour;
     }
     x_mov_ri(c, 0, x_d_const(e.val));
-    // movq xmm r, rax
-    xo(c, 0x66);
-    xo(c, 0x48);
-    xo(c, 0x0F);
-    xo(c, 0x6E);
-    xo(c, 0xC0 | (r << 3));
+    x_vex(c, XV_DE_R, r, 0, 0);
+}
+
+// les places qu'il faut pour calculer e (place : son résultat en a déjà une)
+fonction x_places(c: Ctx, e: Noeud, place) {
+    si !x_op_deballee(c, e, T_F) {
+        retour 0;
+    }
+    soit a = e.a;
+    si e.genre != N_BIN {
+        a = e.premier;
+    }
+    soit tenue = 0;
+    si x_fd_ombre(c, a, T_F) == 0 && !place {
+        tenue = 1;
+    }
+    soit m = tenue + x_places(c, a, 1);
+    si e.genre == N_BIN && x_op_deballee(c, e.b, T_F) {
+        soit mb = tenue + 1 + x_places(c, e.b, 1);
+        si mb > m { m = mb; }
+    }
+    retour m;
+}
+
+fonction x_places_max(c: Ctx, n: Noeud) {
+    soit m = 0;
+    tantque n != nul {
+        soit k = x_places_un(c, n);
+        si k > m { m = k; }
+        n = n.suivant;
+    }
+    retour m;
+}
+
+fonction x_places_un(c: Ctx, n: Noeud) {
+    si n == nul {
+        retour 0;
+    }
+    soit m = 0;
+    si n.genre == N_BIN || n.genre == N_APPEL {
+        si x_op_deballee(c, n, T_F) {
+            m = x_places(c, n, 0);
+        } sinon si n.genre == N_BIN && x_cc(n.op) != 0 && n.a != nul && n.b != nul && (typ(c, n.a) == T_F || typ(c, n.b) == T_F) {
+            m = 1 + x_places(c, n.a, 1);
+            soit mb = 1 + x_places(c, n.b, 0);
+            si mb > m { m = mb; }
+        }
+    }
+    soit k = x_places_un(c, n.a);
+    si k > m { m = k; }
+    k = x_places_un(c, n.b);
+    si k > m { m = k; }
+    k = x_places_un(c, n.c);
+    si k > m { m = k; }
+    k = x_places_max(c, n.premier);
+    si k > m { m = k; }
+    k = x_places_max(c, n.deuxieme);
+    si k > m { m = k; }
+    retour m;
 }
 
 // une place de calcul libre (un registre xmm), 0 s'il n'y en a plus
@@ -36720,110 +37535,489 @@ fonction x_rendre_place(c: Ctx, r) {
     }
 }
 
-// l'opération o (XD_…) déballée : en ligne pour Q64 (r10 et r11 réservés), sinon un appel ; xmm0, xmm1 -> xmm0
-fonction x_fop_d(c: Ctx, t, o) {
-    si t != T_F || !c.x_reserve || o == XD_DIV_D {
-        x_rf(c, XF_F_D + o);
-        retour;
-    }
-    si o == XD_SUB_D {
-        x_en_ligne(c, XL_SIGNE);
-    }
-    si o == XD_MUL_D {
-        // le FMA (vu au départ), sinon Dekker
-        soit dekker = x_lab(c);
-        soit grille_ = x_lab(c);
-        xo(c, 0x80);
-        xo(c, 0x3C);
-        xo(c, 0x25);
-        x_abs(c, 1, XB_FMA);
-        xo(c, 0);
-        x_jcc(c, 4, dekker);
-        x_en_ligne(c, XL_FMA);
-        x_jmp(c, grille_);
-        x_ici(c, dekker);
-        x_en_ligne(c, XL_DEKKER);
-        x_ici(c, grille_);
-    } sinon {
-        x_en_ligne(c, XL_SOMME);
-    }
-    x_en_ligne(c, XL_GRILLE);
+// ---- 0.953 : le flottant quaternaire de 64 bits dans les registres du processeur, sans quitter les registres xmm.
+// Un nombre de la grille (52 bits de mantisse en base 4) est aussi un double exact. Une opération : le processeur la fait en binaire
+// (s) ; le témoin M, une puissance de 4 du même signe tirée de l'exposant de s, a pour dernier bit le dernier quit du résultat : ajouter M
+// puis l'ôter pose le nombre sur la grille. Pour n'arrondir qu'une fois : le produit par le FMA (a b + M), la somme par son erreur exacte,
+// la division et la racine par le signe de leur reste. Vérifié contre qflot128.rs (forge/x64/essai) et l'arrondi exact.
+// Hors de la zone (exposant du double de 128 à 1919), et pour un zéro : à part (x_quat_froid) ; un NaN dit « refaire par le calcul ordinaire ».
+constante XV_ADD = 4952;      // code = carte << 12 | w << 11 | préfixe << 8 | opération
+constante XV_MUL = 4953;
+constante XV_SUB = 4956;
+constante XV_DIV = 4958;
+constante XV_RAC = 4945;
+constante XV_PADD = 4564;
+constante XV_PSUB = 4603;
+constante XV_ET = 4571;
+constante XV_OU = 4587;
+constante XV_OUX = 4591;
+constante XV_UNS = 4470;
+constante XV_FMA = 10681;     // d = d + a b
+constante XV_FNMA = 10685;    // d = d - a b
+constante XV_TEST = 8471;
+constante XV_COPIE = 4392;
+constante XV_NEQ = 5058;      // (suivie de l'octet 4)
+constante XV_COMPARE = 4398;
+constante XV_LIRE = 4880;
+constante XV_DE_R = 6510;     // xmm d = le registre b
+constante XV_VERS_R = 6526;   // le registre b = xmm d
+constante XV_ENTIER = 6954;   // xmm d = l'entier du registre b
+constante QK_UN = 0;          // les constantes (XB_QK + 8 k)
+constante QK_MASQUE = 1;
+constante QK_ZONE = 2;
+constante QK_HAUT = 3;
+constante QK_ZERO = 4;
+constante QK_MANT = 5;
+constante QK_D52 = 6;
+constante QK_BIAIS = 7;
+constante QK_C1 = 8;
+constante QK_M1 = 9;
+constante QK_C2 = 10;
+constante QK_C3 = 11;
+constante QK_SE = 12;
+constante QK_INV = 13;
+constante QK_INVR = 14;
+constante QK_SIGNE = 15;
+
+fonction x_quat_k(k) {
+    si k == QK_UN { retour 4503599627370496; }                  // 0x0010… : un cran d'exposant
+    si k == QK_MASQUE { retour 18437736874454810624; }          // 0xFFE0… : le signe et l'exposant pair
+    si k == QK_ZONE { retour 576460752303423488; }              // 0x0800…
+    si k == QK_HAUT { retour 8070450532247928832; }             // 0x7000…
+    si k == QK_MANT { retour 4503599627370495; }
+    si k == QK_D52 { retour 4841369599423283200; }              // 2^52 en double
+    si k == QK_BIAIS { retour 4836865999795912704; }            // 1074 << 52
+    si k == QK_C1 { retour 9227875636482146304; }               // 0x8010…
+    si k == QK_M1 { retour 9007199254740991; }
+    si k == QK_C2 { retour 4832362400168542208; }               // 1073 << 52
+    si k == QK_C3 { retour 4611686018427387904; }               // 0x4000…
+    si k == QK_SE { retour 18442240474082181120; }              // 0xFFF0…
+    si k == QK_INV { retour 9214364837600034816; }              // 0x7FE0…
+    si k == QK_INVR { retour 9209861237972664321; }             // 0x7FD0…01
+    si k == QK_SIGNE { retour 9223372036854775808; }
+    retour 0;
 }
 
-// e en double dans xmm0 (une feuille, ou + - * / de feuilles)
-fonction x_fd(c: Ctx, e: Noeud, t) {
-    soit g = e.genre;
-    si g == N_BIN && rs_op_d(e.op) && typ(c, e) == t {
-        si egal(e.op, "-") && (e.a.genre == N_NOMBRE || e.a.genre == N_FNOMBRE) && e.a.val == 0 {
-            x_fd(c, e.b, t);
-            // le signe changé
-            x_hex(c, "66 48 0F 7E C0 48 0F BA F8 3F 66 48 0F 6E C0");
-            retour;
-        }
-        x_fd(c, e.a, t);
-        si x_fd_simple(c, e.b, t) {
-            x_fd_charger(c, e.b, t, 1);
-        } sinon {
-            soit pl = x_place(c);
-            si pl != 0 {
-                x_movapd(c, pl, 0);
-                x_fd(c, e.b, t);
-                x_hex(c, "66 0F 28 C8");
-                x_movapd(c, 0, pl);
-                x_rendre_place(c, pl);
-            } sinon {
-                x_hex(c, "48 83 EC 08 F2 0F 11 04 24");
-                x_fd(c, e.b, t);
-                x_hex(c, "66 0F 28 C8 F2 0F 10 04 24 48 83 C4 08");
-            }
-        }
-        soit o = XD_ADD_D;
-        si egal(e.op, "-") {
-            o = XD_SUB_D;
-        } sinon si egal(e.op, "*") {
-            o = XD_MUL_D;
-        } sinon si egal(e.op, "/") {
-            o = XD_DIV_D;
-        }
-        x_fop_d(c, t, o);
+// au départ du programme : les constantes posées (si une expression s'en sert)
+fonction x_quat_constantes(c: Ctx) {
+    si c.x_quat == 0 {
         retour;
     }
+    pour k dans 0..16 {
+        si x_quat_k(k) != 0 {
+            x_mov_ri(c, 0, x_quat_k(k));
+            x_hex(c, "48 89 04 25");
+            x_abs(c, 5, XB_QK + 8 * k);
+        }
+    }
+}
+
+fonction x_vex_tete(c: Ctx, code, d, a, b) {
+    xo(c, 0xC4);
+    xo(c, ((1 - (d >> 3)) << 7) | 64 | ((1 - (b >> 3)) << 5) | (code >> 12));
+    xo(c, (((code >> 11) & 1) << 7) | ((15 - a) << 3) | ((code >> 8) & 3));
+    xo(c, code & 255);
+}
+
+// d = a OP b, dans les registres
+fonction x_vex(c: Ctx, code, d, a, b) {
+    x_vex_tete(c, code, d, a, b);
+    xo(c, 192 | ((d & 7) << 3) | (b & 7));
+}
+
+// d = a OP la constante k
+fonction x_vexk(c: Ctx, code, d, a, k) {
+    c.x_quat = 1;
+    x_vex_tete(c, code, d, a, 0);
+    xo(c, ((d & 7) << 3) | 4);
+    xo(c, 0x25);
+    x_abs(c, 5, XB_QK + 8 * k);
+}
+
+// d = b décalé de n bits (gauche : 1 ; droite : 0)
+fonction x_vex_dec(c: Ctx, gauche, d, b, n) {
+    xo(c, 0xC4);
+    xo(c, 192 | ((1 - (b >> 3)) << 5) | 1);
+    xo(c, ((15 - d) << 3) | 1);
+    xo(c, 0x73);
+    xo(c, 192 | ((2 + 4 * gauche) << 3) | (b & 7));
+    xo(c, n);
+}
+
+// le témoin de s : la puissance de 4 qui suit |s|, avec son signe
+fonction x_quat_temoin(c: Ctx, m, s) {
+    x_vexk(c, XV_PADD, m, s, QK_UN);
+    x_vexk(c, XV_ET, m, m, QK_MASQUE);
+    x_vexk(c, XV_OU, m, m, QK_UN);
+}
+
+// s hors de la zone, ou nul : vers froid (z : un registre de calcul)
+fonction x_quat_zone(c: Ctx, s, z, froid) {
+    x_vexk(c, XV_PADD, z, s, QK_ZONE);
+    x_vexk(c, XV_TEST, z, 0, QK_HAUT);
+    x_jcc(c, 4, froid);
+}
+
+// la fin d'une somme (s = a + b dans 0, ou a - b) : son erreur exacte (Knuth) dans 2, puis un seul arrondi sur la grille
+fonction x_quat_somme(c: Ctx, o, r, a, b) {
+    x_vex(c, XV_SUB, 1, 0, a);
+    x_vex(c, XV_SUB, 2, 0, 1);
+    x_vex(c, XV_SUB, 2, a, 2);
+    si o == 0 {
+        x_vex(c, XV_SUB, 1, b, 1);
+        x_vex(c, XV_ADD, 2, 2, 1);
+    } sinon {
+        x_vex(c, XV_ADD, 1, b, 1);
+        x_vex(c, XV_SUB, 2, 2, 1);
+    }
+    x_quat_temoin(c, 3, 0);
+    x_vex(c, XV_ADD, 4, 3, 0);
+    x_vex(c, XV_SUB, 5, 4, 3);
+    x_vex(c, XV_SUB, 5, 0, 5);
+    x_vex(c, XV_ADD, 5, 5, 2);
+    x_vex(c, XV_ADD, 4, 4, 5);
+    x_vex(c, XV_SUB, r, 4, 3);
+}
+
+// xmm r = a OP b (o : 0 +, 1 -, 2 *, 3 /, 4 racine de a) ; xmm0 à xmm5 changés ; a et b : 4, 5 ou après
+fonction x_quat_op(c: Ctx, o, r, a, b, cumul) {
+    soit fin_ = x_lab(c);
+    soit froid = x_froid(c, 21, 0, r + 32 * (o == 4), fin_);
+    si o < 2 {
+        si o == 0 {
+            x_vex(c, XV_ADD, 0, a, b);
+        } sinon {
+            x_vex(c, XV_SUB, 0, a, b);
+        }
+        x_quat_zone(c, 0, 1, froid);
+        si cumul {
+            // a (ce que l'on cumule) se pose sans reste sur la grille du résultat : M + a est exact, y ajouter b n'arrondit qu'une fois ;
+            // sinon (rare : le résultat a gagné un quit), la somme ordinaire, à part
+            x_quat_temoin(c, 3, 0);
+            x_vex(c, XV_ADD, 1, 3, a);
+            x_vex(c, XV_SUB, 2, 1, 3);
+            x_vex(c, XV_COMPARE, 2, 0, a);
+            x_jcc(c, 5, x_froid(c, 25, a + 256 * b + 65536 * o, r, fin_));
+            x_vex(c, XV_ADD + 4 * o, 1, 1, b);
+            x_vex(c, XV_SUB, r, 1, 3);
+        } sinon {
+            x_quat_somme(c, o, r, a, b);
+        }
+        x_ici(c, fin_);
+        retour;
+    }
+    si o == 2 {
+        x_vex(c, XV_MUL, 0, a, b);
+        x_quat_zone(c, 0, 1, froid);
+        x_quat_temoin(c, 1, 0);
+        x_vex(c, XV_COPIE, 2, 0, 1);
+        x_vex(c, XV_FMA, 2, a, b);
+        x_vex(c, XV_SUB, r, 2, 1);
+        x_ici(c, fin_);
+        retour;
+    }
+    si o == 3 {
+        x_vex(c, XV_DIV, 0, a, b);
+    } sinon {
+        x_vex(c, XV_RAC, 0, a, a);
+    }
+    x_quat_zone(c, 0, 1, froid);
+    x_quat_temoin(c, 1, 0);
+    // le reste exact, puis son signe à la taille d'une erreur
+    x_vex(c, XV_COPIE, 2, 0, a);
+    si o == 3 {
+        x_vex(c, XV_FNMA, 2, 0, b);
+        x_vexk(c, XV_ET, 3, b, QK_SE);
+        x_vexk(c, XV_LIRE, 4, 0, QK_INV);
+    } sinon {
+        x_vex(c, XV_FNMA, 2, 0, 0);
+        x_vexk(c, XV_ET, 3, 0, QK_SE);
+        x_vexk(c, XV_LIRE, 4, 0, QK_INVR);
+    }
+    x_vex(c, XV_PSUB, 3, 4, 3);
+    x_vex(c, XV_ADD, 4, 1, 0);
+    x_vex(c, XV_SUB, 5, 4, 1);
+    x_vex(c, XV_SUB, 5, 0, 5);
+    x_vex(c, XV_FMA, 5, 2, 3);
+    x_vex(c, XV_ADD, 4, 4, 5);
+    x_vex(c, XV_SUB, r, 4, 1);
+    x_ici(c, fin_);
+}
+
+// les bits de rax (Q64) -> le double dans xmm r ; rcx, rdx, xmm0 à xmm2 changés ; fma : demander d'abord si le processeur a le FMA
+fonction x_quat_lire(c: Ctx, r, fma) {
+    soit fin_ = x_lab(c);
+    soit froid = x_froid(c, 23, 0, r, fin_);
+    si fma {
+        x_hex(c, "80 3C 25");
+        x_abs(c, 1, XB_FMA);
+        xo(c, 0);
+        x_jcc(c, 4, froid);
+    }
+    // l'état (positif ou négatif) et le haut de l'exposant, d'un coup : un bit par cas
+    x_hex(c, "48 89 C1 48 C1 E9 3A 48 BA 00 00 FE 7F FE 7F 00 00 48 0F A3 CA");
+    x_jcc(c, 3, froid);
+    // une mantisse nulle (un zéro écrit avec un exposant : comme_flottant)
+    x_hex(c, "48 89 C1 48 C1 E1 0C");
+    x_jcc(c, 4, froid);
+    x_vex(c, XV_DE_R, 1, 0, 0);
+    x_vexk(c, XV_ET, 2, 1, QK_MANT);
+    x_vexk(c, XV_OU, 2, 2, QK_D52);
+    x_vexk(c, XV_SUB, 2, 2, QK_D52);
+    x_vex_dec(c, 0, 1, 1, 52);
+    x_vex_dec(c, 1, 1, 1, 53);
+    x_vex(c, XV_PADD, 1, 1, 2);
+    x_vexk(c, XV_PSUB, r, 1, QK_BIAIS);
+    x_ici(c, fin_);
+}
+
+// le double de xmm0 -> les bits dans rax (Q64) ; hors de la zone : vers lent ; xmm1 à xmm3 changés
+fonction x_quat_poser(c: Ctx, lent) {
+    soit fin_ = x_lab(c);
+    x_quat_zone(c, 0, 1, x_froid(c, 22, 0, lent, fin_));
+    x_vexk(c, XV_PADD, 1, 0, QK_C1);
+    x_vexk(c, XV_ET, 2, 1, QK_M1);
+    x_vexk(c, XV_PADD, 2, 2, QK_C2);
+    x_vexk(c, XV_ADD, 2, 2, QK_D52);
+    x_vexk(c, XV_ET, 2, 2, QK_MANT);
+    x_vex_dec(c, 0, 1, 1, 53);
+    x_vex_dec(c, 1, 1, 1, 52);
+    x_vexk(c, XV_PADD, 1, 1, QK_C3);
+    x_vex(c, XV_OU, 2, 2, 1);
+    x_vex(c, XV_VERS_R, 2, 0, 0);
+    x_ici(c, fin_);
+}
+
+// l'entier de rax (rdx:rax en 128 bits, avec son signe) -> xmm r ; r10, r11 changés
+fonction x_quat_entier(c: Ctx, r) {
+    soit fin_ = x_lab(c);
+    soit froid = x_froid(c, 24, 0, r, fin_);
+    x_hex(c, "49 BB 00 00 00 00 00 00 04 00 49 01 C3 49 C1 EB 33");
+    si c.x_large == 1 {
+        x_hex(c, "49 89 C2 49 C1 FA 3F 49 31 D2 4D 09 DA");
+    } sinon {
+        x_hex(c, "4D 85 DB");
+    }
+    x_jcc(c, 5, froid);
+    x_vex(c, XV_OUX, r, r, r);
+    x_vex(c, XV_ENTIER, r, r, 0);
+    x_ici(c, fin_);
+}
+
+// les cas à part, écrits après la fonction
+fonction x_quat_froid(c: Ctx, sorte, zk, ri, retour_) {
+    si sorte == 21 {
+        // un résultat nul reste lui-même (son signe) ; le reste (et la racine de zéro) : NaN
+        si ri >= 32 {
+            x_vex(c, XV_UNS, ri - 32, 0, 0);
+        } sinon {
+            x_vexk(c, XV_NEQ, 1, 0, QK_ZERO);
+            xo(c, 4);
+            x_vex(c, XV_OU, ri, 1, 0);
+        }
+    }
+    si sorte == 22 {
+        // un zéro : son état ; le reste : le calcul ordinaire
+        x_vexk(c, XV_COMPARE, 0, 0, QK_ZERO);
+        x_jcc(c, 5, ri);
+        x_jcc(c, 10, ri);
+        x_vex(c, XV_VERS_R, 0, 0, 0);
+        x_hex(c, "48 C1 E8 3F F7 D8 83 C0 02 48 C1 E0 3E");
+    }
+    si sorte == 23 {
+        x_rf(c, XF_F_D + XD_D);
+        si ri != 0 { x_movapd(c, ri, 0); }
+    }
+    si sorte == 25 {
+        x_quat_somme(c, zk >> 16, ri, zk & 255, (zk >> 8) & 255);
+    }
+    si sorte == 24 {
+        si c.x_large == 1 {
+            x_rf(c, XF_F_STOF128);
+        } sinon {
+            x_rf(c, XF_F_STOF64);
+        }
+        x_rf(c, XF_F_D + XD_D);
+        si ri != 0 { x_movapd(c, ri, 0); }
+    }
+    x_jmp(c, retour_);
+}
+
+// racine(x) d'un flottant
+fonction x_quat_racine(c: Ctx, e: Noeud, t) {
+    retour e.genre == N_APPEL && e.nom != 0 && egal(e.nom, "racine") && e.premier != nul && e.premier.suivant == nul && typ(c, e) == t
+            && typ(c, e.premier) == t && !du_programme(c, e.nom);
+}
+
+// flottant(n), flottant_64(n) d'un entier
+fonction x_quat_conversion(c: Ctx, e: Noeud, t) {
+    retour e.genre == N_APPEL && e.nom != 0 && (egal(e.nom, "flottant") || egal(e.nom, "flottant_64")) && e.premier != nul
+            && e.premier.suivant == nul && typ(c, e) == t && typ(c, e.premier) == 0 && !du_programme(c, e.nom);
+}
+
+// l'ombre qui porte e (une variable), 0 sinon
+fonction x_fd_ombre(c: Ctx, e: Noeud, t) {
+    si e.genre == N_VAR && typ(c, e) == t {
+        retour x_ombre(c, e.nom);
+    }
+    retour 0;
+}
+
+// une feuille dans xmm r
+fonction x_fd_feuille(c: Ctx, e: Noeud, t, r) {
     si x_fd_simple(c, e, t) {
-        x_fd_charger(c, e, t, 0);
+        x_fd_charger(c, e, t, r);
+        retour;
+    }
+    si x_quat_conversion(c, e, t) && x_tmp_de(c, e) == 0 {
+        x_expr(c, e.premier);
+        x_quat_entier(c, r);
+        retour;
+    }
+    si (e.genre == N_VAR || e.genre == N_NOMBRE) && typ(c, e) == 0 {
+        x_expr(c, e);
+        x_quat_entier(c, r);
         retour;
     }
     x_fl_val(c, e, t);
-    x_rf(c, XF_F_D + XD_D);
+    x_quat_lire(c, r, 0);
+}
+
+// e en double dans xmm r (0, 5 pour une feuille, ou une place gardée)
+fonction x_fd(c: Ctx, e: Noeud, t, r) {
+    soit rac = x_quat_racine(c, e, t);
+    si !rac && !(e.genre == N_BIN && rs_op_d(e.op) && typ(c, e) == t) {
+        x_fd_feuille(c, e, t, r);
+        retour;
+    }
+    si !rac && egal(e.op, "-") && (e.a.genre == N_NOMBRE || e.a.genre == N_FNOMBRE) && e.a.val == 0 {
+        x_fd(c, e.b, t, r);
+        x_vexk(c, XV_OUX, r, r, QK_SIGNE);
+        retour;
+    }
+    soit ea = e.a;
+    soit o = 0;
+    si rac {
+        ea = e.premier;
+        o = 4;
+    } sinon si egal(e.op, "-") {
+        o = 1;
+    } sinon si egal(e.op, "*") {
+        o = 2;
+    } sinon si egal(e.op, "/") {
+        o = 3;
+    }
+    soit ra = x_fd_ombre(c, ea, t);
+    soit pa = 0;
+    soit empile = 0;
+    si ra == 0 {
+        ra = r;
+        si r < 6 {
+            pa = x_place(c);
+            ra = pa;
+        }
+        si ra == 0 {
+            // plus de place : sur la pile
+            x_fd(c, ea, t, 0);
+            x_hex(c, "48 83 EC 08 F2 0F 11 04 24");
+            empile = 1;
+        } sinon {
+            x_fd(c, ea, t, ra);
+        }
+    }
+    soit rb = 0;
+    soit pb = 0;
+    si !rac {
+        rb = x_fd_ombre(c, e.b, t);
+        si rb == 0 {
+            si x_quat_racine(c, e.b, t) || (e.b.genre == N_BIN && rs_op_d(e.b.op) && typ(c, e.b) == t) {
+                pb = x_place(c);
+                rb = pb;
+                x_fd(c, e.b, t, rb);
+                si rb == 0 {
+                    x_movapd(c, 5, 0);
+                    rb = 5;
+                }
+            } sinon {
+                rb = 5;
+                x_fd_feuille(c, e.b, t, 5);
+            }
+        }
+    }
+    si empile {
+        x_hex(c, "F2 0F 10 24 24 48 83 C4 08");
+        ra = 4;
+    }
+    x_quat_op(c, o, r, ra, rb, c.x_cumul == bits(e));
+    si pa != 0 {
+        x_rendre_place(c, pa);
+    }
+    si pb != 0 {
+        x_rendre_place(c, pb);
+    }
+}
+
+// le processeur a-t-il le FMA ? sinon, le calcul ordinaire
+fonction x_quat_fma(c: Ctx, lent) {
+    x_hex(c, "80 3C 25");
+    x_abs(c, 1, XB_FMA);
+    xo(c, 0);
+    x_jcc(c, 4, lent);
 }
 
 // une opération déballée : 1 si écrite ; les bits dans rax, le double dans xmm0 (c.x_frais : e)
 fonction x_deballe_bin(c: Ctx, e: Noeud) {
     soit t = typ(c, e);
-    si !x_deb_ok(c, t) || !x_deballable(c, e, t, 0) {
+    si !c.x_reserve || !x_deb_ok(c, t) || !x_deballable(c, e, t, 0) {
         retour 0;
     }
-    si egal(e.op, "-") && (e.a.genre == N_NOMBRE || e.a.genre == N_FNOMBRE) && e.a.val == 0
+    si e.genre == N_BIN && egal(e.op, "-") && (e.a.genre == N_NOMBRE || e.a.genre == N_FNOMBRE) && e.a.val == 0
             && !(e.b.genre == N_BIN && rs_op_d(e.b.op)) {
         // -x seul : le changement d'état (un sous-normal ne se remballe pas depuis un double)
         retour 0;
     }
+    soit garde = c.x_tn.n;
+    soit seule = c.x_seule;                 // (le nom de la variable à qui va ce calcul, si c'est une ombre seule)
+    c.x_seule = 0;
+    si !x_preparer(c, e, nul, t) {
+        retour 0;
+    }
     soit lent = x_lab(c);
     soit fin_ = x_lab(c);
-    x_fd(c, e, t);
-    // NaN : le calcul ordinaire
-    x_hex(c, "66 0F 2E C0");
-    x_jcc(c, 10, lent);
-    si t == T_F && c.x_reserve {
-        x_en_ligne(c, XL_PACK);
+    x_quat_fma(c, lent);
+    c.x_cumul = 0;
+    si e.genre == N_BIN && (egal(e.op, "+") || egal(e.op, "-"))
+            && ((e.a.genre == N_VAR && c.x_cible != 0 && egal(e.a.nom, c.x_cible)) || (x_feuille_memoire(c, e.a) && x_op_deballee(c, e.b, t))) {
+        c.x_cumul = bits(e);                // « v = v + … », « t[i] = t[i] + … »
+    }
+    x_fd(c, e, t, 0);
+    si seule != 0 {
+        // une ombre seule : le double suffit
+        x_hex(c, "66 0F 2E C0");
+        x_jcc(c, 10, lent);
     } sinon {
-        x_rf(c, XF_F_D + XD_PACK);
+        x_quat_poser(c, lent);
     }
     x_jmp(c, fin_);
     x_ici(c, lent);
+    x_ombres_rendre(c, e, t);
     c.x_sans_d = 1;
-    x_flot_bin(c, e);
+    si e.genre == N_BIN {
+        x_flot_bin(c, e);
+    } sinon {
+        x_flottants(c, e);
+    }
     c.x_sans_d = 0;
+    c.x_tn.n = garde;
     // le double aussi (pour une ombre) ; les bits gardés
+    si seule != 0 {
+        x_haut_nul(c, t);
+        si c.x_large == 1 {
+            x2_ranger(c, seule);
+        } sinon {
+            x_ranger(c, seule);
+        }
+    }
     xo(c, 0x50);
     x_rf(c, XF_F_D + XD_D);
     xo(c, 0x58);
@@ -36836,21 +38030,42 @@ fonction x_deballe_bin(c: Ctx, e: Noeud) {
 // une comparaison déballée : 1 si écrite (rax : 1 si vraie ; la condition « non nul »)
 fonction x_deballe_cmp(c: Ctx, e: Noeud) {
     soit t = rs_joint(typ(c, e.a), typ(c, e.b));
-    si !x_deb_ok(c, t) || car(e.op, 0) == '.' || !x_deballable(c, e.a, t, 1) || !x_deballable(c, e.b, t, 1) {
+    si !c.x_reserve || !x_deb_ok(c, t) || car(e.op, 0) == '.' || !x_deballable(c, e.a, t, 1) || !x_deballable(c, e.b, t, 1) {
+        retour 0;
+    }
+    soit garde = c.x_tn.n;
+    si !x_preparer(c, e.a, e.b, t) {
         retour 0;
     }
     soit lent = x_lab(c);
     soit fin_ = x_lab(c);
-    x_fd(c, e.a, t);
-    si x_fd_simple(c, e.b, t) {
-        x_fd_charger(c, e.b, t, 1);
-    } sinon {
-        x_hex(c, "48 83 EC 08 F2 0F 11 04 24");
-        x_fd(c, e.b, t);
-        x_hex(c, "66 0F 28 C8 F2 0F 10 04 24 48 83 C4 08");
+    x_quat_fma(c, lent);
+    soit ra = x_fd_ombre(c, e.a, t);
+    soit pa = 0;
+    soit empile = 0;
+    si ra == 0 {
+        pa = x_place(c);
+        ra = pa;
+        x_fd(c, e.a, t, pa);
+        si pa == 0 {
+            x_hex(c, "48 83 EC 08 F2 0F 11 04 24");
+            empile = 1;
+        }
     }
-    // ucomisd xmm0, xmm1 : sans ordre (NaN), le calcul ordinaire
-    x_hex(c, "66 0F 2E C1");
+    soit rb = x_fd_ombre(c, e.b, t);
+    si rb == 0 {
+        rb = 0;
+        x_fd(c, e.b, t, 0);
+    }
+    si empile {
+        x_hex(c, "F2 0F 10 24 24 48 83 C4 08");
+        ra = 4;
+    }
+    si pa != 0 {
+        x_rendre_place(c, pa);
+    }
+    // sans ordre (NaN) : le calcul ordinaire
+    x_vex(c, XV_COMPARE, ra, 0, rb);
     x_jcc(c, 10, lent);
     soit o = e.op;
     soit cc = 4;
@@ -36870,15 +38085,32 @@ fonction x_deballe_cmp(c: Ctx, e: Noeud) {
     xo(c, 0xC0);
     x_jmp(c, fin_);
     x_ici(c, lent);
+    x_ombres_rendre(c, e.a, t);
+    x_ombres_rendre(c, e.b, t);
     c.x_sans_d = 1;
     soit cc2 = x_flot_cmp(c, e);
     c.x_sans_d = 0;
+    c.x_tn.n = garde;
     xo(c, 0x0F);
     xo(c, 0x90 + cc2);
     xo(c, 0xC0);
     x_ici(c, fin_);
     x_hex(c, "0F B6 C0 85 C0");
     retour 1;
+}
+
+// « v = calcul déballé », v une ombre seule : 1 si écrite (son double seulement ; ses bits au seul cas ordinaire)
+fonction x_seule_debut(c: Ctx, s: Noeud) {
+    si s.a == nul || !x_ombre_seule(c, s.nom) || typ(c, s.a) != T_F || !x_op_deballee(c, s.a, T_F) {
+        retour 0;
+    }
+    c.x_seule = s.nom;
+    soit fait = x_deballe_bin(c, s.a);
+    c.x_seule = 0;
+    si fait {
+        x_movapd(c, x_ombre(c, s.nom), 0);
+    }
+    retour fait;
 }
 
 // après « v = valeur » : l'ombre de v (le double encore dans xmm0 si la valeur vient d'être déballée)
@@ -36893,7 +38125,8 @@ fonction x_ombre_apres(c: Ctx, s: Noeud) {
         retour;
     }
     si c.x_frais != s.a {
-        x_rf(c, XF_F_D + XD_D);
+        x_quat_lire(c, k, 1);
+        retour;
     }
     x_movapd(c, k, 0);
 }
@@ -37317,7 +38550,7 @@ fonction x_fil_sur2(c: Ctx, n: Noeud, vus: Liste, dedans) {
 
 fonction x_cherche_d(c: Ctx, n: Noeud) {
     tantque n != nul {
-        si n.genre == N_BIN && rs_op_d(n.op) {
+        si (n.genre == N_BIN && rs_op_d(n.op)) || n.genre == N_APPEL {
             soit t = typ(c, n);
             si t == T_F && x_deballable(c, n, t, 0) {
                 retour 1;
@@ -37872,31 +39105,7 @@ fonction x_flot_routines(c: Ctx) {
     x_hex(c, "01 48 83 D1 00 48 81 E9 19 02 00 00 48 01 C9 48 8D 89 84 03 00 00 48 81 F9 08 07 00 00 77 3F F2");
     x_hex(c, "48 0F 2A C0 48 83 C1 7B 48 C1 E1 34 66 48 0F 6E C9 F2 0F 59 C1 48 83 FA 01 75 0F 66 48 0F 7E C0");
     x_hex(c, "48 0F BA F8 3F 66 48 0F 6E C0 C3 31 C0 48 83 FA 01 75 05 48 0F BA E8 3F 66 48 0F 6E C0 C3 48 B8");
-    x_hex(c, "00 00 00 00 00 00 F8 7F 66 48 0F 6E C0 C3 66 48 0F 7E C0 48 89 C2 48 D1 E2 0F 84 AA 00 00 00 48");
-    x_hex(c, "C1 EA 35 48 81 EA FF 03 00 00 48 8D 8A 84 03 00 00 48 81 F9 08 07 00 00 0F 87 8C 00 00 00 41 50");
-    x_hex(c, "41 51 49 89 D0 49 83 E0 01 B9 02 00 00 00 4C 29 C1 49 C7 C0 01 00 00 00 49 D3 E0 49 FF C8 49 21");
-    x_hex(c, "C0 49 C7 C1 01 00 00 00 FF C9 49 D3 E1 FF C1 4D 39 C8 77 23 72 3D 66 48 0F 7E CA 49 89 D0 49 D1");
-    x_hex(c, "E0 74 0C 48 31 C2 48 0F BA E2 3F 73 0A EB 24 48 0F A3 C8 72 02 EB 1C 49 C7 C0 FF FF FF FF 49 D3");
-    x_hex(c, "E0 4C 21 C0 49 C7 C0 01 00 00 00 49 D3 E0 4C 01 C0 EB 0D 49 C7 C0 FF FF FF FF 49 D3 E0 4C 21 C0");
-    x_hex(c, "41 59 41 58 66 48 0F 6E C0 C3 48 B8 00 00 00 00 00 00 F8 7F 66 48 0F 6E C0 C3");
-    x_ici(c, elem(c.x_rf, 33));   // f_add_d
-    x_hex(c, "66 0F 28 D0 F2 0F 58 C1 66 0F 28 D8 F2 0F 5C DA 66 0F 28 E0 F2 0F 5C E3 F2 0F 5C D4 F2 0F 5C CB");
-    x_hex(c, "F2 0F 58 CA E9 0B FF FF FF");
-    x_ici(c, elem(c.x_rf, 34));   // f_sub_d
-    x_hex(c, "66 48 0F 7E C8 48 0F BA F8 3F 66 48 0F 6E C8 EB C6 66 0F 28 E8 F2 0F 59 E9 48 B8 00 00 00 02 00");
-    x_hex(c, "00 A0 41 66 48 0F 6E E0 66 0F 28 D0 F2 0F 59 D4 66 0F 28 DA F2 0F 5C D8 F2 0F 5C D3 F2 0F 5C C2");
-    x_hex(c, "66 0F 28 D9 F2 0F 59 DC 66 0F 28 E3 F2 0F 5C E1 F2 0F 5C DC F2 0F 5C CB 66 0F 28 E2 F2 0F 59 E3");
-    x_hex(c, "F2 0F 5C E5 F2 0F 59 D1 F2 0F 58 E2 F2 0F 59 D8 F2 0F 58 E3 F2 0F 59 C1 F2 0F 58 E0 66 0F 28 CC");
-    x_hex(c, "66 0F 28 C5 C3");
-    x_ici(c, elem(c.x_rf, 35));   // f_mul_d
-    x_hex(c, "E8 87 FF FF FF E9 7C FE FF FF");
-    x_ici(c, elem(c.x_rf, 36));   // f_div_d
-    x_hex(c, "66 48 0F 7E C8 48 D1 E0 0F 84 99 00 00 00 66 0F 28 D0 F2 0F C2 D1 03 66 48 0F 7E D1 48 85 C9 0F");
-    x_hex(c, "85 82 00 00 00 48 83 EC 18 F2 0F 11 04 24 F2 0F 11 4C 24 08 F2 0F 5E C1 66 48 0F 7E C0 48 D1 E0");
-    x_hex(c, "74 61 F2 0F 11 44 24 10 E8 35 FF FF FF F2 0F 10 14 24 F2 0F 5C D0 F2 0F 5C D1 31 C0 66 48 0F 7E");
-    x_hex(c, "D1 48 89 CA 48 D1 E2 74 26 B8 01 00 00 00 48 C1 E0 34 48 0F BA E1 3F 73 05 48 0F BA F8 3F 48 8B");
-    x_hex(c, "54 24 08 48 0F BA E2 3F 73 05 48 0F BA F8 3F 66 48 0F 6E C8 F2 0F 10 44 24 10 48 83 C4 18 E9 D9");
-    x_hex(c, "FD FF FF 48 83 C4 18 48 B8 00 00 00 00 00 00 F8 7F 66 48 0F 6E C0 C3");
+    x_hex(c, "00 00 00 00 00 00 F8 7F 66 48 0F 6E C0 C3");
     x_ici(c, elem(c.x_rf, 32));   // f_pack
     x_hex(c, "66 48 0F 7E C0 BA 02 00 00 00 48 0F BA E0 3F 73 05 BA 01 00 00 00 48 C1 E2 3E 48 89 C1 48 D1 E1");
     x_hex(c, "75 04 48 89 D0 C3 41 50 49 89 D0 48 C1 E9 35 48 81 E9 FF 03 00 00 48 89 CA 48 D1 FA 48 81 C2 00");
@@ -37915,35 +39124,6 @@ fonction x_flot_routines(c: Ctx) {
 // 0.859i : un morceau écrit en ligne (forge/x64/enligne.s)
 fonction x_en_ligne(c: Ctx, k) {
     si k == 0 {
-        x_hex(c, "66 48 0F 7E C0 66 48 0F 7E CA 48 89 C1 48 C1 E9 34 81 E1 FF 07 00 00 44 8D 51 85 41 81 FA 08 07");
-        x_hex(c, "00 00 77 67 83 E1 01 FF C1 45 31 D2 48 0F A3 C8 41 0F 92 C2 49 89 D3 4D 01 DB 48 31 C2 48 F7 D2");
-        x_hex(c, "48 C1 EA 3F 4D 85 DB 4C 0F 45 D2 49 89 C3 F7 D9 83 C1 40 49 D3 E3 4D 01 D3 48 BA 00 00 00 00 00");
-        x_hex(c, "00 00 80 4C 39 DA 4D 19 DB F7 D9 83 C1 40 48 C7 C2 FF FF FF FF 48 D3 E2 48 21 D0 48 F7 DA 4C 21");
-        x_hex(c, "DA 48 01 D0 66 48 0F 6E C0 EB 14 48 01 C0 74 0F 48 B8 00 00 00 00 00 00 F8 7F 66 48 0F 6E C0");
-    }
-    si k == 1 {
-        x_hex(c, "66 0F 28 D0 F2 0F 58 C1 66 0F 28 D8 F2 0F 5C DA 66 0F 28 E0 F2 0F 5C E3 F2 0F 5C D4 F2 0F 5C CB");
-        x_hex(c, "F2 0F 58 CA");
-    }
-    si k == 2 {
-        x_hex(c, "66 48 0F 7E C8 48 0F BA F8 3F 66 48 0F 6E C8");
-    }
-    si k == 3 {
-        x_hex(c, "66 0F 28 D0 F2 0F 59 C1 66 0F 28 D8 C4 E2 E9 BB D9 66 0F 28 CB");
-    }
-    si k == 4 {
-        x_hex(c, "66 0F 28 E8 F2 0F 59 E9 48 B8 00 00 00 02 00 00 A0 41 66 48 0F 6E E0 66 0F 28 D0 F2 0F 59 D4 66");
-        x_hex(c, "0F 28 DA F2 0F 5C D8 F2 0F 5C D3 F2 0F 5C C2 66 0F 28 D9 F2 0F 59 DC 66 0F 28 E3 F2 0F 5C E1 F2");
-        x_hex(c, "0F 5C DC F2 0F 5C CB 66 0F 28 E2 F2 0F 59 E3 F2 0F 5C E5 F2 0F 59 D1 F2 0F 58 E2 F2 0F 59 D8 F2");
-        x_hex(c, "0F 58 E3 F2 0F 59 C1 F2 0F 58 E0 66 0F 28 CC 66 0F 28 C5");
-    }
-    si k == 5 {
-        x_hex(c, "66 48 0F 7E C0 49 89 C2 49 C1 EA 3F 41 83 F2 01 41 FF C2 49 C1 E2 3E 48 89 C1 48 01 C9 74 41 48");
-        x_hex(c, "C1 E9 35 48 81 E9 FF 03 00 00 48 89 CA 48 D1 FA 48 81 C2 00 02 00 00 48 C1 E2 34 49 09 D2 83 E1");
-        x_hex(c, "01 F7 D9 83 C1 02 48 BA FF FF FF FF FF FF 0F 00 48 21 D0 48 0F BA E8 34 48 D3 E8 4C 09 D0 EB 03");
-        x_hex(c, "4C 89 D0");
-    }
-    si k == 6 {
         x_hex(c, "53 B8 01 00 00 00 0F A2 89 C8 25 00 10 00 18 3D 00 10 00 18 75 14 31 C9 0F 01 D0 83 E0 06 83 F8");
         x_hex(c, "06 75 07 B8 01 00 00 00 EB 02 31 C0 5B");
     }
@@ -38955,6 +40135,10 @@ fonction x_debut(c: Ctx) {
     c.x_recrit_p = x_lab(c);
     c.x_rallouer = x_lab(c);
     c.x_flot = 0;
+    c.x_quat = 0;
+    c.x_vn = liste();
+    c.x_vmax = 0;
+    c.x_sans_haut = 0;
     c.x_rcar = x_lab(c);
     c.x_rtout = x_lab(c);
     c.x_sorties = 0;
@@ -41071,6 +42255,9 @@ fonction generer(c: Ctx) {
     }
     si c.optim {
         el_preparer(c);
+    }
+    si c.x64 != 0 {
+        xe_preparer(c);
     }
     si c.rust {
         rs_planifier_zones(c);

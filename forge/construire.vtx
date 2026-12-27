@@ -129,8 +129,8 @@ fonction entrees(noms, syms) {
     }
     ajouter(noms, "XF_UTF8");
     ajouter(syms, "f_utf8");
-    soit deb = decouper("d pack add_d sub_d mul_d div_d", " ");
-    pour j2 dans 0..6 {
+    soit deb = decouper("d pack", " ");
+    pour j2 dans 0..longueur(deb) {
         soit o2: texte = deb[j2];
         ajouter(noms, "XF_F_" + majuscules(o2));
         ajouter(syms, "f_" + o2);
@@ -249,8 +249,8 @@ fonction plus_routines(s: Suite, q: Ax, l: Ax, f: Ax) {
     }
     plus_hexa(s, q.image, pos, longueur(q.image), "    ");
     plus(s, "}\n\n// 0.859i : un morceau écrit en ligne (forge/x64/enligne.s)\nfonction x_en_ligne(c: Ctx, k) {\n");
-    soit mo = decouper("g a n f d p c", " ");
-    pour m dans 0..7 {
+    soit mo = ["c"];
+    pour m dans 0..longueur(mo) {
         soit t: texte = mo[m];
         plus(s, "    si k == " + texte(m) + " {\n");
         plus_hexa(s, l.image, adresse_de(l, t + "_debut"), adresse_de(l, t + "_fin"), "        ");
@@ -309,9 +309,9 @@ fonction plus_entrees(s: Suite) {
     entrees(noms, tableau(0));
     plus_constantes(s, "", noms);
     plus_constantes(s, "XO_", decouper("add sub mul div cmp neg racine itof stof64 stof128 ftoi64 round64 ftoi128 round128", " "));
-    plus_constantes(s, "XD_", decouper("d pack add_d sub_d mul_d div_d", " "));
+    plus_constantes(s, "XD_", decouper("d pack", " "));
     plus(s, "constante XF_N = " + texte(longueur(noms)) + ";\n");
-    plus_constantes(s, "XL_", decouper("grille somme signe fma dekker pack cpuid", " "));
+    plus_constantes(s, "XL_", ["cpuid"]);
     plus_constantes(s, "XIO_", entrees_io());
     plus(s, "constante XIO_N = " + texte(longueur(entrees_io())) + ";\n");
 }

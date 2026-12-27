@@ -1846,13 +1846,13 @@ x_vers_\dst:
         CONV_X f
 
 # =====================================================================================================================
-# 0.859i : les flottants déballés (Q64) : comme Fmt.d, grille, pack, add_d, sub_d, mul_d, div_d de qflot128.rs.
+# 0.859i : les flottants déballés (Q64) : comme Fmt.d et Fmt.pack de qflot128.rs (les opérations : vtxc128.vtx, x_quat_op, 0.953).
 # Une valeur d'une expression reste un double (exactement sa valeur quaternaire) d'une opération à l'autre, arrondie
 # sur la grille à chaque fois ; NaN hors de la zone sûre (le code refait alors l'expression par le calcul ordinaire).
-# d : les bits dans rax, le double dans xmm0 ; pack : xmm0, les bits dans rax ; les opérations : xmm0, xmm1 -> xmm0.
+# d : les bits dans rax, le double dans xmm0 ; pack : xmm0, les bits dans rax.
 # Changent rax, rcx, rdx, xmm0 à xmm5 ; les autres registres gardés.
         .macro DEBALLE n, P, EB, B, T
-        .globl \n\()_d, \n\()_pack, \n\()_add_d, \n\()_sub_d, \n\()_mul_d, \n\()_div_d
+        .globl \n\()_d, \n\()_pack
 
 \n\()_d:
         mov rdx, rax
@@ -1898,173 +1898,7 @@ x_vers_\dst:
         movq xmm0, rax
         ret
 
-# hi (xmm0) + lo (xmm1, exact) sur la grille quaternaire ; NaN hors de la zone sûre
-\n\()_grille:
-        movq rax, xmm0
-        mov rdx, rax
-        shl rdx, 1
-        jz 9f                           # un zéro : lui-même
-        shr rdx, 53
-        sub rdx, 1023                   # e2
-        lea rcx, [rdx + 900]
-        cmp rcx, 1800
-        ja 8f
-        push r8
-        push r9
-        mov r8, rdx                     # s = 54 - p - (e2 & 1)
-        and r8, 1
-        mov ecx, 54 - \P
-        sub rcx, r8
-        mov r8, 1                       # reste, demi
-        shl r8, cl
-        dec r8
-        and r8, rax                     # reste
-        mov r9, 1
-        dec ecx
-        shl r9, cl                      # demi
-        inc ecx
-        cmp r8, r9
-        ja 5f
-        jb 6f
-        movq rdx, xmm1                  # au milieu : lo du côté de |hi| ?
-        mov r8, rdx
-        shl r8, 1
-        jz 4f                           # lo nul : pair
-        xor rdx, rax                    # le signe de lo contre celui de hi
-        bt rdx, 63
-        jnc 5f
-        jmp 6f
-4:      bt rax, rcx                     # impair ?
-        jc 5f
-        jmp 6f
-5:      mov r8, -1                      # monte
-        shl r8, cl
-        and rax, r8
-        mov r8, 1
-        shl r8, cl
-        add rax, r8
-        jmp 7f
-6:      mov r8, -1
-        shl r8, cl
-        and rax, r8
-7:      pop r9
-        pop r8
-        .if \P < 52
-        mov rdx, rax                    # l'exposant du résultat dans le format
-        shr rdx, 52
-        and edx, 0x7FF
-        sub rdx, 1023
-        sar rdx, 1
-        add rdx, \B - (\P - 2) / 2
-        jle 8f
-        cmp rdx, (1 << \EB) - 1
-        jge 8f
-        .endif
-        movq xmm0, rax
-9:      ret
-8:      movabs rax, 0x7FF8000000000000
-        movq xmm0, rax
-        ret
-
-\n\()_add_d:
-        movapd xmm2, xmm0               # la somme exacte (Knuth)
-        addsd xmm0, xmm1                # hi
-        movapd xmm3, xmm0
-        subsd xmm3, xmm2                # bb = hi - x
-        movapd xmm4, xmm0
-        subsd xmm4, xmm3                # hi - bb
-        subsd xmm2, xmm4                # x - (hi - bb)
-        subsd xmm1, xmm3                # y - bb
-        addsd xmm1, xmm2                # lo
-        jmp \n\()_grille
-
-\n\()_sub_d:
-        movq rax, xmm1
-        btc rax, 63
-        movq xmm1, rax
-        jmp \n\()_add_d
-
-# le produit exact (Dekker) : a xmm0, b xmm1 -> hi xmm0, lo xmm1 (xmm2 à xmm5 changés)
-\n\()_produit:
-        movapd xmm5, xmm0
-        mulsd xmm5, xmm1                # hi
-        movabs rax, 0x41A0000002000000  # 134217729.0
-        movq xmm4, rax
-        movapd xmm2, xmm0               # ah, al
-        mulsd xmm2, xmm4
-        movapd xmm3, xmm2
-        subsd xmm3, xmm0
-        subsd xmm2, xmm3                # ah
-        subsd xmm0, xmm2                # al
-        movapd xmm3, xmm1               # bh, bl
-        mulsd xmm3, xmm4
-        movapd xmm4, xmm3
-        subsd xmm4, xmm1
-        subsd xmm3, xmm4                # bh
-        subsd xmm1, xmm3                # bl
-        movapd xmm4, xmm2               # ((ah bh - hi) + ah bl + al bh) + al bl
-        mulsd xmm4, xmm3
-        subsd xmm4, xmm5
-        mulsd xmm2, xmm1                # ah bl
-        addsd xmm4, xmm2
-        mulsd xmm3, xmm0                # al bh
-        addsd xmm4, xmm3
-        mulsd xmm0, xmm1                # al bl
-        addsd xmm4, xmm0
-        movapd xmm1, xmm4
-        movapd xmm0, xmm5
-        ret
-
-\n\()_mul_d:
-        call \n\()_produit
-        jmp \n\()_grille
-
-# la division : hi = x / y, le reste exact r = (x - p) - e (p + e = hi y) : son signe dit le côté
-\n\()_div_d:
-        movq rax, xmm1
-        shl rax, 1
-        jz 8f                           # par zéro
-        movapd xmm2, xmm0               # x, y : NaN ?
-        cmpunordsd xmm2, xmm1
-        movq rcx, xmm2
-        test rcx, rcx
-        jnz 8f
-        sub rsp, 24
-        movsd [rsp], xmm0               # x
-        movsd [rsp + 8], xmm1           # y
-        divsd xmm0, xmm1                # hi
-        movq rax, xmm0
-        shl rax, 1
-        jz 7f                           # hi nul : hors de la zone
-        movsd [rsp + 16], xmm0
-        call \n\()_produit              # p (xmm0), e (xmm1) de hi y
-        movsd xmm2, [rsp]
-        subsd xmm2, xmm0
-        subsd xmm2, xmm1                # r
-        xor eax, eax
-        movq rcx, xmm2
-        mov rdx, rcx
-        shl rdx, 1
-        jz 5f                           # r nul : lo = 0
-        mov eax, 1                      # f64::MIN_POSITIVE : 0x0010000000000000
-        shl rax, 52
-        bt rcx, 63
-        jnc 4f
-        btc rax, 63                     # r < 0
-4:      mov rdx, [rsp + 8]
-        bt rdx, 63
-        jnc 5f
-        btc rax, 63                     # y < 0 : le côté inverse
-5:      movq xmm1, rax
-        movsd xmm0, [rsp + 16]
-        add rsp, 24
-        jmp \n\()_grille
-7:      add rsp, 24
-8:      movabs rax, 0x7FF8000000000000
-        movq xmm0, rax
-        ret
-
-# un double de la grille (rendu par grille ou d) remballé
+# un double de la grille remballé
 \n\()_pack:
         movq rax, xmm0
         mov edx, 2

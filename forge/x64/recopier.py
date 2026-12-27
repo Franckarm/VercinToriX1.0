@@ -21,7 +21,7 @@ for f in ["f", "x"]:
 for a, b in [("f", "x"), ("x", "f")]:
     ENTREES.append(("XF_%s_VERS_%s" % (a.upper(), b.upper()), a + "_vers_" + b))
 ENTREES.append(("XF_UTF8", "f_utf8"))
-DEB = ["d", "pack", "add_d", "sub_d", "mul_d", "div_d"]
+DEB = ["d", "pack"]
 for o in DEB:
     ENTREES.append(("XF_F_%s" % o.upper(), "f_" + o))
 with tempfile.TemporaryDirectory() as d:
@@ -55,8 +55,7 @@ consts += ["constante XO_%s = %d;" % (o.upper(), k) for k, o in enumerate(OPS)]
 consts += ["constante XD_%s = %d;" % (o.upper(), k) for k, o in enumerate(DEB)]
 consts.append("constante XF_N = %d;" % len(ENTREES))
 # 0.859i : les morceaux en ligne (enligne.s : NOM_debut … NOM_fin)
-MORCEAUX = [("XL_GRILLE", "g"), ("XL_SOMME", "a"), ("XL_SIGNE", "n"), ("XL_FMA", "f"), ("XL_DEKKER", "d"),
-            ("XL_PACK", "p"), ("XL_CPUID", "c")]
+MORCEAUX = [("XL_CPUID", "c")]
 with tempfile.TemporaryDirectory() as d:
     o = os.path.join(d, "l.o")
     b = os.path.join(d, "l.bin")

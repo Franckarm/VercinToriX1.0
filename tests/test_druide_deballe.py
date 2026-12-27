@@ -17,6 +17,7 @@ def verifier(nom, ok, detail=""):
         echecs += 1
 
 
+# (deux instructions dans legere : d'une seule, elle serait recopiée à la place de son appel, 0.953)
 PROG = """dunon;
 fonction lourde(n): flottant {
     soit x = 0.5;
@@ -30,7 +31,7 @@ fonction lourde(n): flottant {
     }
     retour x + y;
 }
-fonction legere(a: flottant): flottant { retour a * 2.0 + 1.0; }
+fonction legere(a: flottant): flottant { soit r = a * 2.0 + 1.0; retour r; }
 fonction principal() {
     soit s = lourde(100000);
     sortie(bits(s));

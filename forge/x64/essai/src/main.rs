@@ -12,12 +12,10 @@ global_asm!(".intel_syntax noprefix",
 ".globl tx", "tx: mov rax, rdi\n mov r9, rdx\n mov rdx, rsi\n mov rsi, rcx\n mov rcx, r9\n call r8\n ret",
 ".globl td", "td: mov rax, rdi\n call rsi\n movq rax, xmm0\n ret",
 ".globl tp", "tp: movq xmm0, rdi\n call rsi\n ret",
-".globl to", "to: movq xmm0, rdi\n movq xmm1, rsi\n call rdx\n movq rax, xmm0\n ret",
 ".att_syntax");
 extern "C" {
     fn td(a: u64, f: usize) -> u64;
     fn tp(x: u64, f: usize) -> u64;
-    fn to(x: u64, y: u64, f: usize) -> u64;
     fn t2(a: u64, b: u64, f: usize) -> u64;
     fn tx(alo: u64, ahi: u64, blo: u64, bhi: u64, f: usize) -> u128;
 }
@@ -26,7 +24,7 @@ ext!(f_add, f_sub, f_mul, f_div, f_cmp, f_neg, f_itof, f_stof64, f_stof128, f_ft
      f_racine,
      x_add, x_sub, x_mul, x_div, x_cmp, x_neg, x_itof, x_stof64, x_stof128, x_ftoi128, x_round128, x_racine,
      f_vers_x, x_vers_f, f_utf8,
-     f_d, f_pack, f_add_d, f_sub_d, f_mul_d, f_div_d);
+     f_d, f_pack);
 struct R(u64);
 impl R { fn n(&mut self) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 } }
 fn r128(r: &mut R) -> u128 { ((r.n() as u128) << 64) | r.n() as u128 }
@@ -117,8 +115,7 @@ fn main() {
     // 0.859i : les déballés
     let memef = |a: f64, b: u64| -> bool { (a.is_nan() && f64::from_bits(b).is_nan()) || a.to_bits() == b };
     for (fm, nom) in [(Q64, "q64")] {
-        let (fd, fp, fa, fs, fmu, fdv) =
-            (f_d as usize, f_pack as usize, f_add_d as usize, f_sub_d as usize, f_mul_d as usize, f_div_d as usize);
+        let (fd, fp) = (f_d as usize, f_pack as usize);
         for _ in 0..n {
             let a = gen(&mut r, &fm);
             let b = if r.n() % 7 == 0 { a ^ (r.n() & 0xFF) as u128 } else { gen(&mut r, &fm) };
@@ -130,10 +127,8 @@ fn main() {
                 let wp = fm.pack(x);
                 if gp != wp { err += 1; if err < 40 { println!("{nom} pack {a:#x} : asm {gp:#x} rust {wp:#x}"); } }
             }
-            for (o, f) in [(0, fa), (1, fs), (2, fmu), (3, fdv)] {
+            for o in 0..4 {
                 let w = match o { 0 => fm.add_d(x, y), 1 => fm.sub_d(x, y), 2 => fm.mul_d(x, y), _ => fm.div_d(x, y) };
-                let g = unsafe { to(x.to_bits(), y.to_bits(), f) };
-                if !memef(w, g) { err += 1; if err < 40 { println!("{nom} op{o} {a:#x} {b:#x} : asm {g:#x} rust {:#x}", w.to_bits()); } }
                 if !w.is_nan() {
                     let gp = unsafe { tp(w.to_bits(), fp) } as u128 & fm.masque();
                     let wp = fm.pack(w);

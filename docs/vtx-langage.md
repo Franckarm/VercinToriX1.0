@@ -2457,3 +2457,36 @@ compile. L'ancienne place du tas (`@3[8388608..14400000]`) est rendue au program
 (`charger_tas` rend 0, comme pour un fichier absent).
 
 Tests : `tests/test_grand_tas.py`.
+
+## 42. Les nombres à virgule, les cases (0.953)
+
+Rien à écrire de nouveau : les mêmes programmes, les mêmes résultats au dernier quit près, plus vite. (Chez Claude, une machine de deux cœurs.)
+
+| `flottant_64` | 0.952 | 0.953 |
+|---|---|---|
+| mandelbrot, 4000 × 4000 | 16,8 s | 8,0 s |
+| n-body, deux millions de pas | 6,1 s | 2,2 s |
+| spectral-norm, 2000 | 7,6 s | 1,8 s |
+
+**Le nombre témoin.** Un `flottant_64` a une mantisse de 26 quits ; le processeur, lui, compte en bits et garde un ou deux bits de trop. Après chaque
+opération, il faut donc poser le résultat sur la grille des quits. Avant : une trentaine d'instructions. Maintenant, vtx ajoute au résultat une
+puissance de 4, choisie pour que son dernier bit soit le dernier quit du résultat, puis la retire : ce qui dépasse tombe de lui-même, et l'arrondi est
+le bon (au plus proche, au pair). Trois instructions pour trouver cette puissance, deux pour l'ajouter et la retirer. Le quaternaire reste entier.
+
+**Une variable à virgule garde son double.** Quand une variable ne sert qu'à des calculs et à des comparaisons, elle reste dans un registre du
+processeur ; elle ne reprend sa forme de quits que pour être rangée, écrite ou donnée à une fonction. Un appel dans un calcul (`s + f(x) * y`)
+ne casse plus ce chemin.
+
+**La vue d'un tableau.** Dans une boucle où rien ne peut changer la taille d'un tableau (pas d'`ajouter`, pas d'appel qui écrit dans la mémoire),
+sa taille et la place de ses cases se lisent une fois, au premier accès. Chaque accès suivant ne compare plus que l'indice : l'erreur « hors du
+tableau » reste, à la même ligne.
+
+**Une petite fonction ne coûte plus un appel.** Une fonction d'une ligne (`fonction carre(x) rend x * x`) est recopiée à la place de son appel, quand
+ses arguments sont des variables, des nombres ou des calculs que rien ne change. Écrire court et nommer ses calculs ne ralentit rien.
+
+À savoir : le `flottant` ordinaire (128 bits, 56 quits) ne profite pas du nombre témoin, le processeur n'a rien de cette taille. Pour un calcul long où
+quinze chiffres suffisent, `flottant_64` (`1.5D`) est cinq à dix fois plus rapide. Un processeur sans FMA (avant 2013) prend l'ancien chemin, plus lent,
+au même résultat.
+
+Tests : `tests/test_virgule.py`, `tests/test_vues.py`.
+
