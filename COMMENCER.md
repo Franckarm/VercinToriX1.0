@@ -1,4 +1,4 @@
-# Commencer avec Vercintorix (0.959)
+# Commencer avec Vercintorix (0.960)
 
 Ce guide va de zéro à un premier programme en vtx (mots de 128 bits). Les commandes sont pour Windows (PowerShell) ;
 sous Linux, enlevez `.exe` et remplacez `\` par `/`. La référence du langage : `docs\vtx-langage.md`.
@@ -22,12 +22,13 @@ afficher "Bonjour, Vercintorix !"
   s'ouvre pour la réponse.
 - À droite du texte, **la paillasse** : votre programme en cases, une par instruction. Tirez une case pour la déplacer, un fil pour relier, double-cliquez pour changer ;
   le texte suit. Et quand vous tapez, les cases suivent.
-- Le menu **Phrases** écrit une tournure à votre place (dire, demander, compter, une fonction…) ; ce qu'il faut changer est déjà choisi.
+- Une feuille vide propose huit débuts de programme, à droite ; « + poser une case » en ajoute sans code. Le texte et les cases sont le même programme.
+- **Le Druide** corrige, conseille, et traduit quand on le lui demande : « traduis en norvégien » (section 49 de la référence).
 - **Tab** finit le mot proposé. Entrée après `:` ouvre un bloc, Retour arrière le referme.
 - Une erreur se lit au bout de sa ligne. **Corriger (le Druide)**, dans le menu Programme, relit les mots mal écrits, le guillemet, la parenthèse ou le crochet
   oublié ; Ctrl+Z le remet comme avant.
 - **F7** joue le programme ligne après ligne : la pile des appels, les variables par leur nom.
-- **Fichier, Exemples…** : dix programmes entiers, ouverts en copie.
+- **Fichier, Exemples…** : treize programmes entiers, ouverts en copie.
 
 ## 2 bis. Le premier programme
 

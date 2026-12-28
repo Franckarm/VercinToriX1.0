@@ -1709,6 +1709,14 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    en seize, une surface a seize fois moins de relief, donc un chiffre hex pour la place et un pour le relief. Mesuré face à QuadriFlow, à nombre de faces égal, sur sept
    objets : moins de pôles, des coins plus droits, aucune arête mal cousue. Et la pièce noire de la 0.958, réparée : sur la carte du créateur, le pilote se
    trompait dans une petite soustraction ; vtx l'écrit autrement, toujours en 64 bits (« Pas de 32 bits. Du 64 »), et Gobatix relit lui-même quelques points de sa carte.*
+   *Le créateur (28 décembre) : « revoir, corriger, améliorer les différents aspects de VercinToriX, Ogmios, Gobatix compris, à commencer par le langage lui-même » ; faire
+   dessiner les maillages par Taranis et reprendre l'arête courbe ; rendre Ogmios propre et fonctionnel ; un dictionnaire français qui se traduise en anglais et surtout en
+   norvégien, par le Druide, sur demande : « le français est la langue de VTX » ; « je ne veux pas de code sensible à la casse ou très peu ».
+   0.960 (28 décembre) : la révision depuis la base. **Un seul compilateur évolue**, celui qui est écrit en vtx. On compare et on copie le contenu, non la place ; les
+   dictionnaires s'écrivent ; les formes ; les tournures des cahiers ; la casse ne compte plus nulle part ; du C ou du Python collé se dit en vtx. L'arête courbe : huit chiffres hex
+   par arête, dépliés par la carte. Ogmios : les cases dans l'ordre du programme, huit débuts sur une feuille vide, la faute dite pendant qu'on écrit, le Druide qui traduit.
+   **La suite, décidée le même jour** : `vaut` (toujours vrai), `quand` (au moment où on l'apprend), `les deux` (devant une contradiction, les paragraphes `vrai` et
+   `faux` s'ouvrent ensemble) : `docs/vtx-grammaire.md`, section 8.*
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

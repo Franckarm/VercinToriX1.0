@@ -26,3 +26,6 @@ Ages est {"Ana": 12, "Léo": 9}
 afficher AGES["Ana"], "Ana" == "ANA"          // les textes, eux, gardent leur casse
 Répéter 2 Fois :
     Afficher "oui"
+Structure Point { X, y }
+p est point { x: 1, Y: 2 }
+afficher p == POINT { x: 1, y: 2 }, P.X

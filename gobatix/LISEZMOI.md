@@ -44,6 +44,10 @@ pièce en polygones, au nombre voulu, et écrit ses fichiers : `.glb` (jeux, Ble
   rouvre dans Gobatix. Allumée, les autres fichiers (`.glb`, `.obj`…) s'écrivent avec tout ce détail ; éteinte, avec le tissu seul.
 - **Montrer les pôles** : les sommets où se rejoignent trois faces (en or), ou cinq (en bleu). Moins il y en a, plus le tissu est calme.
 - **Sans les creux** : la pièce comme si rien n'avait été creusé, ses fentes bouchées.
+- **Courber les arêtes** (0.960) : une face n'est plus plate, ses bords suivent la peau. Une arête tient en huit chiffres hexadécimaux : le pas, le milieu, les quarts, les huitièmes, et
+  le dernier qui dit s'il y a un doute. La carte graphique les déplie en dessinant, de près plus finement que de loin ; sans carte, le processeur donne la même image. Un casque de
+  415 faces, écarté de la vraie peau de 1,34 point en moyenne à plat, ne l'est plus que de 0,39 courbé ; à 1 908 faces, 0,64 et 0,21. En bas de la fenêtre, Gobatix dit les deux.
+  « Adaptés » reste à plat : ses faces suivent déjà le détail, les courber n'y gagnait rien. Les fichiers `.glb`, `.obj`… portent les faces à plat.
 
 ## Le Druide
 
@@ -71,7 +75,7 @@ En bas de la fenêtre, il dit ce qu'il mesure : le temps d'un coup de pinceau, c
 
 ```
 gobatix - --mesurer                                combien d'images par seconde, ici
-gobatix casque.gob --mesurer                       la même chose, sur un modèle
+gobatix casque.gob --mesurer                       la même chose, sur un modèle ; et le tissu, par la carte et par le processeur : la même image ?
 gobatix - --scenario gestes.txt carte              la souris et les touches rejouées (« brut » : par le processeur)
 gobatix --comparer a.ppm b.ppm                     deux photos comparées
 gobatix --tisser casque.gob 6000 casque            le tissu (casque.glb), sa peau (casque.peau), et ce que cela pèse

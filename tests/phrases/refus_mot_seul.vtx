@@ -1,6 +1,3 @@
 x est 5
-si x > 3 et x < 10 alors
-    afficher "entre"
-sinon
-    afficher "dehors"
-fin
+afficher x
+stop

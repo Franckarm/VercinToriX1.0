@@ -4134,6 +4134,18 @@ fonction h_relire(p: Phr, a, b) {
             }
         }
         si x.genre == 1 && table_lire(K_PHR_DL, x.texte) != p.num && table_lire(K_PHR_D, x.texte) == 0 && car(x.texte, 0) != '_' {
+            // 0.960 : « point { x: 1 } », dans un programme qui a sa structure Point : la sienne (le type point du langage ne s'écrit pas ainsi)
+            si h_op(p, i + 1, "{") && h_dans(x.texte, "point entier flottant logique texte long relatif") && dans_noms(p.types, x.texte) {
+                pour k dans 0..p.types.n {
+                    si elem(p.types, k) == x.texte && table_lire(K_PHR_D, elem(p.typ, k)) != 0 {
+                        h_recrire(x, elem(p.typ, k));
+                        change = 1;
+                        arrêter;
+                    }
+                }
+                i = i + 1;
+                continuer;
+            }
             soit cle = 1;
             si i > 0 && h_op(p, i - 1, ".") {
                 cle = 2;
@@ -6690,6 +6702,19 @@ fonction relire_mots(c: Ctx): Liste {
         retour plan;
     }
     h_langue(p);
+    // 0.960 : « forme Figure { cercle(r), … } » : la forme et ses cas sont des noms du programme
+    pour i dans 0..p.e.t.n - 6 {
+        si h_id(p, i) && h_id(p, i + 1) && h_op(p, i + 2, "{") && egal(h_plier(h_j(p, i).texte, 1), "forme") && h_debut_simple(p, i) {
+            h_poser_mot(h_j(p, i), nom_canon("structure"));
+            soit ge = h_groupe(p, i + 2);
+            pour q dans i + 1..ge {
+                si h_id(p, q) && (q == i + 1 || h_op(p, q - 1, "{ ,") || h_neuve(p, q)) {
+                    ajouter(p.types, h_plier(h_j(p, q).texte, 0));
+                    ajouter(p.typ, h_j(p, q).texte);
+                }
+            }
+        }
+    }
     // combien de fois chaque mot est écrit ; les noms déclarés n'importe où ; les champs
     soit n = p.e.t.n - 5;
     pour i dans 0..n {
@@ -30788,7 +30813,7 @@ constante XB_CP = 8;
 constante XB_FILS = 16;       // 0.860 : 1 pendant que des fils travaillent (R_PAGE sans sa dernière page)
 constante XB_PILEH = 32;      // 0.864 : la pile du processeur au départ, et au moment du ramasse-miettes
 constante XB_PILEB = 40;
-constante X_VERSION = 959;         // 0.939 (la carte d'identité des programmes de Windows)
+constante X_VERSION = 960;         // 0.939 (la carte d'identité des programmes de Windows)
 constante XB_DANS = 48;       // 0.864 : 1 pendant qu'un cube se relit du disque
 constante XB_NVUES = 56;      // 0.864 : les cubes déjà cherchés sur le disque (leur table : XB_VUES)
 constante XB_VERROU = 24;     // 0.860 : le verrou des pages créées pendant que les fils travaillent

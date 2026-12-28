@@ -81,7 +81,8 @@ for n in sorted(f[:-4] for f in os.listdir(D) if f.endswith(".vtx")):
         open(attendu, "w", encoding="utf-8", newline="").write(natif)
     dire(natif == open(attendu, encoding="utf-8").read(), f"{n} : la sortie attendue", natif)
 
-# 2. les dix programmes réécrits à la main
+# 2. les dix programmes réécrits à la main ; et ceux qui n'ont pas d'original : ce qu'ils disent (0.960 : vtx128.py et la machine Rust ne les lisent pas)
+SANS_ORIGINAL = {"deviner.vtx": "c'était", "carnet_de_notes.vtx": "moyenne 13.5", "formes.vtx": "rectangle(2.0, 3.5) a une aire de 7.0"}
 X = os.path.join(T, "x")
 shutil.copytree(os.path.join(racine, "exemples128"), os.path.join(X, "exemples128"),
                 ignore=lambda d, fs: [f for f in fs if "." not in f and f != "phrases"])
@@ -95,7 +96,7 @@ for f in sorted(os.listdir(os.path.join(X, "exemples128", "phrases"))):
         code2, b = jouer(V, vieux)
         dire(code == 0 and a == b, f"exemples128/phrases/{f} : la même sortie que l'original", a)
     else:
-        dire(code == 0 and "danger est variable" in a, f"exemples128/phrases/{f}", a)
+        dire(code == 0 and SANS_ORIGINAL.get(f, "danger est variable") in a, f"exemples128/phrases/{f}", a)
 
 # 3. les programmes d'avant, réécrits par la machine
 shutil.copytree(os.path.join(ici, "ecriture"), os.path.join(T, "v", "tests", "ecriture"))
@@ -218,7 +219,7 @@ dire(n == len(L), f"un programme qui compile n'est pas touché ({n} sur {len(L)}
 MORCEAU = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|#[0-9A-Fa-f_]+|[^\W\d]\w*|\d+|->|\.\.=?|[=<>!]=|\s+|.', re.S)
 SIGNES = ["{", "}", "(", ")", "->", "?", ":", ",", ";", "est", "devient", "rend", "\n", "si", "sinon", "pour", "alors", "de", "à", "fois", '"']
 MARGES = ["", " ", "  ", "    ", "     ", "        ", "\t", "\t\t"]
-sources = L + [os.path.join(E, f) for f in ("en_retrait.vtx", "tournures.vtx")]
+sources = [f for f in L if os.path.basename(f) not in SANS_ORIGINAL] + [os.path.join(E, f) for f in ("en_retrait.vtx", "tournures.vtx")]
 q = os.path.join(E, "abime.vtx")
 ecarts = []
 for z in range(60):

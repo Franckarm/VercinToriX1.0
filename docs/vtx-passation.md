@@ -2876,3 +2876,26 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
 - **Gobatix se relit** (`carte.fautes_de_la_carte`) : quatre cents points de la première image, puis de loin en loin, refaits par le processeur ; s'ils diffèrent, il le dit et dessine
   sans la carte.
 - Tests : `tests/gobatix/tissu.vtx` (par `tests/test_gobatix.py`), `tests/test_partage.py`. Version 959.
+
+## 0.960 : la révision depuis la base
+
+- **Un seul compilateur évolue** : `vtxc/vtxc128.vtx`. `vtx128.py` et la machine Rust ne reçoivent plus les nouveautés ; ils restent les témoins de tout ce qui existait à la 0.959
+  (les essais « les mêmes mots » ne portent que sur cela). Avant de livrer : chaque programme du dépôt, compilé par le père et par le neuf, donne les mêmes mots, ou l'on sait
+  pourquoi non.
+- **Tout ce que l'outil porte** (vtx.vtx, vtxc128.vtx, prelude, `druide/passeur.vtx`, `druide/dictionnaire.vtx`, `ogmios/lire.vtx`, `atomes.vtx`, `molecules.vtx`, `lugus/`)
+  s'écrit dans la grammaire du père. Ogmios, Sucellos et Gobatix sont compilés par le neuf.
+- **Les passes** : le lexeur, les retraits (`rt_*` : les tournures, `rt_une_ligne`, `rt_apres_type`), les modules (`modules_casse` : la casse dans un module ; un mot du langage y garde
+  son sens), les phrases (`h_*`, qui commence par `h_casse`), l'écriture, l'arbre, les types, le code.
+- **Le juge des promesses** (`chimie/adn_lecteur.vtx`, `ecarter_les_voisines`) : une fonction gardée que personne n'appelle (recopiée là où elle sert) reste après une autre dans la
+  même molécule ; ce qu'elle touche était mis au compte de sa voisine. La carte rangée, elle, n'a pas changé.
+- **La carte, d'un seul geste** : `tk_geste`, `tk_ajout`, `tk_minimum` ; `__xk_atome()` demande `VK_KHR_shader_atomic_int64` ; la promesse d'un cube (`(promesse >> 40) == 1`) porte la
+  fréquence dans ses huit bits bas et le geste ensuite. Sans l'extension, le processeur, les mêmes nombres (`taranis/carte_gestes.vtx`).
+- **L'arête courbe** (`belenos/arete_courbe.vtx` le format et le dessin, `gobatix/aretes.vtx` pour la Vannerie) : une arête = 32 bits, huit chiffres hex : 0 le pas, 1 le milieu, 2-3 les
+  quarts, 4-7 les huitièmes ; 8 = variable. Une face = 128 bits. La même image par la carte et par le processeur (au plus 2 sur 255) ; `gobatix MODELE --mesurer` le vérifie.
+- **Le dictionnaire** (`druide/dictionnaire.vtx`) : 327 mots, trois langues, chaque colonne sans doublon : c'est ce qui rend la traduction réversible. Un nom du programme qui est un mot de
+  la langue d'arrivée prend un « _ », un nom qui finit par « _ » suit la même règle. `tests/test_dictionnaire.py` fait l'aller et retour de tout le dépôt.
+- **Ogmios, une feuille traduite** : la paillasse, le cube et les atomes lisent une page française cachée, ligne pour ligne (`Feuille.fr`) ; `meme_place` retrouve les morceaux d'une ligne
+  par ses signes, qui ne changent pas d'une langue à l'autre. Ses cases ne se modifient pas ; le texte, si.
+- **Ouvert** : `d["x"] sinon "texte"` sur un dictionnaire de nombres montre une adresse au lieu d'être refusé ; le type du résultat d'une réaction n'est pas deviné (`t: flottant` à écrire) ;
+  un tableau de n-uplets, un tableau de dictionnaires de textes sont refusés ; les messages d'erreur ne sont qu'en français ; tisser 5 785 faces prend 7,7 s ici, dont 3 à apaiser les croix.
+- Tests : `tests/test_revision.py`, `tests/test_dictionnaire.py`, `tests/test_ogmios.py`, `tests/gobatix/epreuve.vtx` (les arêtes courbes). Version 960.

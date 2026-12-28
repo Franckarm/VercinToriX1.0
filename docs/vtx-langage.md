@@ -2832,3 +2832,65 @@ Un exemple : `taranis/carte_application.vtx`. Tests : `tests/test_carte_applicat
   NVIDIA (621.47) se trompait sur la première écriture. Rien à changer dans vos programmes ; les forger de nouveau suffit.
 
 La 0.959 est surtout celle de Gobatix : la retopologie vivante et la peau Hex (`gobatix/LISEZMOI.md`).
+
+## 49. La révision depuis la base (0.960)
+
+À partir de la 0.960, le langage n'évolue plus que dans le compilateur écrit en vtx (`vtxc/vtxc128.vtx`). `vtx128.py` et la machine Rust restent ce qu'ils sont : les
+témoins de tout ce qui existait avant. Aucun programme d'avant ne change de sens, sauf pour ce que dit ce premier tableau.
+
+**On compare et on copie le contenu, pas la place**
+
+| Écriture | Ce qu'elle fait |
+|---|---|
+| `a == b` entre deux structures, deux tableaux, deux dictionnaires | compare ce qu'ils contiennent, jusqu'au fond. Avant : leur place en mémoire. `le_meme(a, b)` demande encore si c'est le même objet |
+| `copie(t)` | copie jusqu'au fond : changer la copie ne touche plus l'original |
+| `contient(points, p)`, `indice(points, p)` | cherchent par le contenu |
+| `[[0; 3]; 3]` | trois lignes différentes, et non trois fois la même |
+
+**Les dictionnaires s'écrivent**
+
+```
+ages est { "Ana": 12, "Bel": 40 }
+ages["Cid"] = 7
+ages["Ana"] += 1
+afficher ages["Zoé"] sinon 0
+pour nom, age dans ages : afficher nom, age
+carres est { 1: 1, 2: 4, 3: 9 }          // des nombres pour clés
+```
+
+**Les formes** : une valeur qui est ceci, ou cela. La question exige tous les cas.
+
+```
+forme Figure { cercle(rayon: flottant), rectangle(l, h), vide }
+fonction aire(f: Figure): flottant :
+    rend f ?
+        cercle(r)       : 3.14 * r * r
+        rectangle(l, h) : flottant(l * h)
+        vide            : 0.0
+si figure est cercle : afficher "rond"
+```
+
+**Les tournures**
+
+- `répéter : … jusqu'à C`, `répéter jusqu'à C :`, `pour chaque x dans t faire`, `pour i allant de 1 à 3`, `fin`, `fin si`, `fin pour`, `fin fonction`.
+- `(a, b) est bornes(t)`. `p.poser(3)` : `poser(p, 3)`, quand `p` est d'une structure du programme.
+- Une fonction d'une ligne : `fonction double(x) : rend 2 * x`, `fonction signe(n) : si n < 0 { rend -1 } sinon { rend 1 }`, avec ou sans type, avec ou sans
+  `touche rien`.
+- `afficher si n > 2 { "grand" } sinon { "petit" }`, `afficher [1, 2]`, `afficher -n`.
+- `non x` sur un logique rend un logique : non inconnu reste inconnu, non variable reste variable.
+- `importer "outils.vtx" comme o`, sans point-virgule ; l'ordre des modules ne compte plus, et deux modules peuvent s'importer l'un l'autre.
+
+**Les majuscules ne comptent nulle part** : ni dans les mots du langage, ni dans les noms du programme, ni dans un module (`Fonction Triple` s'appelle
+`outils.triple`), ni dans une réaction (`-> T` et `t` sont la même liaison). Restent distincts deux noms du même endroit qui ne diffèrent que par là (`H` et `h`), et les
+textes entre guillemets.
+
+**Du C, du Python, un cahier de cours.** `vtx corriger PROG.vtx` reconnaît un programme écrit comme ailleurs (C, Python, JavaScript, Rust, « IF … THEN … ENDIF ») et le dit
+dans la grammaire de vtx ; `--annuler` le rend. Le compilateur, lui, ne devine jamais : il dit « c'est écrit comme en C » et propose la commande.
+
+**Une autre langue, sur demande.** Le français est la langue de vtx. `vtx traduire PROG.vtx norvégien` (ou `anglais`) écrit le même programme avec les mots de l'autre langue,
+à côté ; `vtx traduire PROG.norsk.vtx` le remet en français. `vtx dictionnaire` montre les 327 mots (`docs/vtx-dictionnaire.md`).
+
+**La carte graphique** : dans une boucle qui part sur la carte, `si x < t[i] { t[i] = x; }`, `si x > t[i] { t[i] = x; }` et `t[i] += x` se font d'un seul geste, en 64 bits,
+même si plusieurs calculs visent la même case (l'extension `VK_KHR_shader_atomic_int64` ; sans elle, la boucle reste au processeur, avec les mêmes nombres).
+
+**Réparé** : une promesse « touche rien » n'est plus dite rompue à cause de la fonction écrite juste après elle.
