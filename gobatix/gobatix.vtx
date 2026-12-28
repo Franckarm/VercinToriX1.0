@@ -743,7 +743,7 @@ fonction refaire_la_tresse(o: Atelier) {
     soit a = o.ar_; soit ici = w.tissee * 2 + o.peau.depliee + 1; si ici != o.rangee { o.rangee = ici; ar.ranger(w, a, o.peau.depliee); si o.peau.lue || o.peau.depliee { a.courbees = 1; } si v.carte { ar.changes(a); } a.vue_jugee = 0; }
     si !a_plat(o) && !a.courbees {
         ar.courber(m, w, a); si v.carte { ar.changes(a); }
-        dire(o, 2, f"{w.nf} faces, {w.trois + w.cinq} pôles{tenues_(o)} ; écart à la peau : {en_points(a.droit)} à plat, {en_points(a.courbe)} courbé");
+        dire(o, 2, f"{w.nf} faces, {w.trois + w.cinq} pôles{tenues_(o)} ; écart à la peau : {en_points(a.droit)} à plat, {en_points(a.courbe)} courbé{reflet_(o)}");
     }
     si v.carte { ca.tailles(u, v); } ar.image(v, m, a, 0, o.fil, w.poles && w.maniere == 2 && !o.peau.depliee, a_plat(o)); su.rafraichir_(u);
     si v.carte && !a.vue_jugee { a.vue_jugee = 1; soit fautes = ar.fautes_de_la_carte(v, a); si fautes > 0 { v.carte = 0; u.par_la_carte = 0; m.a_voir = 1; dire(o, 1, f"la carte graphique se trompe ({fautes} points sur 400) : le processeur dessine"); } }
@@ -773,7 +773,7 @@ fonction panneau_vannerie(o: Atelier, d: su.Case) {
     soit c = su.interrupteur(u, su.haut(d, 28), "Sans les creux (la coque)", w.coque); si c != w.coque { w.coque = c; w.faite = 0; } su.haut(d, 4);
     si w.maniere == 2 && !w.coque {
         soit s = su.haut(d, 30); su.etiquette(u, su.colonne(s, 0, 4, 6), "Symétrie", u.liv.brume, 0, 0);
-        pour k, n dans ["Seule", "Oui", "Non"] { soit x = [inconnu, vrai, faux][k]; si su.bouton_de(u, su.colonne(s, k + 1, 4, 6), n, w.sym == x) && w.sym != x { w.sym = x; w.faite = 0; } }
+        pour k, n dans ["Auto", "Oui", "Non"] { soit x = [inconnu, vrai, faux][k]; si su.bouton_de(u, su.colonne(s, k + 1, 4, 6), n, w.sym == x) && w.sym != x { w.sym = x; w.faite = 0; } }
     }
     su.haut(d, 16);
     titre_(o, d, "Les fichiers", si o.nom == "" { "modele" } sinon { nom_court(o.nom) });
