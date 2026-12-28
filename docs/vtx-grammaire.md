@@ -103,61 +103,33 @@ la ligne). Le programme reste le texte ; le dessin en est une vue.
 portes sur le même programme : le dessin, les phrases, le code. L'IA générative, plus tard, en ouvrirait une quatrième : dire ce qu'on veut, et
 relire les phrases qu'elle propose avant d'accepter.
 
-## 8. La suite : dire ce qui est toujours vrai (décidé le 28 décembre 2026, à faire après la 0.960)
+## 8. Ce qui vit : vaut, quand, les deux, ensemble, les broches (0.961)
 
-Le constat du créateur : hors du doute, un programme vtx se lit encore comme du Python en français. Il manque deux verbes et une réponse.
+Le constat du créateur, le 28 décembre 2026 : hors du doute, un programme vtx se lisait encore comme du Python en français. Puis, le même jour : « imagine un module Arduino qui réceptionne de
+multiples informations simultanément sur chacun des pins, sans passe de lecture infinie ».
 
 | | Ce qu'il dit | Écriture |
 |---|---|---|
-| `est` | on le sait, une fois | existe |
-| `devient` | cela change | existe |
-| **`vaut`** | c'est toujours vrai : cela suit tout seul | `aire vaut largeur * hauteur` |
-| **`quand`** | on agit au moment où on l'apprend | `quand aire > 20 : …`, `quand attaque devient variable : …` |
-| **`les deux`** | la réponse à « variable » : les paragraphes `vrai` et `faux` s'ouvrent ensemble | `variable : les deux` |
+| `est` | on le sait, une fois | `aire est 12` |
+| `devient` | cela change | `aire devient 20` |
+| `vaut` | c'est toujours vrai | `aire vaut largeur * hauteur` |
+| `quand` | on agit au moment où on l'apprend | `quand aire > 20 : …` |
+| `les deux` | la réponse à « variable » | `variable : les deux` |
+| `ensemble` | plusieurs paragraphes ouverts, côte à côte | `ensemble :` |
+| `écoute` | cela viendra de dehors, à son heure | `radio écoute "hôte:port"` |
 
-**`les deux`** (l'idée du créateur : « permettre l'ouverture simultanée de deux paragraphes, donc deux cases ») :
-1. chaque paragraphe travaille sur sa copie des valeurs, sans voir l'autre ;
-2. à la fin on les rejoint : ce sur quoi ils s'accordent est acquis, ce qui diffère reste double (« 100 ou 10 ») ;
-3. le doute reste ouvert jusqu'à ce qu'on tranche. Avec `vaut`, il se referme seul :
+Le mode d'emploi est dans `vtx-langage.md`, section 50. Les règles qui tiennent l'ensemble :
+- **Rien ne se surveille en rond.** `vaut` et `quand` : le compilateur sait où chaque valeur change. `écoute` : le système réveille le programme.
+- **Ouverts ensemble, donc sans ordre.** Deux paragraphes d'un `ensemble` ne se lisent pas l'un l'autre ; le compilateur le vérifie.
+- **Une seule photo.** Ce qui arrive au même moment change en une phrase ; un `quand` qui regarde deux broches ne voit jamais l'une neuve et l'autre vieille.
+- **Près de ce qu'il surveille.** Un `quand` est dans le même paragraphe que sa variable, une broche au premier niveau : on voit d'où cela part.
 
-```
-troupes vaut attaque ? { vrai : 100, faux : 10, inconnu : 40, variable : les deux }
-attaque devient vrai              // tranché : troupes passe à 100
-```
+**Les parentés, à dire** : les tableurs pour `vaut` ; la programmation réactive pour `quand` ; les valeurs à facettes et l'exécution symbolique, dans la recherche, pour `les deux` ; les
+interruptions des microcontrôleurs pour les broches. À vérifier avant d'écrire : qu'aucun langage courant ne réunit tout cela avec le témoin gardé.
 
-**Les règles à tenir**
-- `quand` : dans le même paragraphe que ce qu'il surveille, sinon une ligne en déclenche une autre, loin, sans qu'on le voie. Une chaîne de `quand` qui
-  tourne en rond est refusée à la compilation.
-- `vaut` : le compilateur sait où chaque valeur change, il n'y a rien à surveiller pendant que le programme tourne.
-- `les deux` : rien ne sort (écran, fichier) tant que les deux sont ouverts ; une limite au nombre de questions laissées doubles (dix à la suite : mille
-  versions), et un refus clair au-delà.
-- `pourquoi aire` répond par la formule ; `pourquoi troupes`, par les deux paragraphes et leurs témoins.
-- La paillasse les montre : `vaut` est un fil, `quand` une case qui s'allume, `les deux` deux cases allumées côte à côte.
-
-**Les parentés, à dire** : les tableurs pour `vaut` ; la programmation réactive pour `quand` ; les valeurs à facettes et l'exécution symbolique, dans la
-recherche, pour `les deux`. À vérifier avant d'écrire : qu'aucun langage courant ne réunit les trois avec le témoin gardé.
-
-**Où en est l'ébauche (branche `vtx-suite`, 28 décembre)** : `vaut` et `quand` marchent (`tests/vivre/`), et les programmes d'avant gardent leurs mots.
-- `aire vaut E` : la formule devient une fonction de ce dont elle dépend ; lire `aire` l'appelle. Elle est donc juste même quand un tableau ou un champ change
-  dans une fonction (`total vaut somme(prix)`, puis `ajouter(prix, 6)`). `pourquoi` remonte de formule en formule.
-- `quand C : …` : après chaque phrase qui change une des variables de C, le compilateur écrit la question, et le bloc si C vient de devenir vraie. Ailleurs, rien.
-  `quand x change : …` : à chaque nouvelle valeur. Un « quand » ne se déclenche pas lui-même ; deux qui se déclenchent en rond sont refusés, avec leurs lignes.
-- Reste : `arrêter` dans un `quand` (il sort aujourd'hui de la boucle où il est recopié), les boucles sur plusieurs cœurs, une réaction, Ogmios, le dictionnaire,
-  `vtx corriger`.
-
-**Comment `les deux` se fera.** Une formule qui a un « variable : les deux » sur `attaque` est double en `attaque`. La valeur double ne se range nulle part : là où on lit la
-formule, si `attaque` est variable, on la calcule deux fois, comme si `attaque` était vrai, puis faux. Une formule faite d'une formule double l'est aussi.
-| Où on la lit | Les deux calculs s'accordent | Ils diffèrent |
-|---|---|---|
-| `afficher cout` | la valeur | « 300 ou 30 » |
-| `cout + 1`, `si cout > 100` | la valeur | le programme s'arrête et dit la ligne : attaque est variable, demandez |
-| `cout sinon 0`, `cout ? { vrai(v) : … variable(a, b) : … }` | la valeur | ce que l'on a prévu |
-| `quand cout > 100` | se déclenche si c'est vrai des deux côtés | attend |
-Trois variables doubles au plus dans une formule (huit calculs). Dans une phrase (`variable : les deux` après `troupes devient 100`), les deux paragraphes travaillent sur des
-copies ; ce qui diffère à la fin, si ce n'est pas un logique, est refusé : « dites-le avec vaut ».
-
-**Ce qui existe déjà et servira** : le journal des hypothèses (`supposons` défait ce qu'une lecture a écrit), les réactions (ce qui n'est pas lié se fait
-ensemble), le témoin gardé.
+**Reste** : `arrêter` dans un `quand` (il sort de la boucle où il est recopié) ; les paragraphes d'un `ensemble` donnés à plusieurs cœurs ; des broches sur un fichier et sur un port série (un
+vrai Arduino) ; soixante-quatre broches de deux états dans un seul mot de 128 bits, comparées d'un coup ; Ogmios (`vaut` : un fil ; `quand` : une case qui s'allume ; `ensemble` : des cases côte à
+côte).
 
 ## 9. Ce qu'il reste à juger
 

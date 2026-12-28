@@ -2894,3 +2894,62 @@ dans la grammaire de vtx ; `--annuler` le rend. Le compilateur, lui, ne devine j
 même si plusieurs calculs visent la même case (l'extension `VK_KHR_shader_atomic_int64` ; sans elle, la boucle reste au processeur, avec les mêmes nombres).
 
 **Réparé** : une promesse « touche rien » n'est plus dite rompue à cause de la fonction écrite juste après elle.
+
+## 50. Ce qui vit (0.961)
+
+### `vaut` : c'est toujours vrai
+```
+largeur est 3
+hauteur est 4
+aire vaut largeur * hauteur
+largeur devient 10
+afficher aire                       // 40
+```
+`aire` n'est pas rangée : la lire la calcule. Elle ne se change pas (`aire devient 5` est refusé). `pourquoi aire` répond par la formule, puis par ce dont elle dépend.
+
+### `quand` : on agit au moment où on l'apprend
+```
+quand aire > 20 : afficher "trop grand :", aire        // une fois, quand cela devient vrai
+quand aire change : afficher "maintenant", aire        // à chaque nouvelle valeur
+```
+Il s'écrit dans le même paragraphe que ce qu'il surveille, après sa première valeur. Le compilateur sait où ces variables changent : il regarde là, et nulle part ailleurs. Un `quand` ne se
+déclenche pas lui-même ; deux qui se déclenchent en rond sont refusés, avec leurs lignes.
+
+### `les deux` : la réponse à « variable »
+- **Dans une formule**, la valeur est double : `troupes vaut attaque ? { vrai : 100, faux : 10, inconnu : 40, variable : les deux }`. `afficher troupes` montre « 100 ou 10 ». Un calcul s'arrête
+  et le dit, sauf si l'on a prévu quoi faire (`troupes sinon 0`, `troupes ? { … }`). `quand troupes > 5` attend que ce soit vrai des deux côtés. Trois variables doubles au plus.
+- **Là où l'on agit**, les deux paragraphes s'ouvrent, et ce qu'ils affichent se lit côte à côte.
+
+### `ensemble` : autant de paragraphes que l'on veut
+```
+ensemble :
+    "les guetteurs" :
+        pour nom dans ["Ana", "Bel"] : afficher nom, "veille"
+    si eau > 9 : afficher "la digue lâche"
+    si vent > 50 : afficher "on rentre les bêtes"
+```
+Chacun a son titre, ou sa condition : il n'est ouvert que si elle est vraie, et plusieurs peuvent l'être à la fois. Une colonne chacun ; au-delà de 110 lettres, les suivantes passent dessous. Aucun
+ne passe avant l'autre : ce que l'un change, un autre ne peut ni le lire ni le changer, le compilateur le refuse. (Aujourd'hui, le même cœur les joue l'un après l'autre ; cette règle permettra
+de les donner à plusieurs.)
+
+### Les broches : `écoute`, `parle`, `se tait`
+```
+ligne écoute le clavier
+radio écoute "localhost:7000"
+tic écoute toutes les 500 ms
+quand radio parle : afficher "radio :", radio          // à chaque ligne reçue, même la même
+quand ligne change : afficher "nouvelle :", ligne      // seulement si elle est différente
+quand radio se tait : afficher "la liaison est coupée"
+```
+Le programme se lit d'abord de haut en bas. Puis, au lieu de finir, il s'endort, et le système le réveille dès que l'une des broches parle. Il ne va pas les voir l'une après l'autre. Ce qui est
+arrivé au même moment change en une seule phrase, puis les `quand` regardent.
+- Une source : le clavier, une liaison du réseau (ligne par ligne), ou une durée (ms, secondes, minutes, heures). Seize broches au plus, au premier niveau du programme.
+- `radio se tait` écrit seul : on ne l'écoute plus. Une liaison impossible se tait tout de suite.
+- Le programme finit quand plus personne ne peut parler, ou avec `quitter(0)`. Des minuteries seules le tiennent éveillé ; à côté d'une broche qui s'est tue, non.
+- Mesuré : trois minuteries guettées pendant deux secondes. En rond, 17 millions de tours et un cœur entier ; avec des broches, 7 millisecondes de calcul.
+- Sous Linux, un seul appel (`poll`) guette toutes les broches. Windows ne sait pas guetter ensemble un clavier, un tube et une liaison : chacune a son lecteur, un fil qui dort.
+- `attendre(ms)` ne tourne plus en rond non plus.
+
+### Un module est un seul module
+Deux modules qui en importent un troisième sous le même nom partagent le même, même si le programme ne l'importe pas. (Avant : une copie chacun, sans mémoire commune, ou « ce cube recouvre les
+fréquences d'un autre ».)

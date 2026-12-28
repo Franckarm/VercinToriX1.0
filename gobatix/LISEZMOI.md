@@ -40,6 +40,10 @@ pièce en polygones, au nombre voulu, et écrit ses fichiers : `.glb` (jeux, Ble
 
 - **Suivre les formes** : des quadrilatères rangés le long des formes et des arêtes vives. C'est la retopologie, celle que l'on veut pour animer ou pour texturer. « Adaptés » met plus
   de polygones là où il y a du détail ; « Réguliers », partout les mêmes.
+- **Le tissu tient à la pièce** (0.961) : avant de tisser, Gobatix trouve l'ossature, les arêtes vives et les coins, même adoucis. Le tissu est tendu dessus : une ligne de faces passe sur chaque
+  arête et n'en sort pas, et les pôles vont se loger dans les coins, comme les pentamères d'un virus sur ses sommets. Un sommet garde la pente de l'endroit où il est né : une lame garde sa largeur.
+  La tranche d'une planche, plus mince qu'une face, en a quand même une rangée ; une rainure plus fine qu'une face est oubliée. Si un bout de la pièce manque, Gobatix recommence, en ne tenant que
+  les plus longues arêtes. En bas de la fenêtre : combien d'arêtes vives sont tenues. Essayez les recettes « engrenage » et « escalier ».
 - **La peau Hex** : le tissu porte la forme, le détail se dit en chiffres, un par point. Avec 6 000 faces, on voit 96 000 petits carrés, et le fichier `.peau` pèse une centaine de Ko. Il se
   rouvre dans Gobatix. Allumée, les autres fichiers (`.glb`, `.obj`…) s'écrivent avec tout ce détail ; éteinte, avec le tissu seul.
 - **Montrer les pôles** : les sommets où se rejoignent trois faces (en or), ou cinq (en bleu). Moins il y en a, plus le tissu est calme.
