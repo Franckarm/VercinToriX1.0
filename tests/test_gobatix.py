@@ -149,7 +149,7 @@ def clic(x, y):
     return "".join("souris %d %d %d\n" % (x, y, k) for k in (0, 1, 0))
 
 
-open(g, "w", encoding="utf-8").write("druide un menhir\n" + clic(759, 24) + clic(938, 153) + "dire\n" + clic(1144, 312) + "souris 500 400 0\ndire\nphoto peau1.ppm\n" + clic(1030, 623) + "dire\n" + clic(1030, 455)
+open(g, "w", encoding="utf-8").write("druide un menhir\n" + clic(759, 24) + clic(938, 153) + "dire\n" + clic(1144, 312) + "souris 500 400 0\ndire\nphoto peau1.ppm\n" + clic(1030, 657) + "dire\n" + clic(1030, 489)
                                      + "dire\nsouris 500 400 0\nouvrir modele.peau\nsouris 500 400 0\ndire\n")
 r = jouer(exe, "-", "--scenario", g, "brut", "large", "plein")
 dites = [l for l in r.stdout.splitlines() if "; gestes" in l]

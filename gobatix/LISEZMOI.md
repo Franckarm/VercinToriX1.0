@@ -45,7 +45,7 @@ pièce en polygones, au nombre voulu, et écrit ses fichiers : `.glb` (jeux, Ble
   La tranche d'une planche, plus mince qu'une face, en a quand même une rangée ; une rainure plus fine qu'une face est oubliée. Si un bout de la pièce manque, Gobatix recommence, en ne tenant que
   les plus longues arêtes. En bas de la fenêtre : combien d'arêtes vives sont tenues. Essayez les recettes « engrenage » et « escalier ».
 - **La symétrie** (0.961) : une pièce qui est son propre reflet n'est tissée qu'à moitié ; avec deux miroirs, au quart ; avec trois, au huitième. Le reste est son reflet, au point près, et une
-  ligne d'arêtes court juste au milieu. « Seule » : Gobatix regarde lui-même, et garde la pièce entière si elle est mieux tissée ainsi. « Oui » : reflétée de gauche à droite, même si elle est mince
+  ligne d'arêtes court juste au milieu. « Auto » : Gobatix regarde lui-même, et garde la pièce entière si elle est mieux tissée ainsi. « Oui » : reflétée de gauche à droite, même si elle est mince
   (un casque, une lame) ou un peu différente d'un côté à l'autre. « Non » : jamais. Un bouton d'un seul côté se voit : ce miroir-là ne sert pas.
 - **La peau Hex** : le tissu porte la forme, le détail se dit en chiffres, un par point. Avec 6 000 faces, on voit 96 000 petits carrés, et le fichier `.peau` pèse une centaine de Ko. Il se
   rouvre dans Gobatix. Allumée, les autres fichiers (`.glb`, `.obj`…) s'écrivent avec tout ce détail ; éteinte, avec le tissu seul.
