@@ -7158,6 +7158,96 @@ fonction __car_t(t, i, ligne) {
 }
 // t[a..b] : un morceau d'un tableau ; [v; n] : n fois la valeur v ; pour … par -k : combien de tours
 fonction __tranche(t, a, b) { retour tranche(t, a, b); }
+// 0.960 : le contenu de deux tableaux, une copie qui ne partage rien (n : combien de tableaux les uns dans les autres)
+fonction __pareil_tab(a, b, n) {
+    si a == b { retour 1; }
+    si a == 0 || b == 0 { retour 0; }
+    soit k = longueur(a);
+    si k != longueur(b) { retour 0; }
+    pour i dans 0..k {
+        si a[i] != b[i] { si n < 2 { retour 0; } si __pareil_tab(a[i], b[i], n - 1) == 0 { retour 0; } }
+    }
+    retour 1;
+}
+fonction __pareil_tab_t(a, b, n) {
+    si a == b { retour 1; }
+    si a == 0 || b == 0 { retour 0; }
+    soit k = longueur(a);
+    si k != longueur(b) { retour 0; }
+    pour i dans 0..k {
+        si n > 1 { si __pareil_tab_t(a[i], b[i], n - 1) == 0 { retour 0; } } sinon si texte_egal(a[i], b[i]) == 0 { retour 0; }
+    }
+    retour 1;
+}
+fonction __pareil_tab_x(a, b, n) {
+    si a == b { retour 1; }
+    si a == 0 || b == 0 { retour 0; }
+    soit k = longueur(a);
+    si k != longueur(b) { retour 0; }
+    pour i dans 0..k {
+        si n > 1 { si __pareil_tab_x(a[i], b[i], n - 1) == 0 { retour 0; } }
+        sinon si comme_flottant_petuar(a[i]) != comme_flottant_petuar(b[i]) { retour 0; }
+    }
+    retour 1;
+}
+fonction __pareil_tab_f(a, b, n) {
+    si a == b { retour 1; }
+    si a == 0 || b == 0 { retour 0; }
+    soit k = longueur(a);
+    si k != longueur(b) { retour 0; }
+    pour i dans 0..k {
+        si n > 1 { si __pareil_tab_f(a[i], b[i], n - 1) == 0 { retour 0; } }
+        sinon si comme_flottant(a[i]) != comme_flottant(b[i]) { retour 0; }
+    }
+    retour 1;
+}
+fonction __copie_tab(t, n) {
+    si t == 0 { retour 0; }
+    soit r = copie(t);
+    si n > 1 { pour i dans 0..longueur(r) { r[i] = __copie_tab(r[i], n - 1); } }
+    retour r;
+}
+fonction __rang_tab(t, v, n) { pour i dans 0..longueur(t) { si __pareil_tab(t[i], v, n) { retour i; } } retour (0 - 1); }
+fonction __rang_tab_t(t, v, n) { pour i dans 0..longueur(t) { si __pareil_tab_t(t[i], v, n) { retour i; } } retour (0 - 1); }
+// deux dictionnaires : les mêmes clés, et pour chacune la même valeur et ce qu'on en sait (q : 1, les valeurs sont des textes)
+fonction __pareil_dico(a, b, q) {
+    si a == b { retour 1; }
+    si a == 0 || b == 0 { retour 0; }
+    soit p = a & 281474976710655;
+    soit o = b & 281474976710655;
+    si @3[p] != @3[o] || @3[p + 5] != @3[o + 5] { retour 0; }
+    pour k dans 0..@3[p + 1] {
+        si __prise(p, k) {
+            soit j = __place(b, @3[@3[p + 2] + k]);
+            si __prise(o, j) == 0 || @3[@3[p + 4] + k] != @3[@3[o + 4] + j] { retour 0; }
+            soit x = @3[@3[p + 3] + k];
+            soit y = @3[@3[o + 3] + j];
+            si x != y { si q != 1 { retour 0; } si texte_egal(x, y) == 0 { retour 0; } }
+        }
+    }
+    retour 1;
+}
+fonction __copie_dico(d) {
+    si d == 0 { retour 0; }
+    soit p = d & 281474976710655;
+    soit r = __dico(@3[p + 5]);
+    pour k dans 0..@3[p + 1] {
+        si __prise(p, k) {
+            soit i = __case(r, @3[@3[p + 2] + k]);
+            soit o = r & 281474976710655;
+            @3[@3[o + 3] + i] = @3[@3[p + 3] + k];
+            @3[@3[o + 4] + i] = @3[@3[p + 4] + k];
+        }
+    }
+    retour r;
+}
+// d[c] : la valeur de cette clé ; si elle n'y est pas, la machine s'arrête et dit la ligne (le service 63)
+fonction __trouver_la(d, cle, lieu) {
+    si existe(d, cle) == 0 { __service(63, lieu); }
+    retour trouver(d, cle);
+}
+fonction __cles_nb(d) { si d == 0 { retour 0; } retour @3[d & 281474976710655]; }
+fonction le_meme(a, b) { retour a == b; }
 fonction __etendre(t, n) {
     si n == 0 { retirer(t); retour t; }
     soit v = t[0];

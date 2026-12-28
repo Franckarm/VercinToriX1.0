@@ -8,7 +8,7 @@ importer "fischer.vtx" comme fi;
 structure Mol { nom: texte, l, l1, atomes: texte[], rangs: entier[], lignes: entier[], sig, masse, col, rang, role: texte, jumeau: texte }
 // les paragraphes de p, dans l'ordre ; le programme lui-même (ce qui est écrit hors de tout paragraphe) en dernier
 fonction molecules(q: li.Lecture, p: texte[], connues: entier[]): Mol[] {
-    soit r: Mol[] = []; soit l = copie(q.blocs); si li.il_y_a_un_programme(q, p) { ajouter(l, li.le_programme()); }
+    soit r: Mol[] = []; soit l = concatener(q.blocs, []); si li.il_y_a_un_programme(q, p) { ajouter(l, li.le_programme()); }
     soit vus = dico_nombres(); soit garde = q.rangs;
     pour i, b dans l {
         soit a = li.atomes_de(q, p, b); soit t: texte[] = [];
