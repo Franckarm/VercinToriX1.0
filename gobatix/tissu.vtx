@@ -150,37 +150,37 @@ fonction remonter(w: Tissu, s) {
 // ---- redresser : les vraies distances des côtés d'un triangle, dites chacune dans sa croix, ne se referment pas tout à fait : la peau est courbe, et les croix tournent. On cherche les distances
 // les plus proches des vraies qui se referment partout : la plus douce des cartes. Triangle après triangle, ce qui manque est partagé entre ses côtés, un peu plus qu'il ne faudrait (cela
 // va bien plus vite) ; les trois côtés d'un pôle, eux, valent zéro
-cube vrais_ @2 frequence 130;                  // par côté : ses deux distances, en 1/65536 de pas, puis s'il est tenu ; en TROIS : par triangle, ses côtés et leurs quarts ; en RANGES : les mêmes, par teinte
-constante TROIS = 1 << 23;
-fonction part_(l) { retour [0, 65536, 58000, 39000][l]; }                                    // de ce qui manque, la part de chaque côté libre (un, deux, trois), un peu plus qu'il ne faudrait
-constante RANGES = 3 << 22; constante PIRES = TROIS - (1 << 16);
+cube vrais_ @2 frequence 130;                  // par côté, un mot : ses deux distances (32 bits chacune, en 1/65536 de pas) ; en TENUS : ce qui est tenu, puis les teintes prises ; en TROIS : par triangle, deux mots (ses trois côtés ; leurs quarts, ce qu'ils tiennent, les parts) ; en RANGES : les mêmes, par teinte
+constante TENUS = 1 << 22; constante TROIS = 2 << 22; constante RANGES = 3 << 22; constante PIRES = TENUS - (1 << 16);
+fonction part_(l) { retour si l > 1 { si l == 3 { 42400 } sinon { 63600 } } sinon { l << 16 }; }                     // de ce qui manque, la part de chaque côté libre (un, deux, trois), un peu plus qu'il ne faudrait
 fonction redresser_lot(x0, x1, voir, ou_) {
     soit pire = 0;
     pour x dans x0..x1 {
-        soit o = RANGES + 4 * x; soit u = 0; soit v = 0;
-        pour k dans o..o + 3 { soit e = @vrais_[k]; soit r = e & 3; e = e & ~3; soit a = @vrais_[e]; soit b = @vrais_[e + 1]; si r == 0 { u += a; v += b; } sinon si r == 1 { u -= b; v += a; } sinon si r == 2 { u -= a; v -= b; } sinon { u += b; v -= a; } }
-        pire = max(pire, max(abs(u), abs(v))); soit l = @vrais_[o + 3]; u = u * (l >> 32) .>> 16; v = v * (l & 0xFFFFFFFF) .>> 16;
-        pour k dans o..o + 3 { soit e = @vrais_[k]; soit r = e & 3; e = e & ~3; soit f = @vrais_[e + 2]; si f == 3 { continuer; } soit a = u; soit b = v; si r == 1 { a = v; b = 0 - u; } sinon si r == 2 { a = 0 - u; b = 0 - v; } sinon si r == 3 { a = 0 - v; b = u; } si f & 2 == 0 { @vrais_[e] = @vrais_[e] - a; } si f & 1 == 0 { @vrais_[e + 1] = @vrais_[e + 1] - b; } }
+        soit s = @vrais_[RANGES + 2 * x]; soit q = @vrais_[RANGES + 2 * x + 1]; soit u = 0; soit v = 0;
+        pour k dans 0..3 { soit w = @vrais_[(s >> (21 * k)) & 0x1FFFFF]; soit a = w .>> 32; soit b = (w << 32) .>> 32; soit r = (q >> (4 * k)) & 3; si r == 0 { u += a; v += b; } sinon si r == 1 { u -= b; v += a; } sinon si r == 2 { u -= a; v -= b; } sinon { u += b; v -= a; } }
+        pire = max(pire, max(abs(u), abs(v))); u = u * part_((q >> 12) & 3) .>> 16; v = v * part_((q >> 14) & 3) .>> 16;
+        pour k dans 0..3 { soit t = (q >> (4 * k)) & 15; si t >> 2 == 3 { continuer; } soit r = t & 3; soit a = u; soit b = v; si r == 1 { a = v; b = 0 - u; } sinon si r == 2 { a = 0 - u; b = 0 - v; } sinon si r == 3 { a = 0 - v; b = u; } si t & 8 != 0 { a = 0; } si t & 4 != 0 { b = 0; } soit e = (s >> (21 * k)) & 0x1FFFFF; soit w = @vrais_[e]; @vrais_[e] = (((w .>> 32) - a) << 32) | ((w - b) & 0xFFFFFFFF); }
     }
     si voir { @vrais_[ou_] = max(@vrais_[ou_], pire); }
 }
 fonction redresser(w: Tissu, tours) {
-    jeter_cube(2, 130); pour i dans 0..w.nc { soit o = CO * i; soit f = si @cotes_[o + CLOS] != 0 { 3 } sinon { @cotes_[o + TENU_] }; @vrais_[4 * i + 2] = f; @vrais_[4 * i] = si f & 2 != 0 { 0 } sinon { @cotes_[o + VU_] << 8 }; @vrais_[4 * i + 1] = si f & 1 != 0 { 0 } sinon { @cotes_[o + VU_ + 1] << 8 }; }
-    soit n = 0;
+    jeter_cube(2, 130);
+    pour i dans 0..w.nc { soit o = CO * i; soit f = si @cotes_[o + CLOS] != 0 { 3 } sinon { @cotes_[o + TENU_] }; @vrais_[TENUS + i] = f; @vrais_[i] = (si f & 2 != 0 { 0 } sinon { @cotes_[o + VU_] << 40 }) | (si f & 1 != 0 { 0 } sinon { (@cotes_[o + VU_ + 1] << 8) & 0xFFFFFFFF }); }
+    // quatre teintes au plus, ou presque : deux triangles de la même ne partagent aucun côté, on les redresse donc à plusieurs, toujours avec le même résultat
+    soit n = 0; soit combien = tableau(8);
     pour x dans 0..w.nt {
-        si @trios[TR * x + POLE] != 0 { continuer; } soit o = TROIS + 4 * n; soit lu = 0; soit lv = 0;
-        pour k dans 0..3 { soit d = @trios[TR * x + COTE + k]; soit r = 4 - (vers_le_coin(x, k) & 3) + si d & 1 == 1 { 2 + @cotes_[CO * (d >> 1) + QU] } sinon { 0 }; soit f = @vrais_[4 * (d >> 1) + 2]; si r & 1 == 1 { f = [0, 2, 1, 3][f]; } lu += f & 2 == 0; lv += f & 1 == 0; @vrais_[o + k] = ((d >> 1) << 2) | (r & 3); }
-        si lu + lv > 0 { @vrais_[o + 3] = (part_(lu) << 32) | part_(lv); n += 1; }
+        si @trios[TR * x + POLE] != 0 { continuer; } soit s = 0; soit q = 0; soit lu = 0; soit lv = 0; soit pris = 0;
+        pour k dans 0..3 { soit d = @trios[TR * x + COTE + k]; soit r = (4 - (vers_le_coin(x, k) & 3) + si d & 1 == 1 { 2 + @cotes_[CO * (d >> 1) + QU] } sinon { 0 }) & 3; soit g = @vrais_[TENUS + (d >> 1)]; soit f = g & 3; pris = pris | (g >> 2); s = s | ((d >> 1) << (21 * k)); q = q | ((r | (f << 2)) << (4 * k)); si r & 1 == 1 { f = [0, 2, 1, 3][f]; } lu += f & 2 == 0; lv += f & 1 == 0; }
+        si lu + lv == 0 { continuer; } soit t = 0; tantque pris >> t & 1 { t += 1; } pour k dans 0..3 { soit e = TENUS + ((s >> (21 * k)) & 0x1FFFFF); @vrais_[e] = @vrais_[e] | (4 << t); }
+        @vrais_[TROIS + 2 * n] = s; @vrais_[TROIS + 2 * n + 1] = q | (lu << 12) | (lv << 14) | (t << 16); combien[t] = combien[t] + 1; n += 1;
     }
-    // quatre teintes au plus : deux triangles de la même ne partagent aucun côté, on les redresse donc à plusieurs, toujours avec le même résultat
-    soit combien = tableau(8); pour x dans 0..n { soit o = TROIS + 4 * x; soit pris = 0; pour k dans 0..3 { pris = pris | @vrais_[(@vrais_[o + k] & ~3) + 3]; } soit t = 0; tantque pris >> t & 1 { t += 1; } pour k dans 0..3 { soit e = (@vrais_[o + k] & ~3) + 3; @vrais_[e] = @vrais_[e] | (1 << t); } @vrais_[o] = @vrais_[o] | (t << 60); combien[t] = combien[t] + 1; }
-    soit debuts = tableau(8); soit ou_ = tableau(8); pour t dans 1..8 { debuts[t] = debuts[t - 1] + combien[t - 1]; ou_[t] = debuts[t]; } pour x dans 0..n { soit o = TROIS + 4 * x; soit t = @vrais_[o] >> 60; soit q = RANGES + 4 * ou_[t]; ou_[t] = ou_[t] + 1; pour k dans 0..4 { @vrais_[q + k] = @vrais_[o + k]; } @vrais_[q] = @vrais_[q] & ((1 << 60) - 1); }
+    soit debuts = tableau(8); soit ou_ = tableau(8); pour t dans 1..8 { debuts[t] = debuts[t - 1] + combien[t - 1]; ou_[t] = debuts[t]; } pour x dans 0..n { soit t = @vrais_[TROIS + 2 * x + 1] >> 16; soit o = RANGES + 2 * ou_[t]; ou_[t] = ou_[t] + 1; @vrais_[o] = @vrais_[TROIS + 2 * x]; @vrais_[o + 1] = @vrais_[TROIS + 2 * x + 1]; }
     pour tour dans 0..tours {
-        soit voir = tour & 7 == 7; si voir { pour l dans 0..(n >> 9) + 9 { @vrais_[PIRES + l] = 0; } }
-        pour t dans 0..8 { si combien[t] == 0 { continuer; } soit a = debuts[t]; soit b = a + combien[t]; pour lot dans 0..(b - a + 511) >> 9 en bandes { redresser_lot(a + (lot << 9), min(b, a + ((lot + 1) << 9)), voir, PIRES + lot); } }
-        si voir { soit pire = 0; pour l dans 0..(n >> 9) + 9 { pire = max(pire, @vrais_[PIRES + l]); } si pire < 4096 { arrêter; } }
+        soit voir = tour & 7 == 7; si voir { pour l dans 0..(n >> 11) + 9 { @vrais_[PIRES + l] = 0; } }
+        pour t dans 0..8 { si combien[t] == 0 { continuer; } soit a = debuts[t]; soit b = a + combien[t]; pour lot dans 0..(b - a + 2047) >> 11 en bandes { redresser_lot(a + (lot << 11), min(b, a + ((lot + 1) << 11)), voir, PIRES + lot); } }
+        si voir { soit pire = 0; pour l dans 0..(n >> 11) + 9 { pire = max(pire, @vrais_[PIRES + l]); } si pire < 4096 { arrêter; } }
     }
-    pour i dans 0..w.nc { @cotes_[CO * i + VU_] = (@vrais_[4 * i] + 128) .>> 8; @cotes_[CO * i + VU_ + 1] = (@vrais_[4 * i + 1] + 128) .>> 8; }
+    pour i dans 0..w.nc { soit e = @vrais_[i]; @cotes_[CO * i + VU_] = ((e .>> 32) + 128) .>> 8; @cotes_[CO * i + VU_ + 1] = (((e << 32) .>> 32) + 128) .>> 8; }
 }
 // ---- accorder : la grille n'est pas encore posée ; chaque nœud ne sait que son écart au point le plus proche. Il l'accorde à ceux de ses voisins, à un nombre entier de pas près
 fonction accorder_noeud(i) {
