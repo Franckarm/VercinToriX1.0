@@ -1,0 +1,21 @@
+språk norsk
+// une remarque : si sinon tant que afficher
+/* une autre, afficher /* dedans */ */
+Konstant PAS = 3
+grand: heltall_64 er 7
+sum_ er kvadratrot(16.0)         // « sum » est un mot anglais, « er » un mot norvégien : des noms, ici
+sum__ er 2
+er_ er 5
+mot er "afficher si vrai"
+Vis mot, f"{store_bokstaver(mot)} et {{si}} {er_ + PAS} {lengde("si")}"
+attaque er sann ifølge "le guet"
+så lenge sum__ < 4 : sum__ blir sum__ + 1
+gjenta 2 ganger :
+    VIS adn"ACGT", 'a', #FF0000FF, 1.5e3
+funksjon doubler(n: heltall): heltall rører ingenting :
+    gir 2 * n
+for i fra 1 til 3 :
+    hvis i er ikke 2 : vis doubler(i), sum_, sum__, grand
+attaque ?
+    sann  : vis "oui"
+    annet : vis "non"

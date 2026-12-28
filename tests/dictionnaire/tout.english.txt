@@ -1,0 +1,21 @@
+language english
+// une remarque : si sinon tant que afficher
+/* une autre, afficher /* dedans */ */
+Constant PAS = 3
+grand: integer_64 is 7
+sum_ is sqrt(16.0)         // « sum » est un mot anglais, « er » un mot norvégien : des noms, ici
+sum__ is 2
+er is 5
+mot is "afficher si vrai"
+Show mot, f"{uppercase(mot)} et {{si}} {er + PAS} {length("si")}"
+attaque is true according to "le guet"
+as long as sum__ < 4 : sum__ becomes sum__ + 1
+repeat 2 times :
+    SHOW adn"ACGT", 'a', #FF0000FF, 1.5e3
+function doubler(n: integer): integer touches nothing :
+    gives 2 * n
+for i from 1 to 3 :
+    if i is not 2 : show doubler(i), sum_, sum__, grand
+attaque ?
+    true  : show "oui"
+    otherwise : show "non"

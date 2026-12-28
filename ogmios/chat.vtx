@@ -10,7 +10,7 @@ structure Chat { dits: Dit[], saisie: texte, attend, depuis, vu, cle, nemeton: t
 
 fonction neuf(): Chat {
     soit c = Chat { dits: [], saisie: "", nemeton: "", fin_: 1 };
-    dire(c, 1, 2, "Je lis ton programme et ce qu'il laisse. Demande-moi « aide », « conseils », « sante », « rythmes »… ou prends un des boutons.");
+    dire(c, 1, 2, "Je lis ton programme et ce qu'il laisse. Demande-moi « aide », « conseils », « traduis en norvégien »… ou prends un des boutons.");
     retour c;
 }
 fonction dire(c: Chat, de, etat, t: texte) { ajouter(c.dits, Dit { de: de, etat: etat, t: t, plis: [] }); c.fin_ = 1; }

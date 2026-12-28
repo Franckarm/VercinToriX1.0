@@ -278,4 +278,20 @@ for n in ("q-0001.txt", "q-0002.txt"):
 subprocess.run([LUGUS, os.path.join(racine, "druide", "parloir.vtx")], input=nem2 + "/\n" + b2 + "/\n--essai\n", capture_output=True, text=True, timeout=600)
 ra, rb = (open(os.path.join(b2, n), encoding="utf-8").read() if os.path.exists(os.path.join(b2, n)) else "" for n in ("r-0001.txt", "r-0002.txt"))
 dire("ta clé est posée" in ra and "ce que je comprends" in rb, "le Druide accepte le chat : la clé posée, l'aide", ra + rb)
+
+# ---- 8. 0.960 : « traduis en norvégien » : sur une feuille à part ; les atomes sont ceux du programme en français ; elle ne se lance pas ; elle revient la même
+SRC = "n est 0\nrépéter 3 fois :\n    n devient n + 1\nsi n == 3 : afficher \"oui\", n\n"
+ecrire("tr.vtx", SRC)
+t = jouer("tr.vtx", ["dire", "chat Traduis en norvégien", "dire", "menu 301", "dire", "chat remets-la en français", "dire"])
+
+
+def atomes(x):
+    return [(int(l.split()[1]), l.split()[2]) for l in x.split("\n") if l.startswith("case ") and not l.startswith("case 0 ")]
+
+
+NO = "språk norsk\nn er 0\ngjenta 3 ganger :\n    n blir n + 1\nhvis n == 3 : vis \"oui\", n\n"
+dire(len(t) == 4 and NO in t[1] and "tr.norsk.vtx" in t[1], "« traduis en norvégien » : le Druide le dit sur une feuille à part", t[1][:400] if len(t) > 1 else t)
+dire(len(t) == 4 and atomes(t[0]) and [(l + 1, a) for l, a in atomes(t[0])] == atomes(t[1]), "la paillasse y voit les mêmes atomes, une ligne plus bas", (atomes(t[0]), atomes(t[1])) if len(t) > 1 else t)
+dire(len(t) == 4 and "ne lit que le français" in t[2] and lire("tr.vtx") == SRC, "elle ne se lance pas ; l'original n'a pas changé", t[2][:400] if len(t) > 2 else t)
+dire(len(t) == 4 and "tr.francais.vtx" in t[3] and SRC in t[3], "remise en français : la même", t[3][:400] if len(t) > 3 else t)
 fin()

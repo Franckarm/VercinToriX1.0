@@ -13,7 +13,7 @@ structure Paillasse {
     jumeau: texte,                                                  // un autre paragraphe qui fait la même chose, s'il y en a un
     lu: li.Lecture,
     sorte, bloc, nom: texte, resultat: texte, cases: li.Case_[], vagues,
-    colx: entier[], coll: entier[], px, py, choix, tire, tx, ty, tn: texte, tsrc, vers_c, version, tout, edite, ed_d, ed_f, boite: texte, dit: texte, cible, cible_h, menu_: entier[]        // menu_ : les modèles que montre le menu « + case »
+    colx: entier[], coll: entier[], px, py, choix, tire, tx, ty, tn: texte, tsrc, vers_c, version, tout, edite, ed_d, ed_f, boite: texte, dit: texte, cible, cible_h, fige, fr: pg.Page, menu_: entier[]        // menu_ : les modèles que montre le menu « + case »
 }
 fonction neuve(): Paillasse { retour Paillasse { jumeau: "", lu: li.lecture([]), cases: [], colx: [], coll: [], nom: "", resultat: "", tn: "", boite: "", dit: "", menu_: [], version: -1, edite: -1, bloc: -1 }; }
 
@@ -140,7 +140,8 @@ fonction lire_programme(q: Paillasse, p: pg.Page) {
     faire_vagues(q);
 }
 // relue si le texte ou le curseur a changé
-fonction relire(q: Paillasse, p: pg.Page) {
+fonction relire(q: Paillasse, vraie: pg.Page) {
+    soit p = si q.fige { q.fr } sinon { vraie }; si q.fige { p.l = vraie.l; p.c = vraie.c; p.version = vraie.version; }
     si q.version != p.version { q.lu.blocs = li.lire_blocs(pg.textes(p)); }
     soit b = -1;
     si !q.tout {
@@ -151,7 +152,28 @@ fonction relire(q: Paillasse, p: pg.Page) {
     si q.bloc != b { q.px = 0; q.py = 0; q.choix = 0; }
     q.version = p.version; q.bloc = b;
     si b == -1 { lire_programme(q, p); } sinon si b == -2 { lire_bloc(q, p, li.le_programme()); } sinon { lire_bloc(q, p, q.lu.blocs[b]); }
+    comme_elle_est_ecrite(q, vraie);
     q.choix = min(q.choix, longueur(q.cases));
+}
+// une feuille dite dans une autre langue : lue en français (q.fr, la même ligne pour ligne), montrée comme elle est écrite. Les signes, eux, ne changent pas d'une
+// langue à l'autre : ils disent où sont les morceaux d'une ligne
+fonction signe_(x) { retour x != ' ' && x != '\'' && !pg.de_nom(x); }
+fonction meme_place(fr: texte, t: texte, k, fin_) {
+    si fin_ && k >= li.fin_code(fr) { retour li.fin_code(t); }
+    soit n = 0; pour i dans 0..min(k, longueur(fr)) { si signe_(car(fr, i)) { n += 1; } }
+    soit i = 0; tantque i < longueur(t) && n > 0 { si signe_(car(t, i)) { n -= 1; } i += 1; }
+    si !fin_ { tantque i < longueur(t) && car(t, i) == ' ' { i += 1; } retour i; }
+    si k > 0 && signe_(car(fr, k - 1)) { retour i; }
+    tantque i < longueur(t) && !signe_(car(t, i)) { i += 1; }
+    tantque i > 0 && car(t, i - 1) == ' ' { i -= 1; }
+    retour i;
+}
+fonction comme_elle_est_ecrite(q: Paillasse, p: pg.Page) {
+    si !q.fige { retour; }
+    pour k dans q.cases { si k.l >= 0 && k.l < longueur(p.lignes) {
+        soit fr = q.fr.lignes[k.l].t; soit t = p.lignes[k.l].t;
+        k.d = meme_place(fr, t, k.d, 0); k.f = max(k.d, meme_place(fr, t, k.f, 1)); k.entrees = []; k.sorties = [];
+    } }
 }
 
 // ---- les places
@@ -206,6 +228,7 @@ fonction deplier_pour(q: Paillasse, p: pg.Page, i, j) {
     si deplier(q, p, max(a, b)) | (a != b && deplier(q, p, min(a, b))) { soit w = q.bloc; soit c0 = q.px; soit c1 = q.py; q.version = -1; pg.poser_curseur(p, p.l, p.c, 0); relire_bloc(q, p, w); q.px = c0; q.py = c1; }
 }
 fonction relire_bloc(q: Paillasse, p: pg.Page, b) {
+    si q.fige { q.version = -1; relire(q, p); retour; }
     q.lu.blocs = li.lire_blocs(pg.textes(p)); q.version = p.version; q.bloc = b;
     si b == -1 { lire_programme(q, p); } sinon si b == -2 { lire_bloc(q, p, li.le_programme()); } sinon { lire_bloc(q, p, q.lu.blocs[b]); }
 }
@@ -415,7 +438,7 @@ fonction montrer(u: su.Su, place: su.Case, q: Paillasse, p: pg.Page) {
     soit avant_ = q.tout || q.bloc == -1; soit apres_ = su.onglets(u, su.case_(h.x, h.y, h.l - 130, 34), [t0, si h.l < 520 { "Tous" } sinon { "Tous les paragraphes" }], avant_);
     si apres_ != avant_ { q.tout = apres_; }                               // une page vide montre tout le programme, sans que ce soit un choix
     soit plus = su.case_(h.x + h.l - 118, h.y + 4, 108, 26);
-    si q.bloc != -1 { si su.bouton(u, plus, "+ case") { ouvrir_palette(u, q, p, plus.x - 80, plus.y + 30); } } sinon si su.bouton(u, plus, "+ réaction") { ajouter_reaction(q, p); relire(q, p); }
+    si q.fige { } sinon si q.bloc != -1 { si su.bouton(u, plus, "+ case") { ouvrir_palette(u, q, p, plus.x - 80, plus.y + 30); } } sinon si su.bouton(u, plus, "+ réaction") { ajouter_reaction(q, p); relire(q, p); }
     soit choix_ = su.choix_menu(u, 91);
     si choix_ != 0 { poser_case(q, p, choix_ - 1); relire(q, p); }
     ranger_cases(q, c);
@@ -578,7 +601,7 @@ fonction dessiner_rangs(u: su.Su, c: su.Case, q: Paillasse, p: pg.Page, sur_) {
     } } }
     // la dernière rangée : en poser une de plus
     soit z = une_de_plus(q, c); soit t = su.toucher(u, z);
-    si z.y < c.y + c.h { su.etiquette(u, z, "+ poser une case" + si q.choix > 1 { " sous celle-ci" } sinon { "" }, si t != 0 { v.accent_haut } sinon { v.brume }, 0, 0); si t == 3 && q.edite < 0 { ouvrir_palette(u, q, p, z.x, z.y + 28); } }
+    si z.y < c.y + c.h && !q.fige { su.etiquette(u, z, "+ poser une case" + si q.choix > 1 { " sous celle-ci" } sinon { "" }, si t != 0 { v.accent_haut } sinon { v.brume }, 0, 0); si t == 3 && q.edite < 0 { ouvrir_palette(u, q, p, z.x, z.y + 28); } }
 }
 fonction dessiner_case(u: su.Su, q: Paillasse, k: li.Case_, choisie, courante, sur_) {
     soit v = u.liv; soit s = k.atome; soit co = at.teinte(s); soit bord = v.ligne;

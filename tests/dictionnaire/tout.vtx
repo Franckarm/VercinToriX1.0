@@ -1,0 +1,20 @@
+// une remarque : si sinon tant que afficher
+/* une autre, afficher /* dedans */ */
+Constante PAS = 3
+grand: entier_64 est 7
+sum est racine(16.0)         // « sum » est un mot anglais, « er » un mot norvégien : des noms, ici
+sum_ est 2
+er est 5
+mot est "afficher si vrai"
+Afficher mot, f"{majuscules(mot)} et {{si}} {er + PAS} {longueur("si")}"
+attaque est vrai d'après "le guet"
+tant que sum_ < 4 : sum_ devient sum_ + 1
+répéter 2 fois :
+    AFFICHER adn"ACGT", 'a', #FF0000FF, 1.5e3
+fonction doubler(n: entier): entier touche rien :
+    rend 2 * n
+pour i de 1 à 3 :
+    si i n'est pas 2 : afficher doubler(i), sum, sum_, grand
+attaque ?
+    vrai  : afficher "oui"
+    autre : afficher "non"

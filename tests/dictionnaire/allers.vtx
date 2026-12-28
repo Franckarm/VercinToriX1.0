@@ -1,0 +1,21 @@
+// 0.960 : chaque programme de la liste, dit en anglais, en norvégien, de l'un à l'autre, et remis en français : le même, aux accents et aux majuscules près
+importer "../../druide/dictionnaire.vtx" comme di
+
+fonction nu(t: texte): texte :
+    rend di.sans_accents(minuscules(t))
+
+n est 0
+mauvais est 0
+pour f dans lignes(lire_fichier(argument(0))) :
+    t est lire_fichier(f)
+    n += 1
+    en est di.traduire(t, 0, 1)
+    no est di.traduire(t, 0, 2)
+    si di.langue_de(en) != 1 || di.langue_de(no) != 2 :
+        afficher "langue mal lue :", f
+    pour x dans [di.traduire(en, 1, 0), di.traduire(no, 2, 0), di.traduire(di.traduire(en, 1, 2), 2, 0)] :
+        si x != t :
+            si nu(x) != nu(t) :
+                mauvais += 1
+                afficher "pas le même :", f
+afficher n, "programmes,", mauvais, "mauvais"
