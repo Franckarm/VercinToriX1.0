@@ -44,7 +44,7 @@ r = jouer(epreuve, T + os.sep)
 lignes = [l for l in r.stdout.splitlines() if l[:2] in ("0 ", "1 ")]
 for l in lignes:
     dire(l[0] == "1", l[2:])
-dire(r.returncode == 0 and len(lignes) == 39, "l'épreuve est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
+dire(r.returncode == 0 and len(lignes) == 46, "l'épreuve est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
 
 # 2. les maillages : fermés (chaque arête entre deux faces, dans les deux sens)
 for fichier, quoi in (("adapte.obj", "les polygones adaptés"), ("regulier.obj", "les polygones réguliers"), ("coque.obj", "la coque, sans les creux")):
@@ -136,7 +136,7 @@ open(g, "w", encoding="utf-8").write("druide un menhir\n" + clic(759, 24) + clic
                                      + "dire\nsouris 500 400 0\nouvrir modele.peau\nsouris 500 400 0\ndire\n")
 r = jouer(exe, "-", "--scenario", g, "brut", "large", "plein")
 dites = [l for l in r.stdout.splitlines() if "; gestes" in l]
-for k, t in enumerate(("polygones", "la peau Hex : ", "modele.peau écrit", "modele.glb écrit", "la peau Hex : ")):
+for k, t in enumerate((" pôles ; écart à la peau : ", "la peau Hex : ", "modele.peau écrit", "modele.glb écrit", "la peau Hex : ")):
     dire(len(dites) == 5 and t in dites[k], "la Vannerie, %d : « %s »" % (k + 1, t), r.stdout + r.stderr)
 petit, gros = (os.path.getsize(os.path.join(T, "modele" + e)) if os.path.exists(os.path.join(T, "modele" + e)) else 0 for e in (".peau", ".glb"))
 dire(0 < petit * 20 < gros, "la peau pèse vingt fois moins que le même détail en triangles (%d octets, %d)" % (petit, gros))
