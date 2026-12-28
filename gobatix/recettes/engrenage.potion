@@ -1,0 +1,7 @@
+# une roue dentée : des angles francs, pour voir le maillage les suivre
+finesse 512
+matiere acier
+cylindre 128 40 128 y 74 44
+couronne 8 bloc 128 40 40 34 44 40
+creuser cylindre 128 40 128 y 26 90
+creuser cylindre 128 66 128 y 56 12

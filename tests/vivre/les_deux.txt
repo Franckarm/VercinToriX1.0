@@ -7,3 +7,5 @@ cout vaut troupes * 3 : 300 ou 30
 cela dépend
 100
 301
+erreur : cette formule vaut deux choses à la fois : ce dont elle dépend est variable ; la machine s'arrête plutôt que de choisir (« E sinon v », ou « E ? { … } », dit quoi faire alors)
+  ligne 14

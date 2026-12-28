@@ -1,0 +1,3 @@
+erreur ligne 2 : « a écoute … » s'écrit au premier niveau du programme, ni dans une fonction, ni dans un bloc : c'est là qu'il s'endort, et se réveille
+    | a écoute le clavier
+vtx : compilation arrêtée

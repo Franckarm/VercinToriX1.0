@@ -6562,10 +6562,220 @@ fonction tirage_pondere(poids) {
 
 // -- famille « temps » (Arduino millis, delay) : horloge() est millis
 // attendre : Arduino delay, std::thread::sleep (la machine compte ses millisecondes)
-fonction attendre(ms) { soit t0 = horloge(); tantque horloge() - t0 < ms { } }
+// 0.961 : elle ne tourne plus en rond : le programme dort, et ne compte lui-même que les derniers instants (Windows réveille à 16 ms près)
+fonction attendre(ms) {
+    soit t0 = horloge();
+    soit fait = 0;
+    tantque fait < ms {
+        soit reste = ms - fait;
+        si reste > 17 { dormir(min(reste - 17, 60000)); }
+        fait = horloge() - t0;
+    }
+}
 // 0.880 : dormir(ms) : attendre sans prendre le processeur (60 000 ms au plus ; une machine qui ne sait pas dormir rend
 // aussitôt)
 fonction dormir(ms) { __service(50, ms); }
+
+// 0.961 : les broches (« radio écoute "hôte:port" », « tic écoute toutes les 500 ms », « ligne écoute le clavier ») : ce qui parle au programme, chacun à son heure. Le programme ne va
+// pas voir l'un après l'autre s'il y a du neuf : il dort, et le système le réveille dès que l'un d'eux parle (les services 67 et 68) ; tout ce qui est arrivé est pris d'un coup.
+// Une broche, dix places du tableau @3[14680151] : sa sorte (0 fermée, 1 le clavier, 2 une liaison, 3 une minuterie), son canal, son pas et sa prochaine heure (ms), combien de fois elle a
+// parlé, 1 si elle s'est tue, 1 si elle vient de parler, le dernier texte, la ligne qui arrive (ses caractères)
+fonction __br() {
+    soit t = @3[14680151];
+    si t == 0 {
+        t = tableau(160);
+        @3[14680151] = t;
+        proteger(t);
+    }
+    retour t;
+}
+fonction __br_poser(k, sorte, canal, pas) {
+    soit t = __br();
+    pour i dans 0..10 { t[10 * k + i] = 0; }
+    t[10 * k] = sorte;
+    t[10 * k + 1] = canal;
+    t[10 * k + 2] = pas;
+    t[10 * k + 3] = horloge() + pas;
+    t[10 * k + 7] = texte_neuf(0);
+    t[10 * k + 8] = tableau(0);
+    si sorte == 0 { t[10 * k + 5] = 1; }
+    retour k;
+}
+fonction __br_clavier(k) { retour __br_poser(k, 1, 1, 0); }
+fonction __br_tic(k, ms) { retour __br_poser(k, 3, 0, max(1, ms)); }
+fonction __br_liaison(k, adresse) {
+    soit c = connecter(adresse);
+    si c == (0 - 1) { retour __br_poser(k, 0, 0, 0); }
+    retour __br_poser(k, 2, c, 0);
+}
+fonction __br_taire(k) {
+    soit t = __br();
+    si t[10 * k] == 2 { fermer(t[10 * k + 1]); }
+    t[10 * k] = 0;
+    t[10 * k + 5] = 1;
+    retour 1;
+}
+// ce qui est là, sur la broche k : rend 1 si une ligne entière est arrivée, ou si c'est fini
+fonction __br_lire(k) {
+    soit t = __br();
+    soit c = t[10 * k + 1];
+    soit l = t[10 * k + 8];
+    tantque 1 {
+        __service(67, 1 << c);
+        si __service(68, 0) == 0 { retour 0; }
+        soit x = lire_car(c);
+        si x == (0 - 1) {
+            t[10 * k + 5] = 1;
+            si t[10 * k] == 2 { fermer(c); }
+            t[10 * k] = 0;
+            si longueur(l) == 0 { retour 1; }
+            x = 10;
+        }
+        si x == 10 {
+            soit n = longueur(l);
+            soit r = texte_neuf(n);
+            pour i dans 0..n { changer_car(r, i, l[i]); }
+            t[10 * k + 7] = r;
+            t[10 * k + 8] = tableau(0);
+            t[10 * k + 4] = t[10 * k + 4] + 1;
+            t[10 * k + 6] = 1;
+            retour 1;
+        }
+        si x != 13 { ajouter(l, x); }
+    }
+    retour 0;
+}
+// dormir jusqu'à ce qu'une broche au moins ait parlé ; 0 : il n'y a plus personne à écouter (les minuteries seules ne retiennent pas un programme dont les autres broches se sont tues)
+fonction __br_veiller() {
+    soit t = __br();
+    tantque 1 {
+        soit masque = 0;
+        soit tics = 0;
+        soit finies = 0;
+        soit quand_ = 0 - 1;
+        soit ici = horloge();
+        pour k dans 0..16 {
+            t[10 * k + 6] = 0;
+            soit s = t[10 * k];
+            si s == 1 || s == 2 { masque = masque | (1 << t[10 * k + 1]); }
+            si s == 0 && t[10 * k + 5] == 1 { finies = finies + 1; }
+            si s == 3 {
+                tics = tics + 1;
+                soit d = 0;
+                si t[10 * k + 3] > ici { d = t[10 * k + 3] - ici; }
+                si quand_ == (0 - 1) || d < quand_ { quand_ = d; }
+            }
+        }
+        si masque == 0 && (tics == 0 || finies > 0) { retour 0; }
+        __service(67, masque);
+        soit parle = __service(68, quand_);
+        soit neuf = 0;
+        ici = horloge();
+        pour q dans 0..16 {
+            soit s2 = t[10 * q];
+            si s2 == 3 && t[10 * q + 3] <= ici {
+                soit pas = t[10 * q + 2];
+                t[10 * q + 3] = t[10 * q + 3] + pas;
+                si t[10 * q + 3] <= ici { t[10 * q + 3] = ici + pas; }
+                t[10 * q + 4] = t[10 * q + 4] + 1;
+                t[10 * q + 6] = 1;
+                neuf = 1;
+            }
+            si (s2 == 1 || s2 == 2) && ((parle >> t[10 * q + 1]) & 1) == 1 {
+                si __br_lire(q) { neuf = 1; }
+            }
+        }
+        si neuf { retour 1; }
+    }
+    retour 0;
+}
+fonction __br_combien(k) { retour (__br())[10 * k + 4]; }
+fonction __br_tue(k) { retour (__br())[10 * k + 5]; }
+fonction __br_texte(k): texte { retour (__br())[10 * k + 7]; }
+
+// 0.961 : plusieurs paragraphes ouverts ensemble (« ensemble : », « variable : les deux ») : ce que chacun affiche est retenu (les services 69 à 71), puis montré côte à côte.
+// @3[14680152] : la pile des « ensemble » ouverts ; chacun : le titre de son premier paragraphe, son texte, le titre du deuxième… (pendant qu'il est ouvert, au lieu de son texte : où il commence)
+fonction __col_pile() {
+    soit p = @3[14680152];
+    si p == 0 {
+        p = tableau(0);
+        @3[14680152] = p;
+        proteger(p);
+    }
+    retour p;
+}
+fonction __col_ouvrir() { ajouter(__col_pile(), tableau(0)); }
+fonction __col_ici() {
+    soit p = __col_pile();
+    retour p[longueur(p) - 1];
+}
+fonction __col_titre(t) {
+    soit s = __col_ici();
+    ajouter(s, t);
+    ajouter(s, __service(69, 0));
+}
+fonction __col_fin() {
+    soit s = __col_ici();
+    soit base = s[longueur(s) - 1];
+    soit l = tableau(0);
+    soit i = base;
+    soit x = __service(71, i);
+    tantque x != (0 - 1) {
+        soit suite = 0;
+        si x >= 240 { x = x & 7; suite = 3; } sinon si x >= 224 { x = x & 15; suite = 2; } sinon si x >= 192 { x = x & 31; suite = 1; }
+        tantque suite > 0 {
+            i = i + 1;
+            x = (x << 6) | (__service(71, i) & 63);
+            suite = suite - 1;
+        }
+        ajouter(l, x);
+        i = i + 1;
+        x = __service(71, i);
+    }
+    soit n = longueur(l);
+    si n > 0 && l[n - 1] == 10 { n = n - 1; }
+    soit r = texte_neuf(n);
+    pour k dans 0..n { changer_car(r, k, l[k]); }
+    s[longueur(s) - 1] = r;
+    __service(70, base);
+}
+fonction __col_blancs(n, c) { pour i dans 0..n { ecrire_car(1, c); } }
+fonction __col_montrer() {
+    soit p = __col_pile();
+    soit s = retirer(p);
+    soit n = longueur(s) / 2;
+    soit lignes = tableau(n);
+    soit large = tableau(n);
+    pour k dans 0..n {
+        lignes[k] = decouper(s[2 * k + 1], "\n");
+        large[k] = longueur(s[2 * k]);
+        pour j dans 0..longueur(lignes[k]) { large[k] = max(large[k], longueur(lignes[k][j])); }
+    }
+    soit a = 0;
+    tantque a < n {
+        // autant de colonnes qu'il en tient dans 110 lettres ; les autres dessous
+        soit b = a + 1;
+        soit tout = large[a];
+        tantque b < n && tout + 3 + large[b] <= 110 { tout = tout + 3 + large[b]; b = b + 1; }
+        soit haut = 0;
+        pour k2 dans a..b { haut = max(haut, longueur(lignes[k2])); }
+        pour rang dans 0..haut + 2 {
+            pour k3 dans a..b {
+                soit t = 0;
+                si k3 > a { si rang == 1 { ecrire_car(1, 9472); ecrire_car(1, 9532); ecrire_car(1, 9472); } sinon { ecrire_car(1, 32); ecrire_car(1, 9474); ecrire_car(1, 32); } }
+                si rang == 1 { __col_blancs(large[k3], 9472); } sinon {
+                    si rang == 0 { t = s[2 * k3]; } sinon si rang - 2 < longueur(lignes[k3]) { t = lignes[k3][rang - 2]; }
+                    soit m = 0;
+                    si t != 0 { ecrire_texte(1, t); m = longueur(t); }
+                    si k3 < b - 1 { __col_blancs(large[k3] - m, 32); }
+                }
+            }
+            ecrire_car(1, 10);
+        }
+        a = b;
+        si a < n { ecrire_car(1, 10); }
+    }
+}
 
 // 0.881 : le pont natif (taranis/vulkan.vtx : la carte graphique sans Rust). op 0 : une ardoise de a octets ; 1, 2, 4, 8 :
 // lire à l'adresse a ; 16 + n : poser les n octets bas de b à l'adresse a ; 15 : les accès refusés ; 32 : appeler la

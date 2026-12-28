@@ -1,0 +1,18 @@
+// 0.961 : des broches. Ce qui parle au programme, chacun à son heure ; il ne tourne pas en rond pour les guetter, il dort, et on le réveille.
+// On écrit des lignes au clavier ; « fin » arrête tout.
+ligne écoute le clavier
+seconde écoute toutes les 1000 ms
+sablier écoute toutes les 5 secondes
+
+lues est 0
+quand ligne parle :
+    lues += 1
+    afficher f"ligne {lues} : {ligne}"
+    si ligne == "fin" : quitter(0)
+quand seconde == 3 : afficher "trois secondes déjà"
+quand sablier parle :
+    afficher "le sablier est vide :", lues, "lignes en cinq secondes"
+    lues devient 0
+quand ligne se tait : afficher "plus de clavier"
+
+afficher "je dors ; écrivez, je me réveille (« fin » pour finir)"

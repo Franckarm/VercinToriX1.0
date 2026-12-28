@@ -1,0 +1,3 @@
+erreur ligne 4 : « x » : le paragraphe « le nord » le change, et celui-ci s'en sert : ils s'ouvrent ensemble, aucun ne passe avant l'autre. Donnez à chacun sa variable, et réunissez-les après
+    | "le sud" : afficher x
+vtx : compilation arrêtée

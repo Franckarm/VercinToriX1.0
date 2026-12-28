@@ -1,0 +1,3 @@
+erreur ligne 1 : toutes les combien ? « a écoute toutes les 500 ms » (ms, secondes, minutes, heures)
+    | a écoute toutes les 3 chevaux
+vtx : compilation arrêtée

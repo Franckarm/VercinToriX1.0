@@ -72,6 +72,15 @@ for l in lignes:
     dire(l[0] == "1", l[2:])
 dire(r.returncode == 0 and len(lignes) == 41, "l'épreuve du tissu est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
 
+# le tissu tendu sur l'ossature : des pièces anguleuses (0.961)
+angles = os.path.join(T, "angles" + EXT)
+forger(("tests", "gobatix", "angles.vtx"), angles)
+r = jouer(angles)
+lignes = [l for l in r.stdout.splitlines() if l[:2] in ("0 ", "1 ")]
+for l in lignes:
+    dire(l[0] == "1", l[2:])
+dire(r.returncode == 0 and len(lignes) == 20, "l'épreuve des angles est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
+
 # 3. le Druide : chaque recette se joue sans faute ; une recette fausse est dite, à sa ligne
 exe = os.path.join(T, "gobatix" + EXT)
 forger(("gobatix", "gobatix.vtx"), exe)

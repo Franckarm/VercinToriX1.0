@@ -1,0 +1,22 @@
+vrai                │ faux
+────────────────────┼────────
+aux remparts !      │ on dort
+cent hommes au nord │ 
+
+les guetteurs │ eau > 9                           │ vent > 50
+──────────────┼───────────────────────────────────┼────────────────────
+Ana veille    │ la digue lâche, 3 coudées de trop │ on rentre les bêtes
+Bel veille    │                                   │ on ferme les toits
+Cid veille    │                                   │ 
+un      │ deux
+────────┼───────────
+a  │ b  │ é, à, ü, €
+───┼─── │ 
+21 │ 42 │ 
+la première colonne, bien large
+───────────────────────────────────────────────────────────────
+une phrase assez longue pour prendre de la place dans la rangée
+
+la deuxième colonne, bien large aussi                   │ la troisième
+────────────────────────────────────────────────────────┼─────────────
+une autre phrase, assez longue pour ne pas tenir à côté │ dessous

@@ -16,6 +16,9 @@
         .set WPATH, 5184
         .set CHEMINS, 13376
         .set CAP, 4 * 1024 * 1024       # 0.951 : le tampon d'un fichier écrit double quand il est plein (avant : 64 Mo, et la suite perdue)
+        .set V_MASQUE, 95104            # 0.961 : les canaux que l'on guette (un bit chacun) ; + 8 : ce qui réveille le programme ; puis, à + 16 + 64 k, le lecteur du canal k
+        .set V_REVEIL, 95112
+        .set V_LECT, 95120
         .set STDIN, 78912               # 0.859m : l'entrée (canal 1) : longueur, position, fin, puis 2048 octets à + 32
         .set W_HWND, 256                # 0.859x : l'état de la fenêtre (io_fenetre) ; 0 à 255 : ses fonctions
         .set W_L, 264
@@ -92,7 +95,7 @@
         .endm
 
         .macro IO s, WIN
-        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s, io_equipe_\s, io_part_\s, io_dormir_\s, io_natif_\s, io_compagnons_\s, io_tour_\s
+        .globl io_ouvrir_\s, io_lire_\s, io_ecrire_\s, io_fermer_\s, io_fin_\s, io_nombre_\s, io_horloge_\s, io_cadence_\s, io_lister_\s, io_page_\s, io_lire_page_\s, io_argument_\s, io_lancer_\s, io_connecter_\s, io_fenetre_\s, io_fil_\s, io_attendre_\s, io_fil_fin_\s, io_equipe_\s, io_part_\s, io_dormir_\s, io_natif_\s, io_compagnons_\s, io_tour_\s, io_veiller_\s
 
 # r12 : le bloc ; r15 : l'IAT (Windows)
 io_debut_\s:
@@ -554,6 +557,12 @@ io_liaison_octet_\s:
         call io_liaison_envoyer_\s
         add rsp, 8
         .if \WIN
+        lea rax, [r13 + V_LECT + 64]    # 0.961 : (le canal k est à 64 + 64 (k - 2) du bloc, son lecteur à V_LECT + 64 k)
+        cmp qword ptr [rax], 0
+        je 3f
+        call io_moisson_\s
+        jmp io_liaison_octet_\s
+3:
         sub rsp, 40
         mov rcx, [r13 + 48]
         mov rdx, [r13 + 8]
@@ -631,6 +640,12 @@ io_stdin_octet_\s:
         cmp qword ptr [r12 + STDIN + 16], 0
         jne 8f
         .if \WIN
+        cmp qword ptr [r12 + V_LECT + 64], 0
+        je 3f
+        lea rax, [r12 + V_LECT + 64]    # 0.961 : un lecteur a commencé : c'est lui que l'on attend
+        call io_moisson_\s
+        jmp io_stdin_octet_\s
+3:
         sub rsp, 56                     # (appelé : la pile réalignée, l'ombre, le cinquième argument, le compte)
         mov rcx, -10
         call [r15 + 8 * 0]              # GetStdHandle(STD_INPUT_HANDLE)
@@ -868,6 +883,11 @@ io_fermer_\s:
         .if \WIN
         mov rcx, [r13 + 48]
         call [r12 + 81200 + 8 * 7]      # closesocket
+        lea rax, [r13 + V_LECT + 64]    # 0.961 : son lecteur, s'il en a un en route, finit d'abord (sa prise fermée, il revient aussitôt)
+        cmp qword ptr [rax], 0
+        je 71f
+        call io_moisson_\s
+71:     mov qword ptr [r13 + 40], 0
         .else
         mov rdi, [r13 + 48]
         mov eax, 3
@@ -4841,6 +4861,258 @@ io_dormir_\s:
         syscall
         .endif
         xor eax, eax
+        RENDRE_TOUT
+        ret
+
+# 0.961 : les broches. veiller(ms) : le programme s'endort jusqu'à ce que l'un des canaux du masque (V_MASQUE : le bit k, le canal k ; 1 : le clavier) ait
+# quelque chose à lire, ou soit fini ; au plus rax millisecondes (-1 : sans fin) -> rax : le masque de ceux qui parlent (0 : personne). Il ne tourne pas en
+# rond : c'est le système qui le réveille. Linux : poll, un seul appel pour tous. Windows ne sait pas guetter ensemble un clavier, un tube et une liaison :
+# chacun a son lecteur, un fil qui dort dans sa lecture, et réveille le programme. Un lecteur, 64 octets : + 0 : 0 au repos, 1 il lit, 2 il a lu ; + 8 combien ;
+# + 16 ce qui le fait partir ; + 24 s'il est né ; + 32 : 1 le clavier, 6 une liaison ; + 40 où il lit ; + 48 la poignée, ou la prise
+        .if \WIN
+io_lecteur_\s:
+        push rbx
+        push r12
+        push r15
+        sub rsp, 64
+        mov rbx, rcx
+        call io_debut_\s
+1:      cmp qword ptr [rbx], 1
+        je 2f
+        mov rcx, [rbx + 16]
+        mov edx, -1
+        call [r15 + 8 * 18]             # WaitForSingleObject : dormir jusqu'à la prochaine demande
+        jmp 1b
+2:      cmp qword ptr [rbx + 32], 6
+        je 3f
+        mov rcx, [rbx + 48]
+        mov rdx, [rbx + 40]
+        mov r8d, 2048
+        mov qword ptr [rsp + 40], 0
+        lea r9, [rsp + 40]
+        mov qword ptr [rsp + 32], 0
+        call [r15 + 8 * 5]              # ReadFile
+        test eax, eax
+        mov eax, 0
+        cmovnz rax, [rsp + 40]
+        jmp 4f
+3:      mov rcx, [rbx + 48]
+        mov rdx, [rbx + 40]
+        mov r8d, 8192
+        xor r9d, r9d
+        call [r12 + 81200 + 8 * 6]      # recv
+        movsxd rax, eax
+        xor ecx, ecx
+        test rax, rax
+        cmovle rax, rcx
+4:      mov [rbx + 8], rax
+        mov eax, 2
+        xchg [rbx], rax
+        mov rcx, [r12 + V_REVEIL]
+        call [r15 + 8 * 55]             # SetEvent : quelqu'un a parlé
+        jmp 1b
+
+# le lecteur rax : attendre qu'il ait lu, puis ranger ce qu'il a lu dans son canal ; r12 : le bloc, r15 : l'IAT ; tous les autres registres gardés
+io_moisson_\s:
+        push rbx
+        push rcx
+        push rdx
+        push r8
+        push r9
+        push r10
+        push r11
+        push rbp
+        mov rbp, rsp
+        and rsp, -16
+        sub rsp, 48
+        mov rbx, rax
+1:      cmp qword ptr [rbx], 2
+        je 2f
+        mov rcx, [r12 + V_REVEIL]
+        mov edx, 50                     # (un autre lecteur a pu prendre le réveil : on regarde encore)
+        call [r15 + 8 * 18]
+        jmp 1b
+2:      mov rdx, [rbx + 8]
+        cmp qword ptr [rbx + 32], 6
+        je 3f
+        lea rcx, [r12 + STDIN]
+        mov [rcx], rdx
+        mov qword ptr [rcx + 8], 0
+        test rdx, rdx
+        jnz 5f
+        mov qword ptr [rcx + 16], 1
+        jmp 5f
+3:      lea rcx, [rbx - V_LECT - 64]
+        mov [rcx + 16], rdx
+        mov qword ptr [rcx + 24], 0
+        test rdx, rdx
+        jnz 5f
+        mov qword ptr [rcx + 40], 1
+5:      mov qword ptr [rbx], 0
+        mov rsp, rbp
+        pop rbp
+        pop r11
+        pop r10
+        pop r9
+        pop r8
+        pop rdx
+        pop rcx
+        pop rbx
+        ret
+        .endif
+
+io_veiller_\s:
+        GARDER_TOUT
+        sub rsp, 160
+        mov r14, rax
+        call io_debut_\s
+        xor ebx, ebx                    # ceux qui parlent
+        xor edi, edi                    # (Linux : combien on en guette)
+        .if \WIN
+        cmp qword ptr [r12 + V_REVEIL], 0
+        jne 1f
+        xor ecx, ecx
+        xor edx, edx
+        xor r8d, r8d
+        xor r9d, r9d
+        call [r15 + 8 * 54]             # CreateEventW
+        mov [r12 + V_REVEIL], rax
+1:
+        .endif
+        mov esi, 1                      # le canal k
+2:      bt [r12 + V_MASQUE], rsi
+        jnc 7f
+        cmp esi, 1
+        jne 3f
+        mov rcx, [r12 + STDIN + 8]
+        cmp rcx, [r12 + STDIN]
+        jb 6f
+        cmp qword ptr [r12 + STDIN + 16], 0
+        jne 6f
+        jmp 4f
+3:      mov rax, rsi
+        call io_entree_\s
+        test r13, r13
+        jz 6f
+        cmp qword ptr [r13], 6          # un fichier est tout entier là : il parle toujours
+        jne 6f
+        mov rcx, [r13 + 24]
+        cmp rcx, [r13 + 16]
+        jb 6f
+        cmp qword ptr [r13 + 40], 1
+        je 6f
+        push rsi
+        push rdi
+        call io_liaison_envoyer_\s
+        pop rdi
+        pop rsi
+4:
+        .if \WIN
+        mov rax, rsi
+        shl rax, 6
+        lea r13, [r12 + V_LECT + rax]
+        cmp qword ptr [r13], 2
+        jne 41f
+        mov rax, r13
+        call io_moisson_\s
+        jmp 6f
+41:     cmp qword ptr [r13], 1
+        je 7f
+        cmp esi, 1
+        jne 42f
+        mov qword ptr [r13 + 32], 1
+        lea rax, [r12 + STDIN + 32]
+        mov [r13 + 40], rax
+        mov rcx, -10
+        call [r15 + 8 * 0]              # GetStdHandle
+        mov [r13 + 48], rax
+        jmp 43f
+42:     mov qword ptr [r13 + 32], 6
+        mov rax, [r13 - V_LECT - 64 + 8]
+        mov [r13 + 40], rax
+        mov rax, [r13 - V_LECT - 64 + 48]
+        mov [r13 + 48], rax
+43:     mov qword ptr [r13], 1
+        cmp qword ptr [r13 + 24], 0
+        jne 44f
+        xor ecx, ecx
+        xor edx, edx
+        xor r8d, r8d
+        xor r9d, r9d
+        call [r15 + 8 * 54]             # son départ
+        mov [r13 + 16], rax
+        xor ecx, ecx
+        mov edx, 65536
+        lea r8, [rip + io_lecteur_\s]
+        mov r9, r13
+        mov qword ptr [rsp + 32], 0
+        mov qword ptr [rsp + 40], 0
+        call [r15 + 8 * 23]             # CreateThread
+        mov qword ptr [r13 + 24], 1
+        test rax, rax
+        jnz 7f
+        mov qword ptr [r13 + 24], 0     # pas de fil : ce canal sera lu comme avant
+        mov qword ptr [r13], 0
+        jmp 6f
+44:     mov rcx, [r13 + 16]
+        call [r15 + 8 * 55]             # SetEvent
+        .else
+        xor eax, eax
+        cmp esi, 1
+        je 41f
+        mov rax, [r13 + 48]
+41:     mov [rsp + 8 * rdi], eax        # struct pollfd : la prise, POLLIN, la réponse
+        mov dword ptr [rsp + 8 * rdi + 4], 1
+        mov [rsp + 136 + rdi], sil
+        inc edi
+        .endif
+        jmp 7f
+6:      bts rbx, rsi
+7:      inc esi
+        cmp esi, 18
+        jb 2b
+        .if \WIN
+        test rbx, rbx
+        jnz 9f
+        mov rcx, [r12 + V_REVEIL]
+        mov edx, r14d
+        call [r15 + 8 * 18]             # dormir jusqu'au premier qui parle
+        mov esi, 1
+71:     bt [r12 + V_MASQUE], rsi
+        jnc 72f
+        mov rax, rsi
+        shl rax, 6
+        lea rax, [r12 + V_LECT + rax]
+        cmp qword ptr [rax], 2
+        jne 72f
+        call io_moisson_\s
+        bts rbx, rsi
+72:     inc esi
+        cmp esi, 18
+        jb 71b
+        .else
+        mov rdx, r14
+        test rbx, rbx                   # quelqu'un parle déjà : on regarde les autres, sans attendre
+        jz 71f
+        xor edx, edx
+71:     mov r13, rdi
+        mov rsi, rdi
+        mov rdi, rsp
+        mov eax, 7                      # poll
+        syscall
+        test rax, rax
+        jle 9f
+        xor ecx, ecx
+72:     cmp rcx, r13
+        jae 9f
+        cmp word ptr [rsp + 8 * rcx + 6], 0
+        je 73f
+        movzx eax, byte ptr [rsp + 136 + rcx]
+        bts rbx, rax
+73:     inc ecx
+        jmp 72b
+        .endif
+9:      mov rax, rbx
         RENDRE_TOUT
         ret
 

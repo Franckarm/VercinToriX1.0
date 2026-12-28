@@ -1,0 +1,3 @@
+erreur ligne 1 : « ensemble » ouvre plusieurs paragraphes : il en faut deux au moins
+    | ensemble :
+vtx : compilation arrêtée

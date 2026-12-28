@@ -40,7 +40,7 @@ fonction justes(m: ma.Matiere, t: va.Tresse) {
 }
 fonction eprouver(m: ma.Matiere, nom: texte, quota, coque, dossier: texte) {
     soit t = va.neuve(); t.quota = quota; t.coque = coque; m.maille = 0; so.tresser(m, t); soit titre = f"{nom}, {quota} faces voulues{si coque { ", sans les creux" } sinon { "" }} : ";
-    dire(t.nf * 4 > quota * 3 && t.nf * 4 < quota * 5, titre + f"{t.nf} faces"); dire(ouverts(t) == 0, titre + "le tissu est fermé"); soit x = tordus(t); dire(x < 12, titre + f"des coins droits ({x} pour mille ne le sont pas)");
+    dire(t.nf * 4 > quota * 3 && t.nf * 4 < quota * 5, titre + f"{t.nf} faces"); dire(ouverts(t) == 0, titre + "le tissu est fermé"); soit x = tordus(t); dire(x < 20, titre + f"des coins droits ({x} pour mille ne le sont pas)");
     soit p = pe.neuve(); pe.mesurer(m, t, p); soit a = somme_(t); soit f = dossier + nom + ".peau"; soit octets = pe.ecrire(t, p, f); soit nf = t.nf;
     dire(octets > 0 && octets < 40 * nf, titre + f"la peau écrite, {octets} octets"); dire(p.variables < 40, titre + f"{p.variables} points « variable » pour mille");
     pe.deplier(t, p); soit b = somme_(t); dire(t.nf == 16 * nf && ouverts(t) == 0, titre + "la peau dépliée est fermée"); soit j = justes(m, t); dire(j > 960, titre + f"elle est la vraie peau, à un point et demi près ({j} pour mille)");

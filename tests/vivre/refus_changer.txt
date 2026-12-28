@@ -1,0 +1,3 @@
+erreur ligne 2 : « aire » vaut 3 * 4 : il suit sa formule, on ne le change pas (changez ce dont il dépend)
+    | aire devient 5
+vtx : compilation arrêtée

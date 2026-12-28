@@ -1,0 +1,4 @@
+x est 0
+ensemble :
+    "le nord" : x devient 1
+    "le sud" : afficher x

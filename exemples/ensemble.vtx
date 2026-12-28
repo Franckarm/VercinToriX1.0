@@ -1,0 +1,26 @@
+// 0.961 : plusieurs paragraphes ouverts ensemble : ce qu'ils disent se lit côte à côte.
+attaque est vrai d'après "le guetteur du nord"
+attaque est faux d'après "le guetteur du sud"
+
+// ils se contredisent : les deux paragraphes s'ouvrent
+attaque ?
+    vrai :
+        afficher "aux remparts !"
+        afficher "cent hommes au nord"
+    faux : afficher "on dort"
+    inconnu : afficher "on envoie un éclaireur"
+    variable : les deux
+
+// autant que l'on veut : un titre, ou une condition ; chacun n'est ouvert que si elle est vraie
+eau est 12
+vent est 60
+feux est 0
+afficher ""
+ensemble :
+    "les guetteurs" :
+        pour nom dans ["Ana", "Bel", "Cid"] : afficher nom, "veille"
+    si eau > 9 : afficher "la digue lâche,", eau - 9, "coudées de trop"
+    si vent > 50 :
+        afficher "on rentre les bêtes"
+        afficher "on ferme les toits"
+    si feux > 0 : afficher "aux seaux !"

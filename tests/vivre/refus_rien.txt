@@ -1,0 +1,3 @@
+erreur ligne 1 : rien de ce que ce « quand » regarde ne peut changer ici : dites d'abord la valeur, au-dessus, dans le même paragraphe
+    | quand 3 > 2 : afficher "a"
+vtx : compilation arrêtée

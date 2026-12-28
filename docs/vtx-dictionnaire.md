@@ -30,6 +30,10 @@ devient `sum_` en anglais) et le rend au retour. Rien ne se perd : tous les prog
 | `en segments` | `in segments` | `i segmenter` |
 | `en bandes` | `in bands` | `i bånd` |
 | `touche rien` | `touches nothing` | `rører ingenting` |
+| `les deux` | `both` | `begge` |
+| `écoute le clavier` | `listens to the keyboard` | `lytter til tastaturet` |
+| `écoute toutes les` | `listens every` | `lytter hver` |
+| `se tait` | `goes quiet` | `tier stille` |
 
 ## La phrase
 
@@ -38,6 +42,12 @@ devient `sum_` en anglais) et le rend au retour. Rien ne se perd : tous les prog
 | `soit` | `let` | `la` |
 | `est` | `is` | `er` |
 | `devient` | `becomes` | `blir` |
+| `vaut` | `equals` | `tilsvarer` |
+| `quand` | `when` | `når` |
+| `change` | `changes` | `endres` |
+| `écoute` | `listens` | `lytter` |
+| `parle` | `speaks` | `snakker` |
+| `ensemble` | `together` | `sammen` |
 | `si` | `if` | `hvis` |
 | `sinon` | `else` | `ellers` |
 | `alors` | `then` | `så` |

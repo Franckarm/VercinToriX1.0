@@ -43,6 +43,7 @@ enumeration Tenue { rien, outil, tourner, glisser, rectangle, sortir }          
 enumeration Demande { rien, ouvrir, enregistrer, photo, neuf, quitter }
 
 structure Atelier {
+    tenues,                                    // combien, sur cent, des arêtes vives de la pièce ont une arête du tissu dessus ; -1 : aucune à tenir
     u: su.Su, m: ma.Matiere, v: vu.Vue, r: ge.Reglages, t: ge.Trait, s: se.Selection, gob: fi.Gob, ch: cd.Chaudron, d: dr.Seance, b: ta.Table, w: va.Tresse, peau: pe.Peau, ar_: ar.Aretes, plat, rangee, detail, patience, fil, quota, po_: po.Potion, souhait: texte, reponse: texte, verdict: texte[],
     salle: Salle, forge: ol.Outil[], atelier: ol.Outil[], outil, outil_atelier, tailles: entier[],
     place: su.Case, tenue: Tenue, px, py, debut, defile, haut_panneau,
@@ -720,13 +721,14 @@ fonction dessiner(o: Atelier) {
     o.ax = u.sx; o.ay = u.sy; o.atenu = tenu_; o.al = u.l; o.ah = u.h; si o.tout > 0 { o.tout -= 1; }
 }
 // ---- la Vannerie
+fonction tenues_(o: Atelier): texte { retour si o.tenues < 0 { "" } sinon { f", arêtes vives tenues à {o.tenues} %" }; }
 fonction refaire_la_tresse(o: Atelier) {
     soit m = o.m; soit v = o.v; soit w = o.w; soit u = o.u;
     si o.quota != w.quota && !u.tenu { w.quota = o.quota; w.faite = 0; }                                             // le curseur lâché : on retresse
     si (!w.faite || !m.maille) && !(o.peau.lue && m.cases == 0) {
         si !o.scene && !o.patience { o.patience = 1; dire(o, 0, "je tisse…"); su.animer(u); retour; } o.patience = 0;             // (d'abord le dire : le tissu prend quelques secondes)
         soit t = horloge(); o.peau.depliee = 0; o.peau.prete = 0; o.peau.lue = 0; so.tresser(m, w); m.a_voir = 1; t = (horloge() - t) / 100;
-        dire(o, 2, f"{w.nf} polygones, {w.ns} sommets, {w.trois + w.cinq} pôles, en {t / 10},{t % 10} s");
+        o.tenues = si w.maniere == 2 && w.nf > 0 { so.fidelite(m, w, 3 * w.gp, -1) } sinon { -1 }; dire(o, 2, f"{w.nf} polygones, {w.ns} sommets, {w.trois + w.cinq} pôles{tenues_(o)}, en {t / 10},{t % 10} s");
     }
     // la peau Hex : un chiffre par point, seize points par face
     si o.detail && !o.peau.depliee && w.nf > 0 {
@@ -739,7 +741,7 @@ fonction refaire_la_tresse(o: Atelier) {
     soit a = o.ar_; soit ici = w.tissee * 2 + o.peau.depliee + 1; si ici != o.rangee { o.rangee = ici; ar.ranger(w, a, o.peau.depliee); si o.peau.lue || o.peau.depliee { a.courbees = 1; } si v.carte { ar.changes(a); } a.vue_jugee = 0; }
     si !a_plat(o) && !a.courbees {
         ar.courber(m, w, a); si v.carte { ar.changes(a); }
-        dire(o, 2, f"{w.nf} faces, {w.trois + w.cinq} pôles ; écart à la peau : {en_points(a.droit)} à plat, {en_points(a.courbe)} courbé");
+        dire(o, 2, f"{w.nf} faces, {w.trois + w.cinq} pôles{tenues_(o)} ; écart à la peau : {en_points(a.droit)} à plat, {en_points(a.courbe)} courbé");
     }
     si v.carte { ca.tailles(u, v); } ar.image(v, m, a, 0, o.fil, w.poles && w.maniere == 2 && !o.peau.depliee, a_plat(o)); su.rafraichir_(u);
     si v.carte && !a.vue_jugee { a.vue_jugee = 1; soit fautes = ar.fautes_de_la_carte(v, a); si fautes > 0 { v.carte = 0; u.par_la_carte = 0; m.a_voir = 1; dire(o, 1, f"la carte graphique se trompe ({fautes} points sur 400) : le processeur dessine"); } }
