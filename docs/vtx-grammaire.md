@@ -137,6 +137,25 @@ attaque devient vrai              // tranché : troupes passe à 100
 **Les parentés, à dire** : les tableurs pour `vaut` ; la programmation réactive pour `quand` ; les valeurs à facettes et l'exécution symbolique, dans la
 recherche, pour `les deux`. À vérifier avant d'écrire : qu'aucun langage courant ne réunit les trois avec le témoin gardé.
 
+**Où en est l'ébauche (branche `vtx-suite`, 28 décembre)** : `vaut` et `quand` marchent (`tests/vivre/`), et les programmes d'avant gardent leurs mots.
+- `aire vaut E` : la formule devient une fonction de ce dont elle dépend ; lire `aire` l'appelle. Elle est donc juste même quand un tableau ou un champ change
+  dans une fonction (`total vaut somme(prix)`, puis `ajouter(prix, 6)`). `pourquoi` remonte de formule en formule.
+- `quand C : …` : après chaque phrase qui change une des variables de C, le compilateur écrit la question, et le bloc si C vient de devenir vraie. Ailleurs, rien.
+  `quand x change : …` : à chaque nouvelle valeur. Un « quand » ne se déclenche pas lui-même ; deux qui se déclenchent en rond sont refusés, avec leurs lignes.
+- Reste : `arrêter` dans un `quand` (il sort aujourd'hui de la boucle où il est recopié), les boucles sur plusieurs cœurs, une réaction, Ogmios, le dictionnaire,
+  `vtx corriger`.
+
+**Comment `les deux` se fera.** Une formule qui a un « variable : les deux » sur `attaque` est double en `attaque`. La valeur double ne se range nulle part : là où on lit la
+formule, si `attaque` est variable, on la calcule deux fois, comme si `attaque` était vrai, puis faux. Une formule faite d'une formule double l'est aussi.
+| Où on la lit | Les deux calculs s'accordent | Ils diffèrent |
+|---|---|---|
+| `afficher cout` | la valeur | « 300 ou 30 » |
+| `cout + 1`, `si cout > 100` | la valeur | le programme s'arrête et dit la ligne : attaque est variable, demandez |
+| `cout sinon 0`, `cout ? { vrai(v) : … variable(a, b) : … }` | la valeur | ce que l'on a prévu |
+| `quand cout > 100` | se déclenche si c'est vrai des deux côtés | attend |
+Trois variables doubles au plus dans une formule (huit calculs). Dans une phrase (`variable : les deux` après `troupes devient 100`), les deux paragraphes travaillent sur des
+copies ; ce qui diffère à la fin, si ce n'est pas un logique, est refusé : « dites-le avec vaut ».
+
 **Ce qui existe déjà et servira** : le journal des hypothèses (`supposons` défait ce qu'une lecture a écrit), les réactions (ce qui n'est pas lié se fait
 ensemble), le témoin gardé.
 
