@@ -1,0 +1,18 @@
+const prix = [3, 5, 8];
+let total = 0;
+function double(x) {
+  return x * 2;
+}
+for (let i = 0; i < prix.length; i++) {
+  total += double(prix[i])
+}
+for (const p of prix) { console.log(`prix ${p}`); }
+console.log("total", total);
+let nom = "Ana"
+if (nom === "Ana") {
+  console.log('salut ' + nom)
+}
+switch (total) {
+  case 32: console.log("juste"); break;
+  default: console.log("faux");
+}

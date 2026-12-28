@@ -1,0 +1,27 @@
+# des notes
+def moyenne(notes):
+    total = 0
+    for n in notes:
+        total += n
+    return total / len(notes)
+
+notes = [12, 15, 9]
+noms = {"ana": 12, "bel": 9}
+print("moyenne :", moyenne(notes))
+for i, n in enumerate(notes):
+    if n > 10 and not n == 15:
+        print(f"{i} : {n:.1f}" if False else "bien")
+    elif n == 15:
+        print("bravo")
+    else:
+        print("courage")
+for i in range(3):
+    print(i, end=" ")
+for i in range(10, 0, -3):
+    print(i)
+notes.append(20)
+pret = True
+if pret:
+    print(len(notes), 2 ** 5, 7 // 2)
+for cle, v in noms.items():
+    print(cle, v)

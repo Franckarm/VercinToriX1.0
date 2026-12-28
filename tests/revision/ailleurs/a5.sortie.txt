@@ -1,0 +1,6 @@
+prix 3
+prix 5
+prix 8
+total 32
+salut Ana
+juste

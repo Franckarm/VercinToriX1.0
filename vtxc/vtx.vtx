@@ -539,20 +539,27 @@ fonction druide_dit(prog: texte) {
     }
 }
 
+// 0.960 : un programme refusé : est-il écrit dans une autre langue ? ou des mots y sont-ils mal écrits ?
+fonction indice_du_refus(prog: texte) {
+    soit langue_ = passeur.langue_de(lire_fichier(prog));
+    si langue_ != "" {
+        ecrire("    (c'est écrit comme " + si langue_ == "cahier" { "dans un cahier de cours" } sinon { "en " + langue_ } + " : « vtx corriger " + prog + " » le dit dans la grammaire de vtx)\n");
+    } sinon si @[vtxc.PROPOSE] == 1 {
+        ecrire("    (vtx corriger " + prog + " : le Druide relit les mots mal écrits)\n");
+    }
+}
 // un fichier : jugé, puis forgé
 fonction forger_fichier(prog: texte, exe: texte, cible) {
     si juger(prog) == 0 {
         ecrire("vtx : compilation arrêtée\n");
-        soit langue_ = passeur.langue_de(lire_fichier(prog));
-        si langue_ != "" {
-            ecrire("    (c'est écrit comme " + si langue_ == "cahier" { "dans un cahier de cours" } sinon { "en " + langue_ } + " : « vtx corriger " + prog + " » le dit dans la grammaire de vtx)\n");
-        } sinon si @[vtxc.PROPOSE] == 1 {
-            ecrire("    (vtx corriger " + prog + " : le Druide relit les mots mal écrits)\n");
-        }
+        indice_du_refus(prog);
         retour 0;
     }
     // (le tas de la compilation n'est pas rendu : rien ne se compile après, et le vider coûterait plus que le reste)
-    retour forger(charger(prog, 0), exe, cible);
+    soit c = charger(prog, 0);
+    soit fait = forger(c, exe, cible);
+    si !fait && c.erreur != 0 { indice_du_refus(prog); }
+    retour fait;
 }
 
 // 0.909 : la fiche de forge, au nemeton du Druide (NOM.forge) : ce que le programme est (ses sources, leurs empreintes, sa

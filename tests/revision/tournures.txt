@@ -1,0 +1,19 @@
+4
+reste 3
+reste 1
+reste 0
+3 vrai
+3
+5
+1
+2
+3
+[1, 2]
+-3
+9
+grand
+1 9
+2 [3, 4]
+faux inconnu
+-1 1 8 a3
+grand

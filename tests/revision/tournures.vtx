@@ -1,0 +1,47 @@
+// 0.960 : les tournures des cahiers
+n est 0
+répéter :
+    n devient n + 1
+jusqu'à n >= 4
+afficher n
+répéter jusqu'à n == 0 :
+    n devient n - 1
+    si n == 2 : continuer
+    afficher "reste", n
+fin
+trouve est faux
+répéter jusqu'à trouve est vrai :
+    n devient n + 1
+    si n > 2 alors
+        trouve devient vrai
+    fin si
+afficher n, trouve
+pour chaque x dans [3, 5] faire
+    afficher x
+fin pour
+pour i allant de 1 à 3 :
+    afficher i
+afficher [1, 2]
+afficher -n
+afficher (1 + 2) * 3
+afficher si n > 2 { "grand" } sinon { "petit" }
+fonction bornes(t) :
+    rend (minimum(t), maximum(t))
+fin fonction
+(a, b) est bornes([4, 1, 9])
+afficher a, b
+structure Pile { t: entier[] }
+fonction poser(p: Pile, x) : ajouter(p.t, x)
+fonction hauteur(p: Pile) rend longueur(p.t)
+p est Pile { t: [] }
+p.poser(3)
+p.poser(4)
+afficher p.hauteur(), p.t
+x est vrai
+afficher non x, non inconnu
+fonction signe(n) : si n < 0 { rend -1 } sinon { rend 1 }
+fonction dit(n) : si n > 2 : afficher "grand"
+fonction double(x): entier : rend 2 * x
+fonction nom(x): texte rend "a" + texte(x)
+afficher signe(-3), signe(4), double(4), nom(3)
+dit(5)

@@ -1,0 +1,4 @@
+// 0.960 : deux modules qui s'importent l'un l'autre ; « importer » sans point-virgule ; leur ordre ne compte pas
+importer "croise_a.vtx" comme a
+Importer "croise_b.vtx" comme b
+afficher a.pair(10), a.pair(7), b.impair(7), @b.memo_[0]

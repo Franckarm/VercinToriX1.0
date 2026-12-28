@@ -1,0 +1,9 @@
+compare(A, B)
+
+   si A is greater than B
+      DISPLAY "A is greater than B"
+   ou
+   DISPLAY "A is not greater than B"
+   fin si
+
+{fin}

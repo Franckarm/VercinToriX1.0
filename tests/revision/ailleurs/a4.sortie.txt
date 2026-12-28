@@ -1,0 +1,11 @@
+moyenne : 12.0
+bien
+bravo
+courage
+0 1 2 10
+7
+4
+1
+4 32.0 3
+bel 9
+ana 12

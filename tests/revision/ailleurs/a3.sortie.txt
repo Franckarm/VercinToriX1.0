@@ -1,0 +1,10 @@
+rien
+un
+4 est grand
+un
+5 est grand
+somme 52, moyenne 10.40
+10
+9
+8
+k = 4

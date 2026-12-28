@@ -1,0 +1,18 @@
+// 0.960 : une forme : une valeur qui est ceci, ou cela
+forme Figure { cercle(rayon: flottant), rectangle(l, h), vide }
+fonction aire(f: Figure): flottant :
+    rend f ?
+        cercle(r)       : 3.0 * r * r
+        rectangle(l, h) : flottant(l * h)
+        vide            : 0.0
+figures est [cercle(2.0), rectangle(3, 4), vide]
+pour f dans figures :
+    afficher f, aire(f)
+afficher figures[1] == rectangle(3, 4), figures[1] == rectangle(4, 3), figures[2] == vide
+si figures[0] est cercle : afficher "rond"
+forme Arbre { feuille(v), noeud(g: Arbre, d: Arbre) }
+fonction somme_(a: Arbre) :
+    rend a ?
+        feuille(v)  : v
+        noeud(g, d) : somme_(g) + somme_(d)
+afficher somme_(noeud(noeud(feuille(1), feuille(2)), feuille(39)))

@@ -4260,6 +4260,9 @@ fonction h_debut_haut(p: Phr, i) {
     si jeton_op(y, "(") && !h_dans(x.texte, "exemple reaction") {
         retour 0;
     }
+    si h_dans(x.texte, "afficher ecrire") && y.genre == 2 && h_dans(y.texte, "si selon") {
+        retour 0;                                 // 0.960 : afficher si n > 2 { "grand" } sinon { "petit" }
+    }
     si jeton_op(y, "{") {
         h_langue(p);
         si table_lire(K_PHR_L, x.texte) == 0 {
@@ -7014,6 +7017,56 @@ fonction rt_condition(q: Rt, i) {
         }
     }
 }
+// 0.960 : « fonction poser(p: Pile, x) : ajouter(p.t, x) » : une fonction d'une ligne : ce qui suit « : » est son corps. (« fonction f(x): texte : … » : ce qui suit
+// le premier « : » est ce qu'elle rend.)
+fonction rt_une_ligne(q: Rt) {
+    soit p = q.p;
+    soit r: Liste = nul;
+    soit ferme = 0;                              // le jeton avant lequel le corps se ferme
+    soit la = 0;                                 // « fonction f(x): entier : rend 2 * x » : le « : » qui ouvre le corps
+    pour i dans 0..p.e.t.n {
+        soit x = h_j(p, i);
+        si ferme != 0 && i == ferme {
+            ferme = 0;
+            ajouter(r, bits(Jeton { genre: 4, texte: "}", ligne: h_j(p, i - 1).ligne }));
+        }
+        soit ouvre = la != 0 && i == la;
+        si ouvre { la = 0; }
+        si ferme == 0 && la == 0 && !ouvre && i > 3 && h_op(p, i, ":") && h_op(p, i - 1, ")") && !h_eof(p, i + 1) && rt_c(q, i + 1) == 0 && h_va(p) {
+            // le « ( » de ce « ) » : juste après « fonction nom »
+            soit j = i - 1;
+            soit n = 0;
+            tantque j > 0 && !(n == 1 && h_op(p, j, "(")) {
+                si h_op(p, j, ")") { n = n + 1; }
+                si h_op(p, j, "(") { n = n - 1; }
+                j = j - 1;
+            }
+            si j > 1 && h_id(p, j - 1) && rt_m(q, j - 2) == RT_FONCTION {
+                soit t = i + 2;
+                si h_op(p, i + 1, "(") { t = h_groupe(p, i + 1) + 1; }
+                tantque h_op(p, t, "[") && h_op(p, t + 1, "]") { t = t + 2; }
+                ouvre = !(h_op(p, t, ": {") || h_mot(p, t, "rend") || h_eof(p, t) || rt_c(q, t) > 0) && !h_op(p, i + 1, "{") && !h_mot(p, i + 1, "rend");
+                si h_op(p, t, ":") && !h_eof(p, t + 1) && rt_c(q, t + 1) == 0 && rt_c(q, t) == 0 { la = t; }
+            }
+        }
+        si ouvre {
+            si r == nul {
+                r = liste();
+                pour k dans 0..i { ajouter(r, elem(p.e.t, k)); }
+            }
+            rt_mettre(r, 4, 0, "{", x.ligne);
+            ferme = i + 1;
+            tantque !h_eof(p, ferme) && rt_c(q, ferme) == 0 { ferme = ferme + 1; }
+        } sinon si r != nul {
+            ajouter(r, bits(x));
+        }
+    }
+    si r != nul && h_va(p) {
+        p.e.t = r;
+        rt_poser(q);
+        q.change = 1;
+    }
+}
 fonction rt_tournures(q: Rt) {
     soit p = q.p;
     soit n = p.e.t.n - 5;
@@ -7316,6 +7369,7 @@ fonction retraits(c: Ctx, relit) {
     rt_mots();
     rt_poser(q);
     rt_fins(q);
+    rt_une_ligne(q);
     rt_tournures(q);
     si h_va(p) {
         rt_blocs(q);

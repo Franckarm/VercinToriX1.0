@@ -1,0 +1,3 @@
+importer "croise_a.vtx" comme a
+cube memo_ @2 frequence 77;
+fonction impair(n) { @memo_[0] = @memo_[0] + 1; si n == 0 { rend 0; } rend a.pair(n - 1); }

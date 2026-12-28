@@ -1,0 +1,21 @@
+// 0.960 : les dictionnaires s'écrivent, se lisent et se parcourent comme on les dit
+ages est { "Ana": 12, "Bel": 40 }
+ages["Cid"] = 7
+ages["Ana"] += 1
+afficher ages["Ana"], ages["Cid"], longueur(ages)
+afficher ages["Zoé"] sinon 0
+total est 0
+pour nom, age dans ages :
+    total devient total + age
+afficher total
+noms est []
+pour nom dans ages :
+    ajouter(noms, nom)
+trier(noms)
+afficher noms
+carres est { 1: 1, 2: 4, 3: 9 }
+afficher carres[3]
+autres est copie(ages)
+autres["Ana"] = 0
+afficher ages["Ana"], autres["Ana"], ages == autres
+afficher ages["personne"]

@@ -1,0 +1,7 @@
+small
+small
+big 3
+big 4
+big 5
+total is 15
+-1

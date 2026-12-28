@@ -1,0 +1,2 @@
+importer "croise_b.vtx" comme b
+fonction pair(n) { si n == 0 { rend 1; } rend b.impair(n - 1); }

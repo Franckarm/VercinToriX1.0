@@ -1,0 +1,17 @@
+Algorithme devinette
+Variables secret, essai : entier
+Début
+    secret ← 7
+    essai ← 0
+    TANT QUE essai <> secret FAIRE
+        essai ← essai + 1
+        SI essai < secret ALORS
+            ECRIRE "trop petit"
+        SINON
+            ECRIRE "trouvé en ", essai
+        FIN SI
+    FIN TANT QUE
+    POUR i DE 1 À 3 FAIRE
+        ECRIRE i
+    FIN POUR
+Fin

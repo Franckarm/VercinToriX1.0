@@ -1,0 +1,8 @@
+13 7 3
+0
+60
+["Ana", "Bel", "Cid"]
+9
+13 0 0
+erreur : cette clé n'est pas dans le dictionnaire ; la machine s'arrête (« d[c] sinon v » dit quoi prendre alors)
+  ligne 21

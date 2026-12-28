@@ -1,0 +1,21 @@
+// 0.960 : on compare, on copie, on cherche par le contenu, pas par la place
+structure Point { x, y }
+structure Trait { nom: texte, de: Point, a: Point, notes: entier[] }
+a est Point { x: 1, y: 2 }
+b est Point { x: 1, y: 2 }
+afficher a == b, a != b, le_meme(a, b), le_meme(a, a)
+t est Trait { nom: "un", de: a, a: b, notes: [1, 2, 3] }
+u est copie(t)
+afficher t == u
+u.notes[1] = 9
+u.de.x = 7
+afficher t == u, t.notes[1], t.de.x, a.x
+afficher [1, 2, 3] == [1, 2, 3], [1, 2] == [1, 2, 3], ["a", "b"] == ["a", "b"], [[1], [2]] == [[1], [2]], [1.5] == [1.5]
+g est [[0; 3]; 3]
+g[1][2] = 5
+afficher g
+h est copie(g)
+h[0][0] = 8
+afficher g[0][0], h[0][0]
+points est [Point { x: 1, y: 1 }, Point { x: 2, y: 2 }]
+afficher contient(points, Point { x: 2, y: 2 }), contient(points, Point { x: 3, y: 2 }), indice(points, Point { x: 2, y: 2 })

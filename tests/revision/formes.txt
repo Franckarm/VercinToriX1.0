@@ -1,0 +1,6 @@
+cercle(2.0) 12.0
+rectangle(3, 4) 12.0
+vide 0.0
+1 0 1
+rond
+42

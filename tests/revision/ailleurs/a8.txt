@@ -1,0 +1,16 @@
+BEGIN
+SET total TO 0
+FOR i = 1 TO 5
+IF i is greater than 2 THEN
+PRINT "big", i
+ELSE
+PRINT "small"
+ENDIF
+SET total TO total + i
+NEXT i
+PRINT "total is", total
+REPEAT
+total = total - 4
+UNTIL total < 0
+PRINT total
+END
