@@ -43,7 +43,7 @@ def pourquoi_py(fichier, *args):
 def mots(src, provenance):
     """les mots de src par vtxc128 (le compilateur embarqué), avec ou sans la trace de la provenance"""
     d = tempfile.mkdtemp(prefix="provenance-")
-    shutil.copy(os.path.join(racine, "vtx-rs", "vtxc128.mots"), os.path.join(d, "c.mots"))
+    shutil.copy(os.path.join(racine, "vtxc", "vtxc128.mots"), os.path.join(d, "c.mots"))
     open(os.path.join(d, "source.vtx"), "w", encoding="utf-8").write(src)
     subprocess.run([LUGUS, "lancer", os.path.join(d, "c.mots"), "0", "1", "1", "0", "0", str(int(provenance))],
                    capture_output=True, cwd=d)

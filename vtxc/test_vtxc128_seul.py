@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """0.851 : vtxc128, le seul compilateur de Lugus (la décision du créateur, docs/vtx-un-compilateur.md). Rien de Python
-ne compile ici : tout passe par le compilateur embarqué dans lugus (vtx-rs/vtxc128.mots). La règle « les mêmes mots que
+ne compile ici : tout passe par le compilateur embarqué dans lugus (vtxc/vtxc128.mots). La règle « les mêmes mots que
 vtx128.py » devient « les mêmes résultats » :
 
  1. Point fixe sans Python : le vtxc128 embarqué compile vtxc128.vtx et retombe sur ses propres mots (optimisé), et la
@@ -52,7 +52,7 @@ def lire_mots(f):
     return [int(x) for x in open(f).read().split(";")[0].replace("\n", "").split(",") if x.strip()]
 
 
-EMB = lire_mots(os.path.join(racine, "vtx-rs", "vtxc128.mots"))
+EMB = lire_mots(os.path.join(racine, "vtxc", "vtxc128.mots"))
 
 
 def compiler(compilateur, src, pr, op, pa):
@@ -103,8 +103,6 @@ if not SEUL:
     m2, msg2 = (compiler(m1, src_c, 0, 0, 0) if m1 else (None, msg1))
     verifier(f"point fixe (sans optimisation) : M1 = M2 ({len(m1 or [])} mots, {time.time() - t0:.0f} s)",
              m1 is not None and m1 == m2, (msg1 + msg2)[-300:])
-    arbre = lire_mots(os.path.join(ici, "vtxc128.mots"))
-    verifier("vtxc/vtxc128.mots = vtx-rs/vtxc128.mots (le compilateur embarqué dans lugus)", arbre == EMB)
 
 # 2. les programmes : la même sortie sous trois réglages, et celle du témoin
 cas = {}

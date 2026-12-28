@@ -10,12 +10,8 @@ import zipfile
 racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 v = sys.argv[1]
 d = sys.argv[sys.argv.index("-o") + 1] if "-o" in sys.argv else "."
-SANS = ("tests/", "mesures/", "docs/archives/", "spu64/", "scor/", "compression/", "genomique/", "partition/", "ombre/",
-        "logique/", "jeu2/", "outils/", "taranis/", "editeur/", ".vscode/", "vtxc/test_", "vtxc/hasard", "forge/test_",
-        "spu128/test_", "spu128/verifier", "verifier.", "epreuve/", ".gitignore", "vtxc/vtxc128.mots", "vtxc/vtxc64",
-        "vtxc/vtxc.vtx", "feu/feu-anime.gif", "belenos/gergovie_apprenti", "belenos/gergovie_orage",
-        "belenos/gergovie_projection", "belenos/mesurer_", "belenos/fluide_", "belenos/fabriquer_", "belenos/tourbillons",
-        "labyrinthe-du-cube.html", "spu128/corpus", "surface/")
+SANS = ("tests/", "mesures/", "spu64/", "outils/", "taranis/", "vtxc/test_", "vtxc/hasard", "forge/test_", "spu128/", "gobannos/", "verifier.", ".gitignore", "DROITS-1.0",
+        "belenos/gergovie_apprenti", "belenos/gergovie_orage", "belenos/gergovie_projection", "belenos/fluide_", "belenos/fabriquer_", "belenos/tourbillons")
 f = os.path.join(d, "vtx-%s.zip" % v)
 n = 0
 with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:

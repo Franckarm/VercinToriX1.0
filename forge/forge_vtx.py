@@ -18,7 +18,7 @@ ici = os.path.dirname(os.path.abspath(__file__))
 racine = os.path.dirname(ici)
 X = ".exe" if os.name == "nt" else ""
 LUGUS = os.path.join(racine, "vtx-rs", "target", "release", "lugus" + X)
-VTXC128 = os.path.join(racine, "vtx-rs", "vtxc128.mots")
+VTXC128 = os.path.join(racine, "vtxc", "vtxc128.mots")
 
 
 def lire_mots(t):

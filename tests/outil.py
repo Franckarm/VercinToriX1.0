@@ -11,7 +11,7 @@ import tempfile
 racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXT = ".exe" if os.name == "nt" else ""
 SOURCES = ("vtxc/vtx.vtx", "vtxc/vtxc128.vtx", "vtxc/pourquoi.vtx", "vtxc/epreuves.vtx",
-           "chimie/adn_lecteur.vtx", "lugus/lugus.vtx", "druide/voir.vtx", "druide/passeur.vtx", "druide/dictionnaire.vtx", "vtx-rs/vtxc128.mots")
+           "chimie/adn_lecteur.vtx", "lugus/lugus.vtx", "druide/voir.vtx", "druide/passeur.vtx", "druide/dictionnaire.vtx", "vtxc/vtxc128.mots")
 
 
 def outil():

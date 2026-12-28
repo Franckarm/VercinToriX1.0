@@ -1,11 +1,7 @@
 vtx-rs/target/
-chimie/casse-brique*.png
 __pycache__/
 *.prog
 verifier.log
-feu/feu-de-camp.png
-ombre/ombre-256.png
-vtx-rs/target
 # 0.835 : ce que l'atelier et les exemples refont en tournant (les mots compilés, les cubes et les sons des exemples)
 *.vtx.mots
 *.lugus.mots
@@ -19,10 +15,16 @@ cellules.bibliotheque
 # 0.862 : ce que les essais laissent
 gutuater.savoir
 vergobret.savoir
+ogmios/ogmios_nem.txt
 code.x[dm]
 *.pdb
-ogmios/ogmios_nem.txt
 # 0.941 : le rythme que le Druide pose à côté d'un exemple forgé
 exemples128/*.druide
 # 0.961 : ce que les essais et les exemples laissent en tournant
 *.druide
+# les programmes compilés à côté de leur source
+exemples128/phrases/*
+!exemples128/phrases/*.*
+tests/*/*
+!tests/*/*.*
+!tests/*/*/

@@ -7,6 +7,5 @@ python3 vtxc/runtime_x64.py
 python3 vtxc/ogmios_embarque.py
 cd vtx-rs
 ./target/release/lugus renouveler ../vtxc/vtxc128.vtx | tail -1
-cp ../vtxc/vtxc128.mots vtxc128.mots
 python3 ../vtxc/signature_vtx.py
 cargo build --release 2>&1 | tail -1

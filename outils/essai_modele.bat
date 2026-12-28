@@ -44,7 +44,7 @@ copy /y vtx_neuf.exe vtx.exe >nul && echo vtx.exe : le neuf (l'ancien, s'il y en
 rem 0.878 : la graine des mots : vtx refait vtxc128.mots ; comparee a celle du depot (un temoin, plus rien ne s'en sert)
 del /q graine.mots >nul 2>&1
 vtx_neuf.exe graine vtxc\vtxc128.vtx -o graine.mots 2>&1
-if exist graine.mots fc /b graine.mots vtx-rs\vtxc128.mots >nul && echo la graine des mots : identique a celle du depot || echo la graine des mots : DIFFERENTE de celle du depot
+if exist graine.mots fc /b graine.mots vtxc\vtxc128.mots >nul && echo la graine des mots : identique a celle du depot || echo la graine des mots : DIFFERENTE de celle du depot
 vtx_neuf.exe forger ogmios\ogmios.vtx -o ogmios_vtx.exe 2>&1
 if not exist travail mkdir travail
 if not exist travail\essai.vtx copy /y exemples128\chute.vtx travail\essai.vtx >nul

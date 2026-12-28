@@ -3,7 +3,7 @@
 use crate::spu128::Spu128;
 
 /// vtxc128 compilé (optimisé, sans prélude) : ses mots de 128 bits, en décimal séparés par des virgules.
-pub const VTXC128: &str = include_str!("../vtxc128.mots");
+pub const VTXC128: &str = include_str!("../../vtxc/vtxc128.mots");
 /// le lecteur d'ADN écrit en vtx (chimie/adn.vtx), compilé par vtxc128 : `lugus compiler ../chimie/adn.vtx lecteur_adn.mots`
 pub const LECTEUR_ADN: &str = include_str!("../lecteur_adn.mots");
 /// 0.846 : le Druide conseiller (druide/conseiller.vtx), compilé par vtxc128 :

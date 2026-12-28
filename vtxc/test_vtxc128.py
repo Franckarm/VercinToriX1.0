@@ -132,10 +132,9 @@ if not seul and "--sans-point-fixe" not in sys.argv:
     m3, o3 = vtxc(m0, src_c, op=True)
     verifier(f"avec les optimisations : vtxc128 compile vtxc128.vtx comme vtx128.py ({len(m_opt)} mots)", m3 == m_opt, o3[-300:])
     lire = lambda f: [int(x) for x in open(f).read().split(";")[0].replace("\n", "").split(",") if x.strip()]
-    emb = lire(os.path.join(racine, "vtx-rs", "vtxc128.mots"))
     arbre = lire(os.path.join(ici, "vtxc128.mots"))
-    verifier(f"vtx-rs/vtxc128.mots (embarqué dans lugus) = vtxc/vtxc128.mots = vtxc128 optimisé ({len(emb)} mots)",
-             emb == arbre == m_opt, "refaire : lugus renouveler vtxc/vtxc128.vtx, puis copier vtxc/vtxc128.mots dans vtx-rs")
+    verifier(f"vtxc/vtxc128.mots (embarqué dans lugus) = vtxc128 optimisé ({len(arbre)} mots)",
+             arbre == m_opt, "refaire : lugus renouveler vtxc/vtxc128.vtx")
 
 if not seul:
     spu = os.path.join(racine, "vtx-rs", "target", "release", "vtx-spu" + (".exe" if os.name == "nt" else ""))
