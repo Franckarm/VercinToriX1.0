@@ -1,0 +1,10 @@
+// un module écrit tout en majuscules de politesse
+Constante Pas = 4
+Enumeration Metier { Druide, Forgeron }
+Structure Village { Nom: Texte, Feux: Entier }
+
+Fonction Triple(X) :
+    Rend x * 3
+
+fonction Fonder(nom: texte): Village :
+    rend village { nom: Nom, feux: PAS }

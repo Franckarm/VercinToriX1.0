@@ -1,0 +1,28 @@
+// 0.960 : la casse ne compte pas, ni pour les mots du langage, ni pour ceux du programme
+Importer "croise_majuscules.vtx" Comme Outils
+
+Largeur est 3
+HAUTEUR est 4
+Afficher largeur * Hauteur
+LARGEUR devient 5
+si Largeur > hauteur alors AFFICHER "plus large que haut"
+
+afficher outils.triple(2), OUTILS.Triple(3), Outils.PAS
+v est outils.fonder("Gergovie")
+afficher V.Nom, v.FEUX
+m est outils.Metier.forgeron
+M ?
+    druide : afficher "la serpe"
+    Forgeron : afficher "le marteau"
+    INCONNU : afficher "rien"
+
+Reaction Chute(H, g) -> T {
+    = 2 * h -> Double
+    = double / G -> t
+}
+afficher chute(8, 2)
+
+Ages est {"Ana": 12, "Léo": 9}
+afficher AGES["Ana"], "Ana" == "ANA"          // les textes, eux, gardent leur casse
+Répéter 2 Fois :
+    Afficher "oui"

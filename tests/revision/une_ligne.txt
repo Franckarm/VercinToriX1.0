@@ -1,0 +1,3 @@
+erreur ligne 13 : symbole attendu : « { »
+    | fonction double(n) touche rien : rend 2 * n
+vtx : compilation arrêtée

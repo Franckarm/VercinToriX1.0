@@ -103,7 +103,44 @@ la ligne). Le programme reste le texte ; le dessin en est une vue.
 portes sur le même programme : le dessin, les phrases, le code. L'IA générative, plus tard, en ouvrirait une quatrième : dire ce qu'on veut, et
 relire les phrases qu'elle propose avant d'accepter.
 
-## 8. Ce qu'il reste à juger
+## 8. La suite : dire ce qui est toujours vrai (décidé le 28 décembre 2026, à faire après la 0.960)
+
+Le constat du créateur : hors du doute, un programme vtx se lit encore comme du Python en français. Il manque deux verbes et une réponse.
+
+| | Ce qu'il dit | Écriture |
+|---|---|---|
+| `est` | on le sait, une fois | existe |
+| `devient` | cela change | existe |
+| **`vaut`** | c'est toujours vrai : cela suit tout seul | `aire vaut largeur * hauteur` |
+| **`quand`** | on agit au moment où on l'apprend | `quand aire > 20 : …`, `quand attaque devient variable : …` |
+| **`les deux`** | la réponse à « variable » : les paragraphes `vrai` et `faux` s'ouvrent ensemble | `variable : les deux` |
+
+**`les deux`** (l'idée du créateur : « permettre l'ouverture simultanée de deux paragraphes, donc deux cases ») :
+1. chaque paragraphe travaille sur sa copie des valeurs, sans voir l'autre ;
+2. à la fin on les rejoint : ce sur quoi ils s'accordent est acquis, ce qui diffère reste double (« 100 ou 10 ») ;
+3. le doute reste ouvert jusqu'à ce qu'on tranche. Avec `vaut`, il se referme seul :
+
+```
+troupes vaut attaque ? { vrai : 100, faux : 10, inconnu : 40, variable : les deux }
+attaque devient vrai              // tranché : troupes passe à 100
+```
+
+**Les règles à tenir**
+- `quand` : dans le même paragraphe que ce qu'il surveille, sinon une ligne en déclenche une autre, loin, sans qu'on le voie. Une chaîne de `quand` qui
+  tourne en rond est refusée à la compilation.
+- `vaut` : le compilateur sait où chaque valeur change, il n'y a rien à surveiller pendant que le programme tourne.
+- `les deux` : rien ne sort (écran, fichier) tant que les deux sont ouverts ; une limite au nombre de questions laissées doubles (dix à la suite : mille
+  versions), et un refus clair au-delà.
+- `pourquoi aire` répond par la formule ; `pourquoi troupes`, par les deux paragraphes et leurs témoins.
+- La paillasse les montre : `vaut` est un fil, `quand` une case qui s'allume, `les deux` deux cases allumées côte à côte.
+
+**Les parentés, à dire** : les tableurs pour `vaut` ; la programmation réactive pour `quand` ; les valeurs à facettes et l'exécution symbolique, dans la
+recherche, pour `les deux`. À vérifier avant d'écrire : qu'aucun langage courant ne réunit les trois avec le témoin gardé.
+
+**Ce qui existe déjà et servira** : le journal des hypothèses (`supposons` défait ce qu'une lecture a écrit), les réactions (ce qui n'est pas lié se fait
+ensemble), le témoin gardé.
+
+## 9. Ce qu'il reste à juger
 
 Dix programmes réécrits à la main tournent comme avant, presque sans accolades ni point-virgule. C'est Claude qui les a écrits : **le créateur n'a pas
 encore écrit le sien.** Les mots qui sonnent faux se verront là, et se changent tant que la 1.0 n'est pas figée.

@@ -1139,6 +1139,8 @@ constante K_PRELUDE = 4000;        // la compilation : les fonctions du prélude
 constante K_DECL = 5600;           // les déclarations du programme pas encore lues : le nom -> sa place dans c.decl + 1
 constante K_MODULES = 5500;        // un module en train d'être lu : ses noms -> leurs noms dans le programme (geo__NOM)
 constante K_MODULES_V = 5690;     // les valeurs de ses énumérations (0.958)
+constante K_MODULES_C = 5920;     // 0.960 : ses noms, sans leurs majuscules -> leurs noms dans le programme (1 : plusieurs)
+constante K_MODULES_D = 5930;     // 0.960 : les mots qu'il déclare ailleurs (variables, paramètres) : ceux-là restent ; et ceux déjà regardés
 constante K_ECR_SIG = 5700;        // l'écriture (0.943) : les fonctions du programme, leur place dans Ecr
 constante K_ECR_CH = 5710;         // les champs de ses structures
 constante K_ECR_VA = 5720;         // les valeurs de ses énumérations
@@ -3142,6 +3144,59 @@ fonction dans_niveau(noms: Liste, niv: Liste, n, nom) {
 // 0.859n : les espaces de noms (comme modules de vtx128.py) : « importer "geometrie.vtx" comme geo; » insère le fichier
 // entre « __module geo; » et « __fin_module; » ; ses noms du niveau du programme (fonction, constante, structure,
 // tableau, reaction) y sont renommés geo__NOM, et, partout, « geo.NOM » devient le jeton geo__NOM ; le plus profond d'abord
+// 0.960 : les noms du module (de premier à f) sans leurs majuscules ; et les mots qu'il déclare lui-même, une variable, un paramètre, un champ :
+// « n » et « N » restent alors deux noms
+fonction modules_casse(premier: Jeton, f: Jeton) {
+    soit prof = 0;
+    soit entete = 0;                     // dans les parenthèses d'une fonction ou d'une réaction : leur profondeur
+    soit av: Jeton = nul;
+    soit av2: Jeton = nul;
+    soit j = premier;
+    tantque j != f {
+        si jeton_op(j, "(") {
+            prof = prof + 1;
+            si entete == 0 && av != nul && ((av.genre == 2 && egal(av.texte, "fonction"))
+                                           || (av2 != nul && ((av2.genre == 2 && egal(av2.texte, "fonction")) || (av2.genre == 1 && egal(av2.texte, "reaction"))))) {
+                entete = prof;
+            }
+        } sinon si jeton_op(j, ")") {
+            si entete == prof {
+                entete = 0;
+            }
+            prof = prof - 1;
+        } sinon si j.genre == 1 {
+            soit n1 = table_lire(K_MODULES, j.texte);
+            si n1 != 0 {
+                soit pl = h_plier(j.texte, 0);
+                soit la = table_lire(K_MODULES_C, pl);
+                si la != n1 {
+                    si la != 0 {
+                        n1 = 1;
+                    }
+                    table_poser(K_MODULES_C, pl, n1);
+                }
+            } sinon {
+                soit dit = 0;
+                soit s = j.suivant;
+                si entete != 0 && entete == prof && (jeton_op(av, "(") || jeton_op(av, ",")) {
+                    dit = 1;
+                } sinon si av != nul && (jeton_op(av, ".") || jeton_op(av, "->") || (av.genre == 2 && (egal(av.texte, "soit") || egal(av.texte, "pour")))
+                                         || (av.genre == 1 && h_dans(h_plier(av.texte, 1), "soit pour chaque supposons retenir"))) {
+                    dit = 1;
+                } sinon si s != nul && (jeton_op(s, "=") || jeton_op(s, ":") || (s.genre == 2 && egal(s.texte, "dans"))
+                                        || (s.genre == 1 && h_dans(h_plier(s.texte, 1), "est devient dans de"))) {
+                    dit = 1;
+                }
+                si dit {
+                    table_poser(K_MODULES_D, j.texte, 1);
+                }
+            }
+        }
+        av2 = av;
+        av = j;
+        j = j.suivant;
+    }
+}
 fonction modules(c: Ctx) {
     // 0.956 : le nom qu'un fichier donne à un module ne vaut que dans ce fichier. noms : ceux que l'on donne, et (niv) dans quel module,
     // compté dans l'ordre où ils s'ouvrent (0 : le programme) ; un fichier importé sans nom est au niveau de celui qui l'importe
@@ -3162,6 +3217,17 @@ fonction modules(c: Ctx) {
     }
     si noms.n == 0 {
         retour;
+    }
+    // 0.960 : « Fonction Triple(x) », « Constante Pas = 4 » dans un module : les mots qui en font le plan, sans leurs majuscules ni leurs accents
+    j = c.jetons;
+    tantque j != nul && j.genre != 6 {
+        si j.genre == 1 && j.suivant != nul && j.suivant.genre == 1 && (car(j.texte, 0) < 'a' || car(j.texte, 0) > 'z') && car(j.texte, 0) != '_' {
+            soit pj = h_plier(j.texte, 1);
+            si h_dans(pj, "fonction constante structure tableau reaction enumeration cube region type forme") {
+                h_poser_mot(j, pj);
+            }
+        }
+        j = j.suivant;
     }
     // 1. « geo.NOM » : un seul jeton
     soit av: Jeton = nul;
@@ -3253,6 +3319,7 @@ fonction modules(c: Ctx) {
             }
             j = j.suivant;
         }
+        modules_casse(premier, f);
         // le renommage (pas un champ : après un point, dans une structure hors de son type, « {champ: » d'une valeur)
         soit pile = liste();
         soit pstruct = liste();
@@ -3287,6 +3354,16 @@ fonction modules(c: Ctx) {
             soit neuf = 0;
             si j.genre == 1 {
                 neuf = table_lire(K_MODULES, j.texte);
+                si neuf == 0 && table_lire(K_MODULES_D, j.texte) == 0 {
+                    // 0.960 : « rend village { … } » dans un module où la structure s'écrit Village
+                    neuf = table_lire(K_MODULES_C, h_plier(j.texte, 0));
+                    si neuf == 0 || neuf == 1 || mot_de_la_langue(j.texte) != 0 {      // (systeme(), à côté d'une structure Systeme)
+                        neuf = 0;
+                        table_poser(K_MODULES_D, j.texte, 1);
+                    } sinon {
+                        table_poser(K_MODULES, j.texte, neuf);
+                    }
+                }
             }
             si neuf != 0 {
                 soit champ = 0;
@@ -3318,6 +3395,8 @@ fonction modules(c: Ctx) {
         }
         table_jeter(K_MODULES);
         table_jeter(K_MODULES_V);
+        table_jeter(K_MODULES_C);
+        table_jeter(K_MODULES_D);
         // les marques retirées
         soit apres = f.suivant.suivant;
         si premier == f {
@@ -3711,7 +3790,10 @@ fonction h_declares(p: Phr, a, b, local) {
             soit j = i + 1;
             tantque h_id(p, j) && !h_op(p, j + 1, "(") && (i < reaction || !h_connu_plie(p, h_j(p, j).texte))
                     && !(p.relit && h_op(p, j + 1, "->")) {
-                h_declarer(p, h_j(p, j).texte, local);
+                // 0.960 : « reaction chute(H, g) -> T { … -> t } » : T et t sont la même liaison
+                si !(i < reaction && local && table_lire(K_PHR_CL, h_plier(h_j(p, j).texte, 0)) == p.num) {
+                    h_declarer(p, h_j(p, j).texte, local);
+                }
                 si !h_op(p, j + 1, ",") {
                     arrêter;
                 }
@@ -7019,6 +7101,26 @@ fonction rt_condition(q: Rt, i) {
 }
 // 0.960 : « fonction poser(p: Pile, x) : ajouter(p.t, x) » : une fonction d'une ligne : ce qui suit « : » est son corps. (« fonction f(x): texte : … » : ce qui suit
 // le premier « : » est ce qu'elle rend.)
+fonction rt_apres_type(q: Rt, i) {                    // ce qui suit le type écrit en i : texte, Point[], entier?, (entier, texte), fonction(entier): texte
+    soit p = q.p;
+    soit t = i + 1;
+    si h_op(p, i, "(") {
+        t = h_groupe(p, i) + 1;
+    } sinon si rt_m(q, i) == RT_FONCTION && h_op(p, i + 1, "(") {
+        t = h_groupe(p, i + 1) + 1;
+        si h_op(p, t, ":") && rt_c(q, t + 1) == 0 && !h_op(p, t + 1, "{") {
+            t = rt_apres_type(q, t + 1);
+        }
+    }
+    tantque h_op(p, t, ".") && h_id(p, t + 1) && rt_c(q, t + 1) == 0 {      // su.Case_ : le type d'un module
+        t = t + 2;
+    }
+    tantque (h_op(p, t, "[") && h_op(p, t + 1, "]")) || h_op(p, t, "?") {
+        si h_op(p, t, "[") { t = t + 1; }
+        t = t + 1;
+    }
+    retour t;
+}
 fonction rt_une_ligne(q: Rt) {
     soit p = q.p;
     soit r: Liste = nul;
@@ -7042,10 +7144,8 @@ fonction rt_une_ligne(q: Rt) {
                 j = j - 1;
             }
             si j > 1 && h_id(p, j - 1) && rt_m(q, j - 2) == RT_FONCTION {
-                soit t = i + 2;
-                si h_op(p, i + 1, "(") { t = h_groupe(p, i + 1) + 1; }
-                tantque h_op(p, t, "[") && h_op(p, t + 1, "]") { t = t + 2; }
-                ouvre = !(h_op(p, t, ": {") || h_mot(p, t, "rend") || h_eof(p, t) || rt_c(q, t) > 0) && !h_op(p, i + 1, "{") && !h_mot(p, i + 1, "rend");
+                soit t = rt_apres_type(q, i + 1);
+                ouvre = !(h_op(p, t, ": {") || h_mot(p, t, "rend touche") || h_eof(p, t) || rt_c(q, t) > 0) && !h_op(p, i + 1, "{") && !h_mot(p, i + 1, "rend");
                 si h_op(p, t, ":") && !h_eof(p, t + 1) && rt_c(q, t + 1) == 0 && rt_c(q, t) == 0 { la = t; }
             }
         }
@@ -45761,10 +45861,10 @@ fonction ligne_import(c: Ctx, t: Liste, debut, fin) {
     }
     // 0.859n : « comme NOM », facultatif : l'espace de noms du module
     c.imp_alias = 0;
-    si i + 6 < fin && elem(t, i) == 'c' {
+    si i + 6 < fin && (elem(t, i) == 'c' || elem(t, i) == 'C') {
         soit mc = "comme";
         pour k4 dans 0..5 {
-            si elem(t, i + k4) != car(mc, k4) {
+            si elem(t, i + k4) != car(mc, k4) && !(k4 == 0 && elem(t, i) == 'C') {
                 retour 0;
             }
         }

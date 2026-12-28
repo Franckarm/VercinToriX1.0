@@ -1,0 +1,16 @@
+// 0.960 : un dictionnaire s'écrit, se lit et se parcourt comme on le dit
+notes est { "Ana": 14, "Bel": 9, "Cid": 12 }
+notes["Dora"] = 17
+notes["Bel"] += 2
+
+noms est []
+pour nom dans notes : ajouter(noms, nom)
+trier(noms)
+pour nom dans noms :
+    afficher nom, notes[nom]
+
+total est 0
+pour nom, note dans notes :
+    total devient total + note
+afficher "moyenne", flottant(total) / longueur(notes)
+afficher "Zoé :", notes["Zoé"] sinon 0

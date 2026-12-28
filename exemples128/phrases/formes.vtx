@@ -1,0 +1,17 @@
+// 0.960 : une forme est ceci, ou cela ; « ? » dit quoi faire de chacune, et aucune ne peut être oubliée
+forme Figure :
+    cercle(rayon: flottant)
+    rectangle(largeur: flottant, hauteur: flottant)
+    trait_droit
+
+fonction aire(f: Figure): flottant :
+    rend f ?
+        cercle(r)       : 3.14159 * r * r
+        rectangle(l, h) : l * h
+        trait_droit     : 0.0
+
+figures est [cercle(1.0), rectangle(2.0, 3.5), trait_droit]
+pour f dans figures :
+    afficher f, "a une aire de", aire(f)
+
+afficher rectangle(2.0, 3.5) == figures[1]
