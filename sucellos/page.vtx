@@ -72,7 +72,7 @@ constante K_NOM = 0; constante K_MOT = 1; constante K_TYPE = 2; constante K_ORDR
 constante K_INCONNU = 7; constante K_FAUX = 8; constante K_VRAI = 9; constante K_VARIABLE = 10; constante K_SIGNE = 11;
 fonction vocabulaire() {
     soit d = dico();
-    pour m dans decouper("fonction soit si sinon tantque pour dans retour constante tableau reaction exige garantit exemple alors selon arrêter continuer hypothèse annuler valider importer structure nouveau apres chaque pont vers donnees region cube est devient rend pourquoi autre supposons parmi retenir noter enumeration répéter fois tant que et ou non comme de adn arn", " ") { ranger(d, m, K_MOT); }
+    pour m dans decouper("fonction soit si sinon tantque pour dans retour constante tableau reaction exige garantit exemple alors selon arrêter continuer hypothèse annuler valider importer structure nouveau apres chaque pont vers donnees region cube est devient rend pourquoi autre supposons parmi retenir noter enumeration forme répéter faire fois tant que jusqu à fin et ou non comme de par allant d après adn arn", " ") { ranger(d, m, K_MOT); }
     pour m dans decouper("entier flottant logique texte point relatif dico entier_64 flottant_64 petuar entier_petuar flottant_petuar", " ") { ranger(d, m, K_TYPE); }
     pour m dans decouper("afficher ecrire demander nombre longueur ajouter retirer inserer enlever vider trier hasard racine arrondi majuscules minuscules decouper assembler contient contient_texte remplacer sous_texte car car_texte min max abs copie tranche inverser somme premier dernier lire_fichier ecrire_fichier lire_ligne ranger trouver existe horloge ecran pixel presenter souris touche", " ") { ranger(d, m, K_ORDRE); }
     ranger(d, "inconnu", K_INCONNU); ranger(d, "faux", K_FAUX); ranger(d, "vrai", K_VRAI); ranger(d, "variable", K_VARIABLE);
@@ -108,7 +108,8 @@ fonction teindre(p: Page, q: Ligne) {
             tantque j < n && de_nom(car(t, j)) { j += 1; }
             soit m = sous_texte(t, i, j);
             s = K_NOM;
-            si existe(p.mots, m) { s = trouver(p.mots, m); } sinon si j < n && car(t, j) == '(' { s = K_ORDRE; }
+            soit m2 = si x >= 'A' && x <= 'Z' { minuscules(m) } sinon { m };                  // (les majuscules ne comptent pas)
+            si existe(p.mots, m2) { s = trouver(p.mots, m2); } sinon si j < n && car(t, j) == '(' { s = K_ORDRE; }
         } sinon si x == ' ' { s = K_NOM; }
         pour z dans i..j { k[z] = s; }
         i = j;

@@ -6877,6 +6877,36 @@ fonction rt_fins(q: Rt) {
     }
 }
 // « répéter jusqu'à C : … », et « répéter : … jusqu'à C », aligné dessous : le bloc se joue une fois au moins
+// au début d'un bloc (le jeton b) : « si (nom &&) … { arrêter; } », puis le jeton lui-même
+fonction rt_sortir_si(q: Rt, l: Liste, cond: Liste, b, nom) {
+    soit lb = h_j(q.p, b).ligne;
+    si nom != 0 {
+        rt_mettre(l, 2, 0, nom_canon("si"), lb);
+        rt_mettre(l, 1, 0, nom, lb);
+        rt_mettre(l, 4, 0, "{", lb);
+    }
+    rt_mettre(l, 2, 0, nom_canon("si"), lb);
+    pour k dans 0..cond.n {
+        soit j0: Jeton = elem(cond, k);
+        soit jk = copie_rt(j0);
+        jk.col = 0;
+        ajouter(l, bits(jk));
+    }
+    rt_mettre(l, 4, 0, "{", lb);
+    rt_mettre(l, 2, 0, nom_canon("arrêter"), lb);
+    rt_mettre(l, 4, 0, ";", lb);
+    rt_mettre(l, 4, 0, "}", lb);
+    si nom != 0 {
+        rt_mettre(l, 4, 0, "}", lb);
+        rt_mettre(l, 1, 0, nom, lb);
+        rt_mettre(l, 4, 0, "=", lb);
+        rt_mettre(l, 3, 1, 0, lb);
+        rt_mettre(l, 4, 0, ";", lb);
+    }
+    soit jb = copie_rt(h_j(q.p, b));
+    si rt_c(q, b) > 0 { jb.col = RT_GARDE | rt_c(q, b); }
+    ajouter(l, bits(jb));
+}
 fonction rt_jusqua(q: Rt, i) {
     soit p = q.p;
     soit lg = h_j(p, i).ligne;
@@ -6890,13 +6920,28 @@ fonction rt_jusqua(q: Rt, i) {
             n = n + rt_crochet(q, j);
             j = j + 1;
         }
+        // « tantque 1 : », et, au début du bloc : si C { arrêter; } : un logique y a ses quatre valeurs (on s'arrête à vrai)
+        si j == d {
+            rt_faux(q, i, "« répéter jusqu'à » : une condition est attendue après");
+            retour;
+        }
         soit l = rt_fait(q, i);
         rt_mettre(l, 2, 0, nom_canon("tantque"), lg);
-        rt_mettre(l, 4, 0, "!", lg);
-        rt_mettre(l, 4, 0, "(", lg);
-        soit lf = rt_fait(q, j - 1);
-        ajouter(lf, elem(p.e.t, j - 1));
-        rt_mettre(lf, 4, 0, ")", h_j(p, j - 1).ligne);
+        rt_mettre(l, 3, 1, 0, lg);
+        soit b1 = j;
+        si h_op(p, j, ": {") { b1 = j + 1; }
+        soit jc = d;
+        soit cond = liste();
+        tantque jc < j {
+            ajouter(cond, elem(p.e.t, jc));
+            rt_fait(q, jc);
+            jc = jc + 1;
+        }
+        si h_eof(p, b1) || (rt_c(q, b1) == 0 && b1 == j) {
+            rt_faux(q, i, "« répéter jusqu'à … : », puis son bloc, en retrait");
+            retour;
+        }
+        rt_sortir_si(q, rt_fait(q, b1), cond, b1, 0);
         retour;
     }
     // la ligne « jusqu'à », sous « répéter »
@@ -6921,17 +6966,14 @@ fonction rt_jusqua(q: Rt, i) {
     rt_mettre(l, 3, 0, 0, lg);
     rt_mettre(l, 4, 0, ";", lg);
     ajouter(l, bits(Jeton { genre: 2, texte: nom_canon("tantque"), ligne: lg, col: RT_GARDE | c0 }));
-    rt_mettre(l, 4, 0, "!", lg);
-    rt_mettre(l, 4, 0, "(", lg);
-    rt_mettre(l, 1, 0, nom, lg);
-    rt_mettre(l, 4, 0, "&&", lg);
-    rt_mettre(l, 4, 0, "(", lg);
+    rt_mettre(l, 3, 1, 0, lg);
+    soit cond2 = liste();
     soit e = k + 1;
     si h_mot(p, e, "ce") && rt_m(q, e + 1) == RT_QUE { rt_fait(q, e); rt_fait(q, e + 1); e = e + 2; }
     soit d = e;
     n = 0;
     tantque !h_eof(p, e) && !(n == 0 && (h_op(p, e, "; }") || (e > d && rt_c(q, e) > 0 && h_finit(p, e - 1) && h_commence(p, e)))) {
-        ajouter(l, elem(p.e.t, e));
+        ajouter(cond2, elem(p.e.t, e));
         n = n + rt_crochet(q, e);
         rt_fait(q, e);
         e = e + 1;
@@ -6939,18 +6981,8 @@ fonction rt_jusqua(q: Rt, i) {
     si e == d { rt_faux(q, k, "« jusqu'à » : une condition est attendue après"); }
     si h_op(p, e, ";") { rt_fait(q, e); }
     rt_fait(q, k);
-    rt_mettre(l, 4, 0, ")", lg);
-    rt_mettre(l, 4, 0, ")", lg);
-    // au début du bloc : il s'est joué
-    soit lb = h_j(p, b).ligne;
-    soit lt = rt_fait(q, b);
-    rt_mettre(lt, 1, 0, nom, lb);
-    rt_mettre(lt, 4, 0, "=", lb);
-    rt_mettre(lt, 3, 1, 0, lb);
-    rt_mettre(lt, 4, 0, ";", lb);
-    soit jb = copie_rt(h_j(p, b));
-    si rt_c(q, b) > 0 { jb.col = RT_GARDE | rt_c(q, b); }
-    ajouter(lt, bits(jb));
+    // au début du bloc : s'il s'est déjà joué, la condition ; puis : il s'est joué
+    rt_sortir_si(q, rt_fait(q, b), cond2, b, nom);
 }
 // le premier mot de la phrase où est i
 fonction rt_tete(q: Rt, i) {
@@ -20636,7 +20668,12 @@ fonction typ(c: Ctx, e: Noeud) {
         }
     }
     si g == N_NONLOG && typ(c, e.a) == T_LOG {
-        erreur(c, e.ligne, "« ! » ne s'applique pas à un logique : utilisez non4() ou anti()");
+        // 0.960 : « non trouve » : le contraire, des quatre valeurs (vrai et faux s'échangent ; inconnu et variable restent)
+        e.premier = e.a;
+        e.a = nul;
+        e.nom = nom_canon("non4");
+        e.genre = N_APPEL;
+        g = N_APPEL;
     }
     si g == N_APPELV {
         soit tv = typ(c, e.a);
@@ -45600,7 +45637,7 @@ fonction ligne_import(c: Ctx, t: Liste, debut, fin) {
     }
     soit motcle = "importer";
     pour k dans 0..8 {
-        si i + k >= fin || elem(t, i + k) != car(motcle, k) {
+        si i + k >= fin || (elem(t, i + k) != car(motcle, k) && !(k == 0 && elem(t, i) == 'I')) {
             retour 0;
         }
     }
@@ -45699,11 +45736,13 @@ fonction ligne_import(c: Ctx, t: Liste, debut, fin) {
             i = i + 1;
         }
     }
-    si i >= fin || elem(t, i) != ';' || (seul == 1 && c.emp_vu == 0) {
+    si seul == 1 && c.emp_vu == 0 {
         retour 0;
     }
     c.emp_seul = seul;
-    i = i + 1;
+    si i < fin && elem(t, i) == ';' {
+        i = i + 1;                                    // 0.960 : le « ; » est facultatif, comme partout
+    }
     tantque i < fin && (blanc(elem(t, i)) || elem(t, i) == 13) {
         i = i + 1;
     }

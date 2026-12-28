@@ -115,17 +115,25 @@ geste("délier, puis annuler", CHUTE, 1, lambda k: ["tirer %d %d %d %d" % (k[2][
 geste("retirer une case (Suppr)", CHUTE, 1, lambda k: ["clic %d %d" % (k[1][6] + 60, k[1][7] + 40), "touche %d" % SUPPR], CHUTE.replace("    = 2 * h -> double\n", ""))
 geste("éditer une case (double clic)", CHUTE, 1, lambda k: ["double %d %d" % (k[1][6] + 60, k[1][7] + 40)] + frappe("s\n"), CHUTE.replace("-> double\n", "-> doubles\n"))
 FONC = "fonction f(x) {\n    soit a = x * 2;\n    soit b = x + 1;\n    si a > b {\n        afficher(a);\n    }\n    retour a - b;\n}\nafficher f(3);\n"
-geste("déplacer une case : ses lignes suivent", FONC, 1, lambda k: ["tirer %d %d %d %d" % (k[2][6] + 60, k[2][7] + 40, k[1][6] + 60, k[1][7] + 4)],
+geste("déplacer une case : ses lignes suivent", FONC, 1, lambda k: ["tirer %d %d %d %d" % (k[2][6] + 60, k[2][7] + 15, k[1][6] + 60, k[1][7] + 4)],
       FONC.replace("    soit a = x * 2;\n    soit b = x + 1;\n", "    soit b = x + 1;\n    soit a = x * 2;\n"))
+# dans une fonction, les cases sont l'une sous l'autre, et les mots de la case choisie se tirent (0.960) : « a » de la première, sur le « x » de la deuxième
+def mot(k, col, long_=1):
+    return k[6] + 36 + 14 * (len(k[1].split("·")) - 1) + 8 * col + 4 * long_, k[7] + 15
+
+
+LIEN = "fonction h(x) {\n    soit a = x;\n    soit b = x;\n    retour a - b;\n}\nafficher h(3);\n"
+geste("tirer un mot sur un autre", LIEN, 1, lambda k: ["clic %d %d" % (k[1][6] + 200, k[1][7] + 15), "tirer %d %d %d %d" % (*mot(k[1], 5), *mot(k[2], 9))], LIEN.replace("soit b = x", "soit b = a"))
+geste("sortir un mot : la place est libre", LIEN, 1, lambda k: ["clic %d %d" % (k[2][6] + 200, k[2][7] + 15), "tirer %d %d %d %d" % (*mot(k[2], 9), k[2][6] + 60, k[2][7] + 200)], LIEN.replace("soit b = x", "soit b = _"))
 SERREE = "fonction g(x) { soit a = x * 2; si a > 9 { retour 9; } retour a; }     // tout sur une ligne\nafficher g(2); afficher g(20);\n"
 ecrire("c.vtx", SERREE)
 k = cases(jouer("c.vtx", ["dire"])[-1])
 dire([x[1] for x in k] == ["H", "C", "Si", "He", "He"], "une ligne serrée : une case par instruction", k)
-geste("en retirer une met une instruction par ligne", SERREE, 0, lambda k: ["clic %d %d" % (k[2][6] + 60, k[2][7] + 40), "touche %d" % SUPPR],
+geste("en retirer une met une instruction par ligne", SERREE, 0, lambda k: ["clic %d %d" % (k[2][6] + 60, k[2][7] + 15), "touche %d" % SUPPR],
       "// tout sur une ligne\nfonction g(x) {\n    soit a = x * 2;\n    retour a;\n}\nafficher g(2); afficher g(20);\n")
 ecrire("c.vtx", "\n// le premier\nfonction un() { retour 1; }\n\nfonction deux() { retour 2; }\n\nafficher un() + deux();\n")
-k = cases(jouer("c.vtx", ["clic 800 100", "dire"])[-1])
-t = jouer("c.vtx", ["clic 800 100", "tirer %d %d %d %d" % (k[0][6] + 60, k[0][7] + 40, k[1][6] + 60, k[1][7] + k[1][9] - 4)] + SAUVER)
+k = cases(jouer("c.vtx", ["clic 860 100", "dire"])[-1])
+t = jouer("c.vtx", ["clic 860 100", "tirer %d %d %d %d" % (k[0][6] + 60, k[0][7] + 40, k[1][6] + 60, k[1][7] + k[1][9] - 4)] + SAUVER)
 dire(lire("c.vtx") == "\nfonction deux() { retour 2; }\n\n// le premier\nfonction un() { retour 1; }\n\nafficher un() + deux();\n", "déplacer un paragraphe : son commentaire le suit",
      repr(lire("c.vtx")) + str(k))
 
@@ -183,8 +191,38 @@ dire("changé    : plus_clair" in t[-1] and "pareils   : 1 paragraphe(s)" in t[-
 # ---- 5 bis. les atomes dans la marge du texte : un clic sur celui d'une ligne choisit sa case, qui s'éclaire
 ecrire("m.vtx", "fonction f(x) {\n    soit a = x * 2;\n    si a > 9 { retour 9; }\n    retour a;\n}\nafficher f(3);\n")
 t = jouer("m.vtx", ["clic 58 136", "dire", "clic 200 200", "dire", "menu 411", "dire"])
-dire("ligne 3" in t[0] and "choisie 3" in t[0] and "éclairé 3 5 14" in t[0] and "marge 1 rubans, 5 signes" in t[0], "un clic sur l'atome d'une ligne choisit sa case et l'éclaire", t[0])
+dire("ligne 3" in t[0] and "choisie 3" in t[0] and "éclairé 3 5 12" in t[0] and "marge 1 rubans, 5 signes" in t[0], "un clic sur l'atome d'une ligne choisit sa case et l'éclaire", t[0])
 dire("marge 0 rubans, 0 signes" in t[-1], "« Les atomes dans le texte » s'éteint", t[-1])
+
+# ---- 5 ter. la feuille vide, la relecture sans enregistrer, « + case », un texte qui vient d'ailleurs (0.960). La fenêtre : 1700 × 940 ; la paillasse va de 651 à 1300
+VIDES = [(690 + 306 * (i % 2) + 60, 196 + 66 * (i // 2) + 28) for i in range(8)]
+bons = []
+for i, (x, y) in enumerate(VIDES):
+    for n in os.listdir(D):
+        if n.startswith("mon_programme"):
+            os.remove(os.path.join(D, n))
+    t = jouer("", ["clic %d %d" % (x, y), "veiller", "attendre", "dire"])
+    bons.append("état vrai" in t[-1] and not os.path.exists(os.path.join(D, "mon_programme.vtx")) and len(cases(t[-1])) > 1)
+dire(all(bons), "la feuille vide : les huit départs s'écrivent d'un clic et se compilent, sans rien enregistrer", bons)
+ecrire("n.vtx", "afficher 1\n")
+t = jouer("n.vtx", ["attendre", "touche %d" % FIN] + frappe(" +") + ["veiller", "attendre", "dire"])
+dire("état faux" in t[-1] and "marque 1" in t[-1] and lire("n.vtx") == "afficher 1\n", "une faute se dit pendant qu'on écrit ; le fichier n'a pas bougé", t[-1])
+ecrire("mod_.vtx", "fonction double(x) { retour 2 * x; }\n")
+ecrire("n.vtx", "importer \"mod_.vtx\" comme m\nafficher m.double(3)\n")
+t = jouer("n.vtx", ["attendre", "touche %d" % BAS, "touche %d" % FIN] + frappe(" + 1") + ["veiller", "attendre", "dire"])
+dire("état vrai" in t[-1], "un brouillon trouve les modules qui sont à côté de sa feuille", t[-1])
+ecrire("n.vtx", "x est 4\nafficher x\n")
+t = jouer("n.vtx", ["clic 1240 99", "clic 1200 146"] + frappe("\n") + SAUVER + ["dire"])
+dire(lire("n.vtx") == "x est 4\nafficher x\nafficher _\n", "« + case » écrit dans la manière du programme : une phrase", (lire("n.vtx"), t[-1][:400]))
+ecrire("n.vtx", "total = 0\nfor i in range(1, 4):\n    total += i\nprint(\"total\", total)\n")
+t = jouer("n.vtx", ["attendre", "dire", "clic 480 104"] + SAUVER + ["dire"])
+c = subprocess.run([VTX, "n.vtx"], capture_output=True, text=True, encoding="utf-8", cwd=D, env=ENV)
+dire(c.stdout == "total 6\n" and "for i in" not in (lire("n.vtx") or ""), "un texte écrit en Python : « Le dire en vtx » le traduit, et il tourne", (lire("n.vtx"), c.stdout, t[-1][:300]))
+ecrire("n.vtx", "Structure P :\n    nom: texte\n\nFonction dire_(p) :\n    Afficher p.nom\n    p.nom ?\n        \"Ana\" : afficher 1\n        autre : afficher 2\n    fin\n\nl est [\n    P { nom: \"Ana\" }\n]\ndire_(l[0])\n")
+k = cases(jouer("n.vtx", ["dire"])[-1])
+k2 = cases(jouer("n.vtx", ["touche %d" % BAS] * 4 + ["dire"])[-1])
+dire([x[1] for x in k] == ["H", "Al", "Na", "N"] and [x[1] for x in k2] == ["H", "Ne", "Si", "Si", "Si", "He"][:len(k2)] and len(k2) == 5,
+     "les atomes justes : les majuscules, une structure, une liste sur plusieurs lignes, les cas d'une question ; « fin » n'est pas une case", (k, k2))
 
 # ---- 6. le cube : ses images, leur empreinte (le cadre du cube seulement : rien n'y dépend de l'heure)
 ecrire("i.vtx", "constante PRIX = 12;\nsoit noms = [\"Brennos\", \"Epona\"];\nfonction total(n) {\n    soit s = 0;\n    pour i dans 0..n { s += i * PRIX; }\n    retour s;\n}\n"

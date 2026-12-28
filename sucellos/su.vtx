@@ -426,6 +426,16 @@ fonction onglets(u: Su, c: Case, noms: texte[], choisi) {
     }
     retour r;
 }
+// un choix entre quelques-uns, côte à côte, dans un même cadre : rend celui qui est choisi (0.960)
+fonction choix_(u: Su, c: Case, noms: texte[], choisi) {
+    soit v = u.liv; soit r = choisi; cadre(u, c, v.rayon, v.ligne, v.carte);
+    pour i, n dans noms {
+        soit o = colonne(marge(c, 3), i, longueur(noms), 2); soit k = toucher(u, o); si k == 3 { r = i; }
+        si i == choisi { carton(u, o, v.rayon - 2, v.survol, 255); carton(u, case_(o.x + 10, o.y + o.h - 3, o.l - 20, 2), 1, v.accent, 255); } sinon si k != 0 { carton(u, o, v.rayon - 2, v.panneau, 255); }
+        etiquette(u, o, n, si i == choisi { v.lin } sinon si k != 0 { v.accent_haut } sinon { v.brume }, i == choisi, 1);
+    }
+    retour r;
+}
 fonction couleur_de(u: Su, etat) {
     si etat == 1 { retour u.liv.faux_; }
     si etat == 2 { retour u.liv.vrai_; }

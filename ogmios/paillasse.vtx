@@ -1,7 +1,9 @@
 // machine : lugus
-// La paillasse d'Ogmios : le programme en cases. Au choix : la réaction ou la fonction du curseur (chaque ligne est une case), ou tout le programme (chaque
-// fonction est une case). Une case lit des liaisons (à gauche) et en donne (à droite) ; les cases d'une même vague peuvent réagir ensemble. Chaque geste réécrit la
-// ligne du programme, et chaque lettre tapée redessine la paillasse : c'est le même programme.
+// La paillasse d'Ogmios : le programme en cases. Chaque geste réécrit la ligne du programme, et chaque lettre tapée redessine la paillasse : c'est le même programme.
+//   - une fonction, ou le programme lui-même : une case par instruction, l'une sous l'autre, dans l'ordre où elles se jouent ; ce qu'un « si » ou un « pour » contient est
+//     rangé sous lui (0.960). La case choisie montre d'où viennent ses mots, et ce qu'elle donne : on tire un mot sur un autre ;
+//   - une réaction : par vagues ; les cases d'une même vague peuvent réagir ensemble. Une case lit des liaisons (à gauche) et en donne (à droite) ;
+//   - tous les paragraphes : une case par fonction, une liaison par appel.
 importer "../sucellos/su.vtx" comme su;
 importer "../sucellos/page.vtx" comme pg;
 importer "atomes.vtx" comme at;
@@ -11,13 +13,11 @@ structure Paillasse {
     jumeau: texte,                                                  // un autre paragraphe qui fait la même chose, s'il y en a un
     lu: li.Lecture,
     sorte, bloc, nom: texte, resultat: texte, cases: li.Case_[], vagues,
-    colx: entier[], coll: entier[], px, py, choix, tire, tx, ty, tn: texte, tsrc, vers_c, version, tout, edite, ed_d, ed_f, boite: texte, dit: texte, cible, cible_h
+    colx: entier[], coll: entier[], px, py, choix, tire, tx, ty, tn: texte, tsrc, vers_c, version, tout, edite, ed_d, ed_f, boite: texte, dit: texte, cible, cible_h, menu_: entier[]        // menu_ : les modèles que montre le menu « + case »
 }
-fonction neuve(): Paillasse { retour Paillasse { jumeau: "", lu: li.lecture([]), cases: [], colx: [], coll: [], nom: "", resultat: "", tn: "", boite: "", dit: "", version: -1, edite: -1, bloc: -1 }; }
+fonction neuve(): Paillasse { retour Paillasse { jumeau: "", lu: li.lecture([]), cases: [], colx: [], coll: [], nom: "", resultat: "", tn: "", boite: "", dit: "", menu_: [], version: -1, edite: -1, bloc: -1 }; }
 
 // ---- lire une ligne
-
-
 fonction source_de(q: Paillasse, n: texte, jusqua) { soit r = 0; pour i dans 0..jusqua { pour s dans q.cases[i].sorties { si s.nom == n { r = i + 1; } } } retour r; }
 // les entrées d'une case : les noms connus (un paramètre, une liaison), et chaque « _ » (une entrée libre)
 fonction lire_entrees(q: Paillasse, i, t: texte, sorte) {
@@ -44,7 +44,7 @@ fonction ouverture(p: pg.Page, b: li.Bloc): li.Case_ {
     soit t = p.lignes[b.l0].t; soit f = li.fin_code(t); soit i = b.a + longueur(b.nom);
     soit e: li.Piece[] = []; si b.sorte == 2 { li.pieces_de(e, b.l0, t, 0, 2); si longueur(e) > 0 { f = e[0].f; } }
     tantque f > i && (car(t, f - 1) == '{' || car(t, f - 1) == ' ' || car(t, f - 1) == ':') { f -= 1; }
-    c.a = i; c.b = max(i, f); c.quoi = sous_texte(t, i, c.b);
+    c.a = i; c.b = max(i, f); c.f = c.b; c.quoi = sous_texte(t, i, c.b);
     si li.est_ici(t, i, "(") {
         soit attend = 1;
         tantque i < f && car(t, i) != ')' {
@@ -78,6 +78,8 @@ fonction lire_bloc(q: Paillasse, p: pg.Page, b: li.Bloc) {
     }
     pour j, c dans q.cases {
         si j == 0 { continuer; }
+        // (une instruction garde sa fin : sans « ; », sans l'accolade qui ouvre)
+        si b.sorte == 2 { soit tl = p.lignes[c.l].t; tantque c.f > c.d && (car(tl, c.f - 1) == ';' || car(tl, c.f - 1) == '{' || car(tl, c.f - 1) == ' ') { c.f -= 1; } }
         lire_entrees(q, j, p.lignes[c.l].t, b.sorte);
         si b.sorte == 1 && q.resultat != "" { pour s dans c.sorties { si s.nom == q.resultat { c.sorte = 4; } } }
         c.plus = at.tous(q.lu.table, c.quoi, c.sorte); c.atome = c.plus[0];
@@ -153,9 +155,22 @@ fonction relire(q: Paillasse, p: pg.Page) {
 }
 
 // ---- les places
+constante RANG = 30;                                                // la hauteur d'une case, dans une fonction
+fonction profondeur(q: Paillasse, i) { soit n = 0; soit z = i; tantque q.cases[z].mere >= 0 { z = q.cases[z].mere; n += 1; } retour n; }
+// une fonction, ou le programme : l'une sous l'autre, dans l'ordre
+fonction ranger_rangs(q: Paillasse, c: su.Case) {
+    soit y = c.y + 14 - q.py; q.px = 0;
+    pour i, k dans q.cases {
+        soit r = si i == 0 { 0 } sinon { 1 + profondeur(q, i) };
+        k.x = c.x + 14 + 20 * r; k.y = y; k.w = max(120, c.l - 34 - 20 * r); k.h = RANG; y += RANG + si i == 0 { 10 } sinon { 6 };
+    }
+}
+fonction texte_x(k: li.Case_) { retour k.x + 36 + 14 * (longueur(k.plus) - 1); }                // où commence son texte
+fonction mot_(k: li.Case_, e: li.Lien): su.Case { retour su.case_(texte_x(k) + pg.LC * (e.a - k.d), k.y + 4, pg.LC * max(1, longueur(e.nom)), RANG - 8); }          // la place d'un de ses mots
 fonction ranger_cases(q: Paillasse, c: su.Case) {
-    soit x = c.x + 22 - q.px;
     si q.sorte != 3 && longueur(q.cases) > 0 { q.cases[0].note = si q.jumeau == "" { "" } sinon { "existe déjà : " + q.jumeau }; }
+    si q.sorte == 2 { ranger_rangs(q, c); retour; }
+    soit x = c.x + 22 - q.px;
     q.colx = [0]; q.coll = [0];
     pour v dans 1..q.vagues + 1 {
         soit w = 0;
@@ -238,28 +253,83 @@ fonction nom_libre(q: Paillasse, p: pg.Page): texte {
     }
     retour "l";
 }
-fonction palette(): texte[] {
-    retour ["C   additionner", "C   comparer", "Si  une condition", "Mg  une boucle", "Fe  lire le cube", "Fe  écrire le cube", "S   fusion (deux témoignages)", "S   et, des quatre valeurs", "S   le contraire", "P   racine", "F   en flottant", "F   en entier",
-            "Na  un tableau", "Na  un élément", "Ra  au hasard", "Cs  l'heure", "Ne  afficher", "He  la fin (rendre)"];
+// ---- « + case » : les modèles. nom ; dans une réaction ; dans un programme qui met des « ; » ; dans un programme écrit en phrases. « _ » : une place libre ; « ~ » : un nom neuf ;
+// « ! » : ce que la réaction rend. Un texte vide : le modèle n'y est pas montré
+structure Modele { nom: texte, reaction: texte, points: texte, phrase: texte }
+fonction modeles(): Modele[] {
+    retour [
+        Modele { nom: "Ne  afficher", reaction: "= afficher(_)", points: "afficher(_);", phrase: "afficher _" },
+        Modele { nom: "O   demander", reaction: "= demander(\"? \") -> ~", points: "soit ~ = demander(\"? \");", phrase: "~ est demander(\"? \")" },
+        Modele { nom: "Li  retenir une valeur", reaction: "= 0 -> ~", points: "soit ~ = 0;", phrase: "~ est 0" },
+        Modele { nom: "Li  changer une valeur", reaction: "", points: "_ = _;", phrase: "_ devient _" },
+        Modele { nom: "C   calculer", reaction: "= _ + _ -> ~", points: "soit ~ = _ + _;", phrase: "~ est _ + _" },
+        Modele { nom: "C   comparer", reaction: "= _ < _ -> ~", points: "soit ~ = _ < _;", phrase: "~ est _ < _" },
+        Modele { nom: "Si  si … sinon", reaction: "= si _ alors _ sinon _ -> ~", points: "si _ > 0 {\n} sinon {\n}", phrase: "si _ > 0 :\n    afficher \"oui\"\nsinon :\n    afficher \"non\"" },
+        Modele { nom: "Mg  compter de 1 à 10", reaction: "= pour chaque v dans _ : v * 2 -> ~", points: "pour i dans 1..11 {\n}", phrase: "pour i de 1 à 10 :\n    afficher i" },
+        Modele { nom: "Mg  répéter", reaction: "", points: "tantque _ {\n}", phrase: "répéter 3 fois :\n    afficher \"encore\"" },
+        Modele { nom: "Na  une liste", reaction: "= [1, 2, 3] -> ~", points: "soit ~ = [1, 2, 3];", phrase: "~ est [1, 2, 3]" },
+        Modele { nom: "Na  un élément d'une liste", reaction: "= _[_] -> ~", points: "soit ~ = _[_];", phrase: "~ est _[_]" },
+        Modele { nom: "S   deux témoignages (fusion)", reaction: "= fusion(_, _) -> ~", points: "soit ~ = fusion(_, _);", phrase: "~ est fusion(_, _)" },
+        Modele { nom: "S   et, des quatre valeurs", reaction: "= et4(_, _) -> ~", points: "soit ~ = et4(_, _);", phrase: "~ est et4(_, _)" },
+        Modele { nom: "S   le contraire", reaction: "= anti(_) -> ~", points: "soit ~ = anti(_);", phrase: "~ est anti(_)" },
+        Modele { nom: "P   racine", reaction: "= racine(_) -> ~", points: "soit ~ = racine(_);", phrase: "~ est racine(_)" },
+        Modele { nom: "F   en flottant", reaction: "= flottant(_) -> ~", points: "soit ~ = flottant(_);", phrase: "~ est flottant(_)" },
+        Modele { nom: "F   en entier", reaction: "= entier(_) -> ~", points: "soit ~ = entier(_);", phrase: "~ est entier(_)" },
+        Modele { nom: "Ra  au hasard", reaction: "= hasard(_) -> ~", points: "soit ~ = hasard(_);", phrase: "~ est hasard(_)" },
+        Modele { nom: "Cs  l'heure", reaction: "= horloge() -> ~", points: "soit ~ = horloge();", phrase: "~ est horloge()" },
+        Modele { nom: "Fe  lire le cube", reaction: "= @3[_] -> ~", points: "soit ~ = @3[_];", phrase: "" },
+        Modele { nom: "Fe  écrire le cube", reaction: "@3[_] = _", points: "@3[_] = _;", phrase: "" },
+        Modele { nom: "He  la fin (rendre)", reaction: "= _ -> !", points: "retour _;", phrase: "rend _" }];
 }
+// le programme est-il écrit en phrases ? (aucune ligne ne finit par « ; » ou « { »)
+fonction en_phrases(p: pg.Page) { pour x dans p.lignes { soit f = li.fin_code(x.t); si f > 0 { soit c = car(x.t, f - 1); si c == ';' || c == '{' { retour 0; } } } retour 1; }
+fonction modele_ici(q: Paillasse, x: Modele, nue): texte { retour si q.sorte == 1 { x.reaction } sinon si q.bloc == -2 && commence_par(x.nom, "He") { "" } sinon si nue { x.phrase } sinon { x.points }; }
+fonction ouvrir_palette(u: su.Su, q: Paillasse, p: pg.Page, x, y) {
+    soit noms: texte[] = []; soit nue = en_phrases(p); q.menu_ = [];
+    pour i, m dans modeles() { si modele_ici(q, m, nue) != "" { ajouter(noms, m.nom); ajouter(q.menu_, i); } }
+    su.ouvrir_menu(u, 91, x, y, noms);
+}
+// un modèle, écrit sous la case choisie ; sinon à la fin du paragraphe, avant ce qu'il rend
 fonction poser_case(q: Paillasse, p: pg.Page, k) {
     si q.bloc == -1 { q.dit = "choisis d'abord un paragraphe"; retour 0; }
-    soit r = ["= _ + _ -> ~", "= _ < _ -> ~", "= si _ alors _ sinon _ -> ~", "= pour chaque v dans _ : v * 2 -> ~", "= @3[_] -> ~", "@3[_] = _", "= fusion(_, _) -> ~", "= et4(_, _) -> ~", "= anti(_) -> ~", "= racine(_) -> ~",
-              "= flottant(_) -> ~", "= entier(_) -> ~", "= [1, 2, 3] -> ~", "= _[_] -> ~", "= hasard(_) -> ~", "= horloge() -> ~", "= afficher(_)", "= _ -> !"];
-    soit f = ["soit ~ = _ + _;", "soit ~ = _ < _;", "si _ > 0 { }", "pour i dans 0..10 { }", "soit ~ = @3[_];", "@3[_] = _;", "soit ~ = fusion(_, _);", "soit ~ = et4(_, _);", "soit ~ = anti(_);", "soit ~ = racine(_);",
-              "soit ~ = flottant(_);", "soit ~ = entier(_);", "soit ~ = [1, 2, 3];", "soit ~ = _[_];", "soit ~ = hasard(_);", "soit ~ = horloge();", "afficher(_);", "retour _;"];
-    soit m: texte = si q.sorte == 1 { r[k] } sinon { f[k] };
+    soit m = modele_ici(q, modeles()[q.menu_[k]], en_phrases(p));
     si contient_texte(m, "~") { m = remplacer(m, "~", nom_libre(q, p)); }
     si contient_texte(m, "!") { m = remplacer(m, "!", si q.resultat != "" { q.resultat } sinon { nom_libre(q, p) }); }
     soit b = li.le_programme(); si q.bloc >= 0 { b = q.lu.blocs[q.bloc]; si q.sorte == 2 && b.l1 == b.l0 && deplier(q, p, b.l0) { relire_bloc(q, p, q.bloc); b = q.lu.blocs[q.bloc]; } }
-    soit l = b.l1 + b.nu; soit n = longueur(q.cases);
+    soit l = b.l1 + b.nu; soit n = longueur(q.cases); soit marge = si q.bloc >= 0 { pg.retrait(p.lignes[b.l0].t) + 4 } sinon { 0 };
     si q.bloc == -2 { l = longueur(p.lignes); tantque l > 0 && nettoyer(p.lignes[l - 1].t) == "" { l -= 1; } }
     si q.sorte == 2 && n > 0 && q.cases[n - 1].sorte == 4 && q.cases[n - 1].mere < 0 { l = q.cases[n - 1].l; }        // avant « retour »
-    soit retrait_ = ""; si q.bloc >= 0 { retrait_ = repeter(" ", pg.retrait(p.lignes[b.l0].t) + 4); }
-    si l >= longueur(p.lignes) { soit z = longueur(p.lignes) - 1; pg.changer(p, z, longueur(p.lignes[z].t), z, longueur(p.lignes[z].t), "\n" + retrait_ + m, 0); l = z + 1; } sinon { pg.changer(p, l, 0, l, 0, retrait_ + m + "\n", 0); }
+    si q.sorte == 2 && q.choix > 1 && q.choix <= n && !plusieurs(p, q.cases[q.choix - 1].l) && q.cases[q.choix - 1].sorte != 4 { l = fin_de(q, p, q.choix - 1) + 1; marge = pg.retrait(p.lignes[q.cases[q.choix - 1].l].t); }
+    soit bord = repeter(" ", marge); m = bord + remplacer(m, "\n", "\n" + bord);
+    si l >= longueur(p.lignes) { soit z = longueur(p.lignes) - 1; pg.changer(p, z, longueur(p.lignes[z].t), z, longueur(p.lignes[z].t), si z == 0 && p.lignes[z].t == "" { "" } sinon { "\n" } + m, 0); l = z + si z == 0 && longueur(p.lignes) == 1 { 0 } sinon { 1 }; } sinon { pg.changer(p, l, 0, l, 0, m + "\n", 0); }
     pg.poser_curseur(p, l, 0, 0);
     q.edite = l; q.ed_d = pg.retrait(p.lignes[l].t); q.ed_f = longueur(p.lignes[l].t); q.boite = nettoyer(p.lignes[l].t);
     retour 1;
+}
+// ---- la page vide : de petits programmes entiers, à prendre d'un clic
+structure Depart { atome: texte, nom: texte, dit: texte, t: texte }
+fonction departs(): Depart[] {
+    retour [
+        Depart { atome: "Ne", nom: "Dire bonjour", dit: "afficher un texte", t: "afficher \"Bonjour, Vercintorix !\"\n" },
+        Depart { atome: "O", nom: "Demander un nom", dit: "ce que l'on tape au clavier", t: "nom est demander(\"Ton nom ? \")\nafficher \"Bonjour,\", nom\n" },
+        Depart { atome: "Si", nom: "Choisir", dit: "si … sinon", t: "age est nombre(demander(\"Ton âge ? \")) sinon 0\nsi age >= 18 :\n    afficher \"majeur\"\nsinon :\n    afficher \"pas encore\"\n" },
+        Depart { atome: "Mg", nom: "Compter", dit: "la table de 7", t: "pour i de 1 à 10 :\n    afficher i, \"fois 7 font\", i * 7\n" },
+        Depart { atome: "Na", nom: "Une liste", dit: "un élément après l'autre", t: "fruits est [\"pomme\", \"poire\", \"prune\"]\npour f dans fruits :\n    afficher f\n" },
+        Depart { atome: "N", nom: "Une fonction", dit: "un calcul qui a un nom", t: "fonction double(x) :\n    rend 2 * x\n\nafficher double(21)\n" },
+        Depart { atome: "S", nom: "Les quatre valeurs", dit: "vrai, faux, inconnu, variable", t: "attaque est vrai d'après \"le guetteur du nord\"\nattaque est faux d'après \"le guetteur du sud\"\n\nattaque ?\n    vrai     : afficher \"aux remparts\"\n    faux     : afficher \"on dort\"\n    inconnu  : afficher \"on envoie un éclaireur\"\n    variable : afficher \"on réunit le conseil\"\n\npourquoi attaque\n" },
+        Depart { atome: "H", nom: "Une réaction", dit: "des calculs qui vont ensemble", t: "reaction carres(a, b) -> total {\n    = a * a -> x\n    = b * b -> y\n    = x + y -> total\n}\n\nafficher carres(3, 4)\n" }];
+}
+fonction accueillir(u: su.Su, c: su.Case, p: pg.Page) {
+    soit v = u.liv; soit d = su.bords(c, 24, 22); si d.l < 160 { retour 0; } su.etiquette(u, su.haut(d, 24), "Par quoi commencer ?", v.lin, 1, 0);
+    pour x dans su.plier("Un clic écrit un petit programme, ici et dans le texte : c'est le même.", d.l) { su.etiquette(u, su.haut(d, 20), x, v.brume, 0, 0); } su.haut(d, 14);
+    soit n = si d.l >= 420 { 2 } sinon { 1 }; soit r = 0;
+    pour i, x dans departs() {
+        soit k = su.case_(d.x + (i % n) * ((d.l + 12) / n), d.y + (i / n) * 66, (d.l + 12) / n - 12, 56); soit t = su.toucher(u, k);
+        su.cadre(u, k, 8, si t != 0 { v.accent } sinon { v.ligne }, si t != 0 { v.survol } sinon { v.carte }); atome_(u, k.x + 26, k.y + 28, [x.atome]);
+        su.etiquette(u, su.case_(k.x + 48, k.y + 7, k.l - 56, 20), x.nom, v.lin, 1, 0); su.etiquette(u, su.case_(k.x + 48, k.y + 28, k.l - 56, 20), x.dit, v.brume, 0, 0);
+        si t == 3 { pg.changer(p, 0, 0, longueur(p.lignes) - 1, longueur(p.lignes[longueur(p.lignes) - 1].t), x.t, 0); pg.poser_curseur(p, 0, 0, 0); r = 1; }
+    }
+    retour r;
 }
 fonction ajouter_reaction(q: Paillasse, p: pg.Page) {
     soit n = longueur(p.lignes) - 1; soit t = p.lignes[n].t;
@@ -280,6 +350,7 @@ fonction retirer_case(q: Paillasse, p: pg.Page, i) {
 fonction fin_de(q: Paillasse, p: pg.Page, i) {
     si q.sorte == 3 { retour q.lu.blocs[i].l1; }
     soit l = q.cases[i].l; soit t = p.lignes[l].t; soit prof = li.accolades(t); soit j = l; soit n = longueur(p.lignes);
+    si q.sorte == 2 { soit z = li.suite_de(pg.textes(p), l); si z > l { retour z; } }
     si prof > 0 { tantque j + 1 < n && prof > 0 { j += 1; prof += li.accolades(p.lignes[j].t); } retour j; }
     soit f = li.fin_code(t);
     si f > 0 && (car(t, f - 1) == ':' || car(t, f - 1) == '?') {
@@ -344,11 +415,12 @@ fonction montrer(u: su.Su, place: su.Case, q: Paillasse, p: pg.Page) {
     soit avant_ = q.tout || q.bloc == -1; soit apres_ = su.onglets(u, su.case_(h.x, h.y, h.l - 130, 34), [t0, si h.l < 520 { "Tous" } sinon { "Tous les paragraphes" }], avant_);
     si apres_ != avant_ { q.tout = apres_; }                               // une page vide montre tout le programme, sans que ce soit un choix
     soit plus = su.case_(h.x + h.l - 118, h.y + 4, 108, 26);
-    si q.bloc != -1 { si su.bouton(u, plus, "+ case") { su.ouvrir_menu(u, 91, plus.x, plus.y + 30, palette()); } } sinon si su.bouton(u, plus, "+ réaction") { ajouter_reaction(q, p); relire(q, p); }
+    si q.bloc != -1 { si su.bouton(u, plus, "+ case") { ouvrir_palette(u, q, p, plus.x - 80, plus.y + 30); } } sinon si su.bouton(u, plus, "+ réaction") { ajouter_reaction(q, p); relire(q, p); }
     soit choix_ = su.choix_menu(u, 91);
     si choix_ != 0 { poser_case(q, p, choix_ - 1); relire(q, p); }
     ranger_cases(q, c);
     soit garde = u.coupe; u.coupe = su.commun(garde, c);
+    si longueur(q.cases) == 0 { si q.edite < 0 && accueillir(u, c, p) { q.dit = "F5, ou « Lancer », pour le jouer"; relire(q, p); su.rafraichir_(u); } u.coupe = garde; retour r; }
     soit ici = su.dedans(c, u.sx, u.sy) && !u.voile; soit n = longueur(q.cases);
     si ici && u.roue != 0 { si appuyee(65552) { q.px -= u.roue * 80; } sinon { q.py -= u.roue * 60; } }
     // on ne quitte pas les cases des yeux
@@ -360,22 +432,27 @@ fonction montrer(u: su.Su, place: su.Case, q: Paillasse, p: pg.Page) {
         pour i, k dans q.cases {
             si su.dedans(su.case_(k.x - 9, k.y, k.w + 18, k.h), u.sx, u.sy) {
                 sur_ = i + 1; touche_ = 0;
+                si q.sorte == 2 {
+                    // les mots de la case choisie se tirent ; ceux des autres se reçoivent
+                    si q.choix == i + 1 || q.tire == 2 { pour w, e dans k.sorties { si su.dedans(mot_(k, e), u.sx, u.sy) { touche_ = 101 + w; } } pour w, e dans k.entrees { si su.dedans(mot_(k, e), u.sx, u.sy) { touche_ = w + 1; } } }
+                    continuer;
+                }
                 si u.sx < k.x + 14 { pour w dans 0..longueur(k.entrees) { si abs(u.sy - port(k, w)) <= 10 { touche_ = w + 1; } } }
                 si u.sx > k.x + k.w - 14 { pour w dans 0..longueur(k.sorties) { si abs(u.sy - port(k, w)) <= 10 { touche_ = 101 + w; } } }
             }
         }
     }
     // les gestes : tire 1 le fond, 2 une liaison, 3 une case, 4 une entrée que l'on délie
-    si u.clic && ici && q.edite < 0 {
+    si u.clic && ici && q.edite < 0 && !(q.sorte == 2 && su.dedans(une_de_plus(q, c), u.sx, u.sy)) {
         q.tx = u.sx; q.ty = u.sy; u.foyer = -77;
-        si touche_ > 100 && q.sorte != 3 { q.tire = 2; q.tn = q.cases[sur_ - 1].sorties[touche_ - 101].nom; q.tx = q.cases[sur_ - 1].x + q.cases[sur_ - 1].w; q.ty = port(q.cases[sur_ - 1], touche_ - 101); }
+        si touche_ > 100 && q.sorte != 3 { q.tire = 2; soit k = q.cases[sur_ - 1]; soit e = k.sorties[touche_ - 101]; q.tn = e.nom; q.tx = si q.sorte == 2 { mot_(k, e).x + mot_(k, e).l / 2 } sinon { k.x + k.w }; q.ty = si q.sorte == 2 { k.y + RANG - 4 } sinon { port(k, touche_ - 101) }; }
         sinon si touche_ != 0 && q.sorte != 3 { q.tire = 4; q.choix = sur_; q.tsrc = touche_ - 1; }
         sinon si sur_ != 0 {
             q.choix = sur_; q.tire = 3; r = max(0, 1 + q.cases[sur_ - 1].l); q.vers_c = colonne_de(q, p, sur_ - 1);
             si u.clics == 2 { q.tire = 0; si q.sorte == 3 { q.tout = 0; q.version = -1; si q.cases[sur_ - 1].l < 0 { pour l dans li.lignes_du_bloc(q.lu, pg.textes(p), li.le_programme()) { si li.fin_code(p.lignes[l].t) > 0 { r = l + 1; } } } } sinon si q.cases[sur_ - 1].l >= 0 { editer(q, p, sur_ - 1); } }
         } sinon { q.tire = 1; q.choix = 0; }
     }
-    si u.clic_droit && ici && q.bloc != -1 { su.ouvrir_menu(u, 91, u.sx, u.sy, palette()); }
+    si u.clic_droit && ici && q.bloc != -1 { ouvrir_palette(u, q, p, u.sx, u.sy); }
     si q.tire == 1 && u.tenu { q.px = max(0, q.px + q.tx - u.sx); q.py = max(0, q.py + q.ty - u.sy); q.tx = u.sx; q.ty = u.sy; }
     si q.tire != 0 && !u.tenu {
         si q.tire == 2 && sur_ != 0 { relier(q, p, sur_ - 1, si touche_ > 0 && touche_ < 100 { touche_ - 1 } sinon { -1 }, q.tn); }
@@ -392,12 +469,11 @@ fonction montrer(u: su.Su, place: su.Case, q: Paillasse, p: pg.Page) {
         si q.cases[q.choix - 1].l < 0 || (q.sorte != 3 && q.cases[q.choix - 1].sorte == 5) { q.dit = "l'ouverture reste en tête"; } sinon { viser(u, q, q.choix - 1); }
     }
     // le dessin : les vagues, les fils, les cases
-    pour z dans 1..q.vagues + 1 {
-        si n == 0 { arrêter; }
+    si q.sorte == 2 { dessiner_rangs(u, c, q, p, sur_); } sinon { pour z dans 1..q.vagues + 1 {
         si z % 2 == 1 { su.remplir(u, q.colx[z] - 33, c.y, q.coll[z] + 66, c.h, 0x161A20); }
         su.ecrit(u, q.colx[z], c.y + 8, si q.sorte == 3 { "étage " + texte(z) } sinon si z == 1 { "l'ouverture" } sinon { "vague " + texte(z - 1) }, 0x5C6672, 0);
-    }
-    pour i, k dans q.cases {
+    } }
+    si q.sorte != 2 { pour i, k dans q.cases {
         pour w, e dans k.entrees {
             soit vif = q.choix == i + 1 || (e.src != 0 && q.choix == e.src);
             si e.src != 0 {
@@ -407,12 +483,13 @@ fonction montrer(u: su.Su, place: su.Case, q: Paillasse, p: pg.Page) {
             }
         }
         si k.mere >= 0 { soit d = q.cases[k.mere]; su.fil(u, d.x + d.w, d.y + 14, k.x, k.y + 14, 0x4A4030); }
-    }
+    } }
     soit ou_ = courante(q, p);
-    pour i, k dans q.cases { si k.x < c.x + c.l && k.x + k.w > c.x && k.y < c.y + c.h && k.y + k.h > c.y { dessiner_case(u, q, k, q.choix == i + 1, i == ou_, sur_ == i + 1); } }
+    si q.sorte != 2 { pour i, k dans q.cases { si k.x < c.x + c.l && k.x + k.w > c.x && k.y < c.y + c.h && k.y + k.h > c.y { dessiner_case(u, q, k, q.choix == i + 1, i == ou_, sur_ == i + 1); } } }
     si q.tire == 2 { su.fil(u, q.tx, q.ty, u.sx, u.sy, v.accent_haut); su.disque(u, u.sx, u.sy, 5, v.accent_haut); }
     si q.cible != 0 {
         soit k = q.cases[q.choix - 1]; soit z = q.cases[q.cible - 1]; soit y = si q.cible_h { z.y + z.h + 6 } sinon { z.y - 9 };
+        si q.sorte == 2 { soit zb = z; pour i, x dans q.cases { soit a = i; tantque a >= 0 { si a == q.cible - 1 { zb = x; } a = q.cases[a].mere; } } y = si q.cible_h { zb.y + RANG + 1 } sinon { z.y - 5 }; }
         su.carton(u, su.case_(z.x - 6, y, z.w + 12, 4), 2, v.accent_haut, 255);
         su.carton(u, su.case_(u.sx - k.w / 2, u.sy - 14, k.w, k.h), 8, v.accent, 60);
     }
@@ -421,14 +498,10 @@ fonction montrer(u: su.Su, place: su.Case, q: Paillasse, p: pg.Page) {
         su.disque(u, c.x + 28, y + 10, 9, at.teinte("Pb")); su.ecrit(u, c.x + 28 - su.largeur("Pb", 1) / 2, y, "Pb", 0x14161B, 1);
         pg.fixe(u, c.x + 46, y, nettoyer(p.lignes[l].t), 0xC3CCD8);
     }
-    si n == 0 {
-        su.ecrit(u, c.x + 40, c.y + 60, "La paillasse est vide.", v.lin, 1);
-        su.ecrit(u, c.x + 40, c.y + 88, si q.bloc < 0 { "« + réaction » en écrit une première, ou écris une ligne de programme." } sinon { "« + case », ou un clic droit : choisir une case ; elle s'écrit dans le programme." }, v.brume, 0);
-    }
     // la boîte d'une case : sa ligne, à changer sur place
     si q.edite >= 0 {
         soit x = c.x + 40; soit y = c.y + 60;
-        pour k dans q.cases { si k.l == q.edite && k.d == q.ed_d { x = max(c.x + 8, k.x); y = max(c.y + 8, k.y); } }
+        pour k dans q.cases { si k.l == q.edite && k.d == q.ed_d { x = max(c.x + 8, k.x); y = max(c.y + 8, k.y - 4); } }
         soit b = su.case_(min(x, max(c.x + 8, c.x + c.l - 470)), min(y, c.y + c.h - 90), min(460, c.l - 16), 78);
         su.ombre(u, b, 8, 10); su.cadre(u, b, 8, v.accent, v.panneau);
         su.ecrit(u, b.x + 12, b.y + 6, "ligne " + texte(q.edite + 1) + " : Entrée l'écrit, Échap renonce", v.brume, 0);
@@ -457,7 +530,7 @@ fonction legende(u: su.Su, c: su.Case, q: Paillasse) {
     pour i, a dans vus {
         si i >= n * col { arrêter; }
         soit x = c.x + 14 + (i / n) * (c.l / 2 - 6); soit y = c.y + 36 + 26 * (i % n);
-        su.disque(u, x + 10, y + 10, 10, at.teinte(a)); su.ecrit(u, x + 10 - su.largeur(a, 1) / 2, y, a, 0x14161B, 1);
+        atome_(u, x + 10, y + 10, [a]);
         su.etiquette(u, su.case_(x + 28, y, c.l / col - 44, 20), at.role(a), u.liv.brume, 0, 0);
     }
 }
@@ -471,7 +544,41 @@ fonction formule_(u: su.Su, x, y, m: texte) {
 // l'atome d'une case, et ce qu'il porte en plus
 fonction atome_(u: su.Su, x, y, l: texte[]) {
     pour i dans 1..longueur(l) { soit k = longueur(l) - i; soit cx = x + 15 * k + 2; su.disque(u, cx, y + 3, 8, u.liv.carte); su.disque(u, cx, y + 3, 7, at.teinte(l[k])); si longueur(l[k]) == 1 { su.ecrit(u, cx - su.largeur(l[k], 0) / 2, y - 7, l[k], 0x14161B, 0); } sinon { su.ecrit(u, cx - su.largeur(l[k], 0) / 2, y - 7, l[k], 0x14161B, 0); } }
-    su.disque(u, x, y, 10, at.teinte(l[0])); su.ecrit(u, x - su.largeur(l[0], 1) / 2, y - 10, l[0], 0x14161B, 1);
+    soit gras = longueur(l[0]) == 1; su.disque(u, x, y, 10, at.teinte(l[0])); su.ecrit(u, x - su.largeur(l[0], gras) / 2, y - 10, l[0], 0x14161B, gras);
+}
+// un texte trop long finit par « … »
+fonction couper(t: texte, n): texte { retour si longueur(t) > n && n > 1 { sous_texte(t, 0, n - 1) + "…" } sinon { t }; }
+// ---- une fonction, ou le programme : les cases l'une sous l'autre, le texte même de chaque instruction, dans ses couleurs
+fonction une_de_plus(q: Paillasse, c: su.Case): su.Case { retour su.case_(c.x + 34, q.cases[longueur(q.cases) - 1].y + RANG + 8, min(240, c.l - 54), 26); }
+fonction dessiner_rangs(u: su.Su, c: su.Case, q: Paillasse, p: pg.Page, sur_) {
+    soit v = u.liv; soit n = longueur(q.cases); soit ou_ = courante(q, p); soit bas_ = tableau(n);
+    // ce qu'une case contient : un trait de sa couleur, jusqu'à la dernière
+    pour i, k dans q.cases { bas_[i] = k.y + RANG; soit z = k.mere; tantque z >= 0 { bas_[z] = max(bas_[z], k.y + RANG); z = q.cases[z].mere; } }
+    pour i, k dans q.cases { si bas_[i] > k.y + RANG { su.carton(u, su.case_(k.x + 8, k.y + RANG - 2, 3, bas_[i] - k.y - RANG + 2), 1, su.meler(v.nuit, at.teinte(k.atome), 120), 255); } }
+    pour i, k dans q.cases {
+        si k.y > c.y + c.h || k.y + k.h < c.y { continuer; }
+        soit choisie = q.choix == i + 1; soit bord = si choisie { v.accent_haut } sinon si i == ou_ && i > 0 { v.accent } sinon si sur_ == i + 1 { v.brume } sinon { v.ligne };
+        su.cadre(u, su.case_(k.x, k.y, k.w, k.h), 7, bord, si i == 0 { v.panneau } sinon { v.carte }); atome_(u, k.x + 18, k.y + 15, k.plus);
+        si sur_ == i + 1 && u.sx < texte_x(k) - 4 { u.sur = 90001 + i; si u.bulle_id == u.sur { soit d = at.dit(k.plus[0]); pour z dans 1..longueur(k.plus) { d += " ; et " + at.role(k.plus[z]); } u.bulle = d; } }
+        soit x = texte_x(k); soit note = si k.note != "" { k.note } sinon si k.l >= 0 { texte(k.l + 1) } sinon { "" }; soit place = max(4, (k.x + k.w - 16 - su.largeur(note, 0) - x) / pg.LC);
+        su.ecrit(u, k.x + k.w - 10 - su.largeur(note, 0), k.y + 5, note, si k.note != "" { v.accent_haut } sinon { 0x5C6672 }, 0);
+        si k.l < 0 { su.ecrit(u, x, k.y + 5, "le programme", v.lin, 1); continuer; }
+        soit t = p.lignes[k.l]; si t.vue == 0 { pg.teindre(p, t); }
+        // la case choisie : ses mots reliés se voient, et se tirent
+        si choisie { pour e dans k.entrees { soit z = mot_(k, e); su.carton(u, su.case_(z.x - 2, z.y, z.l + 4, z.h), 4, si e.nom == "_" { su.meler(v.nuit, v.faux_, 130) } sinon { v.survol }, 255); } pour e dans k.sorties { soit z = mot_(k, e); su.carton(u, su.case_(z.x - 2, z.y, z.l + 4, z.h), 4, su.meler(v.nuit, v.accent, 90), 255); } }
+        soit long_ = k.f - k.d; pour j dans 0..min(long_, si long_ > place { place - 1 } sinon { place }) { pg.lettre_fixe(u, x + pg.LC * j, k.y + 5, car(t.t, k.d + j), pg.couleur(u, t.k[k.d + j])); }
+        si long_ > place { pg.lettre_fixe(u, x + pg.LC * (place - 1), k.y + 5, 0x2026, v.brume); si sur_ == i + 1 && u.sx >= x { u.sur = 91001 + i; si u.bulle_id == u.sur { u.bulle = sous_texte(t.t, k.d, k.f); } } }
+        pour e dans k.entrees { si e.nom == "_" && !choisie { soit z = mot_(k, e); su.carton(u, su.case_(z.x - 1, z.y + z.h - 3, z.l + 2, 3), 1, v.faux_, 255); } }
+    }
+    // d'où viennent ses mots, où va ce qu'elle donne : pour la case choisie, ou celle sous la souris
+    soit qui = si q.choix > 0 { q.choix } sinon { sur_ };
+    si qui > 0 { pour i, k dans q.cases { pour e dans k.entrees {
+        si e.src == 0 || (qui != i + 1 && qui != e.src) { continuer; } soit s = q.cases[e.src - 1]; soit a = mot_(k, e); soit b = a; pour o dans s.sorties { si o.nom == e.nom { b = mot_(s, o); } }
+        si b.x == a.x && b.y == a.y { continuer; } soit descend = b.y < a.y; su.fil(u, b.x + b.l / 2, si descend { b.y + b.h } sinon { b.y }, a.x + a.l / 2, si descend { a.y } sinon { a.y + a.h }, si q.choix > 0 { v.accent } sinon { 0x7D8897 }); su.disque(u, a.x + a.l / 2, si descend { a.y } sinon { a.y + a.h }, 3, v.accent);
+    } } }
+    // la dernière rangée : en poser une de plus
+    soit z = une_de_plus(q, c); soit t = su.toucher(u, z);
+    si z.y < c.y + c.h { su.etiquette(u, z, "+ poser une case" + si q.choix > 1 { " sous celle-ci" } sinon { "" }, si t != 0 { v.accent_haut } sinon { v.brume }, 0, 0); si t == 3 && q.edite < 0 { ouvrir_palette(u, q, p, z.x, z.y + 28); } }
 }
 fonction dessiner_case(u: su.Su, q: Paillasse, k: li.Case_, choisie, courante, sur_) {
     soit v = u.liv; soit s = k.atome; soit co = at.teinte(s); soit bord = v.ligne;
@@ -485,7 +592,7 @@ fonction dessiner_case(u: su.Su, q: Paillasse, k: li.Case_, choisie, courante, s
     su.ecrit(u, k.x + 38 + dc, k.y + 6, nom, si dit_ { v.lin } sinon { v.brume }, dit_);
     soit l = ""; si k.l >= 0 { l = texte(k.l + 1); } su.ecrit(u, k.x + k.w - 10 - su.largeur(l, 0), k.y + 6, l, 0x5C6672, 0);
     soit garde = u.coupe; u.coupe = su.commun(garde, su.case_(k.x + 10, k.y, k.w - 16, k.h));
-    pg.fixe(u, k.x + 12, k.y + 30, k.quoi, v.lin);
+    pg.fixe(u, k.x + 12, k.y + 30, couper(k.quoi, (k.w - 22) / pg.LC), v.lin);
     si longueur(k.formule) > 0 { soit x = k.x + 12; pour m dans k.formule { x = formule_(u, x, k.y + 50, m); } }
     si k.note != "" { su.ecrit(u, k.x + 12, k.y + 50, k.note, v.accent_haut, 0); }
     u.coupe = garde;

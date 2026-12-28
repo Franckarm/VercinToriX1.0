@@ -17,6 +17,7 @@ importer "chat.vtx" comme ch;
 importer "pas.vtx" comme pa;
 importer "paillasse.vtx" comme pl;
 importer "cube.vtx" comme cu;
+importer "../druide/passeur.vtx" comme ps;            // 0.960 : du C, du Python, un cahier de cours : dits dans la grammaire de vtx
 
 structure Feuille { nom: texte, p: pg.Page, gardee, relue, etat, retours, bom, ouverte: texte }                                  // gardee, relue : la version enregistrée, la version relue
 structure Trouvaille { l, c }
@@ -24,7 +25,9 @@ structure Atelier {
     u: su.Su, s: ma.Systeme, feuilles: Feuille[], ici, volet, druide, bas, bas_h, tire_bas,          // volet : 0 fermé, 1 les fichiers, 2 le plan
     dossier: texte, noms: texte[], plan: texte[], plan_l: entier[], plan_f: entier[], plan_v, plan_i,
     sortie: pg.Page, w: ma.Travail, dit: texte, dit_vu: texte, dit_v, commande: texte, entrees: texte, reponse: texte,
-    chat: ch.Chat, pas: pa.Pas, cube_, cu: cu.Cube_, paillasse, pail: pl.Paillasse, cherche: texte, par_: texte, cherche_ouvert, burin: gr.Burin, atomes_, signes_vus, vue_de: texte, demande, saisie: texte, fini, apres, page_id
+    chat: ch.Chat, pas: pa.Pas, cube_, cu: cu.Cube_, paillasse, pail: pl.Paillasse, cherche: texte, par_: texte, cherche_ouvert, burin: gr.Burin, atomes_, signes_vus, vue_de: texte, demande, saisie: texte, fini, apres, page_id,
+    part, tire_part,                                                // la part du texte, pour mille, quand la paillasse est à côté ; son bord que l'on tire
+    vue_v, vue_t, duree, langue: texte, laisse                      // la dernière version vue, et quand ; ce que prend une relecture ; la langue du texte si ce n'est pas du vtx ; la feuille qu'on veut garder ainsi
 }
 
 // ---- les feuilles
@@ -141,6 +144,18 @@ fonction relire(o: Atelier) {
     o.w = ma.partir(o.s, 2, f.nom, ma.entre(o.s.vtx) + " mots " + ma.entre(f.nom) + " " + ma.entre(o.s.t), 0);
     f.relue = f.p.version;
 }
+// 0.960 : une feuille à laquelle on ne touche plus depuis un instant se relit seule, même si elle n'est pas enregistrée : son brouillon va dans le dossier temporaire
+fonction relire_le_brouillon(o: Atelier) {
+    soit f = feuille(o); soit nom = o.s.t + "brouillon.vtx"; soit t = pg.le_texte(f.p);
+    si o.w.tourne || !finit_par(f.nom, ".vtx") || nettoyer(t) == "" { retour; }
+    ecrire_fichier(nom, t + "\n");
+    o.w = ma.partir(o.s, 2, f.nom, ma.entre(o.s.vtx) + " mots " + ma.entre(nom) + " " + ma.entre(o.s.t) + " --comme " + ma.entre(f.nom), 0);
+    f.relue = f.p.version;
+}
+fonction veiller(o: Atelier) {
+    soit p = feuille(o).p; si p.version != o.vue_v { o.vue_v = p.version; o.vue_t = horloge(); retour; }
+    si p.version != feuille(o).relue && !o.w.tourne && horloge() - o.vue_t > max(600, 2 * o.duree) { relire_le_brouillon(o); }
+}
 fonction lancer_programme(o: Atelier) {
     soit f = feuille(o);
     si o.w.tourne && o.w.quoi == 1 { retour; }
@@ -204,7 +219,9 @@ fonction suivre(o: Atelier) {
             soit dt = f"{w.duree / 1000},{(w.duree / 100) % 10} s";
             si compile { o.w = ma.partir(o.s, 6, f.nom, ma.entre(o.s.vtx) + " mots " + ma.entre(f.nom) + " " + ma.entre(o.s.t), 0); }      // sa place dans le cube
             o.dit = si w.code == 0 { "fini en " + dt } sinon si compile { "arrêté après " + dt } sinon { "une faute : elle est dite au bout de sa ligne" };
-        } sinon si longueur(marques) > 0 { o.dit = "ligne " + texte(marques[0].l + 1) + " : " + marques[0].t; } sinon si f.etat == 2 { o.dit = "relu : il se compile"; }
+        } sinon { o.duree = w.duree; si longueur(marques) > 0 { o.dit = "ligne " + texte(marques[0].l + 1) + " : " + marques[0].t; } sinon { o.dit = ""; } }
+        // ce n'est peut-être pas du vtx : du C, du Python… (passeur.vtx)
+        o.langue = si f.etat == 1 { ps.langue_de(pg.le_texte(f.p)) } sinon { "" };
     }
     si (w.quoi == 2 || w.quoi == 6) && w.code == 0 { cu.lire_mots(o.cu, o.s); }
     si w.quoi == 3 {
@@ -348,16 +365,14 @@ fonction dessiner(o: Atelier) {
         "Édition|Annuler      Ctrl+Z|Refaire      Ctrl+Y|-|Couper      Ctrl+X|Copier      Ctrl+C|Coller      Ctrl+V|Tout choisir      Ctrl+A|-|Chercher...      Ctrl+F|Aller à la ligne...      Ctrl+G",
         "Programme|Lancer      F5|Arrêter      Maj+F5|Ses entrées...|-|Une ligne      F7|Par-dessus      F8|Continuer      F9|-|Corriger (le Druide)|Que voit le Druide ?|Ce qui a changé depuis l'ouverture", "Voir|La paillasse, avec le texte|La paillasse seule|Le texte seul|-|Le cube|Le Druide|Ce que dit le programme|-|Les fichiers|Le plan|Les atomes dans le texte|Tout en plus grand (écran très fin)", ph]);
     si m != 0 { commander(o, m); f = feuille(o); }
-    soit b = su.bords(su.droite(tete, 420), 12, 8);
+    soit b = su.bords(su.droite(tete, 520), 12, 8);
     soit tourne = o.w.tourne && o.w.quoi == 1;
     soit bl = su.droite(b, 104);
     si tourne { si su.bouton(u, bl, "Arrêter") { ma.arreter_(o.s, o.w); } } sinon si su.bouton_fort(u, bl, "Lancer") { lancer_programme(o); }
     su.aide(u, bl, si tourne { "Maj+F5" } sinon { "F5 : enregistrer, compiler, lancer" });
     su.droite(b, 10);
-    soit bp = su.droite(b, 104); su.droite(b, 10);
-    si su.bouton(u, bp, ["Paillasse", "Seule", "Texte"][o.paillasse]) { o.paillasse = (o.paillasse + 1) % 3; }
-    su.aide(u, bp, ["Montrer le programme en cases, avec le texte", "La paillasse seule", "Le texte seul"][o.paillasse]);
-    soit bd = su.droite(b, 104);
+    soit bd = su.droite(b, 104); su.droite(b, 10);
+    soit bp = su.droite(b, 232); o.paillasse = [0, 1, 2][su.choix_(u, bp, ["Texte", "Les deux", "Cases"], o.paillasse)];
     si su.bouton(u, bd, "Le Druide") { o.druide = !o.druide; }
     su.aide(u, bd, "Ouvrir ou fermer son panneau");
     // le pied : ce que l'on sait de la feuille, dans une des quatre valeurs
@@ -365,7 +380,7 @@ fonction dessiner(o: Atelier) {
     soit etat = f.etat; si f.p.version != f.relue { etat = 0; }
     si o.dit != "" && o.dit != o.dit_vu { o.dit_vu = o.dit; o.dit_v = f.p.version; }
     si f.p.version != o.dit_v { o.dit = ""; o.dit_vu = ""; }                    // un mot sur la feuille ne vaut plus quand elle change
-    soit dit_ = o.dit; si dit_ == "" { dit_ = ["pas relu depuis son dernier changement", "une faute", "il se compile", "il s'est arrêté en marche"][etat]; }
+    soit dit_ = o.dit; si dit_ == "" { dit_ = si pg.le_texte(f.p) == "" { "une feuille neuve" } sinon si !finit_par(f.nom, ".vtx") { "ce n'est pas un programme" } sinon { ["je relis…", "une faute", "il se compile : F5 le lance", "il s'est arrêté en marche"][etat] }; }
     su.barre_etat(u, pied, etat, dit_, f"ligne {f.p.l + 1}, colonne {f.p.c + 1}");
     si o.vue_de != f.nom { o.vue_de = f.nom; o.cu.mols_v = -1; o.pail.version = -1; }               // une autre feuille : tout se relit
     // les molécules du programme : le cube les montre, le texte en porte les atomes dans sa marge
@@ -373,7 +388,7 @@ fonction dessiner(o: Atelier) {
     // les côtés
     si o.volet != 0 { dessiner_volet(o, su.gauche(p, 236)); }
     soit cote_ = su.case_(0, 0, 0, 0);
-    si o.cube_ || o.druide { cote_ = su.droite(p, max(300, min(400, u.l / 4))); }
+    si o.cube_ || o.druide { cote_ = su.droite(p, si u.l < 1500 { 300 } sinon { min(400, u.l / 4) }); }
     si o.cube_ {
         soit hc = min(cote_.l + 60, cote_.h * 11 / 20);
         soit k = cu.montrer(u, su.haut(cote_, hc), o.cu, o.pail, f.p, fonction_au_curseur(o), o.pas.etat == 1, o.pas.joues, o.w.tourne && o.w.quoi == 1);
@@ -383,7 +398,7 @@ fonction dessiner(o: Atelier) {
         sinon si k > 0 && o.cu.etage == 0 && k - 1 < longueur(o.cu.m.v) { aller_a(o, cu.fonction_du_mot(o.cu, k - 1)); }
         su.remplir(u, cote_.x, cote_.y, cote_.l, 1, v.ligne);
     }
-    si o.cube_ && !o.druide { su.remplir(u, cote_.x, cote_.y, cote_.l, cote_.h, v.panneau); su.remplir(u, cote_.x, cote_.y, 1, cote_.h, v.ligne); su.remplir(u, cote_.x, cote_.y, cote_.l, 1, v.ligne); si o.paillasse { pl.legende(u, cote_, o.pail); } }
+    si o.cube_ && !o.druide { su.remplir(u, cote_.x, cote_.y, cote_.l, cote_.h, v.panneau); su.remplir(u, cote_.x, cote_.y, 1, cote_.h, v.ligne); su.remplir(u, cote_.x, cote_.y, cote_.l, 1, v.ligne); si pg.le_texte(f.p) == "" { les_exemples_a_cote(o, cote_); f = feuille(o); } sinon si o.paillasse { pl.legende(u, cote_, o.pail); } }
     si o.druide {
         soit r = ch.montrer(u, cote_, o.chat);
         si r == 1 { voir(o); } si r == 2 { corriger(o); } si r == 3 { ch.envoyer(o.chat, o.s, o.chat.saisie); o.chat.saisie = ""; }
@@ -392,13 +407,17 @@ fonction dessiner(o: Atelier) {
     dessiner_onglets(o, su.haut(p, 34));
     f = feuille(o);
     si o.paillasse {
-        soit w = si o.paillasse == 2 { p.l } sinon { p.l * 14 / 25 };
+        // le texte et les cases, côte à côte ; leur bord se tire
+        o.part = borne(o.part, 250, 750); soit w = si o.paillasse == 2 { p.l } sinon { p.l - p.l * o.part / 1000 };
+        si o.paillasse == 1 { soit bord = su.case_(p.x + p.l - w - 3, p.y, 7, p.h); soit k = su.toucher(u, bord); si k == 2 { si u.clic { o.tire_part = 1; } o.part = borne((u.sx - p.x) * 1000 / max(1, p.l), 250, 750); w = p.l - p.l * o.part / 1000; } si k != 0 { u.anime = u.anime; } o.tire_part = k; }
         soit l = pl.montrer(u, su.droite(p, w), o.pail, f.p);
         si l > 0 { aller(o, f.p, l - 1, o.pail.vers_c); }
         si o.pail.dit != "" { o.dit = o.pail.dit; o.pail.dit = ""; }
+        si o.paillasse == 1 && o.tire_part != 0 { su.remplir(u, p.x + p.l, p.y, 2, p.h, v.accent); }
         si o.paillasse == 2 { retour fin_du_dessin(o); }
     }
     si o.cherche_ouvert { dessiner_recherche(o, su.haut(p, 44)); }
+    si o.langue != "" && f.etat == 1 && f.p.version == f.relue && o.laisse != f.p.version { proposer_le_passeur(o, su.haut(p, 44)); }
     // la page garde la main quand sa place change (la fenêtre agrandie, un panneau ouvert)
     si (u.foyer == 0 || u.foyer == o.page_id) && !o.demande { u.foyer = su.id_(p); }
     o.page_id = su.id_(p);
@@ -419,13 +438,24 @@ fonction fin_du_dessin(o: Atelier) {
     // une question, au-dessus du reste
     si o.demande != 0 { demander_(o); }
 }
+// la feuille vide : le nom, et comment commencer ; tout tient dans la colonne du texte
 fonction accueil(o: Atelier, u: su.Su, p: su.Case) {
-    soit v = u.liv; soit x = p.x + 80; soit y = p.y + 60;
-    gr.graver(u, o.burin, x, y, "Vercintorix", 42); su.tresse(u, x, y + 60, 300, v.accent); y += 100;
-    su.ecrit(u, x, y, "Écris une ligne, puis F5 :", v.brume, 0);
-    pg.fixe(u, x, y + 30, "afficher \"Bonjour, Vercintorix !\"", 0x7A8593);
-    su.ecrit(u, x, y + 76, "Le menu Phrases écrit une tournure à ta place ; Tab finit un mot.", v.brume, 0);
-    su.ecrit(u, x, y + 100, "Une faute se lit au bout de sa ligne ; le Druide sait en corriger.", v.brume, 0);
+    soit v = u.liv; soit d = su.case_(p.x + 80, p.y + 60, p.l - 104, p.h - 70); si d.l < 180 { retour; }
+    si d.l >= 330 { gr.graver(u, o.burin, d.x, d.y, "Vercintorix", 42); su.tresse(u, d.x, d.y + 60, 300, v.accent); su.haut(d, 96); } sinon { gr.graver(u, o.burin, d.x, d.y, "Vercintorix", 24); su.haut(d, 50); }
+    su.ecrit(u, d.x, d.y, "Écris une ligne, puis F5 :", v.brume, 0); pg.fixe(u, d.x, d.y + 28, "afficher \"Bonjour\"", 0x7A8593); su.haut(d, 70);
+    pour t dans ["Le menu Phrases écrit une tournure à ta place ; Tab finit un mot.", "Une faute se dit au bout de sa ligne, pendant que tu écris ; le Druide sait en corriger.", "Du C, du Python, un exercice de cours : colle-le, je le dirai en vtx."] { pour x dans su.plier(t, d.l) { su.etiquette(u, su.haut(d, 22), x, v.brume, 0, 0); } su.haut(d, 8); }
+}
+// à côté d'une feuille vide : les exemples, à ouvrir d'un clic
+fonction les_exemples_a_cote(o: Atelier, c: su.Case) {
+    soit u = o.u; soit l = noms_exemples(o); si longueur(l) == 0 || c.h < 80 { retour; } soit d = su.bords(c, 14, 8); su.etiquette(u, su.haut(d, 26), "Des exemples", u.liv.lin, 1, 0); su.haut(d, 4);
+    soit beaux: texte[] = []; pour x dans l { ajouter(beaux, remplacer(x, "_", " ")); } soit k = su.liste(u, d, beaux, -1); si k >= 0 { ouvrir_exemple(o, k); u.foyer = 0; }
+}
+// le texte est écrit dans une autre langue : le dire en vtx, d'un clic (Ctrl+Z le rend)
+fonction proposer_le_passeur(o: Atelier, c: su.Case) {
+    soit u = o.u; soit v = u.liv; soit p = feuille(o).p; su.remplir(u, c.x, c.y, c.l, c.h, su.meler(v.nuit, v.accent, 40)); su.remplir(u, c.x, c.y + c.h - 1, c.l, 1, v.ligne); soit d = su.bords(c, 12, 7);
+    soit non_ = su.droite(d, 84); su.droite(d, 8); soit oui_ = su.droite(d, 124); su.droite(d, 8); su.etiquette(u, d, "C'est écrit comme en " + o.langue + ".", v.lin, 0, 0);
+    si su.bouton(u, non_, "Laisser") { o.laisse = p.version; }
+    si su.bouton_fort(u, oui_, "Le dire en vtx") { soit x = ps.passer(pg.le_texte(p)); soit n = longueur(p.lignes) - 1; pg.changer(p, 0, 0, n, longueur(p.lignes[n].t), x.texte, 0); pg.poser_curseur(p, 0, 0, 0); o.langue = ""; o.dit = "traduit du " + x.langue + " (Ctrl+Z le rend)"; u.foyer = 0; }
 }
 fonction dessiner_onglets(o: Atelier, c: su.Case) {
     soit u = o.u; soit v = u.liv; soit x = c.x; soit ferme = -1;
@@ -644,6 +674,7 @@ fonction jouer_scenario(o: Atelier, nom: texte) {
         si g == "attendre" { soit t = horloge(); tantque o.w.tourne && horloge() - t < (n[0] sinon 60000) { dormir(20); suivre(o); } }
         si g == "temps" { soit t = horloge_us(); pour z dans 0..n[0] { si n[1] == 1 { o.cu.lacet += 20; } une_image(o, u.sx, u.sy, 0, rien, 0); } afficher("une image : " + texte((horloge_us() - t) / n[0]) + " us"); }
         si g == "photo" { su.photo(u, m[1]); }
+        si g == "veiller" { relire_le_brouillon(o); }
         une_image(o, u.sx, u.sy, 0, rien, 0);
         si g == "dire" {
             soit f = feuille(o);
@@ -669,7 +700,7 @@ fonction principal() {
     soit s = ma.preparer();
     soit u = su.ouvrir("Ogmios", 1360, 860);
     soit o = Atelier { u: u, s: s, feuilles: [], volet: 0, bas_h: 200, dossier: "", noms: [], plan: [], plan_l: [], plan_f: [], plan_v: -1, sortie: pg.neuve(""), w: ma.Travail { b: "", nom: "", dit: "", reponses: "", places: [], dites: [] },
-                       dit: "", dit_vu: "", commande: "", entrees: "", reponse: "", chat: ch.neuf(), pas: pa.neuf(), cube_: 1, cu: cu.neuf(), paillasse: 1, pail: pl.neuve(), cherche: "", par_: "", saisie: "", vue_de: "", burin: gr.burin(1) };
+                       dit: "", dit_vu: "", commande: "", entrees: "", reponse: "", chat: ch.neuf(), pas: pa.neuf(), cube_: 1, cu: cu.neuf(), paillasse: 1, pail: pl.neuve(), cherche: "", par_: "", saisie: "", vue_de: "", burin: gr.burin(1), part: 500, vue_v: -1, langue: "", laisse: -1 };
     o.sortie.nue = 1; o.sortie.lecture = 1;
     soit premier_ = ""; si nombre_arguments() > 0 { premier_ = argument(0); }
     si premier_ != "" { o.dossier = ma.dossier_de(premier_); }
@@ -681,7 +712,7 @@ fonction principal() {
     cadence(16);
     tantque !o.fini {
         si !su.vivre_un_peu(u, 120) { si u.ferme { su.rester(u); quitter_(o); su.rafraichir_(u); si o.fini { arrêter; } } }
-        suivre(o);
+        suivre(o); veiller(o);
         si ch.regarder(o.chat) { su.rafraichir_(u); }
         si u.dessine { dessiner(o); su.montrer(u); }
         su.nommer_fenetre(u, si feuille(o).p.version != feuille(o).gardee { "• " } sinon { "" } + ma.nom_seul(feuille(o).nom) + " — Ogmios");

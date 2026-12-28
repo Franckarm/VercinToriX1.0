@@ -16,7 +16,8 @@ structure Piece { l, d, f }                                         // une instr
 structure Case_ { l, d, f, a, b, nom: texte, sorte, entrees: Lien[], sorties: Lien[], vague, voulue, x, y, w, h, mere, quoi: texte, atome: texte, plus: texte[], note: texte, formule: texte[] }   // sorte : 0 calcul, 1 condition, 2 boucle, 3 effet, 4 fin, 5 l'ouverture d'un paragraphe
 structure Bloc { sorte, l0, l1, nom: texte, a, nu }                 // sorte : 1 réaction, 2 fonction ; nu : sans accolades ; l0 = -1 : ce qui est écrit hors de tout paragraphe (le programme lui-même)
 fonction nom_en(t: texte, a): texte { soit b = a; tantque b < longueur(t) && de_nom(car(t, b)) { b += 1; } retour sous_texte(t, a, b); }
-fonction est_ici(t: texte, a, m: texte) { soit n = longueur(m); si a + n > longueur(t) { retour 0; } pour i dans 0..n { si car(t, a + i) != car(m, i) { retour 0; } } retour 1; }
+// m (en minuscules) est-il écrit en a ? Les majuscules ne comptent pas : « Afficher », « Fonction »
+fonction est_ici(t: texte, a, m: texte) { soit n = longueur(m); si a + n > longueur(t) { retour 0; } pour i dans 0..n { soit x = car(t, a + i); soit y = car(m, i); si x != y && !(y >= 'a' && y <= 'z' && x + 32 == y) { retour 0; } } retour 1; }
 fonction blancs(t: texte, a, f) { tantque a < f && car(t, a) == ' ' { a += 1; } retour a; }
 // la fin du code (avant « // », hors d'un texte), les espaces de la fin retirés
 fonction fin_code(t: texte) {
@@ -42,12 +43,36 @@ fonction ouvre(p: texte[], k) {
 }
 // la place, entre d et f, d'un motif hors d'un texte (f : absent)
 fonction place_de(t: texte, d, f, m: texte) { soit i = d; tantque i < f { si est_ici(t, i, m) { retour i; } soit ap = at.apres(t, i); i = si ap != i { ap } sinon { i + 1 }; } retour f; }
+// ce qui reste ouvert au bout d'une ligne : ( et [ (0.960 : une liste écrite sur plusieurs lignes est une seule instruction)
+fonction ouvertes(t: texte) {
+    soit n = 0; soit i = 0; soit f = fin_code(t);
+    tantque i < f { soit ap = at.apres(t, i); si ap != i { i = ap; continuer; } soit x = car(t, i); si x == '(' || x == '[' { n += 1; } si x == ')' || x == ']' { n -= 1; } i += 1; }
+    retour n;
+}
+// la dernière ligne de l'instruction qui commence à la ligne l
+fonction suite_de(p: texte[], l) { soit n = ouvertes(p[l]); soit j = l; tantque n > 0 && j + 1 < longueur(p) { j += 1; n += ouvertes(p[j]); } retour si n > 0 { l } sinon { j }; }
+// « fin », « fin si », « fin pour »… : la fin d'un bloc, pas une instruction ; pareil pour une ligne qui ne fait que refermer
+fonction referme(t: texte, d, f) {
+    si est_ici(t, d, "fin") { soit j = blancs(t, d + 3, f); si j >= f { retour 1; } si car(t, d + 3) == ' ' { pour m dans ["si", "pour", "tant que", "tantque", "répéter", "fonction", "selon", "structure"] { si est_ici(t, j, m) && blancs(t, j + longueur(m), f) >= f { retour 1; } } } }
+    si car(t, d) != ']' && car(t, d) != ')' { retour 0; } pour i dans d..f { si !contient_texte(" ])},;", car_texte(car(t, i))) { retour 0; } } retour 1;
+}
+// un cas d'une question (« vrai : … », « 1, 2 : … », « cercle(r) : … », « autre : … ») : des valeurs, un blanc, deux-points
+fonction est_un_cas(t: texte, d, f) {
+    soit i = d; soit prof = 0;
+    tantque i < f {
+        soit ap = at.apres(t, i); si ap != i { i = ap; continuer; }
+        soit x = car(t, i); si x == '(' || x == '[' { prof += 1; } si x == ')' || x == ']' { prof -= 1; }
+        si x == ':' && prof == 0 { retour i > d && car(t, i - 1) == ' '; }
+        si !(de_nom(x) || x == ' ' || x == ',' || x == '(' || x == ')' || x == '.' || x == '-') { retour 0; } i += 1;
+    }
+    retour 0;
+}
 // les réactions et les fonctions de la page
 fonction lire_blocs(p: texte[]): Bloc[] {
     soit r: Bloc[] = []; soit k = 0; soit n = longueur(p);
     tantque k < n {
         soit t = p[k]; soit s = 0; soit a = 0;
-        si commence_par(t, "reaction ") { s = 1; a = 9; } si commence_par(t, "fonction ") { s = 2; a = 9; } si commence_par(t, "adn fonction ") { s = 2; a = 13; }
+        si est_ici(t, 0, "reaction ") { s = 1; a = 9; } si est_ici(t, 0, "fonction ") { s = 2; a = 9; } si est_ici(t, 0, "adn fonction ") { s = 2; a = 13; }
         soit nom = ""; si s != 0 { nom = nom_en(t, a); }
         si nom == "" { k += 1; continuer; }
         soit j = k; soit nu = accolades(t) == 0 && !ouvre(p, k);
@@ -101,7 +126,7 @@ fonction pieces_de(r: Piece[], k, t: texte, d0, sorte) {
 // une instruction du bloc, lue comme une case ; nul si ce n'en est pas une
 fonction lire_case(q: Lecture, k, t: texte, d, f, sorte): Case_ {
     si f <= d { retour nul; }
-    si car(t, d) == '}' { retour nul; }
+    si car(t, d) == '}' || referme(t, d, f) { retour nul; }
     soit c = Case_ { l: k, d: d, f: f, entrees: [], sorties: [], nom: "", quoi: "", atome: "C", plus: ["C"], note: "", formule: [], mere: -1 };
     si sorte == 1 {
         si est_ici(t, d, "exige ") || est_ici(t, d, "garantit ") { ajouter(q.contrats, k); retour nul; }
@@ -122,9 +147,11 @@ fonction lire_case(q: Lecture, k, t: texte, d, f, sorte): Case_ {
             donner(c, t, blancs(t, d + 5, f));
             soit eg = place_de(t, d, f, "="); si eg < f { c.a = blancs(t, eg + 1, f); }
         } sinon si est_ici(t, d, "retour") || est_ici(t, d, "rend ") { c.sorte = 4; }
-        sinon si est_ici(t, d, "sinon") || est_ici(t, d, "si ") || est_ici(t, d, "selon ") { c.sorte = 1; }
+        sinon si est_ici(t, d, "sinon") || est_ici(t, d, "si ") || est_ici(t, d, "selon ") || car(t, f - 1) == '?' { c.sorte = 1; }
         sinon si est_ici(t, d, "tantque ") || est_ici(t, d, "tant que ") || est_ici(t, d, "répéter ") { c.sorte = 2; }
         sinon si est_ici(t, d, "pour ") { c.sorte = 2; donner(c, t, blancs(t, d + 5, f)); }
+        sinon si est_ici(t, d, "structure ") || est_ici(t, d, "enumeration ") || est_ici(t, d, "forme ") { c.sorte = 3; }
+        sinon si est_un_cas(t, d, f) { c.sorte = 1; }
         sinon {
             soit nn = nom_en(t, d); soit e2 = blancs(t, d + longueur(nn), f); soit dit_ = 0;
             c.sorte = 3;
@@ -139,18 +166,19 @@ fonction lire_case(q: Lecture, k, t: texte, d, f, sorte): Case_ {
 // les lignes d'un paragraphe ; celles du programme lui-même : hors des paragraphes, sans l'intérieur des structures
 fonction lignes_du_bloc(q: Lecture, p: texte[], b: Bloc): entier[] {
     soit r: entier[] = [];
-    si b.l0 >= 0 { pour k dans b.l0 + 1..b.l1 + b.nu { ajouter(r, k); } retour r; }
+    si b.l0 >= 0 { soit k = b.l0 + 1; tantque k < b.l1 + b.nu { ajouter(r, k); k = si b.sorte == 1 { k + 1 } sinon { suite_de(p, k) + 1 }; } retour r; }
     soit k = 0; soit i = 0; soit n = longueur(p);
     tantque k < n {
         si i < longueur(q.blocs) && q.blocs[i].l0 == k { k = q.blocs[i].l1 + 1; i += 1; continuer; }
         soit t = p[k];
-        si commence_par(t, "importer ") { k += 1; continuer; }                                  // un import n'est pas une instruction
+        si est_ici(t, 0, "importer ") { k += 1; continuer; }                                  // un import n'est pas une instruction
         ajouter(r, k);
-        si (commence_par(t, "structure ") || commence_par(t, "enumeration ") || commence_par(t, "donnees ")) && accolades(t) > 0 {
+        si est_ici(t, 0, "structure ") || est_ici(t, 0, "enumeration ") || est_ici(t, 0, "forme ") || est_ici(t, 0, "donnees ") {
             soit prof = accolades(t); k += 1;
-            tantque k < n && prof > 0 { prof += accolades(p[k]); k += 1; }
+            si prof > 0 { tantque k < n && prof > 0 { prof += accolades(p[k]); k += 1; } } sinon { tantque k < n && retrait(p[k]) > 0 { k += 1; } }       // (sans accolades : ses lignes en retrait)
             continuer;
         }
+        soit z = suite_de(p, k); si z > k { k = z + 1; continuer; }                              // le reste d'une liste n'est pas une autre instruction
         k += 1;
     }
     retour r;

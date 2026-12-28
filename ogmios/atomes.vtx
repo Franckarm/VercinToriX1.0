@@ -36,7 +36,7 @@ fonction ordre_(): texte[] { retour ["Ga", "Cu", "Ag", "Ne", "O", "Fe", "Cs", "R
 fonction rang(a: texte) { pour i, x dans ordre_() { si x == a { retour i; } } retour 99; }
 
 // les atomes d'une case : son rôle d'abord, puis ce qu'elle fait en plus (deux au plus) ; « SiC » : une condition qui calcule. C'est un composé, pas un atome de plus à retenir.
-// quoi : son texte ; sorte : 1 condition, 2 boucle, 4 fin, 5 l'ouverture d'un paragraphe
+// quoi : son texte ; sorte : 1 condition (ou l'un de ses cas), 2 boucle, 4 fin, 5 l'ouverture d'un paragraphe
 fonction tous(t, quoi: texte, sorte): texte[] {
     si sorte == 5 { retour ["H"]; }
     soit vus = 0; soit n = longueur(quoi); soit i = 0; soit noms = 0; soit calcul = 0; 
@@ -50,7 +50,7 @@ fonction tous(t, quoi: texte, sorte): texte[] {
         si contient_texte("+-*/%×÷<>&|^≤≥≠", car_texte(x)) || (x == '=' && i + 1 < n && car(quoi, i + 1) == '=') { calcul = 1; }
         si !de_nom(x) { i += 1; continuer; }
         soit j = i; tantque j < n && de_nom(car(quoi, j)) { j += 1; }
-        soit m = sous_texte(quoi, i, j); noms += 1;
+        soit m = minuscules(sous_texte(quoi, i, j)); noms += 1;                               // (les majuscules ne comptent pas)
         soit suite = 0; si j < n { suite = car(quoi, j); }
         soit a: texte = "";
         si m == "vrai" || m == "faux" || m == "inconnu" || m == "variable" { a = "S"; }
@@ -58,6 +58,8 @@ fonction tous(t, quoi: texte, sorte): texte[] {
         sinon si suite == ' ' && j + 1 < n && car(quoi, j + 1) == '{' && x >= 'A' && x <= 'Z' { a = "Al"; }
         sinon si (m == "afficher" || m == "ecrire") && i == 0 { a = "Ne"; }
         sinon si m == "demander" && i == 0 { a = "O"; }
+        sinon si m == "pourquoi" && i == 0 { a = "Ne"; }
+        sinon si (m == "structure" || m == "enumeration" || m == "forme" || m == "type") && i == 0 { a = "Al"; }
         sinon si m == "reparer" || (m == "sinon" && i > 0) { a = "Zn"; }
         sinon si m == "nouveau" { a = "Al"; }
         si a != "" { vus = vus | (1 << rang(a)); }

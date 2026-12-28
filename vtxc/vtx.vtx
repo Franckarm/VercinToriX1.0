@@ -67,7 +67,7 @@ fonction mot_nu(k): texte {
     soit i = 1;
     tantque i < nombre_arguments() {
         soit m: texte = mot_de_ligne(i);
-        si m == "-o" || m == "--isoforme" || m == "--sauf" {
+        si m == "-o" || m == "--isoforme" || m == "--sauf" || m == "--comme" {
             i = i + 1;
         } sinon si commence_par(m, "--") == 0 {
             n = n + 1;
@@ -202,7 +202,12 @@ fonction charger(prog: texte, brin): vtxc.Ctx {
     si brin == 1 {
         vtxc.charger_lignes(c, liste_du_brin(), prog, 0, @2[O_DOSSIER]);
     } sinon {
-        vtxc.charger_source(c, prog, 0, vtxc.dossier_de(prog));
+        // 0.960 : --comme NOM : ce fichier-ci est un brouillon de NOM (Ogmios relit une feuille pas encore enregistrée) : ses modules sont à côté de NOM
+        soit comme_: texte = apres_option("--comme");
+        si longueur(comme_) == 0 {
+            comme_ = prog;
+        }
+        vtxc.charger_source(c, prog, 0, vtxc.dossier_de(comme_));
     }
     retour c;
 }
