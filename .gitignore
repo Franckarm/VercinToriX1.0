@@ -26,3 +26,9 @@ ogmios/ogmios_nem.txt
 exemples128/*.druide
 # 0.961 : ce que les essais et les exemples laissent en tournant
 *.druide
+# les programmes compilés à côté de leur source
+exemples128/phrases/*
+!exemples128/phrases/*.*
+tests/*/*
+!tests/*/*.*
+!tests/*/*/
