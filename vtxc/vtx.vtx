@@ -17,6 +17,7 @@ importer "../lugus/lugus.vtx";
 importer "../vtxc/pourquoi.vtx";     // (ce chemin : le pont d'un père d'avant la 0.939 le lit depuis forge/)
 importer "../vtxc/epreuves.vtx";
 importer "../druide/voir.vtx" comme yeux;      // 0.954 : vtx druide
+importer "../druide/dictionnaire.vtx" comme dico_;        // 0.960 : le français, l'anglais, le norvégien : un mot pour un mot
 importer "../druide/passeur.vtx" comme passeur;           // 0.960 : du C, du Python, un cahier de cours, dits dans la grammaire de vtx
 importer "../ogmios/molecules.vtx" comme mol;  // 0.957 : vtx formules, vtx comparer (et le cube d'Ogmios)
 
@@ -541,7 +542,12 @@ fonction druide_dit(prog: texte) {
 
 // 0.960 : un programme refusé : est-il écrit dans une autre langue ? ou des mots y sont-ils mal écrits ?
 fonction indice_du_refus(prog: texte) {
-    soit langue_ = passeur.langue_de(lire_fichier(prog));
+    soit t_: texte = lire_fichier(prog);
+    si dico_.langue_de(t_) != 0 {
+        ecrire("    (il est dit en " + dico_.nom_de_langue(dico_.langue_de(t_)) + " : « vtx traduire " + prog + " français » le remet en français, à côté ; vtx ne lit que le français)\n");
+        retour;
+    }
+    soit langue_ = passeur.langue_de(t_);
     si langue_ != "" {
         ecrire("    (c'est écrit comme " + si langue_ == "cahier" { "dans un cahier de cours" } sinon { "en " + langue_ } + " : « vtx corriger " + prog + " » le dit dans la grammaire de vtx)\n");
     } sinon si @[vtxc.PROPOSE] == 1 {
@@ -1299,6 +1305,69 @@ fonction reparations(t: texte, faute: texte): Reparation {
         }
     }
     retour r;
+}
+
+// 0.960 : « vtx traduire PROG.vtx norvégien » : le même programme avec les mots d'une autre langue, à côté (PROG.norsk.vtx) ; l'original ne change pas
+fonction traduire() {
+    soit prog: texte = mot_nu(1);
+    present_ou_quitter(prog);
+    soit t: texte = lire_fichier(prog);
+    soit de = dico_.langue_de(t);
+    soit vers = dico_.langue_nommee(mot_nu(2));
+    si mot_nu(2) == "" && de != 0 {
+        vers = 0;
+    } sinon si vers < 0 || mot_nu(2) == "" {
+        ecrire("vtx : en quelle langue ? vtx traduire " + prog + " norvégien (ou anglais, ou français)\n");
+        quitter(1);
+    }
+    si vers == de {
+        ecrire("vtx : " + prog + " est déjà en " + dico_.nom_de_langue(de) + "\n");
+        quitter(1);
+    }
+    soit dest: texte = apres_option("-o");
+    si dest == "" {
+        soit tronc: texte = si finit_par(prog, ".vtx") { sous_texte(prog, 0, longueur(prog) - 4) } sinon { prog };
+        pour s dans [".norsk", ".english", ".francais"] {
+            si finit_par(tronc, s) {
+                tronc = sous_texte(tronc, 0, longueur(tronc) - longueur(s));
+            }
+        }
+        dest = tronc + si vers == 1 { ".english" } sinon si vers == 2 { ".norsk" } sinon { ".francais" } + ".vtx";
+    }
+    soit neuf: texte = dico_.traduire(t, de, vers);
+    si fichier_present(dest) {
+        soit la: texte = lire_fichier(dest);
+        si la != neuf {
+            ecrire_source(dest + ".avant", la, a_des_retours(dest));
+            ecrire("vtx : " + dest + " était déjà là : gardé dans " + dest + ".avant\n");
+        }
+    }
+    ecrire_source(dest, neuf, a_des_retours(prog));
+    ecrire("vtx : " + dest + " : " + prog + " en " + dico_.nom_de_langue(vers) + " (l'original n'a pas changé)\n");
+    si vers == 0 && !programme_bon(dest) {
+        ecrire("    il ne se compile pas encore : vtx " + dest + " dit où\n");
+    }
+}
+
+// « vtx dictionnaire » : les mots, dans les trois langues ; « vtx dictionnaire MOT » : ceux qui le contiennent
+fonction dictionnaire() {
+    soit cherche: texte = minuscules(mot_nu(1));
+    soit n = 0;
+    ecrire(jusqu_a("français", 26) + jusqu_a("anglais", 26) + "norvégien\n");
+    pour l dans dico_.mots_du_dictionnaire() {
+        si car(l, 0) == '#' {
+            si cherche == "" {
+                ecrire("\n" + sous_texte(l, 2, longueur(l)) + "\n");
+            }
+        } sinon si cherche == "" || contient_texte(l, cherche) || contient_texte(dico_.sans_accents(l), dico_.sans_accents(cherche)) {
+            soit m = decouper(l, "|");
+            ecrire(jusqu_a("  " + m[0], 26) + jusqu_a(m[1], 26) + m[2] + "\n");
+            n = n + 1;
+        }
+    }
+    si n == 0 {
+        ecrire("  « " + cherche + " » n'est pas un mot de vtx\n");
+    }
 }
 
 fonction corriger() {
@@ -2243,6 +2312,8 @@ constante VERBES = [
     "forger PROG.vtx [-o EXE] [--windows]|l'exécutable (--windows, --linux : pour l'autre système)",
     "juger PROG.vtx|ses exemples rejoués, ses promesses vérifiées",
     "corriger PROG.vtx [--annuler]|les mots mal écrits, relus par le Druide ; du C, du Python, dits en vtx (--sauf MOT)",
+    "traduire PROG.vtx LANGUE|le même en norvégien ou en anglais, à côté (PROG.norsk.vtx) ; et retour en français",
+    "dictionnaire [MOT]|les mots de vtx : en français, en anglais, en norvégien",
     "compiler PROG.vtx [PROG.mots]|ses mots de 128 bits (Lugus)",
     "# l'ADN",
     "ranger PROG.vtx [PROG.adn]|ses mots et leurs trois témoins, son texte, ses modules, sa carte",
@@ -2409,6 +2480,14 @@ fonction principal() {
     }
     si (cmd == "ranger" || cmd == "arnc" || cmd == "retrotranscrire") && n >= 2 {
         ranger_un(cmd == "arnc");
+        retour;
+    }
+    si cmd == "traduire" && n >= 2 {
+        traduire();
+        retour;
+    }
+    si cmd == "dictionnaire" {
+        dictionnaire();
         retour;
     }
     si cmd == "corriger" && n >= 2 {
