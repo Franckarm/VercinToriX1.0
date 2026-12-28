@@ -25,7 +25,9 @@ constante A_NB = 6; constante A_COUL = 7; constante A_FORCE = 8; constante A_TAI
 constante GRANDS = 500000;                     // les sommets au plus
 
 // maniere : 0, adaptée ; 1, régulière ; 2, elle suit les formes (croix.vtx). g : les cases d'un côté ; gp : leur pas, en 1/65536 de point. trois, cinq : les pôles, à trois faces, à cinq ou plus ; tissee : combien de fois on a tissé
-structure Tresse { quota, maniere, coque, g, gp, ns, nf, faite, tissee, poles, trois, cinq }
+// perte : ce qui manque, pour mille ; voulable : elle est symétrique, mais trop mince pour qu'on la reflète sans le demander ; lache : trop d'arêtes vives pour si peu de faces, aucune n'est tenue.
+// sym : inconnu, Gobatix regarde lui-même si la pièce est son propre reflet ; vrai, on le veut ; faux, jamais. axes : les plans dont il s'est servi (un bit : x, y, z)
+structure Tresse { quota, maniere, coque, g, gp, ns, nf, faite, tissee, poles, trois, cinq, sym: logique, axes, perte, lache, morceaux, anses, voulable }
 fonction neuve(): Tresse { retour Tresse { quota: 6000, maniere: 2 }; }
 constante AUTOUR = 12;                         // par sommet : combien de faces le tiennent
 fonction compter_poles(t: Tresse) {
@@ -37,7 +39,14 @@ fonction lieu(m: ma.Matiere, t: Tresse, i) { retour (m.n << 15) + (i - (t.g >> 1
 // Au bord du cube, l'objet est coupé net, et refermé : la peau n'a jamais de trou
 cube murs @2 frequence 109;                    // d'où à où va la matière ; en PEAUX : les peaux d'une case, selon ses coins
 constante PEAUX = 1024;
-fonction grille(m: ma.Matiere, t: Tresse, g) { t.g = g; t.gp = ((m.n - 8) << 16) / g; @murs[0] = lieu(m, t, 1); @murs[1] = lieu(m, t, g - 1); @murs[3] = t.gp >> 5; si @murs[2] == 0 { separer(); @murs[2] = 1; } }
+// 0.961 : le plan d'un miroir coupe la pièce (symetrie.vtx) : ce qui est avant n'est pas là. MIROIRS : les plans posés ; MIROIR : où est chacun ; DERNIERS : ceux du dernier tissu
+constante BAS = 4; constante MIROIR = 8; constante MIROIRS = 12; constante DERNIERS = 13;
+fonction grille(m: ma.Matiere, t: Tresse, g) {
+    t.g = g; t.gp = ((m.n - 8) << 16) / g; @murs[0] = lieu(m, t, 1); @murs[1] = lieu(m, t, g - 1); @murs[3] = t.gp >> 5; pour q dans 0..3 { @murs[BAS + q] = si (@murs[MIROIRS] >> q) & 1 { max(@murs[0], @murs[MIROIR + q]) } sinon { @murs[0] }; }
+    si @murs[2] == 0 { separer(); @murs[2] = 1; }
+}
+// ce point est-il sur un miroir ? (les plans : un bit chacun)
+fonction au_miroir(plans, x, y, z, pres) { soit r = 0; si plans & 1 && abs(x - @murs[MIROIR]) < pres { r = 1; } si plans & 2 && abs(y - @murs[MIROIR + 1]) < pres { r = r | 2; } si plans & 4 && abs(z - @murs[MIROIR + 2]) < pres { r = r | 4; } retour r; }
 // Pour chacune des 256 façons dont une case peut être pleine : quelles arêtes traversées sont de la même peau. On va d'arête en arête par les six faces de la case ; quand deux coins pleins
 // se font face en diagonale, la matière y passe d'un seul tenant, et les deux vides sont séparés (la case d'à côté, qui voit la même face, décide pareil)
 fonction separer() {
@@ -55,11 +64,11 @@ fonction separer() {
 }
 fonction arete_(a, b) { soit d = a ^ b; retour 3 * min(a, b) + si d == 1 { 0 } sinon si d == 2 { 1 } sinon { 2 }; }
 fonction unir(chef: entier[], a, b) { tantque chef[a] != a { a = chef[a]; } tantque chef[b] != b { b = chef[b]; } chef[max(a, b)] = min(a, b); }
-fonction plein(m: ma.Matiere, x, y, z) { soit b = @murs[0]; soit h = @murs[1]; si x <= b || y <= b || z <= b || x >= h || y >= h || z >= h { retour 0; } retour ma.champ(m, x, y, z) >= 8192; }
+fonction plein(m: ma.Matiere, x, y, z) { soit h = @murs[1]; si x <= @murs[BAS] || y <= @murs[BAS + 1] || z <= @murs[BAS + 2] || x >= h || y >= h || z >= h { retour 0; } retour ma.champ(m, x, y, z) >= 8192; }
 fonction coins(m: ma.Matiere, x, y, z, h) { soit r = 0; pour k dans 0..8 { si plein(m, x + (k >> 2) * h, y + ((k >> 1) & 1) * h, z + (k & 1) * h) { r = r | (1 << k); } } retour r; }
 fonction pente(m: ma.Matiere, x, y, z): (entier, entier, entier) {                                                     // vers dehors, 1024 pour 1
-    soit b = @murs[0] + @murs[3]; soit h = @murs[1] - @murs[3];                                  // sur le bord du cube, la peau est le bord
-    si x <= b { retour (0 - 1024, 0, 0); } si y <= b { retour (0, 0 - 1024, 0); } si z <= b { retour (0, 0, 0 - 1024); } si x >= h { retour (1024, 0, 0); } si y >= h { retour (0, 1024, 0); } si z >= h { retour (0, 0, 1024); }
+    soit b = @murs[3]; soit h = @murs[1] - b;                                                    // sur le bord du cube, la peau est le bord
+    si x <= @murs[BAS] + b { retour (0 - 1024, 0, 0); } si y <= @murs[BAS + 1] + b { retour (0, 0 - 1024, 0); } si z <= @murs[BAS + 2] + b { retour (0, 0, 0 - 1024); } si x >= h { retour (1024, 0, 0); } si y >= h { retour (0, 1024, 0); } si z >= h { retour (0, 0, 1024); }
     soit e = 70000; retour unite(ma.champ(m, x - e, y, z) - ma.champ(m, x + e, y, z), ma.champ(m, x, y - e, z) - ma.champ(m, x, y + e, z), ma.champ(m, x, y, z - e) - ma.champ(m, x, y, z + e));
 }
 fonction unite(x, y, z): (entier, entier, entier) { soit n = ma.racine_e(x * x + y * y + z * z); si n == 0 { retour (x, y, z); } retour (x * 1024 / n, y * 1024 / n, z * 1024 / n); }
@@ -91,10 +100,13 @@ fonction poser_le_sommet(m: ma.Matiere, t: Tresse, s) {
     }
     px = ma.entre(px, x, x + h); py = ma.entre(py, y, y + h); pz = ma.entre(pz, z, z + h); (sx, sy, sz) = unite(sx, sy, sz);
     @sommets[p] = px; @sommets[p + 1] = py; @sommets[p + 2] = pz; @sommets[p + PENTE] = sx; @sommets[p + PENTE + 1] = sy; @sommets[p + PENTE + 2] = sz;
-    // sa couleur : le point le plus plein autour, juste sous la peau
+    @sommets[p + COUL] = couleur_la(px, py, pz, sx, sy, sz);
+}
+// la couleur : le point le plus plein autour, juste sous la peau
+fonction couleur_la(px, py, pz, sx, sy, sz) {
     soit bx = (px - sx * 60) >> 16; soit by = (py - sy * 60) >> 16; soit bz = (pz - sz * 60) >> 16; soit fort = 0; soit cw = 0x808080;
     pour q dans 0..8 { soit w = ma.lire(bx + (q >> 2), by + ((q >> 1) & 1), bz + (q & 1)); soit d = (w >> 24) & 255; si d > fort { fort = d; cw = w; } }
-    @sommets[p + COUL] = cw & 0xFFFFFF;
+    retour cw & 0xFFFFFF;
 }
 // les cases que la peau traverse, par tranches ; rend leur nombre
 fonction couper(m: ma.Matiere, t: Tresse, g) {

@@ -82,7 +82,8 @@ for n in sorted(f[:-4] for f in os.listdir(D) if f.endswith(".vtx")):
     dire(natif == open(attendu, encoding="utf-8").read(), f"{n} : la sortie attendue", natif)
 
 # 2. les dix programmes réécrits à la main ; et ceux qui n'ont pas d'original : ce qu'ils disent (0.960 : vtx128.py et la machine Rust ne les lisent pas)
-SANS_ORIGINAL = {"deviner.vtx": "c'était", "carnet_de_notes.vtx": "moyenne 13.5", "formes.vtx": "rectangle(2.0, 3.5) a une aire de 7.0"}
+SANS_ORIGINAL = {"deviner.vtx": "c'était", "carnet_de_notes.vtx": "moyenne 13.5", "formes.vtx": "rectangle(2.0, 3.5) a une aire de 7.0",
+                 "broches.vtx": "plus de clavier", "ensemble.vtx": "la digue lâche, 3 coudées de trop"}
 X = os.path.join(T, "x")
 shutil.copytree(os.path.join(racine, "exemples128"), os.path.join(X, "exemples128"),
                 ignore=lambda d, fs: [f for f in fs if "." not in f and f != "phrases"])

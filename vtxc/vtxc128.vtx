@@ -7822,6 +7822,12 @@ fonction relire_mots(c: Ctx): Liste {
         retour plan;
     }
     h_langue(p);
+    h_ranger_mots(p, "vaut quand les deux ensemble écoute ecoute parle change se tait toutes clavier ms seconde secondes minute minutes heure heures", 1);        // 0.961 : ce qui vit
+    pour i dans 0..p.e.t.n - 6 {
+        si h_id(p, i) && h_id(p, i + 1) && (egal(h_plier(h_j(p, i + 1).texte, 1), "ecoute") || egal(h_plier(h_j(p, i + 1).texte, 1), "vaut")) && h_debut_simple(p, i) {
+            h_ranger_mot(p, h_j(p, i).texte, 1);          // « ligne écoute le clavier », « aire vaut … » : un nom du programme
+        }
+    }
     // 0.960 : « forme Figure { cercle(r), … } » : la forme et ses cas sont des noms du programme
     pour i dans 0..p.e.t.n - 6 {
         si h_id(p, i) && h_id(p, i + 1) && h_op(p, i + 2, "{") && egal(h_plier(h_j(p, i).texte, 1), "forme") && h_debut_simple(p, i) {

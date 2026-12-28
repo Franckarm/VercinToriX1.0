@@ -2913,8 +2913,15 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
 - **L'ossature** (`gobatix/ossature.vtx`) : les arêtes vives et les coins trouvés avant de tisser. Le tissu (`tissu.vtx`), les croix (`croix.vtx`) et le poli (`soins.vtx`) s'y tiennent.
   `soins.vtx`, l'aimant (`aimants_`, `noter_pli`) : un sommet garde la pente de l'endroit où il est né ; sans cela, le poli rétrécissait les pièces minces (une lame de 16 points finissait à 4,5).
   `suivre_au_mieux` : si un bout de la pièce manque, on recommence avec moins d'arêtes, et l'on garde le meilleur.
+- **La symétrie** (`gobatix/symetrie.vtx`, `sy.tresser` : c'est lui qu'il faut appeler) : `miroirs` cherche les plans ; `va.murs` (MIROIRS, MIROIR) coupe la pièce ; l'ossature garde toujours le bord
+  de la coupe (`couture`) ; `refleter` ôte les faces de coupe, recolle, écarte les ponts (une arête qui irait d'un bord à l'autre), ramène la couture sur la peau. Mesuré, 1 500 faces : la boîte de
+  3,2 à 0,9 s, l'engrenage de 3,1 à 0,9, le tuyau de 3,1 à 0,8 et sans un seul pôle. Un casque, une épée, un Gaulois : la moitié tisse moins bien que le tout (la coupe d'une coque mince n'a pas la
+  place d'une face) ; seulement si on le demande.
 - **Mesurer la carte** : `gobatix MODELE --mesurer` dit aussi ce qu'une image coûte sans attendre l'écran. L'autre chiffre plafonne à la cadence de l'écran.
 - **Les lettres à l'écran viennent de DejaVu** : `TIERS.md` porte leur licence, à livrer avec tout ce qui les contient.
+- **La croix celtique** (l'idée du créateur, 18 h 29) : sur un disque, un carré, la croix, le cercle, quatre pôles aux coins du carré. Nos pôles tombent à 0,88 du rayon, et sur le bord même à
+  700 faces ; en grille, l'angle est le plus droit entre 0,5 et 0,75 selon le nombre de rangées (0,618 convient, sans être un point à part). À faire : ne jamais laisser un pôle à moins de deux rangées
+  du bord d'un disque.
 - **Ouvert** : les paragraphes d'`ensemble` sur plusieurs cœurs ; `arrêter` dans un `quand` ; des broches sur un fichier et un port série ; tisser reste lent (3 s ici pour un engrenage de 1 500
   faces, 9 à 12 s à 6 000).
-- Tests : `tests/test_vivre.py`, `tests/gobatix/angles.vtx`. Version 961.
+- Tests : `tests/test_vivre.py`, `tests/gobatix/angles.vtx`, `tests/gobatix/symetrie.vtx`. Version 961.
