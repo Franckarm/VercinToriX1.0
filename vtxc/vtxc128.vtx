@@ -4217,6 +4217,467 @@ fonction h_relire(p: Phr, a, b) {
     retour change;
 }
 
+// ---- 0.961 : ce qui est toujours vrai, ce que l'on fait quand on l'apprend (docs/vtx-grammaire.md, section 8)
+//   aire vaut largeur * hauteur      une formule qui a un nom : la lire la calcule. Elle devient une fonction de ce dont elle dépend.
+//   quand aire > 20 : …              au moment où cela devient vrai : le compilateur sait où largeur et hauteur changent, il regarde là, et là seulement.
+//   quand aire change : …            à chaque nouvelle valeur
+structure Veille { i, g, fin, rg, ligne, deps: Liste, f, etat, change }      // i : où elle est écrite ; o..g son bloc (o dans oo) ; fin : la fin de son paragraphe
+structure Vivre { p: Phr, v: Liste, oo: Liste, rg: Liste, pile: Liste, neuves: Liste, r: Liste, n }
+// la région (fonction ou réaction) où est le jeton i : son rang dans rg, plus un ; 0 : le programme lui-même (ce fichier compte sans signe)
+fonction h_region_de(rg: Liste, i) {
+    pour k dans 0..rg.n / 2 {
+        si elem(rg, 2 * k) <= i && i < elem(rg, 2 * k + 1) { retour k + 1; }
+    }
+    retour 0;
+}
+// la fin du paragraphe où est i : l'accolade qui le ferme, ou la fin du programme
+fonction h_fin_du_paragraphe(p: Phr, i) {
+    soit n = 0;
+    tantque !h_eof(p, i) {
+        si jeton_ouvre(h_j(p, i)) { n = n + 1; }
+        si jeton_ferme(h_j(p, i)) {
+            si n == 0 { retour i; }
+            n = n - 1;
+        }
+        i = i + 1;
+    }
+    retour i;
+}
+// nom est-il une variable dite avant i, dans cette région ? (un paramètre, « x est », « soit x », « pour x », « x vaut », « -> x », « vrai(x) »)
+fonction h_est_variable(p: Phr, rg: Liste, k, nom, i) {
+    soit a = 0;
+    soit b = i;
+    si k > 0 { a = elem(rg, 2 * k - 2); }
+    soit j = a;
+    tantque j < b {
+        si k == 0 {
+            soit q = h_region_de(rg, j);
+            si q > 0 {
+                j = elem(rg, 2 * q - 1);
+                continuer;
+            }
+        }
+        si h_id(p, j) && h_j(p, j).texte == nom {
+            si j > 0 && (h_kw(p, j - 1, "soit pour") || h_op(p, j - 1, "->") || h_mot(p, j - 1, "supposons retenir tableau")) { retour 1; }
+            si h_debut_simple(p, j) && (h_mot(p, j + 1, "est vaut") || h_op(p, j + 1, ": =")) { retour 1; }
+            si j > 0 && h_op(p, j - 1, "( ,") && h_op(p, j + 1, ", ) :") {
+                // un paramètre, (a, b) est …, soit (a, b) =, vrai(v)
+                soit g = j;
+                soit n = 0;
+                tantque g > a && !(n == 0 && h_op(p, g, "(")) {
+                    si jeton_ferme(h_j(p, g)) { n = n + 1; }
+                    si jeton_ouvre(h_j(p, g)) { n = n - 1; }
+                    g = g - 1;
+                }
+                si h_op(p, g, "(") && ((k > 0 && g == a + 2) || (g > 0 && (h_kw(p, g - 1, "soit") || h_mot(p, g - 1, "vrai"))) || h_mot(p, h_groupe(p, g) + 1, "est") || h_op(p, h_groupe(p, g) + 1, "=")) {
+                    retour 1;
+                }
+            }
+        }
+        j = j + 1;
+    }
+    retour 0;
+}
+// les variables dont dépendent les jetons de a à b
+fonction h_depend(p: Phr, rg: Liste, k, a, b, i): Liste {
+    soit l = liste();
+    pour j dans a..b {
+        si h_id(p, j) && !h_op(p, j - 1, ".") && !(h_op(p, j + 1, ":") && h_op(p, j - 1, "{ ,")) && !dans_noms(l, h_j(p, j).texte) && h_est_variable(p, rg, k, h_j(p, j).texte, i) {
+            ajouter(l, h_j(p, j).texte);
+        }
+    }
+    retour l;
+}
+// nom ( a , b )
+fonction h_appel(r: Liste, nom, deps: Liste, ligne) {
+    e_faits(r, "$ (", ligne, nom, 0, 0);
+    pour k dans 0..deps.n {
+        si k > 0 { e_faits(r, ",", ligne, 0, 0, 0); }
+        e_faits(r, "$", ligne, elem(deps, k), 0, 0);
+    }
+    e_faits(r, ")", ligne, 0, 0, 0);
+}
+// une formule, comme elle est écrite
+fonction h_en_clair(p: Phr, a, b) {
+    soit l = liste();
+    pour i dans a..b {
+        soit x = h_j(p, i);
+        si i > a && !h_op(p, i, ") ] , . (") && !h_op(p, i - 1, "( [ . !") && !(h_op(p, i, "[") && h_id(p, i - 1)) { ajouter(l, ' '); }
+        si h_op(p, i, "(") && i > a && !h_id(p, i - 1) && !h_op(p, i - 1, "( [") { ajouter(l, ' '); }
+        si x.fin > x.debut {
+            pour q dans x.debut..x.fin { ajouter(l, elem(p.c.src, q)); }
+        } sinon si x.texte != 0 {
+            ajouter_texte(l, nom_ecrit(x.texte));
+        } sinon {
+            ajouter_nombre(l, x.val);
+        }
+    }
+    retour texte_de(l, 0, l.n);
+}
+fonction h_est_vaut(p: Phr, i) {
+    retour h_id(p, i) && h_mot(p, i + 1, "vaut") && h_debut_simple(p, i) && !h_neuve(p, i + 1) && !h_neuve(p, i + 2) && !h_eof(p, i + 2) && !h_op(p, i + 2, ") ] } ; , = . :")
+        && !h_mot(p, i + 2, "est devient vaut");
+}
+fonction h_est_quand(p: Phr, i) {
+    retour h_mot(p, i, "quand") && h_debut_simple(p, i) && !h_neuve(p, i + 1) && !h_eof(p, i + 1) && !h_op(p, i + 1, "= . , ) ] } ; : ->") && !h_mot(p, i + 1, "est devient vaut")
+        && !(h_op(p, i + 1, "(") && !h_op(p, h_groupe(p, i + 1) + 1, "{ ? == != < > <= >= && || + - * / %"));
+}
+// « aire vaut E » : la formule sort dans une fonction, chaque lecture d'aire l'appelle
+fonction h_vaut(p: Phr, i) {
+    soit rg = h_regions(p);
+    si rg == nul || !h_va(p) { retour; }
+    soit x = h_j(p, i);
+    soit nom = x.texte;
+    soit k = h_region_de(rg, i);
+    soit f = h_fin_de(p, i + 2, 0);
+    si !h_va(p) { retour; }
+    soit fin = h_fin_du_paragraphe(p, i);
+    si h_est_variable(p, rg, k, nom, i) || h_mot(p, i, "vrai faux inconnu variable") {
+        h_faux(p, i, "« ", nom_ecrit(nom), " » est déjà dit plus haut : « vaut » donne un nom neuf à une formule", 0);
+        retour;
+    }
+    pour j dans i + 2..f {
+        si h_id(p, j) && h_j(p, j).texte == nom && !h_op(p, j - 1, ".") {
+            h_faux(p, j, "« ", nom_ecrit(nom), " » ne peut pas valoir une formule où il est lui-même", 0);
+            retour;
+        }
+    }
+    soit deps = h_depend(p, rg, k, i + 2, f, i);
+    soit fn = h_nom(p, "__vaut_");
+    soit r = liste();
+    e_prendre(r, p.e, 0, i);
+    soit j = f;
+    si h_op(p, j, ";") { j = j + 1; }
+    tantque j < fin && h_va(p) {
+        soit y = h_j(p, j);
+        si y.genre == 1 && y.texte == nom && !h_op(p, j - 1, ".") && !(h_op(p, j + 1, ":") && h_op(p, j - 1, "{ ,")) && h_region_de(rg, j) == k {
+            si h_mot(p, j - 1, "pourquoi") {
+                // d'où vient-il ? sa formule, ce qu'elle donne, et ce dont elle dépend
+                r.n = r.n - 1;
+                e_faits(r, "afficher ( $ ,", y.ligne, nom_canon(h_joindre("\"", nom_ecrit(nom), " vaut ", h_joindre(h_en_clair(p, i + 2, f), " :", 0, 0))), 0, 0);
+                soit q: Jeton = elem(r, r.n - 2);
+                h_un_texte(q);
+                h_appel(r, fn, deps, y.ligne);
+                e_faits(r, ") ;", y.ligne, 0, 0, 0);
+                pour z dans 0..deps.n {
+                    e_faits(r, "afficher ( $ , $ ) ;", y.ligne, nom_canon(h_joindre("\"    ", nom_ecrit(elem(deps, z)), " est", 0)), elem(deps, z), 0);
+                    soit q2: Jeton = elem(r, r.n - 5);
+                    h_un_texte(q2);
+                }
+                j = j + 1;
+                continuer;
+            }
+            si (h_debut_simple(p, j) && h_mot(p, j + 1, "est devient vaut")) || h_op(p, j + 1, "= += -= *= /= %=") || h_kw(p, j - 1, "soit pour") {
+                h_faux(p, j, h_joindre("« ", nom_ecrit(nom), " » vaut ", h_en_clair(p, i + 2, f)), " : il suit sa formule, on ne le change pas (changez ce dont il dépend)", 0, 0);
+                retour;
+            }
+            h_appel(r, fn, deps, y.ligne);
+        } sinon {
+            ajouter(r, bits(y));
+        }
+        j = j + 1;
+    }
+    soit n = p.e.t.n - 5;
+    e_prendre(r, p.e, j, n);
+    // la formule, dans sa fonction
+    e_faits(r, "fonction", x.ligne, 0, 0, 0);
+    h_appel(r, fn, deps, x.ligne);
+    e_faits(r, "{ retour", x.ligne, 0, 0, 0);
+    e_prendre(r, p.e, i + 2, f);
+    e_faits(r, "; }", h_j(p, f - 1).ligne, 0, 0, 0);
+    e_prendre(r, p.e, n, p.e.t.n);
+    p.e.t = r;
+}
+// un nom fabriqué en « "texte » devient un texte
+fonction h_un_texte(j: Jeton) {
+    j.genre = 5;
+    j.texte = nom_canon(sous_texte_de(j.texte, 1, longueur(j.texte) - 1));
+}
+
+// ---- quand
+// les noms que change la phrase de a à f
+fonction h_ce_qui_change(p: Phr, a, f): Liste {
+    soit l = liste();
+    si h_id(p, a) || h_op(p, a, "(") || h_kw(p, a, "soit") {
+        soit pe = h_chercher(p, a, f, "= += -= *= /= %= &= |= ^= <<= >>=", "devient");
+        si pe >= f {
+            pour j dans a..f {
+                si h_mot(p, j, "est") && h_est(p, j) && pe >= f { pe = j; }
+            }
+        }
+        si pe < f {
+            pour j dans a..pe {
+                si h_id(p, j) && (j == a || h_op(p, j - 1, "( ,")) { ajouter(l, h_j(p, j).texte); }
+            }
+        }
+    }
+    pour j dans a..f {
+        si h_op(p, j, "->") && h_id(p, j + 1) { ajouter(l, h_j(p, j + 1).texte); }
+        // ajouter(noms, "Ana") : ce que l'on donne seul à une fonction, elle peut le changer
+        si j > a && h_id(p, j) && h_op(p, j - 1, "( ,") && h_op(p, j + 1, ") ,") && !h_mot(p, a, "afficher ecrire") { ajouter(l, h_j(p, j).texte); }
+    }
+    retour l;
+}
+fonction h_se_croisent(a: Liste, b: Liste) {
+    pour i dans 0..a.n {
+        si dans_noms(b, elem(a, i)) { retour 1; }
+    }
+    retour 0;
+}
+// ce que les veilles visibles depuis « place » font après une phrase qui change ces noms
+fonction h_prevenir(w: Vivre, noms: Liste, place, ligne) {
+    pour k dans 0..w.v.n {
+        soit q: Veille = elem(w.v, k);
+        si q.g < place && place <= q.fin && h_region_de(w.rg, place) == q.rg && h_se_croisent(q.deps, noms) && h_va(w.p) {
+            soit deja = 0;                            // sa place dans la pile, plus un
+            pour z dans 0..w.pile.n {
+                si elem(w.pile, z) == k { deja = z + 1; }
+            }
+            si deja > 0 && deja == w.pile.n { continuer; }            // une phrase « quand » ne se déclenche pas elle-même
+            si deja > 0 {
+                soit l = liste();
+                pour z dans deja - 1..w.pile.n {
+                    soit qz: Veille = elem(w.v, elem(w.pile, z));
+                    ajouter_texte(l, h_ligne(w.p, qz.ligne));
+                    ajouter_texte(l, ", ");
+                }
+                ajouter_texte(l, h_ligne(w.p, q.ligne));
+                h_faux(w.p, q.i, "ces « quand » se déclenchent en rond : ", texte_de(l, 0, l.n), 0, 0);
+                retour;
+            }
+            h_regarder(w, k, place, ligne);
+        }
+    }
+}
+// un « ; », s'il n'y est pas déjà
+fonction h_finir(r: Liste, ligne) {
+    soit j: Jeton = elem(r, r.n - 1);
+    si !(j.genre == 4 && h_dans(j.texte, "; { }")) { e_faits(r, ";", ligne, 0, 0, 0); }
+}
+// si c'est devenu vrai : le bloc
+fonction h_regarder(w: Vivre, k, place, ligne) {
+    soit q: Veille = elem(w.v, k);
+    soit r = w.r;
+    si q.change {
+        e_faits(r, "si $ !=", ligne, q.etat, 0, 0);
+        h_appel(r, q.f, q.deps, ligne);
+        e_faits(r, "{ $ =", ligne, q.etat, 0, 0);
+        h_appel(r, q.f, q.deps, ligne);
+        e_faits(r, ";", ligne, 0, 0, 0);
+    } sinon {
+        e_faits(r, "si", ligne, 0, 0, 0);
+        h_appel(r, q.f, q.deps, ligne);
+        e_faits(r, "{ si $ == 0 { $ = 1 ;", ligne, q.etat, q.etat, 0);
+    }
+    ajouter(w.pile, k);
+    w.n = w.n + 1;
+    si w.n > 2000 {
+        h_faux(w.p, q.i, "ces « quand » se déclenchent les uns les autres trop souvent", 0, 0, 0);
+        retour;
+    }
+    h_repandre(w, elem(w.oo, k) + 1, q.g, place, 1);
+    w.pile.n = w.pile.n - 1;
+    si q.change {
+        h_finir(r, ligne);
+        e_faits(r, "$ =", ligne, q.etat, 0, 0);
+        h_appel(r, q.f, q.deps, ligne);
+        e_faits(r, "; }", ligne, 0, 0, 0);
+    } sinon {
+        h_finir(r, ligne);
+        e_faits(r, "$ =", ligne, q.etat, 0, 0);
+        h_appel(r, q.f, q.deps, ligne);
+        e_faits(r, "; } } sinon { $ = 0 ; }", ligne, q.etat, 0, 0);
+    }
+}
+// les jetons de a à b, chaque phrase suivie de ce qu'elle déclenche ; dedans : le bloc d'une veille, recopié à « place »
+fonction h_repandre(w: Vivre, a, b, place, dedans) {
+    soit p = w.p;
+    soit i = a;
+    tantque i < b && h_va(p) {
+        soit ici = place;
+        si !dedans { ici = i; }
+        soit k = 0;
+        pour z dans 0..w.v.n {
+            soit q: Veille = elem(w.v, z);
+            si q.i == i { k = z + 1; }
+        }
+        si k > 0 {
+            k = k - 1;
+            soit q: Veille = elem(w.v, k);
+            si dedans {
+                h_faux(p, i, "un « quand » dans un autre « quand » : écrivez-les l'un sous l'autre", 0, 0, 0);
+                retour;
+            }
+            si q.change {
+                e_faits(w.r, "soit $ =", q.ligne, q.etat, 0, 0);
+                h_appel(w.r, q.f, q.deps, q.ligne);
+                e_faits(w.r, ";", q.ligne, 0, 0, 0);
+            } sinon {
+                e_faits(w.r, "soit $ = 0 ;", q.ligne, q.etat, 0, 0);
+                h_regarder(w, k, q.g + 1, q.ligne);
+            }
+            i = q.g + 1;
+            si h_op(p, i, ";") { i = i + 1; }
+            continuer;
+        }
+        soit une = i > a && h_op(p, i - 1, ":") && !h_neuve(p, i) && h_debut(p, i);            // « pour i de 1 à 5 : x devient x + i »
+        si (une || h_debut_simple(p, i)) && (h_id(p, i) || h_op(p, i, "(") || h_kw(p, i, "soit")) && !h_mot(p, i, "structure enumeration reaction type cube region importer exemple forme supposons retenir __module __fin_module")
+                && !(h_id(p, i) && h_op(p, i + 1, ":") && h_kw(p, i + 2, "pour tantque")) {
+            soit f = h_fin_de(p, i, une);
+            si une && f > i && f <= b {
+                soit noms1 = h_ce_qui_change(p, i, f);
+                soit m0 = w.r.n;
+                w.r.n = m0 - 1;
+                e_faits(w.r, "{", h_j(p, i).ligne, 0, 0, 0);
+                h_recopier(w, i, f, dedans);
+                e_faits(w.r, ";", h_j(p, f - 1).ligne, 0, 0, 0);
+                soit m2 = w.r.n;
+                h_prevenir(w, noms1, si_dedans(dedans, place, f), h_j(p, f - 1).ligne);
+                si w.r.n == m2 {
+                    w.r.n = m0 - 1;
+                    e_faits(w.r, ":", h_j(p, i).ligne, 0, 0, 0);
+                    h_recopier(w, i, f, dedans);
+                } sinon {
+                    e_faits(w.r, "}", h_j(p, f - 1).ligne, 0, 0, 0);
+                    si h_op(p, f, ",") { f = f + 1; }
+                }
+                i = f;
+                continuer;
+            }
+            si f > i && f <= b {
+                soit noms = h_ce_qui_change(p, i, f);
+                h_recopier(w, i, f, dedans);
+                si h_op(p, f, ";") { f = f + 1; }
+                soit m = w.r.n;
+                soit lg = h_j(p, f - 1).ligne;
+                si noms.n > 0 {
+                    e_faits(w.r, ";", lg, 0, 0, 0);
+                    soit m1 = w.r.n;
+                    h_prevenir(w, noms, si_dedans(dedans, place, f), lg);
+                    si w.r.n == m1 { w.r.n = m; }
+                }
+                si w.r.n == m && h_op(p, f - 1, ";") { h_recopier(w, f - 1, f, dedans); }
+                i = f;
+                continuer;
+            }
+        }
+        h_recopier(w, i, i + 1, dedans);
+        i = i + 1;
+    }
+}
+fonction si_dedans(dedans, place, f) {
+    si dedans { retour place; }
+    retour f;
+}
+fonction h_recopier(w: Vivre, a, b, neufs) {
+    pour i dans a..b {
+        soit j = h_j(w.p, i);
+        si neufs {
+            soit k = copie_jeton(j, j.ligne);
+            k.debut = j.debut;
+            k.fin = j.fin;
+            ajouter(w.r, bits(k));
+        } sinon {
+            ajouter(w.r, bits(j));
+        }
+    }
+}
+// « quand eau > 9 : eau devient 0 », sur une ligne : son bloc, entre accolades
+fonction h_quand_ouvrir(p: Phr) {
+    soit i = 0;
+    tantque i < p.e.t.n - 5 && h_va(p) {
+        si h_est_quand(p, i) {
+            soit o = h_jusqu_corps(p, i + 1, "« : », et ce qu'il faut faire,");
+            si h_va(p) && h_op(p, o, ":") {
+                soit f = h_fin_de(p, o + 1, 0);
+                si f == o + 1 {
+                    h_faux(p, i, "« quand … : », puis ce qu'il faut faire, à la suite ou en retrait dessous", 0, 0, 0);
+                    retour;
+                }
+                soit r = liste();
+                e_prendre(r, p.e, 0, o);
+                e_faits(r, "{", h_j(p, o).ligne, 0, 0, 0);
+                e_prendre(r, p.e, o + 1, f);
+                e_faits(r, "; }", h_j(p, f - 1).ligne, 0, 0, 0);
+                e_prendre(r, p.e, f, p.e.t.n);
+                p.e.t = r;
+            }
+        }
+        i = i + 1;
+    }
+}
+fonction h_quand(p: Phr) {
+    h_quand_ouvrir(p);
+    soit rg = h_regions(p);
+    si rg == nul || !h_va(p) { retour; }
+    soit w = Vivre { p: p, v: liste(), oo: liste(), rg: rg, pile: liste(), neuves: liste(), r: liste(), n: 0 };
+    soit fns = liste();                          // les fonctions des conditions, ajoutées à la fin
+    soit n = p.e.t.n - 5;
+    soit i = 0;
+    tantque i < n && h_va(p) {
+        si h_est_quand(p, i) {
+            soit o = h_jusqu_corps(p, i + 1, "« : », et ce qu'il faut faire,");
+            si !h_va(p) { retour; }
+            soit g = h_groupe(p, o);
+            soit k = h_region_de(rg, i);
+            soit q = Veille { i: i, g: g, fin: h_fin_du_paragraphe(p, i), rg: k, ligne: h_j(p, i).ligne, change: 0 };
+            soit f = o;
+            si h_mot(p, o - 1, "change") && o > i + 2 {
+                q.change = 1;
+                f = o - 1;
+            }
+            q.deps = h_depend(p, rg, k, i + 1, f, i);
+            si q.deps.n == 0 {
+                h_faux(p, i, "rien de ce que ce « quand » regarde ne peut changer ici : dites d'abord la valeur, au-dessus, dans le même paragraphe", 0, 0, 0);
+                retour;
+            }
+            q.f = h_nom(p, "__quand_");
+            q.etat = h_nom(p, "__su_");
+            e_faits(fns, "fonction", q.ligne, 0, 0, 0);
+            h_appel(fns, q.f, q.deps, q.ligne);
+            si q.change {
+                e_faits(fns, "{ retour", q.ligne, 0, 0, 0);
+                e_prendre(fns, p.e, i + 1, f);
+                e_faits(fns, "; }", q.ligne, 0, 0, 0);
+            } sinon {
+                e_faits(fns, "{ si", q.ligne, 0, 0, 0);
+                pour j dans i + 1..f {
+                    si h_mot(p, j, "devient") { e_faits(fns, "==", q.ligne, 0, 0, 0); } sinon { ajouter(fns, elem(p.e.t, j)); }
+                }
+                e_faits(fns, "{ retour 1 ; } retour 0 ; }", q.ligne, 0, 0, 0);
+            }
+            ajouter(w.v, bits(q));
+            ajouter(w.oo, o);
+            i = o;
+        }
+        i = i + 1;
+    }
+    si w.v.n == 0 || !h_va(p) { retour; }
+    h_repandre(w, 0, n, 0, 0);
+    e_suite(w.r, fns);
+    e_prendre(w.r, p.e, n, p.e.t.n);
+    p.e.t = w.r;
+}
+fonction h_vivre(p: Phr) {
+    soit fait = 0;
+    soit des_quand = 0;
+    soit i = 0;
+    tantque i < p.e.t.n - 5 && h_va(p) {
+        si h_est_vaut(p, i) {
+            h_vaut(p, i);
+            fait = 1;
+        } sinon {
+            si h_est_quand(p, i) { des_quand = 1; }
+            i = i + 1;
+        }
+    }
+    si des_quand && h_va(p) {
+        h_quand(p);
+        fait = 1;
+    }
+    retour fait;
+}
+
 // ---- y a-t-il quelque chose à réécrire ? (large : une fausse alerte ne coûte que du temps)
 fonction h_utile(p: Phr) {
     soit structs = liste();
@@ -5299,6 +5760,9 @@ fonction phrases(c: Ctx) {
         change = 1;
     }
     si h_va(p) && h_methodes(p) {
+        change = 1;
+    }
+    si h_va(p) && h_vivre(p) {
         change = 1;
     }
     soit t = p.e.t;
