@@ -1,0 +1,9 @@
+100 300
+100 ou 10 300 ou 30
+0 il faut 300 ou 30 pièces
+cout vaut troupes * 3 : 300 ou 30
+    troupes vaut attaque ? { vrai : 100, faux : 10, inconnu : 40, variable : les deux } : 100 ou 10
+        attaque est variable
+cela dépend
+100
+301

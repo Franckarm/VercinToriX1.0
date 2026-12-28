@@ -1,0 +1,16 @@
+nord est vrai
+sud est variable
+gauche vaut nord ? { vrai : 1, faux : 2, inconnu : 0, variable : les deux }
+droite vaut sud ? { vrai : 10, faux : 20, inconnu : 0, variable : les deux }
+total vaut gauche + droite
+meme vaut sud ? { vrai : 7, faux : 3 + 4, inconnu : 0, variable : les deux }
+afficher total, meme, meme + 1
+nord devient variable
+afficher total
+ordre vaut sud ? { vrai : "aux remparts", faux : "on dort", inconnu : "on attend", variable : les deux }
+afficher "le chef dit :", ordre
+x vaut sud ? { vrai : 1.5, faux : 2.5, inconnu : 0.0, variable : les deux }
+afficher x, longueur(texte(x))
+quand total change : afficher "total :", total
+sud devient faux
+nord devient faux

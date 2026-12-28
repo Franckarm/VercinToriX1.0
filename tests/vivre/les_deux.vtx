@@ -1,0 +1,14 @@
+attaque est vrai d'après "le guetteur du nord"
+troupes vaut attaque ? { vrai : 100, faux : 10, inconnu : 40, variable : les deux }
+cout vaut troupes * 3
+afficher troupes, cout
+attaque est faux d'après "le guetteur du sud"
+afficher troupes, cout
+afficher troupes sinon 0, f"il faut {cout} pièces"
+pourquoi cout
+cout ? { vrai(v) : afficher "sûr", v, autre : afficher "cela dépend" }
+attaque devient vrai
+afficher troupes
+afficher cout + 1
+attaque devient variable
+afficher cout + 1

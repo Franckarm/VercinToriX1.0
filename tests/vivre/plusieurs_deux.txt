@@ -1,0 +1,6 @@
+11 ou 21 7 8
+11 ou 12 ou 21 ou 22
+le chef dit : aux remparts ou on dort
+1.5 ou 2.5 10
+total : 21 ou 22
+total : 22

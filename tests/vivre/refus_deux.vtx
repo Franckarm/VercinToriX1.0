@@ -1,0 +1,6 @@
+a est vrai
+a ?
+    vrai : afficher 1
+    faux : afficher 2
+    inconnu : afficher 3
+    variable : les deux

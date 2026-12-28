@@ -1,0 +1,6 @@
+a est vrai
+b vaut a ? { vrai : 1, faux : 2, inconnu : 0, variable : les deux }
+quand b == 2 : afficher "deux"
+quand b > 0 : afficher "positif"
+a devient variable
+a devient faux

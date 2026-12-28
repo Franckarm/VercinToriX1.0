@@ -255,6 +255,13 @@ fonction __rempli(t, lieu) {
     }
     retour t;
 }
+// 0.961 : les valeurs d'une formule double (« variable : les deux ») : plusieurs, et personne n'a demandé (le service 66)
+fonction __accord_a(t, lieu) {
+    si t != 0 && @3[t] != 1 {
+        __service(66, lieu);
+    }
+    retour t;
+}
 fonction __nombre_a(t, lieu) {
     si __nombre_etat(t) != 2 {
         __service(56, lieu);
@@ -7092,6 +7099,10 @@ fonction __plein_t(t) { si t == 0 { __su_dire(0); retour texte_neuf(0); } retour
 fonction __vide_s(t) {
     si t == 0 { __su_dire(0); retour tableau(0); }
     si @3[t] == 0 { __su_dire(1); }
+    retour t;
+}
+fonction __accord_s(t) {
+    si @3[t] != 1 { __su_dire(3); }
     retour t;
 }
 fonction __nombre_s(t) {
