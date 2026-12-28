@@ -838,6 +838,11 @@ fonction comparer(a: texte, b: texte) {
     tantque p >= 0 && q >= 0 && n < 3 * (t >> 32) * ((t & 0xFFFFFFFF) - 24) { n += 1; soit e = abs(p - q); pire = max(pire, e); loin += e > 4; p = lire_car(x); q = lire_car(y); }
     fermer(x); fermer(y); afficher(f"{a} et {b} : {n / 3} points, le plus grand écart {pire} sur 255, {loin} au-delà de 4"); quitter(n == 0 || (p >= 0) != (q >= 0) || loin * 10000 > n);
 }
+// 0.961 : ce que la carte met à faire une image, sans la montrer (l'écran n'en prend que soixante par seconde). Un point de l'image est relu : il faut qu'elle soit finie
+fonction sans_l_ecran(faire: fonction()) {
+    soit x = 0; pour i dans 0..3 { x += faire(); } soit t = horloge_us(); soit n = 0; tantque horloge_us() - t < 1000000 || n < 3 { x += faire(); n += 1; }
+    soit d = max(1, horloge_us() - t); afficher("  la carte, sans attendre l'écran :", d / n, "µs par image,", n * 1000000 / d, "images par seconde");
+}
 fonction mesurer(o: Atelier) {
     si !o.v.carte {
         soit w = o.u; w.muette = 1; su.commencer(w); dessiner(o); soit t = horloge_us();
@@ -854,6 +859,7 @@ fonction mesurer(o: Atelier) {
         }
         afficher(si tour == 0 { "la vue seule :" } sinon { "avec l'habillage :" }, (horloge_us() - t) / n, "µs par image,", n * 1000000 / (horloge_us() - t), "images par seconde");
     }
+    sans_l_ecran(fonction() { o.v.o.lacet = (o.v.o.lacet + 2) & 1023; o.m.a_voir = 1; ca.image(o.v, o.m, 0); retour @vu.touches[0] + @ca.somme_[0]; });
     mesurer_le_tissu(o);
 }
 // 0.960 : le maillage qui tourne, ses arêtes courbes : par la carte, puis par le processeur
@@ -866,6 +872,7 @@ fonction mesurer_le_tissu(o: Atelier) {
             si tour == 0 && !carte { continuer; } v.carte = tour == 0; soit x = 0; si tour == 1 && carte { pour i dans 0..(v.l * v.h + 65535) >> 16 { x += ar.point(i << 16); } }
             soit t = horloge_us(); soit n = 0; tantque horloge_us() - t < 1500000 || n < 3 { v.o.lacet = (v.o.lacet + 2) & 1023; ar.image(v, o.m, a, 0, 1, 0, 0); n += 1; si tour == 0 { par_la_carte(o, n == 1); } }
             afficher(si tour == 0 { "  par la carte :" } sinon { "  par le processeur :" }, (horloge_us() - t) / n, "µs par image,", n * 1000000 / (horloge_us() - t), "images par seconde");
+            si tour == 0 { sans_l_ecran(fonction() { v.o.lacet = (v.o.lacet + 2) & 1023; ar.image(v, o.m, a, 0, 1, 0, 0); retour ar.point(0); }); }
             si tour == 0 { v.carte = 1; soit fautes = ar.fautes_de_la_carte(v, a); afficher(si fautes == 0 { "  la carte et le processeur : la même image" } sinon { f"  la carte se trompe : {fautes} points sur 400" }); }
         }
         v.carte = carte;
