@@ -7134,9 +7134,11 @@ fonction rt_une_ligne(q: Rt) {
         }
         soit ouvre = la != 0 && i == la;
         si ouvre { la = 0; }
-        si ferme == 0 && la == 0 && !ouvre && i > 3 && h_op(p, i, ":") && h_op(p, i - 1, ")") && !h_eof(p, i + 1) && rt_c(q, i + 1) == 0 && h_va(p) {
+        soit fp = i - 1;                         // la fin des paramètres
+        si i > 5 && h_op(p, i, ":") && h_mot(p, i - 1, "rien") && h_mot(p, i - 2, "touche") { fp = i - 3; }
+        si ferme == 0 && la == 0 && !ouvre && i > 3 && h_op(p, i, ":") && h_op(p, fp, ")") && !h_eof(p, i + 1) && rt_c(q, i + 1) == 0 && h_va(p) {
             // le « ( » de ce « ) » : juste après « fonction nom »
-            soit j = i - 1;
+            soit j = fp;
             soit n = 0;
             tantque j > 0 && !(n == 1 && h_op(p, j, "(")) {
                 si h_op(p, j, ")") { n = n + 1; }
@@ -7145,7 +7147,9 @@ fonction rt_une_ligne(q: Rt) {
             }
             si j > 1 && h_id(p, j - 1) && rt_m(q, j - 2) == RT_FONCTION {
                 soit t = rt_apres_type(q, i + 1);
+                si h_mot(p, t, "touche") && h_mot(p, t + 1, "rien") && h_op(p, t + 2, ":") { t = t + 2; }
                 ouvre = !(h_op(p, t, ": {") || h_mot(p, t, "rend touche") || h_eof(p, t) || rt_c(q, t) > 0) && !h_op(p, i + 1, "{") && !h_mot(p, i + 1, "rend");
+                si fp != i - 1 { ouvre = !h_op(p, i + 1, "{"); }
                 si h_op(p, t, ":") && !h_eof(p, t + 1) && rt_c(q, t + 1) == 0 && rt_c(q, t) == 0 { la = t; }
             }
         }

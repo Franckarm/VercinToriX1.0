@@ -12,6 +12,7 @@ importer "croise_majuscules.vtx" comme m
 fonction tour(r: flottant): flottant touche rien { retour 2.0 * r; }
 fonction double(n) touche rien : rend 2 * n
 fonction refonder(n: texte): m.Village { retour m.fonder(n); }
+fonction moitie_(n: flottant): flottant touche rien : rend n / 2.0
 fonction paire(n): (entier, texte) : rend (n, "ok")
 fonction liste_(n): entier[] : rend [n, n]
-afficher tour(1.5), double(4), refonder("Bibracte").nom, longueur(liste_(3))
+afficher tour(1.5), moitie_(3.0), double(4), refonder("Bibracte").nom, longueur(liste_(3))

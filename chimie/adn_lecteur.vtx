@@ -4079,8 +4079,65 @@ fonction ecrire_nom_molecule(k) {
     ecrire_u64(voix(), @2[MOL + 8 * k]);
 }
 
+// 0.960 : une fonction gardée que personne n'appelle (elle est recopiée là où elle sert) reste après une autre, dans la même molécule : ce
+// qu'elle touche n'est pas à compter dans la promesse de sa voisine. Chaque molécule est relue jusqu'au premier nom qui n'est pas le sien.
+fonction ecarter_les_voisines() {
+    soit nm = @2[G + G_NM];
+    soit nc = 0;
+    soit change = 0;
+    pour k dans 0..nm {
+        @2[VIS + k] = @2[MOL + 8 * k + 1];
+        si @2[CAD + k] + @2[CAN + k] > nc {
+            nc = @2[CAD + k] + @2[CAN + k];
+        }
+    }
+    pour n dans 0..@2[G + G_NN] {
+        soit pl = @2[NPL + n];
+        // la molécule qui contient cette place : la dernière qui commence avant elle
+        soit a = 0;
+        soit b = nm;
+        tantque a + 1 < b {
+            soit mi = (a + b) / 2;
+            si @2[MOL + 8 * mi] <= pl {
+                a = mi;
+            } sinon {
+                b = mi;
+            }
+        }
+        si nm > 0 && pl > @2[MOL + 8 * a] && @2[MOL + 8 * a] != 0 && pl < @2[VIS + a] {
+            @2[VIS + a] = pl;
+            change = 1;
+        }
+    }
+    si change == 0 {
+        retour;
+    }
+    pour k2 dans 0..nm {
+        soit fin = @2[MOL + 8 * k2 + 1];
+        si @2[VIS + k2] < fin {
+            @2[MOL + 8 * k2 + 1] = @2[VIS + k2];
+            nc = toucher(k2, nc);
+            @2[MOL + 8 * k2 + 1] = fin;
+        }
+        @2[TOUT + k2] = @2[TOUD + k2];
+    }
+    tantque change == 1 {
+        change = 0;
+        pour k3 dans 0..nm {
+            pour c dans 0..@2[CAN + k3] {
+                soit m = molecule_de(@2[CALLS + @2[CAD + k3] + c]);
+                si @2[TOUT + m] > @2[TOUT + k3] {
+                    @2[TOUT + k3] = @2[TOUT + m];
+                    change = 1;
+                }
+            }
+        }
+    }
+}
+
 // après faire_carte(1) : rend le nombre de promesses rompues (et les écrit)
 fonction verifier_promesses() {
+    ecarter_les_voisines();
     soit nm = @2[G + G_NM];
     soit rompues = 0;
     pour k dans 0..nm {
