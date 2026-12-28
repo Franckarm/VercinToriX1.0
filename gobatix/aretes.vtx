@@ -1,0 +1,133 @@
+// Les arêtes courbes de Gobatix (0.960) : la Vannerie, telle que la dessine belenos/arete_courbe.vtx.
+//   1. ranger   : les sommets et les faces du tissu, dans les cubes que lit la carte ;
+//   2. courber  : la vraie peau, mesurée en sept points de chaque arête, écrite en huit chiffres Hex ;
+//   3. image    : une image du maillage, dans la somme que carte.vtx montre (huit images décalées, et les bords sont lisses).
+dunon;
+importer "matiere.vtx" comme ma;
+importer "vue.vtx" comme vu;
+importer "vannerie.vtx" comme va;
+importer "carte.vtx" comme ca;
+importer "../belenos/arete_courbe.vtx" comme ac;
+
+constante VIF = 820;                           // un coin de face est lisse quand sa pente et celle de la peau s'écartent de moins de 37 degrés (1024 : aucune)
+constante RIEN = 1 << 40;
+
+// plus_long : la plus longue arête, en 1/65536 de point ; milieu, rayon : la boule qui tient le tissu ; pliees : les faces qui se plient, pour cent ; variables : les points où l'on n'a pas trouvé la
+// peau, pour mille ; droit, courbe : la distance moyenne à la vraie peau, en millièmes de point, faces plates puis courbes
+structure Aretes { ns, nf, plus_long, mx, my, mz, rayon, pliees, variables, droit, courbe, courbees, vue_jugee }
+fonction neuve(): Aretes { retour Aretes { }; }
+
+// ---- 1. ranger
+fonction sens_du_coin(f, k): (entier, entier, entier) {                                       // la pente de la face, à son coin k
+    soit a = va.SOM * @va.faces[f + k]; soit i = (k + 1) & 3; soit j = (k + 3) & 3; si @va.faces[f + i] == @va.faces[f + k] { i = (i + 1) & 3; } si @va.faces[f + j] == @va.faces[f + k] { j = (j + 3) & 3; } soit b = va.SOM * @va.faces[f + i]; soit c = va.SOM * @va.faces[f + j];
+    soit ux = @va.sommets[b] - @va.sommets[a]; soit uy = @va.sommets[b + 1] - @va.sommets[a + 1]; soit uz = @va.sommets[b + 2] - @va.sommets[a + 2]; soit vx = @va.sommets[c] - @va.sommets[a]; soit vy = @va.sommets[c + 1] - @va.sommets[a + 1]; soit vz = @va.sommets[c + 2] - @va.sommets[a + 2];
+    retour va.unite((uy * vz - uz * vy) .>> 20, (uz * vx - ux * vz) .>> 20, (ux * vy - uy * vx) .>> 20);
+}
+fonction ranger_face(k, depliee) {
+    soit f = va.FAC * k; soit lisse = 0; soit pole = 0;
+    pour q dans 0..4 {
+        (soit x, soit y, soit z) = sens_du_coin(f, q); soit p = va.SOM * @va.faces[f + q]; si x * @va.sommets[p + va.PENTE] + y * @va.sommets[p + va.PENTE + 1] + z * @va.sommets[p + va.PENTE + 2] > VIF * 1024 { lisse = lisse | (1 << q); }
+        soit n = @va.sommets[p + va.AUTOUR]; si n != 4 && !depliee { pole = si n < 4 { 1 } sinon { 2 }; }
+    }
+    soit bords = 15; si depliee { soit i = (k >> 2) & 3; soit j = k & 3; bords = (j == 0) + 2 * (i == 3) + 4 * (j == 3) + 8 * (i == 0); }          // (la peau dépliée, seize par face : le fil du tissu)
+    ac.poser_face(k, @va.faces[f], @va.faces[f + 1], @va.faces[f + 2], @va.faces[f + 3], lisse, bords, pole);
+}
+fonction ranger(t: va.Tresse, a: Aretes, depliee) {
+    a.ns = t.ns; a.nf = t.nf; a.courbees = 0; soit bas = [RIEN, RIEN, RIEN]; soit haut = [-RIEN, -RIEN, -RIEN];
+    pour lot dans 0..(t.ns + 1023) >> 10 en bandes { pour s dans lot << 10..min(t.ns, (lot + 1) << 10) { soit p = va.SOM * s; ac.poser_coin(s, @va.sommets[p], @va.sommets[p + 1], @va.sommets[p + 2], @va.sommets[p + va.PENTE], @va.sommets[p + va.PENTE + 1], @va.sommets[p + va.PENTE + 2], @va.sommets[p + va.COUL]); } }
+    pour lot dans 0..(t.nf + 255) >> 8 en bandes { pour k dans lot << 8..min(t.nf, (lot + 1) << 8) { ranger_face(k, depliee); } }
+    pour s dans 0..t.ns { pour k dans 0..3 { soit x = @va.sommets[va.SOM * s + k]; bas[k] = min(bas[k], x); haut[k] = max(haut[k], x); } }
+    a.mx = (bas[0] + haut[0]) / 2; a.my = (bas[1] + haut[1]) / 2; a.mz = (bas[2] + haut[2]) / 2; a.rayon = longueur_de(haut[0] - bas[0], haut[1] - bas[1], haut[2] - bas[2]) / 2;
+    a.plus_long = 0; pour f dans 0..t.nf { pour k dans 0..4 { soit p = va.SOM * @va.faces[va.FAC * f + k]; soit q = va.SOM * @va.faces[va.FAC * f + ((k + 1) & 3)]; a.plus_long = max(a.plus_long, longueur_de(@va.sommets[p] - @va.sommets[q], @va.sommets[p + 1] - @va.sommets[q + 1], @va.sommets[p + 2] - @va.sommets[q + 2])); } }
+}
+fonction longueur_de(x, y, z) { soit a = x .>> 6; soit b = y .>> 6; soit c = z .>> 6; retour ma.racine_e(a * a + b * b + c * c) << 6; }
+
+// ---- 2. courber. Une arête, de son plus petit sommet à son plus grand : ses deux faces écrivent les mêmes huit chiffres
+// de combien la peau s'écarte du point (x, y, z), le long de (dx, dy, dz) / 2048 ; RIEN : on ne la trouve pas
+fonction ecart_de(m: ma.Matiere, x, y, z, dx, dy, dz, loin) {
+    soit dedans = va.plein(m, x, y, z); soit u = 0; soit k = 0; soit pas = 32768;
+    tantque k * pas < loin {
+        k += 1; soit e = si dedans { k * pas } sinon { 0 - k * pas };
+        si va.plein(m, x + ((dx * e) .>> 11), y + ((dy * e) .>> 11), z + ((dz * e) .>> 11)) == dedans { u = e; continuer; }
+        soit v = e; pour q dans 0..8 { soit h = (u + v) .>> 1; si va.plein(m, x + ((dx * h) .>> 11), y + ((dy * h) .>> 11), z + ((dz * h) .>> 11)) == dedans { u = h; } sinon { v = h; } } retour u;
+    }
+    retour RIEN;
+}
+fonction arete(m: ma.Matiere, s1, s2) {
+    si s1 == s2 { retour 0; } soit a = va.SOM * min(s1, s2); soit b = va.SOM * max(s1, s2); soit dx = @va.sommets[a + va.PENTE] + @va.sommets[b + va.PENTE]; soit dy = @va.sommets[a + va.PENTE + 1] + @va.sommets[b + va.PENTE + 1]; soit dz = @va.sommets[a + va.PENTE + 2] + @va.sommets[b + va.PENTE + 2];
+    si dx * dx + dy * dy + dz * dz < 1000000 { retour 0; }                                      // les deux pentes se tournent le dos : une arête vive
+    soit x = @va.sommets[a]; soit y = @va.sommets[a + 1]; soit z = @va.sommets[a + 2]; soit ex = @va.sommets[b] - x; soit ey = @va.sommets[b + 1] - y; soit ez = @va.sommets[b + 2] - z; soit l = longueur_de(ex, ey, ez);
+    soit h = [0, 0, 0, 0, 0, 0, 0, 0, 0]; pour t dans 1..8 { h[t] = ecart_de(m, x + (ex * t .>> 3), y + (ey * t .>> 3), z + (ez * t .>> 3), dx, dy, dz, l * 5 / 8); }
+    retour chiffrer(h);
+}
+// sept hauteurs, huit chiffres : le pas qui se trompe le moins. Chaque point est prévu d'après ceux que l'on relira, et non d'après les vrais : les erreurs ne s'ajoutent pas
+fonction pres(x, pas) { retour si x < 0 { 0 - (pas / 2 - x) / pas } sinon { (x + pas / 2) / pas }; }
+fonction chiffrer(h: entier[]) {
+    soit ou_ = [0, 4, 2, 6, 1, 3, 5, 7]; soit mieux = RIEN * 1024; soit r = 0;
+    pour e dans 0..16 {
+        soit lu = [0, 0, 0, 0, 0, 0, 0, 0, 0]; soit w = e; soit faute = 0;
+        pour n dans 1..8 {
+            soit t = ou_[n]; soit rang = si n == 1 { 0 } sinon si n < 4 { 1 } sinon { 2 }; soit d = 4 >> rang; soit pas = ac.PAS >> e >> (2 * rang); soit prevu = (lu[t - d] + lu[t + d]) .>> 1; soit c = 8;
+            si h[t] != RIEN { c = ma.entre(pres(h[t] - prevu, pas), -7, 7); lu[t] = prevu + c * pas; faute += abs(lu[t] - h[t]); } sinon { lu[t] = prevu; }
+            w = w | ((c & 15) << (4 * n));
+        }
+        si faute < mieux { mieux = faute; r = w; }
+    }
+    si r >> 4 == 0 { retour 0; } retour r;
+}
+fonction courber(m: ma.Matiere, t: va.Tresse, a: Aretes) {
+    si a.courbees { retour; } a.courbees = 1; m.coque = t.coque;
+    pour lot dans 0..(t.nf + 31) >> 5 en bandes { pour f dans lot << 5..min(t.nf, (lot + 1) << 5) { soit o = va.FAC * f; soit p = @va.faces[o]; soit q = @va.faces[o + 1]; soit r = @va.faces[o + 2]; soit s = @va.faces[o + 3]; ac.poser_aretes(f, arete(m, p, q), arete(m, q, r), arete(m, r, s), arete(m, s, p)); } }
+    juger(m, t, a); m.coque = 0;
+}
+// ce que l'on y gagne : la distance à la vraie peau, faces plates puis faces courbes, en neuf points de quatre cents faces
+fonction juger(m: ma.Matiere, t: va.Tresse, a: Aretes) {
+    soit pliees = 0; soit var_ = 0; pour f dans 0..t.nf { pliees += (@ac.faces_[4 * f + 1] >> ac.PLIEE) & 1; pour k dans 0..4 { soit e = (@ac.faces_[4 * f + 2 + (k >> 1)] >> (32 * (k & 1))) & 0xFFFFFFFF; pour n dans 1..8 { var_ += (e >> (4 * n)) & 15 == 8; } } }
+    a.pliees = pliees * 100 / max(1, t.nf); a.variables = var_ * 1000 / max(1, 28 * t.nf); soit n = 0; soit d0 = 0; soit d1 = 0;
+    pour i dans 0..min(400, t.nf) {
+        soit f = i * t.nf / min(400, t.nf); soit g = va.FAC * f; (soit nx, soit ny, soit nz) = sens_du_coin(g, 0);
+        pour u dans [2, 4, 6] { pour v dans [2, 4, 6] {
+            (soit x, soit y, soit z) = lieu(f, u, v, 0); (soit cx, soit cy, soit cz) = lieu(f, u, v, 1); soit p = ecart_de(m, x, y, z, nx * 2, ny * 2, nz * 2, 8 << 16); soit q = ecart_de(m, cx, cy, cz, nx * 2, ny * 2, nz * 2, 8 << 16);
+            si p != RIEN && q != RIEN { n += 1; d0 += abs(p); d1 += abs(q); }
+        } }
+    }
+    a.droit = d0 * 1000 / max(1, n) >> 16; a.courbe = d1 * 1000 / max(1, n) >> 16;
+}
+// le point (u, v) de la face f, en huitièmes ; plie : ses arêtes courbées, lues en entier (ce que la carte calcule)
+fonction lieu(f, u, v, plie): (entier, entier, entier) {
+    soit s = [0, 0, 0, 0]; pour k dans 0..4 { s[k] = @va.faces[va.FAC * f + k]; } soit poids = [(8 - u) * (8 - v), u * (8 - v), u * v, (8 - u) * v]; soit h = [0, 0, 0, 0];
+    si plie { soit t = [u, v, 8 - u, 8 - v]; soit w = [8 - v, u, v, 8 - u]; pour k dans 0..4 { soit e = (@ac.faces_[4 * f + 2 + (k >> 1)] >> (32 * (k & 1))) & 0xFFFFFFFF; h[k] = ac.fleche(e, si s[k] > s[(k + 1) & 3] { 8 - t[k] } sinon { t[k] }, 3) * w[k]; } }
+    soit r = [0, 0, 0];
+    pour q dans 0..3 { soit p = 0; pour k dans 0..4 { p += @va.sommets[va.SOM * s[k] + q] * poids[k]; } p = p .>> 6; pour k dans 0..4 { p += ((@va.sommets[va.SOM * s[k] + va.PENTE + q] + @va.sommets[va.SOM * s[(k + 1) & 3] + va.PENTE + q]) * h[k]) .>> 14; } r[q] = p; }
+    retour (r[0], r[1], r[2]);
+}
+
+// ---- 3. l'image. k 0 : la vue a changé ; sinon la k-ième d'une vue immobile. Sur la carte, elle s'ajoute dans ca.somme_ ; sans elle, elle va dans vu.image
+fonction coupes_de(v: vu.Vue, a: Aretes) {                                                    // la plus grande coupe que cette vue peut demander : la plus longue arête, à l'endroit le plus proche
+    soit o = v.o; soit d = longueur_de(o.ox - a.mx, o.oy - a.my, o.oz - a.mz) - a.rayon; soit px = a.plus_long * v.foy / max(1 << 16, d) * 5 / 4; retour si px > 96 { 3 } sinon si px > 32 { 2 } sinon si px > 10 { 1 } sinon { 0 };
+}
+fonction image(v: vu.Vue, m: ma.Matiere, a: Aretes, k, fil, poles, plat) {
+    soit n = v.l * v.h; si k == 0 { vu.viser(v, m); }
+    soit o = v.o; soit q = [o.ox, o.oy, o.oz, o.fx, o.fy, o.fz, o.dx, o.dy, o.dz, o.hx, o.hy, o.hz, v.l, v.h, v.foy, ca.lieu_dx(k), ca.lieu_dy(k), fil != 0, poles, plat]; pour i, x dans q { @ac.regard_[i] = x; }
+    v.images = k; v.pasf = 1; soit h = v.h; soit l = v.l;
+    si v.carte {
+        ac.places(a.ns, a.nf, v.places); ac.dessiner(a.nf, 1, si plat { 0 } sinon { coupes_de(v, a) }, k == 0); soit neuve = k <= 1; soit s = ca.SOMME;
+        pour j dans 0..n en segments {
+            soit w = @ac.proches_[j]; soit c = ca.en_voies(w & 0xFFFFFF); si w == 0 { c = ca.en_voies(ca.mele(0x2C333D, 0x14171C, j / l * 255 / h)); }
+            si neuve == 0 { c += @2[s + j]; } @2[s + j] = c;
+        }
+        retour;
+    }
+    ac.dessiner(a.nf, 0, 0, 1);
+    pour y dans 0..h en bandes { soit fond = vu.couleur_fond(v, y); pour i dans y * l..(y + 1) * l { soit w = @ac.proches_[i]; @vu.image[i] = si w == 0 { fond } sinon { w & 0xFFFFFF }; } }
+}
+// le tissu a changé : la carte relira ses cubes
+fonction changes(a: Aretes) { carte_change(249, 0, 2 * a.ns); carte_change(250, 0, 4 * a.nf); }
+// quatre cents points de l'image que l'on vient de faire, refaits par le processeur : combien diffèrent (carte.vtx, fautes_de_la_carte, dit pourquoi)
+cube temoin_ @2 frequence 254;
+fonction point(i) { retour @ac.proches_[i] + @ac.tailles_[min(i, 1 << 20)]; }
+fonction fautes_de_la_carte(v: vu.Vue, a: Aretes) {
+    soit n = v.l * v.h; pour i dans 0..400 { @temoin_[i] = @ac.proches_[i * 99991 % n]; }
+    soit x = 0; pour i dans 0..(n + 65535) >> 16 { x += @ac.proches_[i << 16]; } pour i dans 0..(a.nf + 65535) >> 16 { x += @ac.tailles_[i << 16]; }              // (tout redescend d'abord : un fil ne va pas chercher une page sur la carte)
+    ac.dessiner(a.nf, 0, 0, 1); soit r = 0; pour i dans 0..400 { r += @temoin_[i] != @ac.proches_[i * 99991 % n]; } retour r;
+}

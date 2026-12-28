@@ -383,5 +383,5 @@ fonction suivre(m: ma.Matiere, t: va.Tresse) {
 }
 fonction tresser(m: ma.Matiere, t: va.Tresse) {
     si t.maniere != 2 { retour va.tresser(m, t); } si t.faite && m.maille { retour t.nf; }
-    t.faite = 1; m.maille = 1; t.ns = 0; t.nf = 0; m.coque = t.coque; suivre(m, t); m.coque = 0; va.compter_poles(t); retour t.nf;
+    t.faite = 1; t.tissee += 1; m.maille = 1; t.ns = 0; t.nf = 0; m.coque = t.coque; suivre(m, t); m.coque = 0; va.compter_poles(t); retour t.nf;
 }

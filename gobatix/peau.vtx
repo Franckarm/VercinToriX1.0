@@ -204,7 +204,7 @@ fonction lire(t: va.Tresse, p: Peau, nom: texte) {                              
             soit c = chiffre_lu(l); si c != 8 { @reliefs[o] = prevu + (si c > 8 { c - 16 } sinon { c }) * p.pas; continuer; } soit g_ = 0; pour q dans 0..4 { g_ = g_ | (chiffre_lu(l) << (4 * q)); } si g_ > 32767 { g_ -= 65536; } @reliefs[o] = prevu + ((g_ * p.pas) .>> 4);
         }
     } }
-    fermer(f); p.octets = l.n; p.prete = 1; t.faite = 1; retour 1;
+    fermer(f); p.octets = l.n; p.prete = 1; t.faite = 1; t.tissee += 1; retour 1;
 }
 // tout le tissu, ou toute la peau dépliée, en un nombre : pareil au bit près, ou non
 fonction somme_du_tissu(t: va.Tresse) {

@@ -11,22 +11,21 @@ importer "vue.vtx" comme vu;
 
 cube rangs @2 frequence 190;                   // par case (x, y, z sur 8 bits) : son sommet, plus un
 cube sommets @2 frequence 191;                 // par sommet, SOM mots
-cube faces @2 frequence 192;                   // par face, FAC mots : ses quatre sommets (le dernier deux fois : un triangle), sa couleur, ses rangées à l'écran
+cube faces @2 frequence 192;                   // par face, FAC mots : ses quatre sommets (le dernier deux fois : un triangle)
 cube tranches @2 frequence 193;                // les cases de chaque tranche x (65536 places ; la dernière : leur nombre)
 cube fondues[3] @2 frequence 194;              // les cases de deux, quatre, huit de côté, FON mots chacune
 cube listes @2 frequence 197;                  // leurs listes
 cube apres @2 frequence 198;                   // les sommets d'après, SOM mots
 cube coupes[4] @2 frequence 199;               // où la peau coupe les arêtes de la case de chaque sommet : 128 mots
-cube profonds @2 frequence 203;                // la profondeur de chaque point de la vue
-constante SOM = 16; constante PLACE = 0; constante COUL = 3; constante ECRAN = 4; constante PROF = 6; constante CASE = 7; constante PENTE = 8; constante VERS = 11;      // VERS : le sommet qui le remplace
-constante FAC = 8; constante TEINTE = 4; constante HAUT = 5; constante BAS = 6;
+constante SOM = 16; constante PLACE = 0; constante COUL = 3; constante CASE = 7; constante PENTE = 8; constante VERS = 11;      // VERS : le sommet qui le remplace
+constante FAC = 8;
 constante PART = 13; constante COINS = 14;     // par sommet : laquelle des peaux de sa case il porte (deux peaux qui se frôlent dans une case ont chacune leur sommet) ; ses coins pleins
 constante FON = 8; constante NB = 3; constante RESTE = 4; constante FAUTE = 5; constante NUM = 6; constante FONDUE = 7;                                              // et ses mots 0 à 2 : sa pente
 constante A_NB = 6; constante A_COUL = 7; constante A_FORCE = 8; constante A_TAILLE = 11; constante A_DEPART = 12;                                                       // dans « apres » (0 : la place, 3 : la pente)
 constante GRANDS = 500000;                     // les sommets au plus
 
-// maniere : 0, adaptée ; 1, régulière ; 2, elle suit les formes (croix.vtx). g : les cases d'un côté ; gp : leur pas, en 1/65536 de point. trois, cinq : les pôles, à trois faces, à cinq ou plus
-structure Tresse { quota, maniere, coque, g, gp, ns, nf, faite, poles, trois, cinq }
+// maniere : 0, adaptée ; 1, régulière ; 2, elle suit les formes (croix.vtx). g : les cases d'un côté ; gp : leur pas, en 1/65536 de point. trois, cinq : les pôles, à trois faces, à cinq ou plus ; tissee : combien de fois on a tissé
+structure Tresse { quota, maniere, coque, g, gp, ns, nf, faite, tissee, poles, trois, cinq }
 fonction neuve(): Tresse { retour Tresse { quota: 6000, maniere: 2 }; }
 constante AUTOUR = 12;                         // par sommet : combien de faces le tiennent
 fonction compter_poles(t: Tresse) {
@@ -297,7 +296,7 @@ fonction glisser(m: ma.Matiere, t: Tresse, s) {
 // le maillage du modèle, au nombre de polygones voulu ; rend le nombre de faces
 fonction tresser(m: ma.Matiere, t: Tresse) {
     si t.faite && m.maille { retour t.nf; }
-    t.faite = 1; m.maille = 1; t.ns = 0; t.nf = 0; m.coque = t.coque; tresser_(m, t); m.coque = 0; compter_poles(t); retour t.nf;
+    t.faite = 1; t.tissee += 1; m.maille = 1; t.ns = 0; t.nf = 0; m.coque = t.coque; tresser_(m, t); m.coque = 0; compter_poles(t); retour t.nf;
 }
 fonction tresser_(m: ma.Matiere, t: Tresse) {
     si t.maniere == 1 {
@@ -311,64 +310,5 @@ fonction tresser_(m: ma.Matiere, t: Tresse) {
         poser_et_tisser(m, t); adapter(m, t, t.quota);
         si t.nf * 4 <= t.quota * 5 || g <= 40 { retour; }                                                             // trop de détails pour si peu de polygones : d'une grille plus large
         g = (g * 3 / 4) & ~1;
-    }
-}
-
-// ---- le dessin : chaque face d'un seul ton, comme une feuille pliée, ses bords en fil
-fonction par_en_bas(a, b) { retour si b == 0 { 0 } sinon { a / b }; }
-fonction lumiere(v: vu.Vue, f) {
-    soit o = v.o; soit a = SOM * @faces[f]; soit b = SOM * @faces[f + 1]; soit c = SOM * @faces[f + 2]; soit d = SOM * @faces[f + 3];
-    soit ux = (@sommets[c] - @sommets[a]) .>> 10; soit uy = (@sommets[c + 1] - @sommets[a + 1]) .>> 10; soit uz = (@sommets[c + 2] - @sommets[a + 2]) .>> 10;
-    soit wx = (@sommets[d] - @sommets[b]) .>> 10; soit wy = (@sommets[d + 1] - @sommets[b + 1]) .>> 10; soit wz = (@sommets[d + 2] - @sommets[b + 2]) .>> 10;
-    (soit nx, soit ny, soit nz) = unite(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); soit w = @sommets[a + COUL];
-    soit ad = (nx * o.dx + nz * o.dz) .>> 16; soit ah = (nx * o.hx + ny * o.hy + nz * o.hz) .>> 16; soit ac = 0 - ((nx * o.fx + ny * o.fy + nz * o.fz) .>> 16);
-    soit cle = max(0, (ah * 5 + ac * 6 - ad * 5) / 9); soit lum = min(1150, (cle * 660 >> 10) + ((ah + 1100) .>> 2) + 150);
-    retour (min(255, (w >> 16) * lum >> 10) << 16) | (min(255, ((w >> 8) & 255) * lum >> 10) << 8) | min(255, (w & 255) * lum >> 10);
-}
-// une face qui touche un pôle : en or, trois faces autour ; en bleu, cinq ou plus
-fonction marquer(f, c) {
-    soit n = 4; pour k dans 0..4 { soit a = @sommets[SOM * @faces[f + k] + AUTOUR]; si a != 4 { n = a; } } si n == 4 { retour c; }
-    soit p = si n < 4 { 0xF0B040 } sinon { 0x40A0F0 }; soit l = 160 + ((((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255)) >> 3);
-    retour (min(255, (p >> 16) * l >> 8) << 16) | (min(255, ((p >> 8) & 255) * l >> 8) << 8) | min(255, (p & 255) * l >> 8);
-}
-fonction dessiner(v: vu.Vue, m: ma.Matiere, t: Tresse, fil) {
-    vu.viser(v, m); soit ns = t.ns; soit nf = t.nf; soit nb = (v.h + 15) / 16;
-    pour lot dans 0..(ns + 1023) >> 10 en bandes { pour s dans lot << 10..min(ns, (lot + 1) << 10) { projeter(v, SOM * s); } }
-    pour lot dans 0..(nf + 1023) >> 10 en bandes { pour k dans lot << 10..min(nf, (lot + 1) << 10) {
-        soit f = FAC * k; soit a = @sommets[SOM * @faces[f] + ECRAN + 1]; soit b = @sommets[SOM * @faces[f + 1] + ECRAN + 1]; soit c = @sommets[SOM * @faces[f + 2] + ECRAN + 1]; soit d = @sommets[SOM * @faces[f + 3] + ECRAN + 1];
-        @faces[f + HAUT] = min(min(a, b), min(c, d)) .>> 4; @faces[f + BAS] = max(max(a, b), max(c, d)) .>> 4; @faces[f + TEINTE] = si t.poles { marquer(f, lumiere(v, f)) } sinon { lumiere(v, f) };
-    } }
-    pour bande dans 0..nb en bandes { dessiner_bande(v, nf, bande * 16, min(v.h, bande * 16 + 16), fil); }
-}
-fonction projeter(v: vu.Vue, p) {
-    soit o = v.o; soit x = (@sommets[p] - o.ox) .>> 8; soit y = (@sommets[p + 1] - o.oy) .>> 8; soit z = (@sommets[p + 2] - o.oz) .>> 8; soit d = max(64, (x * o.fx + y * o.fy + z * o.fz) .>> 16);
-    @sommets[p + ECRAN] = v.l * 8 + ((x * o.dx + z * o.dz) .>> 16) * v.foy * 16 / d; @sommets[p + ECRAN + 1] = v.h * 8 - ((x * o.hx + y * o.hy + z * o.hz) .>> 16) * v.foy * 16 / d; @sommets[p + PROF] = d;
-}
-fonction dessiner_bande(v: vu.Vue, nf, y0, y1, fil) {
-    pour j dans y0..y1 { soit c = vu.couleur_fond(v, j); pour i dans j * v.l..(j + 1) * v.l { @vu.image[i] = c; @profonds[i] = 1 << 40; } }
-    pour k dans 0..nf {
-        soit f = FAC * k; si @faces[f + HAUT] >= y1 || @faces[f + BAS] < y0 { continuer; }
-        soit a = SOM * @faces[f]; soit b = SOM * @faces[f + 1]; soit c = SOM * @faces[f + 2]; soit d = SOM * @faces[f + 3]; soit t = @faces[f + TEINTE];
-        soit b1 = 5 * (fil == 1); soit b2 = 3 * (fil == 1); si fil == 2 { soit i = (k >> 2) & 3; soit j = k & 3; b1 = (i == 3) | ((j == 0) << 2); b2 = (j == 3) | ((i == 0) << 1); }         // (la peau dépliée, seize par face : le fil du tissu)
-        si c == d { triangle(v, a, b, c, b1 | b2, t, y0, y1); } sinon { triangle(v, a, b, c, b1, t, y0, y1); triangle(v, a, c, d, b2, t, y0, y1); }                  // les bords de la face : pas la diagonale
-    }
-}
-fonction triangle(v: vu.Vue, a, b, c, bords, teinte, y0, y1) {
-    soit ax = @sommets[a + ECRAN]; soit ay = @sommets[a + ECRAN + 1]; soit bx = @sommets[b + ECRAN]; soit by = @sommets[b + ECRAN + 1]; soit cx = @sommets[c + ECRAN]; soit cy = @sommets[c + ECRAN + 1];
-    soit aire = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); si aire >= 0 { retour; }
-    soit xa = max(0, min(ax, min(bx, cx)) .>> 4); soit xb = min(v.l - 1, max(ax, max(bx, cx)) .>> 4); soit ya = max(y0, min(ay, min(by, cy)) .>> 4); soit yb = min(y1 - 1, max(ay, max(by, cy)) .>> 4); si xa > xb || ya > yb { retour; }
-    soit l0 = ma.racine_e((cx - bx) * (cx - bx) + (cy - by) * (cy - by)) * 10; soit l1 = ma.racine_e((ax - cx) * (ax - cx) + (ay - cy) * (ay - cy)) * 10; soit l2 = ma.racine_e((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) * 10;
-    soit pa = @sommets[a + PROF]; soit pb = @sommets[b + PROF]; soit pc = @sommets[c + PROF]; soit sombre = ma.melee(teinte, 0x0C0F14, 150);
-    pour y dans ya..yb + 1 {
-        soit py = 16 * y + 8; soit p = y * v.l + xa;
-        pour x dans xa..xb + 1 {
-            // les trois parts, positives dedans
-            soit px = 16 * x + 8; soit w0 = (cy - by) * (px - bx) - (cx - bx) * (py - by); soit w1 = (ay - cy) * (px - cx) - (ax - cx) * (py - cy); soit w2 = 0 - aire - w0 - w1;
-            si w0 >= 0 && w1 >= 0 && w2 >= 0 {
-                soit d = (pa * w0 + pb * w1 + pc * w2) / (0 - aire);
-                si d < @profonds[p] { @profonds[p] = d; @vu.image[p] = si (bords & 1 != 0 && w0 < l0) || (bords & 2 != 0 && w1 < l1) || (bords & 4 != 0 && w2 < l2) { sombre } sinon { teinte }; }
-            }
-            p += 1;
-        }
     }
 }

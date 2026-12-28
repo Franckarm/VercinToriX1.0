@@ -33,6 +33,7 @@ importer "croix.vtx" comme cr;
 importer "tissu.vtx" comme ti;
 importer "soins.vtx" comme so;
 importer "peau.vtx" comme pe;
+importer "aretes.vtx" comme ar;
 importer "exports.vtx" comme ex;
 importer "recettes.vtx" comme re;
 importer "potions.vtx" comme po;
@@ -42,7 +43,7 @@ enumeration Tenue { rien, outil, tourner, glisser, rectangle, sortir }          
 enumeration Demande { rien, ouvrir, enregistrer, photo, neuf, quitter }
 
 structure Atelier {
-    u: su.Su, m: ma.Matiere, v: vu.Vue, r: ge.Reglages, t: ge.Trait, s: se.Selection, gob: fi.Gob, ch: cd.Chaudron, d: dr.Seance, b: ta.Table, w: va.Tresse, peau: pe.Peau, detail, patience, fil, quota, po_: po.Potion, souhait: texte, reponse: texte, verdict: texte[],
+    u: su.Su, m: ma.Matiere, v: vu.Vue, r: ge.Reglages, t: ge.Trait, s: se.Selection, gob: fi.Gob, ch: cd.Chaudron, d: dr.Seance, b: ta.Table, w: va.Tresse, peau: pe.Peau, ar_: ar.Aretes, plat, rangee, detail, patience, fil, quota, po_: po.Potion, souhait: texte, reponse: texte, verdict: texte[],
     salle: Salle, forge: ol.Outil[], atelier: ol.Outil[], outil, outil_atelier, tailles: entier[],
     place: su.Case, tenue: Tenue, px, py, debut, defile, haut_panneau,
     teinte, sat, clarte, feu, tenu_couleur, doubler,
@@ -346,7 +347,7 @@ fonction remplir_face(o: Atelier, px: entier[], py: entier[], f) {
 
 fonction dessiner_vue(o: Atelier) {
     soit u = o.u; soit c = o.place; soit v = o.v; soit l = v.l; soit x = c.x; soit y = c.y; soit g = u.l;
-    si v.carte && o.salle != Salle.vannerie { pour j dans 0..c.h en bandes { pour i dans 0..c.l { @su.su_image[(y + j) * g + x + i] = su.CLAIR; } } }      // la carte peint dessous
+    si v.carte { pour j dans 0..c.h en bandes { pour i dans 0..c.l { @su.su_image[(y + j) * g + x + i] = su.CLAIR; } } }      // la carte peint dessous
     sinon { pour j dans 0..min(c.h, v.h) en bandes { pour i dans 0..l { @su.su_image[(y + j) * g + x + i] = @vu.image[j * l + i]; } } }
     soit garde = u.coupe; u.coupe = c;
     dessiner_selection(o);
@@ -732,8 +733,20 @@ fonction refaire_la_tresse(o: Atelier) {
         si !o.peau.prete { pe.mesurer(m, w, o.peau); } si pe.deplier(w, o.peau) { m.a_voir = 1; dire(o, 2, f"la peau Hex : {o.peau.nf} faces et {o.peau.octets / 1024 + 1} Ko de chiffres font {w.nf} petits carrés"); } sinon { o.detail = 0; dire(o, 1, f"la peau se montre jusqu'à {pe.LE_PLUS} faces ; son fichier .peau s'écrit toujours"); }
     }
     si !o.detail && o.peau.depliee { pe.replier_la_peau(w, o.peau); m.a_voir = 1; }
-    si m.a_voir { m.a_voir = 0; v.pasf = 1; soit marques = w.poles; si o.peau.depliee { w.poles = 0; } va.dessiner(v, m, w, si o.fil && o.peau.depliee { 2 } sinon { o.fil }); w.poles = marques; m.a_voir = 0; su.rafraichir_(u); }
+    si v.carte && !carte_ouverte() { v.carte = 0; u.par_la_carte = 0; m.a_voir = 1; dire(o, 1, "la carte graphique n'a pas la place : le processeur dessine"); }
+    si !m.a_voir { retour; } m.a_voir = 0; o.pose = 0; v.pas = 1;
+    // le tissu neuf, dans les cubes que lit la carte ; ses arêtes, courbées d'après la vraie peau (la peau Hex dépliée a déjà son détail)
+    soit a = o.ar_; soit ici = w.tissee * 2 + o.peau.depliee + 1; si ici != o.rangee { o.rangee = ici; ar.ranger(w, a, o.peau.depliee); si o.peau.lue || o.peau.depliee { a.courbees = 1; } si v.carte { ar.changes(a); } a.vue_jugee = 0; }
+    si !o.plat && !a.courbees {
+        soit t = horloge_us(); ar.courber(m, w, a); t = (horloge_us() - t) / 1000; si v.carte { ar.changes(a); }
+        dire(o, 2, f"{w.nf} polygones, {w.trois + w.cinq} pôles ; {a.pliees} % se courbent ; écart à la vraie peau : {en_points(a.droit)} point à plat, {en_points(a.courbe)} courbé ({t} ms)");
+    }
+    si v.carte { ca.tailles(u, v); } ar.image(v, m, a, 0, o.fil, w.poles && !o.peau.depliee, o.plat); su.rafraichir_(u);
+    si v.carte && !a.vue_jugee { a.vue_jugee = 1; soit fautes = ar.fautes_de_la_carte(v, a); si fautes > 0 { v.carte = 0; u.par_la_carte = 0; m.a_voir = 1; dire(o, 1, f"la carte graphique se trompe ({fautes} points sur 400) : le processeur dessine"); } }
 }
+fonction en_points(x): texte { retour f"{x / 1000},{x / 100 % 10}{x / 10 % 10}"; }                                              // des millièmes
+// une image de plus de la vue immobile : elle se lisse
+fonction une_de_plus(o: Atelier) { soit k = o.v.images + 1; si o.salle == Salle.vannerie { ar.image(o.v, o.m, o.ar_, k, o.fil, o.w.poles && !o.peau.depliee, o.plat); } sinon { ca.image(o.v, o.m, k); } }
 fonction nom_court(t: texte): texte { soit k = 0; pour i dans 0..longueur(t) { si car(t, i) == '/' || car(t, i) == 92 { k = i + 1; } } retour sous_texte(t, k, longueur(t) - k); }
 fonction exporter(o: Atelier, k) {
     soit n = si finit_par(o.nom, ".gob") { sous_texte(o.nom, 0, longueur(o.nom) - 4) } sinon { "modele" }; soit f = n + [".glb", ".stl", ".obj", ".ply", ".peau"][k]; soit m = o.m; soit w = o.w;
@@ -749,6 +762,7 @@ fonction panneau_vannerie(o: Atelier, d: su.Case) {
     pour k, n dans ["Suivre les formes", "Adaptés", "Réguliers"] { soit x = [2, 0, 1][k]; si su.bouton_de(u, si k == 0 { q } sinon { su.colonne(q2, k - 1, 2, 8) }, n, w.maniere == x) && w.maniere != x { w.maniere = x; w.faite = 0; } }
     soit h = su.interrupteur(u, su.haut(d, 28), "La peau Hex, le détail", o.detail); si h != o.detail { o.detail = h; o.tout = 2; } su.haut(d, 4);
     si w.maniere == 2 && !o.detail { soit p = su.interrupteur(u, su.haut(d, 28), f"Montrer les pôles ({w.trois} et {w.cinq})", w.poles); si p != w.poles { w.poles = p; o.m.a_voir = 1; } su.haut(d, 4); }
+    si !o.detail && !o.peau.lue { soit p = su.interrupteur(u, su.haut(d, 28), "Courber les arêtes", !o.plat); si p == o.plat { o.plat = !p; o.m.a_voir = 1; o.tout = 2; } su.haut(d, 4); }
     soit f = su.interrupteur(u, su.haut(d, 28), "Montrer le fil", o.fil); si f != o.fil { o.fil = f; o.m.a_voir = 1; } su.haut(d, 4);
     soit c = su.interrupteur(u, su.haut(d, 28), "Sans les creux (la coque)", w.coque); si c != w.coque { w.coque = c; w.faite = 0; } su.haut(d, 16);
     titre_(o, d, "Les fichiers", si o.nom == "" { "modele" } sinon { nom_court(o.nom) });
@@ -777,7 +791,7 @@ fonction a_refaire(o: Atelier, c: su.Case) { retour o.tout > 0 || su.dedans(c, o
 
 fonction neuf(u: su.Su): Atelier {
     soit v = vu.neuve();
-    soit o = Atelier { u: u, m: ma.neuve(), v: v, r: ge.Reglages { coup: ma.Coup.poser, rayon: 14, force: 150, pointe: ge.Pointe.boule, brillance: 70 }, t: ge.Trait {}, s: se.neuve(), gob: fi.Gob { mati: [], vuec: [], dit: "" }, ch: cd.Chaudron {}, d: dr.neuve(), b: ta.neuve(), w: va.neuve(), peau: pe.neuve(), de: [], vers: [], po_: po.neuve(), souhait: "", reponse: "", verdict: [], fil: 1, quota: 6000,
+    soit o = Atelier { u: u, m: ma.neuve(), v: v, r: ge.Reglages { coup: ma.Coup.poser, rayon: 14, force: 150, pointe: ge.Pointe.boule, brillance: 70 }, t: ge.Trait {}, s: se.neuve(), gob: fi.Gob { mati: [], vuec: [], dit: "" }, ch: cd.Chaudron {}, d: dr.neuve(), b: ta.neuve(), w: va.neuve(), peau: pe.neuve(), ar_: ar.neuve(), de: [], vers: [], po_: po.neuve(), souhait: "", reponse: "", verdict: [], fil: 1, quota: 6000,
                        salle: Salle.forge, forge: ol.de_la_forge(), atelier: ol.de_l_atelier(), tailles: [], place: su.case_(0, 0, 0, 0), tenue: Tenue.rien, feu: 1900, nom: "", dossier: "", dit: "", demande: Demande.rien, saisie: "", fichiers: [], choisi: -1, apres: Demande.rien };
     ol.preparer(0, o.forge); ol.preparer(longueur(o.forge), o.atelier); ol.preparer_marques(longueur(o.forge) + longueur(o.atelier), o.b.marques); cd.preparer(v.mats);
     modele_neuf(o, ma.Sorte.boule); choisir_couleur(o, 0xC9A27C); v.o.lacet = 566; v.o.tangage = -58; v.o.dist = 330;
@@ -793,7 +807,7 @@ fonction jouer(o: Atelier, nom: texte) {
         soit k: entier[] = []; si w[0] == "touche" { ajouter(k, entier(nombre(w[1]))); }
         si w[0] == "souris" { su.jouer(u, entier(nombre(w[1])), entier(nombre(w[2])), entier(nombre(w[3])), k, 0); si longueur(w) > 4 { u.roue = entier(nombre(w[4])); } } sinon { su.jouer(u, u.sx, u.sy, u.tenu | (u.tenu_droit << 1), k, 0); }
         si w[0] == "photo" { dessiner(o); su.montrer(u); si o.v.carte { carte_change(240, 0, u.l * u.h); ca.composer(u, o.v, o.place); ca.relire(u); } su.photo(u, w[1]); continuer; }
-        si w[0] == "lisser" { si o.v.carte { pour q dans 1..9 { ca.image(o.v, o.m, q); } } continuer; }
+        si w[0] == "lisser" { si o.v.carte { pour q dans 1..9 { une_de_plus(o); } } continuer; }
         si w[0] == "druide" { demander_au_druide(o, remplacer(l, "druide ", "")); continuer; }
         si w[0] == "ouvrir" { ouvrir(o, w[1]); continuer; } si w[0] == "enregistrer" { enregistrer(o, w[1]); continuer; }
         si w[0] == "dire" { afficher(o.dit, "; gestes", longueur(o.m.gestes), "; sélection", o.s.n, "; finesse", o.m.n); continuer; }
@@ -824,7 +838,7 @@ fonction mesurer(o: Atelier) {
     si !o.v.carte {
         soit w = o.u; w.muette = 1; su.commencer(w); dessiner(o); soit t = horloge_us();
         pour i dans 0..50 { su.commencer(w); dessiner(o); }
-        afficher("sans la carte ; l'habillage seul :", (horloge_us() - t) / 50, "µs"); retour;
+        afficher("sans la carte ; l'habillage seul :", (horloge_us() - t) / 50, "µs"); mesurer_le_tissu(o); retour;
     }
     soit u = o.u; o.place = su.case_(64, 48, u.l - 364, u.h - 82); vu.tailler(o.v, o.place.l, o.place.h); ca.tailles(u, o.v); su.commencer(u); dessiner(o); su.montrer(u);
     pour tour dans 0..2 {
@@ -835,6 +849,22 @@ fonction mesurer(o: Atelier) {
             par_la_carte(o, tour == 1 || n == 1);
         }
         afficher(si tour == 0 { "la vue seule :" } sinon { "avec l'habillage :" }, (horloge_us() - t) / n, "µs par image,", n * 1000000 / (horloge_us() - t), "images par seconde");
+    }
+    mesurer_le_tissu(o);
+}
+// 0.960 : le maillage qui tourne, ses arêtes courbes : par la carte, puis par le processeur
+fonction mesurer_le_tissu(o: Atelier) {
+    soit v = o.v; soit w = o.w; soit a = o.ar_; soit carte = v.carte;
+    pour voulus dans [6000, 100000] {
+        w.quota = voulus; w.faite = 0; soit h = horloge_us(); so.tresser(o.m, w); h = (horloge_us() - h) / 1000; soit c = horloge_us(); ar.ranger(w, a, 0); ar.courber(o.m, w, a); c = (horloge_us() - c) / 1000; si carte { ar.changes(a); }
+        afficher(f"le tissu : {w.nf} faces, tissées en {h} ms, courbées en {c} ms ; écart à la vraie peau {en_points(a.droit)} point à plat, {en_points(a.courbe)} courbé");
+        pour tour dans 0..2 {
+            si tour == 0 && !carte { continuer; } v.carte = tour == 0; soit x = 0; si tour == 1 && carte { pour i dans 0..(v.l * v.h + 65535) >> 16 { x += ar.point(i << 16); } }
+            soit t = horloge_us(); soit n = 0; tantque horloge_us() - t < 1500000 || n < 3 { v.o.lacet = (v.o.lacet + 2) & 1023; ar.image(v, o.m, a, 0, 1, 0, 0); n += 1; si tour == 0 { par_la_carte(o, n == 1); } }
+            afficher(si tour == 0 { "  par la carte :" } sinon { "  par le processeur :" }, (horloge_us() - t) / n, "µs par image,", n * 1000000 / (horloge_us() - t), "images par seconde");
+            si tour == 0 { v.carte = 1; soit fautes = ar.fautes_de_la_carte(v, a); afficher(si fautes == 0 { "  la carte et le processeur : la même image" } sinon { f"  la carte se trompe : {fautes} points sur 400" }); }
+        }
+        v.carte = carte;
     }
 }
 
@@ -876,10 +906,10 @@ fonction principal() {
     si nombre_arguments() > 1 && argument(1) == "--mesurer" { mesurer(o); retour; }
     cadence(16);
     tantque !o.fini {
-        soit occupe = o.salle != Salle.toile && o.salle != Salle.vannerie && (o.m.a_voir || o.m.sale.oui || si o.v.carte { o.v.images < 8 } sinon { o.v.fin < o.v.h });
+        soit occupe = o.salle != Salle.toile && (o.salle != Salle.vannerie || o.v.carte) && (o.m.a_voir || o.m.sale.oui || si o.v.carte { o.v.images < 8 } sinon { o.v.fin < o.v.h });
         si !su.vivre_un_peu(u, si occupe { 1 } sinon { 120 }) { si u.ferme { su.rester(u); quitter_(o); su.rafraichir_(u); si o.fini { arrêter; } } }
         si u.dessine { dessiner(o); su.montrer(u); si o.v.carte { par_la_carte(o, 1); } }
-        sinon si o.v.carte && o.v.images < 8 && o.salle != Salle.toile && o.salle != Salle.vannerie { si o.v.pas != 1 { refaire_la_vue(o); } sinon { ca.image(o.v, o.m, o.v.images + 1); } par_la_carte(o, 0); }                    // rien ne bouge : la vue se lisse
+        sinon si o.v.carte && o.v.images < 8 && o.salle != Salle.toile { si o.v.pas != 1 { refaire_la_vue(o); } sinon { une_de_plus(o); } par_la_carte(o, 0); }                    // rien ne bouge : la vue se lisse
         su.nommer_fenetre(u, si o.m.change { "• " } sinon { "" } + si o.nom == "" { "sans nom" } sinon { o.nom } + " — Gobatix");
     }
 }

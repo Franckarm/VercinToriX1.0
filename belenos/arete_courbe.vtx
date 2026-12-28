@@ -1,0 +1,215 @@
+// machine : lugus
+// L'arête courbe (0.960) : un maillage dont les faces se plient, dessiné par la carte graphique (Taranis), ou par le processeur avec les mêmes boucles.
+//
+//   Une arête va du sommet a au sommet b. Son milieu sort de la corde, le long de la pente de la peau ; puis on recommence sur chaque moitié, le pas divisé par quatre
+//   (la flèche d'un arc coupé en deux est quatre fois plus petite). Un chiffre Hex par point : 0, rien ; 1 à 7, dehors ; F à 9, dedans ; 8, variable : on ne sait pas.
+//
+//        chiffre 0 : le pas de cette arête          1 : le milieu          2, 3 : les quarts          4, 5, 6, 7 : les huitièmes
+//
+//   Huit chiffres : une arête tient dans 32 bits, une face dans un mot de 128. Les fils du chiffre n sont les chiffres 2n et 2n + 1.
+//   - Qui regarde de loin lit moins de chiffres : le même mot est le dessin grossier et le dessin fin.
+//   - L'arête est toujours lue du plus petit numéro de sommet au plus grand : ses deux faces voient la même courbe, au bit près. Il n'y a jamais de fente.
+//   - Une animation ne bouge que les coins ; la courbe suit.
+//   Le dedans de la face est mené par ses quatre arêtes (un carreau de Coons).
+//
+// Ce module ne connaît que ses cubes : qui a un maillage remplit coins_ et faces_, pose l'œil dans regard_, et appelle dessiner.
+dunon;
+
+cube coins_ @2 frequence 249;                  // par sommet, 2 mots : sa place (trois fois 21 bits, en 1/2048 de point) ; sa pente (trois fois 12 bits, 1024 pour 1) et sa couleur
+cube faces_ @2 frequence 250;                  // par face, 4 mots : à qui elle est (deux mots), comment elle se plie (deux mots, quatre arêtes)
+cube tailles_ @2 frequence 251;                // écrit par la carte, par face : en combien la couper, et ses rangées à l'écran ; 0 : on ne la voit pas
+cube proches_ @2 frequence 252;                // écrit par la carte, par point de l'écran : le plus proche (son éloignement à l'envers, puis sa couleur) ; 0 : rien
+cube regard_ @2 frequence 253;                 // l'œil, et ce que l'on montre
+constante PROCHES = 252 << 24;
+constante OX = 0; constante FX = 3; constante DX = 6; constante HX = 9; constante L_ = 12; constante H_ = 13; constante FOY = 14; constante JX = 15; constante JY = 16;
+constante FIL = 17; constante POLES = 18; constante PLAT = 19;                                 // montrer le fil ; montrer les pôles ; 1 : des faces plates, comme les veulent les autres logiciels
+constante PAS = 1 << 21;                       // ce que vaut un chiffre 1 au milieu d'une arête dont le chiffre 0 est nul, en 1/65536 de point
+constante M21 = 0x1FFFFF; constante M20 = 0xFFFFF;
+constante LISSE = 20; constante BORDS = 24; constante MARQUE = 28; constante PLIEE = 30;       // dans le deuxième mot d'une face : ses coins lisses, ses bords qui ont un fil, son pôle, 1 si une arête se courbe
+
+// ---- écrire
+fonction poser_coin(s, x, y, z, nx, ny, nz, couleur) {
+    @coins_[2 * s] = (x >> 5) | ((y >> 5) << 21) | ((z >> 5) << 42);
+    @coins_[2 * s + 1] = (nx + 1024) | ((ny + 1024) << 12) | ((nz + 1024) << 24) | (couleur << 36);
+}
+fonction poser_face(f, a, b, c, d, lisse, bords, marque) {
+    @faces_[4 * f] = a | (b << 20) | (c << 40);
+    @faces_[4 * f + 1] = d | (lisse << LISSE) | (bords << BORDS) | (marque << MARQUE);
+    @faces_[4 * f + 2] = 0; @faces_[4 * f + 3] = 0;
+}
+fonction poser_aretes(f, a, b, c, d) {
+    @faces_[4 * f + 2] = a | (b << 32); @faces_[4 * f + 3] = c | (d << 32);
+    si a | b | c | d != 0 { @faces_[4 * f + 1] = @faces_[4 * f + 1] | (1 << PLIEE); }
+}
+
+// ---- lire une arête : sa hauteur au point t (de 0 à 8), en ne lisant que ses « rangs » premiers rangs de chiffres
+fonction fleche(e, t, rangs) {
+    soit bas = 0; soit haut = 8; soit hb = 0; soit hh = 0; soit n = 1; soit pas = PAS >> (e & 15);
+    pour r dans 0..3 {
+        si r < rangs {
+            soit c = (e >> (4 * n)) & 15; si c == 8 { c = 0; } si c > 8 { c -= 16; }
+            soit m = (bas + haut) >> 1; soit h = ((hb + hh) .>> 1) + c * pas; pas = pas >> 2;
+            si t < m { haut = m; hh = h; n = 2 * n; } sinon { bas = m; hb = h; n = 2 * n + 1; }
+        }
+    }
+    soit k = haut - bas; soit q = 3; si k == 4 { q = 2; } si k == 2 { q = 1; } si k == 1 { q = 0; }
+    retour hb + (((hh - hb) * (t - bas)) .>> q);
+}
+
+fonction racine_(v) { soit r = 0; soit b = 1 << 24; soit x = v; pour k dans 0..25 { soit t = r + b; si x >= t * b { x -= t * b; r += 2 * b; } b = b >> 1; } retour r >> 1; }
+fonction abs_(v) { soit r = v; si v < 0 { r = 0 - v; } retour r; }
+fonction long_(x, y) { soit a = abs_(x); soit b = abs_(y); si a < b { soit c = a; a = b; b = c; } retour a + ((b * 3) >> 3); }          // la longueur, à sept pour cent près
+fonction axe(w, k) { retour (w >> (21 * k)) & M21; }
+fonction penche(w, k) { retour ((w >> (12 * k)) & 4095) - 1024; }
+
+// ---- 1. en combien couper chaque face : chaque arête en 1, 2, 4 ou 8, selon sa longueur à l'écran (ses deux faces en jugent pareil) ; la face, comme sa plus coupée
+fonction taille(f) {
+    soit w0 = @faces_[4 * f]; soit w1 = @faces_[4 * f + 1]; soit l = 16 * @regard_[L_]; soit h = 16 * @regard_[H_];
+    soit x0 = 0; soit y0 = 0; soit xp = 0; soit yp = 0; soit xa = 1 << 30; soit xb = 0 - xa; soit ya = xa; soit yb = xb; soit devant = 0; soit dos = 0; soit r = 0; soit plus = 0; soit gros = 0;
+    pour k dans 0..5 {
+        soit x = x0; soit y = y0;
+        si k < 4 {
+            soit s = w1 & M20; si k < 3 { s = (w0 >> (20 * k)) & M20; } soit p = @coins_[2 * s]; soit n = @coins_[2 * s + 1];
+            soit a = ((axe(p, 0) << 5) - @regard_[OX]) .>> 6; soit b = ((axe(p, 1) << 5) - @regard_[OX + 1]) .>> 6; soit c = ((axe(p, 2) << 5) - @regard_[OX + 2]) .>> 6;
+            soit d = (a * @regard_[FX] + b * @regard_[FX + 1] + c * @regard_[FX + 2]) .>> 16; si d >= 256 { devant += 1; } sinon { d = 256; }
+            soit q = (1 << 40) / d; soit foy = 16 * @regard_[FOY];
+            x = 8 * @regard_[L_] + (((((a * @regard_[DX] + b * @regard_[DX + 1] + c * @regard_[DX + 2]) .>> 16) * q .>> 20) * foy) .>> 20);
+            y = 8 * @regard_[H_] - (((((a * @regard_[HX] + b * @regard_[HX + 1] + c * @regard_[HX + 2]) .>> 16) * q .>> 20) * foy) .>> 20);
+            // vu de dos ? la pente du sommet, contre le rayon qui y va
+            si a * penche(n, 0) + b * penche(n, 1) + c * penche(n, 2) > 200 * d { dos += 1; }
+            si x < xa { xa = x; } si x > xb { xb = x; } si y < ya { ya = y; } si y > yb { yb = y; }
+        }
+        si k == 0 { x0 = x; y0 = y; } sinon {
+            soit t = long_(x - xp, y - yp); soit c = 0; si t > 160 { c = 1; } si t > 512 { c = 2; } si t > 1536 { c = 3; } si t > gros { gros = t; }
+            r = r | (c << (2 * k)); si c > plus { plus = c; }
+        }
+        xp = x; yp = y;
+    }
+    soit marge = 0; si (w1 >> PLIEE) & 1 != 0 { marge = gros >> 1; }                              // une arête qui se courbe sort de sa corde
+    soit vue = 1; si devant == 0 || xb + marge < 0 || yb + marge < 0 || xa - marge > l || ya - marge > h { vue = 0; }
+    si dos == 4 { vue = 0; }
+    si @regard_[PLAT] != 0 { plus = 0; r = 0; }
+    ya = (ya - marge) .>> 4; yb = (yb + marge) .>> 4; si ya < 0 { ya = 0; } si yb < 0 { yb = 0; } si ya > 8191 { ya = 8191; } si yb > 8191 { yb = 8191; }
+    si vue == 0 { retour 0; }
+    retour 1 | (plus << 1) | ((r >> 2) << 3) | (ya << 16) | (yb << 32);
+}
+
+// ---- 2. un morceau de face : s, son numéro parmi 4 ** (coupes de la face). Il se dessine entre les rangées r0 et r1
+fonction eclat(nx, ny, nz) {                                                                   // la lumière d'une pente, 1024 pour 1 : une clé en haut à gauche, le ciel
+    soit m = abs_(nx); si abs_(ny) > m { m = abs_(ny); } si abs_(nz) > m { m = abs_(nz); } si m == 0 { retour 400; }
+    soit a = nx * 4096 / m; soit b = ny * 4096 / m; soit c = nz * 4096 / m; soit n = racine_(a * a + b * b + c * c);
+    soit ad = ((a * @regard_[DX] + b * @regard_[DX + 1] + c * @regard_[DX + 2]) .>> 6) / n; soit ah = ((a * @regard_[HX] + b * @regard_[HX + 1] + c * @regard_[HX + 2]) .>> 6) / n; soit ac = 0 - ((a * @regard_[FX] + b * @regard_[FX + 1] + c * @regard_[FX + 2]) .>> 6) / n;
+    soit cle = (ah * 5 + ac * 6 - ad * 5) / 9; si cle < 0 { cle = 0; } soit r = (cle * 660 >> 10) + ((ah + 1100) .>> 2) + 150; si r > 1150 { r = 1150; } si r < 0 { r = 0; } retour r;
+}
+fonction morceau(f, s, r0, r1) {
+    soit taille_ = @tailles_[f]; soit plus = (taille_ >> 1) & 3;
+    si taille_ != 0 && s < 1 << (2 * plus) {
+        soit w0 = @faces_[4 * f]; soit w1 = @faces_[4 * f + 1]; soit e01 = @faces_[4 * f + 2]; soit e23 = @faces_[4 * f + 3]; soit plat = @regard_[PLAT]; soit pliee = (w1 >> PLIEE) & 1; si plat != 0 { pliee = 0; }
+        soit ia = w0 & M20; soit ib = (w0 >> 20) & M20; soit ic = (w0 >> 40) & M20; soit id = w1 & M20;
+        soit pa = @coins_[2 * ia]; soit pb = @coins_[2 * ib]; soit pc = @coins_[2 * ic]; soit pd = @coins_[2 * id]; soit na = @coins_[2 * ia + 1]; soit nb = @coins_[2 * ib + 1]; soit nc = @coins_[2 * ic + 1]; soit nd = @coins_[2 * id + 1];
+        // sa pente à elle, pour les coins où la peau est vive ; à plat, pour tous
+        soit lisse = (w1 >> LISSE) & 15; si plat != 0 { lisse = 0; } soit gx = 0; soit gy = 0; soit gz = 0;
+        si lisse != 15 {
+            soit ux = axe(pc, 0) - axe(pa, 0); soit uy = axe(pc, 1) - axe(pa, 1); soit uz = axe(pc, 2) - axe(pa, 2); soit vx = axe(pd, 0) - axe(pb, 0); soit vy = axe(pd, 1) - axe(pb, 1); soit vz = axe(pd, 2) - axe(pb, 2);
+            gx = uy * vz - uz * vy; gy = uz * vx - ux * vz; gz = ux * vy - uy * vx; soit m = abs_(gx); si abs_(gy) > m { m = abs_(gy); } si abs_(gz) > m { m = abs_(gz); }
+            si m > 0 { gx = gx * 4096 / m; gy = gy * 4096 / m; gz = gz * 4096 / m; soit n = racine_(gx * gx + gy * gy + gz * gz); gx = gx * 1024 / n; gy = gy * 1024 / n; gz = gz * 1024 / n; }
+        }
+        // ses quatre coins : (i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1), en huitièmes de la face ; à l'écran en seizièmes de point, l'éloignement à l'envers, la lumière
+        soit cran = 3 - plus; soit i = s & ((1 << plus) - 1); soit j = s >> plus; soit devant = 0;
+        soit ax = 0; soit ay = 0; soit aq = 0; soit al = 0; soit bx = 0; soit by = 0; soit bq = 0; soit bl = 0; soit cx = 0; soit cy = 0; soit cq = 0; soit cl = 0; soit dx = 0; soit dy = 0; soit dq = 0; soit dl = 0;
+        pour q dans 0..4 {
+            soit u = i; soit v = j; si q == 1 || q == 2 { u += 1; } si q >= 2 { v += 1; } u = u << cran; v = v << cran;
+            soit h0 = 0; soit h1 = 0; soit h2 = 0; soit h3 = 0;
+            si pliee != 0 {
+                soit t = u; si ia > ib { t = 8 - u; } h0 = fleche(e01 & 0xFFFFFFFF, t, (taille_ >> 3) & 3) * (8 - v);
+                t = v; si ib > ic { t = 8 - v; } h1 = fleche(e01 >> 32, t, (taille_ >> 5) & 3) * u;
+                t = 8 - u; si ic > id { t = u; } h2 = fleche(e23 & 0xFFFFFFFF, t, (taille_ >> 7) & 3) * v;
+                t = 8 - v; si id > ia { t = v; } h3 = fleche(e23 >> 32, t, (taille_ >> 9) & 3) * (8 - u);
+            }
+            soit ka = (8 - u) * (8 - v); soit kb = u * (8 - v); soit kc = u * v; soit kd = (8 - u) * v;
+            soit x = 0; soit y = 0; soit z = 0; soit nx = 0; soit ny = 0; soit nz = 0;
+            pour k dans 0..3 {
+                soit a = penche(na, k); soit b = penche(nb, k); soit c = penche(nc, k); soit d = penche(nd, k);
+                soit p = (axe(pa, k) * ka + axe(pb, k) * kb + axe(pc, k) * kc + axe(pd, k) * kd) >> 1;
+                si pliee != 0 { p += (((a + b) * h0) .>> 14) + (((b + c) * h1) .>> 14) + (((c + d) * h2) .>> 14) + (((d + a) * h3) .>> 14); }
+                soit g = gx; si k == 1 { g = gy; } si k == 2 { g = gz; }
+                si lisse & 1 == 0 { a = g; } si lisse & 2 == 0 { b = g; } si lisse & 4 == 0 { c = g; } si lisse & 8 == 0 { d = g; }
+                soit n = a * ka + b * kb + c * kc + d * kd; p = (p - @regard_[OX + k]) .>> 6;
+                si k == 0 { x = p; nx = n; } si k == 1 { y = p; ny = n; } si k == 2 { z = p; nz = n; }
+            }
+            soit d = (x * @regard_[FX] + y * @regard_[FX + 1] + z * @regard_[FX + 2]) .>> 16; si d >= 256 { devant += 1; } sinon { d = 256; } soit r = (1 << 40) / d; soit foy = 16 * @regard_[FOY];
+            soit sx = 16 * (@regard_[L_] / 2) - @regard_[JX] + (((((x * @regard_[DX] + y * @regard_[DX + 1] + z * @regard_[DX + 2]) .>> 16) * r .>> 20) * foy) .>> 20);
+            soit sy = 16 * (@regard_[H_] / 2) - @regard_[JY] - (((((x * @regard_[HX] + y * @regard_[HX + 1] + z * @regard_[HX + 2]) .>> 16) * r .>> 20) * foy) .>> 20);
+            soit lum = eclat(nx, ny, nz);
+            si q == 0 { ax = sx; ay = sy; aq = r; al = lum; } si q == 1 { bx = sx; by = sy; bq = r; bl = lum; } si q == 2 { cx = sx; cy = sy; cq = r; cl = lum; } si q == 3 { dx = sx; dy = sy; dq = r; dl = lum; }
+        }
+        si devant == 4 {
+            // sa couleur, au milieu du morceau ; près d'un pôle : en or (trois faces autour), en bleu (cinq ou plus)
+            soit u = (2 * i + 1) << cran; soit v = (2 * j + 1) << cran; soit ka = (16 - u) * (16 - v); soit kb = u * (16 - v); soit kc = u * v; soit kd = (16 - u) * v; soit rv = 0;
+            pour k dans 0..3 { soit t = 36 + 8 * k; rv = rv | (((((na >> t) & 255) * ka + ((nb >> t) & 255) * kb + ((nc >> t) & 255) * kc + ((nd >> t) & 255) * kd) >> 8) << (8 * k)); }
+            soit pole = (w1 >> MARQUE) & 3; si pole != 0 && @regard_[POLES] != 0 { rv = 0x40A0F0; si pole == 1 { rv = 0xF0B040; } }
+            // les bords qui ont un fil : ceux de la face, pas ceux de ses morceaux
+            soit bords = 0; soit fin_ = (1 << plus) - 1;
+            si @regard_[FIL] != 0 { si j == 0 { bords = 1; } si i == fin_ { bords = bords | 2; } si j == fin_ { bords = bords | 4; } si i == 0 { bords = bords | 8; } bords = bords & (w1 >> BORDS); }
+            soit larg = @regard_[L_];
+            pour t dans 0..2 {
+                // deux triangles : a b c, puis a c d
+                si t == 1 { bx = cx; by = cy; bq = cq; bl = cl; cx = dx; cy = dy; cq = dq; cl = dl; }
+                soit aire = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+                soit xa = ax; soit xb = ax; soit ya = ay; soit yb = ay; si bx < xa { xa = bx; } si cx < xa { xa = cx; } si bx > xb { xb = bx; } si cx > xb { xb = cx; } si by < ya { ya = by; } si cy < ya { ya = cy; } si by > yb { yb = by; } si cy > yb { yb = cy; }
+                soit bon = 1; si aire >= 0 || xb - xa > 1 << 18 || yb - ya > 1 << 18 { bon = 0; }
+                xa = (xa + 14) .>> 4; xb = (xb + 1) .>> 4; ya = (ya + 14) .>> 4; yb = (yb + 1) .>> 4; si xa < 0 { xa = 0; } si ya < r0 { ya = r0; } si xb > larg - 1 { xb = larg - 1; } si yb > r1 - 1 { yb = r1 - 1; }
+                si bon != 0 && xa <= xb && ya <= yb {
+                    soit moins = 0 - aire; soit l0 = long_(cx - bx, cy - by); soit l1 = long_(ax - cx, ay - cy); soit l2 = long_(bx - ax, by - ay);
+                    // de combien changent, d'un seizième de point, l'éloignement et la lumière
+                    soit qx = ((((bq - aq) * (cy - ay) - (cq - aq) * (by - ay)) << 8) / aire); soit qy = ((((cq - aq) * (bx - ax) - (bq - aq) * (cx - ax)) << 8) / aire);
+                    soit lx = ((((bl - al) * (cy - ay) - (cl - al) * (by - ay)) << 12) / aire); soit ly = ((((cl - al) * (bx - ax) - (bl - al) * (cx - ax)) << 12) / aire);
+                    // les trois côtés : dedans, trois nombres positifs ; un seizième de point de trop, pour que deux morceaux voisins se recouvrent toujours
+                    soit m0 = 0 - l0; soit m1 = 0 - l1; soit m2 = 0 - l2; soit f0 = m0; soit f1 = m1; soit f2 = m2;
+                    si t == 0 { si bords & 1 != 0 { f2 = l2 * 10; } si bords & 2 != 0 { f0 = l0 * 10; } } sinon { si bords & 4 != 0 { f0 = l0 * 10; } si bords & 8 != 0 { f1 = l1 * 10; } }
+                    pour y dans ya..yb + 1 {
+                        soit py = 16 * y; soit px = 16 * xa; soit v0 = (cy - by) * (px - bx) - (cx - bx) * (py - by); soit v1 = (ay - cy) * (px - cx) - (ax - cx) * (py - cy); soit v2 = moins - v0 - v1;
+                        soit ql = (aq << 8) + qx * (px - ax) + qy * (py - ay); soit ll = (al << 12) + lx * (px - ax) + ly * (py - ay);
+                        pour x dans xa..xb + 1 {
+                            si v0 >= m0 && v1 >= m1 && v2 >= m2 {
+                                soit lum = ll .>> 12; si lum < 0 { lum = 0; } si lum > 1150 { lum = 1150; }
+                                si v0 < f0 || v1 < f1 || v2 < f2 { lum = lum * 105 >> 8; }
+                                soit r = ((rv >> 16) & 255) * lum >> 10; si r > 255 { r = 255; } soit g = ((rv >> 8) & 255) * lum >> 10; si g > 255 { g = 255; } soit b = (rv & 255) * lum >> 10; si b > 255 { b = 255; }
+                                soit vue = ((ql .>> 8) << 24) | (r << 16) | (g << 8) | b; soit p = y * larg + x;
+                                si vue > @proches_[p] { @proches_[p] = vue; }
+                            }
+                            v0 += 16 * (cy - by); v1 += 16 * (ay - cy); v2 += 16 * (by - ay); ql += 16 * qx; ll += 16 * lx;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    retour 0;
+}
+
+// ---- dessiner nf faces dans proches_. coupes : la plus grande coupe possible (0 à 3), que connaît celui qui sait la taille du maillage et sa distance.
+// Par la carte, ou par tous les cœurs, bande par bande : les mêmes fonctions, donc la même image
+fonction dessiner(nf, carte, coupes, neuve) {
+    soit l = @regard_[L_]; soit h = @regard_[H_]; soit n = l * h;
+    si carte {
+        carte_change(253, 0, 32);
+        si neuve { pour f dans 0..nf en segments { @tailles_[f] = taille(f); } }
+        pour i dans 0..n en segments { @proches_[i] = 0; }
+        soit c = 2 * coupes; soit m = (1 << c) - 1; soit tous = nf << c;
+        pour k dans 0..tous en segments { morceau(k >> c, k & m, 0, h); }
+        retour;
+    }
+    si neuve { pour lot dans 0..(nf + 255) >> 8 en bandes { pour f dans lot << 8..min(nf, (lot + 1) << 8) { @tailles_[f] = taille(f); } } }
+    pour bande dans 0..(h + 15) / 16 en bandes {
+        soit r0 = 16 * bande; soit r1 = min(h, r0 + 16); pour i dans r0 * l..r1 * l { @proches_[i] = 0; }
+        pour f dans 0..nf {
+            soit t = @tailles_[f]; si t == 0 || (t >> 16) & 8191 > r1 || (t >> 32) < r0 { continuer; }
+            pour s dans 0..1 << (2 * ((t >> 1) & 3)) { morceau(f, s, r0, r1); }
+        }
+    }
+}
+// à qui sont les cubes, sur la carte
+fonction places(ns, nf, points) {
+    carte_lit(253, 64); carte_lit(249, 2 * ns); carte_lit(250, 4 * nf); carte_ecrit(251, nf); carte_ecrit(252, points);
+}
