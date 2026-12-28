@@ -4135,7 +4135,7 @@ fonction h_relire(p: Phr, a, b) {
         }
         si x.genre == 1 && table_lire(K_PHR_DL, x.texte) != p.num && table_lire(K_PHR_D, x.texte) == 0 && car(x.texte, 0) != '_' {
             // 0.960 : « point { x: 1 } », dans un programme qui a sa structure Point : la sienne (le type point du langage ne s'écrit pas ainsi)
-            si h_op(p, i + 1, "{") && h_dans(x.texte, "point entier flottant logique texte long relatif") && dans_noms(p.types, x.texte) {
+            si h_op(p, i + 1, "{") && i > 0 && !h_op(p, i - 1, ": .") && h_dans(x.texte, "point entier flottant logique texte long relatif") && dans_noms(p.types, x.texte) {
                 pour k dans 0..p.types.n {
                     si elem(p.types, k) == x.texte && table_lire(K_PHR_D, elem(p.typ, k)) != 0 {
                         h_recrire(x, elem(p.typ, k));
@@ -4417,6 +4417,17 @@ fonction h_ligne_de(p: Phr, nom) {
     retour 0 - 1;
 }
 
+// le nom écrit en i l'est-il déjà plus haut, dans cette fonction ? (« si c { soit b = 1; } sinon { b = 2; } » : b vit dans toute la fonction)
+fonction h_deja_ecrit(p: Phr, i) {
+    soit k = i - 1;
+    tantque k >= 0 && !(h_kw(p, k, "fonction") && h_id(p, k + 1)) {
+        si h_id(p, k) && h_j(p, k).texte == h_j(p, i).texte {
+            retour 1;
+        }
+        k = k - 1;
+    }
+    retour 0;
+}
 // ---- la fin d'une phrase
 // la place du corps (« { » ou « rend ») de la fonction sans nom qui commence en i ; 0 si c'est un type
 fonction h_corps_sans_nom(p: Phr, i) {
@@ -6174,7 +6185,7 @@ fonction h_phrase(p: Phr, i, valeur, court) {
                 si h_kw(p, j, "soit") && h_id(p, j + 1) { h_voir(p, h_j(p, j + 1).texte, l); }
             }
         }
-        si !dev && h_op(p, pe, "=") && pe == i + 1 && x.genre == 1 && h_ligne_de(p, x.texte) == 0 - 1 && table_lire(K_PHR_D, x.texte) == 0 && !h_dans(x.texte, "_") {
+        si !dev && h_op(p, pe, "=") && pe == i + 1 && x.genre == 1 && h_ligne_de(p, x.texte) == 0 - 1 && table_lire(K_PHR_D, x.texte) == 0 && !h_dans(x.texte, "_") && !h_deja_ecrit(p, i) {
             h_faux(p, i, h_joindre("« ", nom_ecrit(x.texte), " » n'est pas encore dit : « ", nom_ecrit(x.texte)), h_joindre(" est … » le dit ; « ", nom_ecrit(x.texte), " devient … » le change ensuite", 0), 0, 0);
             h_proposer(p, i, 1);
             retour f;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """0.945 : écrire un programme, comme quelqu'un qui commence. Dans Ogmios (joué sans fenêtre, 0.956) : la page neuve n'écrase aucun
-fichier, les signes vont par deux, Tab finit le mot proposé, chaque tournure du menu « Phrases » donne un programme qui tourne. Avec
+fichier, les signes vont par deux, Tab finit le mot proposé. (Les huit débuts d'une feuille vide : tests/test_ogmios.py, 0.960.) Avec
 l'outil : « vtx corriger » remet les signes oubliés, un « ; » de trop ne dit rien, « Bonjour » et “Bonjour” sont des textes, un
 programme que rien ne lance le dit ; la question est écrite avant que la réponse soit lue ; « vtx souffler » porte les réponses.
 
@@ -57,26 +57,13 @@ ecrire("q.vtx", 'afficher\n')
 A.jouer("q.vtx", ["touche %d" % FIN] + frappe(' (\b"ab" ') + SAUVER)
 dire(lire("q.vtx") == 'afficher "ab" \n', "Retour arrière efface les deux d'un coup ; un guillemet déjà là est passé", repr(lire("q.vtx")))
 
-# une seule séance : « Nouveau » donne une page par tournure du menu « Phrases », sous un nom que personne n'a
-NPHR = 14
+# une seule séance : « Nouveau » donne des pages neuves, sous des noms que personne n'a
+NPAGES = 3
 ecrire("mon_programme.vtx", "ne pas toucher\n")
 ecrire("r.vtx", "afficher 1\n")
-AVANT = 'x est 4\nfruits est ["pomme", "poire"]\n'
-g = []
-for k in range(NPHR):
-    g += ["menu 101"] + ([] if k in (9, 13) else frappe(AVANT)) + ["menu %d" % (501 + k), "menu 103", "attendre"]
-A.jouer("r.vtx", g)
-dire(lire("mon_programme.vtx") == "ne pas toucher\n" and lire("r.vtx") == "afficher 1\n" and lire(f"mon_programme_{NPHR + 1}.vtx") is not None
-     and lire(f"mon_programme_{NPHR + 2}.vtx") is None, "« Nouveau » : une page neuve, sous un nom que personne n'a", str(os.listdir(D)))
-rates = []
-for k in range(NPHR):
-    t = lire(f"mon_programme_{k + 2}.vtx") or ""
-    neuf = t[len(AVANT):] if t.startswith(AVANT) else t
-    ecrire("ph.vtx", t + {9: "\nafficher fruits\n", 13: '\nsaluer "Ana"\n'}.get(k, ""))
-    c, s = vtx("ph.vtx", entree="7\n8\n")
-    if c != 0 or not neuf.strip():
-        rates.append((k, t, s[-200:]))
-dire(not rates, f"les {NPHR} tournures du menu « Phrases » : chacune tourne", repr(rates)[:900])
+A.jouer("r.vtx", (["menu 101"] + frappe("x est 4\n") + ["menu 103", "attendre"]) * NPAGES)
+dire(lire("mon_programme.vtx") == "ne pas toucher\n" and lire("r.vtx") == "afficher 1\n" and lire(f"mon_programme_{NPAGES + 1}.vtx") is not None
+     and lire(f"mon_programme_{NPAGES + 2}.vtx") is None, "« Nouveau » : une page neuve, sous un nom que personne n'a", str(os.listdir(D)))
 
 # ---- l'outil : ce que l'on oublie
 CAS = [

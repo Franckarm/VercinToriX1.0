@@ -83,7 +83,7 @@ permis("une réaction, dans le désordre", "reaction r(a) -> b {\n    x * 2 -> b
 # ---- une fonction que rien n'appelle est lue aussi
 for src, py, vt in (("fonction f() { retour zzz; }\nafficher(1);\n", "ligne 1 : variable « zzz » inconnue", "erreur ligne 1 : variable inconnue : « zzz »"),
                     ("fonction f(nombre_) { retour nombe_; }\nafficher(1);\n", "ligne 1 : variable « nombe_ » inconnue", "vouliez-vous dire « nombre_ » ?"),
-                    ("fonction f(a) { b = a; retour b; }\nafficher(1);\n", "ligne 1 : variable « b » inconnue", "erreur ligne 1 : variable inconnue : « b »")):
+                    ("fonction f(a) { b = a; retour b; }\nafficher(1);\n", "ligne 1 : variable « b » inconnue", "erreur ligne 1 : « b » n'est pas encore dit")):   # (0.960 : dit autrement par vtx)
     m, e = python(src)
     s = vtx(src)
     dire(e == py and vt in s, "jamais appelée : " + py, e + "\n      " + s)
