@@ -5,7 +5,7 @@ rangé comme taranis_direct le range (la fréquence f d'un seul tenant : table[f
 en mots de 64 bits), et ce qu'il écrit se compare à ce que Lugus écrit pour la même boucle.
 
 Ce qu'elle sait : les instructions des noyaux de Taranis (entiers de 32 et 64 bits, booléens, Select, Phi, les
-branchements structurés, les variables de fonction, les tampons, UMulExtended/SMulExtended, AtomicUMin). Lente (un fil
+branchements structurés, les variables de fonction, les tampons, UMulExtended/SMulExtended, les gestes atomiques). Lente (un fil
 après l'autre) : pour des boucles de quelques centaines de tours.
 
     jouer(mots, fenetre, params, table, fils) : fenetre (dict mot -> valeur), params (liste de 64 bits) modifiés"""
@@ -20,7 +20,8 @@ OPS = {17: "Capability", 14: "MemoryModel", 15: "EntryPoint", 16: "ExecutionMode
        170: "IEqual", 171: "INotEqual", 172: "UGreaterThan", 173: "SGreaterThan", 174: "UGreaterThanEqual",
        175: "SGreaterThanEqual", 176: "ULessThan", 177: "SLessThan", 178: "ULessThanEqual", 179: "SLessThanEqual",
        194: "ShiftRightLogical", 195: "ShiftRightArithmetic", 196: "ShiftLeftLogical", 197: "BitwiseOr",
-       198: "BitwiseXor", 199: "BitwiseAnd", 200: "Not", 229: "AtomicExchange", 237: "AtomicUMin", 245: "Phi",
+       198: "BitwiseXor", 199: "BitwiseAnd", 200: "Not", 229: "AtomicExchange", 234: "AtomicIAdd", 236: "AtomicSMin", 237: "AtomicUMin", 238: "AtomicSMax",
+       239: "AtomicUMax", 245: "Phi",
        246: "LoopMerge", 247: "SelectionMerge", 248: "Label", 249: "Branch", 250: "BranchConditional", 253: "Return"}
 
 
@@ -224,10 +225,12 @@ def jouer_fil(m, tampons, gx):
             v = {"LogicalAnd": x[0] and x[1], "LogicalOr": x[0] or x[1], "LogicalNotEqual": x[0] != x[1]}[nom]
         elif nom == "LogicalNot":
             v = not x[0]
-        elif nom == "AtomicUMin":
+        elif nom in ("AtomicUMin", "AtomicUMax", "AtomicSMin", "AtomicSMax", "AtomicIAdd"):
+            # 0.960 : d'un seul geste : le plus petit, le plus grand (avec ou sans signe), la somme ; en 64 bits
             p = val[a[2]]
             ancien = p.lire()
-            p.ecrire(min(ancien, x[3]))
+            s64 = (lambda z: z - (1 << 64) if z >> 63 else z) if nom in ("AtomicSMin", "AtomicSMax") else (lambda z: z)
+            p.ecrire((ancien + x[3]) & 0xFFFFFFFFFFFFFFFF if nom == "AtomicIAdd" else (min if nom.endswith("Min") else max)(ancien, x[3], key=s64))
             v = ancien
         elif nom == "AtomicExchange":
             p = val[a[2]]

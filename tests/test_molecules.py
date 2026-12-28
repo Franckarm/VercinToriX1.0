@@ -57,7 +57,7 @@ for d, ds, fs in os.walk(racine):
         if not f.endswith(".vtx") or f in ("vtxc128.vtx", "vtx.vtx") or f.startswith("__"):
             continue
         t = open(p, encoding="utf-8", errors="replace").read()
-        n = len(re.findall(r"(?m)^(?:adn )?fonction |^reaction ", t))
+        n = len(re.findall(r"(?mi)^(?:adn )?fonction |^r[ée]action ", t))
         c, s = vtx("formules", p)
         k = len([l for l in s.splitlines()[1:] if re.match(r"^\d+ ", l)])
         lus += 1

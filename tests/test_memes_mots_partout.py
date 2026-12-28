@@ -39,6 +39,9 @@ DIT = {
     "un tableau de flottants, dunon": "1.0 8.0 4 1 7.0\n-3.0\n-0.5\n1.0\n3.5",
     "un tableau de flottants, 128": "1.0 8.0 4 1 7.0\n-3.0\n-0.5\n1.0\n3.5",
 }
+# 0.960 : seul vtxc128 évolue ; ces programmes se servent de ce que vtx128.py, témoin, ne sait pas : deux modules qui s'importent l'un l'autre, des
+# structures comparées et copiées par leur contenu. vtxc128 doit les accepter ; leur sortie est jugée ailleurs (test_gobatix, test_ecriture)
+NEUFS = ("gobatix/gobatix.vtx", "tests/gobatix/epreuve.vtx", "tests/ecriture/biblio_a.vtx", "tests/ecriture/biblio_s.vtx")
 
 
 def en_dunon(src):
@@ -78,6 +81,8 @@ def comparer(a):
         os.remove(f)
     if isinstance(m, str) and isinstance(ml, str):
         return nom, "refus", ""
+    if nom.split(" (")[0] in NEUFS and not isinstance(ml, str):
+        return nom, "mêmes", ""
     if isinstance(m, str) or isinstance(ml, str):
         return nom, "écart", (m if isinstance(m, str) else "vtx128.py l'accepte") + " | " + (ml if isinstance(ml, str) else "vtxc128 l'accepte")
     if m != ml:
