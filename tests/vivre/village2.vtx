@@ -1,0 +1,15 @@
+largeur est 3
+hauteur est 4
+aire vaut largeur * hauteur
+prix vaut aire * 12
+
+quand aire > 20 :
+    afficher "trop grand :", aire
+
+largeur devient 10
+pourquoi prix
+
+attaque est vrai d'après "le guetteur du nord"
+quand attaque devient variable :
+    afficher "les guetteurs se contredisent, on réunit le conseil"
+attaque est faux d'après "le guetteur du sud"

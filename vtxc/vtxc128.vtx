@@ -4481,7 +4481,7 @@ fonction h_se_croisent(a: Liste, b: Liste) {
 fonction h_prevenir(w: Vivre, noms: Liste, place, ligne) {
     pour k dans 0..w.v.n {
         soit q: Veille = elem(w.v, k);
-        si q.g < place && place <= q.fin && h_region_de(w.rg, place) == q.rg && h_se_croisent(q.deps, noms) && h_va(w.p) {
+        si q.g < place && place <= q.fin && h_region_de(w.rg, place - 1) == q.rg && h_se_croisent(q.deps, noms) && h_va(w.p) {
             soit deja = 0;                            // sa place dans la pile, plus un
             pour z dans 0..w.pile.n {
                 si elem(w.pile, z) == k { deja = z + 1; }

@@ -1,0 +1,6 @@
+trop grand : 40
+prix vaut aire * 12 : 480
+    aire vaut largeur * hauteur : 40
+        largeur est 10
+        hauteur est 4
+les guetteurs se contredisent, on réunit le conseil
