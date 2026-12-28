@@ -1,0 +1,930 @@
+// machine : lugus
+// 0.960 : le Passeur. Un programme écrit comme ailleurs (du C, du Python, du JavaScript, du Rust, ou le cahier d'un cours : « IF … THEN », « DISPLAY »),
+// dit dans la grammaire de vtx. Le compilateur, lui, ne devine jamais : c'est « vtx corriger » qui appelle le Passeur, montre ce qu'il a lu et garde
+// l'original. Il ne connaît que l'écriture de tous les jours ; ce qu'il ne sait pas passer reste tel quel, et vtx le dit à sa ligne.
+//     passer(t) : Passage { langue, texte }        langue : "" (rien d'étranger)
+// (vtx le porte en lui : il s'écrit dans la grammaire de la version d'avant, celle de son père.)
+structure Mot { t: texte, g, colle, ligne, col }                       // g : 1 un mot, 2 un nombre, 3 un texte, 4 un signe, 5 une remarque ; colle : rien devant
+structure Passage { langue: texte, texte: texte }
+structure Passeur { l: Mot[], langue: texte, r: texte[], prof, dits: texte[], logiques: texte[], textes: texte[], appels: texte[], dans_main, compte }
+
+// ---- les mots
+fonction lettre_(c) rend est_lettre(c) != 0 || c == '_' || c > 191
+fonction chiffre_(c) rend c >= '0' && c <= '9'
+fonction bas(t: texte): texte rend sans_accents(minuscules(t))
+fonction sans_accents(t: texte): texte :
+    avec est "àâäéèêëîïôöùûüç"
+    sans est "aaaeeeeiioouuuc"
+    r: texte est ""
+    pour c dans t :
+        k est rang_du(avec, c)
+        r devient r + car_texte(si k < 0 { c } sinon { car(sans, k) })
+    rend r
+fonction rang_du(t: texte, c) :
+    pour i dans 0..longueur(t) :
+        si car(t, i) == c : rend i
+    rend -1
+fonction un_de(t: texte, mots: texte) rend longueur(t) > 0 && contient_texte(" " + mots + " ", " " + t + " ")
+
+fonction les_mots(t: texte, langue: texte): Mot[] :
+    r: Mot[] est []
+    n est longueur(t)
+    i est 0
+    ligne est 1
+    debut est 0
+    colle est 0
+    diese est langue == "Python" || langue == "cahier"
+    tant que i < n :
+        c est car(t, i)
+        si c == 10 :
+            ligne += 1
+            i += 1
+            debut devient i
+            colle devient 0
+            continuer
+        si c == ' ' || c == 9 || c == 13 :
+            i += 1
+            colle devient 0
+            continuer
+        d est i
+        c2 est si i + 1 < n { car(t, i + 1) } sinon { 0 }
+        m est Mot { t: "", g: 4, colle: colle, ligne: ligne, col: i - debut }
+        si c == '#' || (c == '/' && c2 == '/' && langue != "Python") :
+            // une remarque ; en C, « #include » et ses pareils ne servent à rien ici
+            tant que i < n && car(t, i) != 10 : i += 1
+            si c == '#' && !diese : continuer
+            m.t devient sous_texte(t, d + (si c == '#' { 1 } sinon { 2 }), i)
+            m.g devient 5
+        sinon si c == '/' && c2 == '*' :
+            i += 2
+            tant que i + 1 < n && !(car(t, i) == '*' && car(t, i + 1) == '/') :
+                si car(t, i) == 10 : ligne += 1
+                i += 1
+            m.t devient remplacer(sous_texte(t, d + 2, min(i, n)), "\n", " ")
+            m.g devient 5
+            i devient min(i + 2, n)
+        sinon si c == '"' || c == '\'' || c == '`' || c == '“' :
+            fin est si c == '“' { '”' } sinon { c }
+            i += 1
+            dedans: texte est ""
+            tant que i < n && car(t, i) != fin && car(t, i) != 10 :
+                si car(t, i) == '\\' && i + 1 < n :
+                    si car(t, i + 1) == '\'' : dedans devient dedans + "'"
+                    sinon : dedans devient dedans + sous_texte(t, i, i + 2)
+                    i += 2
+                sinon :
+                    dedans devient dedans + (si car(t, i) == '"' { "\\\"" } sinon { car_texte(car(t, i)) })
+                    i += 1
+            i += 1
+            m.t devient dedans
+            m.g devient 3
+            si c == '`' :
+                // `Salut ${nom}` : f"Salut {nom}"
+                m.t devient remplacer(dedans, "${", "{")
+                si m.t != dedans : ajouter(r, Mot { t: "f", g: 1, colle: colle, ligne: ligne, col: m.col })
+                m.colle devient 1
+        sinon si lettre_(c) :
+            tant que i < n && (lettre_(car(t, i)) || chiffre_(car(t, i))) : i += 1
+            m.t devient sous_texte(t, d, i)
+            m.g devient 1
+        sinon si chiffre_(c) || (c == '.' && chiffre_(c2)) :
+            tant que i < n && (chiffre_(car(t, i)) || lettre_(car(t, i)) || (car(t, i) == '.' && i + 1 < n && chiffre_(car(t, i + 1)))) : i += 1
+            m.t devient nombre_net(sous_texte(t, d, i))
+            m.g devient 2
+        sinon :
+            trois est sous_texte(t, i, min(i + 3, n))
+            deux est sous_texte(t, i, min(i + 2, n))
+            si un_de(trois, "=== !== **= //= ... ..=") : i += 3
+            sinon si un_de(deux, "== != <> <= >= && || ++ -- += -= *= /= %= -> => << >> :: ** // := .. <-") : i += 2
+            sinon : i += 1
+            m.t devient sous_texte(t, d, i)
+        ajouter(r, m)
+        colle devient 1
+    rend r
+// 3.0f, 10L, 2u, 5i32 : le nombre seul
+fonction nombre_net(t: texte): texte :
+    si commence_par(t, "0x") || commence_par(t, "0b") : rend t
+    k est longueur(t)
+    tant que k > 1 && !chiffre_(car(t, k - 1)) : k -= 1
+    pour q dans 1..k :
+        si car(t, q) == 'i' || car(t, q) == 'u' : rend sous_texte(t, 0, q)
+    rend sous_texte(t, 0, k)
+
+// ---- quelle langue ? des mots que vtx n'a pas, hors des textes
+fonction langue_de(t: texte): texte :
+    l est les_mots(t, "cahier")
+    c est 0
+    py est 0
+    js est 0
+    ru est 0
+    ca est 0
+    v est 0                                      // les mots de vtx : un programme de vtx mal écrit n'est pas un étranger
+    si contient_texte(t, "#include") : c += 5
+    pour i, m dans l :
+        si m.g != 1 : continuer
+        s: texte est si i + 1 < longueur(l) { l[i + 1].t } sinon { "" }
+        si un_de(m.t, "printf scanf cout cin std endl puts") : c += 3
+        si m.t == "main" && s == "(" : c += 2
+        si un_de(m.t, "int float double char void bool long unsigned String string") && i + 1 < longueur(l) && l[i + 1].g == 1 && l[i + 1].ligne == m.ligne : c += 2
+        si m.t == "System" && s == "." : c += 5
+        si un_de(m.t, "def elif") : py += 3
+        si m.t == "print" && s == "(" : py += 2
+        si m.t == "range" && s == "(" : py += 2
+        si un_de(m.t, "True False None") : py += 1
+        si m.t == "console" && s == "." : js += 5
+        si un_de(m.t, "let const var") && i + 1 < longueur(l) && l[i + 1].g == 1 : js += 2
+        si m.t == "function" : js += 2
+        si m.t == "fn" : ru += 4
+        si un_de(m.t, "println print") && s == "!" : ru += 5
+        si m.t == "mut" : ru += 3
+        si un_de(m.t, "soit retour rend est devient afficher tantque importer structure selon enumeration cube") : v += 2
+        b est bas(m.t)
+        premier_ est i == 0 || l[i - 1].ligne != m.ligne
+        si premier_ && un_de(b, "display output write endif endwhile endfor wend input read lire saisir algorithme algorithm begin debut print imprimer if while for else end return") && s != "(" : ca += 2
+        si un_de(b, "then endif") : ca += 2
+        si b == "is" && un_de(bas(s), "greater less equal not bigger smaller") : ca += 3
+    si v >= max(max(ru, js), max(max(c, py), ca)) : rend ""
+    si ru >= 4 && ru >= c : rend "Rust"
+    si js > 0 && js >= c && js >= py && js > ca : rend "JavaScript"
+    si c >= 2 && c >= py && c > ca : rend "C"
+    si py >= 2 && py >= ca : rend "Python"
+    si ca >= 2 : rend "cahier"
+    rend ""
+
+// ---- écrire
+fonction ligne_de(p: Passeur, t: texte) :
+    ajouter(p.r, repeter("    ", max(p.prof, 0)) + t)
+fonction est_dit(p: Passeur, nom: texte) rend contient(p.dits, nom)
+fonction dire_nom(p: Passeur, nom: texte) :
+    si !contient(p.dits, nom) : ajouter(p.dits, nom)
+fonction signe(p: Passeur, i): texte rend si i < longueur(p.l) && i >= 0 && p.l[i].g != 3 && p.l[i].g != 5 { p.l[i].t } sinon { "" }
+fonction genre(p: Passeur, i) rend si i < longueur(p.l) && i >= 0 { p.l[i].g } sinon { 0 }
+// la place qui suit le crochet ouvert en i
+fonction apres_groupe(p: Passeur, i) :
+    n est 0
+    k est i
+    tant que k < longueur(p.l) :
+        si un_de(signe(p, k), "( [ {") : n += 1
+        si un_de(signe(p, k), ") ] }") : n -= 1
+        k += 1
+        si n == 0 : rend k
+    rend longueur(p.l)
+// d'ici au premier de ces signes, hors des crochets, avant b
+fonction jusqu_a(p: Passeur, i, b, signes: texte) :
+    k est i
+    tant que k < b :
+        si un_de(signe(p, k), signes) : rend k
+        k devient si un_de(signe(p, k), "( [ {") { min(b, apres_groupe(p, k)) } sinon { k + 1 }
+    rend b
+
+// ---- une valeur : les mots de a à b, dits comme vtx les dit
+fonction mot_pour(p: Passeur, m: texte, suit: texte): texte :
+    si un_de(m, "true True TRUE") : rend "vrai"
+    si un_de(m, "false False FALSE") : rend "faux"
+    si un_de(m, "null None NULL nullptr undefined nil") : rend "nul"
+    si un_de(m, "and AND And") : rend "et"
+    si un_de(m, "or OR Or") : rend "ou"
+    si un_de(m, "not NOT Not") : rend "non"
+    si m == "mod" || m == "MOD" : rend "%"
+    si suit == "(" :
+        si un_de(m, "len strlen sizeof count LENGTH length") : rend "longueur"
+        si un_de(m, "sqrt sqrtf SQRT") : rend "racine"
+        si un_de(m, "pow powf POWER") : rend "puissance"
+        si un_de(m, "fabs abs ABS") : rend "abs"
+        si un_de(m, "str String to_string toString") : rend "texte"
+        si un_de(m, "int Number parseInt parseFloat atoi atof INT") : rend "nombre"
+        si m == "float" : rend "flottant"
+        si un_de(m, "input prompt INPUT") : rend "demander"
+        si un_de(m, "sorted") : rend "trier"
+        si un_de(m, "sum SUM") : rend "somme"
+        si un_de(m, "sin cos tan log exp") : rend si m == "sin" { "sinus" } sinon si m == "cos" { "cosinus" } sinon si m == "tan" { "tangente" } sinon si m == "log" { "logarithme" } sinon { "exponentielle" }
+    rend m
+fonction methode_pour(m: texte): texte :
+    si un_de(m, "append push push_back add") : rend "ajouter"
+    si un_de(m, "length size len count") : rend "longueur"
+    si un_de(m, "upper toUpperCase to_uppercase") : rend "majuscules"
+    si un_de(m, "lower toLowerCase to_lowercase") : rend "minuscules"
+    si un_de(m, "split") : rend "decouper"
+    si un_de(m, "strip trim") : rend "nettoyer"
+    si un_de(m, "sort") : rend "trier"
+    si un_de(m, "pop") : rend "retirer"
+    si un_de(m, "includes contains") : rend "contient"
+    si un_de(m, "keys") : rend "cles"
+    si un_de(m, "values") : rend "valeurs"
+    si un_de(m, "replace") : rend "remplacer"
+    si un_de(m, "to_string toString") : rend "texte"
+    rend m
+// où commence ce qui est juste avant i (une variable, une case, un appel, un groupe)
+fonction operande_avant(p: Passeur, i, a) :
+    k est i - 1
+    tant que k > a :
+        si un_de(signe(p, k), ") ]") :
+            n est 0
+            tant que k > a :
+                si un_de(signe(p, k), ") ]") : n += 1
+                si un_de(signe(p, k), "( [") : n -= 1
+                si n == 0 : arreter
+                k -= 1
+            si k > a && genre(p, k - 1) == 1 : k -= 1
+            sinon : rend k
+        si k - 1 > a && signe(p, k - 1) == "." : k -= 2
+        sinon : rend k
+    rend a
+fonction operande_apres(p: Passeur, i, b) :
+    k est i + 1
+    si un_de(signe(p, k), "- + !") : k += 1
+    k devient si un_de(signe(p, k), "( [") { apres_groupe(p, k) } sinon { k + 1 }
+    tant que k < b && un_de(signe(p, k), "( [ .") : k devient si signe(p, k) == "." { k + 2 } sinon { apres_groupe(p, k) }
+    rend min(k, b)
+// « is greater than », « est plus grand que » : (le signe, combien de mots)
+fonction comparaison(p: Passeur, i, b): (texte, entier) :
+    d est si un_de(bas(signe(p, i)), "is est equals egale equal") { i } sinon { b }
+    si d == b : rend ("", 0)
+    si un_de(bas(signe(p, i)), "equals egale") : rend ("==", 1)
+    suite: texte est ""
+    pour k dans d..min(b, d + 7) :
+        si genre(p, k) == 1 : suite devient suite + bas(signe(p, k)) + " "
+        sinon : arreter
+    pour q dans ["is not greater than |<=", "is not less than |>=", "is greater than or equal to |>=", "is less than or equal to |<=", "is greater than |>", "is bigger than |>", "is less than |<", "is smaller than |<",
+                 "is not equal to |!=", "is equal to |==", "is not |!=", "is |==", "est plus grand ou egal a |>=", "est plus petit ou egal a |<=", "est superieur ou egal a |>=", "est inferieur ou egal a |<=",
+                 "est plus grand que |>", "est plus petit que |<", "est superieur a |>", "est inferieur a |<", "est different de |!=", "est egal a |=="] :
+        m est decouper(q, "|")
+        si commence_par(suite, m[0]) : rend (m[1], longueur(decouper(m[0], " ")) - 1)
+    rend ("", 0)
+fonction dire(p: Passeur, a, b): texte :
+    // a si c sinon b
+    q est jusqu_a(p, a, b, "?")
+    si q < b && p.langue != "cahier" :
+        d est jusqu_a(p, q + 1, b, ":")
+        si d < b : rend "si " + condition(p, a, q) + " { " + dire(p, q + 1, d) + " } sinon { " + dire(p, d + 1, b) + " }"
+    si p.langue == "Python" :
+        s est jusqu_a(p, a, b, "if")
+        e est jusqu_a(p, a, b, "else")
+        si s < b && e < b && s > a : rend "si " + condition(p, s + 1, e) + " { " + dire(p, a, s) + " } sinon { " + dire(p, e + 1, b) + " }"
+    // a ** b ; en Python, a / b garde la virgule
+    pour k dans a..b :
+        sg est signe(p, k)
+        si k > a && (sg == "**" || (p.langue == "Python" && sg == "/")) :
+            x est operande_avant(p, k, a)
+            y est operande_apres(p, k, b)
+            devant est si x > a { dire(p, a, x) + " " } sinon { "" }
+            fait est si sg == "**" { "puissance(" + dire(p, x, k) + ", " + dire(p, k + 1, y) + ")" } sinon { "flottant(" + dire(p, x, k) + ") / " + dire(p, k + 1, y) }
+            rend devant + fait + (si y < b { suite_de(p, y, b) } sinon { "" })
+    rend suite_de(p, a, b)
+fonction suite_de(p: Passeur, a, b): texte :
+    r: texte est ""
+    i est a
+    tant que i < b :
+        m est p.l[i]
+        t: texte est m.t
+        pas est 1
+        suit est signe(p, i + 1)
+        si m.g == 3 : t devient "\"" + (si signe(p, i - 1) == "f" && m.colle { regles(t) } sinon { t }) + "\""
+        sinon si m.g == 5 : t devient ""
+        sinon si m.g == 1 :
+            soit (sg, n) = comparaison(p, i, b)
+            si n > 0 && i > a :
+                t devient sg
+                pas devient n
+            sinon si i > a && signe(p, i - 1) == "." :
+                t devient methode_pour(m.t)
+                si t == "longueur" && suit != "(" : t devient "longueur()"
+            sinon si suit == "." && un_de(m.t, "Math math") :
+                pas devient 2
+                t devient ""
+            sinon si suit == "::" :
+                pas devient 2
+                t devient ""
+            sinon si m.t == "vec" && suit == "!" :
+                pas devient 2
+                t devient ""
+            sinon si m.t == "new" :
+                t devient ""
+            sinon :
+                t devient mot_pour(p, m.t, suit)
+        sinon si un_de(t, "&&") : t devient "et"
+        sinon si t == "||" : t devient "ou"
+        sinon si t == "!" : t devient "non"
+        sinon si t == "===" : t devient "=="
+        sinon si t == "!==" || t == "<>" : t devient "!="
+        sinon si t == "//" : t devient "/"
+        sinon si t == "&" && (i == a || un_de(signe(p, i - 1), "( , =")) : t devient ""
+        sinon si t == "(" && un_de(suit, "int float double char") && signe(p, i + 2) == ")" && i + 3 < b :
+            // (float) x
+            y est operande_apres(p, i + 2, b)
+            t devient (si suit == "int" || suit == "char" { "entier(" } sinon { "flottant(" }) + suite_de(p, i + 3, y) + ")"
+            pas devient y - i
+        sinon si t == "{" && un_de(p.langue, "C") :
+            // { 1, 2, 3 } : un tableau
+            t devient "["
+        sinon si t == "}" && un_de(p.langue, "C") :
+            t devient "]"
+        sinon si t == "{" && p.langue == "JavaScript" && genre(p, i + 1) == 1 && signe(p, i + 2) == ":" :
+            t devient "{"
+        si m.g == 1 && p.langue == "JavaScript" && suit == ":" && i > a && un_de(signe(p, i - 1), "{ ,") : t devient "\"" + m.t + "\""
+        // en C et en Rust, un signe seul entre deux valeurs garde ses blancs
+        blanc_ est si m.colle == 0 && r != "" && t != "" { " " } sinon { "" }
+        si un_de(t, "et ou non") && r != "" && !finit_par(r, " ") && !finit_par(r, "(") : blanc_ devient " "
+        si longueur(r) > 0 && finit_par(r, " ") : blanc_ devient ""
+        r devient r + blanc_ + t
+        si un_de(t, "et ou non") : r devient r + " "
+        i += pas
+    rend nettoyer(r)
+// une condition : un oui ou un non seul se compare (« si pret » : « si pret est vrai »)
+fonction condition(p: Passeur, a, b): texte :
+    si signe(p, a) == "(" && apres_groupe(p, a) == b : rend condition(p, a + 1, b - 1)
+    k est a
+    tant que k < b :
+        si un_de(signe(p, k), "&& || and or AND OR et ou ET OU") : rend condition(p, a, k) + (si un_de(bas(signe(p, k)), "&& and et") { " et " } sinon { " ou " }) + condition(p, k + 1, b)
+        k devient si un_de(signe(p, k), "( [ {") { apres_groupe(p, k) } sinon { k + 1 }
+    si b == a + 1 && contient(p.logiques, signe(p, a)) : rend signe(p, a) + " est vrai"
+    si b == a + 1 && un_de(signe(p, a), "true True 1") : rend "1 == 1"
+    si b == a + 2 && un_de(signe(p, a), "! not non NOT") && contient(p.logiques, signe(p, a + 1)) : rend signe(p, a + 1) + " est faux"
+    si un_de(signe(p, a), "! not NOT non") : rend "non (" + condition(p, a + 1, b) + ")"
+    // « si x = 5 »
+    si p.langue == "cahier" :
+        e est jusqu_a(p, a, b, "=")
+        si e < b : rend dire(p, a, e) + " == " + dire(p, e + 1, b)
+    rend dire(p, a, b)
+
+// {x:.2f} : {x:.2}
+fonction regles(t: texte): texte :
+    r: texte est ""
+    ouvert est 0
+    pour i dans 0..longueur(t) :
+        c est car(t, i)
+        si c == '{' : ouvert devient 1
+        si c == ':' && ouvert : ouvert devient 2
+        si !(ouvert == 2 && (c == 'f' || c == 'd') && i + 1 < longueur(t) && car(t, i + 1) == '}') : r devient r + car_texte(c)
+        si c == '}' : ouvert devient 0
+    rend r
+// un nombre écrit, plus un
+fonction plus_un(t: texte): texte rend si est_nombre_ecrit(t) { texte(nombre(t) + 1) } sinon { t + " + 1" }
+fonction est_nombre_ecrit(t: texte) :
+    pour c dans t :
+        si !chiffre_(c) : rend 0
+    rend longueur(t) > 0
+
+// ---- afficher
+// "%d ans", "{} ans" : f"{age} ans"
+fonction forme(p: Passeur, t: texte, valeurs_: texte[]): texte :
+    r: texte est ""
+    i est 0
+    k est 0
+    mis est 0
+    n est longueur(t)
+    tant que i < n :
+        c est car(t, i)
+        c2 est si i + 1 < n { car(t, i + 1) } sinon { 0 }
+        si c == '%' && c2 == '%' :
+            r devient r + "%"
+            i += 2
+        sinon si c == '%' && k < longueur(valeurs_) && (p.langue == "C" || p.langue == "Python") :
+            j est i + 1
+            tant que j < n && !est_lettre(car(t, j)) : j += 1
+            regle est sous_texte(t, i + 1, j)
+            tant que j < n && (car(t, j) == 'l' || car(t, j) == 'h') : j += 1
+            r devient r + "{" + valeurs_[k] + (si contient_texte(regle, ".") { ":" + sous_texte(regle, position(regle, "."), longueur(regle)) } sinon { "" }) + "}"
+            k += 1
+            mis devient 1
+            i devient j + 1
+        sinon si c == '{' && p.langue != "C" :
+            j est i
+            tant que j < n && car(t, j) != '}' : j += 1
+            dedans est sous_texte(t, i + 1, j)
+            si dedans == "" || commence_par(dedans, ":") :
+                v: texte est si k < longueur(valeurs_) { valeurs_[k] } sinon { "" }
+                k += 1
+                dedans devient v + (si finit_par(dedans, "f") { sous_texte(dedans, 0, longueur(dedans) - 1) } sinon si dedans == ":?" { "" } sinon { dedans })
+            r devient r + "{" + dedans + "}"
+            mis devient 1
+            i devient j + 1
+        sinon :
+            r devient r + car_texte(c)
+            i += 1
+    // la fin de la ligne vient d'elle-même
+    tant que finit_par(r, "\\n") : r devient sous_texte(r, 0, longueur(r) - 2)
+    rend (si mis { "f\"" } sinon { "\"" }) + r + "\""
+fonction places(p: Passeur, a, b): entier[] :
+    // les bornes de chaque valeur, entre des virgules
+    r: entier[] est []
+    d est a
+    k est a
+    tant que k <= b :
+        si k == b || signe(p, k) == "," :
+            si k > d :
+                ajouter(r, d)
+                ajouter(r, k)
+            d devient k + 1
+            k += 1
+        sinon : k devient si un_de(signe(p, k), "( [ {") { apres_groupe(p, k) } sinon { k + 1 }
+    rend r
+fonction afficher_(p: Passeur, a, b, format) :
+    l est places(p, a, b)
+    v: texte[] est []
+    bout: texte est "\n"
+    pour k dans 0..longueur(l) / 2 :
+        si signe(p, l[2 * k]) == "end" && signe(p, l[2 * k] + 1) == "=" :
+            bout devient si genre(p, l[2 * k] + 2) == 3 { p.l[l[2 * k] + 2].t } sinon { " " }
+            continuer
+        ajouter(v, si l[2 * k + 1] == l[2 * k] + 1 && genre(p, l[2 * k]) == 3 && !format { "\"" + sans_fin(p.l[l[2 * k]].t) + "\"" } sinon { dire(p, l[2 * k], l[2 * k + 1]) })
+    si longueur(v) == 0 :
+        ligne_de(p, "afficher()")
+        rend
+    si format && genre(p, l[0]) == 3 :
+        t est p.l[l[0]].t
+        enlever(v, 0)
+        ligne_de(p, "afficher " + forme(p, t, v))
+        rend
+    si bout != "\n" && bout != "\\n" :
+        // print(x, end=" ") : sans aller à la ligne
+        t: texte est ""
+        pour k, x dans v : t devient t + (si k > 0 { " " } sinon { "" }) + (si commence_par(x, "\"") { sous_texte(x, 1, longueur(x) - 1) } sinon { "{" + x + "}" })
+        ligne_de(p, "ecrire(f\"" + t + bout + "\")")
+        rend
+    ligne_de(p, "afficher " + joindre(v, ", "))
+fonction sans_fin(t: texte): texte rend si finit_par(t, "\\n") { sous_texte(t, 0, longueur(t) - 2) } sinon { t }
+
+// ---- une phrase simple, de a à b
+fonction ranger_nom(p: Passeur, nom: texte, valeur: texte) :
+    si valeur == "vrai" || valeur == "faux" : ajouter(p.logiques, nom)
+    ligne_de(p, nom + (si est_dit(p, nom) { " devient " } sinon { " est " }) + valeur)
+    dire_nom(p, nom)
+fonction demande_de(p: Passeur, nom: texte, question: texte): texte :
+    // un nombre, si le programme le compare ou le compte
+    en_nombre est 0
+    pour i, m dans p.l :
+        si m.t == nom && m.g == 1 && (un_de(signe(p, i + 1), "< > <= >= * / % -") || un_de(signe(p, i - 1), "< > <= >= * / % -") || (un_de(signe(p, i + 1), "= == +") && genre(p, i + 2) == 2) || bas(signe(p, i + 1)) == "is") : en_nombre devient 1
+    q est si question == "" { "\"" + nom + " ? \"" } sinon { question }
+    rend si en_nombre { "nombre(demander(" + q + ")) sinon 0" } sinon { "demander(" + q + ")" }
+fonction phrase(p: Passeur, a0, b) :
+    a est a0
+    tant que a < b && genre(p, a) == 5 :
+        ligne_de(p, "//" + p.l[a].t)
+        a += 1
+    si a >= b : rend
+    m est signe(p, a)
+    n est bas(m)
+    // afficher
+    si m == "System" && signe(p, a + 2) == "out" : a += 4
+    sinon si m == "console" && signe(p, a + 1) == "." : a += 2
+    sinon si m == "std" && signe(p, a + 1) == "::" : a += 2
+    m devient signe(p, a)
+    n devient bas(m)
+    si un_de(m, "printf println print log puts echo error warn") && un_de(signe(p, a + 1), "( !") :
+        d est si signe(p, a + 1) == "!" { a + 2 } sinon { a + 1 }
+        afficher_(p, d + 1, apres_groupe(p, d) - 1, m == "printf" || signe(p, a + 1) == "!")
+        rend
+    si p.langue == "cahier" && un_de(n, "display print output write ecrire imprimer show affiche") :
+        d est si signe(p, a + 1) == "(" && apres_groupe(p, a + 1) == b { a + 2 } sinon { a + 1 }
+        afficher_(p, d, si d == a + 2 { b - 1 } sinon { b }, 0)
+        rend
+    si p.langue == "cahier" && un_de(n, "input read get lire saisir entrer") && a + 1 < b :
+        d est si signe(p, a + 1) == "(" { a + 2 } sinon { a + 1 }
+        l est places(p, d, si d == a + 2 { b - 1 } sinon { b })
+        question: texte est ""
+        pour k dans 0..longueur(l) / 2 :
+            si genre(p, l[2 * k]) == 3 : question devient dire(p, l[2 * k], l[2 * k + 1])
+            sinon : ranger_nom(p, signe(p, l[2 * k + 1] - 1), demande_de(p, signe(p, l[2 * k + 1] - 1), question))
+        rend
+    si m == "cout" :
+        // cout << "a" << x << endl
+        v: texte[] est []
+        k est a + 1
+        tant que k < b :
+            f est jusqu_a(p, k + 1, b, "<<")
+            si signe(p, f - 1) != "endl" : ajouter(v, dire(p, k + 1, f))
+            k devient f
+        si longueur(v) == 1 && commence_par(v[0], "\"") : ligne_de(p, "afficher \"" + sans_fin(sous_texte(v[0], 1, longueur(v[0]) - 1)) + "\"")
+        sinon :
+            t: texte est ""
+            pour x dans v : t devient t + (si commence_par(x, "\"") { sous_texte(x, 1, longueur(x) - 1) } sinon { "{" + x + "}" })
+            ligne_de(p, "afficher f\"" + sans_fin(t) + "\"")
+        rend
+    si m == "cin" || m == "scanf" :
+        pour k dans a + 1..b :
+            si genre(p, k) == 1 : ranger_nom(p, signe(p, k), demande_de(p, signe(p, k), ""))
+        rend
+    si un_de(n, "return retourner retourne renvoyer") :
+        si p.dans_main && p.prof == 0 : rend
+        ligne_de(p, "rend " + (si a + 1 < b { dire(p, a + 1, b) } sinon { "" }))
+        rend
+    si un_de(n, "break exit") : ligne_de(p, "arrêter")
+    sinon si un_de(m, "continue") : ligne_de(p, "continuer")
+    sinon si un_de(m, "pass using import from package use begin BEGIN") : rend
+    sinon si un_de(n, "set let") && jusqu_a(p, a, b, "to TO à") < b && p.langue == "cahier" :
+        k est jusqu_a(p, a, b, "to TO à")
+        ranger_nom(p, dire(p, a + 1, k), dire(p, k + 1, b))
+    sinon : declarer(p, a, b)
+fonction est_type(t: texte) rend un_de(t, "int float double char bool boolean long short unsigned signed const final static auto let var mut String string size_t constexpr i32 i64 u8 u32 u64 f32 f64 usize public private void")
+// int x = 3, y; let x = 3; x = x + 1; x++; f(x)
+fonction declarer(p: Passeur, a0, b) :
+    a est a0
+    typee est 0
+    texte_ est 0
+    virgule est 0
+    tant que a < b - 1 && est_type(signe(p, a)) :
+        si un_de(signe(p, a), "String string") : texte_ devient 1
+        si un_de(signe(p, a), "float double f32 f64") : virgule devient 1
+        si signe(p, a) == "char" : texte_ devient 1
+        a += 1
+        typee devient 1
+        si signe(p, a) == "*" : a += 1
+    si typee :
+        l est places(p, a, b)
+        pour q dans 0..longueur(l) / 2 : declarer_un(p, l[2 * q], l[2 * q + 1], texte_, virgule)
+        rend
+    e est jusqu_a(p, a, b, "= := <- ← devient")
+    si e < b && e > a :
+        si e == a + 1 && genre(p, a) == 1 :
+            si signe(p, e + 1) == "input" || signe(p, e + 1) == "prompt" : ajouter(p.textes, signe(p, a))
+            ranger_nom(p, signe(p, a), dire(p, e + 1, b))
+        sinon : ligne_de(p, dire(p, a, e) + " devient " + dire(p, e + 1, b))
+        rend
+    si un_de(signe(p, b - 1), "++ --") :
+        ligne_de(p, dire(p, a, b - 1) + (si signe(p, b - 1) == "++" { " += 1" } sinon { " -= 1" }))
+        rend
+    si un_de(signe(p, a), "++ --") :
+        ligne_de(p, dire(p, a + 1, b) + (si signe(p, a) == "++" { " += 1" } sinon { " -= 1" }))
+        rend
+    ligne_de(p, dire(p, a, b))
+fonction declarer_un(p: Passeur, a, b, texte_, virgule) :
+    nom est signe(p, a)
+    si nom == "" || genre(p, a) != 1 : rend
+    e est jusqu_a(p, a, b, "=")
+    si e < b :
+        si texte_ && genre(p, e + 1) == 3 : ajouter(p.textes, nom)
+        ranger_nom(p, nom, dire(p, e + 1, b))
+        rend
+    si signe(p, a + 1) == "[" :
+        taille est dire(p, a + 2, apres_groupe(p, a + 1) - 1)
+        ranger_nom(p, nom, "[" + (si virgule { "0.0" } sinon si texte_ { "\"\"" } sinon { "0" }) + "; " + taille + "]")
+        rend
+    // sans valeur : si elle en reçoit une plus bas, au même étage, c'est là qu'elle sera dite
+    n est 0
+    k est b
+    tant que k < longueur(p.l) && n >= 0 :
+        si signe(p, k) == "{" : n += 1
+        si signe(p, k) == "}" : n -= 1
+        si genre(p, k) == 1 && signe(p, k) == nom :
+            si n == 0 && (signe(p, k + 1) == "=" || (k > 0 && un_de(signe(p, k - 1), "& >>"))) && !un_de(signe(p, k - 1), "( ,") : rend
+            arreter
+        k += 1
+    ranger_nom(p, nom, si virgule { "0.0" } sinon si texte_ { "\"\"" } sinon { "0" })
+
+// ---- les langues à accolades : une instruction ; rend la place qui suit la sienne
+fonction bloc_(p: Passeur, i) :
+    p.prof += 1
+    avant est longueur(p.r)
+    k est i
+    si signe(p, i) == "{" :
+        f est apres_groupe(p, i) - 1
+        k devient i + 1
+        tant que k < f : k devient instruction(p, k)
+        k devient f + 1
+    sinon : k devient instruction(p, i)
+    vide_ est 1
+    pour q dans avant..longueur(p.r) :
+        si !commence_par(nettoyer(p.r[q]), "//") : vide_ devient 0
+    si vide_ : ligne_de(p, "afficher \"\"")
+    p.prof -= 1
+    rend k
+fonction tete_de(p: Passeur, i): (entier, entier, entier) :
+    // « if (c) { », « if c { » : la condition de a à b, le corps en c
+    si signe(p, i + 1) == "(" :
+        g est apres_groupe(p, i + 1)
+        si p.langue != "Rust" || signe(p, g) == "{" : rend (i + 2, g - 1, g)
+    b est jusqu_a_accolade(p, i + 1)
+    rend (i + 1, b, b)
+fonction jusqu_a_accolade(p: Passeur, i) :
+    k est i
+    tant que k < longueur(p.l) && signe(p, k) != "{" : k devient si un_de(signe(p, k), "( [") { apres_groupe(p, k) } sinon { k + 1 }
+    rend k
+fonction instruction(p: Passeur, i) :
+    p.compte += 1
+    si genre(p, i) == 5 :
+        ligne_de(p, "//" + p.l[i].t)
+        rend i + 1
+    m est signe(p, i)
+    si un_de(m, "; }") : rend i + 1
+    si m == "{" :
+        p.prof -= 1
+        k est bloc_(p, i)
+        p.prof += 1
+        rend k
+    si m == "if" :
+        soit (a, b, c) = tete_de(p, i)
+        ligne_de(p, "si " + condition(p, a, b) + " :")
+        k est bloc_(p, c)
+        tant que signe(p, k) == "else" :
+            si signe(p, k + 1) == "if" :
+                soit (a2, b2, c2) = tete_de(p, k + 1)
+                ligne_de(p, "sinon si " + condition(p, a2, b2) + " :")
+                k devient bloc_(p, c2)
+            sinon :
+                ligne_de(p, "sinon :")
+                k devient bloc_(p, k + 1)
+        rend k
+    si m == "while" :
+        soit (a, b, c) = tete_de(p, i)
+        ligne_de(p, "tant que " + condition(p, a, b) + " :")
+        rend bloc_(p, c)
+    si m == "loop" :
+        ligne_de(p, "tant que 1 == 1 :")
+        rend bloc_(p, i + 1)
+    si m == "do" :
+        ligne_de(p, "répéter :")
+        k est bloc_(p, i + 1)
+        si signe(p, k) == "while" :
+            g est apres_groupe(p, k + 1)
+            ligne_de(p, "jusqu'à non (" + condition(p, k + 2, g - 1) + ")")
+            rend g
+        rend k
+    si m == "for" : rend boucle_pour(p, i)
+    si m == "switch" || m == "match" :
+        soit (a, b, c) = tete_de(p, i)
+        ligne_de(p, dire(p, a, b) + " ?")
+        p.prof += 1
+        f est apres_groupe(p, c) - 1
+        k est c + 1
+        tant que k < f : k devient un_cas(p, k, f)
+        p.prof -= 1
+        rend f + 1
+    // une fonction : (types) nom ( … ) {
+    d est i
+    tant que (est_type(signe(p, d)) && signe(p, d + 1) != "(") || un_de(signe(p, d), "function fn async pub export") || (signe(p, d) == "*" && d > i) || (genre(p, d) == 1 && genre(p, d + 1) == 1 && p.langue == "C" && !un_de(signe(p, d), "return else new")) : d += 1
+    si genre(p, d) == 1 && signe(p, d + 1) == "(" && (d > i || (p.prof == 0 && signe(p, apres_groupe(p, d + 1)) == "{")) :
+        g est apres_groupe(p, d + 1)
+        c est jusqu_a_accolade(p, g)
+        si c < longueur(p.l) && (c == g || un_de(signe(p, g), "-> :")) : rend une_fonction(p, d, g, c)
+        si signe(p, g) == ";" && est_type(signe(p, i)) : rend g + 1          // « int f(int a); » : l'annonce d'une fonction
+    si un_de(m, "class struct public") && signe(p, jusqu_a_accolade(p, i)) == "{" && jusqu_a(p, i, longueur(p.l), ";") > jusqu_a_accolade(p, i) :
+        // une classe autour de main : son dedans seul
+        rend jusqu_a_accolade(p, i) + 1
+    // une instruction simple : jusqu'au « ; » (en JavaScript, la fin de la ligne suffit)
+    k est i
+    tant que k < longueur(p.l) && !un_de(signe(p, k), "; }") && !(k > i && p.langue != "C" && p.l[k].ligne != p.l[k - 1].ligne && !un_de(signe(p, k), ". + , ) ] }") && !un_de(signe(p, k - 1), ", ( [ { + = .")) :
+        k devient si un_de(signe(p, k), "( [ {") { apres_groupe(p, k) } sinon { k + 1 }
+    si signe(p, k) != ";" && p.langue == "Rust" && signe(p, k) == "}" && p.prof > 0 && !est_type(m) && jusqu_a(p, i, k, "= += -= !") == k : ligne_de(p, "rend " + dire(p, i, k))
+    sinon : phrase(p, i, k)
+    rend max(k + (signe(p, k) == ";"), i + 1)
+fonction un_cas(p: Passeur, i, f) :
+    si genre(p, i) == 5 || un_de(signe(p, i), "; ,") : rend i + 1
+    etiquette: texte est ""
+    k est i
+    tant que un_de(signe(p, k), "case default") || p.langue == "Rust" :
+        d est jusqu_a(p, k, f, ": =>")
+        v est si un_de(signe(p, k), "default _") { "autre" } sinon { dire(p, si signe(p, k) == "case" { k + 1 } sinon { k }, d) }
+        etiquette devient etiquette + (si etiquette == "" { "" } sinon { ", " }) + v
+        k devient d + 1
+        si p.langue == "Rust" : arreter
+    si k == i : rend i + 1
+    ligne_de(p, etiquette + " :")
+    p.prof += 1
+    si p.langue == "Rust" :
+        si signe(p, k) == "{" :
+            p.prof -= 1
+            k devient bloc_(p, k)
+            p.prof += 1
+        sinon :
+            d est jusqu_a(p, k, f, ",")
+            phrase(p, k, d)
+            k devient d
+    sinon :
+        tant que k < f && !un_de(signe(p, k), "case default") :
+            si signe(p, k) == "break" : k += 2
+            sinon : k devient instruction(p, k)
+    p.prof -= 1
+    rend k
+fonction une_fonction(p: Passeur, d, g, c) :
+    nom est signe(p, d)
+    dits_ est p.dits
+    si nom == "main" :
+        p.dans_main devient 1
+        p.dits devient concatener(p.dits, [])
+        p.prof -= 1
+        k est bloc_(p, c)
+        p.prof += 1
+        p.dans_main devient 0
+        p.dits devient dits_
+        rend k
+    l est places(p, d + 2, g - 1)
+    noms: texte[] est []
+    pour q dans 0..longueur(l) / 2 : ajouter(noms, nom_du_parametre(p, l[2 * q], l[2 * q + 1]))
+    p.dits devient concatener(noms, [])
+    ligne_de(p, "fonction " + nom + "(" + joindre(noms, ", ") + ") :")
+    main_ est p.dans_main
+    p.dans_main devient 0
+    k est bloc_(p, c)
+    p.dans_main devient main_
+    p.dits devient dits_
+    rend k
+fonction nom_du_parametre(p: Passeur, a, b): texte :
+    // « int a », « a: i32 », « float t[] », « a = 3 »
+    e est jusqu_a(p, a, b, ": = [")
+    r: texte est ""
+    pour k dans a..e :
+        si genre(p, k) == 1 && !est_type(signe(p, k)) : r devient signe(p, k)
+    si signe(p, e) == "=" : r devient r + " = " + dire(p, e + 1, b)
+    rend r
+fonction boucle_pour(p: Passeur, i) :
+    si signe(p, i + 1) != "(" :
+        // Rust : for x in 0..n { … }
+        b est jusqu_a_accolade(p, i)
+        s est jusqu_a(p, i, b, "in")
+        dire_nom(p, signe(p, i + 1))
+        ligne_de(p, "pour " + dire(p, i + 1, s) + " dans " + remplacer(dire(p, s + 1, b), ".iter()", "") + " :")
+        rend bloc_(p, b)
+    g est apres_groupe(p, i + 1)
+    a est i + 2
+    s est jusqu_a(p, a, g - 1, "of in :")
+    si s < g - 1 && jusqu_a(p, a, g - 1, ";") == g - 1 :
+        ligne_de(p, "pour " + signe(p, s - 1) + " dans " + dire(p, s + 1, g - 1) + " :")
+        rend bloc_(p, g)
+    p1 est jusqu_a(p, a, g - 1, ";")
+    p2 est jusqu_a(p, p1 + 1, g - 1, ";")
+    d est a
+    tant que d < p1 && est_type(signe(p, d)) : d += 1
+    nom est signe(p, d)
+    cmp_ est signe(p, p1 + 2)
+    pas_ est p2 + 1
+    par: texte est ""
+    sens est 0
+    si signe(p, pas_) == nom && signe(p, pas_ + 1) == "++" || signe(p, pas_) == "++" : sens devient 1
+    si signe(p, pas_) == nom && signe(p, pas_ + 1) == "--" || signe(p, pas_) == "--" : sens devient -1
+    si signe(p, pas_) == nom && signe(p, pas_ + 1) == "+=" :
+        sens devient 1
+        par devient " par " + dire(p, pas_ + 2, g - 1)
+    si signe(p, d + 1) == "=" && signe(p, p1 + 1) == nom && un_de(cmp_, "< <= > >=") && sens != 0 && (sens > 0) == un_de(cmp_, "< <=") :
+        de est dire(p, d + 2, p1)
+        a_ est dire(p, p1 + 3, p2)
+        dire_nom(p, nom)
+        si sens > 0 && cmp_ == "<" : ligne_de(p, "pour " + nom + " dans " + de + ".." + a_ + par + " :")
+        sinon si sens > 0 : ligne_de(p, "pour " + nom + " de " + de + " à " + a_ + par + " :")
+        sinon si cmp_ == ">=" : ligne_de(p, "pour " + nom + " dans " + a_ + "..=" + de + " par -1 :")
+        sinon : ligne_de(p, "pour " + nom + " dans " + plus_un(a_) + "..=" + de + " par -1 :")
+        rend bloc_(p, g)
+    // une boucle à elle : « tant que »
+    phrase(p, a, p1)
+    ligne_de(p, "tant que " + condition(p, p1 + 1, p2) + " :")
+    k est bloc_(p, g)
+    p.prof += 1
+    phrase(p, p2 + 1, g - 1)
+    p.prof -= 1
+    rend k
+
+// ---- Python, et le cahier : ligne par ligne
+// la ligne qui commence en i finit en… (les crochets ouverts la continuent)
+fonction fin_de_la_ligne(p: Passeur, i) :
+    k est i
+    tant que k < longueur(p.l) && (k == i || p.l[k].ligne == p.l[k - 1].ligne) : k devient si un_de(signe(p, k), "( [ {") { max(k + 1, apres_groupe(p, k)) } sinon { k + 1 }
+    rend min(k, longueur(p.l))
+fonction boucle_en_ligne(p: Passeur, a, b) :
+    // for x in range(a, b, c): ; FOR i = 1 TO 10 ; pour chaque
+    s est jusqu_a(p, a, b, "in IN dans")
+    si s < b :
+        noms est dire(p, a + 1, s)
+        pour k dans a + 1..s :
+            si genre(p, k) == 1 : dire_nom(p, signe(p, k))
+        si signe(p, s + 1) == "range" && signe(p, s + 2) == "(" :
+            l est places(p, s + 3, apres_groupe(p, s + 2) - 1)
+            v: texte[] est []
+            pour q dans 0..longueur(l) / 2 : ajouter(v, dire(p, l[2 * q], l[2 * q + 1]))
+            si longueur(v) == 1 : ligne_de(p, "pour " + noms + " dans 0.." + v[0] + " :")
+            sinon si longueur(v) == 2 : ligne_de(p, "pour " + noms + " dans " + v[0] + ".." + v[1] + " :")
+            sinon si v[2] == "-1" : ligne_de(p, "pour " + noms + " dans " + plus_un(v[1]) + "..=" + v[0] + " par -1 :")
+            sinon si commence_par(v[2], "-") && est_nombre_ecrit(v[0]) && est_nombre_ecrit(v[1]) : ligne_de(p, "pour " + noms + " de " + v[0] + " à " + plus_un(v[1]) + " par " + sous_texte(v[2], 1, longueur(v[2])) + " :")
+            sinon : ligne_de(p, "pour " + noms + " dans " + v[0] + ".." + v[1] + " par " + v[2] + " :")
+            rend
+        si signe(p, s + 1) == "enumerate" : ligne_de(p, "pour " + noms + " dans " + dire(p, s + 3, b - 1) + " :")
+        sinon : ligne_de(p, "pour " + (si commence_par(bas(noms), "each ") { sous_texte(noms, 5, longueur(noms)) } sinon { noms }) + " dans " + remplacer(dire(p, s + 1, b), ".items()", "") + " :")
+        rend
+    e est jusqu_a(p, a, b, "= from FROM de DE De ← <-")
+    t est jusqu_a(p, a, b, "to TO à À a A jusqu")
+    dire_nom(p, signe(p, a + 1))
+    f est jusqu_a(p, a, b, "step STEP par pas by")
+    ligne_de(p, "pour " + signe(p, a + 1) + " de " + dire(p, e + 1, t) + " à " + dire(p, t + 1, f) + (si f < b { " par " + dire(p, f + 1, b) } sinon { "" }) + " :")
+fonction lignes_(p: Passeur) :
+    n est longueur(p.l)
+    cahier est p.langue == "cahier"
+    // un cahier qui ferme ses blocs (« END IF », « fin si ») : l'étage se compte ; sinon, la marge le dit
+    ferme est 0
+    pour i, m dans p.l :
+        si cahier && (i == 0 || p.l[i - 1].ligne != m.ligne || signe(p, i - 1) == "{") && un_de(bas(m.t), "end fin endif endwhile endfor next wend until") : ferme devient 1
+    marges: entier[] est [0]
+    dehors_: texte[] est []                      // les noms dits hors de la fonction où l'on est
+    dedans_ est -1                               // son étage (-1 : dans aucune)
+    i est 0
+    fonctions_ est 0
+    tant que i < n :
+        f est fin_de_la_ligne(p, i)
+        // la remarque au bout de la ligne
+        b est f
+        fin_ est ""
+        tant que b > i && genre(p, b - 1) == 5 && b - 1 > i :
+            b -= 1
+            fin_ devient "   //" + p.l[b].t
+        marge est p.l[i].col
+        si !ferme :
+            tant que longueur(marges) > 1 && marge < dernier(marges) : retirer(marges)
+            si marge > dernier(marges) : ajouter(marges, marge)
+            p.prof devient longueur(marges) - 1
+        si dedans_ >= 0 && p.prof <= dedans_ :
+            p.dits devient dehors_
+            dedans_ devient -1
+        a est i
+        si signe(p, a) == "{" && signe(p, b - 1) == "}" :
+            a += 1
+            b -= 1
+        si signe(p, b - 1) == ";" : b -= 1
+        m est bas(signe(p, a))
+        m2 est bas(signe(p, a + 1))
+        i devient f
+        si genre(p, a) == 5 :
+            ligne_de(p, "//" + p.l[a].t)
+            continuer
+        deux_points est si signe(p, b - 1) == ":" || (cahier && un_de(bas(signe(p, b - 1)), "then alors do faire")) { b - 1 } sinon { b }
+        avant est longueur(p.r)
+        si cahier && (un_de(m, "endif endwhile endfor endfunction next wend stop") || (un_de(m, "end fin") && (b <= a + 3))) :
+            p.prof devient max(p.prof - 1, 0)
+        sinon si cahier && un_de(m, "until") && ferme :
+            p.prof devient max(p.prof - 1, 0)
+            ligne_de(p, "jusqu'à " + condition(p, a + 1, b))
+        sinon si cahier && (un_de(m, "begin debut start algorithme algorithm program variables variable var") && (b <= a + 2 || un_de(m, "algorithme algorithm program variables"))) : rend_rien()
+        sinon si m == "else" && m2 == "if" || m == "sinon" && m2 == "si" || un_de(m, "elif elseif") :
+            si ferme : p.prof -= 1
+            d est si un_de(m, "elif elseif") { a + 1 } sinon { a + 2 }
+            ligne_de(p, "sinon si " + condition(p, d, deux_points) + " :")
+            si ferme : p.prof += 1
+        sinon si un_de(m, "else sinon otherwise") || (cahier && un_de(m, "ou or") && b == a + 1) :
+            si ferme : p.prof -= 1
+            ligne_de(p, "sinon :")
+            si ferme : p.prof += 1
+            si b > a + 1 && deux_points != a + 1 && signe(p, a + 1) != ":" :
+                p.prof += 1 - ferme
+                phrase(p, a + 1, b)
+                p.prof -= 1 - ferme
+        sinon si un_de(m, "if si") || (un_de(m, "while") && !(cahier && b == a + 1)) || (m == "tant" && m2 == "que") || m == "tantque" :
+            d est si m == "tant" { a + 2 } sinon { a + 1 }
+            c est si cahier || p.langue == "Python" { min(jusqu_a(p, d, b, "then THEN Then alors : do DO faire"), deux_points) } sinon { deux_points }
+            ligne_de(p, (si un_de(m, "if si") { "si " } sinon { "tant que " }) + condition(p, d, c) + " :")
+            si c + 1 < b :
+                // sur la même ligne : « if x > 3: print(x) »
+                p.prof += 1
+                s est jusqu_a(p, c + 1, b, "else ELSE Else sinon")
+                phrase(p, c + 1, s)
+                si s < b :
+                    p.prof -= 1
+                    ligne_de(p, "sinon :")
+                    p.prof += 1
+                    phrase(p, s + 1, b)
+                p.prof -= 1
+            sinon si ferme : p.prof += 1
+        sinon si un_de(m, "for pour") :
+            boucle_en_ligne(p, a, si signe(p, b - 1) == ":" || un_de(bas(signe(p, b - 1)), "do faire") { b - 1 } sinon { b })
+            si ferme : p.prof += 1
+        sinon si cahier && un_de(m, "repeat repeter do") && b <= a + 2 :
+            ligne_de(p, "répéter :")
+            si ferme : p.prof += 1
+        sinon si un_de(m, "def function fonction procedure sub") || (genre(p, a) == 1 && signe(p, a + 1) == "(" && apres_groupe(p, a + 1) >= deux_points && cahier && tete_d_un_corps(p, a, f, ferme) && !un_de(m, "display print output write input read")) :
+            d est si signe(p, a + 1) == "(" { a } sinon { a + 1 }
+            l est places(p, d + 2, apres_groupe(p, d + 1) - 1)
+            noms: texte[] est []
+            pour q dans 0..longueur(l) / 2 : ajouter(noms, nom_du_parametre(p, l[2 * q], l[2 * q + 1]))
+            dehors_ devient p.dits
+            dedans_ devient p.prof
+            p.dits devient concatener(noms, [])
+            ligne_de(p, "fonction " + signe(p, d) + "(" + joindre(noms, ", ") + ") :")
+            ajouter(p.appels, signe(p, d) + "|" + texte(longueur(noms)))
+            si ferme : p.prof += 1
+            fonctions_ devient 1
+        sinon : phrase(p, a, b)
+        si fin_ != "" && longueur(p.r) == avant + 1 : p.r[avant] devient p.r[avant] + fin_
+fonction rend_rien() :
+    rend
+// « compare(A, B) », puis des lignes en retrait : c'est la tête d'une fonction
+fonction tete_d_un_corps(p: Passeur, a, f, ferme) :
+    si f >= longueur(p.l) : rend 0
+    rend p.l[f].col > p.l[a].col && (a == 0 || p.l[a].col <= p.l[a - 1].col)
+
+fonction passer(t: texte): Passage :
+    langue est langue_de(t)
+    si langue == "" : rend Passage { langue: "", texte: t }
+    p est Passeur { l: les_mots(t, langue), langue: langue, r: [], prof: 0, dits: [], logiques: [], textes: [], appels: [], dans_main: 0, compte: 0 }
+    si un_de(langue, "C JavaScript Rust") :
+        i est 0
+        tant que i < longueur(p.l) : i devient max(instruction(p, i), i + 1)
+    sinon : lignes_(p)
+    // une fonction que rien n'appelle : un exemple de son appel, pour qu'il se passe quelque chose
+    pour x dans p.appels :
+        m est decouper(x, "|")
+        fois est 0
+        pour q, y dans p.l :
+            si y.t == m[0] && y.g == 1 && signe(p, q + 1) == "(" : fois += 1
+        si fois < 2 :
+            v: texte[] est []
+            pour k dans 0..nombre(m[1]) : ajouter(v, texte(5 - 2 * (k % 2) + k / 2))
+            ajouter(p.r, "")
+            ajouter(p.r, m[0] + "(" + joindre(v, ", ") + ")" + (si longueur(v) > 0 { "   // un exemple : changez ces nombres" } sinon { "" }))
+    nom_ est si langue == "cahier" { "un cahier de cours" } sinon { langue }
+    rend Passage { langue: nom_, texte: joindre(p.r, "\n") + "\n" }

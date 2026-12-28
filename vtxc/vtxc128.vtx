@@ -4202,7 +4202,7 @@ fonction h_utile(p: Phr) {
                 && (h_op(p, i - 1, "{ } ;") || h_neuve(p, i)) && !h_de_place(x.texte) {
             retour 1;                             // deux mots de suite au début d'une phrase
         }
-        si x.genre == 1 && pile.n > 0 && elem(pile, pile.n - 1) == 1 && h_op(p, i + 1, "[ - ! ~") && !h_neuve(p, i + 1)
+        si x.genre == 1 && pile.n > 0 && elem(pile, pile.n - 1) == 1 && (h_op(p, i + 1, "[ - ! ~") || h_kw(p, i + 1, "si selon")) && !h_neuve(p, i + 1)
                 && (h_op(p, i - 1, "{ } ;") || h_neuve(p, i)) && (h_dans(x.texte, "afficher ecrire") || table_lire(K_PHR_F, x.texte) != 0) {
             retour 1;                             // 0.960 : afficher [1, 2]
         }
@@ -6009,6 +6009,30 @@ fonction h_phrase(p: Phr, i, valeur, court) {
         h_voir(p, x.texte, l);
         retour h_fin(p, f, 0, 0);
     }
+    // 0.960 : (a, b) est f() : plusieurs noms dits d'un coup
+    si jeton_op(x, "(") && h_groupe(p, i) + 2 < f && h_mot(p, h_groupe(p, i) + 1, "est") {
+        soit g = h_groupe(p, i);
+        soit noms = g > i + 2;
+        pour j dans i + 1..g {
+            si (j - i) % 2 == 1 { noms = noms && h_id(p, j); } sinon { noms = noms && h_op(p, j, ","); }
+        }
+        si noms {
+            pour j dans i + 1..g {
+                si h_id(p, j) && h_ligne_de(p, h_j(p, j).texte) != 0 - 1 && !h_mot(p, j, "_") {
+                    h_deja(p, j, h_j(p, j).texte, 0);
+                    retour f;
+                }
+            }
+            h_mettre(p, "soit", l, 0, 0, 0);
+            h_copier(p, i, g + 1);
+            h_mettre(p, "=", l, 0, 0, 0);
+            h_valeur(p, g + 2, f);
+            pour j dans i + 1..g {
+                si h_id(p, j) && !h_mot(p, j, "_") { h_voir(p, h_j(p, j).texte, l); }
+            }
+            retour h_fin(p, f, 0, 0);
+        }
+    }
     si jeton_id(x, "tableau") && h_id(p, i + 1) {
         h_voir(p, h_j(p, i + 1).texte, l);
         h_expr(p, i, f);
@@ -6083,7 +6107,7 @@ fonction h_phrase(p: Phr, i, valeur, court) {
         retour g;
     }
     // 0.960 : « afficher [1, 2] », « afficher -x », « afficher (1 + 2) * 3 » : ce qui suit le nom d'une fonction lui est donné
-    soit suit = i + 1 < f && (h_valeur_ici(p, i + 1) || h_op(p, i + 1, "[ - ! ~"));
+    soit suit = i + 1 < f && (h_valeur_ici(p, i + 1) || h_op(p, i + 1, "[ - ! ~") || (h_kw(p, i + 1, "si selon") && h_dans(x.texte, "afficher ecrire")));
     si i + 1 < f && h_op(p, i + 1, "(") && h_op(p, h_groupe(p, i + 1) + 1, ", + - * / % & | ^ << >> == != < > <= >= && ||") && h_groupe(p, i + 1) + 1 < f {
         suit = 1;
     }
@@ -45845,6 +45869,118 @@ fonction a_des_modules(c: Ctx) {
     retour 0;
 }
 
+// le module nommé sur la ligne que ligne_import vient de lire (c.imp_alias, c.emp_…), à la place de cette ligne
+fonction importer_un(c: Ctx, nom, dossier, affiche) {
+    soit ch = normaliser(joindre(dossier, nom));
+    soit montre = nom;
+    si affiche != 0 {
+        montre = normaliser(joindre(dossier_de(affiche), nom));
+    }
+    si c.emp_vu {
+        verifier_empreinte(c, ch, montre, c.emp_att);
+    }
+    // 0.859n : un fichier est lu une fois par nom de module (« comme NOM ») ; voir modules
+    // (une fois par chaîne de noms de modules : g1 et g2, deux copies, chacune avec ses propres modules)
+    soit al = c.imp_alias;
+    soit chaine = c.imp_chaine;
+    soit nch = liste();
+    si chaine != 0 {
+        ajouter_texte(nch, chaine);
+    }
+    si al != 0 {
+        ajouter(nch, 1);
+        ajouter_texte(nch, al);
+    }
+    soit cle = liste();
+    ajouter_texte(cle, ch);
+    ajouter(cle, 2);
+    pour q dans 0..nch.n {
+        ajouter(cle, elem(nch, q));
+    }
+    soit ck = texte_de(cle, 0, cle.n);
+    // 0.956 : un module que le programme (ou un module autour) a déjà importé sous ce nom est le même : on le partage
+    soit partage = 0;
+    si al != 0 && chaine != 0 {
+        pour q2 dans 0..longueur(chaine) {
+            si car(chaine, q2) == 1 {
+                soit cl2 = liste();
+                ajouter_texte(cl2, ch);
+                ajouter(cl2, 2);
+                pour q3 dans 0..q2 {
+                    ajouter(cl2, car(chaine, q3));
+                }
+                ajouter(cl2, 1);
+                ajouter_texte(cl2, al);
+                si deja_vu(c, texte_de(cl2, 0, cl2.n)) {
+                    partage = 1;
+                }
+            }
+        }
+    }
+    si !partage && !deja_vu(c, ck) && c.erreur == 0 {
+        ajouter(c.vus, ck);
+        si al != 0 {
+            ajouter_texte(c.src, "__module ");
+            ajouter_texte(c.src, al);
+            ajouter_texte(c.src, "; ");
+        }
+        c.imp_chaine = texte_de(nch, 0, nch.n);
+        charger_source(c, ch, montre, dossier_de(ch));
+        c.imp_chaine = chaine;
+        si al != 0 {
+            // la fin au début de la ligne qui suit (les lignes ne changent pas)
+            ajouter_texte(c.src, "__fin_module; ");
+        }
+    } sinon {
+        // (0.939 : déjà lu : une ligne vide à sa place, comme vtx128.py ; 0.956 : partagé : ce fichier-ci lui donne aussi ce nom, un module vide)
+        si al != 0 {
+            ajouter_texte(c.src, "__module ");
+            ajouter_texte(c.src, al);
+            ajouter_texte(c.src, "; __fin_module; ");
+        }
+        ajouter(c.src, 10);
+        c.nlignes = c.nlignes + 1;
+    }
+}
+// 0.960 : l'ordre des « importer » ne compte plus. « carte.vtx » importe « su.vtx » comme su, et le programme aussi, plus bas : c'est le même
+// module (section 45), il est donc lu le premier. (Avant : deux copies, et « cette région recouvre la région… ».)
+fonction importe_t_il(c: Ctx, chemin, cherche, al, vus: Liste) {
+    pour k dans 0..vus.n {
+        si egal(elem(vus, k), chemin) { retour 0; }
+    }
+    ajouter(vus, chemin);
+    soit t = lire_fichier(chemin);
+    si t == nul { retour 0; }
+    soit i = 0;
+    tantque i < t.n {
+        soit fin = i;
+        tantque fin < t.n && elem(t, fin) != 10 { fin = fin + 1; }
+        soit nom = ligne_import(c, t, i, fin);
+        si nom != 0 && !c.emp_seul {
+            soit ch = normaliser(joindre(dossier_de(chemin), nom));
+            soit al2 = c.imp_alias;
+            si al2 != 0 && egal(al2, al) && egal(ch, cherche) { retour 1; }
+            si importe_t_il(c, ch, cherche, al, vus) { retour 1; }
+        }
+        i = fin + 1;
+    }
+    retour 0;
+}
+fonction importer_avant(c: Ctx, t: Liste, i, dossier, affiche, chemin) {
+    tantque i < t.n && c.erreur == 0 {
+        soit fin = i;
+        tantque fin < t.n && elem(t, fin) != 10 { fin = fin + 1; }
+        soit nom = ligne_import(c, t, i, fin);
+        si nom != 0 && c.imp_alias != 0 && !c.emp_seul && !c.emp_vu {
+            soit al = c.imp_alias;
+            si importe_t_il(c, chemin, normaliser(joindre(dossier, nom)), al, liste()) {
+                nom = ligne_import(c, t, i, fin);
+                importer_un(c, nom, dossier, affiche);
+            }
+        }
+        i = fin + 1;
+    }
+}
 // Range le fichier dans c.src ; chaque ligne « importer "x.vtx"; » est remplacée par le fichier (une fois par fichier)
 fonction charger_source(c: Ctx, chemin, affiche, dossier) {
     soit t = lire_fichier(chemin);
@@ -45907,76 +46043,13 @@ fonction charger_lignes(c: Ctx, t: Liste, chemin, affiche, dossier) {
             nom = chercher_empreinte(c, dossier, c.emp_att);
         }
         si nom != 0 {
-            soit ch = normaliser(joindre(dossier, nom));
-            soit montre = nom;
-            si affiche != 0 {
-                montre = normaliser(joindre(dossier_de(affiche), nom));
+            soit al0 = c.imp_alias;
+            si al0 != 0 && !assemble {
+                importer_avant(c, t, fin + 1, dossier, affiche, normaliser(joindre(dossier, nom)));
+                nom = ligne_import(c, t, i, fin);                // (elle a relu d'autres lignes)
+                si c.emp_seul { nom = chercher_empreinte(c, dossier, c.emp_att); }
             }
-            si c.emp_vu {
-                verifier_empreinte(c, ch, montre, c.emp_att);
-            }
-            // 0.859n : un fichier est lu une fois par nom de module (« comme NOM ») ; voir modules
-            // (une fois par chaîne de noms de modules : g1 et g2, deux copies, chacune avec ses propres modules)
-            soit al = c.imp_alias;
-            soit chaine = c.imp_chaine;
-            soit nch = liste();
-            si chaine != 0 {
-                ajouter_texte(nch, chaine);
-            }
-            si al != 0 {
-                ajouter(nch, 1);
-                ajouter_texte(nch, al);
-            }
-            soit cle = liste();
-            ajouter_texte(cle, ch);
-            ajouter(cle, 2);
-            pour q dans 0..nch.n {
-                ajouter(cle, elem(nch, q));
-            }
-            soit ck = texte_de(cle, 0, cle.n);
-            // 0.956 : un module que le programme (ou un module autour) a déjà importé sous ce nom est le même : on le partage
-            soit partage = 0;
-            si al != 0 && chaine != 0 {
-                pour q2 dans 0..longueur(chaine) {
-                    si car(chaine, q2) == 1 {
-                        soit cl2 = liste();
-                        ajouter_texte(cl2, ch);
-                        ajouter(cl2, 2);
-                        pour q3 dans 0..q2 {
-                            ajouter(cl2, car(chaine, q3));
-                        }
-                        ajouter(cl2, 1);
-                        ajouter_texte(cl2, al);
-                        si deja_vu(c, texte_de(cl2, 0, cl2.n)) {
-                            partage = 1;
-                        }
-                    }
-                }
-            }
-            si !partage && !deja_vu(c, ck) && c.erreur == 0 {
-                ajouter(c.vus, ck);
-                si al != 0 {
-                    ajouter_texte(c.src, "__module ");
-                    ajouter_texte(c.src, al);
-                    ajouter_texte(c.src, "; ");
-                }
-                c.imp_chaine = texte_de(nch, 0, nch.n);
-                charger_source(c, ch, montre, dossier_de(ch));
-                c.imp_chaine = chaine;
-                si al != 0 {
-                    // la fin au début de la ligne qui suit (les lignes ne changent pas)
-                    ajouter_texte(c.src, "__fin_module; ");
-                }
-            } sinon {
-                // (0.939 : déjà lu : une ligne vide à sa place, comme vtx128.py ; 0.956 : partagé : ce fichier-ci lui donne aussi ce nom, un module vide)
-                si al != 0 {
-                    ajouter_texte(c.src, "__module ");
-                    ajouter_texte(c.src, al);
-                    ajouter_texte(c.src, "; __fin_module; ");
-                }
-                ajouter(c.src, 10);
-                c.nlignes = c.nlignes + 1;
-            }
+            importer_un(c, nom, dossier, affiche);
             segment(c, affiche, ligne + 1);
         } sinon {
             pour k dans i..fin {

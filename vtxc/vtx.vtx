@@ -17,6 +17,7 @@ importer "../lugus/lugus.vtx";
 importer "../vtxc/pourquoi.vtx";     // (ce chemin : le pont d'un père d'avant la 0.939 le lit depuis forge/)
 importer "../vtxc/epreuves.vtx";
 importer "../druide/voir.vtx" comme yeux;      // 0.954 : vtx druide
+importer "../druide/passeur.vtx" comme passeur;           // 0.960 : du C, du Python, un cahier de cours, dits dans la grammaire de vtx
 importer "../ogmios/molecules.vtx" comme mol;  // 0.957 : vtx formules, vtx comparer (et le cube d'Ogmios)
 
 // la signature des mots de vtxc128 (vtxc/vtxc128.mots) : l'intron « compilateur » des ADN rangés par cet outil. Écrite par
@@ -537,7 +538,10 @@ fonction druide_dit(prog: texte) {
 fonction forger_fichier(prog: texte, exe: texte, cible) {
     si juger(prog) == 0 {
         ecrire("vtx : compilation arrêtée\n");
-        si @[vtxc.PROPOSE] == 1 {
+        soit langue_ = passeur.langue_de(lire_fichier(prog));
+        si langue_ != "" {
+            ecrire("    (c'est écrit comme " + si langue_ == "cahier" { "dans un cahier de cours" } sinon { "en " + langue_ } + " : « vtx corriger " + prog + " » le dit dans la grammaire de vtx)\n");
+        } sinon si @[vtxc.PROPOSE] == 1 {
             ecrire("    (vtx corriger " + prog + " : le Druide relit les mots mal écrits)\n");
         }
         retour 0;
@@ -1329,6 +1333,22 @@ fonction corriger() {
     // un programme qui compile n'est pas touché : les noms qui se ressemblent trop y sont seulement montrés
     soit bon = programme_bon(prog);
     soit ns = 0;                                 // les signes ajoutés
+    // 0.960 : un programme écrit comme ailleurs (du C, du Python, un cahier de cours) : le Passeur le dit dans la grammaire de vtx
+    si !bon {
+        soit passe_ = passeur.passer(t);
+        si passe_.langue != "" {
+            ecrire_source(prog + ".avant", origine, retours);
+            t = passe_.texte;
+            ecrire_source(prog, t, retours);
+            ecrire("c'est écrit comme " + si passe_.langue == "un cahier de cours" { "dans " } sinon { "en " } + passe_.langue + " : le voici dans la grammaire de vtx\n");
+            n = 1;
+            bon = programme_bon(prog);
+            si bon {
+                ecrire("vtx : " + prog + " se compile (l'original : " + prog + ".avant ; pour revenir : vtx corriger " + prog + " --annuler)\n");
+                retour;
+            }
+        }
+    }
     pour passe dans 0..6 {
     soit deja = n + ns;
     // 0.945 : d'abord les signes : sans eux, rien ne se lit
@@ -2210,7 +2230,7 @@ constante VERBES = [
     "# sans lancer",
     "forger PROG.vtx [-o EXE] [--windows]|l'exécutable (--windows, --linux : pour l'autre système)",
     "juger PROG.vtx|ses exemples rejoués, ses promesses vérifiées",
-    "corriger PROG.vtx [--annuler]|les mots mal écrits, relus par le Druide (--sauf MOT : pas celui-là)",
+    "corriger PROG.vtx [--annuler]|les mots mal écrits, relus par le Druide ; du C, du Python, dits en vtx (--sauf MOT)",
     "compiler PROG.vtx [PROG.mots]|ses mots de 128 bits (Lugus)",
     "# l'ADN",
     "ranger PROG.vtx [PROG.adn]|ses mots et leurs trois témoins, son texte, ses modules, sa carte",
