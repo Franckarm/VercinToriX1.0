@@ -15,7 +15,6 @@ import adn  # noqa: E402
 
 X = ".exe" if os.name == "nt" else ""
 LUGUS = os.path.join(racine, "vtx-rs", "target", "release", "lugus" + X)
-VTX = os.path.join(racine, "vtx-rs", "target", "release", "vtx" + X)
 d = tempfile.mkdtemp()
 echecs = 0
 
@@ -224,20 +223,6 @@ bloc = r.stderr[r.stderr.find("moyenne : une réaction"):]
 verifier("au centre : la molécule abîmée est réparée à cette lecture, les autres intactes",
          "l'ADN : faux (réparé)" in r.stderr and "au centre         : faux (réparée à cette lecture)" in bloc.split("\n\n")[0]
          and "au centre         : vrai (intacte à cette lecture)" in r.stderr, r.stderr[:900])
-
-# 7. Ogmios : la paillasse montre les six faces de la fonction choisie, et dit quand le texte a changé depuis
-open(os.path.join(d, "g.txt"), "w").write("choisir principal\nexplique\nchoisir moyenne\nexplique\n")
-r = subprocess.run([VTX, "paillasse", os.path.join(d, "ex", "faces.vtx"), "--faces", os.path.join(d, "centre.adn"),
-                    "--gestes", os.path.join(d, "g.txt")], capture_output=True, text=True, encoding="utf-8", errors="replace")
-verifier("la paillasse d'Ogmios : les six faces et le centre, d'une fonction (sur la carte) et d'une réaction (son onglet)",
-         "principal : une fonction" in r.stdout and "Ses branches : appelle" in r.stdout and "Sa mémoire : inchangée" in r.stdout
-         and "Les six faces de la réaction, et son état" in r.stdout and "Au centre : faux (réparée" in r.stdout
-         and "le texte a changé depuis" not in r.stdout, r.stdout[-1500:] + r.stderr[-300:])
-open(os.path.join(d, "ex", "faces.vtx"), "a", encoding="utf-8").write("// retouche\n")
-r = subprocess.run([VTX, "paillasse", os.path.join(d, "ex", "faces.vtx"), "--faces", os.path.join(d, "centre.adn"),
-                    "--gestes", os.path.join(d, "g.txt")], capture_output=True, text=True, encoding="utf-8", errors="replace")
-verifier("le texte retouché depuis le dernier F5 : la paillasse le dit", "le texte a changé depuis" in r.stdout,
-         r.stdout[-400:])
 
 # 8. une carte à quatre faces (rangée en 0.6p) : inconnue
 v4 = open(os.path.join(d, "ex", "faces.adn"), encoding="utf-8").read().replace("GU faces ", "GU carte ")

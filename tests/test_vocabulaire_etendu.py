@@ -79,7 +79,7 @@ def proches(a, b, rel, absolu=1e-15):
     return True, ""
 
 
-for machine, fichiers in (("lugus", ("commun", "variantes", "valeurs")), ("vtx64", ("commun", "dunon"))):
+for machine, fichiers in (("lugus", ("commun", "variantes", "valeurs")),):
     nom_m = "Lugus" if machine == "lugus" else "Dunon"
     for f in fichiers:
         ok, det = memes_mots(machine, os.path.join(VOC, f + ".vtx"))
@@ -89,11 +89,6 @@ attendu = open(os.path.join(VOC, "commun.attendu"), encoding="utf-8").read()
 sortie_l = jouer("lugus", os.path.join(VOC, "commun.vtx"))
 verifier("Lugus : chaque mot rend la valeur gardée (plus de 190 mots, 113 lignes)", sortie_l == attendu,
          next((f"« {a} » au lieu de « {b} »" for a, b in zip(sortie_l.split("\n"), attendu.split("\n")) if a != b), ""))
-sortie_d = jouer("vtx64", os.path.join(VOC, "commun.vtx"))
-# 0.833 : l'entier de Lugus a 128 bits, celui de Dunon 64 : Dunon a son attendu (les entiers à 64 bits)
-ok, det = proches(sortie_d, open(os.path.join(VOC, "commun64.attendu"), encoding="utf-8").read(), 1e-13)
-verifier("Dunon : le même programme rend ce qu'il rendait (à 10⁻¹³ près : son flottant a 52 bits ; ses entiers de 64 bits)", ok, det)
-
 # les flottants, contre la bibliothèque de Python (à la précision du flottant de 64 bits de Python)
 lignes = {l.split(" ")[0]: [nombre(t) for t in l.split(" ")[1:]] for l in sortie_l.split("\n") if l}
 REF = {
@@ -122,7 +117,7 @@ for cle, vals in REF.items():
 verifier("les flottants comme math de Python (racine cubique, hypoténuse, logarithmes, hyperboliques, slerp, sRGB…)",
          not faux, "; ".join(faux))
 
-for f, machine in (("variantes", "lugus"), ("valeurs", "lugus"), ("dunon", "vtx64")):
+for f, machine in (("variantes", "lugus"), ("valeurs", "lugus")):
     att = open(os.path.join(VOC, f + ".attendu"), encoding="utf-8").read()
     s = jouer(machine, os.path.join(VOC, f + ".vtx"))
     quoi = {"variantes": "les variantes : 64 bits, entiers de 128 bits",
@@ -137,7 +132,7 @@ open(PROPRE, "w", encoding="utf-8").write(
     "fonction premier(t) { retour 99; }\n"
     "fonction distance(a, b) { retour a * 10 + b; }\n"
     "fonction principal() { afficher(carre(5), premier([1, 2]), distance(3, 4), racine_entiere(81)); }\n")
-for machine, nom_m in (("lugus", "Lugus"), ("vtx64", "Dunon")):
+for machine, nom_m in (("lugus", "Lugus"),):
     ok, det = memes_mots(machine, PROPRE)
     s = jouer(machine, PROPRE)
     verifier(f"{nom_m} : ses propres carre, premier, distance gardent leur sens ; le vocabulaire reste là (9)",

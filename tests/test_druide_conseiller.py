@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as d:
     ml = [int(x) for x in open(f).read().split(";")[0].split(",") if x.strip()]
     dire(f"compilé par vtxc128 ({len(ml)} mots ; 0.851 : un seul compilateur)", len(ml) > 0)
     emb = [int(x) for x in open(os.path.join(R, "vtx-rs", "druide_conseiller.mots")).read().split(";")[0].split(",") if x.strip()]
-    dire("les mots embarqués sont ceux du texte (outils/druide.sh)", emb == ml)
+    dire("les mots embarqués sont ceux du texte (vtx-rs/druide_conseiller.mots)", emb == ml)
     nem = os.path.join(d, "nemeton", "conseils")
     os.makedirs(nem)
     open(os.path.join(nem, "gutuater.arn"), "w").write("# ARN de Gutuater, lu par le vergobret : gene, lieu, etat\ncarte_directe 0 vrai\n")

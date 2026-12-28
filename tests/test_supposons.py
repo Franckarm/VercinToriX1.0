@@ -149,15 +149,6 @@ verifier("la carte : principal « suppose », sans les rouages __hyp_ dans ses b
          "suppose (supposons ou hypothèse" in bloc_p and "__hyp_" not in bloc_p, bloc_p)
 verifier("la carte : l'exige d'une lecture n'est pas compté dans les promesses de diviseur",
          "ses promesses     : ne rien toucher (tenue)" in bloc_d, bloc_d)
-VTX = os.path.join(racine, "vtx-rs", "target", "release", "vtx" + X)
-lugus("ranger", "ex.vtx")
-open(os.path.join(d, "g.txt"), "w").write("choisir principal\nexplique\n")
-r = subprocess.run([VTX, "paillasse", os.path.join(d, "ex.vtx"), "--faces", os.path.join(d, "ex.adn"),
-                    "--gestes", os.path.join(d, "g.txt")], capture_output=True, text=True, encoding="utf-8", errors="replace")
-verifier("Ogmios : les branches de principal disent « suppose », sans les rouages",
-         "Ses branches : appelle cout, diviseur" in r.stdout and "suppose (supposons" in r.stdout and "__hyp_" not in r.stdout,
-         r.stdout[-1200:] + r.stderr[-300:])
-
 # 5. les refus, les mêmes des deux côtés
 REFUS = [("ecarter;", "écarter"),
          ("supposons x parmi [1] { arrêter; }", "supposons"),

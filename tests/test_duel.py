@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from outil import outil  # noqa: E402
+
 ici = os.path.dirname(os.path.abspath(__file__))
 racine = os.path.dirname(ici)
 sys.path.insert(0, racine)
@@ -54,7 +57,7 @@ verifier("le quaternaire (64 logiques par mot, boucles fondues) joue moins d'ins
          D[6] < C[6], f"{D[6]} contre {C[6]}")
 print(f"   instructions : naïf {A[4]:,}, juste {B[6]:,}, expert {C[6]:,}, quaternaire {D[6]:,}")
 exe = os.path.join(d, "duel" + X)
-subprocess.run([os.path.join(BIN, "vtx" + X), "exe128", PROG, exe], capture_output=True)
+subprocess.run([outil(), "forger", PROG, "-o", exe], capture_output=True)
 env = dict(os.environ, VTX_SANS_PAUSE="1", VTX_CONSOLE="1")
 a = subprocess.run([exe], capture_output=True, text=True, encoding="utf-8", env=env, timeout=300).stdout
 env["VTX_INTERPRETE"] = "1"

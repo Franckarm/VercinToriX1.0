@@ -2,7 +2,7 @@
 
 *Décidé le 24 novembre, refait le 26 avec le créateur. Chaque agent a sa maison : le Druide dans le langage, Gutuater
 dans le processeur, le Vergobret dans la carte graphique. Remplace la conception du 24
-(`docs/archives/gutuater-druide-conception.md`) et la répartition du matin du 26 (où le Vergobret tenait l'exécution
+(`gutuater-druide-conception.md, histoire de git`) et la répartition du matin du 26 (où le Vergobret tenait l'exécution
 en général : c'était faux). Les trois sont des programmes déterministes et lisibles, pas une IA : chaque décision se
 retrouve dans un carnet ; sans eux (`VTX_GUTUATER=0`), la forge est la même sur toutes les machines.*
 

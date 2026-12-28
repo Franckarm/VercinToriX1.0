@@ -35,7 +35,7 @@ import adn  # noqa: E402
 
 X = ".exe" if os.name == "nt" else ""
 BIN = os.path.join(racine, "vtx-rs", "target", "release")
-LUGUS, DUNON = os.path.join(BIN, "lugus" + X), os.path.join(BIN, "vtx64" + X)
+LUGUS = os.path.join(BIN, "lugus" + X)
 echecs = 0
 
 
@@ -68,7 +68,7 @@ def mots_ou_refus(machine, chemin):
     except Exception as e:
         m = "refus : " + str(e)
     sortie = os.path.join(tempfile.gettempdir(), f"catalogue-{os.getpid()}.mots")
-    code, texte = lancer([LUGUS if machine == "lugus" else DUNON, "compiler", chemin, sortie])
+    code, texte = lancer([LUGUS, "compiler", chemin, sortie])
     if code == 0:
         ml = [int(x) for x in open(sortie).read().split(";")[0].split(",") if x.strip()]
     else:
@@ -100,13 +100,13 @@ fonction principal() {
 """
 f_liste = ecrire(os.path.join(liste, "liste.vtx"), PROG_LISTE)
 attendu = "a.vtx\nb.txt\nliste.vtx\nsous/\nété.txt\n0\nvrai\nfaux\ninconnu\n"
-for nom, cmd in (("Lugus", [LUGUS, "liste.vtx"]), ("Dunon", [DUNON, "liste.vtx"])) + (
+for nom, cmd in (("Lugus", [LUGUS, "liste.vtx"]),) + (
         (("vtx128.py", [sys.executable, os.path.join(racine, "vtx128.py"), "run", "liste.vtx"]),) if TEMOIN else ()):
     code, texte = lancer(cmd, liste)
     lu = "".join(l + "\n" for l in texte.split("\n") if l and "instructions exécutées" not in l)
     verifier(f"lister un dossier, {nom} : les noms triés, un sous-dossier finit par « / » ; vrai, faux, inconnu",
              lu == attendu, repr(lu))
-for machine in ("lugus", "dunon"):
+for machine in ("lugus",):
     m, ml = mots_ou_refus(machine, f_liste)
     verifier(f"lister un dossier : les deux compilateurs de {machine.capitalize()} donnent les mêmes mots", m == ml,
              f"{str(m)[:80]} / {str(ml)[:80]}")
@@ -159,7 +159,7 @@ P29 = {"lugus": f'''fonction principal() {{
     afficher(g, @[cube_adresse(1, g + 1, 16777215)], @[cube_adresse(1, g, 16777215)] >> 32, __service(29, "{cube}"), __service(29, "rien.cub"));
 }}
 '''}
-for machine, b, py in (("lugus", LUGUS, "vtx128.py"), ("dunon", DUNON, "vtx64.py")):
+for machine, b, py in (("lugus", LUGUS, "vtx128.py"),):
     f29 = ecrire(os.path.join(d, "s29", machine + ".vtx"), P29[machine])
     _, t1 = lancer([b, f29])
     t2 = t1
@@ -181,7 +181,7 @@ f_emp = ecrire(os.path.join(prog, "emp.vtx"),
 f_chem = ecrire(os.path.join(prog, "chemin.vtx"),
                 '// le même, par son chemin\nimporter "../bibliotheque/outil.vtx";\n'
                 'fonction principal() {\n    afficher(double(21));\n    afficher(salut());\n}\n')
-for machine, b in (("lugus", LUGUS), ("dunon", DUNON)):
+for machine, b in (("lugus", LUGUS),):
     m, ml = mots_ou_refus(machine, f_emp)
     m2, _ = mots_ou_refus(machine, f_chem)
     verifier(f"importer empreinte, {machine.capitalize()} : trouvé dans ../bibliotheque/, les mêmes mots par les deux "
@@ -189,7 +189,7 @@ for machine, b in (("lugus", LUGUS), ("dunon", DUNON)):
     code, texte = lancer([b, f_emp])
     verifier(f"importer empreinte, {machine.capitalize()} : le programme tourne", "42" in texte and "Salut" in texte, texte)
 f_rien = ecrire(os.path.join(prog, "rien.vtx"), 'importer empreinte "0123456789abcdef";\nfonction principal() { afficher(1); }\n')
-for machine in ("lugus", "dunon"):
+for machine in ("lugus",):
     m, ml = mots_ou_refus(machine, f_rien)
     verifier(f"importer empreinte inconnue, {machine.capitalize()} : refusé par les deux compilateurs, et dit",
              str(m).startswith("refus") and str(ml).startswith("refus") and "aucun cube de catalogue" in str(m) + str(ml),
@@ -197,7 +197,7 @@ for machine in ("lugus", "dunon"):
 # deux modules de même empreinte (une copie dans le dossier du programme, cataloguée aussi)
 shutil.copy(os.path.join(bib, "outil.vtx"), prog)
 lancer([LUGUS, "cataloguer", prog])
-for machine in ("lugus", "dunon"):
+for machine in ("lugus",):
     m, ml = mots_ou_refus(machine, f_emp)
     verifier(f"importer empreinte de deux modules, {machine.capitalize()} : refusé par les deux compilateurs, et dit",
              "deux modules" in str(m) and "deux modules" in str(ml), f"{m} / {ml}")
@@ -206,7 +206,7 @@ for f in CUBES + ("catalogue.vtxcat", "outil.vtx"):
 # le module retouché après son catalogue : sa promesse ne tient plus
 brut = open(os.path.join(bib, "outil.vtx"), encoding="utf-8").read()
 ecrire(os.path.join(bib, "outil.vtx"), brut.replace("2 * x", "3 * x"))
-for machine in ("lugus", "dunon"):
+for machine in ("lugus",):
     m, ml = mots_ou_refus(machine, f_emp)
     verifier(f"importer empreinte d'un module retouché, {machine.capitalize()} : refusé (l'empreinte trouvée dite)",
              "n'est plus celui promis" in str(m) and "n'est plus celui promis" in str(ml), f"{m} / {ml}")

@@ -24,9 +24,7 @@ src = open(os.path.join(ICI, "presenter_cube", "image.vtx"), encoding="utf-8").r
 empreintes = set()
 with tempfile.TemporaryDirectory() as d:
     for nom, texte, machine, outil in (("Lugus", src, "lugus", "memes_mots128.py"),
-                                       ("Lugus en dunon;", "dunon;\n" + src, "lugus", "memes_mots128.py"),
-                                       ("Dunon", src.replace("// machine : lugus", "// machine : dunon"), "vtx64",
-                                        "memes_mots64.py")):
+                                       ("Lugus en dunon;", "dunon;\n" + src, "lugus", "memes_mots128.py")):
         f = os.path.join(d, "image.vtx")
         open(f, "w", encoding="utf-8").write(texte)
         r = subprocess.run([os.path.join(REL, machine + EXE), f], capture_output=True, text=True)

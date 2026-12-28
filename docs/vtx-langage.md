@@ -2,8 +2,8 @@
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
-tout ce qui est décrit ici est vérifié par `verifier.py` et l'épreuve d'Alésia. **Dunon** (le SPU-64) comprend le même
-langage à 64 bits (`docs/vtx64-langage.md` pour ce qui lui est propre) ; Senos (le SPU-32) est gelé. Les limites
+tout ce qui est décrit ici est vérifié par `verifier.py` et l'épreuve d'Alésia. **Dunon** est une ligne en tête de
+programme (`dunon;`) : les entiers y ont 64 bits. Les machines de 32 et de 64 bits (Senos, l'ancien Dunon) ont été retirées dans la 0.9. Les limites
 connues sont listées à la fin, honnêtement.
 
 *Remplace la « référence 0.4 » (écrite pour le SPU-32 : entier de 32 bits, flottant binary32), qui ne décrivait plus la

@@ -8,6 +8,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from outil import outil  # noqa: E402
+
 ici = os.path.dirname(os.path.abspath(__file__))
 racine = os.path.dirname(ici)
 sys.path.insert(0, racine)
@@ -61,7 +64,7 @@ verifier("trente-deux fusions d'un coup : 18 contradictions, deux fois la table"
          "18 contradictions sur 32" in o and sum(fus(a, b) == 3 for a in range(4) for b in range(4)) == 9, o[-300:])
 
 exe = os.path.join(d, "quatre_verites" + X)
-subprocess.run([os.path.join(BIN, "vtx" + X), "exe128", PROG, exe], capture_output=True)
+subprocess.run([outil(), "forger", PROG, "-o", exe], capture_output=True)
 env = dict(os.environ, VTX_SANS_PAUSE="1", VTX_CONSOLE="1")
 a = subprocess.run([exe], capture_output=True, text=True, encoding="utf-8", env=env, timeout=120).stdout
 env["VTX_INTERPRETE"] = "1"

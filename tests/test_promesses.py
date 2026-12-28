@@ -17,7 +17,6 @@ import adn  # noqa: E402
 
 X = ".exe" if os.name == "nt" else ""
 LUGUS = os.path.join(racine, "vtx-rs", "target", "release", "lugus" + X)
-VTX = os.path.join(racine, "vtx-rs", "target", "release", "vtx" + X)
 d = tempfile.mkdtemp()
 echecs = 0
 
@@ -135,19 +134,13 @@ verifier("le rangement aussi est refusé : aucun ADN n'est écrit",
 r = lugus("arnc", "rompu.vtx")
 verifier("ni ARNc", r.returncode != 0 and not os.path.exists(os.path.join(d, "rompu.arn")), r.stderr[-300:])
 
-# 3. la carte montre la promesse et dit qu'elle est tenue ; la paillasse d'Ogmios aussi
+# 3. la carte montre la promesse et dit qu'elle est tenue
 r = lugus("carte", "tenu.vtx")
 verifier("lugus carte : la promesse dans la face des promesses, tenue",
          "ses promesses     : ne rien toucher (tenue)" in r.stderr
          and "ses promesses     : ne pas toucher le monde (tenue)" in r.stderr
          and "ses promesses     : lire la mémoire au plus (tenue)" in r.stderr
          and "ses promesses     : dit qu'elle touche le monde" in r.stderr, r.stderr[-1200:])
-lugus("ranger", "tenu.vtx")
-ecrire("g.txt", "choisir somme\nexplique\nchoisir moyenne\nexplique\n")
-r = subprocess.run([VTX, "paillasse", os.path.join(d, "tenu.vtx"), "--faces", os.path.join(d, "tenu.adn"), "--gestes",
-                    os.path.join(d, "g.txt")], capture_output=True, text=True, encoding="utf-8", errors="replace")
-verifier("Ogmios : la paillasse montre la promesse tenue, d'une fonction et d'une réaction",
-         r.stdout.count("ne rien toucher (tenue)") >= 2, r.stdout[-800:])
 
 # 4. une promesse mal écrite : refusée
 MAL = TENU.replace("fonction double(x) touche rien", "fonction double(x) touche partout")

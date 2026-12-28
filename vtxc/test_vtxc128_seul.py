@@ -31,7 +31,6 @@ from hasard64 import G  # noqa: E402
 from hasard_reactions import R  # noqa: E402
 
 EXE = os.path.join(racine, "vtx-rs", "target", "release", "lugus" + (".exe" if os.name == "nt" else ""))
-SPU = os.path.join(racine, "vtx-rs", "target", "release", "vtx-spu" + (".exe" if os.name == "nt" else ""))
 TEMOIN = os.path.join(racine, "tests", "attendus", "vtxc128_seul.json")
 REFAIRE = "--refaire" in sys.argv
 SEUL = sys.argv[sys.argv.index("--seul") + 1] if "--seul" in sys.argv else None
@@ -187,19 +186,6 @@ if not SEUL:
                        stdin=subprocess.DEVNULL)
     verifier("lugus refuse un exemple faux (et ne lance pas le programme)", r.returncode != 0 and "2" not in r.stdout.split(),
              (r.stdout + r.stderr)[-300:])
-
-# 3. Ogmios sur Lugus : le pas à pas des exemples
-if not SEUL:
-    exs = sorted(f for f in os.listdir(dex) if f.endswith(".vtx")
-                 and "instructions()" not in open(os.path.join(dex, f), encoding="utf-8").read())
-    ecarts = []
-    for f in exs:
-        r = subprocess.run([SPU, "essai-pas128", os.path.join(dex, f)], cwd=D, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace")
-        if r.returncode != 0 or not r.stdout.rstrip().endswith("conforme") or "NON CONFORME" in r.stdout:
-            ecarts.append(f)
-    verifier(f"Ogmios sur Lugus : {len(exs) - len(ecarts)}/{len(exs)} exemples, pas à pas et vue conformes", not ecarts,
-             str(ecarts))
 
 shutil.rmtree(D, ignore_errors=True)
 print("vtxc128 seul : " + ("tout est conforme" if not echecs else f"{len(echecs)} échec(s)"))

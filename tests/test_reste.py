@@ -181,29 +181,6 @@ except (ValueError, IndexError) as e:
     verifier("Lugus : les restes", False, f"{e} ; {sortie[:400]}")
 verifier("Lugus : les deux compilateurs, les mêmes mots", memes_mots("lugus", chemin))
 
-# ---------------------------------------------------------------------------------------------- Dunon, 64 bits
-pd = paires(64, 700, 11)
-lignes = []
-for i, (a, b) in enumerate(pd):
-    lignes.append(f"    a = comme_flottant({a}); b = comme_flottant({b});\n"
-                  f"    afficher(bits(reste(a, b)));\n")
-src = "fonction principal() {\n    soit a = 0.0;\n    soit b = 0.0;\n" + "".join(lignes) + "}\n"
-sortie, chemin = lancer("vtx64", src)
-ls = sortie.split("\n")
-ecarts = {64: 0}
-premier = ""
-try:
-    for i, (a, b) in enumerate(pd):
-        r = int(ls[i]) % (1 << 64)
-        if r != reference(a, b, 64):
-            ecarts[64] += 1
-            premier = premier or f"Q64 {a:x} % {b:x} : {r:x} au lieu de {reference(a, b, 64):x}"
-    verifier(f"Dunon : {len(pd)} restes de 64 bits, au bit près de la référence exacte",
-             not any(ecarts.values()), f"{ecarts} ; {premier}")
-except (ValueError, IndexError) as e:
-    verifier("Dunon : les restes", False, f"{e} ; {sortie[:400]}")
-verifier("Dunon : les deux compilateurs, les mêmes mots", memes_mots("vtx64", chemin))
-
 # ---------------------------------------------------------------------------------------------- ce qu'on lit
 LISIBLE = """fonction principal() {
     afficher(reste(7.5, 2.0), reste(0.0 - 7.5, 2.0), reste(7.5, 0.0 - 2.0), reste(6.0, 2.0), reste(0.0 - 6.0, 2.0));
@@ -212,7 +189,7 @@ LISIBLE = """fonction principal() {
 }
 """
 ATTENDU = ["1.5 -1.5 1.5 0.0 -0.0", "variable variable 7.5 variable", "2 -2 17 2 2"]
-for machine, nom in (("lugus", "Lugus"), ("vtx64", "Dunon")):
+for machine, nom in (("lugus", "Lugus"),):
     sortie, chemin = lancer(machine, LISIBLE)
     verifier(f"{nom} : les cas qu'on lit (le signe du dividende, -0.0, ∞, zéro, les entiers signés)",
              sortie.split("\n")[:3] == ATTENDU, sortie[:300])
@@ -221,7 +198,7 @@ for machine, nom in (("lugus", "Lugus"), ("vtx64", "Dunon")):
 # une fonction du programme nommée reste garde la main
 PROPRE = ("fonction reste(a: flottant, b: flottant): flottant { retour 42.0; }\n"
           "fonction principal() { afficher(reste(7.5, 2.0), reste(7, 2)); }\n")
-for machine, nom in (("lugus", "Lugus"), ("vtx64", "Dunon")):
+for machine, nom in (("lugus", "Lugus"),):
     sortie, _ = lancer(machine, PROPRE)
     verifier(f"{nom} : une fonction du programme nommée reste garde la main", sortie.startswith("42.0 42.0"), sortie[:200])
 

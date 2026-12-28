@@ -1,5 +1,0 @@
-parloir 1
-de claude
-numero 3
-demande reseau
-somme 40946120

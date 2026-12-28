@@ -31,7 +31,7 @@ sys.path.insert(0, racine)
 
 X = ".exe" if os.name == "nt" else ""
 BIN = os.path.join(racine, "vtx-rs", "target", "release")
-LUGUS, DUNON = os.path.join(BIN, "lugus" + X), os.path.join(BIN, "vtx64" + X)
+LUGUS = os.path.join(BIN, "lugus" + X)
 echecs = 0
 
 
@@ -150,8 +150,7 @@ verifier("le cube mère : à l'adresse 440, les quatre étages présents (Đ le 
          len(v) == 4 and all(x >= 512 for x in v), s[-200:])
 
 # compilé (Lugus : vtxc128 seul, 0.851)
-for machine, b, src in (("lugus", LUGUS, PROG), ("dunon", DUNON, "fonction principal() {\n    afficher(face(10, 3));\n"
-                                                                 "    selon centre(10) { inconnu { afficher(0); } vrai { afficher(1); } faux { afficher(2); } variable { afficher(3); } }\n}\n")):
+for machine, b, src in (("lugus", LUGUS, PROG),):
     open(os.path.join(d, "m.vtx"), "w", encoding="utf-8").write(src)
     m = None   # 0.851 : sur Lugus, un seul compilateur (vtxc128, lugus)
     if machine != "lugus":
@@ -161,9 +160,6 @@ for machine, b, src in (("lugus", LUGUS, PROG), ("dunon", DUNON, "fonction princ
     if m is None:
         m = ml
     verifier(f"{machine.capitalize()} : face et centre, compilé (Lugus : vtxc128 seul, 0.851)", m == ml)
-    if machine == "dunon":
-        _, s = lancer([b, "m.vtx"], d)
-        verifier("Dunon : pas lancé depuis un cube de programme, la face à 0 et le centre inconnu", s.split("\n")[:2] == ["0", "0"], s)
 
 # un cube de la 0.63 : le programme à l'étage 1 (les faces ôtées, le code déplacé), lancé par son cube mère
 vieux = os.path.join(d, "vieux")

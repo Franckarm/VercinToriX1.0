@@ -33,7 +33,7 @@ sys.path.insert(0, racine)
 
 X = ".exe" if os.name == "nt" else ""
 BIN = os.path.join(racine, "vtx-rs", "target", "release")
-LUGUS, DUNON = os.path.join(BIN, "lugus" + X), os.path.join(BIN, "vtx64" + X)
+LUGUS = os.path.join(BIN, "lugus" + X)
 echecs = 0
 
 
@@ -74,18 +74,12 @@ RELIT = {"lugus": """fonction principal() {
     soit d: entier_128 = @[cube_adresse(1, g, 440)];
     afficher(g, bas(q), bas(d) & 1023, haut(d) == haut(q));
 }
-""", "dunon": """fonction principal() {
-    cube_mere("labyrinthe");
-    afficher(@[cube_adresse(1, 440, 5)], @[cube_adresse(1, 440, 70000)], @[cube_adresse(1, 7, 1)]);
-    soit g = __service(29, "cube64-labyrinthe.cub");
-    afficher(g, @[cube_adresse(0, g, 16777215)], @[cube_adresse(1, g, 440)] & 1023);
-}
 """}
 
 # 0.851 : la machine Python (le témoin) ne joue qu'à la main
 TEMOIN = os.environ.get("VTX_TEMOIN") == "1"
 d = tempfile.mkdtemp(prefix="vtx-cube-mere-")
-for machine, b, py in (("lugus", LUGUS, "vtx128.py"), ("dunon", DUNON, "vtx64.py")):
+for machine, b, py in (("lugus", LUGUS, "vtx128.py"),):
     t = "128" if machine == "lugus" else "64"
     rs, ref = os.path.join(d, machine + "-rs"), os.path.join(d, machine + "-py")
     for x in (rs, ref):

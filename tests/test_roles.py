@@ -96,7 +96,7 @@ FLECHES = [
     ("le Druide -> la forge (l'ARN lu)", "tests/test_druide_deballe.py", "tests/test_druide_deballe.py"),
     ("Gutuater -> la forge (la carte directe)", "tests/test_gutuater.py", "tests/test_gutuater.py"),
     ("le Vergobret -> le programme forgé (lot, fondre)", "tests/test_fondre.py", "tests/test_fondre.py"),
-    ("le cube -> son anticube et son ombre (la réparation)", "tests/test_miroir.py", "tests/test_miroir.py"),
+    ("le cube -> son anticube et son ombre (la réparation)", "tests/test_cubes_natif.py", "tests/test_cubes_natif.py"),
     ("le prélude -> le programme (le tas, ses réserves)", "tests/test_roles.py (ce test)", "tests/test_roles.py"),
     ("le Druide -> Ogmios (les conseils)", "tests/test_druide_conseiller.py", "tests/test_druide_conseiller.py"),
     ("le lecteur d'ADN -> importer (l'empreinte)", "tests/test_catalogue.py", "tests/test_catalogue.py"),

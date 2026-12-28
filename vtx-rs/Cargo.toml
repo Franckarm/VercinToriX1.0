@@ -1,26 +1,8 @@
 [package]
 name = "vtx-spu"
-version = "0.6.0"
+version = "0.9.0"
 edition = "2021"
-description = "Émulateur du SPU à cube chromatique (Vercintorix, vtx 0.5)"
-
-[[bin]]
-name = "vtx-spu"
-path = "src/main.rs"
-
-[[bin]]
-name = "vtx"
-path = "src/vtx.rs"
-
-
-# 0.69 : Ogmios, sous son propre nom (le même programme qu'ogmios.exe)
-[[bin]]
-name = "ogmios"
-path = "src/ogmios_exe.rs"
-
-[[bin]]
-name = "vtx64"
-path = "src/vtx64.rs"
+description = "La machine témoin de VercinToriX (Lugus) et la sonde de Taranis, en Rust"
 
 [[bin]]
 name = "lugus"
@@ -37,6 +19,3 @@ opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
-
-[features]
-verif_fenetre = []

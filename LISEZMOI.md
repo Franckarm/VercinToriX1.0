@@ -1,4 +1,4 @@
-# Vercintorix (vtx) 0.960
+# VercinToriX 0.9 (vtx 0.961)
 
 Un langage de programmation en français, écrit en lui-même. Il s'inspire de la biologie, de la physique et de la chimie : un programme
 a un ADN, ses fonctions sont des molécules, la mémoire est un cube de couleurs, et la logique a quatre valeurs.
@@ -45,26 +45,31 @@ vtx aide                                     tous les verbes
 - **Une valeur se montre comme elle s'écrit** : `[1, 2]`, `Point { x: 1.0, y: inconnu }`, `gomme` ; ce qui n'a jamais été posé se voit.
 - **Les erreurs parlent** : la ligne du bon fichier, ce qui ne va pas, et le nom le plus proche (« vouliez-vous dire … ? »).
 
+- **Ce qui vit** : `aire vaut largeur * hauteur` reste vrai tout seul ; `quand eau > 9 :` agit au moment où on l'apprend ; `radio écoute "hôte:port"` dort
+  jusqu'à ce que quelqu'un parle ; `ensemble :` ouvre plusieurs paragraphes côte à côte.
+
 `exemples128/LISEZMOI.md` présente une cinquantaine de programmes.
 
-## Et la machine Rust ?
+## Ce dépôt
 
-Depuis la 0.940, plus rien ne l'attend pour se servir de vtx. `vtx-rs` et `vtx128.py` restent les témoins : les vérifications
-comparent, mot pour mot, ce que vtx dit de lui-même à ce qu'ils disent. Le pas à pas est dans Ogmios.
+C'est l'atelier de la 0.9 : les sources, les essais et le carnet. La version à distribuer, la 1.0, aura son propre dépôt, bâti par `outils/distribution.py`, sans les essais ni les
+témoins. Ce qui a été retiré le 28 décembre 2026 (les machines de 32 et de 64 bits, le vieil atelier en Rust, les programmes d'octobre) reste dans l'histoire de git.
 
-## Ce que contient le paquet
+`vtx-rs` (Rust), `vtx128.py` et `spu128` (Python) sont les témoins : les essais comparent ce que vtx dit de lui-même à ce qu'ils disent. Pour se servir de vtx, il n'en faut aucun.
+
+## Ce qu'il contient
 
 | Dossier | Contenu |
 |---|---|
-| `graine/` | `vtx_graine.exe` : vtx, forgé par vtx, le père du premier essai |
 | `vtxc/` | `vtx.vtx` (l'outil), `vtxc128.vtx` (le compilateur), `prelude.vtx`, `runtime_x64.vtx` |
 | `forge/` | `construire.vtx` (vtx refait par vtx), `assembleur.vtx`, les routines du code machine (`x64/`) |
 | `chimie/`, `lugus/` | le lecteur d'ADN ; la machine des mots de 128 bits, écrite en vtx |
 | `ogmios/`, `sucellos/`, `gobatix/` | l'atelier ; la boîte à outils d'interface ; le modeleur (son guide : `gobatix/LISEZMOI.md`), sa toile et ses recettes |
 | `belenos/`, `taranis/`, `vergobret/`, `gutuater/`, `druide/` | le graphique, la carte graphique, et les agents qui règlent les programmes |
 | `bibliotheque/`, `maths/` | les modules à importer ; les constantes mathématiques |
-| `exemples128/`, `exemples/`, `exemples64/`, `jeu3/`, `feu/`, `mesures/` | des programmes à lire et à lancer |
-| `vtx-rs/`, `vtx128.py`, `spu128/` | la machine Rust et le compilateur de référence en Python : les témoins |
+| `exemples128/`, `exemples/`, `mesures/` | des programmes à lire et à lancer ; les mesures |
+| `vtx-rs/`, `vtx128.py`, `spu128/`, `spu64/`, `gobannos/` | les témoins des essais |
+| `tests/`, `verifier.py` | les essais ; `python3 verifier.py` pour les principaux, `--tout` pour tous |
 | `docs/` | la référence, le carnet (l'histoire et les décisions), les réactions et l'ADN, la chimie, la carte des rôles |
 
-Les tests sont passés avant chaque livraison ; ils restent dans le dépôt.
+Ce qui vient d'ailleurs est dit dans `TIERS.md`.

@@ -32,7 +32,7 @@ def verifier(nom, ok, detail=""):
 def compiler_les_deux(fic, machine):
     """(mots de la référence ou son erreur, mots de vtxc ou son erreur)"""
     # 0.851 : sur Lugus, un seul compilateur : vtxc128 répond pour les deux
-    mod, exe = (None, "lugus") if machine == "lugus" else (None, "vtx64")   # 0.858a : vtx64.py retiré
+    mod, exe = (None, "lugus")
     src = open(fic, encoding="utf-8").read()
     ref = None
     if mod is not None:
@@ -53,7 +53,7 @@ def compiler_les_deux(fic, machine):
 
 
 def jouer(fic, machine):
-    exe = "lugus" if machine == "lugus" else "vtx64"
+    exe = "lugus"
     return subprocess.run([os.path.join(BIN, exe + X), fic], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=d, timeout=120, stdin=subprocess.DEVNULL).stdout
 
@@ -127,7 +127,7 @@ def attendu(n, ordre, branches, autre):
     return " ".join(res) + " \n"
 
 
-for machine in ("lugus", "dunon"):
+for machine in ("lugus",):
     rng = random.Random(2026 if machine == "lugus" else 1114)
     joues = refuses = ecarts = 0
     for k in range(60 if machine == "lugus" else 30):

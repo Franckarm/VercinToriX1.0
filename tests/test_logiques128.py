@@ -9,6 +9,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from outil import outil  # noqa: E402
+
 ici = os.path.dirname(os.path.abspath(__file__))
 racine = os.path.dirname(ici)
 sys.path.insert(0, racine)
@@ -34,7 +37,7 @@ def memes_mots(fic):
 def exe(fic, interprete=False):
     e = os.path.join(d, os.path.splitext(os.path.basename(fic))[0] + X)
     if not os.path.exists(e):
-        subprocess.run([os.path.join(BIN, "vtx" + X), "exe128", fic, e], capture_output=True)
+        subprocess.run([outil(), "forger", fic, "-o", e], capture_output=True)
     env = dict(os.environ, VTX_SANS_PAUSE="1", VTX_CONSOLE="1")
     env.pop("VTX_INTERPRETE", None)
     if interprete:

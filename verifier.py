@@ -45,8 +45,6 @@ except (AttributeError, ValueError):
 etapes = [
 ]
 if shutil.which("cargo"):
-    etapes.append(("cubes sur disque en miroir inversé (anti-cube, état de Belnap, réparation ; quatre machines)", [sys.executable, os.path.join("tests", "test_miroir.py")]))
-    etapes.append(("la toile interactif : souris, touches, cadence, anti-couleur, GIF (32 et 64 bits)", [sys.executable, os.path.join("tests", "test_toile.py")]))
     etapes.append(("Lugus (SPU-128) : la machine de référence (flottant de 128 bits = flottant_petuar, largeurs, matière, voies, brin, cubes)",
                    [sys.executable, os.path.join("spu128", "test_spu128.py")]))
     etapes.append(("Lugus : les deux machines identiques (programmes aléatoires)", [sys.executable, os.path.join("spu128", "test_lugus.py"), "3000" if COMPLET else "1000"]))
@@ -110,10 +108,6 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_tableau.py")]))
     etapes.append(("les cylindres (forge128 : « en segments » sur plusieurs cœurs, un cube par cylindre, fondus mot à mot ; "
                    "une boucle dépendante rejouée dans l'ordre)", [sys.executable, os.path.join("tests", "test_cylindres.py")]))
-    etapes.append(("la paillasse d'Ogmios : lue comme le compilateur, gestes rejoués (lier, délier, ajouter, retirer), valeurs",
-                   [sys.executable, os.path.join("tests", "test_paillasse.py")]))
-    etapes.append(("la carte du programme sur la paillasse : une case par fonction, une liaison par appel",
-                   [sys.executable, os.path.join("tests", "test_carte.py")]))
     etapes.append(("ce qui est encore inconnu : une variable se lit quand elle a sûrement une valeur (0.957)", [sys.executable, os.path.join("tests", "test_inconnues.py")]))
     etapes.append(("la carte graphique dans une application : carte_lit, carte_ecrit, les noyaux de Gobatix (0.958)", [sys.executable, os.path.join("tests", "test_carte_application.py")]))
     etapes.append(("un programme en molécules : vtx formules, vtx comparer (0.957)", [sys.executable, os.path.join("tests", "test_molecules.py")]))
@@ -129,14 +123,6 @@ if shutil.which("cargo"):
     if DEUX:
         etapes.append(("vtxc128 : le compilateur écrit en vtx pour Lugus (point fixe, mêmes mots que vtx128.py)",
                        [sys.executable, os.path.join("vtxc", "test_vtxc128.py")] + (["--complet"] if COMPLET else [])))
-    etapes.append(("le vocabulaire du prélude sur les trois machines : mêmes mots par les deux compilateurs de chacune",
-                   [sys.executable, os.path.join("tests", "test_vocabulaire.py")]))
-    etapes.append(("le débogueur de Lugus par les noms : la pile des appels, les variables, sortir d'une fonction",
-                   [sys.executable, os.path.join("tests", "test_debogueur128.py")]))
-    etapes.append(("l'exécutable de Lugus : la machine, le programme et ses cubes sur disque en un fichier (vtx exe128)",
-                   [sys.executable, os.path.join("tests", "test_exe128.py")]))
-    etapes.append(("la traduction de Lugus en x86-64 : traduit et joué par Lugus, mêmes texte, sorties et instructions",
-                   [sys.executable, os.path.join("tests", "test_natif128.py")]))
     etapes.append(("les quatre vérités : la logique de Belnap montrée (fusion, et4, le conseil d'Alésia, seize d'un coup)",
                    [sys.executable, os.path.join("tests", "test_quatre_verites.py")]))
     etapes.append(("le duel du binaire et du quaternaire : mêmes décisions, erreurs du naïf, instructions mesurées",
@@ -273,7 +259,6 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_taranis.py")]))
     etapes.append(("Taranis, les noyaux : des boucles en segments tirées au hasard, forgées pour la carte (SPIR-V), les mêmes mots que Lugus",
                    [sys.executable, os.path.join("tests", "test_taranis_noyaux.py"), "40" if COMPLET else "16"]))
-    etapes.append(("Ogmios en console (pseudo-terminal)", [sys.executable, os.path.join("tests", "test_ogmios_console.py")]))
 else:
     print("cargo absent : la machine Rust n'est pas vérifiée (voir vtx-rs/LISEZMOI.md)")
 # 0.847 : « verifier.py --depuis TEXTE » reprend à la première étape dont le nom contient TEXTE

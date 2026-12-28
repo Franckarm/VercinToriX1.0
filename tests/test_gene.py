@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from outil import outil  # noqa: E402
+
 ici = os.path.dirname(os.path.abspath(__file__))
 racine = os.path.dirname(ici)
 sys.path.insert(0, racine)
@@ -84,7 +87,7 @@ chaines = [[rng.choice([0, 0, 1, 2, 2, 3]) for _ in range(rng.randint(0, 30))] f
 chaines += [[], [3], [2, 1], [3, 3, 3, 2, 2, 0, 1, 1, 0]]
 os.makedirs(os.path.join(d, "bibliotheque"), exist_ok=True)
 shutil.copy(os.path.join(racine, "bibliotheque", "codon.vtx"), os.path.join(d, "bibliotheque", "codon.vtx"))
-for machine, mod, exe in (("lugus", None, "lugus"), ("dunon", None, "vtx64")):
+for machine, mod, exe in (("lugus", None, "lugus"),):
     lignes = [f"// machine : {machine}", 'importer "bibliotheque/codon.vtx";', "fonction montrer(g: logique[]) {",
               "    ecrire(entier(gene_lire(g)));", '    ecrire(" ");', "    ecrire(entier(gene_lire_ordonne(g)));",
               '    ecrire(" ");', "    ecrire(entier(gene_plat(g)));", '    ecrire(" :");',
@@ -108,13 +111,12 @@ for machine, mod, exe in (("lugus", None, "lugus"), ("dunon", None, "vtx64")):
                              enumerate(zip(o.splitlines(), att.splitlines())) if a != b), o[-200:]))
 
 demo = os.path.join(racine, "exemples128", "gene.vtx")
-for mod, exe, nom in ((None, "lugus", "Lugus"), (None, "vtx64", "Dunon")):
+for mod, exe, nom in ((None, "lugus", "Lugus"),):
     ok, detail = memes_mots(demo, mod, exe)
     verifier(f"gene.vtx : mêmes mots par les deux compilateurs de {nom}", ok, detail)
 a = jouer(demo)
-verifier("gene.vtx : Dunon écrit ce que Lugus écrit", a == jouer(demo, "vtx64") and len(a) > 300, a[-200:])
 exe_demo = os.path.join(d, "gene" + X)
-subprocess.run([os.path.join(BIN, "vtx" + X), "exe128", demo, exe_demo], capture_output=True)
+subprocess.run([outil(), "forger", demo, "-o", exe_demo], capture_output=True)
 envx = {"VTX_CONSOLE": "1", "VTX_SANS_PAUSE": "1"}
 t = subprocess.run([exe_demo], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=d,
                    env=dict(os.environ, **envx), timeout=300).stdout

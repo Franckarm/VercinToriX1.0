@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """vtx128 : le compilateur de Vercintorix pour Lugus, le SPU-128 (point de matière, deux instructions par mot, la
-largeur dans chaque instruction). Spécification : docs/specification-spu128.md ; conception : docs/archives/vtx-spu128-conception.md.
+largeur dans chaque instruction). Spécification : docs/specification-spu128.md.
 
 Premier temps (celui-ci) : le langage du SPU-64, tel quel, sur Lugus. L'entier a 64 bits, chaque opération entière est
 jouée à la largeur 64 (w = 1) ; l'adresse courte de Lugus (64 bits hauts nuls) est celle du SPU-64, si bien que le tas,

@@ -28,7 +28,7 @@ from qflot import Q64, Q128  # noqa: E402
 
 X = ".exe" if os.name == "nt" else ""
 BIN = os.path.join(racine, "vtx-rs", "target", "release")
-LUGUS, DUNON = os.path.join(BIN, "lugus" + X), os.path.join(BIN, "vtx64" + X)
+LUGUS = os.path.join(BIN, "lugus" + X)
 N = 400 if "--complet" in sys.argv else 120
 d = tempfile.mkdtemp(prefix="vtx-fma-")
 echecs = 0
@@ -119,12 +119,12 @@ def lire(sortie, largeur):
     return r
 
 
-for machine, largeur, F, graine in (("lugus", 128, Q128, 1), ("lugus", 64, Q64, 2), ("dunon", 64, Q64, 4)):
+for machine, largeur, F, graine in (("lugus", 128, Q128, 1), ("lugus", 64, Q64, 2)):
     cas = cas_de(F, graine)
     chemin = os.path.join(d, f"fma_{machine}_{largeur}.vtx")
     src = programme(machine, largeur, cas)
     open(chemin, "w", encoding="utf-8").write(src)
-    b = LUGUS if machine == "lugus" else DUNON
+    b = LUGUS
     # les mots comparés sur un programme court (la référence en Python lit les longues listes en profondeur)
     court = programme(machine, largeur, cas[:12])
     open(os.path.join(d, "court.vtx"), "w", encoding="utf-8").write(court)
@@ -150,7 +150,7 @@ for machine, largeur, F, graine in (("lugus", 128, Q128, 1), ("lugus", 64, Q64, 
 src = "fonction principal() {\n    afficher(multiplier_ajouter(3, 4, 5), multiplier_ajouter(7, 0 - 2, 1));\n}\n"
 chemin = os.path.join(d, "entiers.vtx")
 open(chemin, "w", encoding="utf-8").write(src)
-for machine, b in (("Lugus", LUGUS), ("Dunon", DUNON)):
+for machine, b in (("Lugus", LUGUS),):
     r = subprocess.run([b, chemin], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=d)
     verifier(f"{machine} : sur les entiers, a · b + c", r.stdout.startswith("17 -13"), r.stdout + r.stderr)
 

@@ -66,8 +66,8 @@ OUTIL = "fonction double(x) { retour 2 * x; }\nfonction salut(): texte { retour 
 outil = ecrire("outil.vtx", OUTIL)
 e = empreinte("lugus", outil)   # 0.858a : vtx64.py retiré : lugus donne la référence
 verifier("l'empreinte : lugus empreinte et vtx64 empreinte disent la même",
-         e == empreinte("lugus", outil) == empreinte("vtx64", outil),
-         f"{e} {empreinte('lugus', outil)} {empreinte('vtx64', outil)}")
+         e == empreinte("lugus", outil),
+         f"{e} {empreinte('lugus', outil)}")
 crlf = ecrire("outil_crlf.vtx", OUTIL, crlf=True)
 verifier("un module en \\r\\n a la même empreinte que le même en \\n", empreinte("lugus", crlf) == e)
 
@@ -83,7 +83,7 @@ LIBRE = ecrire("libre.vtx", 'importer "outil.vtx";\nfonction quadruple(x) { reto
 LIBRE2 = ecrire("libre2.vtx", 'importer "ouvrage_libre.vtx";\nimporter "outil.vtx";\n'
                               "fonction principal() { afficher(salut(), quadruple(5)); }\n")
 ecrire("ouvrage_libre.vtx", 'importer "outil.vtx";\nfonction quadruple(x) { retour double(double(x)); }\n')
-for machine, nom_m in (("lugus", "Lugus"), ("vtx64", "Dunon")):
+for machine, nom_m in (("lugus", "Lugus"),):
     mp, mlp = compiler(machine, PROMIS)
     ml_, mll = compiler(machine, LIBRE2)
     verifier(f"{nom_m} : un module promis, puis le module qu'il promet : les deux compilateurs, les mêmes mots, et les "
@@ -93,7 +93,7 @@ for machine, nom_m in (("lugus", "Lugus"), ("vtx64", "Dunon")):
 # le module change : une lettre de plus
 ecrire("outil.vtx", OUTIL.replace("2 * x", "2 * x + 0"))
 nouvelle = empreinte("lugus", outil)
-for machine, nom_m in (("lugus", "Lugus"), ("vtx64", "Dunon")):
+for machine, nom_m in (("lugus", "Lugus"),):
     mp, mlp = compiler(machine, PROMIS)
     ok = (isinstance(mp, str) and isinstance(mlp, str) and "n'est plus celui promis" in mp and "n'est plus celui promis" in mlp
           and nouvelle in mp and nouvelle in mlp and e in mp and e in mlp)
@@ -107,7 +107,7 @@ for machine, nom_m in (("lugus", "Lugus"), ("vtx64", "Dunon")):
              isinstance(ma, list) and ma == mla, str(ma)[:200])
 # un module promis absent : dit introuvable ; une promesse mal écrite n'est pas une ligne d'import
 os.remove(outil)
-for machine, nom_m in (("lugus", "Lugus"), ("vtx64", "Dunon")):
+for machine, nom_m in (("lugus", "Lugus"),):
     mp, mlp = compiler(machine, PROMIS)
     verifier(f"{nom_m} : un module promis absent : introuvable, pour les deux",
              isinstance(mp, str) and "introuvable" in mp and isinstance(mlp, str) and "introuvable" in mlp, f"{mp} / {mlp}")
