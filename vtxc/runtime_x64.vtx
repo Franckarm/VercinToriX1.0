@@ -1891,6 +1891,43 @@ fonction __xk_prelance_attendre() {
     __xk_pre_attendre(1);
 }
 
+// 0.960 : la carte sait-elle garder le plus petit de deux mots de 64 bits, d'un seul geste (VK_KHR_shader_atomic_int64) ? C'est ce qui lui
+// permet de dessiner un maillage : mille triangles tombent sur le même point, le plus proche reste. Une boucle s'écrit
+// « si v < @z[p] { @z[p] = v; } », et n'écrit rien d'autre (la promesse du compilateur : tk_promesse)
+fonction __xk_atome() {
+    si texte_egal(__x_env("VTX_ATOMIQUE64"), "0") == 1 {
+        retour 0;
+    }
+    soit d = __xk_prendre(64);
+    __xk_nom(d, "vkEnumerateDeviceExtensionProperties");
+    @[__xk_ec(74)] = __natif(39, @[__xk_s(5)], d);
+    si @[__xk_ec(74)] == (0 - 1) || @[__xk_ec(74)] == 0 {
+        retour 0;
+    }
+    soit pn = __xk_prendre(8);
+    si __xk_appelf(14, @[__xk_s(6)], 0, pn, 0, 0, 0, 0, 0, 0, 0) != 0 {
+        retour 0;
+    }
+    soit n = __natif(4, pn, 0);
+    si n == 0 || n > 2048 {
+        retour 0;
+    }
+    soit l = __xk_prendre(260 * n + 8);
+    __xk_appelf(14, @[__xk_s(6)], 0, pn, l, 0, 0, 0, 0, 0, 0);
+    n = __natif(4, pn, 0);
+    soit nom: texte = "VK_KHR_shader_atomic_int64";
+    pour k dans 0..n {
+        soit i = 0;
+        tantque i < longueur(nom) && __natif(1, l + 260 * k + i, 0) == car(nom, i) {
+            i = i + 1;
+        }
+        si i == longueur(nom) && __natif(1, l + 260 * k + i, 0) == 0 {
+            retour 1;
+        }
+    }
+    retour 0;
+}
+
 fonction __xk_ouvrir() {
     si @[__xk_s(0)] != 0 {
         retour @[__xk_s(0)] == 1;
@@ -2047,13 +2084,27 @@ fonction __xk_ouvrir() {
     __natif(20, dci + 20, 1);
     __natif(24, dci + 24, dq);
     __natif(24, dci + 64, voulues);
+    soit nsw = __xk_prendre(128);                    // les noms des extensions, puis leurs adresses
+    soit nx = 0;
     si @[__xk_s(104)] == 1 {
         // 0.891 : VK_KHR_swapchain (la chaîne d'images de la fenêtre)
-        soit nsw = __xk_prendre(48);
         __xk_nom(nsw, "VK_KHR_swapchain");
-        __natif(24, nsw + 32, nsw);
-        __natif(20, dci + 48, 1);
-        __natif(24, dci + 56, nsw + 32);
+        __natif(24, nsw + 96, nsw);
+        nx = 1;
+    }
+    @[__xk_s(172)] = __xk_atome();
+    si @[__xk_s(172)] == 1 {
+        __xk_nom(nsw + 48, "VK_KHR_shader_atomic_int64");
+        __natif(24, nsw + 96 + 8 * nx, nsw + 48);
+        nx = nx + 1;
+        soit ato = __xk_prendre(24);                 // VkPhysicalDeviceShaderAtomicInt64Features
+        __natif(20, ato, 1000180000);
+        __natif(20, ato + 16, 1);
+        __natif(24, dci + 8, ato);
+    }
+    si nx > 0 {
+        __natif(20, dci + 48, nx);
+        __natif(24, dci + 56, nsw + 96);
     }
     soit pd = __xk_prendre(8);
     __xk_etape("ouvrir : vkCreateDevice", 0 - 1);
@@ -2443,9 +2494,9 @@ fonction __xk_noyau(lieu) {
     si octets == 0 || octets % 4 != 0 {
         retour 0;
     }
-    // un noyau qui garde le minimum de 64 bits (Int64Atomics) : pas sans l'extension (la forge la demande ; ici, pas encore)
+    // un noyau qui garde le minimum de 64 bits (Int64Atomics) : pas sans l'extension
     pour kw dans 0..15 {
-        si (kw + 1) * 8 <= octets && __natif(4, code + 4 * kw, 0) == ((2 << 16) | 17) && __natif(4, code + 4 * kw + 4, 0) == 12 {
+        si @[__xk_s(172)] == 0 && (kw + 1) * 8 <= octets && __natif(4, code + 4 * kw, 0) == ((2 << 16) | 17) && __natif(4, code + 4 * kw + 4, 0) == 12 {
             retour 0;
         }
     }
@@ -4280,6 +4331,12 @@ fonction __xk_lancer(lieu, a, b, ne, e0, e1, e2, e3, e4, e5, e6, e7) {
     si promesse == 10 {
         prouve = 1;
         wfp = 0;
+    } sinon si (promesse >> 40) == 1 {
+        // 0.960 : elle ne garde que des minimums, dans la fréquence dite (le noyau n'en sort pas) : l'ordre des fils ne compte pas
+        si @[__xk_nb(promesse & 255)] > 0 {
+            prouve = 1;
+            wfp = (promesse & 255) + 1;
+        }
     } sinon si promesse >= 1 && promesse != 10 {
         soit d = 0;
         si promesse >= 2 && promesse <= 9 {

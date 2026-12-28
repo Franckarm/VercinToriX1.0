@@ -1,0 +1,51 @@
+// le plus proche gagne : des points de l'espace tombent sur les cases d'un cube
+dunon;
+taranis_dire;
+cube lu_ @2 frequence 40;
+cube prof_ @2 frequence 41;
+soit n = 200000;
+soit cases = 5000;
+soit loin = 0x7FFFFFFFFFFFFFFF;
+pour i dans 0..n { @lu_[i] = (i * 7919 + 13) % 1000003; }
+soit carte = carte_ouverte();
+carte_lit(40, n);
+carte_ecrit(41, cases);
+fonction temoin(n, cases, tour) {
+    soit t = [0; cases];
+    pour i dans 0..cases { t[i] = 0x7FFFFFFFFFFFFFFF; }
+    pour i dans 0..n {
+        soit v = ((@lu_[i] ^ tour) << 32) | i;
+        soit p = (i * 31 + tour) % cases;
+        si v < t[p] { t[p] = v; }
+    }
+    soit s = 0;
+    pour i dans 0..cases { s = (s * 31 + t[i]) & 0xFFFFFFFFFF; }
+    rend s;
+}
+pour tour dans 0..3 {
+    pour i dans 0..cases en segments { @prof_[i] = loin; }
+    pour i dans 0..n en segments {
+        soit v = ((@lu_[i] ^ tour) << 32) | i;
+        soit p = (i * 31 + tour) % cases;
+        si v < @prof_[p] { @prof_[p] = v; }
+    }
+    soit s = 0;
+    pour i dans 0..cases { s = (s * 31 + @prof_[i]) & 0xFFFFFFFFFF; }
+    afficher(tour, s == temoin(n, cases, tour), s);
+}
+si nombre_arguments() > 0 { afficher("carte :", carte); }
+// compter : un histogramme, et ses mots les plus grands, dans des fonctions appelées
+cube nb_ @2 frequence 42;
+cube haut_ @2 frequence 43;
+carte_ecrit(42, 64); carte_ecrit(43, 64);
+fonction compter(p) { @nb_[p] = @nb_[p] + 1; }
+pour i dans 0..64 en segments { @nb_[i] = 0; }
+pour i dans 0..64 en segments { @haut_[i] = 0 - 5; }
+pour i dans 0..n en segments { compter(@lu_[i] & 63); }
+pour i dans 0..n en segments { soit v = @lu_[i]; si v > @haut_[v & 63] { @haut_[v & 63] = v; } }
+soit tn = [0; 64];
+soit th = [0 - 5; 64];
+pour i dans 0..n { soit v = @lu_[i]; soit p = v & 63; tn[p] = tn[p] + 1; si v > th[p] { th[p] = v; } }
+soit bon = vrai;
+pour i dans 0..64 { si tn[i] != @nb_[i] ou th[i] != @haut_[i] { bon = faux; } }
+afficher("histogramme", bon, @nb_[7], @haut_[7]);
