@@ -22,7 +22,7 @@ cube proches_ @2 frequence 252;                // écrit par la carte, par point
 cube regard_ @2 frequence 253;                 // l'œil, et ce que l'on montre
 constante PROCHES = 252 << 24;
 constante OX = 0; constante FX = 3; constante DX = 6; constante HX = 9; constante L_ = 12; constante H_ = 13; constante FOY = 14; constante JX = 15; constante JY = 16;
-constante FIL = 17; constante POLES = 18; constante PLAT = 19;                                 // montrer le fil ; montrer les pôles ; 1 : des faces plates, comme les veulent les autres logiciels
+constante FIL = 17; constante POLES = 18; constante PLAT = 19; constante COUPES = 20;            // montrer le fil ; montrer les pôles ; 1 : des faces plates, comme les veulent les autres logiciels ; la plus grande coupe (0 à 3)
 constante PAS = 1 << 21;                       // ce que vaut un chiffre 1 au milieu d'une arête dont le chiffre 0 est nul, en 1/65536 de point
 constante M21 = 0x1FFFFF; constante M20 = 0xFFFFF;
 constante LISSE = 20; constante BORDS = 24; constante MARQUE = 28; constante PLIEE = 30;       // dans le deuxième mot d'une face : ses coins lisses, ses bords qui ont un fil, son pôle, 1 si une arête se courbe
@@ -80,12 +80,12 @@ fonction taille(f) {
             si x < xa { xa = x; } si x > xb { xb = x; } si y < ya { ya = y; } si y > yb { yb = y; }
         }
         si k == 0 { x0 = x; y0 = y; } sinon {
-            soit t = long_(x - xp, y - yp); soit c = 0; si t > 160 { c = 1; } si t > 512 { c = 2; } si t > 1536 { c = 3; } si t > gros { gros = t; }
+            soit t = long_(x - xp, y - yp); soit c = 0; si t > 160 { c = 1; } si t > 512 { c = 2; } si t > 1536 { c = 3; } si c > @regard_[COUPES] { c = @regard_[COUPES]; } si t > gros { gros = t; }
             r = r | (c << (2 * k)); si c > plus { plus = c; }
         }
         xp = x; yp = y;
     }
-    soit marge = 0; si (w1 >> PLIEE) & 1 != 0 { marge = gros >> 1; }                              // une arête qui se courbe sort de sa corde
+    soit marge = 16; si (w1 >> PLIEE) & 1 != 0 { marge += gros >> 1; }                              // une arête qui se courbe sort de sa corde
     soit vue = 1; si devant == 0 || xb + marge < 0 || yb + marge < 0 || xa - marge > l || ya - marge > h { vue = 0; }
     si dos == 4 { vue = 0; }
     si @regard_[PLAT] != 0 { plus = 0; r = 0; }
@@ -188,15 +188,15 @@ fonction morceau(f, s, r0, r1) {
     retour 0;
 }
 
-// ---- dessiner nf faces dans proches_. coupes : la plus grande coupe possible (0 à 3), que connaît celui qui sait la taille du maillage et sa distance.
+// ---- dessiner nf faces dans proches_. regard_[COUPES] : la plus grande coupe utile (0 à 3), que connaît celui qui sait la taille du maillage et sa distance.
 // Par la carte, ou par tous les cœurs, bande par bande : les mêmes fonctions, donc la même image
-fonction dessiner(nf, carte, coupes, neuve) {
+fonction dessiner(nf, carte, neuve) {
     soit l = @regard_[L_]; soit h = @regard_[H_]; soit n = l * h;
     si carte {
         carte_change(253, 0, 32);
         si neuve { pour f dans 0..nf en segments { @tailles_[f] = taille(f); } }
         pour i dans 0..n en segments { @proches_[i] = 0; }
-        soit c = 2 * coupes; soit m = (1 << c) - 1; soit tous = nf << c;
+        soit c = 2 * @regard_[COUPES]; soit m = (1 << c) - 1; soit tous = nf << c;
         pour k dans 0..tous en segments { morceau(k >> c, k & m, 0, h); }
         retour;
     }

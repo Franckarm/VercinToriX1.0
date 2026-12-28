@@ -293,7 +293,7 @@ structure Cumul { nom, suivant: Cumul }
 structure Ctx {
     src: Liste,
     dunon,                                        // 0.833 : « dunon; » : l'entier du programme a 64 bits (1), sinon 128
-    emp_att, emp_vu, emp_seul, imp_alias, imp_chaine,
+    emp_att, emp_vu, emp_seul, imp_alias, imp_chaine, attendus: Liste,
     jetons: Jeton,
     tok: Jeton,
     // 0.941 : l'ordre des déclarations ne compte pas : trois nombres par déclaration lue d'avance (son premier jeton, celui
@@ -46028,7 +46028,8 @@ fonction importer_un(c: Ctx, nom, dossier, affiche) {
                 }
                 ajouter(cl2, 1);
                 ajouter_texte(cl2, al);
-                si deja_vu(c, texte_de(cl2, 0, cl2.n)) {
+                soit tk2 = texte_de(cl2, 0, cl2.n);
+                si deja_vu(c, tk2) || dans_liste(c.attendus, tk2) {
                     partage = 1;
                 }
             }
@@ -46133,6 +46134,26 @@ fonction charger_lignes(c: Ctx, t: Liste, chemin, affiche, dossier) {
     soit i = 0;
     soit ligne = 1;
     soit assemble = commence_a(t, 0, "__segment ");
+    si !assemble && !c.emp_seul {
+        // 0.960 : deux modules qui s'importent l'un l'autre : le premier lu sait que le second est attendu ici, plus bas ; il ne le relit pas
+        si c.attendus == nul { c.attendus = liste(); }
+        soit ia = 0;
+        tantque ia < t.n {
+            soit fa = ia;
+            tantque fa < t.n && elem(t, fa) != 10 { fa = fa + 1; }
+            soit na = ligne_import(c, t, ia, fa);
+            si na != 0 && c.imp_alias != 0 {
+                soit ka = liste();
+                ajouter_texte(ka, normaliser(joindre(dossier, na)));
+                ajouter(ka, 2);
+                si c.imp_chaine != 0 { ajouter_texte(ka, c.imp_chaine); }
+                ajouter(ka, 1);
+                ajouter_texte(ka, c.imp_alias);
+                ajouter(c.attendus, texte_de(ka, 0, ka.n));
+            }
+            ia = fa + 1;
+        }
+    }
     tantque i <= t.n && c.erreur == 0 {
         soit fin = i;
         tantque fin < t.n && elem(t, fin) != 10 {

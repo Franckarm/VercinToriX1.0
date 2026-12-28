@@ -737,16 +737,18 @@ fonction refaire_la_tresse(o: Atelier) {
     si !m.a_voir { retour; } m.a_voir = 0; o.pose = 0; v.pas = 1;
     // le tissu neuf, dans les cubes que lit la carte ; ses arêtes, courbées d'après la vraie peau (la peau Hex dépliée a déjà son détail)
     soit a = o.ar_; soit ici = w.tissee * 2 + o.peau.depliee + 1; si ici != o.rangee { o.rangee = ici; ar.ranger(w, a, o.peau.depliee); si o.peau.lue || o.peau.depliee { a.courbees = 1; } si v.carte { ar.changes(a); } a.vue_jugee = 0; }
-    si !o.plat && !a.courbees {
-        soit t = horloge_us(); ar.courber(m, w, a); t = (horloge_us() - t) / 1000; si v.carte { ar.changes(a); }
-        dire(o, 2, f"{w.nf} polygones, {w.trois + w.cinq} pôles ; {a.pliees} % se courbent ; écart à la vraie peau : {en_points(a.droit)} point à plat, {en_points(a.courbe)} courbé ({t} ms)");
+    si !a_plat(o) && !a.courbees {
+        ar.courber(m, w, a); si v.carte { ar.changes(a); }
+        dire(o, 2, f"{w.nf} faces, {w.trois + w.cinq} pôles ; écart à la peau : {en_points(a.droit)} à plat, {en_points(a.courbe)} courbé");
     }
-    si v.carte { ca.tailles(u, v); } ar.image(v, m, a, 0, o.fil, w.poles && !o.peau.depliee, o.plat); su.rafraichir_(u);
+    si v.carte { ca.tailles(u, v); } ar.image(v, m, a, 0, o.fil, w.poles && w.maniere == 2 && !o.peau.depliee, a_plat(o)); su.rafraichir_(u);
     si v.carte && !a.vue_jugee { a.vue_jugee = 1; soit fautes = ar.fautes_de_la_carte(v, a); si fautes > 0 { v.carte = 0; u.par_la_carte = 0; m.a_voir = 1; dire(o, 1, f"la carte graphique se trompe ({fautes} points sur 400) : le processeur dessine"); } }
 }
 fonction en_points(x): texte { retour f"{x / 1000},{x / 100 % 10}{x / 10 % 10}"; }                                              // des millièmes
+// les arêtes droites : le créateur le veut, ou le tissu « adapté » (ses sommets fondus ne sont plus tout à fait sur la peau : la courbe n'y gagne rien)
+fonction a_plat(o: Atelier) { retour o.plat || o.w.maniere == 0; }
 // une image de plus de la vue immobile : elle se lisse
-fonction une_de_plus(o: Atelier) { soit k = o.v.images + 1; si o.salle == Salle.vannerie { ar.image(o.v, o.m, o.ar_, k, o.fil, o.w.poles && !o.peau.depliee, o.plat); } sinon { ca.image(o.v, o.m, k); } }
+fonction une_de_plus(o: Atelier) { soit k = o.v.images + 1; si o.salle == Salle.vannerie { ar.image(o.v, o.m, o.ar_, k, o.fil, o.w.poles && o.w.maniere == 2 && !o.peau.depliee, a_plat(o)); } sinon { ca.image(o.v, o.m, k); } }
 fonction nom_court(t: texte): texte { soit k = 0; pour i dans 0..longueur(t) { si car(t, i) == '/' || car(t, i) == 92 { k = i + 1; } } retour sous_texte(t, k, longueur(t) - k); }
 fonction exporter(o: Atelier, k) {
     soit n = si finit_par(o.nom, ".gob") { sous_texte(o.nom, 0, longueur(o.nom) - 4) } sinon { "modele" }; soit f = n + [".glb", ".stl", ".obj", ".ply", ".peau"][k]; soit m = o.m; soit w = o.w;
@@ -762,7 +764,7 @@ fonction panneau_vannerie(o: Atelier, d: su.Case) {
     pour k, n dans ["Suivre les formes", "Adaptés", "Réguliers"] { soit x = [2, 0, 1][k]; si su.bouton_de(u, si k == 0 { q } sinon { su.colonne(q2, k - 1, 2, 8) }, n, w.maniere == x) && w.maniere != x { w.maniere = x; w.faite = 0; } }
     soit h = su.interrupteur(u, su.haut(d, 28), "La peau Hex, le détail", o.detail); si h != o.detail { o.detail = h; o.tout = 2; } su.haut(d, 4);
     si w.maniere == 2 && !o.detail { soit p = su.interrupteur(u, su.haut(d, 28), f"Montrer les pôles ({w.trois} et {w.cinq})", w.poles); si p != w.poles { w.poles = p; o.m.a_voir = 1; } su.haut(d, 4); }
-    si !o.detail && !o.peau.lue { soit p = su.interrupteur(u, su.haut(d, 28), "Courber les arêtes", !o.plat); si p == o.plat { o.plat = !p; o.m.a_voir = 1; o.tout = 2; } su.haut(d, 4); }
+    si !o.detail && !o.peau.lue && w.maniere != 0 { soit p = su.interrupteur(u, su.haut(d, 28), "Courber les arêtes", !o.plat); si p == o.plat { o.plat = !p; o.m.a_voir = 1; o.tout = 2; } su.haut(d, 4); }
     soit f = su.interrupteur(u, su.haut(d, 28), "Montrer le fil", o.fil); si f != o.fil { o.fil = f; o.m.a_voir = 1; } su.haut(d, 4);
     soit c = su.interrupteur(u, su.haut(d, 28), "Sans les creux (la coque)", w.coque); si c != w.coque { w.coque = c; w.faite = 0; } su.haut(d, 16);
     titre_(o, d, "Les fichiers", si o.nom == "" { "modele" } sinon { nom_court(o.nom) });

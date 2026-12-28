@@ -4,6 +4,7 @@ dunon;
 importer "matiere.vtx" comme ma;
 importer "vue.vtx" comme vu;
 importer "vannerie.vtx" comme va;
+importer "tissu.vtx" comme ti;             // (tissu importe aussi celui-ci : ses trois travaux par nœud se partagent ici)
 
 cube noeuds[8] @2 frequence 208;               // par étage, ND mots par nœud
 cube rangs_[8] @2 frequence 216;               // par étage : la case, son nœud plus un
@@ -66,6 +67,7 @@ fonction monter(c: Croix, l) {
     ajouter(c.nb, n);
 }
 constante TEINTES = 48;                        // deux nœuds de la même teinte ne se touchent jamais : on peut les lisser à plusieurs. Une teinte : la parité de la case, et la face que l'on regarde
+fonction debut(l) { retour @teintes(l)[BORNES + 200]; }                                   // où commencent les nœuds d'un étage, quand tous les étages sont rangés à la suite
 fonction relier(c: Croix, l) {
     soit n = c.nb[l];
     si l == 0 { pour lot dans 0..(n + 255) >> 8 en bandes { pour s dans lot << 8..min(n, (lot + 1) << 8) { voisiner(l, s); } } }
@@ -134,9 +136,9 @@ cube aiguilles_ @2 frequence 134;              // par nœud, sa croix sur son re
 constante LV = 28; constante AXES = 1 << 23; constante CONSEIL = 4;                                          // CONSEIL : une ligne vive compte pour quatre voisins
 fonction plier(x, y) { retour (x << 32) | (y & 0xFFFFFFFF); }
 fonction virage(j, x, y) { retour (j << 32) | ((ma.entre(x, 0 - 32767, 32767) + 32768) << 16) | (ma.entre(y, 0 - 32767, 32767) + 32768); }
-fonction reperer(l, s) { soit q = ND * s; poser_croix(l, s); pour k dans 0..3 { @noeuds(l)[q + REF + k] = @noeuds(l)[q + SE + k]; } @aiguilles_[ti.debut(l) + s] = plier(UN, 0); }
+fonction reperer(l, s) { soit q = ND * s; poser_croix(l, s); pour k dans 0..3 { @noeuds(l)[q + REF + k] = @noeuds(l)[q + SE + k]; } @aiguilles_[debut(l) + s] = plier(UN, 0); }
 fonction virer(l, s) {
-    soit q = ND * s; soit g = ti.debut(l); soit n = min(LV - 1, @noeuds(l)[q + NV]); @virages_[LV * (g + s)] = n;
+    soit q = ND * s; soit g = debut(l); soit n = min(LV - 1, @noeuds(l)[q + NV]); @virages_[LV * (g + s)] = n;
     pour k dans 0..n { soit j = @voisins(l)[VO * s + k]; (soit d, soit e) = porter(l, q, ND * j, REF); @virages_[LV * (g + s) + 1 + k] = virage(g + j, d, e); }
     si @noeuds(l)[q + LIGNE] == 1 { (soit d, soit e) = sur_repere(l, q, AXE); @aiguilles_[AXES + g + s] = plier(d, e); } sinon { @aiguilles_[AXES + g + s] = 0; }
 }
@@ -146,7 +148,7 @@ fonction sur_repere(l, q, quoi): (entier, entier) {
 }
 // la croix du nœud, d'après son aiguille
 fonction montrer(l, s) {
-    soit q = ND * s; soit w = @aiguilles_[ti.debut(l) + s]; soit u = w .>> 32; soit v = (w << 32) .>> 32; soit nx = @noeuds(l)[q + NO]; soit ny = @noeuds(l)[q + NO + 1]; soit nz = @noeuds(l)[q + NO + 2]; soit x = @noeuds(l)[q + REF]; soit y = @noeuds(l)[q + REF + 1]; soit z = @noeuds(l)[q + REF + 2];
+    soit q = ND * s; soit w = @aiguilles_[debut(l) + s]; soit u = w .>> 32; soit v = (w << 32) .>> 32; soit nx = @noeuds(l)[q + NO]; soit ny = @noeuds(l)[q + NO + 1]; soit nz = @noeuds(l)[q + NO + 2]; soit x = @noeuds(l)[q + REF]; soit y = @noeuds(l)[q + REF + 1]; soit z = @noeuds(l)[q + REF + 2];
     @noeuds(l)[q + SE] = (x * u + ((ny * z - nz * y) .>> 14) * v) .>> 14; @noeuds(l)[q + SE + 1] = (y * u + ((nz * x - nx * z) .>> 14) * v) .>> 14; @noeuds(l)[q + SE + 2] = (z * u + ((nx * y - ny * x) .>> 14) * v) .>> 14;
 }
 // chaque voisine est prise dans celui de ses quatre sens qui est le plus près de la croix du nœud, telle qu'elle est ; puis la moyenne. (Comparer à la moyenne en cours donnait plus de poids aux
@@ -187,8 +189,8 @@ fonction arrondi(a, b) { retour si a >= 0 { (a + b / 2) / b } sinon { 0 - (b / 2
 enumeration Tache { reperer, virer, pointer, descendre, lisser, montrer, tenir, lier, descendre_ecart, accorder }
 fonction faire(quoi: Tache, l, s, r) {
     selon quoi {
-        reperer { reperer(l, s); } virer { virer(l, s); } pointer { @aiguilles_[ti.debut(l) + s] = plier(UN, 0); } descendre { descendre_croix(l, s); (soit d, soit e) = sur_repere(l, ND * s, SE); @aiguilles_[ti.debut(l) + s] = plier(d, e); }
-        lisser { lisser_croix(LV * (ti.debut(l) + s), ti.debut(l) + s, 0); } montrer { montrer(l, s); } tenir { lisser_croix(LV * s, s, 1); } lier { ti.lier_etage(l, s, r); } descendre_ecart { ti.descendre_ecart(l, s, r); } accorder { ti.accorder_noeud(ti.debut(l) + s); } inconnu { }
+        reperer { reperer(l, s); } virer { virer(l, s); } pointer { @aiguilles_[debut(l) + s] = plier(UN, 0); } descendre { descendre_croix(l, s); (soit d, soit e) = sur_repere(l, ND * s, SE); @aiguilles_[debut(l) + s] = plier(d, e); }
+        lisser { lisser_croix(LV * (debut(l) + s), debut(l) + s, 0); } montrer { montrer(l, s); } tenir { lisser_croix(LV * s, s, 1); } lier { ti.lier_etage(l, s, r); } descendre_ecart { ti.descendre_ecart(l, s, r); } accorder { ti.accorder_noeud(debut(l) + s); } inconnu { }
     }
 }
 fonction partout(c: Croix, quoi: Tache, l) { soit n = c.nb[l]; pour lot dans 0..(n + 127) >> 7 en bandes { pour s dans lot << 7..min(n, (lot + 1) << 7) { faire(quoi, l, s, c.maille); } } }

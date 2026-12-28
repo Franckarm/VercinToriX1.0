@@ -108,17 +108,17 @@ fonction coupes_de(v: vu.Vue, a: Aretes) {                                      
 }
 fonction image(v: vu.Vue, m: ma.Matiere, a: Aretes, k, fil, poles, plat) {
     soit n = v.l * v.h; si k == 0 { vu.viser(v, m); }
-    soit o = v.o; soit q = [o.ox, o.oy, o.oz, o.fx, o.fy, o.fz, o.dx, o.dy, o.dz, o.hx, o.hy, o.hz, v.l, v.h, v.foy, ca.lieu_dx(k), ca.lieu_dy(k), fil != 0, poles, plat]; pour i, x dans q { @ac.regard_[i] = x; }
+    soit o = v.o; soit q = [o.ox, o.oy, o.oz, o.fx, o.fy, o.fz, o.dx, o.dy, o.dz, o.hx, o.hy, o.hz, v.l, v.h, v.foy, ca.lieu_dx(k), ca.lieu_dy(k), fil != 0, poles, plat, si plat { 0 } sinon { coupes_de(v, a) }]; pour i, x dans q { @ac.regard_[i] = x; }
     v.images = k; v.pasf = 1; soit h = v.h; soit l = v.l;
     si v.carte {
-        ac.places(a.ns, a.nf, v.places); ac.dessiner(a.nf, 1, si plat { 0 } sinon { coupes_de(v, a) }, k == 0); soit neuve = k <= 1; soit s = ca.SOMME;
+        ac.places(a.ns, a.nf, v.places); ac.dessiner(a.nf, 1, k == 0); soit neuve = k <= 1; soit s = ca.SOMME;
         pour j dans 0..n en segments {
             soit w = @ac.proches_[j]; soit c = ca.en_voies(w & 0xFFFFFF); si w == 0 { c = ca.en_voies(ca.mele(0x2C333D, 0x14171C, j / l * 255 / h)); }
             si neuve == 0 { c += @2[s + j]; } @2[s + j] = c;
         }
         retour;
     }
-    ac.dessiner(a.nf, 0, 0, 1);
+    ac.dessiner(a.nf, 0, 1);
     pour y dans 0..h en bandes { soit fond = vu.couleur_fond(v, y); pour i dans y * l..(y + 1) * l { soit w = @ac.proches_[i]; @vu.image[i] = si w == 0 { fond } sinon { w & 0xFFFFFF }; } }
 }
 // le tissu a changé : la carte relira ses cubes
@@ -129,5 +129,5 @@ fonction point(i) { retour @ac.proches_[i] + @ac.tailles_[min(i, 1 << 20)]; }
 fonction fautes_de_la_carte(v: vu.Vue, a: Aretes) {
     soit n = v.l * v.h; pour i dans 0..400 { @temoin_[i] = @ac.proches_[i * 99991 % n]; }
     soit x = 0; pour i dans 0..(n + 65535) >> 16 { x += @ac.proches_[i << 16]; } pour i dans 0..(a.nf + 65535) >> 16 { x += @ac.tailles_[i << 16]; }              // (tout redescend d'abord : un fil ne va pas chercher une page sur la carte)
-    ac.dessiner(a.nf, 0, 0, 1); soit r = 0; pour i dans 0..400 { r += @temoin_[i] != @ac.proches_[i * 99991 % n]; } retour r;
+    ac.dessiner(a.nf, 0, 1); soit r = 0; pour i dans 0..400 { r += @temoin_[i] != @ac.proches_[i * 99991 % n]; } retour r;
 }
