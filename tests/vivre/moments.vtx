@@ -1,0 +1,30 @@
+largeur est 3
+hauteur est 4
+aire vaut largeur * hauteur
+
+quand aire > 20 :
+    afficher "trop grand :", aire
+
+largeur devient 10
+largeur devient 11
+largeur devient 2
+largeur devient 7
+
+attaque est vrai d'après "le guetteur du nord"
+quand attaque devient variable :
+    afficher "les guetteurs se contredisent, on réunit le conseil"
+attaque est faux d'après "le guetteur du sud"
+
+noms est ["Ana"]
+quand longueur(noms) change : afficher "ils sont", longueur(noms)
+ajouter(noms, "Bel")
+ajouter(noms, "Cid")
+noms[0] devient "Zoé"
+
+fonction compter(n) :
+    total est 0
+    quand total > 10 : afficher "dépassé, à", total
+    pour i de 1 à n :
+        total += i
+    rend total
+afficher compter(6)

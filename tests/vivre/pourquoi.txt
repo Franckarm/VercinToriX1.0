@@ -1,0 +1,6 @@
+c 6
+c vaut b * 2 : 8
+    b vaut a + 1 : 4
+        a est 3
+b 4
+[4, 8] 24 -4

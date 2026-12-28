@@ -1,0 +1,23 @@
+largeur est 3
+hauteur est 4
+aire vaut largeur * hauteur
+afficher aire
+largeur devient 10
+afficher aire
+double vaut aire * 2
+afficher double, f"{aire} et {double}"
+pourquoi aire
+prix est [4, 5]
+total vaut somme(prix)
+ajouter(prix, 6)
+afficher total
+fonction f(n) :
+    carre_ vaut n * n
+    n devient n + 1
+    rend carre_
+afficher f(3)
+attaque est vrai d'après "le nord"
+réponse vaut attaque ? { vrai : "aux remparts", faux : "on dort", inconnu : "?", variable : "conseil" }
+afficher réponse
+attaque est faux d'après "le sud"
+afficher réponse

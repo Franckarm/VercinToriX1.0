@@ -1,0 +1,5 @@
+a est 0
+b est 0
+quand a > 2 : b devient b + 1
+quand b > 0 : a devient 0
+a devient 3

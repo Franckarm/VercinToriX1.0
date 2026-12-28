@@ -1,0 +1,16 @@
+structure Village { nom: texte, feux: entier }
+v est Village { nom: "Alésia", feux: 3 }
+gens vaut v.feux * 5
+quand v.feux change : afficher v.nom, "a", gens, "habitants"
+v.feux devient 8
+fonction feter(w: Village) : w.feux += 1
+feter(v)
+Quand GENS > 50 : Afficher "un bourg"
+v.feux += 4
+fini est faux
+tours est 0
+quand tours == 3 : fini devient vrai
+tant que fini n'est pas vrai :
+    tours += 1
+    si tours > 10 : arrêter
+afficher tours, fini

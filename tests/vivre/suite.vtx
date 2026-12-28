@@ -1,0 +1,9 @@
+a est 0
+b est 0
+quand a > 2 :
+    afficher "a grand"
+    b devient b + 1
+    afficher "b", b
+quand b > 0 : afficher "b vit", b
+a devient 3
+b devient 7

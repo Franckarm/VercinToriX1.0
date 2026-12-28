@@ -3442,6 +3442,7 @@ structure Phr { e: Ecr, c: Ctx,
                 d: Liste, dl: Liste, num,                 // les noms déclarés : hors des fonctions, dans celle-ci (son numéro)
                 modules,                                  // y a-t-il des modules nommés
                 ch: Liste, fautifs: Liste,                   // (vtx corriger) les champs ; les déclarations déjà dites fautives
+                vaut: Liste,                              // 0.961 : les formules (« aire vaut … »)
                 typ: Liste, relit, module,                        // les types tels qu'ils sont écrits ; vtx corriger relit
                 types: Liste }                            // les types du programme, sans leurs majuscules
 
@@ -3799,7 +3800,7 @@ fonction h_declares(p: Phr, a, b, local) {
                 }
                 j = j + 2;
             }
-        } sinon si x.genre == 1 && h_mot(p, i + 1, "est") && h_debut(p, i) && h_est(p, i + 1) {
+        } sinon si x.genre == 1 && ((h_mot(p, i + 1, "est") && h_debut(p, i) && h_est(p, i + 1)) || h_est_vaut(p, i)) {
             soit deja = table_lire(K_PHR_C, h_plier(x.texte, 0));
             si local {
                 deja = table_lire(K_PHR_CL, h_plier(x.texte, 0)) == p.num;
@@ -4222,6 +4223,7 @@ fonction h_relire(p: Phr, a, b) {
 //   quand aire > 20 : …              au moment où cela devient vrai : le compilateur sait où largeur et hauteur changent, il regarde là, et là seulement.
 //   quand aire change : …            à chaque nouvelle valeur
 structure Veille { i, g, fin, rg, ligne, deps: Liste, f, etat, change }      // i : où elle est écrite ; o..g son bloc (o dans oo) ; fin : la fin de son paragraphe
+structure Formule { nom, f, dit, deps: Liste, dedans: Liste, seuls: Liste }      // sa fonction ; comme elle est écrite ; tout ce dont elle dépend ; les autres formules, les variables qu'elle nomme
 structure Vivre { p: Phr, v: Liste, oo: Liste, rg: Liste, pile: Liste, neuves: Liste, r: Liste, n }
 // la région (fonction ou réaction) où est le jeton i : son rang dans rg, plus un ; 0 : le programme lui-même (ce fichier compte sans signe)
 fonction h_region_de(rg: Liste, i) {
@@ -4288,6 +4290,44 @@ fonction h_depend(p: Phr, rg: Liste, k, a, b, i): Liste {
     }
     retour l;
 }
+// la formule dont ce jeton appelle la fonction ; nul : ce n'en est pas une
+fonction h_formule(p: Phr, x: Jeton): Formule {
+    si x.genre == 1 {
+        pour k dans 0..p.vaut.n {
+            soit fo: Formule = elem(p.vaut, k);
+            si fo.f == x.texte { retour fo; }
+        }
+    }
+    retour nul;
+}
+// « pourquoi c » : sa formule et ce qu'elle donne ; puis, en retrait, ce dont elle dépend
+fonction h_remonter(p: Phr, r: Liste, fo: Formule, marge, ligne) {
+    soit l = liste();
+    ajouter(l, '"');
+    pour z dans 0..marge { ajouter(l, ' '); }
+    soit blancs_ = l.n;
+    ajouter_texte(l, h_joindre(nom_ecrit(fo.nom), " vaut ", fo.dit, " :"));
+    h_montrer(r, texte_de(l, 0, l.n), ligne);
+    h_appel(r, fo.f, fo.deps, ligne);
+    e_faits(r, ") ;", ligne, 0, 0, 0);
+    pour k dans 0..fo.dedans.n {
+        soit fd: Formule = elem(fo.dedans, k);
+        h_remonter(p, r, fd, marge + 4, ligne);
+    }
+    pour k dans 0..fo.seuls.n {
+        l.n = blancs_;
+        ajouter_texte(l, h_joindre("    ", nom_ecrit(elem(fo.seuls, k)), " est", 0));
+        h_montrer(r, texte_de(l, 0, l.n), ligne);
+        e_faits(r, "$ ) ;", ligne, elem(fo.seuls, k), 0, 0);
+    }
+}
+// afficher ( "t" ,
+fonction h_montrer(r: Liste, t, ligne) {
+    e_faits(r, "afficher ( $ ,", ligne, nom_canon(t), 0, 0);
+    soit q: Jeton = elem(r, r.n - 2);
+    q.genre = 5;
+    q.texte = nom_canon(sous_texte_de(t, 1, longueur(t) - 1));
+}
 // nom ( a , b )
 fonction h_appel(r: Liste, nom, deps: Liste, ligne) {
     e_faits(r, "$ (", ligne, nom, 0, 0);
@@ -4300,8 +4340,17 @@ fonction h_appel(r: Liste, nom, deps: Liste, ligne) {
 // une formule, comme elle est écrite
 fonction h_en_clair(p: Phr, a, b) {
     soit l = liste();
+    soit saute = 0;
     pour i dans a..b {
         soit x = h_j(p, i);
+        si i < saute { continuer; }
+        soit fo = h_formule(p, x);
+        si fo != nul {
+            si i > a && !h_op(p, i - 1, "( [ . !") { ajouter(l, ' '); }
+            ajouter_texte(l, nom_ecrit(fo.nom));
+            saute = h_groupe(p, i + 1) + 1;
+            continuer;
+        }
         si i > a && !h_op(p, i, ") ] , . (") && !h_op(p, i - 1, "( [ . !") && !(h_op(p, i, "[") && h_id(p, i - 1)) { ajouter(l, ' '); }
         si h_op(p, i, "(") && i > a && !h_id(p, i - 1) && !h_op(p, i - 1, "( [") { ajouter(l, ' '); }
         si x.fin > x.debut {
@@ -4314,12 +4363,16 @@ fonction h_en_clair(p: Phr, a, b) {
     }
     retour texte_de(l, 0, l.n);
 }
+// ce mot, avec ou sans ses majuscules
+fonction h_dit(p: Phr, i, mot) {
+    retour h_id(p, i) && longueur(h_j(p, i).texte) == longueur(mot) && egal(h_plier(h_j(p, i).texte, 1), mot);
+}
 fonction h_est_vaut(p: Phr, i) {
-    retour h_id(p, i) && h_mot(p, i + 1, "vaut") && h_debut_simple(p, i) && !h_neuve(p, i + 1) && !h_neuve(p, i + 2) && !h_eof(p, i + 2) && !h_op(p, i + 2, ") ] } ; , = . :")
+    retour h_id(p, i) && h_dit(p, i + 1, "vaut") && h_debut_simple(p, i) && !h_neuve(p, i + 1) && !h_neuve(p, i + 2) && !h_eof(p, i + 2) && !h_op(p, i + 2, ") ] } ; , = . : + * / % == != < > <= >= && || ? & | ^ << >> -> += -=")
         && !h_mot(p, i + 2, "est devient vaut");
 }
 fonction h_est_quand(p: Phr, i) {
-    retour h_mot(p, i, "quand") && h_debut_simple(p, i) && !h_neuve(p, i + 1) && !h_eof(p, i + 1) && !h_op(p, i + 1, "= . , ) ] } ; : ->") && !h_mot(p, i + 1, "est devient vaut")
+    retour h_dit(p, i, "quand") && h_debut_simple(p, i) && !h_neuve(p, i + 1) && !h_eof(p, i + 1) && !h_op(p, i + 1, "= . , ) ] } ; : ->") && !h_mot(p, i + 1, "est devient vaut")
         && !(h_op(p, i + 1, "(") && !h_op(p, h_groupe(p, i + 1) + 1, "{ ? == != < > <= >= && || + - * / %"));
 }
 // « aire vaut E » : la formule sort dans une fonction, chaque lecture d'aire l'appelle
@@ -4344,6 +4397,21 @@ fonction h_vaut(p: Phr, i) {
     }
     soit deps = h_depend(p, rg, k, i + 2, f, i);
     soit fn = h_nom(p, "__vaut_");
+    soit fo = Formule { nom: nom, f: fn, dit: h_en_clair(p, i + 2, f), deps: deps, dedans: liste(), seuls: liste() };
+    soit saute = 0;
+    pour j dans i + 2..f {
+        si j < saute { continuer; }
+        soit fd = h_formule(p, h_j(p, j));
+        si fd != nul {
+            soit deja = 0;
+            pour z dans 0..fo.dedans.n { si elem(fo.dedans, z) == bits(fd) { deja = 1; } }
+            si !deja { ajouter(fo.dedans, bits(fd)); }
+            saute = h_groupe(p, j + 1) + 1;
+        } sinon si h_id(p, j) && dans_noms(deps, h_j(p, j).texte) && !h_op(p, j - 1, ".") && !dans_noms(fo.seuls, h_j(p, j).texte) {
+            ajouter(fo.seuls, h_j(p, j).texte);
+        }
+    }
+    ajouter(p.vaut, bits(fo));
     soit r = liste();
     e_prendre(r, p.e, 0, i);
     soit j = f;
@@ -4354,21 +4422,12 @@ fonction h_vaut(p: Phr, i) {
             si h_mot(p, j - 1, "pourquoi") {
                 // d'où vient-il ? sa formule, ce qu'elle donne, et ce dont elle dépend
                 r.n = r.n - 1;
-                e_faits(r, "afficher ( $ ,", y.ligne, nom_canon(h_joindre("\"", nom_ecrit(nom), " vaut ", h_joindre(h_en_clair(p, i + 2, f), " :", 0, 0))), 0, 0);
-                soit q: Jeton = elem(r, r.n - 2);
-                h_un_texte(q);
-                h_appel(r, fn, deps, y.ligne);
-                e_faits(r, ") ;", y.ligne, 0, 0, 0);
-                pour z dans 0..deps.n {
-                    e_faits(r, "afficher ( $ , $ ) ;", y.ligne, nom_canon(h_joindre("\"    ", nom_ecrit(elem(deps, z)), " est", 0)), elem(deps, z), 0);
-                    soit q2: Jeton = elem(r, r.n - 5);
-                    h_un_texte(q2);
-                }
+                h_remonter(p, r, fo, 0, y.ligne);
                 j = j + 1;
                 continuer;
             }
             si (h_debut_simple(p, j) && h_mot(p, j + 1, "est devient vaut")) || h_op(p, j + 1, "= += -= *= /= %=") || h_kw(p, j - 1, "soit pour") {
-                h_faux(p, j, h_joindre("« ", nom_ecrit(nom), " » vaut ", h_en_clair(p, i + 2, f)), " : il suit sa formule, on ne le change pas (changez ce dont il dépend)", 0, 0);
+                h_faux(p, j, h_joindre("« ", nom_ecrit(nom), " » vaut ", fo.dit), " : il suit sa formule, on ne le change pas (changez ce dont il dépend)", 0, 0);
                 retour;
             }
             h_appel(r, fn, deps, y.ligne);
@@ -4388,12 +4447,6 @@ fonction h_vaut(p: Phr, i) {
     e_prendre(r, p.e, n, p.e.t.n);
     p.e.t = r;
 }
-// un nom fabriqué en « "texte » devient un texte
-fonction h_un_texte(j: Jeton) {
-    j.genre = 5;
-    j.texte = nom_canon(sous_texte_de(j.texte, 1, longueur(j.texte) - 1));
-}
-
 // ---- quand
 // les noms que change la phrase de a à f
 fonction h_ce_qui_change(p: Phr, a, f): Liste {
@@ -4587,8 +4640,10 @@ fonction h_quand_ouvrir(p: Phr) {
     soit i = 0;
     tantque i < p.e.t.n - 5 && h_va(p) {
         si h_est_quand(p, i) {
-            soit o = h_jusqu_corps(p, i + 1, "« : », et ce qu'il faut faire,");
-            si h_va(p) && h_op(p, o, ":") {
+            soit o = i + 1;
+            tantque !h_op(p, o, "{ : ;") && !h_dit(p, o, "alors") && !h_eof(p, o) && !h_neuve(p, o) { o = h_apres(p, o, 0); }
+            si !h_dit(p, o, "alors") { o = h_jusqu_corps(p, i + 1, "« : », et ce qu'il faut faire,"); }
+            si h_va(p) && (h_op(p, o, ":") || h_dit(p, o, "alors")) {
                 soit f = h_fin_de(p, o + 1, 0);
                 si f == o + 1 {
                     h_faux(p, i, "« quand … : », puis ce qu'il faut faire, à la suite ou en retrait dessous", 0, 0, 0);
@@ -4622,7 +4677,7 @@ fonction h_quand(p: Phr) {
             soit k = h_region_de(rg, i);
             soit q = Veille { i: i, g: g, fin: h_fin_du_paragraphe(p, i), rg: k, ligne: h_j(p, i).ligne, change: 0 };
             soit f = o;
-            si h_mot(p, o - 1, "change") && o > i + 2 {
+            si h_dit(p, o - 1, "change") && o > i + 2 {
                 q.change = 1;
                 f = o - 1;
             }
@@ -7253,7 +7308,7 @@ fonction mot_de_la_langue(t) {
 }
 fonction h_neuf(c: Ctx): Phr {
     soit p = Phr { e: Ecr { c: c, t: liste() }, c: c, r: liste(), nn: liste(), nl: liste(), deux: liste(), fa: liste(), ff: liste(), omis: liste(),
-                   mots: liste(), d: liste(), dl: liste(), types: liste(), typ: liste(), ch: liste(), fautifs: liste() };
+                   mots: liste(), d: liste(), dl: liste(), types: liste(), typ: liste(), ch: liste(), fautifs: liste(), vaut: liste() };
     soit j = c.jetons;
     tantque j.genre != 6 {
         ajouter(p.e.t, bits(j));

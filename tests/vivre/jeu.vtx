@@ -1,0 +1,16 @@
+fonction jeu(vies) :
+    points est 0
+    niveau vaut points / 10 + 1
+    quand niveau change :
+        afficher "niveau", niveau
+        vies devient vies + 1
+    quand vies == 5 : afficher "cinq vies"
+    pour i dans [3, 9, 12, 1, 20] :
+        si i > 2 {
+            points += i
+        }
+    rend vies
+afficher jeu(1)
+vaut est 3
+quand est 4
+afficher vaut + quand

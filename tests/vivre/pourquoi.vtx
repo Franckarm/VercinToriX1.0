@@ -1,0 +1,9 @@
+a est 1
+b vaut a + 1
+c vaut b * 2
+quand c > 5 : afficher "c", c
+a devient 2
+a devient 3
+pourquoi c
+si b > 3 : afficher "b", b
+afficher [b, c], (b + c) * 2, -b

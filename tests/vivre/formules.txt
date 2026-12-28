@@ -1,0 +1,10 @@
+12
+40
+80 40 et 80
+aire vaut largeur * hauteur : 40
+    largeur est 10
+    hauteur est 4
+15
+16
+aux remparts
+conseil

@@ -1,0 +1,6 @@
+eau est 0
+quand eau > 9 :
+    afficher "je vide", eau
+    eau devient 0
+pour i de 1 à 25 : eau devient eau + 1
+afficher eau
