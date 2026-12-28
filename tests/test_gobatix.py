@@ -81,6 +81,14 @@ for l in lignes:
     dire(l[0] == "1", l[2:])
 dire(r.returncode == 0 and len(lignes) == 20, "l'épreuve des angles est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
 
+symetrie = os.path.join(T, "symetrie" + EXT)
+forger(("tests", "gobatix", "symetrie.vtx"), symetrie)
+r = jouer(symetrie)
+lignes = [l for l in r.stdout.splitlines() if l[:2] in ("0 ", "1 ")]
+for l in lignes:
+    dire(l[0] == "1", l[2:])
+dire(r.returncode == 0 and len(lignes) == 14, "l'épreuve de la symétrie est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
+
 # 3. le Druide : chaque recette se joue sans faute ; une recette fausse est dite, à sa ligne
 exe = os.path.join(T, "gobatix" + EXT)
 forger(("gobatix", "gobatix.vtx"), exe)
@@ -145,7 +153,7 @@ open(g, "w", encoding="utf-8").write("druide un menhir\n" + clic(759, 24) + clic
                                      + "dire\nsouris 500 400 0\nouvrir modele.peau\nsouris 500 400 0\ndire\n")
 r = jouer(exe, "-", "--scenario", g, "brut", "large", "plein")
 dites = [l for l in r.stdout.splitlines() if "; gestes" in l]
-for k, t in enumerate((" pôles ; écart à la peau : ", "la peau Hex : ", "modele.peau écrit", "modele.glb écrit", "la peau Hex : ")):
+for k, t in enumerate((" ; écart à la peau : ", "la peau Hex : ", "modele.peau écrit", "modele.glb écrit", "la peau Hex : ")):
     dire(len(dites) == 5 and t in dites[k], "la Vannerie, %d : « %s »" % (k + 1, t), r.stdout + r.stderr)
 petit, gros = (os.path.getsize(os.path.join(T, "modele" + e)) if os.path.exists(os.path.join(T, "modele" + e)) else 0 for e in (".peau", ".glb"))
 dire(0 < petit * 20 < gros, "la peau pèse vingt fois moins que le même détail en triangles (%d octets, %d)" % (petit, gros))

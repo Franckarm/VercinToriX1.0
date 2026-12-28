@@ -239,7 +239,7 @@ fonction trier_les_lignes(c: cr.Croix, r: Ossature) {
         si @brins[BR * i] == 0 || @tirs[TI * i] != 1 { continuer; } (soit x, soit y, soit z) = travers(i); (soit a, soit u) = marcher(i, x, y, z, c.maille * 7 / 8, l); (soit b, soit v) = marcher(i, 0 - x, 0 - y, 0 - z, c.maille * 7 / 8, l); soit p = cr.ND * a + cr.NO; soit q = cr.ND * b + cr.NO;
         soit d = @cr.noeuds(0)[p] * @cr.noeuds(0)[q] + @cr.noeuds(0)[p + 1] * @cr.noeuds(0)[q + 1] + @cr.noeuds(0)[p + 2] * @cr.noeuds(0)[q + 2]; soit e = LONGS + chef_(i); @chefs_[e] = @chefs_[e] + 1; @chefs_[VOIX + chef_(i)] = @chefs_[VOIX + chef_(i)] + (d > cr.UN * 13400);
     }
-    pour i dans 0..n { si @brins[BR * i] == 0 || @tirs[TI * i] != 1 { continuer; } soit e = chef_(i); si 2 * @chefs_[VOIX + e] > @chefs_[LONGS + e] { r.fines += 1; oter_les_brins(i); } }
+    pour i dans 0..n { si @brins[BR * i] == 0 || @tirs[TI * i] != 1 { continuer; } soit e = chef_(i); si 2 * @chefs_[VOIX + e] > @chefs_[LONGS + e] && !couture(i) { r.fines += 1; oter_les_brins(i); } }
     // un coin où ne passe plus qu'une arête, tout droit, n'est plus un coin
     pour i dans 0..n {
         si @tirs[TI * i] != 2 || @brins[BR * i] == 0 || @brins[BR * i] > 2 { continuer; } soit a = @brins[BR * i + 1]; soit x = vise(i, 0) - vise(a, 0); soit y = vise(i, 1) - vise(a, 1); soit z = vise(i, 2) - vise(a, 2); (x, y, z) = va.unite(x .>> 6, y .>> 6, z .>> 6);
@@ -248,6 +248,8 @@ fonction trier_les_lignes(c: cr.Croix, r: Ossature) {
     }
 }
 fonction oter_les_brins(i) { pour k dans BR * i + 1..BR * i + 1 + @brins[BR * i] { soit o = BR * @brins[k]; soit n = @brins[o]; pour e dans 1..n + 1 { si @brins[o + e] == i { @brins[o + e] = @brins[o + n]; @brins[o] = n - 1; arrêter; } } } @brins[BR * i] = 0; }
+// (0.961) le bord d'un miroir reste toujours : c'est la couture des deux moitiés
+fonction couture(i) { soit p = @va.murs[va.MIROIRS]; retour p != 0 && va.au_miroir(p, vise(i, 0), vise(i, 1), vise(i, 2), @va.murs[3] * 8) != 0; }
 // une bande plus étroite que la moitié d'une face (la tranche d'une planche, le côté d'une barre) : sans rien dire, la grille l'écraserait. On l'étire, en travers, à la largeur d'une face : elle en
 // aura une rangée. Le nœud du bord garde de quel côté elle est
 fonction noter_bande(i, x, y, z, large, bord) {
@@ -288,7 +290,7 @@ fonction dresser(m: ma.Matiere, c: cr.Croix, t: va.Tresse): Ossature {
     pour i dans 0..n { @chefs_[VOIX + i] = 0; } pour i dans 0..n { si @brins[BR * i] == 1 && @tirs[TI * i] == 1 { soit e = VOIX + chef_(i); @chefs_[e] = @chefs_[e] + 1; } }      // les bouts libres : une arête qui ne finit pas à un coin doit être plus longue pour qu'on y croie
     pour i dans 0..n { pour k dans BR * i + 1..BR * i + 1 + @brins[BR * i] { soit j = @brins[k]; si j > i { soit l = LONGS + chef_(i); @chefs_[l] = @chefs_[l] + cr.norme(vise(i, 0) - vise(j, 0), vise(i, 1) - vise(j, 1), vise(i, 2) - vise(j, 2)); } } }
     pour i dans 0..n {
-        soit q = cr.ND * i; @cr.noeuds(0)[q + cr.LIGNE] = 0; si @brins[BR * i] == 0 { continuer; } si @chefs_[LONGS + chef_(i)] < c.maille * (si @chefs_[VOIX + chef_(i)] > 0 { 9 } sinon { 3 }) * [1, 4, 1 << 20][@compte_[1]] / 2 { @brins[BR * i] = 0; r.otes += 1; continuer; }
+        soit q = cr.ND * i; @cr.noeuds(0)[q + cr.LIGNE] = 0; si @brins[BR * i] == 0 { continuer; } soit court = c.maille * (si @chefs_[VOIX + chef_(i)] > 0 { 9 } sinon { 3 }) * [1, 4, 1 << 20][@compte_[1]] / 2; si @chefs_[LONGS + chef_(i)] < court && !couture(i) { @brins[BR * i] = 0; r.otes += 1; continuer; }
         soit g = @tirs[TI * i]; @cr.noeuds(0)[q + cr.LIGNE] = g; r.coins += g == 2; r.brins += @brins[BR * i]; si g != 1 { continuer; }
         // couchée dans le plan de la peau
         soit x = @tirs[TI * i + SENS] << 4; soit y = @tirs[TI * i + SENS + 1] << 4; soit z = @tirs[TI * i + SENS + 2] << 4; soit nx = @cr.noeuds(0)[q + cr.NO]; soit ny = @cr.noeuds(0)[q + cr.NO + 1]; soit nz = @cr.noeuds(0)[q + cr.NO + 2];
