@@ -239,13 +239,16 @@ for nomp, chemin in (("Gergovie (l'orage)", go), ("les cubes sur la carte", os.p
     miens = [tuple(int(x) for x in m.group(1).split(",")) for m in re.finditer(r"static SPV: \[u32; \d+\] = \[([0-9,]+)\];", rs_)]
     pyd = set(py_k)
     memes = sum(1 for w in miens if w in pyd)
+    # 0.960 : un noyau qui garde le plus proche (les gestes de 64 bits, la capacité 12) n'écrit la marque de sa page que si elle ne l'est pas déjà : quelques
+    # instructions de plus que noyau_vtx.py, le témoin ; ses images sont jugées par taranis/carte_gestes.vtx et par Gergovie, plus haut
+    gestes = [w for w in miens if w not in pyd and any(w[i] == 0x00020011 and w[i + 1] == 12 for i in range(5, 40))]
     lots = (len(re.findall(LOT, code_py)), len(re.findall(LOT, rs_)))
     fond = (code_py.count("gene_fondre_debut(") - 1, rs_.count("gene_fondre_debut("))
     pages = (code_py.count("CHOIX_") // 3, rs_.count("CHOIX.carte_voulue"))
-    bon = bool(miens) and memes == len(miens) and len(pyd) == len(set(miens)) and lots[0] == lots[1] and fond[0] == fond[1]
+    bon = bool(miens) and memes + len(gestes) == len(miens) and len(gestes) < 2 and len(pyd) == len(set(miens)) and lots[0] == lots[1] and fond[0] == fond[1]
     T_OK &= bon
     print(("OK  " if bon else "ÉCART ") + f"Taranis écrit par vtxc128, {nomp} : {memes}/{len(miens)} noyaux mot pour mot ceux de "
-          f"noyau_vtx.py ({len(pyd)} chez la forge Python) ; lots {lots[1]} (Python {lots[0]}), fondus {fond[1]} (Python {fond[0]})")
+          f"noyau_vtx.py ({len(pyd)} chez la forge Python ; {len(gestes)} à gestes de 64 bits, autrement) ; lots {lots[1]} (Python {lots[0]}), fondus {fond[1]} (Python {fond[0]})")
 noyau_vtx.NoyauTaranis.compiler = _comp
 noyau_vtx.NoyauTaranis.diviser = _div
 
