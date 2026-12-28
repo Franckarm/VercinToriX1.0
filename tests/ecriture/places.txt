@@ -65,7 +65,7 @@ une valeur de type entier ne va pas là où l'on attend un P
 « - » ne s'applique pas à un texte
 accepté
 « + » ne s'applique pas à un entier[] (concatener(a, b) met deux tableaux bout à bout)
-« == » ne compare pas encore deux tableaux, case par case (comparez leurs longueurs, puis leurs cases)
+accepté
 un texte ne se compare pas à un texte[]
 une référence se compare seulement (== ou !=) à une référence de même structure ou à nul
 une référence se compare seulement (== ou !=) à une référence de même structure ou à nul

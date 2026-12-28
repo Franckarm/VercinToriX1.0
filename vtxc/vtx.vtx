@@ -2312,7 +2312,7 @@ constante VERBES = [
     "forger PROG.vtx [-o EXE] [--windows]|l'exécutable (--windows, --linux : pour l'autre système)",
     "juger PROG.vtx|ses exemples rejoués, ses promesses vérifiées",
     "corriger PROG.vtx [--annuler]|les mots mal écrits, relus par le Druide ; du C, du Python, dits en vtx (--sauf MOT)",
-    "traduire PROG.vtx LANGUE|le même en norvégien ou en anglais, à côté (PROG.norsk.vtx) ; et retour en français",
+    "traduire PROG.vtx LANGUE|le même en norvégien ou en anglais, à côté ; ou remis en français",
     "dictionnaire [MOT]|les mots de vtx : en français, en anglais, en norvégien",
     "compiler PROG.vtx [PROG.mots]|ses mots de 128 bits (Lugus)",
     "# l'ADN",

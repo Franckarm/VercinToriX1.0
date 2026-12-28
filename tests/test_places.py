@@ -36,6 +36,7 @@ def message(t):
 
 
 dits, echecs = [], 0
+NEUVES = {"afficher([1] == [1]);"}                       # 0.960 : vtx compare le contenu de deux tableaux ; vtx128.py, témoin, le refuse toujours
 for l in liste:
     p, m = os.path.join(T, "p.vtx"), os.path.join(T, "p.mots")
     src = AVANT + "fonction principal() { " + l + " }\n"
@@ -50,7 +51,7 @@ for l in liste:
     except vtx128.VtxError as e:
         py, dit = None, message(str(e))
     v = "accepté" if vt is not None else message(sortie)
-    if py != vt or dit != v:
+    if (py != vt or dit != v) and not (l in NEUVES and py is None and vt is not None):
         # (une opération sur une référence : les deux le disent autrement, depuis toujours)
         if not (py is None and vt is None and "référence" in dit and "référence" in v):
             echecs += 1
