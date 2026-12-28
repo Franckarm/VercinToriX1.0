@@ -4,6 +4,7 @@ dunon;
 importer "matiere.vtx" comme ma;
 importer "vue.vtx" comme vu;
 importer "vannerie.vtx" comme va;
+importer "ossature.vtx" comme os;
 importer "tissu.vtx" comme ti;             // (tissu importe aussi celui-ci : ses trois travaux par nœud se partagent ici)
 
 cube noeuds[8] @2 frequence 208;               // par étage, ND mots par nœud
@@ -20,31 +21,17 @@ fonction neuve(): Croix { retour Croix { nb: [], essais: [], pointes: [] }; }
 fonction norme(x, y, z) { retour ma.racine_e(x * x + y * y + z * z); }
 
 // ---- les nœuds : ceux de la Vannerie (un sommet par case), puis les étages au-dessus
-fonction nouer(c: Croix, t: va.Tresse) {
+fonction nouer(m: ma.Matiere, c: Croix, t: va.Tresse): os.Ossature {
     pour f dans 208..240 { jeter_cube(2, f); }
     c.nb = [t.ns]; c.etages = 1;
     pour s dans 0..t.ns {
         soit p = va.SOM * s; soit q = ND * s; soit k = @va.sommets[p + va.CASE] | (@va.sommets[p + va.PART] << 24);
         pour i dans 0..3 { @noeuds(0)[q + PL + i] = @va.sommets[p + i]; @noeuds(0)[q + NO + i] = @va.sommets[p + va.PENTE + i] << 4; }
-        @noeuds(0)[q + POIDS] = 1; @noeuds(0)[q + CASE] = k; @rangs_(0)[k] = s + 1;
+        @noeuds(0)[q + POIDS] = 1; @noeuds(0)[q + CASE] = k; si k >> 24 == 0 { @rangs_(0)[k] = s + 1; } sinon { soit e = k & 0xFFFFFF; @rangs_(0)[e] = @rangs_(0)[e] + (1 << 32); }          // (la case : son premier nœud, plus un ; et plus haut, combien d'autres le suivent)
     }
-    pour lot dans 0..(t.ns + 255) >> 8 en bandes { pour s dans lot << 8..min(t.ns, (lot + 1) << 8) { aviver(s); } }
+    soit o = os.dresser(m, c, t);                                                        // les arêtes vives, les coins : le tissu y sera tendu
     tantque c.etages < 8 && c.nb[c.etages - 1] > 12 { monter(c, c.etages); c.etages += 1; }
-    pour l dans 0..c.etages { relier(c, l); }
-}
-// une ligne vive : dans sa case, la peau a deux pentes bien différentes (LIGNE : 1, et AXE, son sens) ; un coin : trois pentes (LIGNE : 2). Elle conseille la grille, sans jamais l'obliger : clouée,
-// elle lui coûtait des rangées
-constante VIF = 750000;                        // le produit de deux pentes (1024 pour 1) : en deçà, elles font plus de 44 degrés
-fonction aviver(s) {
-    soit o = 128 * s; soit n = @va.coupes(0)[o + 127]; soit pire = VIF; soit ia = -1; soit ib = -1;
-    pour i dans 0..n { pour j dans i + 1..n { soit a = o + 6 * i + 3; soit b = o + 6 * j + 3; soit d = @va.coupes(0)[a] * @va.coupes(0)[b] + @va.coupes(0)[a + 1] * @va.coupes(0)[b + 1] + @va.coupes(0)[a + 2] * @va.coupes(0)[b + 2]; si d < pire { pire = d; ia = a; ib = b; } } }
-    si ia < 0 || pire < -800000 { retour; }                                              // dos à dos : une lame plus mince que la case, on n'y touche pas
-    soit ax = @va.coupes(0)[ia]; soit ay = @va.coupes(0)[ia + 1]; soit az = @va.coupes(0)[ia + 2]; soit bx = @va.coupes(0)[ib]; soit by = @va.coupes(0)[ib + 1]; soit bz = @va.coupes(0)[ib + 2];
-    soit x = ay * bz - az * by; soit y = az * bx - ax * bz; soit z = ax * by - ay * bx; soit m = norme(x, y, z); si m < 1000 { retour; } x = x * UN / m; y = y * UN / m; z = z * UN / m;
-    soit q = ND * s; soit coin = 0; pour i dans 0..n { soit a = o + 6 * i + 3; soit d = (@va.coupes(0)[a] * x + @va.coupes(0)[a + 1] * y + @va.coupes(0)[a + 2] * z) .>> 10; si abs(d) > 8000 { coin = 1; } }
-    // couchée dans le plan de la peau
-    soit nx = @noeuds(0)[q + NO]; soit ny = @noeuds(0)[q + NO + 1]; soit nz = @noeuds(0)[q + NO + 2]; soit h = (x * nx + y * ny + z * nz) .>> 14; x -= (h * nx) .>> 14; y -= (h * ny) .>> 14; z -= (h * nz) .>> 14; m = max(1, norme(x, y, z));
-    @noeuds(0)[q + AXE] = x * UN / m; @noeuds(0)[q + AXE + 1] = y * UN / m; @noeuds(0)[q + AXE + 2] = z * UN / m; @noeuds(0)[q + LIGNE] = 1 + coin;
+    pour l dans 0..c.etages { relier(c, l); } retour o;
 }
 // de quelle face du cube la pente est la plus proche : 0 à 5
 fonction face_de(x, y, z) { soit a = abs(x); soit b = abs(y); soit e = abs(z); si a >= b && a >= e { retour x < 0; } si b >= e { retour 2 + (y < 0); } retour 4 + (z < 0); }
@@ -53,8 +40,9 @@ fonction face_de(x, y, z) { soit a = abs(x); soit b = abs(y); soit e = abs(z); s
 fonction monter(c: Croix, l) {
     soit n = 0;
     pour s dans 0..c.nb[l - 1] {
-        soit p = ND * s; soit k = @noeuds(l - 1)[p + CASE] & 0xFFFFFF; soit h = ((k >> 17) << 16) | ((((k >> 8) & 255) >> 1) << 8) | ((k & 255) >> 1); h = h | (face_de(@noeuds(l - 1)[p + NO], @noeuds(l - 1)[p + NO + 1], @noeuds(l - 1)[p + NO + 2]) << 24); soit r = @rangs_(l)[h];
-        si r == 0 { n += 1; r = n; @rangs_(l)[h] = r; @noeuds(l)[ND * (r - 1) + CASE] = h; }
+        soit p = ND * s; soit k = @noeuds(l - 1)[p + CASE] & 0xFFFFFF; soit h = ((k >> 17) << 16) | ((((k >> 8) & 255) >> 1) << 8) | ((k & 255) >> 1); h = h | (face_de(@noeuds(l - 1)[p + NO], @noeuds(l - 1)[p + NO + 1], @noeuds(l - 1)[p + NO + 2]) << 24); // (la place : sept chiffres par axe, et la face ; écrite en entier, elle débordait sur l'étage d'après, et deux étages se partageaient un nœud)
+        soit e = ((h >> 24) << 21) | (((h >> 16) & 255) << 14) | (((h >> 8) & 255) << 7) | (h & 255); soit r = @rangs_(l)[e];
+        si r == 0 { n += 1; r = n; @rangs_(l)[e] = r; @noeuds(l)[ND * (r - 1) + CASE] = h; }
         soit q = ND * (r - 1); soit w = @noeuds(l - 1)[p + POIDS]; @noeuds(l - 1)[p + PERE] = r - 1; si @noeuds(l - 1)[p + LIGNE] == 1 && @noeuds(l)[q + LIGNE] == 0 { @noeuds(l)[q + LIGNE] = 1; pour i dans 0..3 { @noeuds(l)[q + AXE + i] = @noeuds(l - 1)[p + AXE + i]; } }
         @noeuds(l)[q + POIDS] = @noeuds(l)[q + POIDS] + w;
         pour i dans 0..6 { @noeuds(l)[q + i] = @noeuds(l)[q + i] + w * @noeuds(l - 1)[p + i]; }
@@ -154,6 +142,7 @@ fonction montrer(l, s) {
 // chaque voisine est prise dans celui de ses quatre sens qui est le plus près de la croix du nœud, telle qu'elle est ; puis la moyenne. (Comparer à la moyenne en cours donnait plus de poids aux
 // premières voisines : un vent soufflait vers les x croissants, et tous les pôles d'une boule finissaient du même côté). Quand les quarts sont décidés, il n'y a rien à choisir
 fonction lisser_croix(o, i, decide) {
+    si i < @teintes(1)[BORNES + 200] && @aiguilles_[AXES + i] != 0 { si !decide { @aiguilles_[i] = @aiguilles_[AXES + i]; } retour; }                  // au premier étage, une arête vive tient sa croix
     soit w = @aiguilles_[i]; soit x = w .>> 32; soit y = (w << 32) .>> 32; soit su = 0; soit sv = 0;
     soit nv = si decide { @decides_[o] } sinon { @virages_[o] };
     pour k dans o + 1..o + 1 + nv {

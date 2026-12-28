@@ -1,0 +1,315 @@
+// L'ossature : les arêtes vives et les coins de la pièce, trouvés avant que l'on tisse. Le tissu ne les cherche plus après coup : il est tendu dessus, comme un film de savon sur son cadre.
+//   1. juger   : autour d'un nœud de la peau fine, les plans que l'on voit ; deux plans qui se coupent tout près, une arête ; trois, un coin. Le nœud retient de combien il en est loin ;
+//   2. suivre  : d'un nœud au suivant, un brin, le plus près possible de l'arête, jusqu'au coin. Un bout trop court n'est que du bruit : il s'en va ;
+//   3. tenir   : la croix d'un nœud de l'arête va le long de l'arête, son point de la grille est dessus, un brin n'avance jamais de travers. Une ligne du tissu y passe, et n'en sort pas.
+// Ce que la physique en dit : un cristal liquide s'ancre à son bord, et ses défauts vont se loger dans les coins ; la capside d'un virus met ses pentamères sur ses sommets. Les pôles font pareil.
+dunon;
+importer "matiere.vtx" comme ma;
+importer "vannerie.vtx" comme va;
+importer "croix.vtx" comme cr;
+
+cube brins @2 frequence 188;                   // par nœud, BR places : combien de brins en partent, puis où ils vont
+cube chefs_ @2 frequence 189;                  // par nœud : son chef (d'un bout d'arête, tous ont le même) ; en LONGS : sa longueur
+cube tirs @2 frequence 203;                    // par nœud, TI mots : ce qu'il voit (0 : rien ; 1 : une arête ; 2 : un coin), de lui à l'arête ou au coin (en 1/65536 de point), le sens de l'arête, à quelle distance, et 1 si l'arête est franche (deux faces qui font plus de 65 degrés)
+cube autour_ @2 frequence 207;                 // par nœud, AU places : combien de nœuds partagent une face avec lui, puis lesquels
+cube cahier_ @2 frequence 108;                 // de quoi compter, par lot de nœuds
+constante BR = 8; constante LONGS = 1 << 23; constante TI = 10; constante SENS = 4; constante LOIN = 7; constante FRANC = 8; constante AU = 24;
+constante LOT = 64; constante PAGE = 2048; constante PLANS = 1400; constante PA = 12; constante TROP = 170;
+structure Ossature { cousues, brins, coins, otes, fines, bandes }
+
+fonction place(i, k) { retour @cr.noeuds(0)[cr.ND * i + k]; }
+cube compte_ @2 frequence 106;                 // combien de nœuds
+fonction nombre() { retour @compte_[0]; }
+fonction exiger(n) { @compte_[1] = n; }                                                     // 0 : toutes les arêtes ; 1 : les plus longues seulement ; 2 : aucune
+fonction ligne(i) { retour @cr.noeuds(0)[cr.ND * i + cr.LIGNE]; }
+fonction lies(a, b) { pour k dans BR * a + 1..BR * a + 1 + @brins[BR * a] { si @brins[k] == b { retour 1; } } retour 0; }
+fonction nouer_brin(a, b) { si a == b || lies(a, b) { retour; } pour s dans 0..2 { soit x = si s { b } sinon { a }; soit n = @brins[BR * x]; si n < BR - 1 { @brins[BR * x + n + 1] = si s { a } sinon { b }; @brins[BR * x] = n + 1; } } }
+fonction chef_(i) { tantque @chefs_[i] != i { @chefs_[i] = @chefs_[@chefs_[i]]; i = @chefs_[i]; } retour i; }
+
+// ---- 1. juger. Tout se compte autour du nœud, en 1/256 de case
+// les points où la peau coupe la grille, autour du nœud s : chacun sa place, sa pente ; et le plan où il est rangé. Rend leur nombre ; 0 : la peau est lisse ici
+fonction relever_(s, h, o) {
+    soit q = cr.ND * s; soit k = @cr.noeuds(0)[q + cr.CASE] & 0xFFFFFF; soit x = k >> 16; soit y = (k >> 8) & 255; soit z = k & 255; soit vif = 0; soit nl = 0;
+    soit nx = @cr.noeuds(0)[q + cr.NO]; soit ny = @cr.noeuds(0)[q + cr.NO + 1]; soit nz = @cr.noeuds(0)[q + cr.NO + 2]; soit pres = o + PAGE - 100;
+    pour i dans max(0, x - 1)..min(256, x + 2) { pour j dans max(0, y - 1)..min(256, y + 2) { pour e dans max(0, z - 1)..min(256, z + 2) {
+        soit r = @va.rangs[(i << 16) | (j << 8) | e]; si r == 0 { continuer; }
+        pour n dans r - 1..r - 1 + @va.murs[va.PEAUX + 32 * @va.sommets[va.SOM * (r - 1) + va.COINS] + 31] {
+            soit p = cr.ND * n + cr.NO; soit d = nx * @cr.noeuds(0)[p] + ny * @cr.noeuds(0)[p + 1] + nz * @cr.noeuds(0)[p + 2]; vif = vif | (d < cr.UN * 14900); si n != s && nl < 90 { @cahier_[pres + nl] = n; nl += 1; }
+        }
+    } } }
+    si !vif { retour 0; }
+    soit n = 0; soit px = place(s, 0); soit py = place(s, 1); soit pz = place(s, 2);
+    pour l dans -1..nl {
+        soit b = 128 * si l < 0 { s } sinon { @cahier_[pres + l] };
+        pour i dans 0..@va.coupes(0)[b + 127] {
+            soit w = b + 6 * i; soit a = (@va.coupes(0)[w] - px) * 256 / h; soit c = (@va.coupes(0)[w + 1] - py) * 256 / h; soit d = (@va.coupes(0)[w + 2] - pz) * 256 / h;
+            soit deja = 0; pour e dans 0..n { soit g = o + 8 * e; si @cahier_[g] == a && @cahier_[g + 1] == c && @cahier_[g + 2] == d { deja = 1; arrêter; } } si deja || n >= TROP { continuer; }
+            soit g = o + 8 * n; @cahier_[g] = a; @cahier_[g + 1] = c; @cahier_[g + 2] = d; pour e dans 0..3 { @cahier_[g + 3 + e] = @va.coupes(0)[w + 3 + e]; } n += 1;
+        }
+    }
+    // un peu plus loin, un point par case : c'est là que les faces sont franches (contre l'arête, la pente que l'on mesure est déjà un peu celle de l'autre côté)
+    pour i dans max(0, x - 2)..min(256, x + 3) { pour j dans max(0, y - 2)..min(256, y + 3) { pour e dans max(0, z - 2)..min(256, z + 3) {
+        si max(abs(i - x), max(abs(j - y), abs(e - z))) < 2 { continuer; } soit r = @va.rangs[(i << 16) | (j << 8) | e]; si r == 0 { continuer; }
+        pour b dans r - 1..r - 1 + @va.murs[va.PEAUX + 32 * @va.sommets[va.SOM * (r - 1) + va.COINS] + 31] {
+            si n >= TROP { continuer; } soit w = cr.ND * b; soit g = o + 8 * n; @cahier_[g] = (@cr.noeuds(0)[w] - px) * 256 / h; @cahier_[g + 1] = (@cr.noeuds(0)[w + 1] - py) * 256 / h; @cahier_[g + 2] = (@cr.noeuds(0)[w + 2] - pz) * 256 / h; pour u dans 0..3 { @cahier_[g + 3 + u] = @cr.noeuds(0)[w + 3 + u] .>> 4; } n += 1;
+        }
+    } } }
+    retour n;
+}
+// les plans : ceux que tiennent trois points au moins (là où l'arête est adoucie, les pentes sont entre deux, et personne ne les appuie). Un plan : sa pente, sa distance au nœud, combien de points
+fonction ranger_les_plans(o, n) {
+    soit np = 0; soit d = o + PLANS;
+    pour i dans 0..n {
+        soit g = o + 8 * i; soit mis = 0;
+        pour k dans 0..np {
+            soit w = d + PA * k; si @cahier_[g + 3] * @cahier_[w + 7] + @cahier_[g + 4] * @cahier_[w + 8] + @cahier_[g + 5] * @cahier_[w + 9] < 1034000 { continuer; }
+            si abs(@cahier_[g] * @cahier_[w + 7] + @cahier_[g + 1] * @cahier_[w + 8] + @cahier_[g + 2] * @cahier_[w + 9] - @cahier_[w + 10]) > 70000 { continuer; }
+            pour e dans 0..6 { @cahier_[w + e] = @cahier_[w + e] + @cahier_[g + e]; } @cahier_[w + 6] = @cahier_[w + 6] + 1; @cahier_[g + 6] = k; mis = 1; arrêter;
+        }
+        si mis { continuer; } si np >= 40 { @cahier_[g + 6] = -1; continuer; }
+        soit w = d + PA * np; pour e dans 0..6 { @cahier_[w + e] = @cahier_[g + e]; } @cahier_[w + 6] = 1; pour e dans 0..3 { @cahier_[w + 7 + e] = @cahier_[g + 3 + e]; } @cahier_[w + 10] = @cahier_[g] * @cahier_[g + 3] + @cahier_[g + 1] * @cahier_[g + 4] + @cahier_[g + 2] * @cahier_[g + 5]; @cahier_[g + 6] = np; np += 1;
+    }
+    pour k dans 0..np {
+        soit w = d + PA * k; soit m = @cahier_[w + 6]; si m < 3 { continuer; } (soit x, soit y, soit z) = va.unite(@cahier_[w + 3], @cahier_[w + 4], @cahier_[w + 5]);
+        @cahier_[w + 11] = (@cahier_[w] * x + @cahier_[w + 1] * y + @cahier_[w + 2] * z) / m; @cahier_[w + 3] = x; @cahier_[w + 4] = y; @cahier_[w + 5] = z;
+    }
+    retour np;
+}
+// un plan étroit, couché entre deux autres : c'est l'arrondi d'une arête adoucie, et non une face. Sans lui, les deux faces se coupent d'une seule arête
+fonction oter_les_arrondis(o, n, np) {
+    soit d = o + PLANS;
+    pour k dans 0..np {
+        soit w = d + PA * k; si @cahier_[w + 6] < 3 { continuer; } soit nx = @cahier_[w + 3]; soit ny = @cahier_[w + 4]; soit nz = @cahier_[w + 5]; soit fini = 0;
+        pour a dans 0..np {
+            soit u = d + PA * a; si fini || a == k || abs(@cahier_[u + 6]) < 3 { continuer; } soit ga = @cahier_[u + 3] * nx + @cahier_[u + 4] * ny + @cahier_[u + 5] * nz; si ga < 262144 { continuer; }
+            pour b dans a + 1..np {
+                soit v = d + PA * b; si b == k || abs(@cahier_[v + 6]) < 3 { continuer; } soit g = @cahier_[u + 3] * @cahier_[v + 3] + @cahier_[u + 4] * @cahier_[v + 4] + @cahier_[u + 5] * @cahier_[v + 5]; si g > 524288 || g < 0 - 908000 || ga < g + 60000 || @cahier_[v + 3] * nx + @cahier_[v + 4] * ny + @cahier_[v + 5] * nz < g + 60000 { continuer; }
+                (soit ex, soit ey, soit ez) = va.unite(@cahier_[u + 4] * @cahier_[v + 5] - @cahier_[u + 5] * @cahier_[v + 4], @cahier_[u + 5] * @cahier_[v + 3] - @cahier_[u + 3] * @cahier_[v + 5], @cahier_[u + 3] * @cahier_[v + 4] - @cahier_[u + 4] * @cahier_[v + 3]); si abs(ex * nx + ey * ny + ez * nz) > 210000 { continuer; }
+                soit lx = (ey * nz - ez * ny) .>> 10; soit ly = (ez * nx - ex * nz) .>> 10; soit lz = (ex * ny - ey * nx) .>> 10; soit bas = 1 << 40; soit haut = 0 - bas;
+                pour i dans 0..n { soit q = o + 8 * i; si @cahier_[q + 6] == k { soit x = (@cahier_[q] * lx + @cahier_[q + 1] * ly + @cahier_[q + 2] * lz) .>> 10; bas = min(bas, x); haut = max(haut, x); } }
+                si haut - bas < 330 { @cahier_[w + 6] = 0 - @cahier_[w + 6]; fini = 1; arrêter; }
+            }
+        }
+    }
+}
+// le plan k tourne-t-il autour du sens a ? Un tuyau tourne toujours autant ; à côté d'une arête, même adoucie, la peau est droite. (de combien la pente tourne, par case, le long du plan)
+fonction courbe_(o, n, k, ax, ay, az) {
+    soit w = o + PLANS + PA * k; soit nx = @cahier_[w + 3]; soit ny = @cahier_[w + 4]; soit nz = @cahier_[w + 5]; soit lx = (ay * nz - az * ny) .>> 10; soit ly = (az * nx - ax * nz) .>> 10; soit lz = (ax * ny - ay * nx) .>> 10; soit m = 0; soit sx = 0; soit st = 0; soit xx = 0; soit xt = 0;
+    pour i dans 0..n {
+        soit g = o + 8 * i; si @cahier_[g + 6] != k { continuer; } soit x = (@cahier_[g] * lx + @cahier_[g + 1] * ly + @cahier_[g + 2] * lz) .>> 10; soit t = (@cahier_[g + 3] * lx + @cahier_[g + 4] * ly + @cahier_[g + 5] * lz) .>> 10;
+        m += 1; sx += x; st += t; xx += x * x; xt += x * t;
+    }
+    soit v = m * xx - sx * sx; soit c = m * xt - sx * st; retour v > m * m * 900 && abs(c) * 100 > 77 * v;
+}
+fonction doute_(u) { retour 16 * max(0, 9 - @cahier_[u + 6]); }                              // un plan que peu de points appuient est peut-être celui d'une arête adoucie
+fonction juger(m: ma.Matiere, s, h, o) {
+    soit f = TI * s; pour k dans 0..TI { @tirs[f + k] = 0; } soit n = relever_(s, h, o); si n < 6 { retour; } soit np = ranger_les_plans(o, n); oter_les_arrondis(o, n, np); soit d = o + PLANS; soit pres = 1 << 40;
+    soit ia = -1; soit ib = -1; soit franc = 0; soit x = 0; soit y = 0; soit z = 0; soit ax = 0; soit ay = 0; soit az = 0;
+    pour a dans 0..np { soit u = d + PA * a; si @cahier_[u + 6] < 3 { continuer; } pour b dans a + 1..np {
+        soit v = d + PA * b; si @cahier_[v + 6] < 3 { continuer; } soit g = @cahier_[u + 3] * @cahier_[v + 3] + @cahier_[u + 4] * @cahier_[v + 4] + @cahier_[u + 5] * @cahier_[v + 5]; si g > 780000 || g < 0 - 908000 { continuer; }                      // de 42 à 150 degrés
+        soit t = (1 << 40) - g * g; soit ca = @cahier_[u + 11]; soit cb = @cahier_[v + 11]; soit p = ((ca << 20) - cb * g) * 16384 / t; soit q = ((cb << 20) - ca * g) * 16384 / t;
+        soit ox = (p * @cahier_[u + 3] + q * @cahier_[v + 3]) .>> 14; soit oy = (p * @cahier_[u + 4] + q * @cahier_[v + 4]) .>> 14; soit oz = (p * @cahier_[u + 5] + q * @cahier_[v + 5]) .>> 14; soit l = cr.norme(ox, oy, oz); si l >= 235 || l + doute_(u) + doute_(v) >= pres { continuer; }
+        (soit ex, soit ey, soit ez) = va.unite(@cahier_[u + 4] * @cahier_[v + 5] - @cahier_[u + 5] * @cahier_[v + 4], @cahier_[u + 5] * @cahier_[v + 3] - @cahier_[u + 3] * @cahier_[v + 5], @cahier_[u + 3] * @cahier_[v + 4] - @cahier_[u + 4] * @cahier_[v + 3]);
+        si courbe_(o, n, a, ex, ey, ez) || courbe_(o, n, b, ex, ey, ez) { continuer; }
+        // l'arête est-elle là ? en deçà (sous l'arrondi, s'il y en a un), la matière ; un peu au-delà, rien
+        (soit mx, soit my, soit mz) = va.unite(@cahier_[u + 3] + @cahier_[v + 3], @cahier_[u + 4] + @cahier_[v + 4], @cahier_[u + 5] + @cahier_[v + 5]); soit r = h * 85 / 100; soit e = h * 35 / 100; soit lx = place(s, 0) + ox * h / 256; soit ly = place(s, 1) + oy * h / 256; soit lz = place(s, 2) + oz * h / 256;
+        si !va.plein(m, lx - ((mx * r) .>> 10), ly - ((my * r) .>> 10), lz - ((mz * r) .>> 10)) || va.plein(m, lx + ((mx * e) .>> 10), ly + ((my * e) .>> 10), lz + ((mz * e) .>> 10)) { continuer; }
+        pres = l + doute_(u) + doute_(v); ia = a; ib = b; franc = g < 443000; x = ox; y = oy; z = oz; ax = ex; ay = ey; az = ez;
+    } }
+    si ia < 0 { retour; } @tirs[f] = 1; @tirs[f + 1] = x * h / 256; @tirs[f + 2] = y * h / 256; @tirs[f + 3] = z * h / 256; @tirs[f + SENS] = ax; @tirs[f + SENS + 1] = ay; @tirs[f + SENS + 2] = az; @tirs[f + LOIN] = cr.norme(x, y, z); @tirs[f + FRANC] = franc;
+    // un troisième plan coupe-t-il l'arête tout près ?
+    soit mieux = 1 << 40; pour k dans 0..np {
+        si k == ia || k == ib { continuer; } soit u = d + PA * k; si @cahier_[u + 6] < 3 { continuer; } soit g = @cahier_[u + 3] * ax + @cahier_[u + 4] * ay + @cahier_[u + 5] * az; si abs(g) < 380000 { continuer; }
+        soit t = ((@cahier_[u + 11] - x * @cahier_[u + 3] - y * @cahier_[u + 4] - z * @cahier_[u + 5]) << 10) / g; soit ox = x + (ax * t .>> 10); soit oy = y + (ay * t .>> 10); soit oz = z + (az * t .>> 10); soit l = cr.norme(ox, oy, oz); si l >= 300 || l + doute_(u) >= mieux { continuer; }
+        mieux = l + doute_(u); @tirs[f] = 2; @tirs[f + 1] = ox * h / 256; @tirs[f + 2] = oy * h / 256; @tirs[f + 3] = oz * h / 256; @tirs[f + LOIN] = l;
+    }
+}
+
+// ---- 2. suivre
+fonction vise(i, k) { retour place(i, k) + @tirs[TI * i + 1 + k]; }                         // le point de l'arête, ou le coin, que voit le nœud i
+fonction entourer(a, b) { soit o = AU * a; soit n = @autour_[o]; pour k dans o + 1..o + 1 + n { si @autour_[k] == b { retour; } } si n < AU - 1 { @autour_[o + n + 1] = b; @autour_[o] = n + 1; } }
+// un seul nœud par coin : le plus proche ; les autres ne voient plus que l'arête
+fonction un_par_coin(c: cr.Croix, h) {
+    soit l: entier[] = []; pour i dans 0..c.nb[0] { si @tirs[TI * i] == 2 { ajouter(l, (@tirs[TI * i + LOIN] << 32) | i); } } trier(l); soit gardes: entier[] = [];
+    pour e dans l {
+        soit i = e & 0xFFFFFFFF; soit seul = 1; pour j dans gardes { si cr.norme(vise(i, 0) - vise(j, 0), vise(i, 1) - vise(j, 1), vise(i, 2) - vise(j, 2)) < h * 3 / 2 { seul = 0; arrêter; } }
+        si seul { ajouter(gardes, i); continuer; }
+        soit f = TI * i; @tirs[f] = 1; soit t = (@tirs[f + 1] * @tirs[f + SENS] + @tirs[f + 2] * @tirs[f + SENS + 1] + @tirs[f + 3] * @tirs[f + SENS + 2]) .>> 10; pour k dans 0..3 { @tirs[f + 1 + k] = @tirs[f + 1 + k] - ((t * @tirs[f + SENS + k]) .>> 10); } @tirs[f + LOIN] = cr.norme(@tirs[f + 1], @tirs[f + 2], @tirs[f + 3]) * 256 / h;
+    }
+    retour longueur(gardes);
+}
+constante PRIS = 1; constante JALOUX = 2;
+// du nœud i, le long de l'arête dans le sens de (dx, dy, dz) : le nœud suivant, -1 s'il n'y en a pas
+// un coin est-il droit devant, à deux pas ? Le nœud d'entre deux ne voyait peut-être rien (au creux d'un arrondi, nulle face n'est franche) : on lui montre l'arête. Rend ce nœud, ou -1
+fonction coin_devant(i, dx, dy, dz, h) {
+    soit mieux = h * 7 / 2; soit r = -1; soit but = -1;
+    pour k dans AU * i + 1..AU * i + 1 + @autour_[AU * i] { soit e = @autour_[k]; si @tirs[TI * e] == 2 { continuer; } pour u dans AU * e + 1..AU * e + 1 + @autour_[AU * e] {
+        soit j = @autour_[u]; si @tirs[TI * j] != 2 || j == i || lies(i, j) { continuer; } soit x = vise(j, 0) - vise(i, 0); soit y = vise(j, 1) - vise(i, 1); soit z = vise(j, 2) - vise(i, 2); soit p = (x * dx + y * dy + z * dz) .>> 10; si p < h / 2 { continuer; }
+        si cr.norme(x - ((p * dx) .>> 10), y - ((p * dy) .>> 10), z - ((p * dz) .>> 10)) > h * 4 / 10 { continuer; }
+        // l'entre-deux : le plus près du milieu
+        soit prix = p + cr.norme(2 * place(e, 0) - vise(i, 0) - vise(j, 0), 2 * place(e, 1) - vise(i, 1) - vise(j, 1), 2 * place(e, 2) - vise(i, 2) - vise(j, 2)) / 2; si prix < mieux { mieux = prix; r = e; but = j; }
+    } }
+    si r < 0 { retour -1; } soit f = TI * r; soit x = place(r, 0) - vise(i, 0); soit y = place(r, 1) - vise(i, 1); soit z = place(r, 2) - vise(i, 2); soit p = (x * dx + y * dy + z * dz) .>> 10;
+    @tirs[f] = 1; @tirs[f + 1] = ((p * dx) .>> 10) - x; @tirs[f + 2] = ((p * dy) .>> 10) - y; @tirs[f + 3] = ((p * dz) .>> 10) - z; @tirs[f + SENS] = dx; @tirs[f + SENS + 1] = dy; @tirs[f + SENS + 2] = dz; @tirs[f + LOIN] = cr.norme(@tirs[f + 1], @tirs[f + 2], @tirs[f + 3]) * 256 / h; @tirs[f + FRANC] = 1; retour r;
+}
+fonction suivant_(i, dx, dy, dz, h) {
+    soit mieux = 1 << 40; soit r = -1;
+    pour k dans AU * i + 1..AU * i + 1 + @autour_[AU * i] {
+        soit j = @autour_[k]; soit f = TI * j; soit quoi = @tirs[f]; si quoi == 0 { continuer; } soit x = vise(j, 0) - vise(i, 0); soit y = vise(j, 1) - vise(i, 1); soit z = vise(j, 2) - vise(i, 2);
+        soit p = (x * dx + y * dy + z * dz) .>> 10; si p < h / 5 { continuer; } soit loin = cr.norme(x - ((p * dx) .>> 10), y - ((p * dy) .>> 10), z - ((p * dz) .>> 10));
+        si quoi == 2 { si loin * 5 > p * 3 && loin > h / 2 { continuer; } retour j; }
+        si loin * 5 > p * 4 || abs(@tirs[f + SENS] * dx + @tirs[f + SENS + 1] * dy + @tirs[f + SENS + 2] * dz) < 800000 { continuer; }
+        soit prix = @tirs[f + LOIN] * h / 256 + loin + max(0, p - h) / 2; si prix < mieux { mieux = prix; r = j; }
+    }
+    soit e = coin_devant(i, dx, dy, dz, h); si e >= 0 && (@chefs_[e] != PRIS || e == r) { retour e; } retour r;
+}
+fonction suivre_(o: Ossature, i, dx, dy, dz, h) {
+    soit n = 0;
+    tantque n < 20000 {
+        soit j = suivant_(i, dx, dy, dz, h); si j < 0 { retour n; } nouer_brin(i, j); n += 1;
+        // ceux d'à côté qui voient la même arête ne la suivront pas une seconde fois
+        pour k dans AU * i + 1..AU * i + 1 + @autour_[AU * i] {
+            soit e = @autour_[k]; soit f = TI * e; si e == j || @tirs[f] != 1 || @chefs_[e] == PRIS { continuer; } soit x = vise(e, 0) - vise(i, 0); soit y = vise(e, 1) - vise(i, 1); soit z = vise(e, 2) - vise(i, 2); soit p = (x * dx + y * dy + z * dz) .>> 10;
+            si cr.norme(x - ((p * dx) .>> 10), y - ((p * dy) .>> 10), z - ((p * dz) .>> 10)) < h * (si @tirs[f + FRANC] && @tirs[TI * i + FRANC] { 8 } sinon { 15 }) / 10 && abs(@tirs[f + SENS] * dx + @tirs[f + SENS + 1] * dy + @tirs[f + SENS + 2] * dz) > 800000 { @chefs_[e] = JALOUX; }
+        }
+        si @tirs[TI * j] == 2 || @chefs_[j] == PRIS { retour n; } @chefs_[j] = PRIS;
+        soit f = TI * j + SENS; soit s = si @tirs[f] * dx + @tirs[f + 1] * dy + @tirs[f + 2] * dz < 0 { -1 } sinon { 1 }; dx = s * @tirs[f]; dy = s * @tirs[f + 1]; dz = s * @tirs[f + 2]; i = j;
+    }
+    retour n;
+}
+// Une arête interrompue sur trois ou quatre nœuds (le bruit de la matière) se recoud : du bout libre, droit devant, jusqu'au prochain nœud d'une arête ou d'un coin. Ceux d'entre les deux s'y mettent
+constante PORTEE = 5;
+fonction recoudre(c: cr.Croix, h) {
+    soit cousues = 0; soit file = tableau(400); soit mere = tableau(400); soit rang = tableau(400);
+    pour i dans 0..c.nb[0] {
+        si @brins[BR * i] != 1 || @tirs[TI * i] != 1 { continuer; } soit f = TI * i + SENS; soit a = @brins[BR * i + 1]; soit dx = @tirs[f]; soit dy = @tirs[f + 1]; soit dz = @tirs[f + 2]; si (vise(i, 0) - vise(a, 0)) * dx + (vise(i, 1) - vise(a, 1)) * dy + (vise(i, 2) - vise(a, 2)) * dz < 0 { dx = 0 - dx; dy = 0 - dy; dz = 0 - dz; }
+        file[0] = i; mere[0] = -1; rang[0] = 0; soit n = 1; soit t = 0; soit mieux = PORTEE * h; soit but = -1;
+        tantque t < n {
+            soit s = file[t]; soit x = vise(s, 0) - vise(i, 0); soit y = vise(s, 1) - vise(i, 1); soit z = vise(s, 2) - vise(i, 2); soit p = (x * dx + y * dy + z * dz) .>> 10; soit loin = cr.norme(x - ((p * dx) .>> 10), y - ((p * dy) .>> 10), z - ((p * dz) .>> 10));
+            si t > 0 && @brins[BR * s] > 0 { si p > h / 3 && loin * 2 < p + h / 2 && p + 2 * loin < mieux && !lies(i, s) && (@tirs[TI * s] == 2 || abs(@tirs[TI * s + SENS] * dx + @tirs[TI * s + SENS + 1] * dy + @tirs[TI * s + SENS + 2] * dz) > 680000) { mieux = p + 2 * loin; but = t; } t += 1; continuer; }
+            si rang[t] < PORTEE - 1 { pour k dans AU * s + 1..AU * s + 1 + @autour_[AU * s] {
+                soit e = @autour_[k]; si n >= 400 { arrêter; } soit u = place(e, 0) - vise(i, 0); soit v = place(e, 1) - vise(i, 1); soit w = place(e, 2) - vise(i, 2); si u * dx + v * dy + w * dz < 0 { continuer; }
+                soit deja = 0; pour q dans 0..n { si file[q] == e { deja = 1; arrêter; } } si deja { continuer; } file[n] = e; mere[n] = t; rang[n] = rang[t] + 1; n += 1;
+            } }
+            t += 1;
+        }
+        si but < 0 { continuer; } soit j = file[but]; soit x = vise(j, 0) - vise(i, 0); soit y = vise(j, 1) - vise(i, 1); soit z = vise(j, 2) - vise(i, 2); (dx, dy, dz) = va.unite(x .>> 6, y .>> 6, z .>> 6);
+        soit s = but; tantque mere[s] != -1 {
+            soit u = mere[s]; soit e = file[u]; nouer_brin(file[s], e); s = u; si u == 0 { arrêter; }
+            soit g = TI * e; soit px = place(e, 0) - vise(i, 0); soit py = place(e, 1) - vise(i, 1); soit pz = place(e, 2) - vise(i, 2); soit p = (px * dx + py * dy + pz * dz) .>> 10;
+            @tirs[g] = 1; @tirs[g + 1] = ((p * dx) .>> 10) - px; @tirs[g + 2] = ((p * dy) .>> 10) - py; @tirs[g + 3] = ((p * dz) .>> 10) - pz; @tirs[g + SENS] = dx; @tirs[g + SENS + 1] = dy; @tirs[g + SENS + 2] = dz; @tirs[g + LOIN] = 0;
+        }
+        cousues += 1;
+    }
+    retour cousues;
+}
+// ---- ce qui compte à cette finesse. D'un nœud de l'arête, on marche en travers, sur la peau, d'un côté puis de l'autre
+cube bandes_ @2 frequence 100;                 // par nœud, deux fois BA mots : le travers d'une bande étroite (de l'arête vers sa voisine), sa largeur, et 1 si l'on n'est au bord que d'un côté
+constante BA = 8;
+// rend : le nœud où l'on arrive ; la première arête parallèle rencontrée (-1 : aucune). Ce que l'on traverse reste dans l (au plus 24)
+fonction marcher(i, dx, dy, dz, jusqu, l: entier[]): (entier, entier) {
+    soit j = i; soit pris = 0; soit autre_ = -1; soit ex = @tirs[TI * i + SENS]; soit ey = @tirs[TI * i + SENS + 1]; soit ez = @tirs[TI * i + SENS + 2]; vider(l); ajouter(l, i);
+    pour pas dans 0..24 {
+        soit mieux = 300; soit r = -1; soit lg = 0;
+        pour k dans AU * j + 1..AU * j + 1 + @autour_[AU * j] {
+            soit e = @autour_[k]; soit x = place(e, 0) - place(j, 0); soit y = place(e, 1) - place(j, 1); soit z = place(e, 2) - place(j, 2); soit n = max(1, cr.norme(x, y, z)); soit d = (x * dx + y * dy + z * dz) / n;
+            // de l'autre côté d'un pli, la peau descend : c'est dans sa pente à lui qu'il est en avant
+            soit q = cr.ND * e + cr.NO; soit f = cr.ND * j + cr.NO; soit c = (dx * @cr.noeuds(0)[q] + dy * @cr.noeuds(0)[q + 1] + dz * @cr.noeuds(0)[q + 2]) .>> 14; soit g = cr.UN + ((@cr.noeuds(0)[q] * @cr.noeuds(0)[f] + @cr.noeuds(0)[q + 1] * @cr.noeuds(0)[f + 1] + @cr.noeuds(0)[q + 2] * @cr.noeuds(0)[f + 2]) .>> 14); si g > 2000 {
+                soit u = c * cr.UN / g; soit a = dx - ((u * (@cr.noeuds(0)[q] + @cr.noeuds(0)[f])) .>> 14); soit b = dy - ((u * (@cr.noeuds(0)[q + 1] + @cr.noeuds(0)[f + 1])) .>> 14); soit h = dz - ((u * (@cr.noeuds(0)[q + 2] + @cr.noeuds(0)[f + 2])) .>> 14); d = (d + (x * a + y * b + z * h) / n) / 2; }
+            si d > mieux { mieux = d; r = e; lg = n; }
+        }
+        si r < 0 { retour (j, autre_); } pris += lg; soit q = cr.ND * r + cr.NO; soit f = cr.ND * j + cr.NO; soit g = max(2000, cr.UN + ((@cr.noeuds(0)[q] * @cr.noeuds(0)[f] + @cr.noeuds(0)[q + 1] * @cr.noeuds(0)[f + 1] + @cr.noeuds(0)[q + 2] * @cr.noeuds(0)[f + 2]) .>> 14)); soit u = ((dx * @cr.noeuds(0)[q] + dy * @cr.noeuds(0)[q + 1] + dz * @cr.noeuds(0)[q + 2]) .>> 14) * cr.UN / g;
+        (dx, dy, dz) = va.unite(dx - ((u * (@cr.noeuds(0)[q] + @cr.noeuds(0)[f])) .>> 14), dy - ((u * (@cr.noeuds(0)[q + 1] + @cr.noeuds(0)[f + 1])) .>> 14), dz - ((u * (@cr.noeuds(0)[q + 2] + @cr.noeuds(0)[f + 2])) .>> 14)); j = r; ajouter(l, j);
+        si autre_ < 0 && @tirs[TI * j] == 1 && @brins[BR * j] > 0 && j != i && abs(@tirs[TI * j + SENS] * ex + @tirs[TI * j + SENS + 1] * ey + @tirs[TI * j + SENS + 2] * ez) > 900000 && ecart_de(i, j) > pris / 3 { autre_ = j; }
+        si pris >= jusqu { retour (j, autre_); }
+    }
+    retour (j, autre_);
+}
+// la distance entre l'arête de i et celle de j, parallèles
+fonction ecart_de(i, j) { soit x = vise(j, 0) - vise(i, 0); soit y = vise(j, 1) - vise(i, 1); soit z = vise(j, 2) - vise(i, 2); soit f = TI * i + SENS; soit p = (x * @tirs[f] + y * @tirs[f + 1] + z * @tirs[f + 2]) .>> 10; retour cr.norme(x - ((p * @tirs[f]) .>> 10), y - ((p * @tirs[f + 1]) .>> 10), z - ((p * @tirs[f + 2]) .>> 10)); }
+fonction travers(i): (entier, entier, entier) {                                              // dans le plan de la peau, en travers de l'arête
+    soit f = TI * i + SENS; soit q = cr.ND * i + cr.NO; soit nx = @cr.noeuds(0)[q] .>> 4; soit ny = @cr.noeuds(0)[q + 1] .>> 4; soit nz = @cr.noeuds(0)[q + 2] .>> 4; retour va.unite(ny * @tirs[f + 2] - nz * @tirs[f + 1], nz * @tirs[f] - nx * @tirs[f + 2], nx * @tirs[f + 1] - ny * @tirs[f]);
+}
+// une rainure plus fine qu'une face : passé l'une et l'autre de ses arêtes, la peau est comme avant. Le tissu ne peut pas la suivre à cette finesse ; elle s'en va, tout le long, jusqu'au coin
+constante VOIX = 3 << 22;
+fonction trier_les_lignes(c: cr.Croix, r: Ossature) {
+    soit n = c.nb[0]; soit l = tableau(0); pour i dans 0..n { @chefs_[i] = i; @chefs_[VOIX + i] = 0; @chefs_[LONGS + i] = 0; }
+    pour i dans 0..n { si @brins[BR * i] == 0 || @tirs[TI * i] != 1 { continuer; } pour k dans BR * i + 1..BR * i + 1 + @brins[BR * i] { soit j = @brins[k]; si @tirs[TI * j] != 1 { continuer; } soit a = chef_(i); soit b = chef_(j); si a != b { @chefs_[max(a, b)] = min(a, b); } } }
+    pour i dans 0..n {
+        si @brins[BR * i] == 0 || @tirs[TI * i] != 1 { continuer; } (soit x, soit y, soit z) = travers(i); (soit a, soit u) = marcher(i, x, y, z, c.maille * 7 / 8, l); (soit b, soit v) = marcher(i, 0 - x, 0 - y, 0 - z, c.maille * 7 / 8, l); soit p = cr.ND * a + cr.NO; soit q = cr.ND * b + cr.NO;
+        soit d = @cr.noeuds(0)[p] * @cr.noeuds(0)[q] + @cr.noeuds(0)[p + 1] * @cr.noeuds(0)[q + 1] + @cr.noeuds(0)[p + 2] * @cr.noeuds(0)[q + 2]; soit e = LONGS + chef_(i); @chefs_[e] = @chefs_[e] + 1; @chefs_[VOIX + chef_(i)] = @chefs_[VOIX + chef_(i)] + (d > cr.UN * 13400);
+    }
+    pour i dans 0..n { si @brins[BR * i] == 0 || @tirs[TI * i] != 1 { continuer; } soit e = chef_(i); si 2 * @chefs_[VOIX + e] > @chefs_[LONGS + e] { r.fines += 1; oter_les_brins(i); } }
+    // un coin où ne passe plus qu'une arête, tout droit, n'est plus un coin
+    pour i dans 0..n {
+        si @tirs[TI * i] != 2 || @brins[BR * i] == 0 || @brins[BR * i] > 2 { continuer; } soit a = @brins[BR * i + 1]; soit x = vise(i, 0) - vise(a, 0); soit y = vise(i, 1) - vise(a, 1); soit z = vise(i, 2) - vise(a, 2); (x, y, z) = va.unite(x .>> 6, y .>> 6, z .>> 6);
+        si @brins[BR * i] == 2 { soit b = @brins[BR * i + 2]; soit u = vise(b, 0) - vise(i, 0); soit v = vise(b, 1) - vise(i, 1); soit w = vise(b, 2) - vise(i, 2); (u, v, w) = va.unite(u .>> 6, v .>> 6, w .>> 6); si u * x + v * y + w * z < 850000 { continuer; } }
+        @tirs[TI * i] = 1; @tirs[TI * i + SENS] = x; @tirs[TI * i + SENS + 1] = y; @tirs[TI * i + SENS + 2] = z;
+    }
+}
+fonction oter_les_brins(i) { pour k dans BR * i + 1..BR * i + 1 + @brins[BR * i] { soit o = BR * @brins[k]; soit n = @brins[o]; pour e dans 1..n + 1 { si @brins[o + e] == i { @brins[o + e] = @brins[o + n]; @brins[o] = n - 1; arrêter; } } } @brins[BR * i] = 0; }
+// une bande plus étroite que la moitié d'une face (la tranche d'une planche, le côté d'une barre) : sans rien dire, la grille l'écraserait. On l'étire, en travers, à la largeur d'une face : elle en
+// aura une rangée. Le nœud du bord garde de quel côté elle est
+fonction noter_bande(i, x, y, z, large, bord) {
+    soit libre = -1; pour k dans 0..2 { soit o = 2 * BA * i + BA * k; si @bandes_[o + 3] == 0 { si libre < 0 { libre = o; } continuer; } si abs(@bandes_[o] * x + @bandes_[o + 1] * y + @bandes_[o + 2] * z) > 700000 { si !bord && @bandes_[o + 4] { @bandes_[o + 4] = 0; } @bandes_[o + 3] = min(@bandes_[o + 3], large); retour; } }
+    si libre < 0 { retour; } @bandes_[libre] = x; @bandes_[libre + 1] = y; @bandes_[libre + 2] = z; @bandes_[libre + 3] = large; @bandes_[libre + 4] = bord;
+}
+fonction etirer_les_bandes(c: cr.Croix, r: Ossature) {
+    jeter_cube(2, 100); soit l = tableau(0);
+    pour i dans 0..c.nb[0] {
+        si @brins[BR * i] == 0 || @tirs[TI * i] != 1 { continuer; } (soit x, soit y, soit z) = travers(i);
+        pour s dans 0..2 {
+            si s { x = 0 - x; y = 0 - y; z = 0 - z; } (soit a, soit j) = marcher(i, x, y, z, c.maille, l); si j < 0 { continuer; } soit d = ecart_de(i, j); si d * 10 > c.maille * 7 || d * 20 < c.maille { continuer; } r.bandes += 1;
+            soit u = vise(j, 0) - vise(i, 0); soit v = vise(j, 1) - vise(i, 1); soit w = vise(j, 2) - vise(i, 2); soit f = TI * i + SENS; soit p = (u * @tirs[f] + v * @tirs[f + 1] + w * @tirs[f + 2]) .>> 10; (u, v, w) = va.unite((u - ((p * @tirs[f]) .>> 10)) .>> 6, (v - ((p * @tirs[f + 1]) .>> 10)) .>> 6, (w - ((p * @tirs[f + 2]) .>> 10)) .>> 6);
+            pour e dans l { si e == j { noter_bande(e, 0 - u, 0 - v, 0 - w, d, 1); arrêter; } noter_bande(e, u, v, w, d, e == i); }
+        }
+    }
+}
+// combien étirer un côté du nœud a au nœud b, vu de a, et dans quel sens de sa croix (0 : le long, 1 : en travers) : (1024 fois la mesure, le sens)
+fonction etirement(a, b, r): (entier, entier) {
+    soit mieux = 1024; soit sens = 0; soit x = place(b, 0) - place(a, 0); soit y = place(b, 1) - place(a, 1); soit z = place(b, 2) - place(a, 2); soit n = max(1, cr.norme(x, y, z));
+    pour k dans 0..2 {
+        soit o = 2 * BA * a + BA * k; si @bandes_[o + 3] == 0 { continuer; } soit d = (x * @bandes_[o] + y * @bandes_[o + 1] + z * @bandes_[o + 2]) / n; si (@bandes_[o + 4] && d < 200) || abs(d) < 200 { continuer; } soit f = min(8192, r * 1024 / @bandes_[o + 3]); si f <= mieux { continuer; }
+        soit q = cr.ND * a + cr.SE; soit e = (@bandes_[o] * @cr.noeuds(0)[q] + @bandes_[o + 1] * @cr.noeuds(0)[q + 1] + @bandes_[o + 2] * @cr.noeuds(0)[q + 2]) .>> 14; mieux = f; q = cr.ND * a + cr.NO; soit g = (@bandes_[o] * @cr.noeuds(0)[q] + @bandes_[o + 1] * @cr.noeuds(0)[q + 1] + @bandes_[o + 2] * @cr.noeuds(0)[q + 2]) .>> 14; sens = 2 * e * e < 1048576 - g * g;
+    }
+    retour (mieux, sens);
+}
+fonction dresser(m: ma.Matiere, c: cr.Croix, t: va.Tresse): Ossature {
+    soit r = Ossature { }; soit n = c.nb[0]; @compte_[0] = n; soit h = t.gp; pour f dans [108, 188, 189, 203, 207] { jeter_cube(2, f); }
+    pour lot dans 0..(n + LOT - 1) / LOT en bandes { pour i dans LOT * lot..min(n, LOT * (lot + 1)) { juger(m, i, h, PAGE * lot); } }
+    pour f dans 0..t.nf { soit o = va.FAC * f; pour a dans 0..4 { pour b dans 0..4 { si @va.faces[o + a] != @va.faces[o + b] { entourer(@va.faces[o + a], @va.faces[o + b]); } } } }
+    un_par_coin(c, h);
+    pour passe dans 0..6 { pour i dans 0..n {                                             // les arêtes franches d'abord, et les nœuds les plus proches
+        soit f = TI * i; si @tirs[f] != 1 || @chefs_[i] != 0 || @tirs[f + LOIN] > 80 * (passe % 3 + 1) || (passe < 3 && !@tirs[f + FRANC]) { continuer; } @chefs_[i] = PRIS; soit x = @tirs[f + SENS]; soit y = @tirs[f + SENS + 1]; soit z = @tirs[f + SENS + 2]; suivre_(r, i, x, y, z, h); suivre_(r, i, 0 - x, 0 - y, 0 - z, h);
+    } }
+    r.cousues = recoudre(c, h); trier_les_lignes(c, r); etirer_les_bandes(c, r);
+    // les bouts trop courts
+    pour i dans 0..n { @chefs_[i] = i; @chefs_[LONGS + i] = 0; } pour i dans 0..n { pour k dans BR * i + 1..BR * i + 1 + @brins[BR * i] { soit a = chef_(i); soit b = chef_(@brins[k]); si a != b { @chefs_[max(a, b)] = min(a, b); } } }
+    pour i dans 0..n { @chefs_[VOIX + i] = 0; } pour i dans 0..n { si @brins[BR * i] == 1 && @tirs[TI * i] == 1 { soit e = VOIX + chef_(i); @chefs_[e] = @chefs_[e] + 1; } }      // les bouts libres : une arête qui ne finit pas à un coin doit être plus longue pour qu'on y croie
+    pour i dans 0..n { pour k dans BR * i + 1..BR * i + 1 + @brins[BR * i] { soit j = @brins[k]; si j > i { soit l = LONGS + chef_(i); @chefs_[l] = @chefs_[l] + cr.norme(vise(i, 0) - vise(j, 0), vise(i, 1) - vise(j, 1), vise(i, 2) - vise(j, 2)); } } }
+    pour i dans 0..n {
+        soit q = cr.ND * i; @cr.noeuds(0)[q + cr.LIGNE] = 0; si @brins[BR * i] == 0 { continuer; } si @chefs_[LONGS + chef_(i)] < c.maille * (si @chefs_[VOIX + chef_(i)] > 0 { 9 } sinon { 3 }) * [1, 4, 1 << 20][@compte_[1]] / 2 { @brins[BR * i] = 0; r.otes += 1; continuer; }
+        soit g = @tirs[TI * i]; @cr.noeuds(0)[q + cr.LIGNE] = g; r.coins += g == 2; r.brins += @brins[BR * i]; si g != 1 { continuer; }
+        // couchée dans le plan de la peau
+        soit x = @tirs[TI * i + SENS] << 4; soit y = @tirs[TI * i + SENS + 1] << 4; soit z = @tirs[TI * i + SENS + 2] << 4; soit nx = @cr.noeuds(0)[q + cr.NO]; soit ny = @cr.noeuds(0)[q + cr.NO + 1]; soit nz = @cr.noeuds(0)[q + cr.NO + 2];
+        soit e = (x * nx + y * ny + z * nz) .>> 14; x -= (e * nx) .>> 14; y -= (e * ny) .>> 14; z -= (e * nz) .>> 14; soit l = max(1, cr.norme(x, y, z)); @cr.noeuds(0)[q + cr.AXE] = x * cr.UN / l; @cr.noeuds(0)[q + cr.AXE + 1] = y * cr.UN / l; @cr.noeuds(0)[q + cr.AXE + 2] = z * cr.UN / l;
+    }
+    r.brins = r.brins / 2; retour r;
+}
+// le point de l'ossature le plus proche d'une place : sur une arête courbe, un sommet que l'on glisse vers ses voisins coupe le virage ; on l'y ramène. (0 : rien d'assez près)
+fonction rasseoir(m: ma.Matiere, t: va.Tresse, x, y, z): (entier, entier, entier, entier) {
+    soit o = (m.n << 15) - (t.g >> 1) * t.gp; soit i = (x - o) / t.gp; soit j = (y - o) / t.gp; soit k = (z - o) / t.gp; soit pres = 3 * t.gp; soit rx = 0; soit ry = 0; soit rz = 0; soit oui = 0;
+    pour a dans max(0, i - 2)..min(256, i + 3) { pour b dans max(0, j - 2)..min(256, j + 3) { pour e dans max(0, k - 2)..min(256, k + 3) {
+        soit r = @cr.rangs_(0)[(a << 16) | (b << 8) | e]; si r == 0 { continuer; } soit n0 = (r & 0xFFFFFFFF) - 1;
+        pour n dans n0..n0 + 1 + (r >> 32) {
+            si ligne(n) != 1 { continuer; } soit f = TI * n + SENS; soit px = x - vise(n, 0); soit py = y - vise(n, 1); soit pz = z - vise(n, 2); soit d = cr.norme(px, py, pz); si d >= pres { continuer; }
+            soit l = (px * @tirs[f] + py * @tirs[f + 1] + pz * @tirs[f + 2]) .>> 10; pres = d; oui = 1; rx = x - px + ((l * @tirs[f]) .>> 10); ry = y - py + ((l * @tirs[f + 1]) .>> 10); rz = z - pz + ((l * @tirs[f + 2]) .>> 10);
+        }
+    } } }
+    retour (oui, rx, ry, rz);
+}
+// l'écart d'un nœud tenu, dans sa croix, en 1/256 de pas : de lui à l'arête, ou au coin
+fonction ecart_tenu(i, r): (entier, entier) {
+    soit q = cr.ND * i; soit f = TI * i + 1; soit x = @tirs[f]; soit y = @tirs[f + 1]; soit z = @tirs[f + 2]; soit ox = @cr.noeuds(0)[q + cr.SE]; soit oy = @cr.noeuds(0)[q + cr.SE + 1]; soit oz = @cr.noeuds(0)[q + cr.SE + 2]; soit nx = @cr.noeuds(0)[q + cr.NO]; soit ny = @cr.noeuds(0)[q + cr.NO + 1]; soit nz = @cr.noeuds(0)[q + cr.NO + 2];
+    retour (((x * ox + y * oy + z * oz) .>> 14) * 256 / r, ((x * ((ny * oz - nz * oy) .>> 14) + y * ((nz * ox - nx * oz) .>> 14) + z * ((nx * oy - ny * ox) .>> 14)) .>> 14) * 256 / r);
+}

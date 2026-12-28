@@ -886,7 +886,9 @@ fonction tisser_un_modele(f: texte, nombre_, sortie_: texte) {
     si finit_par(f, ".potion") { soit t = lire_fichier(f); si t == "" { afficher("gobatix : pas de recette « " + f + " »"); quitter(1); } soit p = po.neuve(); po.jouer(p, m, t); pour x dans p.dits { afficher("druide : " + x); } }
     sinon { soit g = fi.Gob { mati: [], vuec: [], dit: "" }; si !fi.ouvrir(m, g, f) { afficher("gobatix : " + g.dit); quitter(1); } }
     soit w = va.neuve(); w.quota = nombre_; soit h = horloge_us(); so.tresser(m, w); h = (horloge_us() - h) / 1000; si w.nf == 0 { afficher("gobatix : il n'y a rien à tisser"); quitter(1); }
-    soit o = so.ouverts(w); afficher(f"tissu : {w.nf} faces, {w.ns} sommets, {w.trois + w.cinq} pôles, {si o == 0 { "fermé" } sinon { f"{o} côtés ouverts" }}, en {h} ms");
+    soit o = so.ouverts(w); soit tr_ = si finit_par(sortie_, ".obj") { ouvrir_ecriture(sortie_ + ".os") } sinon { -1 }; soit fid = so.fidelite(m, w, 3 * w.gp, tr_); si tr_ != -1 { fermer(tr_); } si fid >= 0 { afficher(f"arêtes vives : {fid} sur cent ont une arête du tissu posée dessus"); }
+    afficher(f"tissu : {w.nf} faces, {w.ns} sommets, {w.trois + w.cinq} pôles, {si o == 0 { "fermé" } sinon { f"{o} côtés ouverts" }}, en {h} ms");
+    si finit_par(sortie_, ".obj") { si ex.obj(m, w, sortie_) == 0 { afficher("gobatix : ce fichier ne peut pas s'écrire : " + sortie_); quitter(1); } retour; }
     soit p = pe.neuve(); h = horloge_us(); pe.mesurer(m, w, p); h = (horloge_us() - h) / 1000; soit a = pe.somme_du_tissu(w); soit leger = ex.glb(m, w, sortie_ + ".glb", "gobatix", 0, 128);
     soit octets = pe.ecrire(w, p, sortie_ + ".peau"); si octets == 0 || leger == 0 { afficher("gobatix : ces fichiers ne peuvent pas s'écrire : " + sortie_); quitter(1); }
     afficher(f"peau : {octets / 1024 + 1} Ko, un chiffre par point, {p.vides} cases vides sur cent, {p.variables} points « variable » pour mille ; mesurée en {h} ms");

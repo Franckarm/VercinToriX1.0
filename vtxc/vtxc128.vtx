@@ -47088,6 +47088,84 @@ fonction importer_avant(c: Ctx, t: Liste, i, dossier, affiche, chemin) {
         i = fin + 1;
     }
 }
+// 0.961 : un module que deux modules importent sous le même nom est un seul module, même si le programme ne l'importe pas. (Avant : une copie chez chacun, qui
+// ne partageaient rien, et « ce cube recouvre les fréquences d'un autre ».) On relit les « importer » de tous les fichiers ; d : quatre mots par module, son
+// chemin, son nom, le fichier qui l'importe le premier (0 : il y en a un second), comment l'écrire
+fonction compter_importations(c: Ctx, t: Liste, chemin, montre, d: Liste, vus: Liste) {
+    pour k dans 0..vus.n {
+        si egal(elem(vus, k), chemin) { retour; }
+    }
+    ajouter(vus, chemin);
+    soit i = 0;
+    tantque i < t.n {
+        soit fin = i;
+        tantque fin < t.n && elem(t, fin) != 10 { fin = fin + 1; }
+        soit nom = ligne_import(c, t, i, fin);
+        si nom != 0 && !c.emp_seul {
+            soit ch = normaliser(joindre(dossier_de(chemin), nom));
+            soit de = normaliser(joindre(dossier_de(montre), nom));
+            soit al = c.imp_alias;
+            si al != 0 && !c.emp_vu {
+                soit k2 = 0;
+                tantque k2 < d.n && !(egal(elem(d, k2), ch) && egal(elem(d, k2 + 1), al)) { k2 = k2 + 4; }
+                si k2 == d.n {
+                    ajouter(d, ch);
+                    ajouter(d, al);
+                    ajouter(d, chemin);
+                    ajouter(d, de);
+                } sinon si elem(d, k2 + 2) != 0 {
+                    si !egal(elem(d, k2 + 2), chemin) { poser(d, k2 + 2, 0); }
+                }
+            }
+            soit t2 = lire_fichier(ch);
+            si t2 != nul { compter_importations(c, t2, ch, de, d, vus); }
+        }
+        i = fin + 1;
+    }
+}
+// le programme se sert-il de ce nom devant un point, ou l'a-t-il donné à un autre module ?
+fonction nom_pris(c: Ctx, t: Liste, al) {
+    pour i dans 0..t.n {
+        si commence_a(t, i, al) && i + longueur(al) < t.n && elem(t, i + longueur(al)) == '.' {
+            soit v = 32;
+            si i > 0 { v = elem(t, i - 1); }
+            si !(v >= '0' && v <= '9') && !(v >= 'A' && v <= 'Z') && !(v >= 'a' && v <= 'z') && v != '_' && v < 128 { retour 1; }
+        }
+    }
+    soit j = 0;
+    tantque j < t.n {
+        soit fin = j;
+        tantque fin < t.n && elem(t, fin) != 10 { fin = fin + 1; }
+        si ligne_import(c, t, j, fin) != 0 && c.imp_alias != 0 && egal(c.imp_alias, al) { retour 1; }
+        j = fin + 1;
+    }
+    retour 0;
+}
+fonction importer_les_communs(c: Ctx, t: Liste, chemin, dossier) {
+    soit d = liste();
+    compter_importations(c, t, chemin, "", d, liste());
+    soit k = 0;
+    soit m = liste();
+    tantque k < d.n {
+        si elem(d, k + 2) == 0 && !nom_pris(c, t, elem(d, k + 1)) {
+            soit cle = liste();
+            ajouter_texte(cle, elem(d, k));
+            ajouter(cle, 2);
+            ajouter(cle, 1);
+            ajouter_texte(cle, elem(d, k + 1));
+            ajouter(c.attendus, texte_de(cle, 0, cle.n));
+            ajouter(m, k);
+        }
+        k = k + 4;
+    }
+    pour q dans 0..m.n {
+        c.imp_alias = elem(d, elem(m, q) + 1);
+        c.emp_vu = 0;
+        c.emp_seul = 0;
+        importer_un(c, elem(d, elem(m, q) + 3), dossier, 0);
+    }
+    retour m.n;
+}
 // Range le fichier dans c.src ; chaque ligne « importer "x.vtx"; » est remplacée par le fichier (une fois par fichier)
 fonction charger_source(c: Ctx, chemin, affiche, dossier) {
     soit t = lire_fichier(chemin);
@@ -47122,6 +47200,7 @@ fonction charger_lignes(c: Ctx, t: Liste, chemin, affiche, dossier) {
     segment(c, affiche, 1);
     soit i = 0;
     soit ligne = 1;
+    soit communs = affiche == 0 && c.imp_chaine == 0;          // 0.961 : le programme : avant son premier module, ceux que ses modules se partagent
     soit assemble = commence_a(t, 0, "__segment ");
     si !assemble && !c.emp_seul {
         // 0.960 : deux modules qui s'importent l'un l'autre : le premier lu sait que le second est attendu ici, plus bas ; il ne le relit pas
@@ -47171,6 +47250,11 @@ fonction charger_lignes(c: Ctx, t: Liste, chemin, affiche, dossier) {
         }
         si nom != 0 {
             soit al0 = c.imp_alias;
+            si communs && !assemble && !c.emp_seul {
+                communs = 0;
+                si importer_les_communs(c, t, chemin, dossier) > 0 { segment(c, affiche, ligne); }
+                nom = ligne_import(c, t, i, fin);
+            }
             si al0 != 0 && !assemble {
                 importer_avant(c, t, fin + 1, dossier, affiche, normaliser(joindre(dossier, nom)));
                 nom = ligne_import(c, t, i, fin);                // (elle a relu d'autres lignes)

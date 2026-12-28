@@ -5,6 +5,7 @@ importer "vue.vtx" comme vu;
 importer "vannerie.vtx" comme va;
 importer "croix.vtx" comme cr;
 importer "tissu.vtx" comme ti;
+importer "ossature.vtx" comme os;
 
 // ---- les sommets, les faces : les nœuds du même point n'en font qu'un ; deux moitiés de part et d'autre d'une diagonale font un quadrilatère
 cube racines_ @2 frequence 126;                // par nœud : celui qui le représente ; en GROUPES : son sommet
@@ -20,12 +21,21 @@ fonction lieu_du_point(i, r): (entier, entier, entier) {
     soit q = cr.ND * i; soit nx = @cr.noeuds(0)[q + cr.NO]; soit ny = @cr.noeuds(0)[q + cr.NO + 1]; soit nz = @cr.noeuds(0)[q + cr.NO + 2]; soit ox = @cr.noeuds(0)[q + cr.SE]; soit oy = @cr.noeuds(0)[q + cr.SE + 1]; soit oz = @cr.noeuds(0)[q + cr.SE + 2]; soit a = @cr.noeuds(0)[q + cr.PHI] * r .>> 8; soit b = @cr.noeuds(0)[q + cr.PHI + 1] * r .>> 8;
     retour (@cr.noeuds(0)[q] + ((a * ox + b * ((ny * oz - nz * oy) .>> 14)) .>> 14), @cr.noeuds(0)[q + 1] + ((a * oy + b * ((nz * ox - nx * oz) .>> 14)) .>> 14), @cr.noeuds(0)[q + 2] + ((a * oz + b * ((nx * oy - ny * ox) .>> 14)) .>> 14));
 }
+// sur l'arête : là où elle passe, puis le long d'elle ; au coin : le coin
+fonction lieu_tenu(i, r): (entier, entier, entier) {
+    soit f = os.TI * i + os.SENS; soit x = os.vise(i, 0); soit y = os.vise(i, 1); soit z = os.vise(i, 2); si os.ligne(i) == 2 { retour (x, y, z); }
+    soit q = cr.ND * i; soit nx = @cr.noeuds(0)[q + cr.NO]; soit ny = @cr.noeuds(0)[q + cr.NO + 1]; soit nz = @cr.noeuds(0)[q + cr.NO + 2]; soit ox = @cr.noeuds(0)[q + cr.SE]; soit oy = @cr.noeuds(0)[q + cr.SE + 1]; soit oz = @cr.noeuds(0)[q + cr.SE + 2];
+    soit d = (ox * @os.tirs[f] + oy * @os.tirs[f + 1] + oz * @os.tirs[f + 2]) .>> 14; soit e = (((ny * oz - nz * oy) .>> 14) * @os.tirs[f] + ((nz * ox - nx * oz) .>> 14) * @os.tirs[f + 1] + ((nx * oy - ny * ox) .>> 14) * @os.tirs[f + 2]) .>> 14;
+    soit l = (si abs(d) > abs(e) { @cr.noeuds(0)[q + cr.PHI] * (si d < 0 { -1 } sinon { 1 }) } sinon { @cr.noeuds(0)[q + cr.PHI + 1] * (si e < 0 { -1 } sinon { 1 }) }) * r .>> 8;
+    retour (x + ((l * @os.tirs[f]) .>> 10), y + ((l * @os.tirs[f + 1]) .>> 10), z + ((l * @os.tirs[f + 2]) .>> 10));
+}
 fonction assembler(c: cr.Croix, w: ti.Tissu, t: va.Tresse): Tissage {
     soit n = c.nb[0]; soit r = Tissage { }; jeter_cube(2, 126); jeter_cube(2, 198); pour i dans 0..n { @racines_[i] = i; }
     pour i dans 0..w.nc { soit o = ti.CO * i; si @ti.cotes_[o + ti.PU] == 0 && @ti.cotes_[o + ti.PV] == 0 { soit u = racine_de(@ti.cotes_[o]); soit v = racine_de(@ti.cotes_[o + 1]); si u != v { @racines_[max(u, v)] = min(u, v); } } }
     pour i dans 0..n { si racine_de(i) == i { @racines_[GROUPES + i] = r.ns; r.ns += 1; } }
-    // la place d'un sommet : le milieu de ses nœuds
-    pour i dans 0..n { soit o = va.SOM * sommet_de(i); soit p = va.SOM * i; (soit x, soit y, soit z) = lieu_du_point(i, c.maille); @va.apres[o] = @va.apres[o] + x; @va.apres[o + 1] = @va.apres[o + 1] + y; @va.apres[o + 2] = @va.apres[o + 2] + z; pour k dans 0..3 { @va.apres[o + 3 + k] = @va.apres[o + 3 + k] + @va.sommets[p + va.PENTE + k]; } @va.apres[o + 6] = @va.apres[o + 6] + 1; @va.apres[o + 7] = @va.sommets[p + va.COUL]; }
+    // la place d'un sommet : le milieu de ses nœuds ; s'il en est sur une arête vive, ceux-là seulement ; s'il en est un au coin, lui seul
+    pour i dans 0..n { soit g = os.ligne(i); soit o = va.SOM * sommet_de(i) + 8; si g > @va.apres[o] { @va.apres[o] = g; } }
+    pour i dans 0..n { soit o = va.SOM * sommet_de(i); si os.ligne(i) < @va.apres[o + 8] { continuer; } soit p = va.SOM * i; (soit x, soit y, soit z) = lieu_du_point(i, c.maille); si os.ligne(i) != 0 { (x, y, z) = lieu_tenu(i, c.maille); } @va.apres[o] = @va.apres[o] + x; @va.apres[o + 1] = @va.apres[o + 1] + y; @va.apres[o + 2] = @va.apres[o + 2] + z; pour k dans 0..3 { @va.apres[o + 3 + k] = @va.apres[o + 3 + k] + @va.sommets[p + va.PENTE + k]; } @va.apres[o + 6] = @va.apres[o + 6] + 1; @va.apres[o + 7] = @va.sommets[p + va.COUL]; }
     // deux moitiés de part et d'autre d'une diagonale ; entre elles, des triangles aplatis (deux nœuds sur le même point), que l'on traverse
     pour x dans 0..w.nt {
         soit a = ti.aire(x); si a == 0 { continuer; } si a < 0 { r.envers += 1; continuer; } soit o = ti.TR * x; soit k = diagonale(x, -1); si k < 0 { continuer; }
@@ -37,7 +47,7 @@ fonction assembler(c: cr.Croix, w: ti.Tissu, t: va.Tresse): Tissage {
     }
     t.nf = r.quads; t.ns = r.ns;
     pour s dans 0..r.ns {
-        soit o = va.SOM * s; soit m = @va.apres[o + 6]; pour k dans 0..3 { @va.sommets[o + k] = @va.apres[o + k] / m; } (soit x, soit y, soit z) = va.unite(@va.apres[o + 3], @va.apres[o + 4], @va.apres[o + 5]); @va.sommets[o + va.PENTE] = x; @va.sommets[o + va.PENTE + 1] = y; @va.sommets[o + va.PENTE + 2] = z; @va.sommets[o + va.COUL] = @va.apres[o + 7]; @va.sommets[o + VIVE] = 0;
+        soit o = va.SOM * s; soit m = @va.apres[o + 6]; pour k dans 0..3 { @va.sommets[o + k] = @va.apres[o + k] / m; } (soit x, soit y, soit z) = va.unite(@va.apres[o + 3], @va.apres[o + 4], @va.apres[o + 5]); @va.sommets[o + va.PENTE] = x; @va.sommets[o + va.PENTE + 1] = y; @va.sommets[o + va.PENTE + 2] = z; @va.sommets[o + va.COUL] = @va.apres[o + 7]; @va.sommets[o + VIVE] = [0, 1, 3][@va.apres[o + 8]];
     }
     retour r;
 }
@@ -303,21 +313,46 @@ fonction laideur(s) {
     retour pire;
 }
 fonction en_face(f, a, b) { pour i dans 1..@tenue[32 * a] + 1 { soit g = @tenue[32 * a + i]; si g != f && (apres_(g, a) == b || avant_(g, a) == b) { retour g; } } retour -1; }            // l'autre face du côté (a, b)
+// L'aimant : chaque sommet garde la pente de l'endroit où il est né. Une membrane que l'on détend se rétracte ; ses sommets quittaient le fil d'une lame pour glisser sur son plat, et l'épée perdait la moitié
+// de sa largeur. Un sommet glisse toujours le long de la peau, mais jamais jusqu'où elle regarde ailleurs
+cube aimants_ @2 frequence 101;                // par sommet : cette pente
+constante AIMANT = 950000;                     // à 25 degrés près
+// Un voisin de l'autre côté d'un pli ne tire pas dans le plan de la peau : il manque au sommet une force, et il partait vers le milieu. Il reste au bord, et ne glisse que le long du pli ; entre deux plis, il ne
+// bouge plus
+constante PLIS = 1 << 22;                      // dans aimants_ : par sommet, le sens du pli, et combien (0 : aucun ; 2 : tenu)
+fonction noter_pli(a, b) {
+    soit p = va.SOM * a + va.PENTE; soit q = va.SOM * b + va.PENTE; soit d = @va.sommets[p] * @va.sommets[q] + @va.sommets[p + 1] * @va.sommets[q + 1] + @va.sommets[p + 2] * @va.sommets[q + 2]; si d > 670000 { retour; } soit o = PLIS + 4 * a; si @aimants_[o + 3] == 2 { retour; }
+    soit x = @va.sommets[p + 1] * @va.sommets[q + 2] - @va.sommets[p + 2] * @va.sommets[q + 1]; soit y = @va.sommets[p + 2] * @va.sommets[q] - @va.sommets[p] * @va.sommets[q + 2]; soit z = @va.sommets[p] * @va.sommets[q + 1] - @va.sommets[p + 1] * @va.sommets[q]; si cr.norme(x, y, z) < 260000 { @aimants_[o + 3] = 2; retour; } (x, y, z) = va.unite(x, y, z);
+    si @aimants_[o + 3] == 1 { si abs(x * @aimants_[o] + y * @aimants_[o + 1] + z * @aimants_[o + 2]) < 900000 { @aimants_[o + 3] = 2; } retour; }
+    @aimants_[o] = x; @aimants_[o + 1] = y; @aimants_[o + 2] = z; @aimants_[o + 3] = 1;
+}
 fonction assouplir(m: ma.Matiere, c: cr.Croix, t: va.Tresse, r, tours) {
-    soit ns = t.ns; pour lot dans 0..(ns + 63) >> 6 en bandes { pour s dans lot << 6..min(ns, (lot + 1) << 6) { si @va.sommets[va.SOM * s + VIVE] == 0 { reposer(m, s, r); } } }
+    soit ns = t.ns; pour lot dans 0..(ns + 63) >> 6 en bandes { pour s dans lot << 6..min(ns, (lot + 1) << 6) { si @va.sommets[va.SOM * s + VIVE] == 0 { reposer(m, s, r); } sinon { sur_la_peau(m, s, r); } } }
+    jeter_cube(2, 101); pour s dans 0..ns { pour k dans 0..3 { @aimants_[4 * s + k] = @va.sommets[va.SOM * s + va.PENTE + k]; } }
     recompter(t); clouer_les_pointes(c, t, r);
     pour tour dans 0..tours {
         si tour == tours - 1 { accrocher(m, t, r, 4); accrocher(m, t, r, 2); clouer_les_pointes(c, t, r); }
-        jeter_cube(2, 198);
+        jeter_cube(2, 198); pour s dans 0..ns { @aimants_[PLIS + 4 * s + 3] = 0; }
+        pour f dans 0..t.nf { pour k dans 0..va.cotes(f) { soit a = coin_(f, k); soit b = si k + 1 == va.cotes(f) { coin_(f, 0) } sinon { coin_(f, k + 1) }; noter_pli(a, b); noter_pli(b, a); } }
         pour f dans 0..t.nf { pour k dans 0..4 { soit a = @va.faces[va.FAC * f + k]; pour e dans [1, 3] { soit b = @va.faces[va.FAC * f + ((k + e) & 3)]; soit v = va.SOM * a; si a == b || (@va.sommets[v + VIVE] == 1 && @va.sommets[va.SOM * b + VIVE] == 0) { continuer; } pour q dans 0..3 { @va.apres[v + q] = @va.apres[v + q] + @va.sommets[va.SOM * b + q]; } @va.apres[v + 3] = @va.apres[v + 3] + 1; } } }
-        pour lot dans 0..(ns + 63) >> 6 en bandes { pour s dans lot << 6..min(ns, (lot + 1) << 6) { couler(m, s, r); } }
+        pour lot dans 0..(ns + 63) >> 6 en bandes { pour s dans lot << 6..min(ns, (lot + 1) << 6) { couler(m, t, s, r); } }
     }
 }
-fonction couler(m: ma.Matiere, s, r) {                                                       // vers le milieu de ses voisins, dans le plan de la peau
+fonction couler(m: ma.Matiere, t: va.Tresse, s, r) {                                                       // vers le milieu de ses voisins, dans le plan de la peau
     soit p = va.SOM * s; soit n = @va.apres[p + 3]; soit vive = @va.sommets[p + VIVE]; si n == 0 || vive == 3 || (vive == 1 && n != 4) { retour; }             // (sur une arête vive : deux voisins, comptés deux fois)
     soit x = (@va.apres[p] / n - @va.sommets[p]) .>> 1; soit y = (@va.apres[p + 1] / n - @va.sommets[p + 1]) .>> 1; soit z = (@va.apres[p + 2] / n - @va.sommets[p + 2]) .>> 1; soit nx = @va.sommets[p + va.PENTE]; soit ny = @va.sommets[p + va.PENTE + 1]; soit nz = @va.sommets[p + va.PENTE + 2];
+    soit pli = PLIS + 4 * s; si vive == 0 && @aimants_[pli + 3] != 0 { si @aimants_[pli + 3] == 2 { retour; } soit d = (x * @aimants_[pli] + y * @aimants_[pli + 1] + z * @aimants_[pli + 2]) .>> 10; x = (d * @aimants_[pli]) .>> 10; y = (d * @aimants_[pli + 1]) .>> 10; z = (d * @aimants_[pli + 2]) .>> 10; }
     si vive == 0 { soit d = (x * nx + y * ny + z * nz) .>> 10; x -= (d * nx) .>> 10; y -= (d * ny) .>> 10; z -= (d * nz) .>> 10; }
-    @va.sommets[p] = @va.sommets[p] + x; @va.sommets[p + 1] = @va.sommets[p + 1] + y; @va.sommets[p + 2] = @va.sommets[p + 2] + z; si vive == 0 { reposer(m, s, r); }
+    soit x0 = @va.sommets[p]; soit y0 = @va.sommets[p + 1]; soit z0 = @va.sommets[p + 2]; @va.sommets[p] = x0 + x; @va.sommets[p + 1] = y0 + y; @va.sommets[p + 2] = z0 + z;
+    si vive == 0 {
+        reposer(m, s, r); soit a = 4 * s; si @aimants_[a] * @va.sommets[p + va.PENTE] + @aimants_[a + 1] * @va.sommets[p + va.PENTE + 1] + @aimants_[a + 2] * @va.sommets[p + va.PENTE + 2] >= AIMANT || (@aimants_[a] == 0 && @aimants_[a + 1] == 0 && @aimants_[a + 2] == 0) { retour; }
+        @va.sommets[p] = x0; @va.sommets[p + 1] = y0; @va.sommets[p + 2] = z0; @va.sommets[p + va.PENTE] = nx; @va.sommets[p + va.PENTE + 1] = ny; @va.sommets[p + va.PENTE + 2] = nz;
+    } sinon { (soit oui, soit a, soit b, soit d) = os.rasseoir(m, t, @va.sommets[p], @va.sommets[p + 1], @va.sommets[p + 2]); si oui { @va.sommets[p] = a; @va.sommets[p + 1] = b; @va.sommets[p + 2] = d; } sur_la_peau(m, s, r); }
+}
+// une arête adoucie : le croisement de ses deux faces est dehors ; son sommet se pose sur la peau, au milieu de l'arrondi. (Une arête franche n'en bouge pas : l'arrondi de moins d'un point, c'est la matière)
+fonction sur_la_peau(m: ma.Matiere, s, r) {
+    soit p = va.SOM * s; soit x = @va.sommets[p]; soit y = @va.sommets[p + 1]; soit z = @va.sommets[p + 2]; si reposer(m, s, r) == 0 { retour; }
+    si cr.norme(@va.sommets[p] - x, @va.sommets[p + 1] - y, @va.sommets[p + 2] - z) < 62000 { @va.sommets[p] = x; @va.sommets[p + 1] = y; @va.sommets[p + 2] = z; }
 }
 
 // un sommet du tissu va sur chaque pointe : le plus avancé vers elle, s'il n'en est pas trop loin
@@ -326,12 +361,32 @@ fonction clouer_les_pointes(c: cr.Croix, t: va.Tresse, r) {
     pour k dans 0..longueur(c.pointes) / 6 {
         soit x = c.pointes[6 * k]; soit y = c.pointes[6 * k + 1]; soit z = c.pointes[6 * k + 2]; soit pres = 4 * r; soit s = -1;
         pour i dans 0..t.ns { soit p = va.SOM * i; si abs(@va.sommets[p] - x) > 4 * r || abs(@va.sommets[p + 1] - y) > 4 * r || @tenue[32 * i] == 0 { continuer; } soit d = cr.norme(@va.sommets[p] - x, @va.sommets[p + 1] - y, @va.sommets[p + 2] - z); si d < pres { pres = d; s = i; } }
-        si s < 0 { continuer; } soit p = va.SOM * s; soit a = @va.sommets[p]; soit b = @va.sommets[p + 1]; soit e = @va.sommets[p + 2]; soit avant = laideur(s); @va.sommets[p] = x; @va.sommets[p + 1] = y; @va.sommets[p + 2] = z;
+        si s < 0 || vive_(s) == 3 { continuer; }                                          // (un coin est déjà à sa place)
+        soit p = va.SOM * s; soit a = @va.sommets[p]; soit b = @va.sommets[p + 1]; soit e = @va.sommets[p + 2]; soit avant = laideur(s); @va.sommets[p] = x; @va.sommets[p + 1] = y; @va.sommets[p + 2] = z;
         si laideur(s) > max(avant, 16300) { @va.sommets[p] = a; @va.sommets[p + 1] = b; @va.sommets[p + 2] = e; continuer; } @va.sommets[p + VIVE] = 3; pour i dans 0..3 { @va.sommets[p + va.PENTE + i] = c.pointes[6 * k + 3 + i]; } n += 1;
     }
     retour n;
 }
 
+// ---- la fidélité : combien, sur cent, des arêtes vives de la pièce ont une arête du tissu posée dessus (à moins d'un huitième de face) ; -1 : la pièce n'en a pas
+fonction fidelite(m: ma.Matiere, t: va.Tresse, r, trace_) {
+    soit l: entier[] = []; soit n = 0; soit oui = 0;
+    pour f dans 0..t.nf { pour k dans 0..va.cotes(f) { soit a = coin_(f, k); soit b = si k + 1 == va.cotes(f) { coin_(f, 0) } sinon { coin_(f, k + 1) }; si a < b { ajouter(l, (a << 32) | b); } } }
+    // les côtés du tissu, rangés par tranches, d'une face de large
+    soit tr: entier[][] = []; pour i dans 0..1026 { ajouter(tr, []); } soit pas = max(r, 1 << 16); pour e dans l { soit a = va.SOM * (e >> 32); soit b = va.SOM * (e & 0xFFFFFFFF); pour i dans max(0, min(@va.sommets[a], @va.sommets[b]) / pas - 1)..min(1025, max(@va.sommets[a], @va.sommets[b]) / pas + 2) { ajouter(tr[i], e); } }
+    pour i dans 0..os.nombre() {
+        si os.ligne(i) == 0 { continuer; } n += 1; soit bon = 0; soit x = os.vise(i, 0); soit y = os.vise(i, 1); soit z = os.vise(i, 2);
+        // (une arête adoucie : sur la peau, juste dessous)
+        soit q = cr.ND * i + cr.NO; pour k dans 1..13 { si va.plein(m, x, y, z) { arrêter; } x -= (@cr.noeuds(0)[q] * r / 36) .>> 14; y -= (@cr.noeuds(0)[q + 1] * r / 36) .>> 14; z -= (@cr.noeuds(0)[q + 2] * r / 36) .>> 14; }
+        pour e dans tr[ma.entre(x / pas, 0, 1025)] {
+            soit a = va.SOM * (e >> 32); soit b = va.SOM * (e & 0xFFFFFFFF); si abs(@va.sommets[a + 1] - y) > 2 * r && abs(@va.sommets[b + 1] - y) > 2 * r { continuer; }
+            soit ux = (@va.sommets[b] - @va.sommets[a]) .>> 6; soit uy = (@va.sommets[b + 1] - @va.sommets[a + 1]) .>> 6; soit uz = (@va.sommets[b + 2] - @va.sommets[a + 2]) .>> 6; soit px = (x - @va.sommets[a]) .>> 6; soit py = (y - @va.sommets[a + 1]) .>> 6; soit pz = (z - @va.sommets[a + 2]) .>> 6;
+            soit w = max(1, ux * ux + uy * uy + uz * uz); soit h = ma.entre(px * ux + py * uy + pz * uz, 0, w); si cr.norme(px - ux * h / w, py - uy * h / w, pz - uz * h / w) < r / 6 >> 6 { oui += 1; bon = 1; arrêter; }
+        }
+        si trace_ != -1 { ecrire_texte(trace_, f"{x} {y} {z} {bon} {os.ligne(i)}\n"); }
+    }
+    retour si n == 0 { -1 } sinon { 100 * oui / n };
+}
 // ---- diviser : chaque face en quatre (un quit dit laquelle). Au-delà de ce que la grille sait voir, on tisse quatre fois moins gros, puis on divise ; chaque sommet neuf va sur la peau
 fonction diviser(m: ma.Matiere, t: va.Tresse, r) {
     jeter_cube(2, 127); soit nf = t.nf; soit ns = t.ns; soit n = ns;
@@ -367,17 +422,43 @@ fonction aire_fine(t: va.Tresse) {
     }
     retour n;
 }
+constante bavarder = 0;                         // 1 : dire chaque étape, et son temps
+fonction compter_vives(t: va.Tresse, quoi: texte) { si !bavarder { retour; } soit a = 0; soit b = 0; soit vu_ = tableau(t.ns); pour f dans 0..t.nf { pour k dans 0..4 { soit s = coin_(f, k); si vu_[s] { continuer; } vu_[s] = 1; a += vive_(s) == 1; b += vive_(s) == 3; } } afficher(quoi, ":", t.nf, "faces,", a, "sommets sur une arête,", b, "au coin"); }
+fonction top(h: entier[], quoi: texte) { si bavarder { soit u = horloge_us(); afficher(f"      {(u - h[0]) / 1000} ms : {quoi}"); h[0] = u; } }
 fonction suivre_grille(m: ma.Matiere, t: va.Tresse, g, voulues) {                           // voulues : 0, une maille de trois cases ; sinon la maille qui en donne autant
-    si va.couper(m, t, g) == 0 { retour 0; } va.poser_et_tisser(m, t); soit c = cr.neuve(); cr.nouer(c, t);
+    soit h_ = tableau(1); h_[0] = horloge_us(); si va.couper(m, t, g) == 0 { retour 0; } va.poser_et_tisser(m, t); soit c = cr.neuve();
     c.maille = si voulues == 0 { 3 * t.gp } sinon { ma.entre(ma.racine_e(aire_fine(t) * 16 / (17 * voulues)) << 8, t.gp * 5 / 2, t.gp * 15 / 4) };
-    cr.croiser(c, t, 8); soit w = ti.tisser_fin(c, t); ti.etoiler(c, w); ti.chercher_les_pointes(m, c, w); ti.marier(c, w, 12); ti.apaiser(c, w); ti.detordre(c, w); ti.detendre(40);
-    assembler(c, w, t); cicatriser(t); soigner(t); oter_les_miettes(t); serrer(t); assouplir(m, c, t, c.maille, 8); retour t.nf;
+    soit o = cr.nouer(m, c, t); si bavarder { afficher(f"ossature : {o.brins} brins, {o.coins} coins, {o.otes} nœuds ôtés, {o.fines} trop fins, {o.bandes} bandes, {o.cousues} coutures"); }
+    top(h_, "peau et ossature"); cr.croiser(c, t, 8); top(h_, "croix"); soit w = ti.tisser_fin(c, t); ti.etoiler(c, w); top(h_, "tissu fin"); ti.chercher_les_pointes(m, c, w); top(h_, "pointes"); ti.marier(c, w, 12); top(h_, "marier"); ti.apaiser(c, w); top(h_, "apaiser"); si bavarder { afficher(f"apaiser : {w.tours} tours, {w.restent} défauts restent, {w.trop} côtés trop longs"); } soit ab_ = ti.detordre(c, w); si bavarder { afficher(f"détordre : {ab_} nœuds abîmés restent"); } top(h_, "détordre"); ti.detendre(40); top(h_, "détendre");
+    soit as_ = assembler(c, w, t); si bavarder { afficher(f"assembler : {as_.quads} carrés, {as_.seules} moitiés seules, {as_.envers} à l'envers"); } compter_vives(t, "assemblé"); cicatriser(t); compter_vives(t, "cicatrisé"); soigner(t); top(h_, "soigner"); oter_les_miettes(t); serrer(t); compter_vives(t, "soigné"); assouplir(m, c, t, c.maille, 8); top(h_, "assouplir"); retour t.nf;
 }
+// ---- rien ne se perd : combien, sur mille, des nœuds de la peau fine n'ont aucun sommet du tissu à moins d'une face et demie. Un bout de la pièce que le tissu n'aurait pas pris se voit là
+cube couverts_ @2 frequence 99;                // par case de la peau fine : un sommet est-il assez près ?
+cube garde_ @2 frequence 98;                   // le meilleur tissu jusqu'ici : les sommets ; en GARDE_F : les faces
+constante GARDE_F = 1 << 23;
+fonction manque(m: ma.Matiere, t: va.Tresse, r) {
+    jeter_cube(2, 99); soit o = (m.n << 15) - (t.g >> 1) * t.gp; soit k = ma.entre(r * 3 / 2 / t.gp, 2, 6); soit n = os.nombre(); si n == 0 { retour 0; }
+    pour s dans 0..t.ns { soit p = va.SOM * s; soit x = (@va.sommets[p] - o) / t.gp; soit y = (@va.sommets[p + 1] - o) / t.gp; soit z = (@va.sommets[p + 2] - o) / t.gp; pour i dans max(0, x - k)..min(256, x + k + 1) { pour j dans max(0, y - k)..min(256, y + k + 1) { pour e dans max(0, z - k)..min(256, z + k + 1) { @couverts_[(i << 16) | (j << 8) | e] = 1; } } } }
+    soit nus = 0; pour i dans 0..n { nus += @couverts_[@cr.noeuds(0)[cr.ND * i + cr.CASE] & 0xFFFFFF] == 0; } retour nus * 1000 / n;
+}
+fonction garder(t: va.Tresse, rendre) {                                                    // le tissu, mis de côté ; ou repris
+    pour i dans 0..va.SOM * t.ns { si rendre { @va.sommets[i] = @garde_[i]; } sinon { @garde_[i] = @va.sommets[i]; } } pour i dans 0..va.FAC * t.nf { si rendre { @va.faces[i] = @garde_[GARDE_F + i]; } sinon { @garde_[GARDE_F + i] = @va.faces[i]; } }
+}
+// D'abord tendu sur toutes ses arêtes. S'il en perd un bout (trop d'arêtes trop serrées pour si peu de faces), une seconde fois, sur les plus longues seulement ; puis sur aucune. Le meilleur reste
+fonction suivre_au_mieux(m: ma.Matiere, t: va.Tresse, g, voulues) {
+    soit mieux = 1 << 40; soit ns = 0; soit nf = 0;
+    pour essai dans 0..3 {
+        os.exiger(essai); suivre_grille(m, t, g, voulues); si t.nf == 0 { arrêter; } soit a = manque(m, t, 3 * t.gp); si bavarder { afficher(f"manque : {a} pour mille"); }
+        si a < mieux { mieux = a; ns = t.ns; nf = t.nf; si a <= PERTE { retour; } garder(t, 0); }
+    }
+    t.ns = ns; t.nf = nf; garder(t, 1);
+}
+constante PERTE = 3;                           // pour mille : en deçà, rien ne manque
 fonction suivre(m: ma.Matiere, t: va.Tresse) {
     soit voulues = min(t.quota, 120000); soit fois = 0;                                      // (« Tout »)
     pour essai dans 0..6 {
         soit g = 64; soit n = 0; pour k dans 0..3 { n = va.couper(m, t, g); si n == 0 { retour 0; } g = ma.entre(g * ma.racine_e(voulues * PAR_FACE * 65536 / n) / 256, 16, 2 * FINE) & ~1; si g > FINE { arrêter; } }
-        si g <= FINE { suivre_grille(m, t, g, voulues); arrêter; } voulues = voulues / 4; fois += 1;
+        si g <= FINE { suivre_au_mieux(m, t, g, voulues); arrêter; } voulues = voulues / 4; fois += 1;
     }
     pour k dans 0..fois { diviser(m, t, 3 * t.gp); } retour t.nf;
 }
