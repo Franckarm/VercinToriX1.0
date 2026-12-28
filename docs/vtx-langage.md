@@ -1,4 +1,4 @@
-# Vercintorix (vtx) : référence du langage (version 0.948)
+# Vercintorix (vtx) : référence du langage (version 0.961)
 
 Cette référence décrit le langage tel que le comprennent les deux compilateurs de **Lugus** (`vtx128.py`, la référence en
 Python, et `vtxc128`, écrit en vtx et embarqué dans `lugus`, Ogmios et les exécutables). Ils donnent les mêmes mots, et
