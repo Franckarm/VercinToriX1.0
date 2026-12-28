@@ -1717,6 +1717,10 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    par arête, dépliés par la carte. Ogmios : les cases dans l'ordre du programme, huit débuts sur une feuille vide, la faute dite pendant qu'on écrit, le Druide qui traduit.
    **La suite, décidée le même jour** : `vaut` (toujours vrai), `quand` (au moment où on l'apprend), `les deux` (devant une contradiction, les paragraphes `vrai` et
    `faux` s'ouvrent ensemble) : `docs/vtx-grammaire.md`, section 8.*
+   0.961 (28 décembre) : ses trois remarques sur la 0.960. « Le maillage ne se fixe pas sur la pièce » : c'était vrai, même une simple boîte perdait ses coins. Gobatix trouve maintenant
+   l'ossature de la pièce avant de tisser, et le tissu s'y tient, comme la coque d'un virus sur ses douze sommets : les arêtes vives tenues passent de 24 à 97 % sur la table, de 76 à 100 sur
+   l'engrenage. « Un affichage multiple côte à côte » : `ensemble` ouvre autant de paragraphes que l'on veut, en colonnes. « Comme un module Arduino, sans passe de lecture infinie » : les broches,
+   `écoute`, `parle`, `se tait` ; le programme dort et on le réveille (7 ms de calcul en deux secondes, contre un cœur entier). Le dépôt est préparé pour devenir la 0.9.
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

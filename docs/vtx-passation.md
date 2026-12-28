@@ -2899,3 +2899,22 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
 - **Ouvert** : `d["x"] sinon "texte"` sur un dictionnaire de nombres montre une adresse au lieu d'être refusé ; le type du résultat d'une réaction n'est pas deviné (`t: flottant` à écrire) ;
   un tableau de n-uplets, un tableau de dictionnaires de textes sont refusés ; les messages d'erreur ne sont qu'en français ; tisser 5 785 faces prend 7,7 s ici, dont 3 à apaiser les croix.
 - Tests : `tests/test_revision.py`, `tests/test_dictionnaire.py`, `tests/test_ogmios.py`, `tests/gobatix/epreuve.vtx` (les arêtes courbes). Version 960.
+
+## 0.961 : ce qui vit, les broches, l'ossature du maillage
+
+- **L'ordre des passes de phrases** (`h_vivre`) : `h_ecouter` (les broches), `h_vaut` (les formules), `h_les_deux_ici`, `h_ensemble`, `h_quand`, puis les marques `__ensemble` sont ôtées. Les
+  noms construits par ces passes passent par `nom_sous` : le compilateur compare des noms rangés, pas des textes.
+- **Les broches** : services 67 (la masque des broches) et 68 (`io_veiller`). Linux : un `poll`. Windows : un fil lecteur par broche, qui dort, et un seul événement. Côté vtx : `__br_*`, l'état
+  dans `@3[14680151]`. Seize au plus.
+- **Ensemble** : services 69 à 71 (le texte retenu puis rendu en colonnes), `__col_*`, `@3[14680152]`. Ce qu'un paragraphe change, un autre ne peut ni le lire ni le changer : `h_ensemble` le
+  refuse à la compilation. Cette règle prépare les paragraphes sur plusieurs cœurs.
+- **Le prélude** : jamais de texte écrit dedans (il est rangé dans tous les programmes) ; `texte_neuf` et `changer_car` à la place.
+- **Un module importé par deux autres sous le même nom est un seul module** (`importer_les_communs`).
+- **L'ossature** (`gobatix/ossature.vtx`) : les arêtes vives et les coins trouvés avant de tisser. Le tissu (`tissu.vtx`), les croix (`croix.vtx`) et le poli (`soins.vtx`) s'y tiennent.
+  `soins.vtx`, l'aimant (`aimants_`, `noter_pli`) : un sommet garde la pente de l'endroit où il est né ; sans cela, le poli rétrécissait les pièces minces (une lame de 16 points finissait à 4,5).
+  `suivre_au_mieux` : si un bout de la pièce manque, on recommence avec moins d'arêtes, et l'on garde le meilleur.
+- **Mesurer la carte** : `gobatix MODELE --mesurer` dit aussi ce qu'une image coûte sans attendre l'écran. L'autre chiffre plafonne à la cadence de l'écran.
+- **Les lettres à l'écran viennent de DejaVu** : `TIERS.md` porte leur licence, à livrer avec tout ce qui les contient.
+- **Ouvert** : les paragraphes d'`ensemble` sur plusieurs cœurs ; `arrêter` dans un `quand` ; des broches sur un fichier et un port série ; tisser reste lent (3 s ici pour un engrenage de 1 500
+  faces, 9 à 12 s à 6 000).
+- Tests : `tests/test_vivre.py`, `tests/gobatix/angles.vtx`. Version 961.
