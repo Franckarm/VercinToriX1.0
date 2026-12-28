@@ -6746,8 +6746,10 @@ fonction __col_montrer() {
     soit n = longueur(s) / 2;
     soit lignes = tableau(n);
     soit large = tableau(n);
+    soit fin_ligne = texte_neuf(1);                      // (un texte écrit ici serait rangé dans chaque programme)
+    changer_car(fin_ligne, 0, 10);
     pour k dans 0..n {
-        lignes[k] = decouper(s[2 * k + 1], "\n");
+        lignes[k] = decouper(s[2 * k + 1], fin_ligne);
         large[k] = longueur(s[2 * k]);
         pour j dans 0..longueur(lignes[k]) { large[k] = max(large[k], longueur(lignes[k][j])); }
     }
