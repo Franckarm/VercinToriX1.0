@@ -5107,7 +5107,7 @@ fonction h_ecrits(p: Phr, rg: Liste, k, a, b, i): Liste {
     pour j dans a..b {
         si !(h_debut_simple(p, j) || h_op(p, j - 1, ":") || j == a) { continuer; }
         soit f = h_fin_de(p, j, 1);
-        soit n = h_ce_qui_change(p, j, min(f, b));
+        soit n = h_ce_qui_change(p, j, si f < b { f } sinon { b });
         pour z dans 0..n.n {
             si !dans_noms(l, elem(n, z)) && h_est_variable(p, rg, k, elem(n, z), i) { ajouter(l, elem(n, z)); }
         }
@@ -5186,7 +5186,7 @@ fonction h_ensemble(p: Phr) {
             pour b dans 0..l.n {
                 soit vb: Volet = elem(l, b);
                 si a == b { continuer; }
-                pour j dans min(vb.a, vb.a)..vb.b {
+                pour j dans vb.a..vb.b {
                     si h_id(p, j) && !h_op(p, j - 1, ".") && dans_noms(va.ecrits, h_j(p, j).texte) {
                         h_faux(p, j, h_joint("« ", h_joint(h_j(p, j).texte, " » : le paragraphe « ")), va.titre.texte, " » le change, et celui-ci s'en sert : ils s'ouvrent ensemble, aucun ne passe avant l'autre. ",
                                "Donnez à chacun sa variable, et réunissez-les après");
