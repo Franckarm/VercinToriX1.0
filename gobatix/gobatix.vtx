@@ -723,6 +723,7 @@ fonction dessiner(o: Atelier) {
 }
 // ---- la Vannerie
 fonction tenues_(o: Atelier): texte { retour si o.w.lache { ", trop peu de faces pour tenir ses arêtes vives" } sinon si o.tenues < 0 { "" } sinon { f", arêtes vives tenues à {o.tenues} %" }; }
+fonction tissu_(o: Atelier): texte { soit w = o.w; retour si w.maniere == 3 { f"{w.alveoles} alvéoles, dont {w.hexagones} hexagones" } sinon { f"{w.nf} faces, {w.ns} sommets, {w.trois + w.cinq} pôles" }; }
 fonction reflet_(o: Atelier): texte { retour si o.w.axes != 0 { " ; " + sy.dite(o.w) } sinon si o.w.sym == vrai && o.w.maniere == 2 && !o.w.coque { " ; aucun miroir ne tient ici : la pièce entière" } sinon si o.w.voulable { " ; elle est symétrique : « Oui » en reflète une moitié" } sinon { "" }; }
 fonction refaire_la_tresse(o: Atelier) {
     soit m = o.m; soit v = o.v; soit w = o.w; soit u = o.u;
@@ -730,7 +731,7 @@ fonction refaire_la_tresse(o: Atelier) {
     si (!w.faite || !m.maille) && !(o.peau.lue && m.cases == 0) {
         si !o.scene && !o.patience { o.patience = 1; dire(o, 0, "je tisse…"); su.animer(u); retour; } o.patience = 0;             // (d'abord le dire : le tissu prend quelques secondes)
         soit t = horloge(); o.peau.depliee = 0; o.peau.prete = 0; o.peau.lue = 0; sy.tresser(m, w); m.a_voir = 1; t = (horloge() - t) / 100;
-        o.tenues = si w.maniere == 2 && w.nf > 0 { so.fidelite(m, w, 3 * w.gp, -1) } sinon { -1 }; dire(o, 2, f"{w.nf} polygones, {w.ns} sommets, {w.trois + w.cinq} pôles{tenues_(o)}, en {t / 10},{t % 10} s{reflet_(o)}");
+        o.tenues = si w.maniere >= 2 && w.nf > 0 { so.fidelite(m, w, 3 * w.gp, -1) } sinon { -1 }; dire(o, 2, f"{tissu_(o)}{tenues_(o)}, en {t / 10},{t % 10} s{reflet_(o)}");
     }
     // la peau Hex : un chiffre par point, seize points par face
     si o.detail && !o.peau.depliee && w.nf > 0 {
@@ -743,7 +744,7 @@ fonction refaire_la_tresse(o: Atelier) {
     soit a = o.ar_; soit ici = w.tissee * 2 + o.peau.depliee + 1; si ici != o.rangee { o.rangee = ici; ar.ranger(w, a, o.peau.depliee); si o.peau.lue || o.peau.depliee { a.courbees = 1; } si v.carte { ar.changes(a); } a.vue_jugee = 0; }
     si !a_plat(o) && !a.courbees {
         ar.courber(m, w, a); si v.carte { ar.changes(a); }
-        dire(o, 2, f"{w.nf} faces, {w.trois + w.cinq} pôles{tenues_(o)} ; écart à la peau : {en_points(a.droit)} à plat, {en_points(a.courbe)} courbé{reflet_(o)}");
+        dire(o, 2, f"{tissu_(o)}{tenues_(o)} ; écart à la peau : {en_points(a.droit)} à plat, {en_points(a.courbe)} courbé{reflet_(o)}");
     }
     si v.carte { ca.tailles(u, v); } ar.image(v, m, a, 0, o.fil, w.poles && w.maniere == 2 && !o.peau.depliee, a_plat(o)); su.rafraichir_(u);
     si v.carte && !a.vue_jugee { a.vue_jugee = 1; soit fautes = ar.fautes_de_la_carte(v, a); si fautes > 0 { v.carte = 0; u.par_la_carte = 0; m.a_voir = 1; dire(o, 1, f"la carte graphique se trompe ({fautes} points sur 400) : le processeur dessine"); } }
@@ -761,11 +762,11 @@ fonction exporter(o: Atelier, k) {
     dire(o, si nb > 0 { 2 } sinon { 1 }, si nb > 0 { f"{f} écrit : {nb} faces" } sinon { "ce fichier ne peut pas s'écrire : " + f });
 }
 fonction panneau_vannerie(o: Atelier, d: su.Case) {
-    soit u = o.u; soit w = o.w; titre_(o, d, "Les polygones", f"{si o.peau.depliee { o.peau.nf } sinon { w.nf }} faces");
+    soit u = o.u; soit w = o.w; titre_(o, d, "Les polygones", si w.maniere == 3 { f"{w.alveoles} alvéoles" } sinon { f"{si o.peau.depliee { o.peau.nf } sinon { w.nf }} faces" });
     soit qc = min(500, o.quota / 100); soit qn = su.curseur(u, su.haut(d, 40), "Voulus (en centaines)", qc, 2, 500); si qn != qc { o.quota = qn * 100; } su.haut(d, 4);
     soit r = su.haut(d, 30); su.haut(d, 6); soit r2 = su.haut(d, 30); su.haut(d, 12); pour k, n dans [500, 2000, 6000, 15000, 40000, 1000000] { si su.bouton_de(u, su.colonne(si k < 3 { r } sinon { r2 }, k % 3, 3, 6), ["500", "2 000", "6 000", "15 000", "40 000", "Tout"][k], n == o.quota) { o.quota = n; } }
     soit q = su.haut(d, 32); su.haut(d, 6); soit q2 = su.haut(d, 32); su.haut(d, 12);
-    pour k, n dans ["Suivre les formes", "Adaptés", "Réguliers"] { soit x = [2, 0, 1][k]; si su.bouton_de(u, si k == 0 { q } sinon { su.colonne(q2, k - 1, 2, 8) }, n, w.maniere == x) && w.maniere != x { w.maniere = x; w.faite = 0; } }
+    pour k, n dans ["Suivre les formes", "Nids d'abeille", "Adaptés", "Réguliers"] { soit x = [2, 3, 0, 1][k]; si su.bouton_de(u, su.colonne(si k < 2 { q } sinon { q2 }, k & 1, 2, 8), n, w.maniere == x) && w.maniere != x { w.maniere = x; w.faite = 0; } }
     soit h = su.interrupteur(u, su.haut(d, 28), "La peau Hex, le détail", o.detail); si h != o.detail { o.detail = h; o.tout = 2; } su.haut(d, 4);
     si w.maniere == 2 && !o.detail { soit p = su.interrupteur(u, su.haut(d, 28), f"Montrer les pôles ({w.trois} et {w.cinq})", w.poles); si p != w.poles { w.poles = p; o.m.a_voir = 1; } su.haut(d, 4); }
     si !o.detail && !o.peau.lue && w.maniere != 0 { soit p = su.interrupteur(u, su.haut(d, 28), "Courber les arêtes", !o.plat); si p == o.plat { o.plat = !p; o.m.a_voir = 1; o.tout = 2; } su.haut(d, 4); }
@@ -897,16 +898,16 @@ fonction jouer_une_potion(f: texte, sortie_: texte) {
 }
 
 // gobatix --tisser MODELE.gob|RECETTE.potion NOMBRE SORTIE : le tissu qui suit les formes (SORTIE.glb), sa peau Hex (SORTIE.peau), et ce que tout cela pèse
-fonction tisser_un_modele(f: texte, nombre_, sortie_: texte, sym: logique) {
+fonction tisser_un_modele(f: texte, nombre_, sortie_: texte, sym: logique, maniere) {
     mt.preparer(); soit m = ma.neuve();
     si finit_par(f, ".potion") { soit t = lire_fichier(f); si t == "" { afficher("gobatix : pas de recette « " + f + " »"); quitter(1); } soit p = po.neuve(); po.jouer(p, m, t); pour x dans p.dits { afficher("druide : " + x); } }
     sinon { soit g = fi.Gob { mati: [], vuec: [], dit: "" }; si !fi.ouvrir(m, g, f) { afficher("gobatix : " + g.dit); quitter(1); } }
-    soit w = va.neuve(); w.quota = nombre_; w.sym = sym; soit h = horloge_us(); sy.tresser(m, w); h = (horloge_us() - h) / 1000; si w.nf == 0 { afficher("gobatix : il n'y a rien à tisser"); quitter(1); }
+    soit w = va.neuve(); w.quota = nombre_; w.sym = sym; w.maniere = maniere; soit h = horloge_us(); sy.tresser(m, w); h = (horloge_us() - h) / 1000; si w.nf == 0 { afficher("gobatix : il n'y a rien à tisser"); quitter(1); }
     soit o = so.ouverts(w); soit tr_ = si finit_par(sortie_, ".obj") { ouvrir_ecriture(sortie_ + ".os") } sinon { -1 }; soit fid = so.fidelite(m, w, 3 * w.gp, tr_); si tr_ != -1 { fermer(tr_); } si fid >= 0 { afficher(f"arêtes vives : {fid} sur cent ont une arête du tissu posée dessus"); }
     si w.axes != 0 { afficher("symétrie : " + sy.dite(w)); } sinon si w.voulable { afficher("symétrie : elle est la même des deux côtés, mais mince ; « --miroir » en reflète une moitié"); }
     si w.axes == 0 && sym == vrai { afficher("symétrie : aucun miroir ne tient ici, la pièce entière est tissée"); }
     si w.lache { afficher("arêtes vives : trop serrées pour si peu de faces, aucune n'est tenue"); }
-    afficher(f"tissu : {w.nf} faces, {w.ns} sommets, {w.trois + w.cinq} pôles, {si o == 0 { "fermé" } sinon { f"{o} côtés ouverts" }}, en {h} ms");
+    afficher(f"tissu : {si w.maniere == 3 { f"{w.alveoles} alvéoles, dont {w.hexagones} hexagones, " } sinon { "" }}{w.nf} faces, {w.ns} sommets, {si w.maniere == 3 { "" } sinon { f"{w.trois + w.cinq} pôles, " }}{si o == 0 { "fermé" } sinon { f"{o} côtés ouverts" }}, en {h} ms");
     si finit_par(sortie_, ".obj") { si ex.obj(m, w, sortie_) == 0 { afficher("gobatix : ce fichier ne peut pas s'écrire : " + sortie_); quitter(1); } retour; }
     soit p = pe.neuve(); h = horloge_us(); pe.mesurer(m, w, p); h = (horloge_us() - h) / 1000; soit a = pe.somme_du_tissu(w); soit leger = ex.glb(m, w, sortie_ + ".glb", "gobatix", 0, 128);
     soit octets = pe.ecrire(w, p, sortie_ + ".peau"); si octets == 0 || leger == 0 { afficher("gobatix : ces fichiers ne peuvent pas s'écrire : " + sortie_); quitter(1); }
@@ -916,11 +917,11 @@ fonction tisser_un_modele(f: texte, nombre_, sortie_: texte, sym: logique) {
 }
 
 fonction principal() {
-    si (nombre_arguments() == 4 || nombre_arguments() == 5) && argument(0) == "--tisser" { soit sym: logique = inconnu; si nombre_arguments() == 5 { sym = si argument(4) == "--sans-miroir" { faux } sinon { vrai }; } tisser_un_modele(argument(1), nombre(argument(2)) sinon 6000, argument(3), sym); retour; }
+    si (nombre_arguments() == 4 || nombre_arguments() == 5) && argument(0) == "--tisser" { soit nids = nombre_arguments() == 5 && argument(4) == "--nids"; soit sym: logique = inconnu; si nombre_arguments() == 5 && !nids { sym = si argument(4) == "--sans-miroir" { faux } sinon { vrai }; } tisser_un_modele(argument(1), nombre(argument(2)) sinon 6000, argument(3), sym, si nids { 3 } sinon { 2 }); retour; }
     si nombre_arguments() > 2 && argument(0) == "--potion" { jouer_une_potion(argument(1), argument(2)); retour; }
     si nombre_arguments() == 3 && argument(0) == "--comparer" { comparer(argument(1), argument(2)); }
     si nombre_arguments() > 0 && commence_par(argument(0), "--") {
-        afficher("gobatix : je ne connais pas « " + argument(0) + " ». Sans rien : la fenêtre ; FICHIER.gob : l'ouvrir ; --potion RECETTE.potion SORTIE ; --tisser MODELE NOMBRE SORTIE ; FICHIER.gob --mesurer ; --comparer A.ppm B.ppm"); quitter(1);
+        afficher("gobatix : je ne connais pas « " + argument(0) + " ». Sans rien : la fenêtre ; FICHIER.gob : l'ouvrir ; --potion RECETTE.potion SORTIE ; --tisser MODELE NOMBRE SORTIE (et --nids, --miroir ou --sans-miroir) ; FICHIER.gob --mesurer ; --comparer A.ppm B.ppm"); quitter(1);
     }
     soit petit = nombre_arguments() > 2 && (argument(1) == "--mesurer" || nombre_arguments() > 3); soit moyen = nombre_arguments() > 5; soit u = su.ouvrir("Gobatix", si moyen { 1180 } sinon si petit { 900 } sinon { 1360 }, si moyen { 780 } sinon si petit { 600 } sinon { 860 }); soit o = neuf(u);
     si nombre_arguments() > 0 && argument(0) != "" && argument(0) != "-" { ouvrir(o, argument(0)); }

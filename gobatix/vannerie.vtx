@@ -24,10 +24,10 @@ constante FON = 8; constante NB = 3; constante RESTE = 4; constante FAUTE = 5; c
 constante A_NB = 6; constante A_COUL = 7; constante A_FORCE = 8; constante A_TAILLE = 11; constante A_DEPART = 12;                                                       // dans « apres » (0 : la place, 3 : la pente)
 constante GRANDS = 500000;                     // les sommets au plus
 
-// maniere : 0, adaptée ; 1, régulière ; 2, elle suit les formes (croix.vtx). g : les cases d'un côté ; gp : leur pas, en 1/65536 de point. trois, cinq : les pôles, à trois faces, à cinq ou plus ; tissee : combien de fois on a tissé
+// maniere : 0, adaptée ; 1, régulière ; 2, elle suit les formes (croix.vtx) ; 3, en nids d'abeille (nid.vtx). g : les cases d'un côté ; gp : leur pas, en 1/65536 de point. trois, cinq : les pôles, à trois faces, à cinq ou plus ; tissee : combien de fois on a tissé
 // perte : ce qui manque, pour mille ; voulable : elle est symétrique, mais trop mince pour qu'on la reflète sans le demander ; lache : trop d'arêtes vives pour si peu de faces, aucune n'est tenue.
 // sym : inconnu, Gobatix regarde lui-même si la pièce est son propre reflet ; vrai, on le veut ; faux, jamais. axes : les plans dont il s'est servi (un bit : x, y, z)
-structure Tresse { quota, maniere, coque, g, gp, ns, nf, faite, tissee, poles, trois, cinq, sym: logique, axes, perte, lache, morceaux, anses, voulable }
+structure Tresse { quota, maniere, coque, g, gp, ns, nf, faite, tissee, poles, trois, cinq, sym: logique, axes, perte, lache, morceaux, anses, voulable, alveoles, hexagones }
 fonction neuve(): Tresse { retour Tresse { quota: 6000, maniere: 2 }; }
 constante AUTOUR = 12;                         // par sommet : combien de faces le tiennent
 fonction compter_poles(t: Tresse) {

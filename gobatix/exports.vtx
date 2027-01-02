@@ -5,6 +5,7 @@ dunon;
 importer "materiaux.vtx" comme mt;
 importer "matiere.vtx" comme ma;
 importer "vannerie.vtx" comme va;
+importer "nid.vtx" comme ni;
 
 fonction octets(c, v, n) { pour i dans 0..n { ecrire_car(c, (v >> (8 * i)) & 255); } }
 fonction o32(c, v) { octets(c, v, 4); }
@@ -64,10 +65,12 @@ fonction ply(m: ma.Matiere, t: va.Tresse, nom: texte) {
     retour si fermer(c) == 0 { t.nf } sinon { 0 };
 }
 fonction obj(m: ma.Matiere, t: va.Tresse, nom: texte) {
-    si t.ns == 0 { retour 0; } soit c = ouvrir_ecriture(nom); si c == -1 { retour 0; } soit e = m.n / 256; ecrire_texte(c, f"# Gobatix (Vercintorix), {t.nf} polygones\n");
-    pour s dans 0..t.ns { ecrire_texte(c, "v "); pour k dans 0..3 { mille(c, (en_place(s, k) * 1000 >> 16) / e); } soit w = couleur_de(s); pour k dans 0..3 { mille(c, ((w >> (16 - 8 * k)) & 255) * 1000 / 255); } ecrire_car(c, 10); }
-    pour f dans 0..t.nf { ecrire_texte(c, "f"); pour k dans 0..va.cotes(f) { ecrire_car(c, ' '); ecrire_nombre(c, coin(f, k) + 1); } ecrire_car(c, 10); }
-    retour si fermer(c) == 0 { t.nf } sinon { 0 };
+    si t.ns == 0 { retour 0; } soit c = ouvrir_ecriture(nom); si c == -1 { retour 0; } soit e = m.n / 256; soit nid = t.maniere == 3; soit ns = si nid { ni.bords_(t) } sinon { t.ns }; ecrire_texte(c, f"# Gobatix (Vercintorix)\n");
+    pour s dans 0..ns { ecrire_texte(c, "v "); pour k dans 0..3 { mille(c, (en_place(s, k) * 1000 >> 16) / e); } soit w = couleur_de(s); pour k dans 0..3 { mille(c, ((w >> (16 - 8 * k)) & 255) * 1000 / 255); } ecrire_car(c, 10); }
+    soit n = 0;
+    si nid { soit f = 0; tantque f < t.nf { soit l = ni.alveole(t, f); ecrire_texte(c, "f"); pour x dans l { ecrire_car(c, ' '); ecrire_nombre(c, x + 1); } ecrire_car(c, 10); n += 1; f += (longueur(l) + 1) / 2; } }
+    sinon { pour f dans 0..t.nf { ecrire_texte(c, "f"); pour k dans 0..va.cotes(f) { ecrire_car(c, ' '); ecrire_nombre(c, coin(f, k) + 1); } ecrire_car(c, 10); } n = t.nf; }
+    retour si fermer(c) == 0 { n } sinon { 0 };
 }
 
 // ---- le JPEG de base : des carrés de 8, la transformée en cosinus (en entiers), les tables de Huffman de la norme ; sans rien perdre des couleurs (pas de sous-échantillonnage)

@@ -22,6 +22,12 @@ fonction norme(x, y, z) { retour ma.racine_e(x * x + y * y + z * z); }
 
 // ---- les nœuds : ceux de la Vannerie (un sommet par case), puis les étages au-dessus
 fonction nouer(m: ma.Matiere, c: Croix, t: va.Tresse): os.Ossature {
+    soit o = dresser(m, c, t);
+    tantque c.etages < 8 && c.nb[c.etages - 1] > 12 { monter(c, c.etages); c.etages += 1; }
+    pour l dans 0..c.etages { relier(c, l); } retour o;
+}
+// les nœuds de la peau fine, et l'ossature (les nids d'abeille n'ont besoin que de cela)
+fonction dresser(m: ma.Matiere, c: Croix, t: va.Tresse): os.Ossature {
     pour f dans 208..240 { jeter_cube(2, f); }
     c.nb = [t.ns]; c.etages = 1;
     pour s dans 0..t.ns {
@@ -29,9 +35,7 @@ fonction nouer(m: ma.Matiere, c: Croix, t: va.Tresse): os.Ossature {
         pour i dans 0..3 { @noeuds(0)[q + PL + i] = @va.sommets[p + i]; @noeuds(0)[q + NO + i] = @va.sommets[p + va.PENTE + i] << 4; }
         @noeuds(0)[q + POIDS] = 1; @noeuds(0)[q + CASE] = k; si k >> 24 == 0 { @rangs_(0)[k] = s + 1; } sinon { soit e = k & 0xFFFFFF; @rangs_(0)[e] = @rangs_(0)[e] + (1 << 32); }          // (la case : son premier nœud, plus un ; et plus haut, combien d'autres le suivent)
     }
-    soit o = os.dresser(m, c, t);                                                        // les arêtes vives, les coins : le tissu y sera tendu
-    tantque c.etages < 8 && c.nb[c.etages - 1] > 12 { monter(c, c.etages); c.etages += 1; }
-    pour l dans 0..c.etages { relier(c, l); } retour o;
+    retour os.dresser(m, c, t);                                                          // les arêtes vives, les coins : le tissu y sera tendu
 }
 // de quelle face du cube la pente est la plus proche : 0 à 5
 fonction face_de(x, y, z) { soit a = abs(x); soit b = abs(y); soit e = abs(z); si a >= b && a >= e { retour x < 0; } si b >= e { retour 2 + (y < 0); } retour 4 + (z < 0); }
