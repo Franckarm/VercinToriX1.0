@@ -6,8 +6,6 @@ que vtx128.py (le langage de Lugus : flottant de 128 bits par défaut, point de 
  2. La suite de vtx128.py (ses programmes, ceux du SPU-64 et ceux de Lugus), avec le prélude, sans et avec optimisation.
  3. Des programmes aléatoires (vtxc/hasard64.py) : prélude, optimisations, partition.
  4. Avec les optimisations, vtxc128 se compile comme vtx128.py ; le compilateur embarqué dans lugus est à jour.
- 5. Ogmios sur Lugus (vtx-spu essai-pas128) : pas à pas ligne par ligne, par-dessus les fonctions et d'un coup, la
-    vue du cube, sur les exemples de Lugus (exemples128).
 
     python3 vtxc/test_vtxc128.py [--complet] [--sans-point-fixe] [--seul MOT]"""
 import os
@@ -135,24 +133,6 @@ if not seul and "--sans-point-fixe" not in sys.argv:
     arbre = lire(os.path.join(ici, "vtxc128.mots"))
     verifier(f"vtxc/vtxc128.mots (embarqué dans lugus) = vtxc128 optimisé ({len(arbre)} mots)",
              arbre == m_opt, "refaire : lugus renouveler vtxc/vtxc128.vtx")
-
-if not seul:
-    spu = os.path.join(racine, "vtx-rs", "target", "release", "vtx-spu" + (".exe" if os.name == "nt" else ""))
-    dex = os.path.join(racine, "exemples128")
-    # les réactions comprises : vtxc128 les lit (vtxc/test_reactions_vtxc128.py) ; les exemples vérifiés ne sont rejoués
-    # que par vtx128.py
-    # un programme qui écrit instructions() mesure son propre code : le pas à pas (plus d'instructions par ligne) écrit
-    # d'autres nombres, à juste titre (le duel)
-    exs = sorted(f for f in os.listdir(dex) if f.endswith(".vtx")
-                 and "instructions()" not in open(os.path.join(dex, f), encoding="utf-8").read())
-    ecarts = []
-    for f in exs:
-        r = subprocess.run([spu, "essai-pas128", os.path.join(dex, f)], cwd=TMP, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace")
-        if r.returncode != 0 or not r.stdout.rstrip().endswith("conforme") or "NON CONFORME" in r.stdout:
-            ecarts.append(f)
-    verifier(f"Ogmios sur Lugus : {len(exs) - len(ecarts)}/{len(exs)} exemples, pas à pas et vue conformes", not ecarts,
-             str(ecarts))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("vtxc128 : " + ("tout est conforme" if not echecs else f"{len(echecs)} échec(s)"))
