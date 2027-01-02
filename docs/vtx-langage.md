@@ -2953,3 +2953,24 @@ arrivé au même moment change en une seule phrase, puis les `quand` regardent.
 ### Un module est un seul module
 Deux modules qui en importent un troisième sous le même nom partagent le même, même si le programme ne l'importe pas. (Avant : une copie chacun, sans mémoire commune, ou « ce cube recouvre les
 fréquences d'un autre ».)
+
+## 51. Plusieurs nombres à la fois (0.964)
+
+Rien de nouveau à écrire : une boucle « pour » dont les tours ne se gênent pas, et qui calcule en `flottant_64`, joue quatre tours à la fois dans un seul cœur. Si elle contient un « tantque »
+(chaque pas attend le précédent), elle en joue huit : pendant qu'un groupe de quatre attend, l'autre avance. Les cœurs se partagent la boucle par-dessus, comme avant.
+
+```
+pour i dans 0..longueur(a) {
+    o[i] = (a[i] * 0.5D + 1.0D) * a[i] - 2.0D;      // quatre à la fois
+}
+```
+
+- **Les mêmes bits.** Chaque nombre garde son arrondi sur la grille des quits. Le résultat est celui d'avant, au dernier bit.
+- **« si » et « tantque »** : les quatre tours suivent les deux chemins ; un masque éteint ceux qui n'y vont pas.
+- **Un nombre hors de la zone sûre** (plus grand que 2^128, plus petit que 2^-128, inconnu, variable, une division par zéro) : le groupe est rejoué un tour après l'autre. Soixante-quatre groupes
+  dans ce cas, et la boucle finit comme avant.
+- **Ce qui reste un à la fois** : une somme à virgule d'un tour à l'autre (`s = s + a[i]` : l'ordre changerait son arrondi), un tour qui lit ce que le précédent a écrit, les boucles « tantque »
+  du dehors, les boucles trop courtes pour que se préparer en vaille la peine, et les calculs où il n'y a que des entiers.
+- `vtx druide PROG.vtx` le dit, boucle par boucle : « dans chaque cœur, 4 tours à la fois ».
+- Il faut un processeur qui a l'AVX2 et le FMA (Intel depuis 2013, AMD depuis 2015 à peu près) ; sur un autre, le même exécutable calcule comme avant.
+- L'exemple : `exemples128/quatre_a_la_fois.vtx`, les mêmes calculs dits des deux façons.

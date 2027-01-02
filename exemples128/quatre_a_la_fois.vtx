@@ -1,0 +1,78 @@
+// Quatre tours à la fois (0.964) : les mêmes calculs, dits de deux façons.
+// « tantque » : chaque tour attend le précédent ; un nombre à la fois.
+// « pour » : les tours ne se gênent pas ; quatre à la fois dans un cœur (huit pour la fractale), et tous les cœurs.
+//   vtx exemples128/quatre_a_la_fois.vtx          vtx druide exemples128/quatre_a_la_fois.vtx
+constante N = 1200;
+constante M = 20000;
+fonction points_un(): entier {
+    soit dedans = 0;
+    soit p = 0;
+    tantque p < N * N {
+        soit cr = 2.0D * flottant_64(p % N) / flottant_64(N) - 1.5D;
+        soit ci = 2.0D * flottant_64(p / N) / flottant_64(N) - 1.0D;
+        soit x = 0.0D; soit y = 0.0D; soit k = 0;
+        tantque k < 50 && x * x + y * y <= 4.0D {
+            soit z = x * x - y * y + cr;
+            y = 2.0D * x * y + ci;
+            x = z;
+            k = k + 1;
+        }
+        si x * x + y * y <= 4.0D { dedans = dedans + 1; }
+        p = p + 1;
+    }
+    retour dedans;
+}
+fonction points_quatre(): entier {
+    soit dedans = 0;
+    pour p dans 0..N * N {
+        soit cr = 2.0D * flottant_64(p % N) / flottant_64(N) - 1.5D;
+        soit ci = 2.0D * flottant_64(p / N) / flottant_64(N) - 1.0D;
+        soit x = 0.0D; soit y = 0.0D; soit k = 0;
+        tantque k < 50 && x * x + y * y <= 4.0D {
+            soit z = x * x - y * y + cr;
+            y = 2.0D * x * y + ci;
+            x = z;
+            k = k + 1;
+        }
+        si x * x + y * y <= 4.0D { dedans = dedans + 1; }
+    }
+    retour dedans;
+}
+fonction courbe_une(a: flottant_64[], o: flottant_64[]) {
+    soit i = 0;
+    tantque i < M {
+        o[i] = ((((a[i] * 0.5D + 1.0D) * a[i] - 2.0D) * a[i] + 3.5D) * a[i] - 1.25D) * a[i] + 7.0D;
+        i = i + 1;
+    }
+}
+fonction courbe_quatre(a: flottant_64[], o: flottant_64[]) {
+    pour i dans 0..M {
+        o[i] = ((((a[i] * 0.5D + 1.0D) * a[i] - 2.0D) * a[i] + 3.5D) * a[i] - 1.25D) * a[i] + 7.0D;
+    }
+}
+fonction signature(o: flottant_64[]): entier {
+    soit s = 0;
+    pour i dans 0..longueur(o) { s = s ^ (bits(o[i]) * 31 + i); }
+    retour s;
+}
+fonction principal() {
+    soit a: flottant_64[] = tableau(0);
+    soit o: flottant_64[] = tableau(0);
+    pour i dans 0..M { ajouter(a, flottant_64(i % 97) / 13.0D); ajouter(o, 0.0D); }
+    soit t = horloge();
+    soit n1 = points_un();
+    soit t1 = horloge();
+    soit n4 = points_quatre();
+    soit t4 = horloge();
+    afficher("la fractale : un à la fois", t1 - t, "ms ; ensemble", t4 - t1, "ms");
+    si n1 == n4 { afficher("    les mêmes", n1, "points"); } sinon { afficher("    DIFFÉRENT :", n1, n4); }
+    t = horloge();
+    pour k dans 0..200 { courbe_une(a, o); }
+    soit s1 = signature(o);
+    t1 = horloge();
+    pour k dans 0..200 { courbe_quatre(a, o); }
+    soit s4 = signature(o);
+    t4 = horloge();
+    afficher("la courbe : un à la fois", t1 - t, "ms ; ensemble", t4 - t1, "ms");
+    si s1 == s4 { afficher("    les mêmes bits"); } sinon { afficher("    DIFFÉRENT"); }
+}

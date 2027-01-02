@@ -84,6 +84,8 @@ if shutil.which("cargo"):
                    [sys.executable, os.path.join("tests", "test_virgule.py")]))
     etapes.append(("les vues des tableaux dans les boucles calmes, les petites fonctions recopiées, contre la machine Rust (0.953)",
                    [sys.executable, os.path.join("tests", "test_vues.py")]))
+    etapes.append(("quatre tours à la fois : les flottants dans les registres de 256 bits, au bit près, contre la machine Rust (0.964)",
+                   [sys.executable, os.path.join("tests", "test_quatre.py")]))
     etapes.append(("les boucles partagées entre les cœurs : la même sortie, la même erreur que sur un seul fil (0.954)",
                    [sys.executable, os.path.join("tests", "test_partage.py")]))
     etapes.append(("le cube dans les boucles calmes, le bas des calculs masqués, contre la machine Rust (0.955)",

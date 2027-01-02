@@ -2955,3 +2955,20 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
 - **Ouvert** : les coutures de dépliage (UV) ; les plis tracés en feraient de bonnes. Gobatix n'écrit pas encore d'UV.
 - **L'essai** : `essai-VERSION.bat` forge, vérifie le point fixe, puis ne joue que le nouveau et une seule mesure de la carte. Les parties 4 à 23 restent dans l'essai complet, joué sous Wine.
 - **Quatre nombres à la fois** (pas encore dans vtx, mesuré) : voir `claude/vtx-quatre-a-la-fois.md` dans le projet. Version 963.
+
+## 0.964 : quatre tours à la fois, huit quand un tour attend le précédent
+
+- **Où** : `vtxc/vtxc128.vtx`, de « 0.964 : quatre tours à la fois » (structure `Quatre`) à `xq_rendre` ; appelé à l'entrée des deux « pour » du code machine (`x_instr`, `x2_instr`) et dans
+  `x_part_ecrire` (les lots deviennent des multiples de 4 ou 8).
+- **Comment** : `x_part` prouve que les tours ne se gênent pas. Le corps se coupe : un début de pur calcul (copié, `xq_redire` y redit les décalages en divisions), par quatre, masques compris ; une fin
+  (les cases écrites, les sommes d'entiers), voie par voie, par le code ordinaire. Ce qu'une case reçoit se calcule dans une variable cachée (`__q0` à `__q3`, `xq_cacher`).
+- **Les entiers du début vivent en double**, exacts sous 2^52 ; `xq_bornes` le prouve. `xq_serrer` cherche les bornes de chaque variable jusqu'à ce que rien ne bouge ; seules celles qui grandissent toujours
+  sont vérifiées en route. Un produit trop long est vérifié au milieu (`gardes`).
+- **« malade »** : un registre où tout problème se note ; testé à chaque tour de boucle du dedans et avant la fin. Rien n'est encore écrit à ce moment-là : le groupe se rejoue.
+- **Les pièges rencontrés** : les registres xmm que la fonction n'a pas réservés sont à celles qui l'appellent (`xq_garder`) ; quatre écritures de 8 octets suivies d'une lecture de 32 bloquent le processeur
+  (d'où `vpinsrq`) ; la pile doit être alignée sur 32 ; le compilateur se compile sans prélude : pas de tableau écrit `[a, b]` dans vtxc128.
+- **Mesuré** (un cœur, la machine de Claude, le meilleur de trois) : fractale 2 370 → 527 ms ; norme spectrale 431 → 153 ms ; polynôme 127 → 56 ms ; `o = a k + b` 32 → 23 ms ; les planètes (cinq corps) : inchangé.
+- **Seize** : un prototype en C du même calcul, avec le même arrondi, un, deux, quatre groupes : 990, 672, 667 ms. D'où huit, et pas seize.
+- **Vérifié** : plus de 1 300 programmes au hasard comparés à la 0.963 pendant l'écriture, puis `tests/test_quatre.py` contre la machine Rust.
+- **Ouvert** : les sommes à virgule (le créateur devrait accepter un autre ordre, donc d'autres derniers chiffres) ; les champs d'une structure ; `min`, `max` et `absolu` sur les flottants ; les entiers seuls ;
+  arrondir une seule fois à la fin d'une formule (plus rapide, d'autres derniers chiffres : à décider par lui). Version 964.
