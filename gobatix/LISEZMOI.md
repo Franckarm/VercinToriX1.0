@@ -47,6 +47,14 @@ pièce en polygones, au nombre voulu, et écrit ses fichiers : `.glb` (jeux, Ble
 - **La symétrie** (0.961) : une pièce qui est son propre reflet n'est tissée qu'à moitié ; avec deux miroirs, au quart ; avec trois, au huitième. Le reste est son reflet, au point près, et une
   ligne d'arêtes court juste au milieu. « Auto » : Gobatix regarde lui-même, et garde la pièce entière si elle est mieux tissée ainsi. « Oui » : reflétée de gauche à droite, même si elle est mince
   (un casque, une lame) ou un peu différente d'un côté à l'autre. « Non » : jamais. Un bouton d'un seul côté se voit : ce miroir-là ne sert pas.
+- **Nids d'abeille** (0.962, l'idée du créateur) : des alvéoles au lieu des carrés. Elles naissent en rangs, toutes avec le même bas, comme dans une ruche, puis poussent jusqu'à toucher leurs voisines.
+  À plat, neuf sur dix sont des hexagones. Une alvéole s'arrête à une arête vive ; là où la peau tourne, elles se serrent ; quand deux bords opposés se rapprochent, l'hexagone devient un carré, puis un
+  triangle. Une alvéole compte pour trois faces. À choisir pour les formes rondes, les pièces étroites, les statues : au même nombre de triangles, l'écart à la pièce est souvent de 40 à 60 % plus petit
+  qu'avec des carrés (faces plates). « Suivre les formes » reste meilleur pour une pièce de mécanique, pour animer, et quand on courbe les arêtes. Le `.obj` garde les alvéoles entières. En ligne de
+  commande : `gobatix --tisser PIECE 6000 SORTIE --nids`.
+- **Tes traits** (0.963, avec les nids d'abeille, qui sont maintenant le choix de départ). « Pli » : trace sur la pièce ; aucune alvéole ne traverse le trait, des côtés passent dessus. « Serrer » :
+  autour du trait, les alvéoles sont plus petites, à la largeur choisie ; à mettre là où la pièce pliera (un coude, un genou) ou demande du détail. « Ôter » : passe sur un trait. « Voir » : la souris
+  tourne de nouveau ; le bouton droit tourne toujours. Avec la symétrie de la Forge, un trait se fait des deux côtés. Le `.gob` les garde. Dans une recette : `pli x y z x y z …`, `serrer largeur x y z …`.
 - **La peau Hex** : le tissu porte la forme, le détail se dit en chiffres, un par point. Avec 6 000 faces, on voit 96 000 petits carrés, et le fichier `.peau` pèse une centaine de Ko. Il se
   rouvre dans Gobatix. Allumée, les autres fichiers (`.glb`, `.obj`…) s'écrivent avec tout ce détail ; éteinte, avec le tissu seul.
 - **Montrer les pôles** : les sommets où se rejoignent trois faces (en or), ou cinq (en bleu). Moins il y en a, plus le tissu est calme.

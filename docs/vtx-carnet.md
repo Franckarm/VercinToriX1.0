@@ -1721,6 +1721,11 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    l'ossature de la pièce avant de tisser, et le tissu s'y tient, comme la coque d'un virus sur ses douze sommets : les arêtes vives tenues passent de 24 à 97 % sur la table, de 76 à 100 sur
    l'engrenage. « Un affichage multiple côte à côte » : `ensemble` ouvre autant de paragraphes que l'on veut, en colonnes. « Comme un module Arduino, sans passe de lecture infinie » : les broches,
    `écoute`, `parle`, `se tait` ; le programme dort et on le réveille (7 ms de calcul en deux secondes, contre un cœur entier). Le dépôt est préparé pour devenir la 0.9.
+   0.962 (2 janvier 2027) : « et si on arrête de faire des carrés pour des nids d'abeille ? » Les alvéoles sont une vraie façon de tisser. Ses quatre remarques de la nuit y sont : les contraintes
+   des abeilles (les cellules se serrent là où la peau tourne), la régularité et la gravité (des rangs, un même bas), l'angle droit (d'un côté à l'autre les rangs se suivent, tournés de moins d'un
+   degré), et l'angle qui est un quit : faux à plat, vrai sur un pli, variable où la peau tourne, inconnu pour un point seul.
+   0.963 (2 janvier, matin) : « comme dans 3DCoat, positionner des traits de pliage et construire la retopologie en les incluant ». Les traits de pli et les traits qui serrent ; les alvéoles deviennent
+   le choix de départ de la Vannerie. L'essai Windows ne rejoue plus tout ce qui est déjà acquis (« il teste plusieurs fois la même chose ») : il est court ; l'essai complet reste chez Claude.
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une

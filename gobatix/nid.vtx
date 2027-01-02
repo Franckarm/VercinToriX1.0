@@ -1,0 +1,245 @@
+// Les nids d'abeille (essai du 28 décembre, l'idée du créateur) : le tissu en alvéoles. Comme les abeilles, ou des bulles de savon : on sème autant de germes que de cellules voulues ; chaque point
+// de la peau va au germe le plus proche ; chaque germe va au milieu de ses points ; et l'on recommence. Les cellules deviennent des hexagones, sans qu'on l'ait demandé. Un pli ne se traverse pas :
+// une cellule s'arrête à l'arête vive. Un sommet du tissu est là où trois cellules se touchent.
+dunon;
+importer "matiere.vtx" comme ma;
+importer "vannerie.vtx" comme va;
+importer "croix.vtx" comme cr;
+importer "ossature.vtx" comme os;
+importer "soins.vtx" comme so;
+importer "traits.vtx" comme tr;
+
+cube voisins_ @2 frequence 85;                 // par sommet de la peau fine, 16 places : combien, puis ses voisins ; (NEUVES) un autre calcul
+cube cellules_ @2 frequence 86;                // par sommet : sa cellule, plus un ; en APRES : celle d'après
+cube germes_ @2 frequence 87;                  // par cellule, 16 mots : sa place (0 à 2), sa pente (3 à 5), des sommes (6 à 12), son sommet (13)
+cube tiers_ @2 frequence 89;                   // par arête prise dans un sens (la même table que so.aretes_) : le troisième sommet du triangle ; en TRI : le triangle ; en VU : déjà passée
+cube nuds_ @2 frequence 90;                    // par triangle où trois cellules se touchent : le sommet du tissu, plus un
+constante APRES = 1 << 22; constante TRI = 1 << 22; constante VU = 2 << 22;
+constante ANGLE = 15; constante PLAT = 1046000; constante VRAI_ = 2; constante TOURNE = 3;
+constante PLI = 860000;                        // 35 degrés : au-delà, un pli
+cube reglage_ @2 frequence 91;                 // ce que pèse l'angle dans la distance : (0) à plat, (1) là où la peau tourne
+
+// cases : par alvéole, sa cellule, son nombre de sommets, ses sommets ; debuts : où chacune commence ; sommets : les triangles de la peau fine où trois cellules se touchent ; mal : les cellules à refaire
+structure Nid { traits, n, voulues, vus, fins, maille, cases: entier[], debuts: entier[], sommets: entier[], mal: entier[], tours, hexagones }
+fonction voisin(a, b) { soit o = 16 * a; soit n = @voisins_[o]; pour k dans 1..n + 1 { si @voisins_[o + k] == b { retour; } } si n < 15 { @voisins_[o + n + 1] = b; @voisins_[o] = n + 1; } }
+fonction pentes(a, b) { soit p = va.SOM * a + va.PENTE; soit q = va.SOM * b + va.PENTE; retour @va.sommets[p] * @va.sommets[q] + @va.sommets[p + 1] * @va.sommets[q + 1] + @va.sommets[p + 2] * @va.sommets[q + 2]; }
+// la distance d'un sommet à un germe, au carré, en 1/256 de point ; la pente y compte : maille : la taille d'une cellule
+fonction loin(s, g, maille) {
+    soit p = va.SOM * s; soit o = 16 * g; soit x = (@va.sommets[p] - @germes_[o]) .>> 8; soit y = (@va.sommets[p + 1] - @germes_[o + 1]) .>> 8; soit z = (@va.sommets[p + 2] - @germes_[o + 2]) .>> 8;
+    soit d = @va.sommets[p + 8] * @germes_[o + 3] + @va.sommets[p + 9] * @germes_[o + 4] + @va.sommets[p + 10] * @germes_[o + 5];
+    retour x * x + y * y + z * z + ((maille * maille >> 10) * (max(0, 1048576 - d) >> 10)) * @reglage_[@voisins_[16 * s + ANGLE] == TOURNE];
+}
+fonction choisir(s, maille) {
+    si @voisins_[16 * s] == 0 || @voisins_[16 * s + ANGLE] == VRAI_ { @cellules_[APRES + s] = 0; retour; }                 // (un sommet sur un pli attend la fin)
+    soit mieux = @cellules_[s]; soit d = si mieux == 0 { 1 << 60 } sinon { loin(s, mieux - 1, maille) };
+    pour k dans 1..@voisins_[16 * s] + 1 { soit v = @voisins_[16 * s + k]; soit c = @cellules_[v]; si c == 0 || c == mieux || pentes(s, v) < PLI { continuer; } soit e = loin(s, c - 1, maille); si e < d || (e == d && c < mieux) { d = e; mieux = c; } }
+    @cellules_[APRES + s] = mieux;
+}
+fonction propager(ns, maille, fois) {
+    pour f dans 0..fois {
+        pour lot dans 0..(ns + 255) >> 8 en bandes { pour s dans lot << 8..min(ns, (lot + 1) << 8) { choisir(s, maille); } } pour lot dans 0..(ns + 255) >> 8 en bandes { pour s dans lot << 8..min(ns, (lot + 1) << 8) { @cellules_[s] = @cellules_[APRES + s]; } }
+        si f % 6 == 5 && f + 2 < fois { soit bouge = 0; pour s dans 0..ns { choisir(s, maille); si @cellules_[APRES + s] != @cellules_[s] && @voisins_[16 * s + ANGLE] != VRAI_ { bouge = 1; arrêter; } } si !bouge { retour; } }        // (plus rien ne bouge)
+    }
+}
+// ce que pèse un point : plus, là où le créateur serre, et les alvéoles y sont plus petites. (Peser aussi là où la peau tourne n'y gagne rien, mesuré : la pente les serre déjà)
+fonction poids_de(s) { retour tr.poids(s); }
+// chaque germe au milieu de ses points
+fonction recentrer(n, ns) {
+    pour g dans 0..n { pour k dans 6..13 { @germes_[16 * g + k] = 0; } }
+    pour s dans 0..ns { soit c = @cellules_[s]; si c == 0 { continuer; } soit o = 16 * c - 16; soit p = va.SOM * s; soit w = poids_de(s); pour k dans 0..3 { @germes_[o + 6 + k] = @germes_[o + 6 + k] + w * @va.sommets[p + k]; @germes_[o + 9 + k] = @germes_[o + 9 + k] + w * @va.sommets[p + 8 + k]; } @germes_[o + 12] = @germes_[o + 12] + w; }
+    pour g dans 0..n { soit o = 16 * g; soit k = @germes_[o + 12]; si k == 0 { continuer; } @germes_[o] = @germes_[o + 6] / k; @germes_[o + 1] = @germes_[o + 7] / k; @germes_[o + 2] = @germes_[o + 8] / k; (soit x, soit y, soit z) = va.unite(@germes_[o + 9], @germes_[o + 10], @germes_[o + 11]); @germes_[o + 3] = x; @germes_[o + 4] = y; @germes_[o + 5] = z; }
+}
+// les rangs : dans une ruche, toutes les cellules ont le même bas, et les rangs se suivent. Chaque côté de la pièce (le plus tourné vers x, y ou z) reçoit un pavage d'hexagones, posé sur les mêmes
+// hauteurs : d'un côté à l'autre d'un angle droit, les rangs se continuent. Rend les points de la peau les plus près de ses nœuds
+fonction en_rangs(ns, ecart): entier[] {
+    soit a = ecart * 104 / 100; soit h = a * 866 / 1000; soit l: entier[] = [];
+    pour s dans 0..ns {
+        si @voisins_[16 * s + ANGLE] == VRAI_ || @voisins_[16 * s] == 0 { continuer; } soit p = va.SOM * s; soit q = p + va.PENTE; soit x = abs(@va.sommets[q]); soit y = abs(@va.sommets[q + 1]); soit z = abs(@va.sommets[q + 2]);
+        soit axe = si y >= x && y >= z { 1 } sinon si x >= z { 0 } sinon { 2 }; soit u = @va.sommets[p + [2, 0, 0][axe]]; soit v = @va.sommets[p + [1, 2, 1][axe]]; soit w = @va.sommets[p + axe]; soit mieux = 1 << 60; soit clef = 0;
+        pour k dans 0..2 { soit rang = v / h + k; soit d = (rang & 1) * a / 2; soit col = (u + a - d) / a; soit i = 0; soit m = 1 << 60; pour c dans 0..3 { soit e = (u + a - d - (col + c - 1) * a) .>> 8; si e * e < m { m = e * e; i = col + c - 1; } } soit f = (v - rang * h) .>> 8; si m + f * f < mieux { mieux = m + f * f; clef = (rang & 1023) << 10 | (i & 1023); } }
+        soit c = a >> 8; si mieux * 8 > c * c { continuer; }
+        ajouter(l, ((((axe << 1 | (@va.sommets[q + axe] < 0)) << 8 | ((w / a) & 255)) << 20 | clef) << 27) | (min(511, mieux * 2048 / (c * c)) << 18) | s);
+    }
+    trier(l); soit r: entier[] = []; soit avant = -1; pour x dans l { si x >> 27 != avant { avant = x >> 27; ajouter(r, x & 262143); } } retour r;
+}
+// semer : des germes à plus de « ecart » les uns des autres, dans un ordre mêlé. Rend leur nombre
+fonction semer(ns, ecart, rangs: entier[]) {
+    jeter_cube(2, 92); soit n = 0; soit pas = max(1, ecart); soit large = (ecart >> 8) * (ecart >> 8);
+    soit nr = longueur(rangs);
+    pour i dans 0..ns + nr {
+        soit s = si i < nr { rangs[i] } sinon { (i - nr) * 611953 % ns }; si @voisins_[16 * s + ANGLE] == VRAI_ || @voisins_[16 * s] == 0 { continuer; } soit e2 = si i < nr { large * 5 / 8 } sinon { large }; soit p = va.SOM * s; soit a = @va.sommets[p] / pas; soit b = @va.sommets[p + 1] / pas; soit c = @va.sommets[p + 2] / pas; soit libre = 1;
+        pour k dans 0..27 { soit q = @so_[4 * (((a + k / 9 - 1) & 127) << 14 | ((b + k / 3 % 3 - 1) & 127) << 7 | ((c + k % 3 - 1) & 127))]; tantque q != 0 { soit g = 16 * q - 16; soit x = (@va.sommets[p] - @germes_[g]) .>> 8; soit y = (@va.sommets[p + 1] - @germes_[g + 1]) .>> 8; soit z = (@va.sommets[p + 2] - @germes_[g + 2]) .>> 8; si x * x + y * y + z * z < e2 && @va.sommets[p + 8] * @germes_[g + 3] + @va.sommets[p + 9] * @germes_[g + 4] + @va.sommets[p + 10] * @germes_[g + 5] > 600000 { libre = 0; arrêter; } q = @germes_[g + 14]; } si !libre { arrêter; } }
+        si !libre { continuer; } soit g = 16 * n; pour k dans 0..3 { @germes_[g + k] = @va.sommets[p + k]; @germes_[g + 3 + k] = @va.sommets[p + 8 + k]; } @germes_[g + 13] = s; soit h = 4 * ((a & 127) << 14 | (b & 127) << 7 | (c & 127)); @germes_[g + 14] = @so_[h]; n += 1; @so_[h] = n;
+    }
+    retour n;
+}
+cube so_ @2 frequence 92;                      // (semer : par case, le dernier germe)
+fonction planter(n, ns) { pour s dans 0..ns { @cellules_[s] = 0; } pour g dans 0..n { @cellules_[@germes_[16 * g + 13]] = g + 1; } }
+
+// le plus loin du germe, dans chaque cellule à refaire : un germe de plus
+fonction ajouter_des_germes(r: Nid, ns, maille) {
+    soit a_faire = tableau(r.n); pour c dans r.mal { a_faire[c] = 1; } pour g dans 0..r.n { @germes_[16 * g + 6] = -1; }
+    pour s dans 0..ns { soit c = @cellules_[s]; si c == 0 || !a_faire[c - 1] || @voisins_[16 * s + ANGLE] == VRAI_ { continuer; } soit d = loin(s, c - 1, maille); si d > @germes_[16 * c - 10] { @germes_[16 * c - 10] = d; @germes_[16 * c - 9] = s; } }
+    soit n = r.n; pour g dans 0..n { si !a_faire[g] || @germes_[16 * g + 6] < 0 { continuer; } soit s = @germes_[16 * g + 7]; soit p = va.SOM * s; soit o = 16 * r.n; pour k dans 0..3 { @germes_[o + k] = @va.sommets[p + k]; @germes_[o + 3 + k] = @va.sommets[p + va.PENTE + k]; } @germes_[o + 13] = s; r.n += 1; }
+}
+// entre deux plis, une plage peut avoir reçu trop de germes, une autre trop peu, et ils ne passent pas les plis. La peine d'une cellule : la somme des distances à son germe. Trop peu, elle s'en va ; trop,
+// elle se partage
+fonction equilibrer(r: Nid, ns, maille) {
+    pour g dans 0..r.n { @germes_[16 * g + 8] = 0; } soit tout = 0;
+    pour s dans 0..ns { soit c = @cellules_[s]; si c == 0 { continuer; } soit d = (loin(s, c - 1, maille) + maille * maille / 64) * poids_de(s); @germes_[16 * c - 8] = @germes_[16 * c - 8] + d; tout += d; }
+    soit milieu = tout / r.voulues; soit neuf = tableau(r.n + 1); soit n = 0; r.mal = [];
+    pour g dans 0..r.n { soit p = @germes_[16 * g + 8]; si p * 100 < milieu * 35 { continuer; } n += 1; neuf[g + 1] = n; si n - 1 != g { pour k dans 0..16 { @germes_[16 * (n - 1) + k] = @germes_[16 * g + k]; } } si p * 100 > milieu * 200 { ajouter(r.mal, n - 1); } }
+    pour s dans 0..ns { @cellules_[s] = neuf[@cellules_[s]]; } r.n = n; r.vus = n; ajouter_des_germes(r, ns, maille); planter_les_neufs(r, ns); r.mal = [];
+}
+fonction dissoudre(r: Nid, ns) {
+    soit neuf = tableau(r.n + 1); pour c dans r.mal { neuf[c + 1] = -1; } soit n = 0;
+    pour g dans 0..r.n { si neuf[g + 1] < 0 { neuf[g + 1] = 0; continuer; } n += 1; neuf[g + 1] = n; si n - 1 != g { pour k dans 0..16 { @germes_[16 * (n - 1) + k] = @germes_[16 * g + k]; } } }
+    pour s dans 0..ns { @cellules_[s] = neuf[@cellules_[s]]; } r.n = n; r.vus = n;
+}
+// une plage entre des plis, sans un seul germe : elle en reçoit un
+fonction repeupler(r: Nid, ns) {
+    soit vus = tableau(ns);
+    pour d dans 0..ns {
+        si @cellules_[d] != 0 || vus[d] || @voisins_[16 * d + ANGLE] == VRAI_ || @voisins_[16 * d] == 0 { continuer; } soit l = [d]; vus[d] = 1; soit i = 0; soit x = 0; soit y = 0; soit z = 0;
+        tantque i < longueur(l) { soit s = l[i]; i += 1; x += @va.sommets[va.SOM * s]; y += @va.sommets[va.SOM * s + 1]; z += @va.sommets[va.SOM * s + 2]; pour k dans 1..@voisins_[16 * s] + 1 { soit v = @voisins_[16 * s + k]; si @cellules_[v] == 0 && !vus[v] && @voisins_[16 * v + ANGLE] != VRAI_ && pentes(s, v) >= PLI { vus[v] = 1; ajouter(l, v); } } }
+        soit nb = longueur(l); si nb < 12 { continuer; } x = x / nb; y = y / nb; z = z / nb; soit mieux = d; soit pres = 1 << 62; pour s dans l { soit a = (@va.sommets[va.SOM * s] - x) .>> 8; soit b = (@va.sommets[va.SOM * s + 1] - y) .>> 8; soit c = (@va.sommets[va.SOM * s + 2] - z) .>> 8; si a * a + b * b + c * c < pres { pres = a * a + b * b + c * c; mieux = s; } }
+        soit o = 16 * r.n; pour k dans 0..3 { @germes_[o + k] = @va.sommets[va.SOM * mieux + k]; @germes_[o + 3 + k] = @va.sommets[va.SOM * mieux + va.PENTE + k]; } @germes_[o + 13] = mieux; r.n += 1; pour s dans l { @cellules_[s] = r.n; }
+    }
+    r.vus = r.n;
+}
+// chaque cellule d'un seul tenant : on repart du sommet le plus proche de son milieu ; les sommets des plis en dernier
+fonction partager(n, ns, maille) {
+    pour g dans 0..n { @germes_[16 * g + 6] = 1 << 60; } pour s dans 0..ns { soit c = @cellules_[s]; si c != 0 && @voisins_[16 * s + ANGLE] != VRAI_ { soit d = loin(s, c - 1, maille); si d < @germes_[16 * c - 10] { @germes_[16 * c - 10] = d; @germes_[16 * c - 3] = s; } } }
+    planter(n, ns); propager(ns, maille, 60);
+    soit reste = 1; pour fois dans 0..80 { si reste == 0 { arrêter; } reste = 0; pour s dans 0..ns { si @cellules_[s] != 0 { continuer; } soit d = 1 << 60; soit c = 0; pour k dans 1..@voisins_[16 * s] + 1 { soit v = @cellules_[@voisins_[16 * s + k]]; si v != 0 { soit e = loin(s, v - 1, maille); si e < d { d = e; c = v; } } } @cellules_[APRES + s] = c; } pour s dans 0..ns { si @cellules_[s] == 0 && @cellules_[APRES + s] != 0 { @cellules_[s] = @cellules_[APRES + s]; reste = 1; } } }
+}
+constante SERRE = 40;                          // combien de points de la peau fine par alvéole, au moins
+fonction tisser(m: ma.Matiere, t: va.Tresse, voulues_, tours): Nid {
+    soit r = Nid { cases: [], debuts: [], sommets: [], mal: [], tours: tours }; soit g = 64; soit n = va.couper(m, t, g); si n == 0 { retour r; }
+    g = ma.entre(g * ma.racine_e(voulues_ * SERRE * 65536 / n) / 256, 128, 248) & ~1; n = va.couper(m, t, g); va.poser_et_tisser(m, t); soit ns = t.ns; r.fins = ns; soit voulues = max(4, min(voulues_, ns / 7)); r.voulues = voulues;
+    jeter_cube(2, 85); pour f dans 0..t.nf { pour k dans 0..4 { soit a = so.coin_(f, k); soit b = so.coin_(f, k + 1); si a != b { voisin(a, b); voisin(b, a); } } }
+    soit aire = so.aire_fine(t); soit maille = ma.racine_e(aire * 1000 / 866 / voulues); r.maille = maille * 256;
+    // L'angle est un quit (l'idée du créateur). faux : à plat. vrai : un pli, la cellule s'arrête. variable : la peau tourne, l'angle se paie. inconnu : un point seul. La pente parle d'abord (moins de
+    // 4 degrés d'un point au suivant ; plus de 35 ; entre les deux) ; là où l'ossature a vu une arête de la pièce, même adoucie, c'est vrai
+    soit cx = cr.neuve(); cx.maille = max(r.maille, 5 * t.gp / 2); os.exiger(0); cr.dresser(m, cx, t); soit plis = 0; r.traits = tr.marquer(m, t);
+    pour s dans 0..ns {
+        soit o = 16 * s; soit n_ = @voisins_[o]; soit pire = 1 << 21; pour k dans 1..n_ + 1 { pire = min(pire, pentes(s, @voisins_[o + k])); }
+        soit angle: logique = si n_ == 0 { inconnu } sinon si pire < PLI || os.ligne(s) != 0 || tr.sur_un_pli(s) { vrai } sinon si pire > PLAT { faux } sinon { variable };
+        selon angle { vrai { @voisins_[o + ANGLE] = VRAI_; plis += 1; } faux { @voisins_[o + ANGLE] = 1; } inconnu { @voisins_[o + ANGLE] = 0; } variable { @voisins_[o + ANGLE] = TOURNE; } }
+    }
+    // Les abeilles ne bâtissent pas de même à plat et là où le rayon tourne, et cela vient peu à peu, sans seuil : plus la peau tourne, plus les cellules se serrent. Entre des arêtes, moins fort
+    @reglage_[0] = COURBURE; @reglage_[1] = si plis * 50 < ns { RONDE } sinon { COURBURE };
+    soit ecart = maille * 200; n = 0;            // (la maille en 1/256 de point ; l'écart en 1/65536)
+    pour essai dans 0..5 { n = semer(ns, ecart, en_rangs(ns, ecart)); si n * 100 > voulues * 97 && n * 100 < voulues * 103 { arrêter; } ecart = ecart * ma.racine_e(n * 65536 / voulues) >> 8; }
+    r.n = n; r.vus = n; planter(n, ns); propager(ns, maille, 60); repeupler(r, ns);
+    pour tour dans 0..tours {
+        recentrer(r.n, ns); propager(ns, maille, 3); si tour % 6 == 4 && tour + 6 < tours { equilibrer(r, ns, maille); propager(ns, maille, 20); repeupler(r, ns); }
+    }
+    // les cellules sans bord, percées, ou à moins de trois voisines ne font pas une alvéole : un germe de plus chacune, et l'on recommence
+    // une cellule qui reste mauvaise après six essais s'en va : ses voisines se la partagent
+    soit peu = 1 << 40; soit vain = 0;
+    pour essai dans 0..12 {
+        recentrer(r.n, ns); partager(r.n, ns, maille); contours(t, r); si longueur(r.mal) < peu { peu = longueur(r.mal); vain = 0; } sinon { vain += 1; } si longueur(r.mal) == 0 || essai == 11 || vain == 3 { arrêter; } si essai >= 6 && essai % 2 == 0 { dissoudre(r, ns); propager(ns, maille, 12); repeupler(r, ns); continuer; }
+        ajouter_des_germes(r, ns, maille); planter_les_neufs(r, ns); pour k dans 0..4 { propager(ns, maille, 4); recentrer(r.n, ns); }
+    }
+    retour r;
+}
+fonction planter_les_neufs(r: Nid, ns) { pour g dans 0..r.n { soit s = @germes_[16 * g + 13]; si s < ns && g >= r.vus { @cellules_[s] = g + 1; } } r.vus = r.n; }
+// ---- les cellules, lues sur la peau fine : autour de chacune, là où elle en touche deux autres à la fois, un sommet
+fonction coin_du_triangle(q, k) { soit f = q >> 1; retour so.coin_(f, si q & 1 { [0, 2, 3][k] } sinon { k }); }
+fonction contours(t: va.Tresse, r: Nid) {
+    jeter_cube(2, 127); jeter_cube(2, 89); jeter_cube(2, 90); soit nt = 0; r.cases = []; r.debuts = []; r.sommets = []; r.mal = []; soit vues = tableau(r.n); soit bords = tableau(r.n);
+    pour q dans 0..2 * t.nf { soit a = coin_du_triangle(q, 0); soit b = coin_du_triangle(q, 1); soit c = coin_du_triangle(q, 2); si a == b || b == c || a == c { continuer; } pour k dans 0..3 { soit o = so.arete([a, b, c][k], [b, c, a][k], 1); @tiers_[o >> 2] = [c, a, b][k] + 1; @tiers_[TRI + (o >> 2)] = q; } }
+    pour q dans 0..2 * t.nf {
+        pour k dans 0..3 {
+            soit u = coin_du_triangle(q, k); soit v = coin_du_triangle(q, (k + 1) % 3); soit c = @cellules_[u]; si u == v || c == 0 || @cellules_[v] == c { continuer; } soit e = so.arete(u, v, 0); si e < 0 || @tiers_[VU + (e >> 2)] { continuer; }
+            soit l: entier[] = []; soit pas = 0; soit ouvert = 0;
+            tantque pas < 100000 {
+                pas += 1; soit o = so.arete(u, v, 0); si o < 0 { ouvert = 1; arrêter; } o = o >> 2; si @tiers_[VU + o] { arrêter; } @tiers_[VU + o] = 1; soit w = @tiers_[o] - 1; soit i = @tiers_[TRI + o];
+                si @cellules_[w] == c { u = w; continuer; } si @cellules_[w] != @cellules_[v] { si @nuds_[i] == 0 { nt += 1; @nuds_[i] = nt; ajouter(r.sommets, i); } ajouter(l, @nuds_[i] - 1); } v = w;
+            }
+            bords[c - 1] += 1; si ouvert || longueur(l) < 3 || bords[c - 1] > 1 { ajouter(r.mal, c - 1); si ouvert || longueur(l) < 3 { continuer; } } vues[c - 1] = 1; ajouter(r.debuts, longueur(r.cases)); ajouter(r.cases, c - 1); ajouter(r.cases, longueur(l)); pour x dans l { ajouter(r.cases, x); }
+        }
+    }
+    soit gros = tableau(r.n); pour x dans 0..t.ns { si @cellules_[x] != 0 { gros[@cellules_[x] - 1] += 1; } } pour c dans 0..r.n { si !vues[c] && bords[c] == 0 && gros[c] > 30 { ajouter(r.mal, c); } }          // (un grain de moins de trente points s'oublie)
+}
+// où est un sommet : là où se croisent les plans de ses trois cellules, si la peau y plie ; sinon, sur la peau. places : sept nombres chacun (sa place, sa pente ; 1 : sur une arête vive, 3 : un coin)
+fonction entre_germes(a, b) { retour @germes_[a + 3] * @germes_[b + 3] + @germes_[a + 4] * @germes_[b + 4] + @germes_[a + 5] * @germes_[b + 5]; }
+// sur une arête de la pièce : au point que voit le nœud le plus près ; adoucie, sur la peau, juste dessous
+fonction sur_l_arete(m: ma.Matiere, t: va.Tresse, s): (entier, entier, entier) {
+    soit x = os.vise(s, 0); soit y = os.vise(s, 1); soit z = os.vise(s, 2); soit q = va.SOM * s + va.PENTE; soit a = @va.sommets[q] * t.gp .>> 13; soit b = @va.sommets[q + 1] * t.gp .>> 13; soit c = @va.sommets[q + 2] * t.gp .>> 13;
+    pour k dans 1..25 { si va.plein(m, x, y, z) { arrêter; } x -= a; y -= b; z -= c; } retour (x, y, z);
+}
+fonction placer(m: ma.Matiere, t: va.Tresse, r: Nid): entier[] {
+    soit p: entier[] = [];
+    pour i dans r.sommets {
+        soit x = 0; soit y = 0; soit z = 0; soit c = [0, 0, 0]; pour k dans 0..3 { soit s = va.SOM * coin_du_triangle(i, k); x += @va.sommets[s]; y += @va.sommets[s + 1]; z += @va.sommets[s + 2]; c[k] = 16 * @cellules_[s / va.SOM] - 16; } x = x / 3; y = y / 3; z = z / 3;
+        soit nx = 0; soit ny = 0; soit nz = 0; soit plis = 0; soit vif = 0; soit sur = -1; pour k dans 0..3 { soit s = coin_du_triangle(i, k); vif = vif | (@voisins_[16 * s + ANGLE] == VRAI_); si os.ligne(s) != 0 || tr.sur_un_pli(s) { sur = s; } } pour k dans 0..3 { nx += @germes_[c[k] + 3]; ny += @germes_[c[k] + 4]; nz += @germes_[c[k] + 5]; plis += entre_germes(c[k], c[(k + 1) % 3]) < PLI; }
+        si !vif { plis = 0; } si plis > 0 { soit x0 = x; soit y0 = y; soit z0 = z;
+            pour tour dans 0..24 { soit fx = 0; soit fy = 0; soit fz = 0; pour k dans 0..3 { soit o = c[k]; soit d = ((@germes_[o] - x) * @germes_[o + 3] + (@germes_[o + 1] - y) * @germes_[o + 4] + (@germes_[o + 2] - z) * @germes_[o + 5]) .>> 10; fx += (d * @germes_[o + 3]) .>> 10; fy += (d * @germes_[o + 4]) .>> 10; fz += (d * @germes_[o + 5]) .>> 10; } x += fx / 2; y += fy / 2; z += fz / 2; }
+            si abs(x - x0) + abs(y - y0) + abs(z - z0) > r.maille / 2 { x = x0; y = y0; z = z0; plis = 0; } }
+        soit trace = sur >= 0 && os.ligne(sur) == 0; si trace { x = tr.lieu(sur, 0); y = tr.lieu(sur, 1); z = tr.lieu(sur, 2); plis = 2; } sinon si plis != 3 && sur >= 0 { (x, y, z) = sur_l_arete(m, t, sur); plis = 1; }              // (des plans presque parallèles se croisent trop loin)
+        (nx, ny, nz) = va.unite(nx, ny, nz); pour v dans [x, y, z, nx, ny, nz, si plis == 3 { 3 } sinon si trace { 2 } sinon { plis > 0 }] { ajouter(p, v); }
+    }
+    retour p;
+}
+// L'idée du créateur : deux bords opposés qui se rapprochent, et l'hexagone devient un carré, puis un triangle. Un côté trop court se ferme : ses deux bouts n'en font plus qu'un. (Il sépare deux
+// alvéoles, qui perdent un côté chacune : il leur en faut trois ; et ses bouts ne doivent toucher aucune autre alvéole ensemble, sinon le tissu se pincerait.)
+fonction fermer_les_courts(r: Nid, p: entier[]): entier[] {
+    soit n = longueur(r.sommets); soit un = tableau(n); soit autour: entier[][] = []; soit cotes = tableau(r.n); pour i dans 0..n { un[i] = i; soit l: entier[] = []; ajouter(autour, l); }
+    pour d dans r.debuts { cotes[r.cases[d]] = r.cases[d + 1]; pour k dans 0..r.cases[d + 1] { ajouter(autour[r.cases[d + 2 + k]], r.cases[d]); } }
+    soit court = r.maille * 3 / 20;
+    pour d dans r.debuts { soit nb = r.cases[d + 1]; pour k dans 0..nb {
+        soit a = r.cases[d + 2 + k]; soit b = r.cases[d + 2 + (k + 1) % nb]; tantque un[a] != a { a = un[a]; } tantque un[b] != b { b = un[b]; } si a == b { continuer; }
+        soit x = (p[7 * a] - p[7 * b]) .>> 6; soit y = (p[7 * a + 1] - p[7 * b + 1]) .>> 6; soit z = (p[7 * a + 2] - p[7 * b + 2]) .>> 6; soit c = court >> 6; si x * x + y * y + z * z > c * c { continuer; }
+        soit commun: entier[] = []; pour q dans autour[a] { si contient(autour[b], q) { ajouter(commun, q); } } si longueur(commun) != 2 || cotes[commun[0]] < 4 || cotes[commun[1]] < 4 { continuer; }
+        soit ra = p[7 * a + 6]; soit rb = p[7 * b + 6]; si ra == 3 && rb == 3 { continuer; } si ra > 0 && rb > 0 && entre_germes(16 * commun[0], 16 * commun[1]) >= PLI { continuer; }
+        si rb > ra { soit w = a; a = b; b = w; } si ra == rb { pour q dans 0..3 { p[7 * a + q] = (p[7 * a + q] + p[7 * b + q]) / 2; } }
+        un[b] = a; cotes[commun[0]] -= 1; cotes[commun[1]] -= 1; pour q dans autour[b] { si !contient(autour[a], q) { ajouter(autour[a], q); } }
+    } }
+    pour i dans 0..n { soit a = i; tantque un[a] != a { a = un[a]; } un[i] = a; } retour un;
+}
+// le tissu : chaque alvéole a son cœur, un sommet au milieu, sur la peau ; ses triangles sont presque équilatéraux. Deux triangles font un losange, que la carte sait dessiner et courber
+fonction poser(m: ma.Matiere, t: va.Tresse, r: Nid) {
+    soit p = placer(m, t, r); soit un = fermer_les_courts(r, p); soit n = 0; soit rang = tableau(longueur(un)); r.hexagones = 0;
+    pour i dans 0..longueur(un) { si un[i] != i { continuer; } rang[i] = n; soit o = va.SOM * n; pour k dans 0..va.SOM { @va.sommets[o + k] = 0; } pour k dans 0..3 { @va.sommets[o + k] = p[7 * i + k]; @va.sommets[o + va.PENTE + k] = p[7 * i + 3 + k]; } @va.sommets[o + so.VIVE] = p[7 * i + 6]; n += 1; }
+    t.ns = n; t.nf = 0; t.cinq = 0; t.trois = 0; t.alveoles = 0;
+    pour d dans r.debuts {
+        soit l: entier[] = []; pour i dans 0..r.cases[d + 1] { soit a = un[r.cases[d + 2 + i]]; si longueur(l) == 0 || dernier(l) != a { ajouter(l, a); } } si longueur(l) > 1 && l[0] == dernier(l) { retirer(l); } soit k = longueur(l); si k < 3 { continuer; } r.hexagones += k == 6;
+        soit h = t.ns; t.ns += 1; t.alveoles += 1; soit o = va.SOM * h; pour i dans 0..va.SOM { @va.sommets[o + i] = 0; } pour q dans 0..3 { soit x = 0; pour i dans l { x += @va.sommets[va.SOM * rang[i] + q]; } @va.sommets[o + q] = x / k; @va.sommets[o + va.PENTE + q] = @germes_[16 * r.cases[d] + 3 + q]; }
+        eventail(t, h, transformer(l, fonction(x) rend rang[x]));
+    }
+    boucher(t); soit loin_ = r.maille / 3; pour lot dans 0..(t.ns + 63) >> 6 en bandes { pour s dans lot << 6..min(t.ns, (lot + 1) << 6) { finir(m, s, loin_); } }
+}
+// un tissu n'a pas de trou. Là où deux plis se touchent de trop près, il manque parfois une alvéole : ses bords sont les arêtes qui n'ont qu'un côté, et l'on en fait le tour
+fonction boucher(t: va.Tresse) {
+    soit l: entier[] = []; soit f = 0;
+    tantque f < t.nf { soit a = alveole(t, f); soit n = longueur(a); pour z dans 0..n { soit x = a[z]; soit y = a[(z + 1) % n]; ajouter(l, min(x, y) << 40 | max(x, y) << 8 | (x < y)); } f += (n + 1) / 2; }
+    trier(l); soit suite = tableau(t.ns); pour z dans 0..t.ns { suite[z] = -1; } soit de: entier[] = []; soit vers: entier[] = []; soit i = 0;
+    tantque i < longueur(l) { soit k = l[i] >> 8; soit net = 0; tantque i < longueur(l) && l[i] >> 8 == k { net += si l[i] & 1 { 1 } sinon { -1 }; i += 1; } soit x = k >> 32; soit y = k & 0xFFFFFFFF; tantque net > 0 { ajouter(de, y); ajouter(vers, x); net -= 1; } tantque net < 0 { ajouter(de, x); ajouter(vers, y); net += 1; } }
+    soit pris = tableau(longueur(de)); soit prochain = tableau(longueur(de)); pour k dans 0..longueur(de) { prochain[k] = suite[de[k]]; suite[de[k]] = k; }
+    pour k dans 0..longueur(de) {
+        si pris[k] { continuer; } soit b: entier[] = []; soit q = k; tantque q >= 0 { pris[q] = 1; ajouter(b, de[q]); soit s = vers[q]; si s == de[k] { arrêter; } q = suite[s]; tantque q >= 0 && pris[q] { q = prochain[q]; } } soit n = longueur(b); si n < 3 { continuer; }
+        soit h = t.ns; t.ns += 1; t.alveoles += 1; soit o = va.SOM * h; pour z dans 0..va.SOM { @va.sommets[o + z] = 0; } soit p = [0, 0, 0]; pour x dans b { pour z dans 0..3 { @va.sommets[o + z] = @va.sommets[o + z] + @va.sommets[va.SOM * x + z]; p[z] += @va.sommets[va.SOM * x + va.PENTE + z]; } } pour z dans 0..3 { @va.sommets[o + z] = @va.sommets[o + z] / n; }
+        (soit u, soit v, soit w) = va.unite(p[0], p[1], p[2]); @va.sommets[o + va.PENTE] = u; @va.sommets[o + va.PENTE + 1] = v; @va.sommets[o + va.PENTE + 2] = w; eventail(t, h, b);
+    }
+}
+fonction eventail(t: va.Tresse, h, l: entier[]) {
+    soit k = longueur(l); soit j = 0; tantque j < k { soit q = va.FAC * t.nf; t.nf += 1; pour i dans 0..va.FAC { @va.faces[q + i] = 0; } soit seul = j + 1 == k; @va.faces[q] = h; @va.faces[q + 1] = l[j]; @va.faces[q + 2] = l[(j + 1) % k]; @va.faces[q + 3] = si seul { @va.faces[q + 2] } sinon { l[(j + 2) % k] }; j += 2; }
+}
+fonction finir(m: ma.Matiere, s, loin_) {
+    soit p = va.SOM * s; si @va.sommets[p + so.VIVE] == 0 || @va.sommets[p + so.VIVE] == 2 { so.reposer(m, s, loin_); @va.sommets[p + so.VIVE] = 0; }
+    @va.sommets[p + va.COUL] = va.couleur_la(@va.sommets[p], @va.sommets[p + 1], @va.sommets[p + 2], @va.sommets[p + va.PENTE], @va.sommets[p + va.PENTE + 1], @va.sommets[p + va.PENTE + 2]);
+}
+// le tout. Au même poids que le tissu de carrés : une alvéole fait six triangles, autant que trois carrés
+fonction tresser(m: ma.Matiere, t: va.Tresse): Nid {
+    t.faite = 1; t.tissee += 1; m.maille = 1; t.ns = 0; t.nf = 0; t.axes = 0; t.lache = 0; @va.murs[va.DERNIERS] = 0; @va.murs[va.MIROIRS] = 0; m.coque = t.coque; 
+    soit r = tisser(m, t, max(12, t.quota / 3), 30); si longueur(r.debuts) > 0 { poser(m, t, r); } m.coque = 0;  t.hexagones = r.hexagones; retour r;
+}
+constante COURBURE = 8; constante RONDE = 40;
+// en .obj : les alvéoles entières, sans leur cœur. Les sommets des bords sont les premiers ; les faces d'une même alvéole se suivent, et commencent par son cœur
+fonction bords_(t: va.Tresse) { retour si t.nf == 0 { 0 } sinon { @va.faces[0] }; }
+fonction alveole(t: va.Tresse, f): entier[] {
+    soit l: entier[] = []; soit h = @va.faces[va.FAC * f]; soit i = f; tantque i < t.nf && @va.faces[va.FAC * i] == h { ajouter(l, @va.faces[va.FAC * i + 1]); ajouter(l, @va.faces[va.FAC * i + 2]); i += 1; }
+    si @va.faces[va.FAC * (i - 1) + 2] == @va.faces[va.FAC * (i - 1) + 3] { retirer(l); } retour l;
+}

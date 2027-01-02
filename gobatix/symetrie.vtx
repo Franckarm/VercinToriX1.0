@@ -5,6 +5,7 @@ dunon;
 importer "matiere.vtx" comme ma;
 importer "vannerie.vtx" comme va;
 importer "soins.vtx" comme so;
+importer "nid.vtx" comme ni;
 
 cube juges_ @2 frequence 97;                   // par tranche : les blocs qui n'ont pas leur reflet ; et, par point de la grille du miroir : la matière y est-elle mince
 cube reflets_ @2 frequence 96;                 // par sommet : son reflet
@@ -132,17 +133,19 @@ fonction au_plan(s, plans, pres) { soit p = va.SOM * s; retour va.au_miroir(plan
 // ---- le tout. D'abord avec tous les miroirs. Un tissu sans reproche reste ; sinon on tisse aussi la pièce entière, et le meilleur des deux reste. Voulue, la symétrie s'essaie encore avec un seul
 // miroir, et la pièce entière ne sert que si aucun ne tient
 constante CALME = 60;                          // la peine d'un tissu où il n'y a rien à redire
+constante PRESQUE = 170;                       // au-delà de 4000 faces, tisser deux fois coûte le double du temps pour un tissu à peine meilleur : la moitié reflétée, où rien ne manque, suffit
 fonction tresser(m: ma.Matiere, t: va.Tresse) {
     si t.faite && m.maille { retour t.nf; } t.axes = 0; t.voulable = 0; @va.murs[va.DERNIERS] = 0; poser(m, t, 0);
+    si t.maniere == 3 { ni.tresser(m, t); retour t.nf; }                                         // (les nids d'abeille : toujours la pièce entière)
     si t.maniere != 2 || t.coque || t.sym == faux { retour so.tresser(m, t); }
-    soit quota = t.quota; soit plans = miroirs(m, t); soit mieux = 1 << 40; soit ns = 0; soit nf = 0; soit g = 0; soit axes = 0; soit lache = 0; soit fois = 0; soit permis = si t.sym == vrai { 5 } sinon { so.PERTE }; 
+    soit quota = t.quota; soit plans = miroirs(m, t); soit mieux = 1 << 40; soit ns = 0; soit nf = 0; soit g = 0; soit axes = 0; soit lache = 0; soit fois = 0; soit calme = CALME; soit permis = si t.sym == vrai { 5 } sinon { so.PERTE }; 
     tantque plans != 0 {
         t.quota = min(quota, 120000) >> ((plans & 1) + ((plans >> 1) & 1) + (plans >> 2)); t.faite = 0; poser(m, t, plans); so.tresser(m, t); t.quota = quota; fois += 1; soit mal = 0; soit peine = 1 << 41;
-        si t.nf > 0 { mal = refleter(m, t, plans, 3 * t.gp); si mal == 0 && t.perte <= permis { @va.murs[va.DERNIERS] = plans; peine = peine_de(m, t); } }
+        si t.nf > 0 { mal = refleter(m, t, plans, 3 * t.gp); si mal == 0 && t.perte <= permis { @va.murs[va.DERNIERS] = plans; peine = peine_de(m, t); si quota >= 4000 && t.perte == 0 && plans & (plans - 1) == 0 { calme = PRESQUE; } } }
         poser(m, t, 0); si peine < mieux { mieux = peine; ns = t.ns; nf = t.nf; g = t.g; axes = plans; lache = t.lache; so.garder(t, 0); }
-        si mieux <= CALME || fois == 2 || t.sym != vrai { arrêter; } soit reste = plans & ~mal; si reste == 0 { reste = plans; } reste = reste & (0 - reste); plans = si reste == plans { 0 } sinon { reste };
+        si mieux <= calme || fois == 2 || t.sym != vrai { arrêter; } soit reste = plans & ~mal; si reste == 0 { reste = plans; } reste = reste & (0 - reste); plans = si reste == plans { 0 } sinon { reste };
     }
-    si axes == 0 || (mieux > CALME && t.sym != vrai) { t.faite = 0; @va.murs[va.DERNIERS] = 0; so.tresser(m, t); si axes == 0 || peine_de(m, t) <= mieux { retour t.nf; } }
+    si axes == 0 || (mieux > calme && t.sym != vrai) { t.faite = 0; @va.murs[va.DERNIERS] = 0; so.tresser(m, t); si axes == 0 || peine_de(m, t) <= mieux { retour t.nf; } }
     va.grille(m, t, g); t.ns = ns; t.nf = nf; so.garder(t, 1); t.axes = axes; t.lache = lache; @va.murs[va.DERNIERS] = axes; va.compter_poles(t); t.faite = 1; m.maille = 1; retour t.nf;
 }
 // les faces mal posées : en leur milieu, un pas dehors est dans la matière, ou un pas dedans est dans le vide

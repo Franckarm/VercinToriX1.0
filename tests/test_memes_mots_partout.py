@@ -41,7 +41,7 @@ DIT = {
 }
 # 0.960 : seul vtxc128 évolue ; ces programmes se servent de ce que vtx128.py, témoin, ne sait pas : deux modules qui s'importent l'un l'autre, des
 # structures comparées et copiées par leur contenu. vtxc128 doit les accepter ; leur sortie est jugée ailleurs (test_gobatix, test_ecriture)
-NEUFS = ("gobatix/gobatix.vtx", "tests/gobatix/epreuve.vtx", "tests/gobatix/angles.vtx", "tests/gobatix/symetrie.vtx", "tests/ecriture/biblio_a.vtx", "tests/ecriture/biblio_s.vtx")
+NEUFS = ("gobatix/gobatix.vtx", "tests/gobatix/epreuve.vtx", "tests/gobatix/angles.vtx", "tests/gobatix/symetrie.vtx", "tests/gobatix/nids.vtx", "tests/ecriture/biblio_a.vtx", "tests/ecriture/biblio_s.vtx")
 
 
 def en_dunon(src):

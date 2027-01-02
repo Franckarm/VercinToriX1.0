@@ -2925,3 +2925,33 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
 - **Ouvert** : les paragraphes d'`ensemble` sur plusieurs cœurs ; `arrêter` dans un `quand` ; des broches sur un fichier et un port série ; tisser reste lent (3 s ici pour un engrenage de 1 500
   faces, 9 à 12 s à 6 000).
 - Tests : `tests/test_vivre.py`, `tests/gobatix/angles.vtx`, `tests/gobatix/symetrie.vtx`. Version 961.
+
+## 0.962 : les nids d'abeille
+
+- **`gobatix/nid.vtx`** (`t.maniere == 3`, appelé par `sy.tresser`) : la peau fine, un germe par alvéole, chaque point au germe le plus proche, le germe au milieu de ses points, trente fois (Lloyd).
+  Un sommet du tissu est là où trois cellules se touchent. Chaque alvéole a un cœur, sur la peau ; ses faces sont des losanges `(cœur, a, b, c)`, et un triangle à la fin si elle a un nombre impair de
+  côtés. Taranis, la peau Hex et les fichiers n'ont rien eu à apprendre ; `aretes.vtx` tait seulement le fil du dedans, et le `.obj` rend l'alvéole entière.
+- **L'angle est un quit** (`ANGLE`) : faux, moins de 4 degrés d'un point au suivant ; vrai, plus de 35, ou une arête de l'ossature, même adoucie ; variable, entre les deux ; inconnu, un point seul.
+  vrai arrête la cellule ; variable fait payer l'angle (`RONDE` = 40 si la pièce n'a presque pas de plis, `COURBURE` = 8 sinon). Pas de seuil à dix degrés : progressif marche mieux, mesuré.
+- **En rangs** (`en_rangs`) : chaque côté reçoit un pavage d'hexagones sur les mêmes hauteurs. Sur la boîte à 6 000 faces : 91 hexagones sur cent, et d'un côté à l'autre moins d'un degré d'écart.
+  Un hexagone revient sur lui-même tous les 60 degrés, non 90 : le dessus d'un cube suit deux de ses bords et se présente à 30 degrés des deux autres. On ne peut pas faire mieux.
+- **`equilibrer`**, **`repeupler`** : une cellule trop petite s'en va, une trop grande se partage, une plage sans germe en reçoit un. **`boucher`** : le tissu est fermé, toujours.
+- **Mesuré**, environ 2 800 triangles, écart moyen en millièmes de point, carrés puis nids (faces plates) : boîte adoucie 121, 40 ; anneau 197, 78 ; tige 101, 50 ; casque 526, 323 ; Gaulois 486, 277 ;
+  porte 601, 317 ; boule 159, 152 ; mais tuyau 105, 121 et engrenage 33, 54. Arêtes courbées, les carrés gardent l'avantage partout (casque 148, 226) : leurs arêtes longues suivent mieux la peau.
+- **Deux fautes de même sorte, trouvées ici** : `>>` sur un nombre qui peut être négatif. Il faut `.>>`. Elles mêlaient les rangs et jetaient la moitié des germes sans rien dire.
+- **La symétrie** : au-delà de 4 000 faces, une moitié reflétée où rien ne manque suffit ; le casque à 6 000 faces n'est plus tissé deux fois (16 s, puis 7).
+- **Ouvert** : une scène entière (Auvergne) garde une alvéole sur dix mal formée, et compte trop de faces quand on en veut peu ; un tonneau cerclé tient mal ses cercles à 1 500 faces ; la symétrie ne
+  sert pas encore aux nids ; la matière rangée en nid d'abeille (un cube et son anticube décalé) : 20 à 24 % plus exacte à nombre de points égal, mais elle change les fichiers et les pinceaux.
+- Test : `tests/gobatix/nids.vtx`. Version 962.
+
+## 0.963 : les traits du créateur ; l'essai court
+
+- **`gobatix/traits.vtx`** : `m.traits`, à la pièce et non au tissu (section `PLIS` du `.gob`), en points d'un cube de 256. `marquer` dit à chaque sommet de la peau fine s'il est sur un pli (moins de trois
+  quarts de maille, compté le long de la peau : la bande est assez large pour que rien ne passe) et ce qu'il pèse. Un pli devient « vrai » dans le quit de l'angle ; un point serré pèse 16, et la taille
+  d'une alvéole va comme la racine quatrième de ce poids : deux fois plus petite.
+- **Un bras plié, mesuré** (une tige, 90 degrés, écart moyen à la vraie peau pliée) : carrés 0,231 avec 1 164 triangles ; alvéoles 0,312 avec 1 110 ; alvéoles serrées au coude 0,182 avec 956. Le
+  plus grand écart reste aux carrés (0,59 contre 0,79). Un modèle articulé complet n'a pas été essayé.
+- **Essayé et non gardé** : des tailles mêlées toutes seules, plus petites où la peau tourne : rien n'y gagne, la pente les serre déjà.
+- **Ouvert** : les coutures de dépliage (UV) ; les plis tracés en feraient de bonnes. Gobatix n'écrit pas encore d'UV.
+- **L'essai** : `essai-VERSION.bat` forge, vérifie le point fixe, puis ne joue que le nouveau et une seule mesure de la carte. Les parties 4 à 23 restent dans l'essai complet, joué sous Wine.
+- **Quatre nombres à la fois** (pas encore dans vtx, mesuré) : voir `claude/vtx-quatre-a-la-fois.md` dans le projet. Version 963.
