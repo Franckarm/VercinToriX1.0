@@ -23,7 +23,7 @@ importer "../ogmios/molecules.vtx" comme mol;  // 0.957 : vtx formules, vtx comp
 
 // la signature des mots de vtxc128 (vtxc/vtxc128.mots) : l'intron « compilateur » des ADN rangés par cet outil. Écrite par
 // vtxc/signature_vtx.py, ou par « vtx construire » (vtx signer) ; elle ne sert à rien d'autre.
-constante SIGNATURE_COMPILATEUR = 5625946367895061845;
+constante SIGNATURE_COMPILATEUR = 3685956418540535132;
 
 // ce que l'outil retient (l'étage 2, le cube 2500)
 constante O_DOSSIER = 41943040000;      // le dossier où se cherchent les modules d'un texte gardé (l'adresse d'un texte)
@@ -470,6 +470,18 @@ fonction le_programme_lu(prog: texte): texte {
     }
     retour lire_fichier(prog) sinon "";
 }
+// 0.964 : combien de tours à la fois joue cette boucle dans un cœur (0 : un seul) ; elle est dite une fois
+fonction tours_a_la_fois(c: vtxc.Ctx, nom, ligne) {
+    si c.xq_dit == nul { retour 0; }
+    pour k dans 0..c.xq_dit.n / 3 {
+        si vtxc.elem(c.xq_dit, 3 * k + 1) == ligne && vtxc.egal(vtxc.elem(c.xq_dit, 3 * k), nom) {
+            soit n = vtxc.elem(c.xq_dit, 3 * k + 2);
+            vtxc.poser(c.xq_dit, 3 * k + 2, 0);
+            retour n;
+        }
+    }
+    retour 0;
+}
 fonction druide_dit(prog: texte) {
     si juger(prog) == 0 {
         ecrire("vtx : compilation arrêtée\n");
@@ -521,7 +533,20 @@ fonction druide_dit(prog: texte) {
         } sinon {
             t = t + " : seule : " + nom + " est une somme à virgule : l'ordre des tours change son arrondi";
         }
+        soit fois = tours_a_la_fois(c, vtxc.elem(l, 5 * k), vtxc.elem(l, 5 * k + 1));
+        si fois != 0 { t = t + " ; dans chaque cœur, " + texte(fois) + " tours à la fois"; }
         ecrire(t + "\n");
+    }
+    // 0.964 : les boucles du dedans jouées par quatre
+    si c.xq_dit != nul {
+        pour k dans 0..c.xq_dit.n / 3 {
+            si vtxc.elem(c.xq_dit, 3 * k + 2) != 0 {
+                soit f: texte = vtxc.lisible(vtxc.elem(c.xq_dit, 3 * k));
+                soit t: texte = "    ligne " + texte(vtxc.elem(c.xq_dit, 3 * k + 1));
+                si f != "principal" { t = t + ", dans " + f; }
+                ecrire(t + " : " + texte(vtxc.elem(c.xq_dit, 3 * k + 2)) + " tours à la fois\n");
+            }
+        }
     }
     soit dits: texte = yeux.conseils_de(prog);
     si longueur(dits) == 0 {

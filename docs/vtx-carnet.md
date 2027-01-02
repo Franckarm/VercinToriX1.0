@@ -1726,6 +1726,9 @@ jusqu'à la 1.0. Chaque étape faite est datée ici.*
    degré), et l'angle qui est un quit : faux à plat, vrai sur un pli, variable où la peau tourne, inconnu pour un point seul.
    0.963 (2 janvier, matin) : « comme dans 3DCoat, positionner des traits de pliage et construire la retopologie en les incluant ». Les traits de pli et les traits qui serrent ; les alvéoles deviennent
    le choix de départ de la Vannerie. L'essai Windows ne rejoue plus tout ce qui est déjà acquis (« il teste plusieurs fois la même chose ») : il est court ; l'essai complet reste chez Claude.
+   0.964 (2 janvier, midi) : « les 4 ou même 16 nombres à la fois ». Le compilateur joue quatre tours d'une boucle à la fois, huit quand un tour attend le précédent, avec l'arrondi des quits et les
+   mêmes bits. Seize : essayé dans un prototype, rien de plus que huit (le cœur est déjà plein). Idée du créateur, à essayer ensuite : des nombres qui ne se mélangent pas parce que chacun a sa signature,
+   par la place (plusieurs petits entiers dans un mot, séparés par du vide, en hex) ou par les fréquences (les restes par 3, 5, 7…).
 7. **Le Druide relié à tout** (décision du 9 décembre, 12 h 17) : il communique avec tous les éléments de vtx et règle
    les paramètres du système et des pilotes. Règles : un seul canal (chaque pièce déclare ses réglages, leurs bornes,
    leur valeur, et lit l'ARN que le Druide écrit au nemeton) ; l'ARN, jamais l'ADN ; chaque changement est une
