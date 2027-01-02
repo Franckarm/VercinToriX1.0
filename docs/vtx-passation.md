@@ -2970,5 +2970,7 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
 - **Mesuré** (un cœur, la machine de Claude, le meilleur de trois) : fractale 2 370 → 527 ms ; norme spectrale 431 → 153 ms ; polynôme 127 → 56 ms ; `o = a k + b` 32 → 23 ms ; les planètes (cinq corps) : inchangé.
 - **Seize** : un prototype en C du même calcul, avec le même arrondi, un, deux, quatre groupes : 990, 672, 667 ms. D'où huit, et pas seize.
 - **Vérifié** : plus de 1 300 programmes au hasard comparés à la 0.963 pendant l'écriture, puis `tests/test_quatre.py` contre la machine Rust.
+- **À savoir** : les quatre cases d'une lecture se lisent avant le calcul. Si deux tours voisins sortent chacun d'un tableau différent, l'erreur dite peut être celle du second ; une seule case fautive
+  se dit comme avant (essai « une case hors du tableau »).
 - **Ouvert** : les sommes à virgule (le créateur devrait accepter un autre ordre, donc d'autres derniers chiffres) ; les champs d'une structure ; `min`, `max` et `absolu` sur les flottants ; les entiers seuls ;
   arrondir une seule fois à la fin d'une formule (plus rapide, d'autres derniers chiffres : à décider par lui). Version 964.
