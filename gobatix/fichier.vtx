@@ -1,7 +1,7 @@
 // machine : lugus
 // Le fichier .gob : « GOBATIX2 », la finesse (4 octets) ; chaque bloc qui n'est pas vide : son numéro (4), sa valeur de Belnap (1), puis son mot (8), ou, au bord, des suites
 // de points égaux : leur nombre (2), leur mot (8). 0xFFFFFFFF finit la liste. Puis les peaux, de même (les mots ont 7 octets) ; puis des sections nommées : quatre lettres,
-// leur longueur (8 octets). MATI : le pinceau ; VUEC : l'œil ; FINS : la fin. Une section que ce Gobatix ne connaît pas est gardée telle quelle, et réécrite.
+// leur longueur (8 octets). MATI : le pinceau ; VUEC : l'œil ; PLIS : les traits du créateur sur la peau ; FINS : la fin. Une section que ce Gobatix ne connaît pas est gardée telle quelle, et réécrite.
 dunon;
 importer "materiaux.vtx" comme mt;
 importer "matiere.vtx" comme ma;
@@ -44,6 +44,7 @@ fonction enregistrer(m: ma.Matiere, g: Gob, nom: texte) {
     octets(c, FIN, 4);
     octets(c, nom_de("MATI"), 4); octets(c, 8 * longueur(g.mati), 8); pour x dans g.mati { octets(c, x, 8); }
     octets(c, nom_de("VUEC"), 4); octets(c, 8 * longueur(g.vuec), 8); pour x dans g.vuec { octets(c, x, 8); }
+    si longueur(m.traits) > 0 { octets(c, nom_de("PLIS"), 4); octets(c, 8 * longueur(m.traits), 8); pour x dans m.traits { octets(c, x, 8); } }
     pour i dans 0..g.gardes { ecrire_car(c, @inconnues[i]); }
     octets(c, nom_de("FINS"), 4); octets(c, 0, 8);
     si fermer(c) != 0 { g.dit = "le disque n'a pas tout pris : " + nom; retour 0; }
@@ -78,12 +79,15 @@ fonction ouvrir(m: ma.Matiere, g: Gob, nom: texte) {
         soit l = lire_octets(c, 8);
         si s == nom_de("MATI") && l == 56 { g.mati = []; pour k dans 0..7 { ajouter(g.mati, lire_octets(c, 8)); } }
         sinon si s == nom_de("VUEC") && l == 48 { g.vuec = []; pour k dans 0..6 { ajouter(g.vuec, lire_octets(c, 8)); } }
+        sinon si s == nom_de("PLIS") && l % 8 == 0 && l < 1 << 20 { pour k dans 0..l / 8 { ajouter(m.traits, lire_octets(c, 8)); } si !traits_sains(m.traits) { m.traits = []; } }
         sinon si g.gardes + l + 12 < 16777216 { pour i dans 0..4 { garder(g, s >> (8 * i)); } pour i dans 0..8 { garder(g, l >> (8 * i)); } pour i dans 0..l { garder(g, lire_car(c)); } }
         sinon { pour i dans 0..l { lire_car(c); } }
         s = lire_octets(c, 4); tours += 1;
     }
     ma.distances(m); ma.tout_dire(m); fermer(c); m.change = 0; m.a_voir = 1; g.dit = "ouvert"; retour 1;
 }
+// un fichier abîmé ne doit pas faire lire à côté
+fonction traits_sains(t: entier[]) { soit i = 0; tantque i + 2 < longueur(t) { si t[i] < 1 || t[i] > 2 || t[i + 1] < 0 || t[i + 2] < 1 || t[i + 2] > 1 << 20 { retour 0; } i += 3 + 3 * t[i + 2]; } retour i == longueur(t); }
 fonction garder(g: Gob, x) { @inconnues[g.gardes] = x & 255; g.gardes += 1; }
 fonction ouvrir_premier(m: ma.Matiere, c) {
     ma.vider(m, 256); soit p = 0;

@@ -41,6 +41,7 @@ structure Matiere {
     nann, change, a_voir, maille, moule,       // les mots gardés ; 1 : pas enregistré ; 1 : la vue est à refaire ; 1 : le maillage est à jour ; 1 : on regarde le moulage du creux
     gestes: entier[], refaits: entier[],       // où commence chaque geste ; où finit chaque geste défait
     peinte,                                    // une peau au moins a été posée
+    traits: entier[],                          // les traits du créateur sur la peau (traits.vtx)
     dite,                                      // la dernière page dite à la carte graphique
     sale: Boite,                               // ce que les coups ont changé depuis la dernière image
     f: Forme, t: Travail
@@ -48,7 +49,7 @@ structure Matiere {
 // le travail des coups qui suivent la peau : un pinceau rond autour de (x, y, z) ; a, b, c : la normale du plan (aplatir), ou le pas (tirer)
 structure Travail { coup: Coup, forme, x, y, z, r, a, b, c, mat, force, dessin: mt.Dessin }
 
-fonction neuve(): Matiere { soit m = Matiere { gestes: [], refaits: [], sale: Boite {}, f: Forme { cos_: UN }, t: Travail {} }; vider(m, 256); retour m; }
+fonction neuve(): Matiere { soit m = Matiere { traits: [], gestes: [], refaits: [], sale: Boite {}, f: Forme { cos_: UN }, t: Travail {} }; vider(m, 256); retour m; }
 fonction entre(v, a, b) { retour si v < a { a } sinon { si v > b { b } sinon { v } }; }
 fonction melee(a, b, k) {                      // la couleur a, mêlée à b (k sur 255)
     soit q = 255 - k;
@@ -183,7 +184,7 @@ fonction refaire(m: Matiere) {
 fonction oublier(m: Matiere) { vider_liste(m.gestes); vider_liste(m.refaits); m.nann = 0; }
 fonction vider(m: Matiere, n) {
     jeter_cube(2, 80); pour f dans 140..148 { jeter_cube(2, f); }
-    m.autre = 0; m.loin = 0; m.peinte = 0; m.n = n; m.lg = 8 + (n > 256) + (n > 512); m.cases = 0; m.pleine = 0; m.maille = 0;
+    m.autre = 0; m.loin = 0; m.peinte = 0; m.traits = []; m.n = n; m.lg = 8 + (n > 256) + (n > 512); m.cases = 0; m.pleine = 0; m.maille = 0;
     pour x dans 0..n >> 3 en bandes { pour y dans 0..n >> 3 { soit p = (x << 14) + (y << 7); pour z dans p..p + (n >> 3) { @loins[z] = 7; } } }
     oublier(m); m.a_voir = 1; tout_dire(m);
 }

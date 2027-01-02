@@ -52,6 +52,9 @@ pièce en polygones, au nombre voulu, et écrit ses fichiers : `.glb` (jeux, Ble
   triangle. Une alvéole compte pour trois faces. À choisir pour les formes rondes, les pièces étroites, les statues : au même nombre de triangles, l'écart à la pièce est souvent de 40 à 60 % plus petit
   qu'avec des carrés (faces plates). « Suivre les formes » reste meilleur pour une pièce de mécanique, pour animer, et quand on courbe les arêtes. Le `.obj` garde les alvéoles entières. En ligne de
   commande : `gobatix --tisser PIECE 6000 SORTIE --nids`.
+- **Tes traits** (0.963, avec les nids d'abeille, qui sont maintenant le choix de départ). « Pli » : trace sur la pièce ; aucune alvéole ne traverse le trait, des côtés passent dessus. « Serrer » :
+  autour du trait, les alvéoles sont plus petites, à la largeur choisie ; à mettre là où la pièce pliera (un coude, un genou) ou demande du détail. « Ôter » : passe sur un trait. « Voir » : la souris
+  tourne de nouveau ; le bouton droit tourne toujours. Avec la symétrie de la Forge, un trait se fait des deux côtés. Le `.gob` les garde. Dans une recette : `pli x y z x y z …`, `serrer largeur x y z …`.
 - **La peau Hex** : le tissu porte la forme, le détail se dit en chiffres, un par point. Avec 6 000 faces, on voit 96 000 petits carrés, et le fichier `.peau` pèse une centaine de Ko. Il se
   rouvre dans Gobatix. Allumée, les autres fichiers (`.glb`, `.obj`…) s'écrivent avec tout ce détail ; éteinte, avec le tissu seul.
 - **Montrer les pôles** : les sommets où se rejoignent trois faces (en or), ou cinq (en bleu). Moins il y en a, plus le tissu est calme.

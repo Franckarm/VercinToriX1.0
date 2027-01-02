@@ -12,6 +12,7 @@
 dunon;
 importer "materiaux.vtx" comme mt;
 importer "matiere.vtx" comme ma;
+importer "traits.vtx" comme tr;
 importer "recettes.vtx" comme re;
 
 cube vus_ @2 frequence 205;                    // le jugement : les blocs qui se voient (1), déjà parcourus (2)
@@ -50,6 +51,12 @@ fonction ligne(p: Potion, m: ma.Matiere, l: texte, num) {
         soit f = milli(w[1]) / 1000; si f != 256 && f != 512 && f != 1024 { retour dire_(p, num, "la finesse vaut 256, 512 ou 1024"); }
         si p.formes > 0 { retour dire_(p, num, "la finesse se choisit avant la première forme"); }
         ma.vider(m, f); retour 1;
+    }
+    // les traits du tissu : « pli x y z x y z … » ; « serrer rayon x y z … »
+    si w[0] == "pli" || w[0] == "serrer" {
+        soit serre = w[0] == "serrer"; soit k = 1 + serre; pour i dans 1..n { si !est_nombre(w[i]) { retour dire_(p, num, "un trait : des nombres, trois par point"); } }
+        si n < k + 3 || (n - k) % 3 != 0 || (!serre && n < k + 6) { retour dire_(p, num, "un trait : trois nombres par point, deux points au moins pour un pli"); }
+        soit d = tr.commencer(m, si serre { tr.SERRER } sinon { tr.PLI }, si serre { milli(w[1]) * 65536 / 1000 } sinon { 0 }); tantque k + 2 < n { tr.point(m, d, milli(w[k]) * 65536 / 1000, milli(w[k + 1]) * 65536 / 1000, milli(w[k + 2]) * 65536 / 1000); k += 3; } retour 1;
     }
     si w[0] == "matiere" && n > 1 {
         soit c = si car(w[1], 0) == '#' { hexa_de(w[1]) | (40 << 32) } sinon { matiere_de(w[1]) }; si c == -1 { retour dire_(p, num, "la matière « " + w[1] + " » m'est inconnue"); }

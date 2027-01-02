@@ -2943,3 +2943,15 @@ demi-mots, pas huit) : elle montrait la fonction elle-même au lieu de celle qui
 - **Ouvert** : une scène entière (Auvergne) garde une alvéole sur dix mal formée, et compte trop de faces quand on en veut peu ; un tonneau cerclé tient mal ses cercles à 1 500 faces ; la symétrie ne
   sert pas encore aux nids ; la matière rangée en nid d'abeille (un cube et son anticube décalé) : 20 à 24 % plus exacte à nombre de points égal, mais elle change les fichiers et les pinceaux.
 - Test : `tests/gobatix/nids.vtx`. Version 962.
+
+## 0.963 : les traits du créateur ; l'essai court
+
+- **`gobatix/traits.vtx`** : `m.traits`, à la pièce et non au tissu (section `PLIS` du `.gob`), en points d'un cube de 256. `marquer` dit à chaque sommet de la peau fine s'il est sur un pli (moins de trois
+  quarts de maille, compté le long de la peau : la bande est assez large pour que rien ne passe) et ce qu'il pèse. Un pli devient « vrai » dans le quit de l'angle ; un point serré pèse 16, et la taille
+  d'une alvéole va comme la racine quatrième de ce poids : deux fois plus petite.
+- **Un bras plié, mesuré** (une tige, 90 degrés, écart moyen à la vraie peau pliée) : carrés 0,231 avec 1 164 triangles ; alvéoles 0,312 avec 1 110 ; alvéoles serrées au coude 0,182 avec 956. Le
+  plus grand écart reste aux carrés (0,59 contre 0,79). Un modèle articulé complet n'a pas été essayé.
+- **Essayé et non gardé** : des tailles mêlées toutes seules, plus petites où la peau tourne : rien n'y gagne, la pente les serre déjà.
+- **Ouvert** : les coutures de dépliage (UV) ; les plis tracés en feraient de bonnes. Gobatix n'écrit pas encore d'UV.
+- **L'essai** : `essai-VERSION.bat` forge, vérifie le point fixe, puis ne joue que le nouveau et une seule mesure de la carte. Les parties 4 à 23 restent dans l'essai complet, joué sous Wine.
+- **Quatre nombres à la fois** (pas encore dans vtx, mesuré) : voir `claude/vtx-quatre-a-la-fois.md` dans le projet. Version 963.

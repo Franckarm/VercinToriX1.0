@@ -92,11 +92,11 @@ dire(r.returncode == 0 and len(lignes) == 14, "l'épreuve de la symétrie est al
 # les nids d'abeille (0.962)
 nids = os.path.join(T, "nids" + EXT)
 forger(("tests", "gobatix", "nids.vtx"), nids)
-r = jouer(nids)
+r = jouer(nids, os.path.join(T, "traits.gob"))
 lignes = [l for l in r.stdout.splitlines() if l[:2] in ("0 ", "1 ")]
 for l in lignes:
     dire(l[0] == "1", l[2:])
-dire(r.returncode == 0 and len(lignes) == 11, "l'épreuve des nids est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
+dire(r.returncode == 0 and len(lignes) == 14, "l'épreuve des nids est allée au bout", "%d lignes\n%s%s" % (len(lignes), r.stdout, r.stderr))
 
 # 3. le Druide : chaque recette se joue sans faute ; une recette fausse est dite, à sa ligne
 exe = os.path.join(T, "gobatix" + EXT)

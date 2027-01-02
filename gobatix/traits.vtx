@@ -1,0 +1,56 @@
+// Les traits du créateur sur la peau (son idée du 2 janvier, comme dans 3DCoat) : un trait de pli, que le tissu ne traverse pas et où passent des côtés d'alvéoles ; un trait qui serre, autour duquel les
+// alvéoles sont plus petites. Ils sont à la pièce (le .gob les garde), et non au tissu : on peut retisser autant qu'on veut.
+// Rangés à la suite dans m.traits : le genre, le rayon, le nombre de points, puis chaque point (x, y, z), en 1/65536 de point d'un cube de 256, quelle que soit la finesse.
+dunon;
+importer "matiere.vtx" comme ma;
+importer "vannerie.vtx" comme va;
+
+constante PLI = 1; constante SERRER = 2; constante AU_PLUS = 60000;
+cube proches_ @2 frequence 93;                 // par sommet de la peau fine, 4 mots : 1 s'il est sur un pli, et deux fois ce que pèse l'endroit ; puis le point du pli le plus près
+
+fonction debuts(m: ma.Matiere): entier[] { soit r: entier[] = []; soit i = 0; tantque i + 2 < longueur(m.traits) { ajouter(r, i); i += 3 + 3 * m.traits[i + 2]; } retour r; }
+fonction combien(m: ma.Matiere, genre) { soit n = 0; pour i dans debuts(m) { n += m.traits[i] == genre; } retour n; }
+fonction commencer(m: ma.Matiere, genre, rayon) { ajouter(m.traits, genre); ajouter(m.traits, rayon); ajouter(m.traits, 0); m.change = 1; retour longueur(m.traits) - 3; }
+// un point de plus au trait qui commence en d (le dernier) ; trop près de celui d'avant, il ne dit rien de neuf
+fonction point(m: ma.Matiere, d, x, y, z) {
+    soit n = m.traits[d + 2]; si longueur(m.traits) > AU_PLUS { retour 0; }
+    si n > 0 { soit p = d + 3 * n; si distance_(x - m.traits[p], y - m.traits[p + 1], z - m.traits[p + 2]) < 40000 { retour 0; } }
+    ajouter(m.traits, x); ajouter(m.traits, y); ajouter(m.traits, z); m.traits[d + 2] = n + 1; retour 1;
+}
+fonction distance_(x, y, z) { soit a = x .>> 6; soit b = y .>> 6; soit c = z .>> 6; retour ma.racine_e(a * a + b * b + c * c) << 6; }
+fonction oter(m: ma.Matiere, d) { soit n = 3 + 3 * m.traits[d + 2]; soit r: entier[] = []; pour i, x dans m.traits { si i < d || i >= d + n { ajouter(r, x); } } m.traits = r; m.change = 1; }
+// un trait d'un seul point ne mène nulle part (celui qui serre, lui, fait un rond)
+fonction finir(m: ma.Matiere, d) { si m.traits[d + 2] < (si m.traits[d] == PLI { 2 } sinon { 1 }) { oter(m, d); retour 0; } retour 1; }
+// le même, de l'autre côté du milieu
+fonction refleter(m: ma.Matiere, d) { soit e = commencer(m, m.traits[d], m.traits[d + 1]); pour k dans 0..m.traits[d + 2] { soit p = d + 3 + 3 * k; point(m, e, (256 << 16) - m.traits[p], m.traits[p + 1], m.traits[p + 2]); } }
+// le trait le plus près d'un point, à moins de « pres » ; -1 : aucun
+fonction le_plus_pres(m: ma.Matiere, x, y, z, pres) {
+    soit r = -1; pour d dans debuts(m) { pour k dans 0..m.traits[d + 2] { soit p = d + 3 + 3 * k; soit e = distance_(x - m.traits[p], y - m.traits[p + 1], z - m.traits[p + 2]); si e < pres { pres = e; r = d; } } } retour r;
+}
+
+// ---- ce que la peau fine en sait. Un sommet à moins de trois quarts de maille d'un pli est dessus : la bande est assez large pour que rien ne passe entre deux mailles
+fonction marquer(m: ma.Matiere, t: va.Tresse) {
+    jeter_cube(2, 93); si longueur(m.traits) == 0 { retour 0; } soit e = m.n / 256; soit l = debuts(m); soit u = m.traits;
+    pour lot dans 0..(t.ns + 63) >> 6 en bandes { pour s dans lot << 6..min(t.ns, (lot + 1) << 6) { un_sommet(s, u, l, e, t.gp); } }
+    retour 1;
+}
+fonction un_sommet(s, u: entier[], l: entier[], e, gp) {
+    soit p = va.SOM * s; soit x = @va.sommets[p]; soit y = @va.sommets[p + 1]; soit z = @va.sommets[p + 2]; soit nx = @va.sommets[p + va.PENTE]; soit ny = @va.sommets[p + va.PENTE + 1]; soit nz = @va.sommets[p + va.PENTE + 2];
+    soit pres = gp * 3 / 4; soit poids = 1; soit sur = 0;
+    pour d dans l {
+        soit n = u[d + 2]; soit serre = u[d] == SERRER; soit large = u[d + 1] * e;
+        pour k dans 0..max(1, n - 1) {
+            soit a = d + 3 + 3 * k; soit b = si k + 1 < n { a + 3 } sinon { a }; soit ax = u[a] * e; soit ay = u[a + 1] * e; soit az = u[a + 2] * e; soit bx = (u[b] * e - ax) .>> 8; soit by = (u[b + 1] * e - ay) .>> 8; soit bz = (u[b + 2] * e - az) .>> 8;
+            soit ll = bx * bx + by * by + bz * bz; soit f = si ll == 0 { 0 } sinon { min(1024, max(0, (((x - ax) .>> 8) * bx + ((y - ay) .>> 8) * by + ((z - az) .>> 8) * bz) * 1024 / ll)) };
+            soit cx = ax + ((bx * f) .>> 2); soit cy = ay + ((by * f) .>> 2); soit cz = az + ((bz * f) .>> 2); soit dx = x - cx; soit dy = y - cy; soit dz = z - cz;
+            si serre { soit q = distance_(dx, dy, dz); si q < large { poids = max(poids, 16); } sinon si q < 2 * large { poids = max(poids, 16 - 15 * (q - large) / large); } continuer; }
+            // à côté du pli, c'est le long de la peau que l'on compte
+            soit h = (dx * nx + dy * ny + dz * nz) .>> 10; si abs(h) > 4 * gp { continuer; } soit q = distance_(dx - ((h * nx) .>> 10), dy - ((h * ny) .>> 10), dz - ((h * nz) .>> 10));
+            si q < pres { pres = q; sur = 1; soit o = 4 * s; @proches_[o + 1] = cx + ((h * nx) .>> 10); @proches_[o + 2] = cy + ((h * ny) .>> 10); @proches_[o + 3] = cz + ((h * nz) .>> 10); }
+        }
+    }
+    @proches_[4 * s] = sur | (poids << 1);
+}
+fonction sur_un_pli(s) { retour @proches_[4 * s] & 1; }
+fonction poids(s) { retour max(1, @proches_[4 * s] >> 1); }
+fonction lieu(s, k) { retour @proches_[4 * s + 1 + k]; }
